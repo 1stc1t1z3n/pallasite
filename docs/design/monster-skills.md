@@ -39,3 +39,16 @@ Nothing of one monster is fixed in the code.
 - After a cast the next normal hit waits the monster's own attack interval (the one of its motion and attack speed), not a fixed 2 s.
 - The motion files of the skills are read only with `Game:MonsterSkills:Enabled` on, and only for the monsters listed in `Monsters`. A bad file cannot stop a start with the skills off; with them on, an unreadable file is logged and the skill takes the fallback warning.
 - The main victim (the full damage and the stun) is the boss's target if it is inside the radius, else the nearest player in it.
+
+## The push
+
+One rule for every push of the server (`Entity.Push`): the boss's `PushUnits` and the players' skills with the `CRUSH` flags (distance and stun of `Game:Skills:Crush*`, unchanged).
+
+- Direction: from the pusher to the victim (to the right if both stand on the same point). The victim walks the line in steps of 25 units, the step the movement check samples with, and stops before the first step that is a wall, off the map or a cell without PvP. No step: no push and nothing is sent.
+- In a copy a player is never pushed into the 300 units around the entry of his place, nor closer to it once inside them (the way out is near the entry).
+- Not a player who trades or has a private shop open or visits one. One push in a tick for each victim, whatever pushes it. A boss's push also waits `MonsterSkills:PushCooldownSeconds` (1 s) since the last one; the players' skills have no cooldown, so their fights are as they were.
+- Not changed: what a player's skill does to a monster that cannot move (`NO_MOVE`: it stays) and to a boss (it slides, as before).
+- The client is told with the packet of the knockback (`SyncPositionOut`, GC 0x05) sent to the victim and to everyone who sees him. The place where he ends is the server's.
+- The movement check of a pushed player goes on from the pushed place (`MovementValidator.Pushed`) with the budget he had: a push gives no free movement and being hit again and again does not carry him faster or across a wall. For 1.5 s a refused report of his client that is near the line between the old place and the new one (150 units) is dropped without counting as abuse: it was sent before the client got the push. Reports from afar count as always. A new push inside the window does not make it longer: it only gives it the new line, so being hit again and again does not keep it open. A plausible report is accepted as any walk from the pushed place.
+- A client that ignores the push can walk back within its budget, so a boss's push does not bind a modified client. The server's place is the one that counts for hits and for the next checks. Accepted for now.
+- The time of a push is always the server's, whoever pushes: the boss's cooldown counts from the last push, a player's skill included (the skill itself has no cooldown).

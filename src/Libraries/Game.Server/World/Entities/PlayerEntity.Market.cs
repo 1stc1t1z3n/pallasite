@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
@@ -8,16 +10,87 @@ public partial class PlayerEntity
     /// <summary>A market request of this player is waiting for the database: one at a time</summary>
     internal bool MarketBusy { get; set; }
 
+    // A unit that moves yang (a listing fee, a purchase, a refund, a collection) has an outcome that is not known until its commit answers.
+    // While one is in flight no snapshot of the player is written on its own (it is marked as due): it could put an older gold over what the
+    // unit writes, or write yang that the unit then loses. One is written when the outcome is known, and the logout save waits for the same.
+    private int _yangFlight;
+    private bool _snapshotDue, _assembling, _yangUnknown;
+    private TaskCompletionSource? _yangIdle;
+
+    internal int YangInFlight => _yangFlight;
+
+    /// <summary>A yang unit begins: the snapshots wait until <see cref="EndYang"/></summary>
+    internal void BeginYang()
+    {
+        if (_yangFlight++ == 0) _yangIdle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     /// <summary>
-    /// Queues the row of the player as it will be with <paramref name="add"/> yang more, and leaves memory as it is: the yang is written
-    /// in the same unit as the rest of the flow, and comes into memory only when the write is known (see the market's flows)
+    /// The outcome is known (done or refused), or it is not (<paramref name="unknown"/>: the database may or may not have the unit, so nothing of
+    /// this player is written again in this session: the logout would put memory over it). Writes the snapshot that was due.
     /// </summary>
+    internal void EndYang(bool unknown = false)
+    {
+        if (unknown) _yangUnknown = true;
+        if (--_yangFlight > 0) return;
+        var idle = _yangIdle;
+        _yangIdle = null;
+        if (_snapshotDue && !_yangUnknown)
+        {
+            _snapshotDue = false;
+            SavePlayerSnapshot();
+        }
+
+        idle?.TrySetResult(); // a waiting logout goes on on its own (not inside the finally of the flow that ended)
+    }
+
+    /// <summary>The unit's own snapshot is queued inside this scope (no await in it): it is the one that is written with the unit</summary>
+    internal AssemblyScope AssemblingYang()
+    {
+        _assembling = true;
+        return new AssemblyScope(this);
+    }
+
+    internal readonly struct AssemblyScope(PlayerEntity player) : IDisposable
+    {
+        public void Dispose() => player._assembling = false;
+    }
+
+    /// <summary>True while a yang unit of the player is in flight: every action that moves yang is refused for that one round trip</summary>
+    internal bool YangBusy => _yangFlight > 0;
+
+    /// <summary>Seconds a logout waits for a yang unit (<c>Game:YangUnitWaitSeconds</c>); a test sets it</summary>
+    internal int? YangWaitSeconds { get; set; }
+
+    /// <summary>
+    /// Completes when no yang unit of the player is in flight. With a database that does not answer it does not wait for ever: after the time
+    /// it logs, treats the outcome as unknown (nothing of the player is written again) and goes on.
+    /// </summary>
+    internal async Task YangSettledAsync()
+    {
+        var idle = _yangIdle?.Task;
+        if (idle is null || idle.IsCompleted) return;
+        var seconds = YangWaitSeconds ?? _scope.ServiceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.YangUnitWaitSeconds ?? 30;
+        try
+        {
+            await idle.WaitAsync(TimeSpan.FromSeconds(seconds)); // no timer is left behind when the unit ends first
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogError("A yang unit of {Name} did not finish in {Seconds} s: its outcome is treated as unknown", Name, seconds);
+            _yangUnknown = true;
+        }
+    }
+
+    /// <summary>Queues the row of the player as it will be with <paramref name="add"/> more yang, and leaves memory as it is (inside the unit that writes it)</summary>
     internal void QueueYangSnapshot(long add)
     {
-        var before = Player.Gold;
-        Player.Gold = (uint)Math.Clamp(before + add, 0, uint.MaxValue);
-        SavePlayerSnapshot();
-        Player.Gold = before;
+        if (_deadLettered || _handedOver) return;
+        SyncPosition();
+        var memory = Player.Gold;
+        Player.Gold = (uint)Math.Clamp(memory + add, 0, uint.MaxValue);
+        _writeBehind?.SavePlayer(Player, _session);
+        Player.Gold = memory;
     }
 
     /// <summary>

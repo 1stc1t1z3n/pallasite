@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private static readonly Meter Meter = new("Pallasite:Persistence");
     private static readonly Counter<long> DeadLetterCounter = Meter.CreateCounter<long>("WriteBehindDeadLetters");
     private static readonly Counter<long> StaleSessionCounter = Meter.CreateCounter<long>("WriteBehindStaleSessionWrites");
+    private static readonly Counter<long> RetryCounter = Meter.CreateCounter<long>("WriteBehindRetries");
+    private static readonly Histogram<double> BatchMs = Meter.CreateHistogram<double>("WriteBehindBatchMs", "ms", "Time to commit one batch, retries included");
+
+    /// <summary>The queue the gauges read: the one of the running server (a test that builds several reads the latest)</summary>
+    private static WriteBehindQueue? _live;
+
+    // read by the metrics collector, not by the tick: nothing here allocates on the game's thread
+    static WriteBehindQueue()
+    {
+        Meter.CreateObservableGauge("WriteBehindPending", () => _live?.Pending ?? 0, description: "Changes waiting to be written");
+        Meter.CreateObservableGauge("WriteBehindOldestWaitSeconds", () => _live?.OldestWait.TotalSeconds ?? 0, "s", "Age of the oldest change that is not written yet");
+        Meter.CreateObservableCounter("WriteBehindCommitted", () => _live?.Committed ?? 0, description: "Changes written since the start");
+    }
 
     private readonly Channel<Op> _channel = Channel.CreateUnbounded<Op>(new UnboundedChannelOptions { SingleReader = true });
 
@@ -53,6 +67,21 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private readonly ConcurrentDictionary<(uint, long), byte> _deadPlayers = new();
     private readonly ConcurrentDictionary<uint, PlayerSession> _current = new(); // the latest session of each player in this core
     private long _pending;
+
+    // When the changes waiting were queued, without a byte on each of them (the channel holds thousands, and each change is paid by every shot,
+    // every pickup): every second, and when the queue goes from empty to busy, a sample (how many changes were queued before, and when). The
+    // queue is FIFO, so the oldest waiting change is the next one after Committed; the last sample from before it says when it was queued, to about a second.
+    private const int RING = 128; // a power of two: the slot is a mask // two minutes of one-second samples; older backlog reads as the oldest sample
+    private const int SAMPLE_MS = 1000;
+    private readonly long[] _ringBefore = new long[RING];
+    private readonly int[] _ringAt = new int[RING];
+    private readonly object _ringLock = new();
+    private long _ringWrites; // a long: it never wraps, and the slot is the low bits (a negative int would throw in the tick)
+    // the newest sample that left the ring while it still covered a change waiting: a backlog older than the ring keeps growing
+    private int _anchorAt;
+    private bool _hasAnchor;
+    private int _lastSampleAt;
+    private bool _lagging; // the lag line was logged and the queue has not caught up since
     private long _committed;
     private long _deadLettered;
     private long _staleRefused;
@@ -82,6 +111,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _live = this;
         // Runs from construction, not from StartAsync: code without a host (tools, tests) still gets its writes.
         // The token is read here: a Dispose right after the constructor (a crash at startup) may dispose _kill
         // before the task runs, and _kill.Token would then throw ObjectDisposedException.
@@ -104,6 +134,72 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>Changes enqueued and not yet committed</summary>
     public long Pending => Interlocked.Read(ref _pending);
+
+    /// <summary>
+    /// How long the oldest change that is not written yet has waited, to about a second (zero when nothing waits). While the database is down it
+    /// grows by the second; between two batches it still counts the changes that waited for the one being written
+    /// </summary>
+    public TimeSpan OldestWait
+    {
+        get
+        {
+            if (Pending == 0) return TimeSpan.Zero;
+            var next = Committed + 1; // the number of the oldest change that waits
+            lock (_ringLock)
+            {
+                var have = (int)Math.Min(_ringWrites, RING);
+                for (var k = 1; k <= have; k++)
+                {
+                    var i = (int)((_ringWrites - k) & (RING - 1));
+                    // the newest sample taken before that change was queued
+                    if (_ringBefore[i] < next) return TimeSpan.FromMilliseconds(unchecked(Now() - _ringAt[i]));
+                }
+
+                // none in the ring: the backlog is older than its samples; the one that left it covers it, else the oldest we have
+                if (_hasAnchor) return TimeSpan.FromMilliseconds(unchecked(Now() - _anchorAt));
+                if (have > 0) return TimeSpan.FromMilliseconds(unchecked(Now() - _ringAt[(int)((_ringWrites - have) & (RING - 1))]));
+            }
+
+            return TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>Tests start the counter of samples near the limit of an int with this</summary>
+    internal long SamplesWritten { set { lock (_ringLock) _ringWrites = value; } }
+
+    /// <summary>The clock of the samples (the host's <see cref="TimeProvider"/>; tests move it)</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
+    /// <summary>Milliseconds of that clock, wrapping like an int; a difference of two is right across the wrap</summary>
+    private int Now() => unchecked((int)(Time.GetTimestamp() / (Time.TimestampFrequency / 1000)));
+
+    /// <summary>Called by whoever queued <paramref name="changes"/> changes, after counting them: takes a sample when the queue was empty or the last is a second old. No allocation</summary>
+    private void Sample(long pending, int changes)
+    {
+        var now = Now();
+        if (pending != changes && unchecked(now - Volatile.Read(ref _lastSampleAt)) < SAMPLE_MS) return;
+        lock (_ringLock)
+        {
+            _lastSampleAt = now;
+            if (pending == changes) _hasAnchor = false; // the queue was empty: an anchor of an earlier backlog says nothing
+            var i = (int)(_ringWrites++ & (RING - 1));
+            if (_ringWrites > RING && _ringBefore[i] < Committed + 1)
+            {
+                // the sample that is leaving still says when the next change to be written was queued
+                _anchorAt = _ringAt[i];
+                _hasAnchor = true;
+            }
+
+            _ringBefore[i] = Committed + pending - changes;
+            _ringAt[i] = now;
+        }
+    }
+
+    /// <summary>The queue said it is late and has not caught up since</summary>
+    internal bool Lagging => _lagging;
+
+    /// <summary>The oldest change may wait this long before the queue says so in the log (zero turns the line off)</summary>
+    internal TimeSpan LagLimit { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Changes committed since start, in enqueue order (dead letters count as done)</summary>
     internal long Committed => Interlocked.Read(ref _committed);
@@ -260,7 +356,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Interlocked.Add(ref _pending, Count(op));
+        Sample(Interlocked.Add(ref _pending, Count(op)), Count(op));
         if (!_channel.Writer.TryWrite(op with { Done = done }))
         {
             Interlocked.Add(ref _pending, -Count(op));
@@ -498,7 +594,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// without the other. Completes when it is committed; throws if it was refused. No I/O: safe in the tick.
     /// </summary>
     public Task QueueTradeAsync(IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items, PlayerData first,
-        PlayerSession? firstSession, PlayerData second, PlayerSession? secondSession)
+        PlayerSession? firstSession, PlayerData second, PlayerSession? secondSession, MarketSale? sale = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(first);
@@ -512,6 +608,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         ops.Add(new Op(default, first.Clone(), null, null, null, WriterOf(first.Id, firstSession), MoveScope.Current));
         ops.Add(new Op(default, second.Clone(), null, null, null, WriterOf(second.Id, secondSession), MoveScope.Current));
+        if (sale is not null) ops.Add(new Op(default, null, null, null, null, new MarketSaleOp(first.Id, sale, WriterOf(first.Id, firstSession))));
         return EnqueueCommittedAsync(new Op(default, null, null, ops.ToArray(), null), alone: true);
     }
 
@@ -565,6 +662,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private void Write(in Op op, int changes)
     {
         var pending = Interlocked.Add(ref _pending, changes);
+        Sample(pending, changes);
         if (!_channel.Writer.TryWrite(op))
         {
             Interlocked.Add(ref _pending, -changes);
@@ -608,8 +706,10 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                     _batch.Add(op);
                 }
 
+                var started = Stopwatch.GetTimestamp();
                 await WriteWithRetryAsync(token);
                 // No await between the commit and these: a batch is either committed and counted or neither
+                BatchMs.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
                 Interlocked.Add(ref _committed, count);
                 Interlocked.Add(ref _pending, -count);
                 foreach (var op in _batch)
@@ -624,6 +724,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
                 _batch.Clear();
                 _flushes.Clear();
+                CheckLag(); // counted and cleared: what is left waiting is what is late
             }
 
             await DrainAggregatesAsync(); // stopping: the channel is complete and empty
@@ -671,6 +772,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             catch (Exception e) when (!token.IsCancellationRequested)
             {
                 _maybeLanded |= _commitStarted;
+                RetryCounter.Add(1);
+                CheckLag(); // a batch that does not go through for long says so while it is stuck
                 _logger.LogError(e, "Write-behind batch of {Items} items and {Players} players failed (attempt {Attempt})",
                     _changes.Items.Count, _changes.Players.Count, attempt);
                 // a cell taken twice cannot be written by trying again: the units go alone at once, and the one that took it is refused
@@ -682,6 +785,23 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
                 await Task.Delay(Delay(attempt), token);
             }
+        }
+    }
+
+    /// <summary>One line when the oldest change has waited longer than <see cref="LagLimit"/>, one when the queue is back under it (not on every batch)</summary>
+    private void CheckLag()
+    {
+        if (LagLimit <= TimeSpan.Zero) return;
+        var wait = OldestWait;
+        if (wait > LagLimit && !_lagging)
+        {
+            _lagging = true;
+            _logger.LogWarning("Write-behind is late: the oldest of {Pending} waiting changes is {Seconds:F0} s old (limit {Limit:F0} s); the database is slow or down", Pending, wait.TotalSeconds, LagLimit.TotalSeconds);
+        }
+        else if (wait <= LagLimit && _lagging)
+        {
+            _lagging = false;
+            _logger.LogInformation("Write-behind caught up: the oldest waiting change is {Seconds:F1} s old", wait.TotalSeconds);
         }
     }
 
@@ -776,6 +896,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         MarketInsertOp insert => KeyOf(insert.Session, insert.PlayerId),
         MarketSealOp seal => KeyOf(seal.Session, seal.PlayerId),
         MarketBalanceOp balance => KeyOf(balance.Session, balance.PlayerId),
+        MarketSaleOp sale => KeyOf(sale.Session, sale.PlayerId),
         GuildFoundingOp founding => KeyOf(founding.Session, founding.LeaderId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
@@ -1452,6 +1573,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _stopping = true;
+        Interlocked.CompareExchange(ref _live, null, this); // the gauges must not keep a disposed queue alive
         _channel.Writer.TryComplete();
         var before = Committed;
         NotWritten = 0;
@@ -1542,7 +1664,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
-        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null);
+        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null);
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
@@ -1666,6 +1788,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                     ItemSeq.Add(new ItemOp(true, mSeal.ItemId, MarketOwner, mSeal.Vnum, WindowType.INVENTORY, 0, mSeal.Count, [], [],
                         mSeal.Tag));
                 }
+            }
+            else if (op.Row is MarketSaleOp mSale)
+            {
+                Sessions.Add(KeyOf(mSale.Session, mSale.PlayerId));
+                MarketSeq.Add(mSale);
             }
             else if (op.Row is MarketBalanceOp mBalance)
             {

@@ -27,7 +27,7 @@ public partial class PlayerEntity
         ArgumentNullException.ThrowIfNull(box);
         ArgumentNullException.ThrowIfNull(group);
         var bag = Bag;
-        if (!CanReceiveReward || RewardPending || IsHeld(box) || box.Window != WindowType.INVENTORY || box.Position >= bag.Size ||
+        if (!CanReceiveReward || RewardPending || YangBusy || IsHeld(box) || box.Window != WindowType.INVENTORY || box.Position >= bag.Size ||
             !ReferenceEquals(bag.GetItem((ushort)box.Position), box) || box.Count == 0)
         {
             return BoxResult.Unavailable;

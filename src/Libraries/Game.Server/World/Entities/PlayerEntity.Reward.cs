@@ -72,7 +72,7 @@ public partial class PlayerEntity
     {
         var bag = Bag;
         var spend = grant.Spend;
-        if (!CanReceiveReward || RewardPending ||
+        if (!CanReceiveReward || RewardPending || YangBusy ||
             (spend is not null && (IsHeld(spend) || spend.Window != WindowType.INVENTORY || spend.Position >= bag.Size ||
                                    !ReferenceEquals(bag.GetItem((ushort)spend.Position), spend) || spend.Count == 0)))
         {
