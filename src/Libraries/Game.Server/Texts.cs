@@ -93,4 +93,64 @@ public static class Texts
     public static readonly Text PrivateShopNotAvailable = new("private-shop.not-available",
         "As lojas privadas ainda não estão disponíveis.",
         "Private shops are not available yet.");
+
+    // The guild manager: founding a guild and disbanding it (dialogue and the chat lines after the name window)
+    public static readonly Text GuildManagerHello = new("guild.manager.hello",
+        "Sou o responsável pelas guilds desta aldeia.\nFundar uma guild exige nível {0} e {1} Yang.",
+        "I look after the guilds of this village.\nFounding a guild takes level {0} and {1} Yang.");
+
+    public static readonly Text GuildChoiceFound = new("guild.choice.found", "Fundar uma guild", "Found a guild");
+    public static readonly Text GuildChoiceDisband = new("guild.choice.disband", "Dissolver a minha guild", "Disband my guild");
+    public static readonly Text GuildChoiceClose = new("guild.choice.close", "Fechar", "Close");
+    public static readonly Text GuildChoiceContinue = new("guild.choice.continue", "Continuar", "Continue");
+    public static readonly Text GuildChoiceCancel = new("guild.choice.cancel", "Cancelar", "Cancel");
+    public static readonly Text GuildChoiceDisbandYes = new("guild.choice.disband-yes", "Dissolver", "Disband");
+
+    public static readonly Text GuildFoundAsk = new("guild.found.ask",
+        "Vais pagar {0} Yang.\nA seguir, escolhe o nome da guild na janela que se abre.",
+        "You will pay {0} Yang.\nNext, choose the guild's name in the window that opens.");
+
+    public static readonly Text GuildFoundInGuild = new("guild.found.in-guild",
+        "Já pertences a uma guild.", "You are in a guild already.");
+
+    public static readonly Text GuildFoundLevel = new("guild.found.level",
+        "Precisas de nível {0} para fundar uma guild.", "You need level {0} to found a guild.");
+
+    public static readonly Text GuildFoundGold = new("guild.found.gold",
+        "Precisas de {0} Yang para fundar uma guild.", "You need {0} Yang to found a guild.");
+
+    public static readonly Text GuildFoundWithdrawn = new("guild.found.withdrawn",
+        "[Guild] Quem saiu de uma guild não pode fundar outra durante {0} dia(s).",
+        "[Guild] After leaving a guild you cannot found one for {0} day(s).");
+
+    public static readonly Text GuildFoundDisbanded = new("guild.found.disbanded",
+        "[Guild] Quem dissolveu uma guild não pode fundar outra durante {0} dia(s).",
+        "[Guild] After disbanding a guild you cannot found one for {0} day(s).");
+
+    public static readonly Text GuildFoundNameInvalid = new("guild.found.name-invalid",
+        "[Guild] O nome deve ter entre {0} e {1} letras ou algarismos, sem acentos nem espaços.",
+        "[Guild] The name must have {0} to {1} letters or digits, with no accents or spaces.");
+
+    public static readonly Text GuildFoundNameTaken = new("guild.found.name-taken",
+        "[Guild] Já existe uma guild com esse nome.", "[Guild] A guild with that name exists already.");
+
+    public static readonly Text GuildFoundFailed = new("guild.found.failed",
+        "[Guild] Não foi possível fundar a guild. Não pagaste nada.",
+        "[Guild] The guild could not be founded. You paid nothing.");
+
+    public static readonly Text GuildFounded = new("guild.found.done",
+        "[Guild] A guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
+
+    public static readonly Text GuildDisbandNotLeader = new("guild.disband.not-leader",
+        "Só o líder pode dissolver a guild.", "Only the leader can disband the guild.");
+
+    public static readonly Text GuildDisbandNoGuild = new("guild.disband.no-guild",
+        "Não pertences a nenhuma guild.", "You are not in a guild.");
+
+    public static readonly Text GuildDisbandAsk = new("guild.disband.ask",
+        "Dissolver a guild {0}?\nOs membros saem e ninguém pode fundar ou entrar noutra guild durante {1} dia(s).",
+        "Disband the guild {0}?\nThe members leave and nobody can found or join a guild for {1} day(s).");
+
+    public static readonly Text GuildDisbanded = new("guild.disband.done",
+        "[Guild] A guild {0} foi dissolvida.", "[Guild] The guild {0} was disbanded.");
 }
