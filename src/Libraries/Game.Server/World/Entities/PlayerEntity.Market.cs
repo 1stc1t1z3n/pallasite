@@ -71,7 +71,11 @@ public partial class PlayerEntity
         var idle = _yangIdle?.Task;
         if (idle is null || idle.IsCompleted) return;
         var seconds = YangWaitSeconds ?? _scope.ServiceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.YangUnitWaitSeconds ?? 30;
-        if (await Task.WhenAny(idle, Task.Delay(TimeSpan.FromSeconds(seconds))) != idle)
+        try
+        {
+            await idle.WaitAsync(TimeSpan.FromSeconds(seconds)); // no timer is left behind when the unit ends first
+        }
+        catch (TimeoutException)
         {
             _logger.LogError("A yang unit of {Name} did not finish in {Seconds} s: its outcome is treated as unknown", Name, seconds);
             _yangUnknown = true;

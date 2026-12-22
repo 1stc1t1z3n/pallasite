@@ -42,13 +42,18 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
+    public int YangUnitWaitSeconds { get; set; } = 30;
+
+    public const int MinYangUnitWaitSeconds = 1;
+    public const int MaxYangUnitWaitSeconds = 300;
+    public static string YangUnitWaitError => $"Game:YangUnitWaitSeconds must be between {MinYangUnitWaitSeconds} and {MaxYangUnitWaitSeconds}";
+    public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
     /// </summary>
-    /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
-    public int YangUnitWaitSeconds { get; set; } = 30;
-
     public int PlayerSnapshotSeconds { get; set; } = 30;
 
     /// <summary>
