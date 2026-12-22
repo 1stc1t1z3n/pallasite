@@ -88,7 +88,7 @@ public class StoneBehaviour : IBehaviour
         }
 
         var chunk = (uint)(_entity.Health / (float)_chunkSize);
-        if (chunk < _lastChunk && _entity.Health >= 0)
+        if (chunk < _lastChunk && _entity.Health > 0)
         {
             _lastChunk = chunk;
             SpawnMonsters(attacker, _healthChunkCount - (int)chunk);

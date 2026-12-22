@@ -1,8 +1,11 @@
+using System.Reflection;
 using AwesomeAssertions;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.Game;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 
@@ -49,6 +52,53 @@ public class PointChangeTests
         change.Value.Should().Be((int)player.GetPoint(EPoint.HP), "the bytes the whole points carried");
         change.Amount.Should().Be((int)(player.Health - before));
         change.Amount.Should().BeNegative();
+    }
+
+    /// <summary>
+    /// A hit that kills leaves the life at 0, not below: the client reads it unsigned (-15 was 4,294,967,281). The
+    /// point change and the whole points both say 0.
+    /// </summary>
+    [Fact]
+    public void AKillingHit_LeavesTheLifeAt0_InBothPackets()
+    {
+        var (world, _, player) = Fight();
+        using var _w = world;
+        player.Health = 3; // less than any hit
+        var connection = world.Connections[0];
+        connection.Packets = [];
+
+        world.Tick(10);
+
+        player.Dead.Should().BeTrue();
+        player.Health.Should().Be(0);
+        var change = connection.Packets.OfType<CharacterPointChange>().Should().ContainSingle().Subject;
+        (change.Value, change.Amount).Should().Be((0, -3), "it lost the 3 it had");
+        player.SendPoints();
+        connection.Packets.OfType<CharacterPoints>().Last().Points[(int)EPoint.HP].Should().Be(0u);
+    }
+
+    /// <summary>
+    /// The life of a monster also stops at 0, and what the shares count of who hurt it is what it was: the killing hit
+    /// counts up to the life it had (60 + an overkill of 500 on 100 records 100, the same as 60 + 40).
+    /// </summary>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(500)]
+    public void AnOverkill_CountsForTheSharesAsTheLifeLeft(int last)
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var mob = world.Monsters[0];
+        var player = world.Players[0];
+        mob.Health = 100;
+
+        mob.Damage(player, EDamageType.POISON, 60);
+        mob.Damage(player, EDamageType.POISON, last);
+
+        mob.Dead.Should().BeTrue();
+        mob.Health.Should().Be(0);
+        // the damage table the shares are split by (the kill frees its lines, the total stays)
+        var table = typeof(MonsterEntity).GetField("_damagers", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(mob)!;
+        table.GetType().GetProperty("Total")!.GetValue(table).Should().Be(100L);
     }
 
     [Fact]
