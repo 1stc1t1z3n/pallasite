@@ -98,6 +98,51 @@ public static class Texts
         "A pesquisa de lojas privadas ainda não está disponível.",
         "The private shop search is not available yet.");
 
+    // The storage (safebox) of the account (S2-60)
+    public static readonly Text StorageConflict = new("storage.conflict",
+        "O armazém mudou noutro sítio: o movimento foi recusado. Abre-o outra vez.",
+        "The storage changed elsewhere: the move was refused. Open it again.");
+
+    public static readonly Text StorageOpenElsewhere = new("storage.open-elsewhere",
+        "O armazém já está aberto noutra personagem da tua conta.",
+        "Your storage is already open on another character of your account.");
+
+    public static readonly Text StorageNotNow = new("storage.not-now",
+        "Não podes abrir o armazém agora.",
+        "You cannot open the storage now.");
+
+    public static readonly Text StorageLocked = new("storage.locked",
+        "Demasiadas palavras-passe erradas. O armazém fica bloqueado durante {0} minutos.",
+        "Too many wrong passwords. The storage is locked for {0} minutes.");
+
+    public static readonly Text StorageCannotStore = new("storage.cannot-store",
+        "Este item não pode ser guardado no armazém.",
+        "This item cannot be stored in the storage.");
+
+    public static readonly Text StorageBagFull = new("storage.bag-full",
+        "Não tens espaço no inventário.",
+        "You have no room in your inventory.");
+
+    public static readonly Text StorageBadPassword = new("storage.bad-password",
+        "A palavra-passe do armazém tem de ter entre 1 e {0} caracteres, sem espaços.",
+        "The storage password must be 1 to {0} characters, without spaces.");
+
+    public static readonly Text StoragePasswordChanged = new("storage.password-changed",
+        "A palavra-passe do armazém foi alterada.",
+        "The storage password was changed.");
+
+    public static readonly Text StorageFailed = new("storage.failed",
+        "O armazém não pôde ser gravado. Tenta outra vez mais tarde.",
+        "The storage could not be saved. Try again later.");
+
+    public static readonly Text MallNotAvailable = new("mall.not-available",
+        "A loja de itens ainda não está disponível.",
+        "The item shop storage is not available yet.");
+
+    public static readonly Text ShopStorageOpen = new("private-shop.storage-open",
+        "Fecha o armazém antes de visitar uma loja.",
+        "Close the storage before visiting a shop.");
+
     public static readonly Text ShopCannotOpen = new("private-shop.cannot-open",
         "Não podes abrir uma loja agora.",
         "You cannot open a shop now.");
