@@ -399,6 +399,46 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await LoginAsync(server, "apagar", TestServer.Password, ct)).Should().Be("OK");
     }
 
+    /// <summary>S2-64: after the erasure every route that takes the id of the account answers as for an account that never existed</summary>
+    [Fact]
+    public async Task AnErasedAccount_IsNotFoundByAnyRouteAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        using var site = Http(Site);
+        using var read = Http(Read);
+        await server.CreateAccountAsync("apagada");
+        var id = await AccountIdAsync(server, "apagada");
+        async Task<List<string>> ProbeAsync()
+        {
+            var answers = new List<string>();
+            foreach (var path in new[] { "", "/logins", "/personal-data" })
+                answers.Add($"GET mine{path}: {(int)(await site.GetAsync($"/management/v1/accounts/mine/{id}{path}", ct)).StatusCode}");
+            foreach (var path in new[] { "", "/sanctions" })
+                answers.Add($"GET {path}: {(int)(await read.GetAsync($"/management/v1/accounts/{id}{path}", ct)).StatusCode}");
+            var proof = new { password = TestServer.Password, playerAddress = Address() };
+            foreach (var (path, body) in new (string, object)[] { ("email/send-code", new { }), ("email/confirm", new { code = "12345678", playerAddress = Address() }),
+                         ("deletion", proof), ("deletion/cancel", proof) })
+                answers.Add($"POST {path}: {(int)(await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/{path}", body, ct)).StatusCode}");
+            answers.Add($"PUT password: {(int)(await site.PutAsJsonAsync($"/management/v1/accounts/mine/{id}/password",
+                new { oldPassword = TestServer.Password, newPassword = New, playerAddress = Address() }, ct)).StatusCode}");
+            return answers;
+        }
+
+        var before = await ProbeAsync();
+        before.Where(x => x.StartsWith("GET", StringComparison.Ordinal)).Should().OnlyContain(x => x.EndsWith("200", StringComparison.Ordinal), string.Join("; ", before));
+        await using (var scope = server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.Where(a => a.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.DeletionDueAt, DateTime.UtcNow.AddMinutes(-1)), ct);
+        (await server.Services.GetServices<IHostedService>().OfType<Pallasite.Auth.AccountErasureWorker>().Single().RunOnceAsync(ct)).Should().Be(1);
+
+        var never = Guid.NewGuid();
+        var ghost = (await site.GetAsync($"/management/v1/accounts/mine/{never}", ct)).StatusCode;
+        ghost.Should().Be(HttpStatusCode.NotFound);
+        var after = await ProbeAsync();
+        after.Should().OnlyContain(x => x.EndsWith("404", StringComparison.Ordinal), "an erased account is as one that never existed: " + string.Join("; ", after));
+    }
+
     [Fact]
     public async Task TheCaps_DoNotDependOnTheAddressTheSiteDeclaresAsync()
     {

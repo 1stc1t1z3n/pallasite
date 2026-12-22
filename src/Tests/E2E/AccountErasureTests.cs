@@ -53,7 +53,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
     private async Task<Account> RowAsync(Guid id)
     {
         await using var scope = _server.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking().SingleAsync(x => x.Id == id);
+        return await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == id);
     }
 
     /// <summary>The account owns Gone1 (leader of Lobos) and Gone2; Heir (another account) is in Lobos; Lone leads Sozinha with nobody else</summary>
