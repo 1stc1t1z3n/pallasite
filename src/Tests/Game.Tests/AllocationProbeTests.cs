@@ -25,7 +25,7 @@ public class AllocationProbeTests
     public void ARegionThatSomebodyLeftOpen_DoesNotBreakTheCount()
     {
         // "The NoGCRegion mode was already in progress": CI met it with no other user of regions
-        GC.TryStartNoGCRegion(1024 * 1024);
+        AllocationProbe.LeaveARegionOpen();
 
         AllocationProbe.Bytes(static () => { }).Should().Be(0);
     }

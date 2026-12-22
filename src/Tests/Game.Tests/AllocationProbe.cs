@@ -18,7 +18,9 @@ internal static class AllocationProbe
     /// a few KB to the same 2000 mob moves (91-105 KB instead of 80 000 B with background GCs forced beside it;
     /// blocking GCs, even 400 per count, add nothing). Starting the region waits for a background GC in progress,
     /// and none starts inside it. If the other tests allocate past the budget a GC ends the region: counted again.
-    /// When no count kept its region, the lowest one is the answer: a GC only ever adds.
+    /// When no count kept its region, the lowest one is the answer: a GC only ever adds. So <paramref name="run"/> may run up to
+    /// <paramref name="attempts"/> times, and what it allocates only now and then (a list that grows, a first use) can be missed then: warm it up
+    /// before, and let it do enough work for the rare one to come in every run.
     /// </summary>
     internal static long Bytes(Action run, int attempts = 10)
     {
@@ -47,6 +49,12 @@ internal static class AllocationProbe
 
             return lowest;
         }
+    }
+
+    /// <summary>For the test of the probe: a region that is on when the next count begins</summary>
+    internal static void LeaveARegionOpen()
+    {
+        lock (Gate) StartRegion();
     }
 
     /// <summary>False when there is no region: no memory for it, or the runtime still holds the last one (seen in CI), which is then ended</summary>

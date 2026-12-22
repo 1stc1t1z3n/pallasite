@@ -249,7 +249,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
     [Fact]
     public void TooFastHits_AllocateNothing()
     {
-        using var world = World(settings: new Dictionary<string, string?> { ["Game:Battle:FastAttacksToKick"] = "0" }); // no limit: a count may be taken more than once
+        using var world = World(settings: new Dictionary<string, string?> { ["Game:Battle:FastAttacksToKick"] = "100000" }); // far: a count may be taken more than once
         var (player, mob) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, SWORD);
         var handlers = world.Get<TickPacketHandlers>();
         var attack = new Attack { Vid = mob.Vid };
