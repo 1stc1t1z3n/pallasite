@@ -292,17 +292,15 @@ public class AttackReachTests
         var attack = new Attack { Vid = mob.Vid };
         var pending = world.Get<SimulationThread>().Pending;
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 4; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
-            while (pending.TryDequeue(out _))
-            {
-            }
+                for (var i = 0; i < 4; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
+                while (pending.TryDequeue(out _))
+                {
+                }
 
-            player.DrainInbox(handlers);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+                player.DrainInbox(handlers);
+        });
 
         Round(); // JIT
         Round().Should().Be(0);

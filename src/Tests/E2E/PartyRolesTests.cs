@@ -41,6 +41,7 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         await using var ____ = three;
         IPlayerEntity lead = server.Player("Papel1"), p1 = server.Player("Papel2"), p2 = server.Player("Papel3"), p3 = server.Player("Papel4");
         foreach (var (bot, member) in new[] { (one, p1), (two, p2), (three, p3) }) await JoinAsync(leader, lead, bot, member, ct);
+        lead.Party!.RoleChangeIntervalMs = 0; // this test changes roles one after the other: the one-a-second limit has its own test
 
         // a member cannot give roles
         await one.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 1 }, ct);
@@ -137,5 +138,79 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         PartyRules.Update(party, 3, 50).State.Should().Be(2, "an attacker");
         PartyRules.Update(party, 2, 255).State.Should().Be(0, "no role, also offline");
         PartyRules.Update(party, 3, 255).PercentHp.Should().Be(255);
+    }
+
+    /// <summary>One change a second for a leader (each writes to the whole party), counted for the ones that changed something</summary>
+    [Fact]
+    public async Task TheLeader_ChangesOneRoleASecondAtMostAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await server.EnterGameAsync("papelc1", "PapelC1", ct);
+        await using var _ = leader;
+        var (one, _) = await server.EnterGameAsync("papelc2", "PapelC2", ct);
+        await using var __ = one;
+        var (two, _) = await server.EnterGameAsync("papelc3", "PapelC3", ct);
+        await using var ___ = two;
+        IPlayerEntity lead = server.Player("PapelC1"), p1 = server.Player("PapelC2"), p2 = server.Player("PapelC3");
+        await JoinAsync(leader, lead, one, p1, ct);
+        await JoinAsync(leader, lead, two, p2, ct);
+
+        await leader.SendAsync(new PartySetState { Vid = p1.Player.Id, State = Attacker, Flag = 1 }, ct);
+        await leader.WaitForAsync<PartyUpdate>(u => u.Pid == p1.Player.Id && u.State == Attacker, Timeout, ct);
+        await leader.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 1 }, ct);
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyRole.TooFast.Format(Language.Pt), Timeout, ct);
+        lead.Party!.Attackers.Should().Equal(p1.Player.Id);
+
+        await Task.Delay(1_100, ct);
+        await leader.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 1 }, ct);
+        await leader.WaitForAsync<PartyUpdate>(u => u.Pid == p2.Player.Id && u.State == Attacker, Timeout, ct);
+        lead.Party!.Attackers.Should().Equal(p1.Player.Id, p2.Player.Id);
+    }
+
+    /// <summary>The leader's leadership falls from P to M1: the third attacker keeps the role, the bonus is the first two's only</summary>
+    [Fact]
+    public async Task TheThirdAttacker_KeepsTheRole_ButNotTheBonus_WhenLeadershipFallsBelowPAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await server.EnterGameAsync("papeld1", "PapelD1", ct);
+        await using var _ = leader;
+        var members = new List<(HeadlessClient Bot, IPlayerEntity Player)>();
+        for (var i = 2; i <= 4; i++)
+        {
+            var (bot, _) = await server.EnterGameAsync("papeld" + i, "PapelD" + i, ct);
+            members.Add((bot, server.Player("PapelD" + i)));
+        }
+
+        try
+        {
+            IPlayerEntity lead = server.Player("PapelD1");
+            foreach (var (bot, player) in members) await JoinAsync(leader, lead, bot, player, ct);
+            lead.Party!.RoleChangeIntervalMs = 0;
+            await server.OnTheTickAsync(() => lead.Skills.SetLevel(ESkill.LEADERSHIP, ESkillLevel.PERFECT_MASTER_P));
+            foreach (var (_, player) in members)
+            {
+                await leader.SendAsync(new PartySetState { Vid = player.Player.Id, State = Attacker, Flag = 1 }, ct);
+                await leader.WaitForAsync<PartyUpdate>(u => u.Pid == player.Player.Id && u.State == Attacker, Timeout, ct);
+            }
+
+            await server.OnTheTickAsync(() =>
+            {
+                foreach (var (_, player) in members)
+                {
+                    ((PlayerEntity)player).PositionX = ((PlayerEntity)lead).PositionX;
+                    ((PlayerEntity)player).PositionY = ((PlayerEntity)lead).PositionY;
+                }
+            });
+            members.Select(m => ((PlayerEntity)m.Player).PartyBonus).Should().Equal(72, 72, 72);
+
+            await server.OnTheTickAsync(() => lead.Skills.SetLevel(ESkill.LEADERSHIP, ESkillLevel.MASTER_M1));
+
+            members.Select(m => ((PlayerEntity)m.Player).PartyBonus).Should().Equal(35, 35, 0);
+            lead.Party!.Attackers.Should().HaveCount(3, "the role stays");
+        }
+        finally
+        {
+            foreach (var (bot, _) in members) await bot.DisposeAsync();
+        }
     }
 }

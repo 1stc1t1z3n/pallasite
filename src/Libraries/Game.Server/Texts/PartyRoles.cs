@@ -19,6 +19,10 @@ public static partial class Texts
             "<Grupo> O grupo só pode ter {0} atacantes.",
             "<Party> The party can only have {0} attackers.");
 
+        public static readonly Text TooFast = new("party.role-too-fast",
+            "<Grupo> Espera um segundo antes de mudar outro papel.",
+            "<Party> Wait a second before changing another role.");
+
         public static readonly Text NotAvailable = new("party.role-not-available",
             "<Grupo> Este papel ainda não está disponível.",
             "<Party> This role is not available yet.");

@@ -740,7 +740,7 @@ In PvP it weighs more on whoever hits fast and weak, because it is the same numb
 books read well, so it is a goal of many months; if the telemetry of section 5.4 shows group fights ending below the 3 s of section 4.4, this
 is the first place to look.
 
-**As built.** The state byte of `PartySetState` and `PartyUpdate`: 0 no role, 1 the leader, 2 attacker, 3 tank, 4 support, 5 skill master, 6 berserker, 7 defender; the flag 1 gives the role and 0 takes it away. The client only asks for 2 to 7, so 0 and 1 are ignored by the server. To change a role it sends the old one with 0, then the new one with 1. Only the attacker (2) has an effect; 3 to 7 are refused with a text that says the role is not available yet. The leader gives (`PartySetStateHandler`), one `PartyData.Attackers` list under the manager's lock, at most 2 (3 with the leader at P); every member is told with a `PartyUpdate` and a message; the role goes with the member who leaves. The bonus is `PartyRoles.AttackBonus` in `Entity` at the two places above (melee base and arrow), by the leader's leadership level, on each hit, with the eight examples as a test (`PartyRolesTests`).
+**As built.** The state byte of `PartySetState` and `PartyUpdate`: 0 no role, 1 the leader, 2 attacker, 3 tank, 4 support, 5 skill master, 6 berserker, 7 defender; the flag 1 gives the role and 0 takes it away. The client only asks for 2 to 7, so 0 and 1 are ignored by the server. To change a role it sends the old one with 0, then the new one with 1. Only the attacker (2) has an effect; 3 to 7 are refused with a text that says the role is not available yet. The leader gives (`PartySetStateHandler`), one `PartyData.Attackers` list under the manager's lock, at most 2 (3 with the leader at P); every member is told with a `PartyUpdate` and a message; the role goes with the member who leaves. The bonus is `PartyRoles.AttackBonus` in `Entity` at the two places above (melee base and arrow), by the leader's leadership level, on each hit, with the eight examples as a test (`PartyRolesTests`). The leader changes one role a second at most (`PartyData.RoleChangeIntervalMs`, counted for the changes that did something; a text says to wait). The bonus goes to the first attackers only, up to what the leader's leadership allows at the time of the hit (two, three at P): if the leadership falls below P (or another member leads) the third attacker keeps the role and loses the bonus, with no message and no write.
 
 ---
 
@@ -763,6 +763,8 @@ is the first place to look.
 | XP penalty on death | table per level, cap of 800,000 | **1 in 3, 3 % of the level, cap of 800,000 × the rate; 0 in the city, to a player, in a duel, guild war or arena** (section 2.5) | It costs minutes, not hours; nobody should refuse a duel for fear of losing XP |
 
 ### 5.2 Drop targets per hour (for the new table, BAL-09)
+
+The tables themselves are in `drop-tables.md`, written for the server by `drop_tables.py`. This section has the targets they start from.
 
 Computed for the dedicated profile (~700 to 1,000 kills per hour up to 60, ~600 from 60 to 90). The
 probability per kill is the target per hour divided by the kills per hour. In our formula, with

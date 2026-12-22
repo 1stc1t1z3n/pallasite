@@ -15,6 +15,18 @@ change nothing.
 
 All three go through `RatesOptions.Scale` (long, never negative, never wraps).
 
+## Yang that comes from an item table
+
+An entry of item number 1 in a drop table (`common_drop_item`, a `Drop` group, the etc drops) is yang, not an item. For whoever
+runs a server, "yang x2" means all the yang a monster drops, so it follows `GoldAmount` in its **amount**
+(`DropProvider.TableYangAmount`, applied when the ground item is made in `MonsterEntity`), like the piles of a kill. Its
+**chance** does not follow `Item`, or "items x2, yang x2" would give x4 chances: `CalculateDropPercentages` gives the kill's delta with
+the item rate and, next to it, the same delta without it (`yangDelta`), and a table reads one or the other by the item
+(`DropProvider.TableDelta`), so it is exact and an item rate of 0 stops the items and not this yang. It does not follow `GoldDrop`
+either: that is the chance of the kill's own piles. A yang rate of 0 makes no ground item at all, and an amount is cut at what a
+character can hold. The chance of a whole `kill` group is the group's, not the item's, so it follows `Item` like the other items of
+the group. The wiki export shows both for item number 1, from the same functions.
+
 ## Places that create yang or items by chance, and the rate
 
 | Place | Rate |
@@ -36,3 +48,12 @@ kill with the player's bonuses, then the **server rate `Item`**, then the **perc
 `delta + delta * percentage / 100`. So a rate of x2 and an event of +50 % make x3 over the base chance. The experience (the
 `ExperienceGain` hook) follows the same order: the rate of `Exp`, then the event's percentage, the cap of a tenth of the level
 last.
+
+## The most yang a character holds
+
+One rule in one place (`YangLimit`): a character ends below 2,000,000,000 yang. Every flow that adds yang asks it: a pickup, a sale to
+an NPC, a trade, a private shop, a quest reward and the GM commands `/gold` and `/set ... gold`. A character that is at the limit or
+above it keeps what it has and gains nothing more until it is below; giving yang away is never refused. A pickup that would pass it
+is refused whole with a text, and the pile stays on the ground (the claim is not taken), for anyone: nothing is split and nothing lost.
+What is given back (a failed write, a refused guild fee, a refused refine) puts back what was taken and never asks. A pile or a table's
+amount is cut at 1,999,999,999, what one character can hold, so no pile exists that nobody could ever pick up.
