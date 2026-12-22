@@ -230,7 +230,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             var refund = now < listing.VisibleAt ? listing.ListingFee : 0;
             var item = listing.ToItem();
             var placed = ((Inventory)p.Inventory).TryPlaceFirstFree(item);
-            var refundToBox = refund > 0 && (long)p.Player.Gold + refund >= Trade.MaxGold;
+            var refundToBox = refund > 0 && (long)p.Player.Gold + refund >= YangLimit.Max;
             var committing = false;
             p.Bag.Mark(item);
             try
