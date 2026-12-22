@@ -16,7 +16,7 @@ hostBuilder.AddServiceDefaults();
 hostBuilder.Services.Configure<ConsoleLifetimeOptions>(opts => opts.SuppressStatusMessages = true);
 hostBuilder.Services.AddCoreServices(hostBuilder.Configuration);
 hostBuilder.Services.AddAuthServices();
-hostBuilder.Services.AddGameDatabase(); // the erasure of an account reaches the game's tables too (same database)
+hostBuilder.Services.AddGameErasure(); // the erasure of an account reaches the game's tables too (same database): the context and the eraser only
 hostBuilder.Services.AddHostedService<AuthServer>();
 hostBuilder.Services.AddSingleton<IServerBase>(provider =>
     provider.GetServices<IHostedService>().OfType<AuthServer>().Single());

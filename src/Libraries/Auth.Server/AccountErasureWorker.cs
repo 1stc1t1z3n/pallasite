@@ -46,6 +46,23 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
         }
     }
 
+    /// <summary>The leader of these guilds changed in the database: the members that are online keep the old one until they are told (best effort: a lost message is covered by the checks of the guild actions)</summary>
+    private async Task TellGuildsAsync(IServiceProvider services, System.Collections.ObjectModel.Collection<uint> guilds)
+    {
+        if (guilds.Count == 0 || services.GetService<Pallasite.API.ICacheManager>() is not { } cache) return;
+        foreach (var guild in guilds)
+        {
+            try
+            {
+                await cache.Shared.PublishAsync(GuildChangedMessage.Channel, new GuildChangedMessage { GuildId = guild });
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogFailed(logger, e.GetType().Name);
+            }
+        }
+    }
+
     /// <returns>How many accounts were erased in this run</returns>
     public async Task<int> RunOnceAsync(CancellationToken token)
     {
@@ -95,13 +112,15 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
             return false;
         }
 
-        if (await scope.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(id, token) == GameErasure.Staff)
+        var eraser = scope.ServiceProvider.GetRequiredService<GameAccountEraser>();
+        if (await eraser.EraseAsync(id, token) == GameErasure.Staff)
         {
             await ReleaseAsync(db, id, token);
             LogStaff(logger, id);
             return false;
         }
 
+        await TellGuildsAsync(scope.ServiceProvider, eraser.LeadershipMoved); // the game's half is committed
         var account = await db.Accounts.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Username, x.Email }).SingleAsync(token);
         var key = id.ToString("N");
         var password = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), 4); // nobody knows it: no way in

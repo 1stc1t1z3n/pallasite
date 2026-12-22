@@ -131,6 +131,23 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(0, "nothing is due any more");
     }
 
+    /// <summary>The leadership went to an heir: the guild is announced on the channel of the game's guild sync, so every process refreshes its online members</summary>
+    [Fact]
+    public async Task WhenTheLeadershipPasses_TheGuildIsAnnouncedAsync()
+    {
+        await SeedAsync();
+        var told = new TaskCompletionSource<(uint GuildId, uint PlayerId)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var subscriber = _server.Services.GetRequiredService<ICacheManager>().Shared.Subscribe();
+        subscriber.Register<GuildChangedMessage>(GuildChangedMessage.Channel, m => told.TrySetResult((m.GuildId, m.PlayerId)));
+        subscriber.Listen();
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+
+        await using var check = _server.Services.CreateAsyncScope();
+        var lobos = await check.ServiceProvider.GetRequiredService<GameDbContext>().Guilds.AsNoTracking().SingleAsync(x => x.Name == "Lobos");
+        (await told.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Should().Be((lobos.Id, 0u), "all the members of the guild are refreshed");
+    }
+
     [Fact]
     public async Task ACutBetweenTheTwoDatabases_IsFinishedByTheNextRunAsync()
     {
@@ -195,6 +212,8 @@ public sealed class AccountErasureTests : IAsyncLifetime
     /// A new table that points at a character or at an account must be thought through for the erasure: this fails until it is added to
     /// the lists below (and handled by <see cref="GameAccountEraser"/> or the worker, or left on purpose)
     /// </summary>
+    private static readonly string[] PLAYER_IDS_WITHOUT_FOREIGN_KEY = ["GmCommandLogEntry.PlayerId", "GuildWar.DeclaredBy", "PlayerSkill.PlayerId", "YangMovement.PlayerId"];
+
     [Fact]
     public async Task EveryTableThatPointsAtACharacterOrAnAccount_HasBeenThoughtThroughAsync()
     {
@@ -210,6 +229,12 @@ public sealed class AccountErasureTests : IAsyncLifetime
             .Where(t => new[] { "Item", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot" }.Contains(t.ClrType.Name))
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
+        // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here
+        // (PlayerSkill: deleted by hand; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log and the yang log: ids only, kept)
+        var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        game.Model.GetEntityTypes().SelectMany(t => t.GetProperties().Where(p => p.ClrType == typeof(uint) && !p.IsPrimaryKey() && !p.IsForeignKey()
+                && (p.Name.Contains("PlayerId", StringComparison.Ordinal) || p.Name is "DeclaredBy" or "OwnerId" or "LeaderId" or "FriendId")).Select(p => t.ClrType.Name + "." + p.Name))
+            .Order(StringComparer.Ordinal).Should().Equal(PLAYER_IDS_WITHOUT_FOREIGN_KEY);
         // accounts: the eraser deletes codes (and the outbox by address), deletes logins, keeps sanctions and events without names
         Dependents(scope.ServiceProvider.GetRequiredService<AuthDbContext>(), typeof(Account)).Should().Equal("AccountCode", "AccountEvent", "AccountLogin", "AccountSanction");
     }

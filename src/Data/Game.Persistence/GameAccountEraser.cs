@@ -24,8 +24,12 @@ public enum GameErasure
 /// </summary>
 public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
 {
+    /// <summary>The guilds whose leader changed in the last <see cref="EraseAsync"/>: announce them once it has committed</summary>
+    public System.Collections.ObjectModel.Collection<uint> LeadershipMoved { get; } = [];
+
     public async Task<GameErasure> EraseAsync(Guid accountId, CancellationToken token = default)
     {
+        LeadershipMoved.Clear();
         var characters = await db.Players.AsNoTracking().Where(x => x.AccountId == accountId).Select(x => new { x.Id, x.Name, x.Gold }).ToListAsync(token);
         var ids = characters.Select(x => x.Id).ToList();
         if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token)) return GameErasure.Staff;
@@ -45,6 +49,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
                 await db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == heir)
                     .ExecuteUpdateAsync(x => x.SetProperty(m => m.RankPosition, (byte)1).SetProperty(m => m.IsLeader, true), token);
                 await db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.OwnerId, heir), token);
+                LeadershipMoved.Add(guildId);
             }
             else
             {
