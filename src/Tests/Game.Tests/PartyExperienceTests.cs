@@ -62,15 +62,15 @@ public class PartyExperienceTests
     [Fact]
     public void EvenParts_IgnoreTheLevels_ButEachKeepsItsOwnLevelFactor()
     {
-        // pool 1120 (two members, 12 %), 560 each; the monster is level 50: level 40 has a factor of 1.50, level 60 of 0.30
-        PartyExperience.Split(1000, 50, [40u, 60u], 12, byLevel: false).Should().Equal(840, 168);
+        // pool 1120 (two members, 12 %), 560 each; the monster is level 50: level 40 has a factor of 1.50, level 60 of 0.50
+        PartyExperience.Split(1000, 50, [40u, 60u], 12, byLevel: false).Should().Equal(840, 280);
     }
 
     [Fact]
     public void ByLevel_ShareInProportionToLevel_EachWithItsOwnLevelFactor()
     {
-        // pool 1120; weights 40 and 60 of 100: 448 and 672, then the factors 1.50 and 0.30
-        PartyExperience.Split(1000, 50, [40u, 60u], 12, byLevel: true).Should().Equal(672, 201);
+        // pool 1120; weights 40 and 60 of 100: 448 and 672, then the factors 1.50 and 0.50
+        PartyExperience.Split(1000, 50, [40u, 60u], 12, byLevel: true).Should().Equal(672, 336);
     }
 
     [Fact]

@@ -318,13 +318,8 @@ public class DeltaChances
         105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180, // +1 .. +15
     ];
 
-    /// <summary>The original's table for the other monsters</summary>
-    public static readonly IReadOnlyList<uint> OriginalNormal =
-    [
-        1, 5, 10, 20, 30, 50, 70, 80, 85, 90, 92, 94, 96, 98, 100, // -15 .. -1
-        100, // 0
-        105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180, // +1 .. +15
-    ];
+    /// <summary>The table for the other monsters: the one of the experience of a kill too (<see cref="Pallasite.Core.Constants.ExperienceConstants.Table"/>)</summary>
+    public static readonly IReadOnlyList<uint> OriginalNormal = Pallasite.Core.Constants.ExperienceConstants.Table;
 
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<uint> Boss { get; set; } = [];
