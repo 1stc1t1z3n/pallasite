@@ -93,6 +93,22 @@ public sealed partial class WriteBehindQueue
                 if (touched != 1) return false;
             }
 
+            if (e.Around.Length > 0)
+            {
+                var (positions, account) = (e.Around.Select(x => x.Position).ToList(), e.AccountId);
+                var found = await db.StorageItems.Where(x => x.AccountId == account && positions.Contains(x.Position))
+                    .Select(x => new { x.Position, x.Id }).ToListAsync(token);
+                foreach (var row in found)
+                {
+                    if (!e.Around.Any(x => x.Position == row.Position && x.Id == row.Id)) return false;
+                }
+
+                foreach (var row in e.Around)
+                {
+                    if (row.Id != Guid.Empty && !found.Any(x => x.Position == row.Position && x.Id == row.Id)) return false;
+                }
+            }
+
             if (e.FreeCells.Length > 0)
             {
                 foreach (var cell in e.FreeCells)

@@ -17,7 +17,7 @@ public static class AlignmentRules
     public const uint FasterByKillItem = 70051;
     public const uint FasterByTimeItem = 70050;
 
-    /// <summary>PARTY_DEFAULT_RANGE: the party members this close to the murderer share the penalty</summary>
+    /// <summary>The original's default party range: the party members this close to the murderer share the penalty</summary>
     public const int PartyRange = 5000;
 
     public static int Clamp(long value) => (int)Math.Clamp(value, Min, Max);
@@ -57,7 +57,7 @@ public static class AlignmentRules
 
     /// <summary>
     /// Whole minutes played: 5 a minute; 60 for a negative alignment (120 with the item 70050). Nothing in a
-    /// peace zone (BAN_PK).
+    /// peace zone (a map area where fighting players is banned).
     /// </summary>
     public static int PlayTime(int minutes, int alignment, bool fasterItem, bool peaceZone)
     {

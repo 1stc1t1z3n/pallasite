@@ -97,13 +97,13 @@ internal sealed class ItemAttributeTables(ILogger<ItemAttributeTables> logger, I
 /// Random bonuses as the original: up to 5 normal bonuses (slots 0-4) drawn from
 /// <c>item_attr</c> by probability, never one the item already has (its proto included), and up to 2 rare ones
 /// (slots 5-6) drawn evenly from <c>item_attr_rare</c> at level 5 (or the kind's highest). <c>roll(min, max)</c> is
-/// inclusive, as the original's <c>number</c>. Works on a copy of the bonuses the caller then saves.
+/// inclusive, as the original's random numbers. Works on a copy of the bonuses the caller then saves.
 /// </summary>
 internal static class ItemBonuses
 {
     public const int NORMAL = 5, RARE = 2, MAX_LEVEL = 5;
 
-    /// <summary>The chance (%) an add bonus item works, by the bonuses already there (aiItemAttributeAddPercent)</summary>
+    /// <summary>The chance (%) an add bonus item works, by the bonuses already there, as the original's table</summary>
     public static readonly int[] AddPercent = [100, 80, 60, 50, 30];
 
     /// <summary>The chance (%) of each level, 1 to 5, of an added bonus</summary>
@@ -216,7 +216,7 @@ internal static class ItemBonuses
     }
 
     // Putting a bonus: the level by the table (a table short of 100 % can give level 6, which puts nothing),
-    // then PutAttributeWithLevel
+    // then the bonus of that level
     private static void Put(IReadOnlyList<ItemAttributeRow> table, ItemData proto, ItemAttribute[] bonuses,
         int[] levels, Func<int, int, int> roll)
     {

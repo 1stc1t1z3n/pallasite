@@ -29,16 +29,12 @@ public class MallNotAvailableHandler :
     }
 }
 
-/// <summary>Private shops and their search (S2-62): one line to the player, nothing for closing the search</summary>
+/// <summary>The search of the private shops (a later step of S2-62): one line to the player, nothing for closing the search</summary>
 public class PrivateShopNotAvailableHandler :
-    IGamePacketHandler<MyShopBuild>,
     IGamePacketHandler<PrivateShopSearch>,
     IGamePacketHandler<PrivateShopSearchBuy>,
     IGamePacketHandler<PrivateShopSearchClose>
 {
-    public Task ExecuteAsync(GamePacketContext<MyShopBuild> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
     public Task ExecuteAsync(GamePacketContext<PrivateShopSearch> ctx, CancellationToken token = default) =>
         SayAsync(ctx.Connection);
 
@@ -66,7 +62,6 @@ public class IgnoredClientPacketsHandler :
     IGamePacketHandler<ScriptSelectItem>,
     IGamePacketHandler<PartySetState>,
     IGamePacketHandler<PartyUseSkill>,
-    IGamePacketHandler<GuildCreateAnswer>,
     IGamePacketHandler<GuildRemoveMemberRequest>,
     IGamePacketHandler<GuildChangeMemberGrade>,
     IGamePacketHandler<GuildUseSkill>,
@@ -85,7 +80,6 @@ public class IgnoredClientPacketsHandler :
     public Task ExecuteAsync(GamePacketContext<ScriptSelectItem> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<PartySetState> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<PartyUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<GuildCreateAnswer> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildRemoveMemberRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildChangeMemberGrade> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;

@@ -191,6 +191,13 @@ public class OutgoingPacketTests
         );
     }
 
+    /// <summary>GC 82: only the header (the client opens its guild name window); the answer is CG 81</summary>
+    [Fact]
+    public void GuildCreateRequest()
+    {
+        _serializer.Serialize(new GuildCreateRequest()).Should().Equal(new byte[] { 0x52 });
+    }
+
     [Fact]
     public void CharacterDead()
     {
@@ -218,8 +225,8 @@ public class OutgoingPacketTests
     }
 
     /// <summary>
-    /// F2-03: the element points travel at the indices of the original's POINT_ATTBONUS_STONE (138) to
-    /// POINT_ATTBONUS_DARK (143), each a little-endian u32 at byte 1 + 4 × index of TPacketGCPoints
+    /// F2-03: the element points travel at the original's point indices 138 (bonus against metin stones) to
+    /// 143 (dark), each a little-endian u32 at byte 1 + 4 × index of TPacketGCPoints
     /// (header, then 255 points of 4 bytes)
     /// </summary>
     [Theory]
@@ -301,7 +308,7 @@ public class OutgoingPacketTests
     /// <summary>
     /// The affect flags where the original client reads them: the two affect flag words (bits 0, then bits 1) at byte 35
     /// of TPacketGCCharacterAdd (43 bytes, with the level and the AI flag) and byte 18 of TPacketGCCharacterUpdate (41
-    /// bytes). Bit n is the client's affect n: the movement speed potion (AFF_MOV_SPEED_POTION, 12th of the original's
+    /// bytes). Bit n is the client's affect n: the movement speed potion (12th of the original's
     /// list) is bit 11; bit 32 is the first of bits[1].
     /// </summary>
     [Fact]

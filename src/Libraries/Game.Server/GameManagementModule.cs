@@ -15,7 +15,17 @@ namespace Pallasite.Game;
 
 public sealed record ManagedChannel(string Name, bool Online, int Players);
 
-public sealed record ManagedStatus(string Realm, bool Online, int PlayersOnline, IReadOnlyList<ManagedChannel> Channels);
+/// <summary>The experience rate in percent from this level up to the next band</summary>
+public sealed record ManagedExpBand(int From, int Rate);
+
+/// <summary>The rates in force (BAL-01); the experience ones are the effective bands, x1 from level 0 when none is configured</summary>
+public sealed record ManagedRates(IReadOnlyList<ManagedExpBand> Exp);
+
+/// <summary>The most a sash absorbs, in percent (BAL-11)</summary>
+public sealed record ManagedSash(int MaxAbsorption);
+
+public sealed record ManagedStatus(string Realm, bool Online, int PlayersOnline, IReadOnlyList<ManagedChannel> Channels, ManagedRates Rates,
+    ManagedSash Sash);
 
 public sealed record ManagedChannelHealth(string Name, string State, int? Players, double? TickP99Ms, int? Entities, DateTime? StartedAtUtc);
 
@@ -43,6 +53,8 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
 {
     /// <summary>The time one tick may take: a second divided by the tick rate</summary>
     private readonly double _tickLimitMs = 1000.0 / (game?.Value ?? new GameOptions()).TickRate;
+    private readonly ManagedSash _sash = new((game?.Value ?? new GameOptions()).Sash.MaxAbsorption);
+    private readonly ManagedRates _rates = new(Bands((game?.Value ?? new GameOptions()).Rates));
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly string _channel = configuration["Management:ChannelName"] is { Length: > 0 and <= 32 } name ? name : "game";
     private readonly string _realm = configuration["Management:Realm"] is { Length: > 0 and <= 32 } realm ? realm : "realm";
@@ -63,12 +75,15 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
                 ? Results.Json(receipt, ManagementJson.Strict) : ManagementJson.NotFound("command-not-found"));
     }
 
+    private static List<ManagedExpBand> Bands(RatesOptions rates) =>
+        rates.Exp.Count == 0 ? [new ManagedExpBand(0, 100)] : [.. rates.Exp.OrderBy(b => b.From).Select(b => new ManagedExpBand(b.From, b.Rate))];
+
     private int Online() => tickStats.Online.Count;
 
     private IResult Status(ManagementCall call)
     {
         var online = Online();
-        return Results.Json(new ManagedStatus(_realm, true, online, [new ManagedChannel(_channel, true, online)]), ManagementJson.Strict);
+        return Results.Json(new ManagedStatus(_realm, true, online, [new ManagedChannel(_channel, true, online)], _rates, _sash), ManagementJson.Strict);
     }
 
     private IResult Health(ManagementCall call)

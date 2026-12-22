@@ -177,7 +177,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         }
     }
 
-    // Point 3: monster gold, like the original's RewardGold. A king of the player's level always drops (100%) and,
+    // Point 3: monster gold, like the original's gold reward. A king of the player's level always drops (100%) and,
     // not being a metin, bursts into 25-35 piles without an owner: 25 with the lowest dice, 35 with the highest.
     [Theory]
     [InlineData(false, 35)]

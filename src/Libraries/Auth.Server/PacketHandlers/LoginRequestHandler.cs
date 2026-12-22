@@ -34,7 +34,7 @@ public enum LoginFailedBecause
 
     /// <summary>
     /// S2-09: too many wrong logins from this IP or for this account. The original has no such lock; this is its
-    /// nearest message, the client's LOGIN_FAILURE_BLOCK_ID ("A tua conta está bloqueada."). Also what an account
+    /// nearest message, the client's blocked account message ("A tua conta está bloqueada."). Also what an account
     /// with a suspension or a ban in force gets (S2-50), only after the password was right
     /// </summary>
     [EnumMember(Value = "BLOCK")] LOCKED,

@@ -66,7 +66,20 @@ public class GuildManager : IGuildManager
             .FirstOrDefaultAsync(token);
     }
 
-    public async Task<GuildData> CreateGuildAsync(string name, uint leaderId, CancellationToken token = default)
+    public Task<GuildData> CreateGuildAsync(string name, uint leaderId, CancellationToken token = default) =>
+        AddGuildAsync(name, leaderId, withLeader: true, token);
+
+    public async Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default)
+    {
+        var old = Now.AddMinutes(-PendingMinutes);
+        await _db.Guilds.Where(x => x.CreatedAt < old && !x.Members.Any()).ExecuteDeleteAsync(token);
+        return await AddGuildAsync(name, leaderId, withLeader: false, token);
+    }
+
+    // a reserved guild lives this long while its founder is being charged; seconds, in practice
+    private const int PendingMinutes = 10;
+
+    private async Task<GuildData> AddGuildAsync(string name, uint leaderId, bool withLeader, CancellationToken token)
     {
         var leaderRank = new GuildRank { Position = 1, Name = "Leader", Permissions = GuildRankPermissions.ALL };
         var guild = new Guild
@@ -74,10 +87,11 @@ public class GuildManager : IGuildManager
             Name = name,
             OwnerId = leaderId,
             Level = 1,
-            Members = new List<GuildMember>
-            {
-                new GuildMember { PlayerId = leaderId, IsLeader = true, Rank = leaderRank }
-            },
+            CreatedAt = Now,
+            UpdatedAt = Now,
+            Members = withLeader
+                ? new List<GuildMember> { new GuildMember { PlayerId = leaderId, IsLeader = true, Rank = leaderRank } }
+                : new List<GuildMember>(),
             Ranks = Enumerable.Range(2, GuildConstants.RANKS_LENGTH - 1)
                 .Select(rank => new GuildRank { Position = (byte)rank, Name = "Member" })
                 .Prepend(leaderRank)
@@ -102,10 +116,13 @@ public class GuildManager : IGuildManager
             throw new NameInUseException($"The guild name {name} is in use", e);
         }
 
-        await _db.Players
-            .Where(x => x.Id == leaderId)
-            .ExecuteUpdateAsync(setter => setter
-                .SetProperty(p => p.GuildId, guild.Id), token);
+        if (withLeader)
+        {
+            await _db.Players
+                .Where(x => x.Id == leaderId)
+                .ExecuteUpdateAsync(setter => setter
+                    .SetProperty(p => p.GuildId, guild.Id), token);
+        }
 
         return new GuildData
         {
@@ -116,6 +133,28 @@ public class GuildManager : IGuildManager
             OwnerId = leaderId
         };
     }
+
+    public async Task<bool> CompleteFoundingAsync(uint guildId, uint leaderId, CancellationToken token = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        if (!await _db.Guilds.AnyAsync(x => x.Id == guildId, token) ||
+            await _db.GuildMembers.AnyAsync(x => x.PlayerId == leaderId, token))
+        {
+            return false;
+        }
+
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+        _db.GuildMembers.Add(new GuildMember { GuildId = guildId, PlayerId = leaderId, RankPosition = 1, IsLeader = true });
+#pragma warning restore VSTHRD103
+        await _db.SaveChangesAsync(token);
+        await _db.Players.Where(x => x.Id == leaderId)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, guildId), token);
+        await transaction.CommitAsync(token);
+        return true;
+    }
+
+    public async Task AbandonGuildAsync(uint guildId, CancellationToken token = default) =>
+        await _db.Guilds.Where(x => x.Id == guildId && !x.Members.Any()).ExecuteDeleteAsync(token);
 
     public async Task<uint> CreateNewsAsync(uint guildId, string message, uint playerId,
         CancellationToken token = default)

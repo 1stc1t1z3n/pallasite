@@ -24,7 +24,7 @@ public abstract class Quest : IQuest
     private TaskCompletionSource<string>? _currentInputTask;
     private int _currentChoiceCount;
 
-    /// <summary>Above this the client means "continue" (the original's ScriptAnswer: answer > 250 resumes)</summary>
+    /// <summary>Above this the client means "continue" (the original: an answer above 250 resumes)</summary>
     private const byte MAX_CHOICE_ANSWER = 250;
 
     protected Quest(QuestState state, IPlayerEntity player)

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.Game.World.Entities;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
@@ -25,7 +26,7 @@ public class UseSkillHandler : IGamePacketHandler<PlayerUseSkill>
     internal static void Apply(IGameConnection connection, PlayerUseSkill packet, ILogger logger)
     {
         var player = connection.Player;
-        if (player is null) return;
+        if (player is null || player is PlayerEntity { OwnShop: not null }) return; // a shop is open: no skills
 
         if (!Enum.IsDefined((ESkill)(byte)packet.SkillId))
         {

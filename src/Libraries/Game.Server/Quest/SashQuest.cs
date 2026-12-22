@@ -4,7 +4,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest;
 
-/// <summary>The sash NPC (F2-04): asks which window and opens it (the original's quest calls pc.open_sash)</summary>
+/// <summary>The sash NPC (F2-04): asks which window and opens it (the original's quest opens it too)</summary>
 [Quest]
 public class SashQuest : Quest
 {

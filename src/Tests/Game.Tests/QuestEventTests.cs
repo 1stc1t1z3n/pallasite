@@ -203,7 +203,7 @@ public class QuestEventTests
         quests.InitializePlayer(player);
         var dialog = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then a choice
 
-        // the original's ScriptAnswer: every answer above 250 is "continue", never an option
+        // as the original: every answer above 250 is "continue", never an option
         player.CurrentQuest!.Answer(answer).Should().BeTrue();
         dialog.IsCompleted.Should().BeFalse("the choice still waits for an option");
     }

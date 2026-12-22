@@ -93,6 +93,17 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 - **Sanction:** the auth server writes the sanction (with the `id`) and only then drops the session on every core. The reason of the
   request is internal; what the player reads comes in the command. Lifting first confirms the sanction belongs to that account.
 
+### Status (credential `Site`, game process)
+
+`GET /management/v1/status` answers what the site shows to everyone, and nothing that is not public:
+
+| Field | Meaning |
+|---|---|
+| `realm`, `online` | the realm's name and whether the process answers |
+| `playersOnline`, `channels[]` | players now (published by the tick about once a second) and the same by channel (`name`, `online`, `players`) |
+| `sash.maxAbsorption` | the most a sash absorbs, in percent (BAL-11) |
+| `rates.exp[]` | the experience rate in force (BAL-01) by level range: `{from, rate}`, `rate` in percent (250 is x2.5), from `from` up to the next band. Without a configuration: one band, `{from: 0, rate: 100}` |
+
 ### 5. Player account (credential `Site`)
 
 Principle: whoever holds the site process must not be able to take over accounts. The Site credential alone can neither set a password,

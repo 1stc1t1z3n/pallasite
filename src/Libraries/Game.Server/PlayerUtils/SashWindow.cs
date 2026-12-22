@@ -19,7 +19,7 @@ namespace Pallasite.Game.PlayerUtils;
 /// </summary>
 // The state is changed by this player's packets and by Die, all on the tick since S1-60 step 3 (ADR-001); a refine
 // waiting for the database lets the tick go, so Die can still close the window between its steps.
-internal sealed class SashWindow(IItemManager items)
+internal sealed class SashWindow(IItemManager items, int cap)
 {
     /// <summary>How far from the NPC the window works; the original does not check (the client closes at 1000)</summary>
     internal const int MAX_DISTANCE = 2000;
@@ -156,7 +156,7 @@ internal sealed class SashWindow(IItemManager items)
         if (success)
         {
             sockets[Sash.ABSORPTION_SOCKET] = Math.Min(min == max ? min : player.RollInclusive(min + 1, max),
-                Sash.MAX_ABSORPTION);
+                cap);
         }
 
         // Success: the first sash becomes the result (same cell, bonuses and absorbed item), the second goes.
@@ -170,7 +170,7 @@ internal sealed class SashWindow(IItemManager items)
         }
         else
         {
-            player.SendChatInfo(grade == 4 ? $"Nova taxa de absorção: {Sash.Absorption(sash, proto)}%" : "Falhou.");
+            player.SendChatInfo(grade == 4 ? $"Nova taxa de absorção: {Sash.Absorption(sash, proto, cap)}%" : "Falhou.");
         }
 
         var reply = Reply(SashEvent.Refined);
@@ -181,7 +181,9 @@ internal sealed class SashWindow(IItemManager items)
     private async Task AbsorbAsync(PlayerEntity player, ItemInstance sash, ItemData proto, ItemInstance other)
     {
         var sockets = (int[])sash.Sockets.Clone();
-        sockets[Sash.ABSORPTION_SOCKET] = Sash.Absorption(sash, proto); // written now, capped
+        // written now when the sash has none yet (its grade's, capped); one it has stays as stored, also above the cap:
+        // the cap cuts what is read, never what is kept
+        if (sockets[Sash.ABSORPTION_SOCKET] <= 0) sockets[Sash.ABSORPTION_SOCKET] = Sash.Absorption(sash, proto, cap);
         sockets[Sash.ABSORBED_SOCKET] = (int)other.ItemId;
         var bonuses = new ItemAttribute[ItemInstance.ATTRIBUTE_COUNT];
         for (var i = 0; i < bonuses.Length; i++)
@@ -227,7 +229,7 @@ internal sealed class SashWindow(IItemManager items)
                 return "Só podes juntar faixas do mesmo grau.";
             }
 
-            return Sash.Absorption(item, proto) >= Sash.MAX_ABSORPTION
+            return Sash.Absorption(item, proto, cap) >= cap
                 ? "Esta faixa já tem a absorção máxima."
                 : null;
         }
@@ -243,7 +245,7 @@ internal sealed class SashWindow(IItemManager items)
             return default;
         }
 
-        var current = Sash.Absorption(sash, proto);
+        var current = Sash.Absorption(sash, proto, cap);
         if (!_combination)
         {
             return (sash.ItemId, current, current);
@@ -251,7 +253,7 @@ internal sealed class SashWindow(IItemManager items)
 
         var grade = Sash.Grade(proto);
         var vnum = grade < 4 && items.GetItem(sash.ItemId + 1) is not null ? sash.ItemId + 1 : sash.ItemId;
-        var (min, max) = Sash.CombineAbsorption(grade, current);
+        var (min, max) = Sash.CombineAbsorption(grade, current, cap);
         return (vnum, min, max);
     }
 

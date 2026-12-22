@@ -69,7 +69,7 @@ handler: the packet manager picks the last handler it finds for a packet, so a p
 | 52 | 0x34 | use skill | PlayerUseSkill | Handled |  |
 | 53 | 0x35 | add fly targeting | AddFlyTargeting | Handled |  |
 | 54 | 0x36 | shoot | Shoot | Handled |  |
-| 55 | 0x37 | myshop | MyShopBuild | Read, one text | "not available yet" (PT/EN) |
+| 55 | 0x37 | myshop | MyShopBuild | Handled: opens a private shop (`docs/design/private-shops.md`) | - |
 | 60 | 0x3C | item use to item | ItemUseToItem | Handled |  |
 | 61 | 0x3D | target | TargetChange | Handled |  |
 | 65 | 0x41 | warp | WarpRequest | Read, nothing | feature not built yet |
@@ -86,7 +86,7 @@ handler: the packet manager picks the last handler it finds for a packet, so a p
 | 77 | 0x4D | safebox item move | SafeboxItemMove | Handled (S2-60) | `StorageHandlers`: a move inside the storage |
 | 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
 | 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x08, 0x0C, 0x0D, 0x01, 0x09, 0x0E read, nothing |
-| 81 | 0x51 | answer make guild | GuildCreateAnswer | Read, nothing | feature not built yet |
+| 81 | 0x51 | answer make guild | GuildCreateAnswer | Handled | the name typed in the window the guild manager opened (GC 82); [guilds.md](guilds.md) |
 | 82 | 0x52 | fishing | FishingAction | Read, nothing | feature not built yet |
 | 83 | 0x53 | give item | ItemGive | Handled |  |
 | 90 | 0x5A | empire | Empire | Handled |  |

@@ -195,7 +195,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
     private static bool CanStart(PlayerEntity p) =>
         p.CanKeepTrade && p.Trade is null && p.Shop is null && !p.SashWindow.IsOpen && p.PendingTrades == 0 &&
-        !p.RewardPending;
+        !p.RewardPending && p.OwnShop is null && p.Visiting is null;
 
     private static bool Near(PlayerEntity player, IEntity npc) =>
         npc.Map == player.Map && player.DistanceTo(npc) <= MAX_DISTANCE;
@@ -203,7 +203,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     /// <summary>Open, nothing in flight, and everything a storage action needs still true now</summary>
     private bool Ready(PlayerEntity p) =>
         IsOpen && !_busy && _npc is { } npc && Near(p, npc) && p.CanReceiveReward && p.Trade is null &&
-        p.Shop is null && p.PendingTrades == 0;
+        p.Shop is null && p.PendingTrades == 0 && p.OwnShop is null && p.Visiting is null;
 
     // ---- password
 
@@ -496,6 +496,28 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
     }
 
+    /// <summary>
+    /// What sits at the two cells above each of the cells, as memory has it: the top of a tall item that covers one of them would be
+    /// there, and the database must still say the same (an empty id: nothing).
+    /// </summary>
+    private StoredRow[] Around(uint[] cells)
+    {
+        var rows = new Dictionary<uint, StoredRow>();
+        foreach (var cell in cells)
+        {
+            for (var k = 1; k <= 2; k++)
+            {
+                var at = (long)cell - k * Columns;
+                if (at < 0 || at >= _cells.Length || cells.Contains((uint)at)) continue;
+                rows[(uint)at] = _cells[at] is { } above && above.Position == at
+                    ? new StoredRow(above.Id, (uint)at, above.Count)
+                    : new StoredRow(Guid.Empty, (uint)at, 0);
+            }
+        }
+
+        return [.. rows.Values];
+    }
+
     private static uint[] CellsOf(uint cell, int size)
     {
         var cells = new uint[size];
@@ -541,7 +563,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         {
             using var move = MoveScope.Begin(MoveReason.StorageDeposit);
             using var unit = p.BeginWriteUnit();
-            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, [], [bagRow], cells, p.Session);
+            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, [], [bagRow], cells, p.Session, Around(cells));
             p.QueueItemDelete(item);
             p.WriteBehind.SaveStorageItem(_account, item, slot, p.Player.Id, p.Session);
             outcome = await OutcomeOfAsync(unit.CommitAsync());
@@ -710,7 +732,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         try
         {
             using var unit = p.BeginWriteUnit();
-            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, expectRows, [], freeCells, p.Session);
+            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, expectRows, [], freeCells, p.Session, Around(freeCells));
             foreach (var (save, cell) in saves)
             {
                 // the part that was split off points to the stack it came from

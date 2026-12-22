@@ -408,6 +408,59 @@ public class GuildTests(TestDatabases databases)
             "no penalty for a guild that still exists");
     }
 
+    // Founding with a fee: the guild is written first with no member (that decides the name), the founder is added with
+    // the charge, a guild left without a member (a crash in between) is purged after ten minutes. On every provider.
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Founding_ReserveHoldsTheNameWithoutAMember_CompleteGivesTheLeader_AndAnOrphanIsPurgedAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var services = await SetupServicesAsync(time, database: (provider, await databases.CreateAsync(provider)));
+        var db = services.GetRequiredService<GameDbContext>();
+        db.Players.Add(new Player
+        {
+            Id = 2, AccountId = Guid.NewGuid(), Name = "Fundadora", Empire = EEmpire.SHINSOO, CreatedAt = default,
+            UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 40, Experience = 0, Gold = 0,
+            St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0,
+            BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0
+        });
+        await db.SaveChangesAsync(ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+
+        var reserved = await gm.ReserveGuildAsync("Nova", 2, ct);
+        (await gm.GetGuildByIdAsync(reserved.Id, ct))!.Members.Should().BeEmpty();
+        (await gm.GetGuildForPlayerAsync(2, ct)).Should().BeNull("nobody is in it yet");
+        (await gm.GetGuildByNameAsync("NOVA", ct)).Should().NotBeNull("the name is held");
+        var again = () => gm.ReserveGuildAsync("NOVA", 1, ct);
+        await again.Should().ThrowAsync<NameInUseException>();
+
+        // abandoned: gone; a guild with a member is never deleted this way
+        await gm.AbandonGuildAsync(reserved.Id, ct);
+        (await gm.GetGuildByIdAsync(reserved.Id, ct)).Should().BeNull();
+        var existing = (await gm.GetGuildForPlayerAsync(1, ct))!;
+        await gm.AbandonGuildAsync(existing.Id, ct);
+        (await gm.GetGuildByIdAsync(existing.Id, ct)).Should().NotBeNull();
+
+        // completed: the leader, with the first rank, and the guild on the player's row; once only
+        var second = await gm.ReserveGuildAsync("Outra", 2, ct);
+        (await gm.CompleteFoundingAsync(second.Id, 2, ct)).Should().BeTrue();
+        var founded = (await gm.GetGuildForPlayerAsync(2, ct))!;
+        founded.Id.Should().Be(second.Id);
+        founded.Members.Should().ContainSingle().Which.Id.Should().Be(2u);
+        (await gm.IsLeaderAsync(2, ct)).Should().BeTrue();
+        (await gm.CompleteFoundingAsync(second.Id, 2, ct)).Should().BeFalse("he is in a guild already");
+        (await gm.CompleteFoundingAsync(999_999, 1, ct)).Should().BeFalse("the guild is gone");
+
+        // an orphan older than ten minutes is purged by the next reservation; a guild with a leader is not
+        var orphan = await gm.ReserveGuildAsync("Orfa", 1, ct);
+        time.Advance(TimeSpan.FromMinutes(11));
+        await gm.ReserveGuildAsync("Seguinte", 1, ct);
+        (await gm.GetGuildByIdAsync(orphan.Id, ct)).Should().BeNull();
+        (await gm.GetGuildByIdAsync(second.Id, ct)).Should().NotBeNull();
+        (await gm.GetGuildByIdAsync(existing.Id, ct)).Should().NotBeNull();
+    }
+
     private static async Task<IGuildManager> SetupGuildAsync()
     {
         var services = await SetupServicesAsync(new FakeTimeProvider());

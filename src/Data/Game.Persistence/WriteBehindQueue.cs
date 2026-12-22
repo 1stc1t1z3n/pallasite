@@ -11,6 +11,7 @@ using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 
 namespace Pallasite.Game.Persistence;
 
@@ -308,6 +309,23 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// The last step of founding a guild: the leader's member row and the guild id on the player's row. Queue it in a
+    /// <see cref="BeginUnit"/> with the charge of the fee (the player's row): the guild gets its leader when, and only
+    /// when, the yang is taken. No I/O: safe in the tick. The guild itself (name, ranks) was written before, without
+    /// members, so the name was decided before anything was charged.
+    /// </summary>
+    public void SaveGuildFounding(uint guildId, uint leaderId, PlayerSession? session = null)
+    {
+        var writer = WriterOf(leaderId, session);
+        if (_deadPlayers.ContainsKey(KeyOf(writer, leaderId)))
+        {
+            return;
+        }
+
+        Enqueue(new Op(default, null, null, null, null, new GuildFoundingOp(guildId, leaderId, writer)));
+    }
+
+    /// <summary>
     /// Replaces the saved state of one quest of the player (QM-03) with a copy of <paramref name="state"/>: the state name
     /// and all its flags as they are now (what is not in it any more goes). Rows saved under <see cref="QuestStateData.Replaces"/>
     /// (older ids of the quest) go too. Coalesced per player and quest. No I/O: safe in the tick, and inside
@@ -360,15 +378,18 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <paramref name="freeCells"/> (the top cell of an item). If one is not so, the whole unit is refused with a
     /// <see cref="StorageConflictException"/> and the rest of the batch is written. The rows checked stay locked until the commit.
     /// </summary>
-    // ponytail: a free cell only looks at the top cell of the other rows, not at the cells a tall item covers.
+    // <paramref name="around"/> closes the gap for tall items: a row of the account may sit at one of those cells only if it is listed with
+    // the same id (an entry with an empty id says nothing may be there). The caller lists the cells above each free cell, where the top of a
+    // tall item that covers it would be, as it read them.
     public void ExpectStorage(Guid accountId, uint playerId, IReadOnlyList<StoredRow> inStorage,
-        IReadOnlyList<StoredRow> inBag, IReadOnlyList<uint> freeCells, PlayerSession? session = null)
+        IReadOnlyList<StoredRow> inBag, IReadOnlyList<uint> freeCells, PlayerSession? session = null,
+        IReadOnlyList<StoredRow>? around = null)
     {
         ArgumentNullException.ThrowIfNull(inStorage);
         ArgumentNullException.ThrowIfNull(inBag);
         ArgumentNullException.ThrowIfNull(freeCells);
         Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, accountId, [.. inStorage],
-            [.. inBag], [.. freeCells], WriterOf(playerId, session))));
+            [.. inBag], [.. freeCells], [.. around ?? []], WriterOf(playerId, session))));
     }
 
     /// <summary>
@@ -724,6 +745,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         StorageSettingsOp settings => KeyOf(settings.Session, settings.PlayerId),
         StorageExpectOp expect => KeyOf(expect.Session, expect.PlayerId),
         StorageTryOp attempt => KeyOf(attempt.Session, attempt.PlayerId),
+        GuildFoundingOp founding => KeyOf(founding.Session, founding.LeaderId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
 
@@ -1171,6 +1193,18 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 await WriteStorageAsync(db, _changes, token);
             }
 
+            foreach (var founding in _changes.Foundings)
+            {
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                db.GuildMembers.Add(new GuildMember
+                {
+                    GuildId = founding.GuildId, PlayerId = founding.LeaderId, RankPosition = 1, IsLeader = true,
+                });
+#pragma warning restore VSTHRD103
+                await db.Players.Where(x => x.Id == founding.LeaderId)
+                    .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, founding.GuildId), token);
+            }
+
             if (LogMovements) EmitAggregates(db, movedAt);
 
             // A new context per batch: a failed batch leaves no Added entity behind for the next one
@@ -1445,7 +1479,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
-        uint[] FreeCells, PlayerSession? Session);
+        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session);
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
@@ -1458,6 +1492,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>The whole settings row of the storage of an account, replacing the saved one</summary>
     private sealed record StorageSettingsOp(uint PlayerId, Guid AccountId, StorageSettingsData Data, PlayerSession? Session);
+
+    /// <summary>A guild gets its leader (member row and the id on the player's row)</summary>
+    private sealed record GuildFoundingOp(uint GuildId, uint LeaderId, PlayerSession? Session);
 
     private readonly record struct QuickSlotRow(byte Slot, byte Type, byte Value);
 
@@ -1478,12 +1515,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<Guid, StorageItemOp> StorageItems = new();
         public readonly Dictionary<Guid, StorageSettingsOp> StorageSettings = new();
         public readonly List<StorageTryOp> StorageTries = new();
+        public readonly List<GuildFoundingOp> Foundings = new();
         public bool HasExpectations;
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0 && StorageTries.Count == 0;
+                               StorageSettings.Count == 0 && StorageTries.Count == 0 && Foundings.Count == 0;
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1504,6 +1542,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             StorageSettings.Clear();
             StorageTries.Clear();
             HasExpectations = false;
+            Foundings.Clear();
             Sessions.Clear();
         }
 
@@ -1553,6 +1592,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(settings.Session, settings.PlayerId));
                 StorageSettings[settings.AccountId] = settings;
+            }
+            else if (op.Row is GuildFoundingOp founding)
+            {
+                Sessions.Add(KeyOf(founding.Session, founding.LeaderId));
+                Foundings.Add(founding);
             }
             else if (op.Row is QuickSlotsOp quickSlots)
             {

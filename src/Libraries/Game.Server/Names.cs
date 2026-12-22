@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace Pallasite.Game;
 
 /// <summary>
-/// Names of characters and guilds, as the original's check_name_alphabet (the European locales): ASCII letters and
+/// Names of characters and guilds, as the original checks them in its European locales: ASCII letters and
 /// digits only, so a name has one form (no accents, no look-alikes) and compares case-insensitively everywhere.
 /// </summary>
 internal static class Names

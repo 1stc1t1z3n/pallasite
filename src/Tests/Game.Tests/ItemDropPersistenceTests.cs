@@ -720,7 +720,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         }
     }
 
-    // Rule 3: a sale that would take the player to the original's GOLD_MAX (2,000,000,000) is refused.
+    // Rule 3: a sale that would take the player to the original's most gold (2,000,000,000) is refused.
     [Fact]
     public async Task ShopSell_AtTheGoldLimit_IsRefused()
     {
@@ -738,8 +738,8 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     [Theory]
     [InlineData(100u, 0u, 1, 20)] // 100 / 5, the tax rounds to 0
     [InlineData(100u, 0u, 200, 3880)] // 20000 / 5 = 4000, - 120
-    [InlineData(10u, 1u << 3, 200, 4)] // COUNT_PER_1GOLD: 200 / 10 = 20, / 5 = 4
-    [InlineData(0u, 1u << 3, 200, 39)] // COUNT_PER_1GOLD without a price: 1 gold each, 200 / 5 = 40, - 1
+    [InlineData(10u, 1u << 3, 200, 4)] // units per gold: 200 / 10 = 20, / 5 = 4
+    [InlineData(0u, 1u << 3, 200, 39)] // units per gold without a price: 1 gold each, 200 / 5 = 40, - 1
     [InlineData(uint.MaxValue, 0u, 200, 166_644_731_046L)] // no overflow (refused later by the gold limit)
     public void SellPrice_LikeTheOriginal(uint price, uint flags, byte count, long paid)
     {

@@ -79,6 +79,7 @@ Flows covered (each with a test in `ItemDropPersistenceTests.Movements.cs`):
 | drop and pick up yang | `YangDropped`, `YangPickedUp` | `DropGoldAsync`, `PickupAsync` |
 | shop: buy, sell | `ShopBought`, `ShopSold` | `Shop.BuyAsync`, `Shop.SellAsync` |
 | trade (items and yang of both sides) | `Trade` | `Trade.Complete` |
+| sale in a private shop (item and yang, buyer and seller) | `PrivateShop` (22) | `PrivateShop.Buy` |
 | upgrade (stone, bonus, sash) | `UpgradeSuccess` | `UseOneOnAsync` |
 | refine (success or destruction) | `UpgradeSuccess`, `UpgradeFailed` | `RefineAsync` |
 | consumables and arrows | `Used` | `UseAsync`, `UseArrow` |

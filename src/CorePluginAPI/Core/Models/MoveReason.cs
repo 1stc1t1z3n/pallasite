@@ -56,6 +56,9 @@ public enum MoveReason : short
 
     /// <summary>Part of a stack moved to its own slot: the new stack points to the one it came from</summary>
     StackSplit = 21,
+
+    /// <summary>Sold in a private shop: the item from the seller to the buyer, and the yang the other way</summary>
+    PrivateShop = 22,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

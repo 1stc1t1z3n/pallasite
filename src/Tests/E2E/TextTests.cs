@@ -52,7 +52,7 @@ public sealed class TextTests(TestServer server) : IClassFixture<TestServer>
         whisper.Message.Should().Be("a  bc");
     }
 
-    /// <summary>A whisper reaches its target written in other case (as the original's FindPC), accents intact</summary>
+    /// <summary>A whisper reaches its target written in other case (as the original finds players), accents intact</summary>
     [Fact]
     public async Task Whisper_WithAccents_AnyCaseOfTheNameAsync()
     {
@@ -71,7 +71,7 @@ public sealed class TextTests(TestServer server) : IClassFixture<TestServer>
     }
 
     [Theory]
-    [InlineData("nome1", "João")] // accents: refused, as the original's check_name_alphabet
+    [InlineData("nome1", "João")] // accents: refused, as the original
     [InlineData("nome2", "Ze Ze")]
     [InlineData("nome3", "Z")] // one letter
     public async Task CreateCharacter_NotAsciiLettersAndDigits_IsRefusedAsync(string username, string name)

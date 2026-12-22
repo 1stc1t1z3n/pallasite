@@ -491,4 +491,54 @@ public partial class ItemDropPersistenceTests
         (await LedgerAddsUpAsync()).Should().BeTrue("in minus out is what each owner holds, for every item id");
         (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(12);
     }
+
+    [Fact]
+    public async Task StaleCheckin_UnderATallItemAnotherCorePlacedMeanwhile_IsRefused()
+    {
+        StorageScene();
+        var small = await BagItemAsync(VNUM, 2);
+        await OpenStorageAsync();
+        await ExpireTheLockAsync();
+        var b = await OtherCoreAsync();
+        await OpenStorageAsync(b);
+        var sword = new ItemInstance { ItemId = BIG_SWORD, Count = 1 };
+        (await b.Inventory.PlaceItemAsync(sword)).Should().BeTrue();
+        await QueueB.FlushAsync();
+        await CheckinAsync(sword, 2, b); // covers cells 2, 7 and 12; the top is not the cell A wants
+
+        await CheckinAsync(small, 12);
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        (await StoredAsync()).Should().ContainSingle().Which.Id.Should().Be(sword.Id);
+        (await BagRowsAsync()).Should().ContainSingle(x => x.Id == small.Id);
+    }
+
+    [Fact]
+    public async Task TheStorage_IsNotOpened_WhileThePlayerHasAShopOpen()
+    {
+        StorageScene();
+        await GetReadyToSellAsync();
+        var item = await HoldAsync(_player, WEAPON_A);
+        await ShopOfAsync(_player, (item, 500));
+
+        _player.Storage.Open(_player, _keeper);
+
+        _player.Storage.IsActive.Should().BeFalse();
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageNotNow));
+    }
+
+    [Fact]
+    public async Task AShop_IsNotOpened_WhileTheStorageIsOpen()
+    {
+        StorageScene();
+        await GetReadyToSellAsync();
+        var item = await HoldAsync(_player, WEAPON_A);
+        await OpenStorageAsync();
+        _player.Storage.IsOpen.Should().BeTrue();
+
+        await OpenShopAsync(_player, "Loja", Entry(item, 500));
+
+        _player.OwnShop.Should().BeNull();
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.ShopCannotOpen));
+    }
 }

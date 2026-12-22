@@ -30,7 +30,7 @@ public enum RefineOutcome
 /// <summary>The rules of the refine as pure functions (tables of cases in the tests)</summary>
 internal static class Refine
 {
-    /// <summary>The type of the blacksmith's refine (the client's REFINE_TYPE_NORMAL)</summary>
+    /// <summary>The type of the blacksmith's refine (the client's normal refine type)</summary>
     public const byte NORMAL = 0;
 
     /// <summary>The refine set of the item and its row, or null when the item can't be refined (no next vnum, no row)</summary>

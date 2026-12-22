@@ -29,6 +29,12 @@ public class GameOptions
 
     public Pallasite.Game.Friends.FriendsOptions Friends { get; set; } = new();
 
+    public PrivateShopOptions PrivateShops { get; set; } = new();
+
+    public RatesOptions Rates { get; set; } = new RatesOptions();
+
+    public SashOptions Sash { get; set; } = new SashOptions();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -46,11 +52,69 @@ public class GameOptions
     /// <summary>The language of an account that never chose one (<c>/language</c>): "pt" or "en"</summary>
     public string DefaultLanguage { get; set; } = "pt";
 
-    /// <summary>The original's PASSES_PER_SEC</summary>
+    /// <summary>The original's ticks per second</summary>
     public const int MinTickRate = 25;
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>BAL-11: the sash</summary>
+public class SashOptions
+{
+    public const int DefaultMaxAbsorption = 20;
+
+    /// <summary>The original's own maximum</summary>
+    public const int OriginalMaxAbsorption = 25;
+
+    /// <summary>
+    /// The most a sash absorbs, in percent. A combination never gives more, and a sash with more (an older one) counts as this
+    /// where its bonus is read; the item is not changed.
+    /// </summary>
+    public int MaxAbsorption { get; set; } = DefaultMaxAbsorption;
+
+    public bool IsValid => MaxAbsorption is >= 1 and <= OriginalMaxAbsorption;
+}
+
+/// <summary>BAL-01: the server rates, in percent (100 is x1)</summary>
+public class RatesOptions
+{
+    /// <summary>
+    /// The experience rate by level range: each band applies from its level up to the next band. Empty: x1 for every level.
+    /// A level below the first band is x1 too. The rate is the one of the level of the character that gets the experience
+    /// (today only the killer gets it).
+    /// </summary>
+    // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
+    public IReadOnlyList<ExpRateBand> Exp { get; set; } = [];
+
+    /// <summary>The experience rate in percent for a character of this level</summary>
+    public int ExpRateFor(uint level)
+    {
+        var rate = 100;
+        var from = -1L;
+        foreach (var band in Exp)
+        {
+            if (band.From <= level && band.From > from) (rate, from) = (band.Rate, band.From);
+        }
+
+        return rate;
+    }
+
+    /// <summary>Experience of a kill after the rate; in long, so a big rate cannot wrap around</summary>
+    public int ScaleExp(int exp, uint level) => (int)Math.Clamp(exp * (long)ExpRateFor(level) / 100, int.MinValue, int.MaxValue);
+
+    /// <summary>Startup check: no negative rate or level</summary>
+    public bool IsValid => Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate);
+
+    public const int MaxRate = 100_000;
+}
+
+/// <summary>The rate in percent from this level on</summary>
+public class ExpRateBand
+{
+    public int From { get; set; }
+
+    public int Rate { get; set; } = 100;
 }
 
 public class BattleOptions
@@ -79,20 +143,20 @@ public class BattleOptions
 
     /// <summary>
     /// S2-04: how far past the reach of a normal hit a refused hit starts to count as abuse. Closer, it is only
-    /// dropped, as the original's VICTIM_FAR: a target that ran off while the client lags lands there.
+    /// dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there.
     /// </summary>
     public int AttackAbuseMargin { get; set; } = 500;
 
     /// <summary>
-    /// S2-04: hits refused as too fast (the original's IS_SPEED_HACK) that close the connection, on the movement's
-    /// abuse counter: each is worth 1/this of what closes it. 50, as the original's SPEEDHACK_LIMIT_COUNT (50 in a
+    /// S2-04: hits refused as too fast (the original's attack speed check) that close the connection, on the movement's
+    /// abuse counter: each is worth 1/this of what closes it. 50, as the original's limit (50 in a
     /// minute); here the counter loses a correction's worth every 10 s instead of starting over every minute.
     /// 0: never closes it, only logs a warning every 50 such hits, as the original's European locales.
     /// </summary>
     public int FastAttacksToKick { get; set; } = 50;
 
     /// <summary>
-    /// S2-04: the original's SPEEDHACK_LIMIT_BONUS (80, a setting there too): the limit between two hits is the
+    /// S2-04: the original's attack speed allowance (80, a setting there too): the limit between two hits is the
     /// fastest combo step × 100 / (3 × this + the attack speed). Higher is looser.
     /// </summary>
     public int SpeedHackLimitBonus { get; set; } = 80;
@@ -104,7 +168,7 @@ public class ChatOptions
     /// <summary>
     /// The chat line (normal or shout) that makes this many in <see cref="WindowSeconds"/> is a flood:
     /// it and the next ones in the window are dropped, and <see cref="FloodAction"/> says what else happens. The
-    /// original's CHAT_HACK counter: 10 in 5 s, so 9 pass. Commands do not count, as there (they have <see cref="CommandsPerWindow"/>). 0: no limit
+    /// original's chat flood counter: 10 in 5 s, so 9 pass. Commands do not count, as there (they have <see cref="CommandsPerWindow"/>). 0: no limit
     /// </summary>
     public int FloodLinesPerWindow { get; set; } = 10;
 
@@ -151,7 +215,7 @@ public class ChatOptions
 /// <summary>S2-10: what a chat flood does besides dropping the line</summary>
 public enum ChatFloodAction
 {
-    /// <summary>Closes the connection at the first flooding line, as the original (CHAT_HACK)</summary>
+    /// <summary>Closes the connection at the first flooding line, as the original</summary>
     Disconnect,
 
     /// <summary>
@@ -164,14 +228,28 @@ public enum ChatFloodAction
 public class GuildOptions
 {
     /// <summary>
-    /// Days a player cannot join or create a guild after leaving one (original guild_withdraw_delay)
+    /// Days a player cannot join or create a guild after leaving one (the original's withdraw delay)
     /// </summary>
     public int WithdrawDelayDays { get; set; } = 1;
 
     /// <summary>
-    /// Days a player cannot join or create a guild after disbanding one (original guild_disband_delay)
+    /// Days a player cannot join or create a guild after disbanding one (the original's disband delay)
     /// </summary>
     public int DisbandDelayDays { get; set; } = 1;
+
+    /// <summary>Lowest level that can found a guild (original: 40)</summary>
+    public byte CreateMinLevel { get; set; } = 40;
+
+    /// <summary>Yang the founder pays to the guild manager (original: 200000)</summary>
+    public uint CreateFee { get; set; } = 200_000;
+
+    /// <summary>
+    /// The NPCs that found and disband guilds: the guard on the square of each kingdom's village, as in the original
+    /// </summary>
+    public IReadOnlyList<uint> ManagerNpcs { get; set; } = [11000, 11002, 11004];
+
+    /// <summary>Seconds the client's name window may stay open: an answer after that is ignored</summary>
+    public int NameWindowSeconds { get; set; } = 120;
 }
 
 public class DropOptions
@@ -202,14 +280,14 @@ public class DropOptions
 
 /// <summary>
 /// Drop percentage by level difference, index <c>monster level + 15 - player level</c> clamped to 0..30
-/// (the original's PERCENT_LVDELTA). Empty means the original's tables; a configured table has 31 entries.
+/// (as the original's drop table by level difference). Empty means the original's tables; a configured table has 31 entries.
 /// </summary>
 public class DeltaChances
 {
-    /// <summary>Entries of a table: level differences from -15 to +15 (the original's MAX_EXP_DELTA_OF_LEV)</summary>
+    /// <summary>Entries of a table: level differences from -15 to +15, as the original</summary>
     public const int Size = 31;
 
-    /// <summary>The original's aiPercentByDeltaLevForBoss_euckr</summary>
+    /// <summary>The original's table for bosses</summary>
     public static readonly IReadOnlyList<uint> OriginalBoss =
     [
         1, 3, 5, 7, 15, 30, 60, 90, 91, 92, 93, 94, 95, 97, 99, // -15 .. -1
@@ -217,7 +295,7 @@ public class DeltaChances
         105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180, // +1 .. +15
     ];
 
-    /// <summary>The original's aiPercentByDeltaLev_euckr</summary>
+    /// <summary>The original's table for the other monsters</summary>
     public static readonly IReadOnlyList<uint> OriginalNormal =
     [
         1, 5, 10, 20, 30, 50, 70, 80, 85, 90, 92, 94, 96, 98, 100, // -15 .. -1
@@ -369,4 +447,17 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The private shops (S2-62)</summary>
+public class PrivateShopOptions
+{
+    /// <summary>Item (vnum) a player must carry to open a shop; it is not used up. 0: none, as the original</summary>
+    public uint RequiredItem { get; set; }
+
+    /// <summary>Shops one player may open in a minute (opening and closing both count)</summary>
+    public int OpensPerMinute { get; set; } = 6;
+
+    /// <summary>Shop windows one player may ask for in a minute</summary>
+    public int VisitsPerMinute { get; set; } = 30;
 }

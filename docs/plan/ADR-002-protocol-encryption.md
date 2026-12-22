@@ -72,7 +72,7 @@ here it is only described, rule 9):
    connection closes. The capture should say whether the reference binary sends it; if so, it is registered with
    `[PacketPhase]` in all phases, like the handshake.
 6. The sequence byte comes from a fixed 32,768-byte table embedded in the original client and server,
-   and is turned on by the Python root (`net.SetPacketSequenceMode`). The original server closes
+   and is turned on by the client's Python root. The original server closes
    the connection if the byte does not match the table's expected position.
 
 At the same time, Hélder put on the table **changing the client to adapt to our server**,
