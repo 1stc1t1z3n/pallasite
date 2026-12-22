@@ -465,6 +465,7 @@ public partial class World : IWorld
 
         if (e is PlayerEntity { LeftTheGame: false } placed && _places.TryGetValue(placed.Player.Id, out place))
         {
+            placed.PutAtEntry = null; // the place was there at the spawn: the mark did its work
             map = place.Map; // a character with a place comes in on the copy, whatever its position says
             if (place.Map.Closing)
             {
