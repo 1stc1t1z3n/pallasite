@@ -580,13 +580,14 @@ public class Map : IMap, IMovementTerrain
 
     private void ScheduleMembersRetry(MonsterGroup group, SpawnPoint spawnPoint)
     {
+        if (_emptied) return; // a closed copy keeps no timer
         var wait = TimeSpan.FromSeconds(spawnPoint.RespawnTime);
         if (wait < MinRespawnRetry) wait = MinRespawnRetry;
         var id = 0L;
         id = _events.EnqueueEvent(() =>
         {
-            _spawnEvents?.Remove(id);
             RetryMissingMembers(group);
+            _spawnEvents?.Remove(id); // when it returns: one that threw is tried again, and can still be cancelled
             return TimeSpan.Zero;
         }, wait);
         group.MembersEventId = id;
@@ -760,7 +761,7 @@ public class Map : IMap, IMovementTerrain
     public void EnqueueGroupRespawn(MonsterGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
-        if (group.SpawnPoint is null) return;
+        if (group.SpawnPoint is null || _emptied) return; // a closed copy keeps no timer: its last monster leaves a tick after it stopped
 
         var respawnTime = TimeSpan.FromSeconds(group.SpawnPoint.RespawnTime);
         var retryTime = respawnTime > MinRespawnRetry ? respawnTime : MinRespawnRetry;
@@ -770,9 +771,9 @@ public class Map : IMap, IMovementTerrain
         var id = 0L;
         id = _events.EnqueueEvent(() =>
         {
-            _spawnEvents?.Remove(id);
             // a try that failed halfway: the ones it did spawn bring the group back when they die
             if (group.Monsters.Count == 0) SpawnGroup(group);
+            _spawnEvents?.Remove(id); // when it returns: one that threw is tried again, and can still be cancelled
             return TimeSpan.Zero;
         }, firstTime, retryAfter: retryTime);
         (_spawnEvents ??= []).Add(id);

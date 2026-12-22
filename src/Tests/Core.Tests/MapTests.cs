@@ -676,6 +676,7 @@ public class MapTests
         _ground = _ => EMapAttributes.NONE;
         await RunAsync(20_000);
         _map.Entities.Should().BeEmpty("the leader went with the close and nobody comes after");
+        _events.Count.Should().Be(0, "the last member left a tick later, and its respawn is not made either");
     }
 
     [Fact]
