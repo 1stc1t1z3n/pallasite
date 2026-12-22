@@ -14,6 +14,15 @@ python -I docs/design/drop_tables.py --share <server>/share --refine <data>/refi
 The numbers are ours. The items and monsters are not listed here: the script finds them in the operator's own data by what they are
 (kind, level, class, creature), so no table of the original enters the repository. The written file stays in the data folder, which git ignores.
 
+**What was in the file stays.** In `mob_drop_item.txt` the script only writes the groups of the monsters it covers, and their names begin with
+`drop_tables_`:
+
+- the `Kill` and `Drop` groups that others wrote for those same monsters are replaced;
+- everything else stays byte for byte: the groups of other monsters, all the `Limit` groups and the comments;
+- a second run knows its own groups by the name and writes them again, so running it twice gives the same file;
+- before the first write, the old file is copied to `mob_drop_item.txt.before-drop-tables`;
+- at the end it says how many groups it kept, replaced and wrote again.
+
 ## 1. The rules, in words
 
 1. **A monster gives pieces of its own level, never above it.** For each kind of piece it gives the best ordinary family that is not
@@ -51,7 +60,8 @@ of the times; "Count" is how many come together.
 - **A skill book** is of the two branches or so the creature was dealt; metins and strong knights give any. Only the books of the first five or six
   skills of each branch, not the later ones.
 - **Potions** follow the level of the monster: small, medium, large.
-- **Green change and green add** are the items that change and add bonuses on pieces up to level 40, which the server already has.
+- **Green change and green add** are the items that change and add bonuses on pieces up to level 40. They are the only two the script has by
+  number (71151 and 71152), because the server's own code knows them by number too.
 - **Spirit stones** are not here: metins from 25 up give one 60 % of the times by the server's configuration, and that stays.
 - **Boss boxes** wait: the server cannot open a box yet. Until then the boss drops its prizes on the ground, the same ones the box
   would have.
@@ -140,6 +150,8 @@ A special weapon of level 30, at one metin and one boss per hour: one of any kin
 
 - `drop_tables.py` stops, and writes nothing, if an item does not exist, if a piece is above the level of its monster, if a special weapon falls
   from an ordinary monster, if a chance is above one, or if a set comes later than the table demands.
+- It also stops if a chance is so small that the server would never draw it (under 1 in 4,000,000 for one item) or would be written as 0, which
+  makes the server refuse to load. It then says the line and the column of this document.
 - The written file was read with the server's own loaders (`pallasite-wiki-export`, two maps): it loads with no warning about it, and the
   chance the server gives each of 8,868 pairs of monster and item is the script's to within 0.1 %. With the same data the items that can be had
   go from 86 to more than 1,200, counting what the blacksmith makes of them.
