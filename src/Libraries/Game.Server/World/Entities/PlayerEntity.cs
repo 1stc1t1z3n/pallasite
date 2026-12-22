@@ -338,15 +338,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The place that put this player at its entry at the selection, until the spawn used or dropped it. On the tick</summary>
     internal Place? PutAtEntry { get; set; }
 
-    /// <summary>When this player last hit or was hit, on <see cref="HitClock"/> (null: never). On the tick</summary>
-    internal TimeSpan? LastFightAt { get; set; }
-
-    /// <summary>The player hit someone, or someone hit it: <see cref="InFight"/> says for how long</summary>
-    internal void MarkFight() => LastFightAt = HitClock;
-
-    /// <summary>A hit was given or taken in the last <paramref name="seconds"/> seconds</summary>
-    internal bool InFight(int seconds) => seconds > 0 && LastFightAt is { } at && HitClock - at < TimeSpan.FromSeconds(seconds);
-
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
     internal (int X, int Y)? WarpTo { get; private set; }
 
