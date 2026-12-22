@@ -81,11 +81,12 @@ public partial class PlayerEntity
     /// same. Null: yes. The first reason in the order of <see cref="Reason"/> wins, so the same state gives the same answer everywhere.
     /// A module that has its own wording uses <see cref="Refusal.Reason"/> with its text, and sends <see cref="Refusal.Text"/> when it has none.
     /// </summary>
-    internal Refusal? WhyNot(Activity what)
+    /// <param name="ownMarketRequest">The market's own request is the one in flight and is asking again (after its hold): that alone is not a reason</param>
+    internal Refusal? WhyNot(Activity what, bool ownMarketRequest = false)
     {
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
-        if (MarketBusy) return new Refusal(Reason.MarketBusy);
+        if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);
         // a visit to a shop does not refuse another one: the new visit ends the first (PrivateShop.Visit)

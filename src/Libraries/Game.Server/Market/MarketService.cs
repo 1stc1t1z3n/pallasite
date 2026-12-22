@@ -25,7 +25,7 @@ namespace Pallasite.Game.Market;
 /// queue is long. Fine while the queue is short; a commit of its own for the market is the upgrade if the market's requests wait too long.
 /// </summary>
 internal sealed class MarketService(IOptions<GameOptions> options, IItemManager items, IWorld world, TimeProvider time,
-    MarketIndex index, ILogger<MarketService> logger, ICommandManager? commands = null, SimulationThread? simulation = null)
+    MarketIndex index, ILogger<MarketService> logger, ICommandManager? commands = null, SimulationThread? simulation = null, ICacheManager? cacheManager = null)
 {
     private MarketOptions Settings => options.Value.Market;
 
@@ -36,20 +36,23 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// The one question for acting (listing, withdrawing, buying, collecting): why not now, or null. It is asked when the request arrives
     /// and again on the tick after the hold, because the world moved during the wait. Looking (searching) asks a shorter one.
     /// </summary>
-    internal Text? WhyNot(PlayerEntity p)
+    internal Text? WhyNot(PlayerEntity p, bool inFlight = false)
     {
-        if (p.IsGone) return Texts.Market.Window;
-        if (p.Dead) return Texts.Market.Dead;
+        // the shared list (dead, leaving, windows, a write in flight); the market adds the duel and the fight. After the hold the market's own request is
+        // in flight (inFlight), which alone is no reason.
+        var shared = p.WhyNot(Activity.Market, inFlight);
+        if (shared is { Reason: Reason.Dead or Reason.Gone }) return TextOf(shared.Value);
         if (p.InDuel) return Texts.Market.Duel;
         if (p.MsSinceLastHit < Settings.FightSeconds * 1000L) return Texts.Market.Fight;
-        if (p.Trade is not null || p.Shop is not null || p.OwnShop is not null || p.Visiting is not null || p.Storage.IsActive ||
-            p.PendingTrades != 0)
-        {
-            return Texts.Market.Window;
-        }
-
-        return null;
+        return shared is { } why ? TextOf(why) : null;
     }
+
+    private static Text TextOf(Refusal why) => why.Reason switch
+    {
+        Reason.Dead => Texts.Market.Dead,
+        Reason.MarketBusy or Reason.YangBusy or Reason.Pending => Texts.Market.Busy,
+        _ => Texts.Market.Window,
+    };
 
     /// <summary>On true, <paramref name="scope"/> belongs to the caller (one scope per request, see <c>CreateMarketScope</c>)</summary>
     private bool Gate(PlayerEntity p, out IMarketRepository repo, out Guid account, out IServiceScope? scope, bool paced = true)
@@ -63,7 +66,6 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
 
         if (p.Player.Level < o.MinLevel) Say(p, Texts.Market.Level, o.MinLevel);
-        else if (p.MarketBusy) Say(p, Texts.Market.Busy);
         else if (WhyNot(p) is { } why) Say(p, why);
         else if (paced && !AttemptPaced(p, o)) Say(p, Texts.Market.Slow); // looking at the box or the sales does not count, acting does
         else
@@ -166,7 +168,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
             // the wait took time: everything again, with no await up to the unit
             if (!ReferenceEquals(p.Inventory.GetItem((ushort)cell), item) || item.Position != cell || p.IsExpired(item) || p.Player.Gold < fee ||
-                WhyNot(p) is not null)
+                WhyNot(p, true) is not null)
             {
                 Say(p, Texts.Market.Item);
                 return;
@@ -320,7 +322,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
 
             var now = await repo.NowAsync();
-            if (WhyNot(p) is { } why)
+            if (WhyNot(p, true) is { } why)
             {
                 Say(p, why);
                 return;
@@ -476,7 +478,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         {
             // the world moved during the wait; and a third of the time must be left for the seal
             var room = YangLimit.Max - 1 - (long)p.Player.Gold;
-            if (WhyNot(p) is not null || room < take || time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0)
+            if (WhyNot(p, true) is not null || room < take || time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0)
             {
                 Say(p, Texts.Market.Window);
                 return false;
@@ -599,7 +601,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     {
         var (a, b) = seller.CompareTo(buyer) < 0 ? (seller, buyer) : (buyer, seller);
         var key = $"market:warn:{kind}:{a:N}:{b:N}";
-        var cache = world.GetPlayers().OfType<PlayerEntity>().Select(x => x.SharedCache).FirstOrDefault(x => x is not null);
+        var cache = cacheManager?.Shared;
         if (cache is not null && !await cache.SetIfAbsentAsync(key, 1, TimeSpan.FromHours(1))) return;
         logger.LogWarning("Market warning {Kind} ({Text}): {Args}", kind, text.Id, args);
         OnTick(() =>
@@ -748,9 +750,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
 
             // the wait took time: everything again, with no await up to the unit; and a third of the hold must be left
-            if (time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0 || p.Player.Gold < price || WhyNot(p) is not null)
+            if (time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0 || p.Player.Gold < price || WhyNot(p, true) is not null)
             {
-                Say(p, p.Player.Gold < price ? Texts.Market.NoYang : WhyNot(p) ?? Texts.Market.Window);
+                Say(p, p.Player.Gold < price ? Texts.Market.NoYang : WhyNot(p, true) ?? Texts.Market.Window);
                 return;
             }
 

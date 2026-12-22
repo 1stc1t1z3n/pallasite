@@ -71,6 +71,7 @@ public static class ServiceExtensions
             .Validate(o => o.Chat.WindowSeconds > 0 && o.Chat.DroppedMessagesToKick > 0,
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
+            .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .ValidateOnStart();

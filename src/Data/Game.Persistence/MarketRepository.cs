@@ -278,9 +278,11 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         var at = frozen ? await NowAsync() : (DateTime?)null;
         Guid? who = frozen ? by : null;
         var why = frozen ? reason : null;
-        if (await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)
+
+        // a hold only takes a balance that is not held, in the update itself: two staff at the same moment, one wins and the other is told it is held
+        if (await db.MarketBalances.Where(x => x.AccountId == accountId && (!frozen || !x.Frozen)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)
                 .SetProperty(x => x.HeldBy, who).SetProperty(x => x.HeldAt, at).SetProperty(x => x.HeldReason, why)) == 1) return true;
-        if (!frozen) return false;
+        if (!frozen || await db.MarketBalances.AnyAsync(x => x.AccountId == accountId)) return false; // no row to let go, or already held
 
         // a hold makes the row when there is none: a suspect with an empty box can still be stopped from listing and buying
         db.MarketBalances.Add(new MarketBalance { AccountId = accountId, Yang = 0, UpdatedAt = at!.Value, Frozen = true, HeldBy = by, HeldAt = at, HeldReason = reason });
@@ -291,9 +293,8 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         }
         catch (DbUpdateException)
         {
-            db.ChangeTracker.Clear(); // the row was made in the meantime
-            return await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, true)
-                .SetProperty(x => x.HeldBy, by).SetProperty(x => x.HeldAt, at).SetProperty(x => x.HeldReason, reason)) == 1;
+            db.ChangeTracker.Clear(); // the row was made in the meantime: try once more as an update (held by someone else: false)
+            return await FreezeAsync(accountId, frozen, by, reason);
         }
     }
 

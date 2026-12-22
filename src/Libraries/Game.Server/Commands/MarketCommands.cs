@@ -148,7 +148,8 @@ internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScop
 
             if (!await repo.FreezeAsync(account.Value, act == "hold", staff.Connection.AccountId ?? Guid.Empty, context.Arguments.Reason.Trim()))
             {
-                staff.SendText(Texts.Market.ReviewNoBalance);
+                if (act == "hold" && await repo.HoldOfAsync(account.Value) is { } held) staff.SendText(Texts.Market.ReviewHold, held.By, held.At, held.Reason);
+                else staff.SendText(Texts.Market.ReviewNoBalance);
                 return;
             }
 

@@ -55,6 +55,9 @@ public sealed class MarketTests
         }, "the sale is written", ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(buyerEntity.Player.Gold == 900_000), "the buyer paid", ct);
 
+        buyerEntity.Inventory.Items.Should().Contain(x => x.ItemId == TestServer.Sword, "the item is in the buyer's bag, not in the seller's");
+        sellerEntity.Inventory.Items.Should().NotContain(x => x.ItemId == TestServer.Sword);
+
         var before = sellerEntity.Player.Gold;
         await seller.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/market_collect" }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(sellerEntity.Player.Gold > before), "the seller collected the yang", ct);

@@ -804,6 +804,19 @@ public class MarketOptions
 
     public const int MinHoldSeconds = 10;
     public const int MaxHoldSeconds = 300;
+    /// <summary>
+    /// What would switch a guard off by accident: a negative wait, a factor or a count of 0, a limit of 0 or less. A wait of 0 is allowed (a test or a
+    /// choice); a factor of 0 would warn at every price and a count of 0 at every sale.
+    /// </summary>
+    public bool GuardsAreValid => AttemptWaitMilliseconds >= 0 && PurchaseWaitSeconds >= 0 && CollectWaitSeconds >= 0 && SearchWaitSeconds >= 0 &&
+                                  SanctionWaitSeconds >= 1 && CoolingMinutes >= 0 && UsualPriceFactor >= 2 && RepeatedSalesWarning >= 1 &&
+                                  HoldsWithoutPurchase >= 1 && SearchesPerMinute >= 1 && SearchesPerHour >= 1 && PurchasesPerDay >= 1 && MaxYangPerDay >= 1 &&
+                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice;
+
+    public static string GuardsError =>
+        "Game:Market: waits must not be negative, SanctionWaitSeconds at least 1, UsualPriceFactor at least 2, RepeatedSalesWarning, HoldsWithoutPurchase, the limits of searches, " +
+        "PurchasesPerDay, MaxYangPerDay and MaxHoldsOpen at least 1, and MaxPrice not below MinPrice (MinPrice at least 1)";
+
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
 

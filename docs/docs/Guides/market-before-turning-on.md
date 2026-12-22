@@ -25,6 +25,9 @@ shows them and writes who let it go in the log (no higher rank is needed for it)
 The warnings go only to players who may use `/market_review`.
 Give the permission to as few people as the work needs.
 
+Going back down through the migration drops the staff's holds with their columns (`Frozen`, `HeldBy`, `HeldAt`, `HeldReason`); the balances stay. `HeldBy` is the
+account number of the staff member, not a name: an erased staff account leaves its number in the balance it held, and nothing else.
+
 ## What not to lower
 
 * `PurchasesPerDay`, `MaxYangPerDay`, `PurchaseWaitSeconds`, `CollectWaitSeconds`, `AttemptWaitMilliseconds` (one attempt per player per
