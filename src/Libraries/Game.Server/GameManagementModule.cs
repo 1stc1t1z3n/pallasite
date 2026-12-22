@@ -222,7 +222,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
 
     private readonly Top<RankedCharacter> _levelTop = new();
     private readonly Top<RankedGuild> _guildTop = new();
-    private HashSet<Guid> _bannedPlayers = [], _bannedLeaders = []; // of the last read that worked
+    private HashSet<Guid>? _bannedPlayers, _bannedLeaders; // of the last read that worked; null until the first one did
 
     /// <summary>
     /// The first 1,100 lines of one ranking, read once for everybody and kept 30 s: the pages are cut from this list, so a site
@@ -258,12 +258,21 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var offset = Math.Clamp(int.TryParse(q["offset"], out var o) ? o : 0, 0, RankingMaxOffset);
         var scopes = call.Services.GetRequiredService<IServiceScopeFactory>();
 #pragma warning disable VSTHRD003 // the shared read is started with a scope and a limit of its own, never with this call's
-        var rows = await top.GetAsync(_time.GetUtcNow().UtcDateTime, async () =>
+        List<T> rows;
+        try
         {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            using var scope = scopes.CreateScope();
-            return await read(scope.ServiceProvider, limit.Token);
-        }).WaitAsync(call.Token);
+            rows = await top.GetAsync(_time.GetUtcNow().UtcDateTime, async () =>
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                using var scope = scopes.CreateScope();
+                return await read(scope.ServiceProvider, limit.Token);
+            }).WaitAsync(call.Token);
+        }
+        catch (RankingNotReadyException)
+        {
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); // the site tries again later
+        }
+
 #pragma warning restore VSTHRD003
         return Results.Json(rows.Skip(offset).Take(max).Select((r, i) => rank(r, offset + i + 1)).ToList(), ManagementJson.Strict);
     }
