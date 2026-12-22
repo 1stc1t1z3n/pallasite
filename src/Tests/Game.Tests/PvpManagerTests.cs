@@ -10,6 +10,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Core.Event;
 using Pallasite.Game;
+using Pallasite.Game.World.Entities;
 
 namespace Game.Tests;
 
@@ -21,6 +22,7 @@ public class PvpManagerTests
     private readonly EventSystem _events = new();
     private readonly IWorld _world = Substitute.For<IWorld>();
     private readonly List<IPlayerEntity> _online = [];
+    private readonly IMap _map = Substitute.For<IMap>();
     private readonly PvpManager _pvp;
 
     public PvpManagerTests()
@@ -38,6 +40,7 @@ public class PvpManagerTests
         player.Name.Returns($"p{id}");
         player.Vid.Returns(1000 + id);
         player.Empire.Returns(empire);
+        player.Map.Returns(_map);
         player.Connection.Returns(Substitute.For<IGameConnection>());
         _online.Add(player);
         return player;
@@ -61,7 +64,9 @@ public class PvpManagerTests
 
         _pvp.CanAttack(a, b).Should().BeFalse();
         _pvp.CanAttack(b, a).Should().BeFalse();
-        ShouldHaveSeen(watcher, a, b, 1); // AGREE: a asked
+        ShouldHaveSeen(a, a, b, 1); // AGREE: a asked
+        ShouldHaveSeen(b, a, b, 1);
+        watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>()); // a waiting challenge is for the two
 
         _pvp.Request(b, a);
 
@@ -89,19 +94,6 @@ public class PvpManagerTests
         _pvp.CanAttack(a, b).Should().BeFalse();
         _pvp.CanAttack(a, a).Should().BeFalse();
         _pvp.CanAttack(a, enemy).Should().BeTrue();
-    }
-
-    [Fact]
-    public void SameParty_CannotHit_EvenInADuel()
-    {
-        var (a, b) = (Player(1), Player(2));
-        var party = new PartyData { LeaderId = 1 };
-        a.Party.Returns(party);
-        b.Party.Returns(party);
-        _pvp.Request(a, b);
-        _pvp.Request(b, a);
-
-        _pvp.CanAttack(a, b).Should().BeFalse();
     }
 
     [Fact]
@@ -165,5 +157,397 @@ public class PvpManagerTests
         ShouldHaveSeen(watcher, b, a, 0);
         Wait(PvpManager.Expiry);
         _events.Count.Should().Be(0);
+    }
+
+    private static void ShouldHaveBeenTold(IPlayerEntity player, string message) =>
+        player.Connection.Received().Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
+
+    private static void ShouldNotHaveBeenTold(IPlayerEntity player, string message) =>
+        player.Connection.DidNotReceive().Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
+
+    private static string Say0(IPlayerEntity to, Text text) => text.Format(to.Language);
+
+    private static string Say<T0>(IPlayerEntity to, Text text, T0 arg0) => text.Format(to.Language, arg0);
+
+    private void Duel(IPlayerEntity a, IPlayerEntity b)
+    {
+        _pvp.Request(a, b);
+        _pvp.Request(b, a);
+    }
+
+    [Fact]
+    public void Ask_OnAnotherMap_IsRefused_AndNothingIsBroadcast()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        b.Map.Returns(Substitute.For<IMap>());
+
+        _pvp.Request(a, b);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.TooFar, b.Name));
+        watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+        b.Connection.DidNotReceive().Send(Arg.Any<ChatOutcoming>());
+        _pvp.Refuse(b, a);
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.NothingToRefuse, a.Name));
+    }
+
+    [Theory]
+    [InlineData(Entity.VIEW_DISTANCE, true)]
+    [InlineData(Entity.VIEW_DISTANCE + 1, false)]
+    public void Ask_NeedsTheOtherInView(int distance, bool allowed)
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        b.PositionX.Returns(distance);
+
+        _pvp.Request(a, b);
+
+        if (allowed) ShouldHaveSeen(b, a, b, 1);
+        else watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+    }
+
+    [Fact]
+    public void Answer_FromAfar_DoesNotStartTheFight()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        b.Map.Returns(Substitute.For<IMap>()); // b went to another map meanwhile
+
+        _pvp.Request(b, a);
+
+        _pvp.IsFight(1, 2).Should().BeFalse();
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.TooFar, a.Name));
+    }
+
+    [Fact]
+    public void SameParty_CannotStartADuel()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        var party = new PartyData { LeaderId = 1 };
+        a.Party.Returns(party);
+        b.Party.Returns(party);
+
+        _pvp.Request(a, b);
+        _pvp.Request(b, a);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.SameParty, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.SameParty, a.Name));
+        watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+        _pvp.CanAttack(a, b).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ADuelBeingFought_SurvivesBothJoiningAParty()
+    {
+        var (a, b) = (Player(1), Player(2));
+        Duel(a, b);
+        var party = new PartyData { LeaderId = 1 };
+        a.Party.Returns(party);
+        b.Party.Returns(party);
+
+        _pvp.CanAttack(a, b).Should().BeTrue("they can fight for as long as the duel lasts");
+        _pvp.CanAttack(b, a).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheChallenged_Refuses_AndTheChallengerIsTold()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+
+        _pvp.Refuse(b, a);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Refused, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.RefusedYou, a.Name));
+        ShouldHaveSeen(a, b, a, 0);
+        watcher.Connection.DidNotReceive().Send(Arg.Is<Pvp>(p => p.Mode == 0));
+        _pvp.Request(b, a); // starts a new challenge, not the fight
+        _pvp.IsFight(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheChallenger_CanTakeTheChallengeBack()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+
+        _pvp.Refuse(a, b);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.WithdrawnYou, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.Withdrawn, a.Name));
+        _pvp.Request(b, a);
+        _pvp.IsFight(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Refuse_DoesNotEndADuelBeingFought_NorInventOne()
+    {
+        var (a, b, c) = (Player(1), Player(2), Player(3));
+        Duel(a, b);
+
+        _pvp.Refuse(b, a);
+        _pvp.Refuse(a, c);
+
+        _pvp.IsFight(1, 2).Should().BeTrue();
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.NothingToRefuse, a.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.NothingToRefuse, c.Name));
+    }
+
+    [Fact]
+    public void AChallengeNobodyAnswers_LapsesAfterThirtySeconds()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+
+        Wait(PvpManager.ChallengeExpiry - TimeSpan.FromSeconds(1));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.Expired, b.Name));
+        Wait(TimeSpan.FromSeconds(1));
+
+        ShouldHaveSeen(b, b, a, 0);
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Expired, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.Expired, a.Name));
+        _pvp.Request(b, a); // too late to accept: it is a new challenge
+        _pvp.IsFight(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ADuelBeingFought_DoesNotLapseWithTheChallenge()
+    {
+        var (a, b) = (Player(1), Player(2));
+        Duel(a, b);
+
+        Wait(PvpManager.ChallengeExpiry);
+        _pvp.CanAttack(a, b).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheWaitForRevenge_DoesNotLapseWithTheChallenge()
+    {
+        var (a, b) = (Player(1), Player(2));
+        Duel(a, b);
+        _pvp.Died(b, a);
+
+        Wait(PvpManager.ChallengeExpiry * 2);
+        _pvp.Request(b, a); // the loser takes revenge long after the 30 seconds
+
+        _pvp.CanAttack(b, a).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AnAsker_WaitsBetweenChallenges_WhoeverTheyAreFor()
+    {
+        var (a, b, c) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+
+        _pvp.Request(a, c);
+
+        ShouldHaveBeenTold(a, Say0(a, Texts.Duels.AskerBusy));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, c.Name));
+
+        Wait(PvpManager.AskerWait);
+        _pvp.Request(a, c);
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, c.Name));
+    }
+
+    [Fact]
+    public void AChallenge_OfAnotherAsker_IsNotHeldBackByTheTargetsOthers()
+    {
+        var (a, b, c) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+
+        _pvp.Request(c, b);
+
+        ShouldNotHaveBeenTold(c, Say(c, Texts.Duels.TargetBusy, b.Name));
+        ShouldHaveBeenTold(c, Say(c, Texts.Duels.ChallengeSent, b.Name));
+    }
+
+    [Fact]
+    public void TheSameAsker_CannotChallengeTheSameTargetAgain_ForThirtySeconds()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        _pvp.Refuse(b, a);
+        Wait(PvpManager.AskerWait);
+
+        _pvp.Request(a, b);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.TargetBusy, b.Name));
+        Wait(PvpManager.PairWait);
+        _pvp.Request(a, b);
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
+    }
+
+    [Fact]
+    public void AnAsker_HasAtMostThreeChallengesWaiting_AndAnAnswerFreesAPlace()
+    {
+        var a = Player(1);
+        var targets = new[] { Player(2), Player(3), Player(4), Player(5) };
+        for (var i = 0; i < 3; i++)
+        {
+            _pvp.Request(a, targets[i]);
+            Wait(PvpManager.AskerWait);
+        }
+
+        _pvp.Request(a, targets[3]);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.TooMany, PvpManager.MaxWaiting));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, targets[3].Name));
+        _pvp.Request(targets[0], a); // answered: it is a fight now, not a waiting challenge
+        _pvp.Request(a, targets[3]);
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, targets[3].Name));
+    }
+
+    [Fact]
+    public void ALapsedChallenge_FreesAPlaceOfTheCap()
+    {
+        var a = Player(1);
+        var targets = new[] { Player(2), Player(3), Player(4), Player(5) };
+        for (var i = 0; i < 3; i++)
+        {
+            _pvp.Request(a, targets[i]);
+            Wait(PvpManager.AskerWait);
+        }
+
+        Wait(PvpManager.ChallengeExpiry);
+        _pvp.Request(a, targets[3]);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, targets[3].Name));
+    }
+
+    [Fact]
+    public void AskingAgain_WhileWaiting_IsOnePendingChallengePerPair()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+
+        _pvp.Request(a, b);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.AlreadyAsked, b.Name));
+        b.Connection.Received(1).Send(Arg.Any<Pvp>());
+        b.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(m => m.Message.Contains(a.Name)));
+    }
+
+    [Fact]
+    public void DeathBySomebodyElse_LeavesTheDuelAsItWas()
+    {
+        var (a, b, c) = (Player(1), Player(2), Player(3));
+        Duel(a, b);
+
+        _pvp.Died(b, c).Should().BeFalse();
+
+        _pvp.CanAttack(a, b).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Leaving_EndsAWaitingChallengeToo()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+        _online.Remove(b);
+
+        _pvp.Leave(b);
+
+        ShouldHaveSeen(a, b, a, 0);
+        Wait(PvpManager.Expiry);
+        _events.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void AChallengeNobodyAnswers_LeavesNoTenMinuteEventBehind()
+    {
+        var (a, b) = (Player(1), Player(2));
+
+        _pvp.Request(a, b);
+
+        _events.Count.Should().Be(1, "only the 30 seconds lapse");
+        Wait(PvpManager.ChallengeExpiry);
+        _events.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void TheTenMinutes_StartWithTheFight_AndAreScheduledOnce_AlsoAcrossRevenge()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        Wait(TimeSpan.FromSeconds(20));
+        _pvp.Request(b, a);
+        _events.Count.Should().Be(2, "the lapse of the challenge and the idle expiry of the fight");
+        _pvp.Died(b, a);
+
+        _pvp.Request(b, a); // revenge
+
+        _events.Count.Should().Be(2, "the revenge does not schedule a second expiry");
+        Wait(PvpManager.Expiry);
+        _pvp.IsFight(1, 2).Should().BeFalse();
+        _events.Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void AfterTheFightBegan_TheOnlookersHearHowItEnds_ButNotTheWaitingChallenge()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+        watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+        _pvp.Request(b, a);
+        _pvp.Died(b, a);
+
+        ShouldHaveSeen(watcher, b, a, 2);
+        ShouldHaveSeen(watcher, a, b, 3); // REVENGE: the loser's turn to ask
+    }
+
+    [Fact]
+    public void AWaitingChallenge_RefusedOrLapsed_IsToldToTheTwoOnly()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.Request(a, b);
+        _pvp.Refuse(b, a);
+
+        ShouldHaveSeen(b, b, a, 0);
+        watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+    }
+
+    [Fact]
+    public void ABlockedPlayer_GetsNoChallenge_AndTheAskerIsTold()
+    {
+        var (a, b, watcher) = (Player(1), Player(2), Player(3));
+        _pvp.SetBlocked(b, true).Should().BeTrue();
+
+        _pvp.Request(a, b);
+
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Blocked, b.Name));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
+        b.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+        watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
+        _events.Count.Should().Be(0);
+        _pvp.SetBlocked(b).Should().BeFalse("without a word it switches");
+        Wait(PvpManager.AskerWait);
+        _pvp.Request(a, b);
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
+    }
+
+    [Fact]
+    public void ABlockedPlayer_CanStillChallenge_AndAnswerOneAlreadyWaiting()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        _pvp.SetBlocked(b, true);
+
+        _pvp.Request(b, a);
+
+        _pvp.CanAttack(a, b).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheSamePartyCheck_RunsAgainWhenTheChallengeIsAccepted()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        var party = new PartyData { LeaderId = 1 };
+        a.Party.Returns(party);
+        b.Party.Returns(party); // they joined one party while the challenge waited
+
+        _pvp.Request(b, a);
+
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.SameParty, a.Name));
+        _pvp.CanAttack(a, b).Should().BeFalse();
+        _pvp.IsFight(1, 2).Should().BeFalse();
     }
 }

@@ -37,6 +37,10 @@ against an old version can fail to load or throw `MissingMethodException` at run
 - `GuildData` gained `LadderPoints`, `Wins`, `Draws` and `Losses` (new properties; a plugin that builds a `GuildData`
   keeps compiling, and a new guild starts at the ladder points of `Game:Guild:LadderStart`).
 
+## Storage lock (S2-60): `IRedisStore.SetIfAbsentAsync`
+
+`IRedisStore` gained `ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry)`: it sets the key only if it does not exist, with an expiry, and says whether it did (the storage lock of an account across cores). A plugin that implements `IRedisStore` adds it (`SET key value NX PX` on a real store). The enum `MoveReason` gained `StackSplit = 21`.
+
 ## Founding a guild at the guild manager: `IGuildManager`
 
 - `IGuildManager` gained `ReserveGuildAsync`, `CompleteFoundingAsync` and `AbandonGuildAsync` (three new members on an

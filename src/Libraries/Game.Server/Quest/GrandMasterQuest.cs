@@ -42,14 +42,14 @@ public class GrandMasterQuest : Quest
 
         if (!skills.HasSkillGroup)
         {
-            Text("You have to choose a skill group before training with a soul stone.");
+            Text(Texts.Quests.SoulStoneNoSkillGroup);
             Done();
             return;
         }
 
         if (Waiting(player) && !player.HasAffect(PlayerSkills.NoBookDelayAffect))
         {
-            Text("Your mind is not ready yet. Wait before training with a soul stone again.");
+            Text(Texts.Quests.SoulStoneNotReady);
             Done();
             return;
         }
@@ -57,13 +57,13 @@ public class GrandMasterQuest : Quest
         var trainable = skills.GrandMasterSkills();
         if (trainable.Count == 0)
         {
-            Text("None of your skills is at grand master: there is nothing to train.");
+            Text(Texts.Quests.SoulStoneNothing);
             Done();
             return;
         }
 
-        Text("Which skill do you want to train?");
-        var choice = await ChoiceAsync(false, [.. trainable.Select(Name), "Cancel"]);
+        Text(Texts.Quests.SoulStoneWhich);
+        var choice = await ChoiceAsync(false, [.. trainable.Select(Name), Say(Texts.Quests.Cancel)]);
         if (choice >= trainable.Count)
         {
             Done(true);
@@ -75,17 +75,17 @@ public class GrandMasterQuest : Quest
         var cost = Alignment.Cost(player, level);
         if (cost is null)
         {
-            Text("Your alignment is too low to train this skill.");
+            Text(Texts.Quests.SoulStoneAlignmentTooLow);
             Done();
             return;
         }
 
-        Text($"{Name(skillId)}, grade {level - ESkillLevel.GRAND_MASTER_G1 + 1}.");
-        Text($"It costs {cost.Value.Need} alignment if it works, less if it fails.");
-        if (cost.Value.Doubled) Text("Your alignment is negative: the cost is doubled.");
-        else if (cost.Value.Confirm) Text("Your alignment is lower than the cost: it will go negative.");
-        Text("The soul stone is used up, whether the training works or not.");
-        if (await ChoiceAsync(false, "Train", "Cancel") != 0)
+        Text(Texts.Quests.SoulStoneSkill, Name(skillId), level - ESkillLevel.GRAND_MASTER_G1 + 1);
+        Text(Say(Texts.Quests.SoulStoneCost, cost.Value.Need));
+        if (cost.Value.Doubled) Text(Texts.Quests.SoulStoneDoubled);
+        else if (cost.Value.Confirm) Text(Texts.Quests.SoulStoneGoesNegative);
+        Text(Texts.Quests.SoulStoneUsedUp);
+        if (await ChoiceAsync(false, Say(Texts.Quests.SoulStoneTrain), Say(Texts.Quests.Cancel)) != 0)
         {
             Done(true);
             return;
@@ -94,7 +94,7 @@ public class GrandMasterQuest : Quest
         if (cost.Value.Confirm)
         {
             // as the original: the player types the word, compared without spaces and case; anything else ends it
-            Text($"Type \"{Alignment.ConfirmWord}\" to go on.");
+            Text(Say(Texts.Quests.SoulStoneTypeWord, Alignment.ConfirmWord));
             if (!Alignment.Confirms(await InputAsync()))
             {
                 Done(true);
@@ -110,7 +110,7 @@ public class GrandMasterQuest : Quest
             (waiting && !player.HasAffect(PlayerSkills.NoBookDelayAffect)) ||
             Alignment.Cost(player, level) != cost)
         {
-            Text("You cannot train with this soul stone now.");
+            Text(Texts.Quests.SoulStoneCannotNow);
             Done();
             return;
         }
@@ -155,13 +155,12 @@ public class GrandMasterQuest : Quest
 
         if (up)
         {
-            Text(skills[skillId]!.Level == ESkillLevel.PERFECT_MASTER_P
-                ? $"{Name(skillId)} has reached perfect master."
-                : $"The training worked: {Name(skillId)} is now grade {skills[skillId]!.Level - ESkillLevel.GRAND_MASTER_G1 + 1}.");
+            if (skills[skillId]!.Level == ESkillLevel.PERFECT_MASTER_P) Text(Say(Texts.Quests.SoulStonePerfect, Name(skillId)));
+            else Text(Texts.Quests.SoulStoneWorked, Name(skillId), skills[skillId]!.Level - ESkillLevel.GRAND_MASTER_G1 + 1);
         }
         else
         {
-            Text("The training failed. Your mind is not ready yet: try again later.");
+            Text(Texts.Quests.SoulStoneFailed);
         }
 
         Done();

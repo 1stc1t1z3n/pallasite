@@ -24,7 +24,7 @@ public class AdvanceCommand : ICommandHandler<AdvanceCommandOptions>
 
         if (target is null)
         {
-            context.Player.SendChatInfo("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
         }
         else
         {
@@ -34,7 +34,7 @@ public class AdvanceCommand : ICommandHandler<AdvanceCommandOptions>
             }
 
             target.AddPoint(EPoint.LEVEL, context.Arguments.Level);
-            target.SendChatInfo($"You have advanced to level {target.GetPoint(EPoint.LEVEL)}");
+            target.SendText(Texts.Gm.Advanced, target.GetPoint(EPoint.LEVEL));
         }
     }
 }

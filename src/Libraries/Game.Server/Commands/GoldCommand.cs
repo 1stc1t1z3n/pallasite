@@ -25,7 +25,7 @@ public class GoldCommand : ICommandHandler<GoldCommandOptions>
 
         if (target is null)
         {
-            context.Player.SendChatMessage("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
             return Task.CompletedTask;
         }
 

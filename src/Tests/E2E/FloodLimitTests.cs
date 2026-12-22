@@ -7,6 +7,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.Auth.Packets;
 using Pallasite.Core.Packets;
+using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -97,7 +98,7 @@ public sealed class FloodLimitTests
         var (listener, _) = await server.EnterGameAsync("ouvir", "Ouvinte", ct);
         await using var ___ = listener;
 
-        for (var i = 1; i <= 30; i++) await bot.ChatAsync($"linha {i}", ct);
+        await SendUntilClosedAsync(30, i => bot.ChatAsync($"linha {i + 1}", ct));
 
         var closed = () => bot.WaitForAsync<object>(_ => false, Client.DefaultTimeout, ct);
         await closed.Should().ThrowAsync<IOException>();
@@ -132,7 +133,7 @@ public sealed class FloodLimitTests
 
         await ShoutAsync(bot, ct);
         await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.INFO &&
-                                                   m.Message == "Precisas de ser nível 15 para poderes usar o Chamar.",
+                                                   m.Message == Texts.Chat.ShoutMinLevel.Format(Language.Pt, 15),
             Client.DefaultTimeout, ct);
 
         player.Player.Level = 15;
@@ -172,7 +173,7 @@ public sealed class FloodLimitTests
         await listener.SyncAsync(ct);
         Whispers(listener).Should().Be(chat.WhispersPerBurst);
 
-        for (var i = 0; i < 30; i++) await bot.SendAsync(whisper, ct);
+        await SendUntilClosedAsync(30, _ => bot.SendAsync(whisper, ct));
 
         var closed = () => bot.WaitForAsync<object>(_ => false, Client.DefaultTimeout, ct);
         await closed.Should().ThrowAsync<IOException>();
@@ -208,9 +209,8 @@ public sealed class FloodLimitTests
 
         // 600 s: "Faltam 10 minutos e 0 segundos" or a second less, as the original's chat block message
         Task TimeLeftAsync() => bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.INFO &&
-            (m.Message.StartsWith("Faltam 10 minutos e 0 ", StringComparison.Ordinal) ||
-             m.Message.StartsWith("Faltam 9 minutos e 59 ", StringComparison.Ordinal)) &&
-            m.Message.EndsWith("segundos para o teu bloqueio de chat passar.", StringComparison.Ordinal),
+            (m.Message == Texts.Chat.BlockedMinutesSeconds.Format(Language.Pt, 10, 0) ||
+             m.Message == Texts.Chat.BlockedMinutesSeconds.Format(Language.Pt, 9, 59)),
             Client.DefaultTimeout, ct);
 
         await bot.ChatAsync("olá", ct);
@@ -221,7 +221,7 @@ public sealed class FloodLimitTests
         for (var i = 0; i < 10; i++)
         {
             await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.INFO &&
-                                                       m.Message == "O teu Chat está bloqueado.", Client.DefaultTimeout,
+                                                       m.Message == Texts.Chat.Blocked.Format(Language.Pt), Client.DefaultTimeout,
                 ct);
         }
 
@@ -239,6 +239,23 @@ public sealed class FloodLimitTests
         }
 
         server.Logs.Should().NotContain(m => m.Contains("whisper flood"));
+    }
+
+    /// <summary>
+    /// Sends <paramref name="count"/> packets to a server that is expected to close the connection on the way: the close may show
+    /// in a send (a broken pipe) and that is the close the test wants, so it ends the loop. The assertion about the close is the
+    /// caller's.
+    /// </summary>
+    private static async Task SendUntilClosedAsync(int count, Func<int, Task> send)
+    {
+        try
+        {
+            for (var i = 0; i < count; i++) await send(i);
+        }
+        catch (IOException)
+        {
+            // closed while still sending
+        }
     }
 
     private static int Whispers(Client bot) =>

@@ -20,21 +20,66 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
 
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
-        IPlayerEntity? target;
-        if (uint.TryParse(context.Arguments.Target, out var vid))
-            target = _world.GetPlayerById(vid);
-        else
-            target = _world.GetPlayer(context.Arguments.Target);
-
-        if (target is null)
-        {
-            context.Player.SendChatInfo("Player not found");
-            return Task.CompletedTask;
-        }
-
-        _pvp.Request(context.Player, target);
+        var target = Find(_world, context.Arguments.Target);
+        if (target is null) context.Player.SendText(Texts.Duels.NotFound);
+        else _pvp.Request(context.Player, target);
         return Task.CompletedTask;
     }
+
+    internal static IPlayerEntity? Find(IWorld world, string target) =>
+        uint.TryParse(target, out var vid) ? world.GetPlayerById(vid) : world.GetPlayer(target);
+}
+
+[Command("pvp_refuse", "Refuse a duel somebody asked for, or take back the one you asked for")]
+[CommandNoPermission]
+public class PvpRefuseCommand : ICommandHandler<PvpCommandOptions>
+{
+    private readonly IWorld _world;
+    private readonly PvpManager _pvp;
+
+    public PvpRefuseCommand(IWorld world, PvpManager pvp)
+    {
+        _world = world;
+        _pvp = pvp;
+    }
+
+    public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
+    {
+        var target = PvpCommand.Find(_world, context.Arguments.Target);
+        if (target is null) context.Player.SendText(Texts.Duels.NotFound);
+        else _pvp.Refuse(context.Player, target);
+        return Task.CompletedTask;
+    }
+}
+
+[Command("pvp_block", "Take no duel challenges (on), or take them again (off); without a word it switches")]
+[CommandNoPermission]
+public class PvpBlockCommand : ICommandHandler<PvpBlockOptions>
+{
+    private readonly PvpManager _pvp;
+
+    public PvpBlockCommand(PvpManager pvp)
+    {
+        _pvp = pvp;
+    }
+
+    public Task ExecuteAsync(CommandContext<PvpBlockOptions> context)
+    {
+        bool? wanted = context.Arguments.State?.ToLowerInvariant() switch
+        {
+            "on" => true,
+            "off" => false,
+            _ => null,
+        };
+        var blocked = _pvp.SetBlocked(context.Player, wanted);
+        context.Player.SendText(blocked ? Texts.Duels.BlockOn : Texts.Duels.BlockOff);
+        return Task.CompletedTask;
+    }
+}
+
+public class PvpBlockOptions
+{
+    [Value(0, Required = false)] public string? State { get; set; }
 }
 
 public class PvpCommandOptions

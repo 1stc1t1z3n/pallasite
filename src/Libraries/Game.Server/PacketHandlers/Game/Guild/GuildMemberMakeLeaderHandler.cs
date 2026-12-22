@@ -23,7 +23,7 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
         var guildId = ctx.Connection.Player!.Player.GuildId;
         if (guildId is null)
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+            ctx.Connection.Player.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
@@ -32,7 +32,7 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
         var playerId = ctx.Connection.Player.Player.Id;
         if (!await _guildManager.IsLeaderAsync(playerId, token))
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não tens permissão para nomear um líder.");
+            ctx.Connection.Player.SendText(Texts.Guild.NoLeaderPermission);
             return;
         }
 
@@ -40,7 +40,7 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
         var guild = await _guildManager.GetGuildByIdAsync(guildId.Value, token);
         if (guild!.OwnerId == targetPlayerId)
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não podes alterar o estado de líder do dono da guild.");
+            ctx.Connection.Player.SendText(Texts.Guild.OwnerLeaderLocked);
             return;
         }
 
@@ -49,7 +49,7 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
         if (guild.Members.All(x => x.Id != targetPlayerId) ||
             !await _guildManager.SetLeaderAsync(guildId.Value, targetPlayerId, isLeader, token))
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Esse jogador não é membro da tua guild.");
+            ctx.Connection.Player.SendText(Texts.Guild.NotMember);
             return;
         }
         await _sync.AnnounceChangedAsync(guildId.Value, targetPlayerId);

@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.HeadlessClient;
@@ -41,5 +41,29 @@ public sealed class StatusPointTests(TestServer server) : IClassFixture<TestServ
                                                      p.Points[(int)EPoint.STATUS_POINTS] == 6 &&
                                                      p.Points[(int)EPoint.STAT_RESET_COUNT] == 0,
             HeadlessClient.DefaultTimeout, ct);
+    }
+
+    /// <summary>BAL-04: status points only up to level 90, and a character above it keeps what it was given, spent or not</summary>
+    [Theory]
+    [InlineData(95, 290u, 40u, 290u, 40u)]  // given more than the last level ends with: nothing taken back
+    [InlineData(95, 100u, 7u, 270u, 177u)]  // given less (a reset): topped up to what level 90 ends with
+    [InlineData(91, 270u, 0u, 270u, 0u)]    // nothing new at 91
+    public async Task StatusPoints_StopAtLevel90_AndNothingIsTakenBack(int level, uint given, uint available, uint givenAfter,
+        uint availableAfter)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var name = $"Nivel{level}x{given}";
+        var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+        await using var _ = bot;
+        var player = (Pallasite.Game.World.Entities.PlayerEntity)server.Player(name);
+
+        await server.OnTheTickAsync(() =>
+        {
+            player.Player.Level = (byte)level;
+            (player.Player.GivenStatusPoints, player.Player.AvailableStatusPoints) = (given, available);
+            player.RecalculateStatusPoints();
+        });
+
+        (player.Player.GivenStatusPoints, player.Player.AvailableStatusPoints).Should().Be((givenAfter, availableAfter));
     }
 }

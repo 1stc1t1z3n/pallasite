@@ -34,7 +34,7 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
         if (ctx.Connection.Player is not PlayerEntity player) return;
         if (player.Player.GuildId is not { } guildId)
         {
-            player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+            player.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
@@ -44,14 +44,14 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
         if (amount == 0) return;
         if (player.Player.Experience < amount)
         {
-            player.SendChatInfo("[Guild] Não tens experiência suficiente.");
+            player.SendText(Texts.Guild.NotEnoughExperience);
             return;
         }
 
         var guild = await _guildManager.GetGuildByIdAsync(guildId, token);
         if (guild is null)
         {
-            player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+            player.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
@@ -59,7 +59,7 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
         amount = Math.Min(amount, GuildManager.Absorb(_experienceManager, guild.Level, guild.Experience, amount).Used);
         if (amount == 0)
         {
-            player.SendChatInfo("[Guild] A guild já está no nível máximo.");
+            player.SendText(Texts.Guild.MaxLevel);
             return;
         }
 

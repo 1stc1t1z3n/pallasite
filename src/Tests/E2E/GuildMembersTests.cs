@@ -109,31 +109,31 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
 
         // a rank without the right to expel is refused, and nothing changes
         await cris.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros4") }, ct);
-        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelNoRight), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNoRight), Timeout, ct);
         (await StateAsync("Membros4")).Should().Be((true, false));
 
         // the owner is never expelled, nobody expels themself, and a stranger is not a member
         await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros1") }, ct);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelOwner), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelOwner), Timeout, ct);
         await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros1") }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelSelf), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelSelf), Timeout, ct);
         await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = 424_242 }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelNotMember), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNotMember), Timeout, ct);
 
         // a rank with the right expels: the member is told, the row is gone, the waiting time runs, the others are told
         await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros3") }, ct);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelDone, "Membros3"), Timeout, ct);
-        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelled, "MembrosA", 1), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Membros3"), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Expelled, "MembrosA", 1), Timeout, ct);
         Server.Player("Membros3").Player.GuildId.Should().BeNull();
         (await StateAsync("Membros3")).Should().Be((false, true));
         lock (fixture.Announced) fixture.Announced.Should().Contain((guild, 0u));
 
         // leaving: the same waiting time; the owner cannot
         await dan.ChatAsync("/guild_leave", ct);
-        await dan.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildLeft, "MembrosA", 1), Timeout, ct);
+        await dan.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Left, "MembrosA", 1), Timeout, ct);
         (await StateAsync("Membros4")).Should().Be((false, true));
         await ana.ChatAsync("/guild_leave", ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildLeaveOwner), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.LeaveOwner), Timeout, ct);
         (await StateAsync("Membros1")).Member.Should().BeTrue();
 
         (await StateAsync("Membros5")).Member.Should().BeTrue(); // nobody else was touched
@@ -155,9 +155,9 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
 
         await ben.ChatAsync("/guild_leave", ct);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildLeaveAtWar), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.LeaveAtWar), Timeout, ct);
         await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Guerreiro2").Player.Id }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelAtWar), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelAtWar), Timeout, ct);
         (await StateAsync("Guerreiro2")).Should().Be((true, false));
     }
 
@@ -184,19 +184,19 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
 
         // a member who is not a leader cannot
         await AskAsync(cris, "Cargo4", 9);
-        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeNoRight), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeNoRight), Timeout, ct);
         // a leader who is not the owner: not the owner, not a peer, not above their own rank
         await AskAsync(ben, "Cargo1", 5);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeOwner), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeOwner), Timeout, ct);
         await AskAsync(ben, "Cargo3", 9);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeAbove), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeAbove), Timeout, ct);
         await AskAsync(ben, "Cargo4", 2);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeAbove), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeAbove), Timeout, ct);
         (await RankAsync("Cargo4")).Should().Be(8);
 
         // below their own rank it works: the guild is told, the rank is in the database, the other processes are told
         await AskAsync(ben, "Cargo4", 9);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeDone, "Cargo4", 9), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo4", 9), Timeout, ct);
         var told = await cris.WaitForAsync<GuildMemberGradePacket>(p => p.PlayerId == Id("Cargo4"), Timeout, ct);
         told.Grade.Should().Be(9);
         (await RankAsync("Cargo4")).Should().Be(9);
@@ -204,7 +204,7 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
 
         // the owner may give any rank from 2 down; rank 1 is the owner's
         await AskAsync(ana, "Cargo3", 2);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeDone, "Cargo3", 2), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo3", 2), Timeout, ct);
         await AskAsync(ana, "Cargo3", 1);
         await ana.SyncAsync(ct);
         (await RankAsync("Cargo3")).Should().Be(2);

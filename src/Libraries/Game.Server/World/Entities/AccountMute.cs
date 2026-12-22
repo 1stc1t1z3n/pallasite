@@ -65,7 +65,8 @@ internal sealed class AccountMute
         }
 
         if (!mute.IsMuted(now.UtcDateTime, out var secondsLeft)) return false;
-        entity.SendChatInfo(PlayerEntity.ChatBlockMessage(secondsLeft));
+        var (text, a, b, c) = PlayerEntity.ChatBlock(secondsLeft);
+        entity.SendText(text, a, b, c);
         return true;
     }
 }

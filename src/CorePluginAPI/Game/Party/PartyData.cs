@@ -6,6 +6,11 @@ public class PartyData
 {
     public const int MaxMembers = 8;
 
+    private static long _nextId;
+
+    /// <summary>Tells this party from every other, also after members change: the damage of a fight is noted with it (docs/design/damage-split.md)</summary>
+    public long Id { get; } = Interlocked.Increment(ref _nextId);
+
     public uint LeaderId { get; init; }
 
     /// <summary>How a kill's experience is shared, chosen by the leader: 0 by level (the default), 1 equal parts</summary>

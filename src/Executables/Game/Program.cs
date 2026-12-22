@@ -33,7 +33,8 @@ await using (var scope = host.Services.CreateAsyncScope())
     logger.LogInformation("Migrating database if necessary...");
     await db.LogNamesTheMigrationRenamesAsync(logger);
     await db.Database.MigrateAsync();
+    await db.LogAsync(logger);
     await db.RevokeSeedOperatorOutsideDevelopmentAsync();
 }
 
-await host.RunAsync();
+return await FatalLoadException.RunAsync(host);

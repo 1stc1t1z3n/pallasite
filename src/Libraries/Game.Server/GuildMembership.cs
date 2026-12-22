@@ -22,7 +22,7 @@ internal static class GuildMembership
         var guilds = player.Services.GetRequiredService<IGuildManager>();
         if (player.Player.GuildId is null)
         {
-            player.SendText(Texts.GuildDisbandNoGuild);
+            player.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
@@ -31,18 +31,18 @@ internal static class GuildMembership
         if (guild is null) return;
         if (guild.OwnerId == player.Player.Id)
         {
-            player.SendText(Texts.GuildLeaveOwner);
+            player.SendText(Texts.Guild.LeaveOwner);
             return;
         }
 
         if (!await guilds.TryRemoveMemberAsync(guild.Id, player.Player.Id, token))
         {
-            await RefusedAsync(player, guilds, guild.Id, Texts.GuildLeaveAtWar, token);
+            await RefusedAsync(player, guilds, guild.Id, Texts.Guild.LeaveAtWar, token);
             return;
         }
 
         await player.RefreshGuildAsync();
-        player.SendText(Texts.GuildLeft, guild.Name, Days(player));
+        player.SendText(Texts.Guild.Left, guild.Name, Days(player));
         await TellAsync(player, guild, player.Player.Id);
     }
 
@@ -52,35 +52,35 @@ internal static class GuildMembership
         var guilds = actor.Services.GetRequiredService<IGuildManager>();
         if (actor.Player.GuildId is null)
         {
-            actor.SendText(Texts.GuildDisbandNoGuild);
+            actor.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
         if (!await actor.IsStillMemberAsync(guilds, token)) return;
         if (!await guilds.HasPermissionAsync(actor.Player.Id, GuildRankPermissions.REMOVE_MEMBER, token))
         {
-            actor.SendText(Texts.GuildExpelNoRight);
+            actor.SendText(Texts.Guild.ExpelNoRight);
             return;
         }
 
         var guild = await guilds.GetGuildByIdAsync(actor.Player.GuildId.Value, token);
         if (guild is null) return;
         var target = guild.Members.FirstOrDefault(x => x.Id == targetId);
-        if (targetId == actor.Player.Id) actor.SendText(Texts.GuildExpelSelf);
-        else if (targetId == guild.OwnerId) actor.SendText(Texts.GuildExpelOwner);
-        else if (target is null) actor.SendText(Texts.GuildExpelNotMember);
-        else if (target.IsLeader && guild.OwnerId != actor.Player.Id) actor.SendText(Texts.GuildExpelNoRight); // only the owner expels a leader
+        if (targetId == actor.Player.Id) actor.SendText(Texts.Guild.ExpelSelf);
+        else if (targetId == guild.OwnerId) actor.SendText(Texts.Guild.ExpelOwner);
+        else if (target is null) actor.SendText(Texts.Guild.ExpelNotMember);
+        else if (target.IsLeader && guild.OwnerId != actor.Player.Id) actor.SendText(Texts.Guild.ExpelNoRight); // only the owner expels a leader
         else if (!await guilds.TryRemoveMemberAsync(guild.Id, targetId, token))
-            await RefusedAsync(actor, guilds, guild.Id, Texts.GuildExpelAtWar, token);
+            await RefusedAsync(actor, guilds, guild.Id, Texts.Guild.ExpelAtWar, token);
         else
         {
             if (actor.Map?.World.GetPlayerByPid(targetId) is PlayerEntity expelled)
             {
                 await expelled.RefreshGuildAsync();
-                expelled.SendText(Texts.GuildExpelled, guild.Name, Days(expelled));
+                expelled.SendText(Texts.Guild.Expelled, guild.Name, Days(expelled));
             }
 
-            actor.SendText(Texts.GuildExpelDone, target.Name);
+            actor.SendText(Texts.Guild.ExpelDone, target.Name);
             await TellAsync(actor, guild, targetId);
         }
     }
@@ -95,7 +95,7 @@ internal static class GuildMembership
         var guilds = actor.Services.GetRequiredService<IGuildManager>();
         if (actor.Player.GuildId is null)
         {
-            actor.SendText(Texts.GuildDisbandNoGuild);
+            actor.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
@@ -105,10 +105,10 @@ internal static class GuildMembership
         var me = guild.Members.FirstOrDefault(x => x.Id == actor.Player.Id);
         var target = guild.Members.FirstOrDefault(x => x.Id == targetId);
         var owner = guild.OwnerId == actor.Player.Id;
-        if (me is null || !owner && !me.IsLeader) actor.SendText(Texts.GuildGradeNoRight);
-        else if (target is null) actor.SendText(Texts.GuildExpelNotMember);
-        else if (targetId == guild.OwnerId) actor.SendText(Texts.GuildGradeOwner);
-        else if (!owner && (targetId == me.Id || target.Rank <= me.Rank || grade < me.Rank)) actor.SendText(Texts.GuildGradeAbove);
+        if (me is null || !owner && !me.IsLeader) actor.SendText(Texts.Guild.GradeNoRight);
+        else if (target is null) actor.SendText(Texts.Guild.ExpelNotMember);
+        else if (targetId == guild.OwnerId) actor.SendText(Texts.Guild.GradeOwner);
+        else if (!owner && (targetId == me.Id || target.Rank <= me.Rank || grade < me.Rank)) actor.SendText(Texts.Guild.GradeAbove);
         else if (!await guilds.SetMemberRankAsync(guild.Id, targetId, grade, token)) await actor.RefreshGuildAsync();
         else
         {
@@ -121,7 +121,7 @@ internal static class GuildMembership
                 }
             }
 
-            actor.SendText(Texts.GuildGradeDone, target.Name, grade);
+            actor.SendText(Texts.Guild.GradeDone, target.Name, grade);
             await actor.Services.GetRequiredService<IGuildSync>().AnnounceChangedAsync(guild.Id, targetId);
         }
     }

@@ -8,6 +8,7 @@ using Pallasite.Auth.Packets;
 using Pallasite.Auth.Persistence;
 using Pallasite.Core.Networking;
 using Pallasite.Core.Packets;
+using Pallasite.Game;
 using Pallasite.HeadlessClient;
 using Xunit;
 using Client = Pallasite.HeadlessClient.HeadlessClient;
@@ -64,7 +65,7 @@ public sealed class SanctionTests
         var accountId = (await scope.ServiceProvider.GetRequiredService<IAccountManager>().FindByNameAsync("calado"))!.Id;
         var sanctions = scope.ServiceProvider.GetRequiredService<ISanctionService>();
         static int Blocked(Client c) => c.PacketLog.Count(e => !e.Sent && e.Packet is Pallasite.API.Packets.ChatOutcoming m &&
-            m.Message.Contains("Chat", StringComparison.Ordinal) && m.Message.Contains("bloque", StringComparison.Ordinal));
+            m.Message == Texts.Chat.Blocked.Format(Language.Pt));
 
         await bot.SendAsync(new Pallasite.API.Packets.ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "ola" }, ct);
         Blocked(bot).Should().Be(0);

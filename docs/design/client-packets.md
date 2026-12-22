@@ -15,7 +15,8 @@ nothing here is copied from the client or from any other server.
 - **Closes the connection**: the header is unknown. The reader cannot find the next header, so it ends the
   connection, as the original does. These are packets the client never sends in a game session.
 
-A feature that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`StorageNotAvailableHandler`, `PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
+A feature that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`MallNotAvailableHandler`,
+`PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
 handler: the packet manager picks the last handler it finds for a packet, so a packet must not have two.
 
 ## Wire rules of the client
@@ -75,14 +76,14 @@ handler: the packet manager picks the last handler it finds for a packet, so a p
 | 66 | 0x42 | script button | ScriptButton | Handled |  |
 | 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Handled (S2-61) | The friends list, see [friends.md](friends.md) |
 | 69 | 0x45 | mall checkout | MallCheckout | Read, one text | "not available yet" (PT/EN) |
-| 70 | 0x46 | safebox checkin | SafeboxCheckin | Read, one text | "not available yet" (PT/EN) |
-| 71 | 0x47 | safebox checkout | SafeboxCheckout | Read, one text | "not available yet" (PT/EN) |
+| 70 | 0x46 | safebox checkin | SafeboxCheckin | Handled (S2-60) | `StorageHandlers`: a check-in |
+| 71 | 0x47 | safebox checkout | SafeboxCheckout | Handled (S2-60) | `StorageHandlers`: a check-out |
 | 72 | 0x48 | party invite | PartyInviteRequest | Handled |  |
 | 73 | 0x49 | party invite answer | PartyInviteAnswer | Handled |  |
 | 74 | 0x4A | party remove | PartyLeave | Handled |  |
 | 75 | 0x4B | party set state | PartySetState | Read, nothing | feature not built yet |
 | 76 | 0x4C | party use skill | PartyUseSkill | Read, nothing | feature not built yet |
-| 77 | 0x4D | safebox item move | SafeboxItemMove | Read, one text | "not available yet" (PT/EN) |
+| 77 | 0x4D | safebox item move | SafeboxItemMove | Handled (S2-60) | `StorageHandlers`: a move inside the storage |
 | 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
 | 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x01 expels a member and 0x08 changes a rank; 0x0C, 0x0D, 0x09, 0x0E read, nothing |
 | 81 | 0x51 | answer make guild | GuildCreateAnswer | Handled | the name typed in the window the guild manager opened (GC 82); [guilds.md](guilds.md) |

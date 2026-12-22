@@ -88,32 +88,38 @@ internal sealed class Trade
 
         if (!me.CanStartTrade)
         {
-            me.SendChatInfo("Não podes trocar agora.");
+            me.SendText(Texts.Trade.CannotTradeNow);
+            return;
+        }
+
+        if (other.RefusesTrades)
+        {
+            me.SendText(Texts.Trade.RefusedBy, other.Name);
             return;
         }
 
         if (!other.CanStartTrade)
         {
-            me.SendChatInfo($"{other.Name} não pode trocar agora.");
+            me.SendText(Texts.Trade.OtherCannotTradeNow, other.Name);
             return;
         }
 
         if (!ReferenceEquals(me.Map, other.Map) || me.DistanceTo(other) >= MaxDistance)
         {
-            me.SendChatInfo("Estás demasiado longe para trocar.");
+            me.SendText(Texts.Trade.TooFar);
             return;
         }
 
         if (!me.TryOpenTrade())
         {
-            me.SendChatInfo("Espera um segundo antes de abrir outra troca.");
+            me.SendText(Texts.Trade.WaitBeforeNext);
             return;
         }
 
         if (other.Trade is not null)
         {
             me.Connection.Send(Reply(ExchangeEvent.Already, false));
-            me.SendChatInfo($"{other.Name} já está a trocar com outra pessoa."); // the client shows nothing for it
+            me.SendText(Texts.Trade.OtherBusy, other.Name); // the client shows nothing for it
             return;
         }
 
@@ -136,20 +142,20 @@ internal sealed class Trade
 
         if (who.IsHeld(item))
         {
-            who.SendChatInfo("Este item está em uso e não pode ser trocado agora.");
+            who.SendText(Texts.Trade.ItemInUse);
             return;
         }
 
         if (!Tradable(item, out var proto))
         {
-            who.SendChatInfo("Este item não pode ser trocado.");
+            who.SendText(Texts.Trade.ItemNotTradable);
             return;
         }
 
         var rows = Math.Max((int)proto.Size, 1);
         if (slot / Columns + rows > Rows || Enumerable.Range(0, rows).Any(r => side.Used[slot + r * Columns]))
         {
-            who.SendChatInfo("O item não cabe nesse lugar da janela de troca.");
+            who.SendText(Texts.Trade.ItemDoesNotFit);
             return;
         }
 
@@ -200,11 +206,11 @@ internal sealed class Trade
         Other(side).Player.Connection.Send(Reply(ExchangeEvent.ItemDel, false, slot));
     }
 
-    /// <summary>The yang offered becomes <paramref name="gold"/> (it replaces the last amount); 0 is ignored, as the original</summary>
+    /// <summary>The yang offered becomes <paramref name="gold"/> (it replaces the last amount); 0 takes the offer back</summary>
     internal void SetGold(PlayerEntity who, uint gold)
     {
         var side = SideOf(who);
-        if (_over || gold == 0)
+        if (_over || (gold == 0 && side.Gold == 0))
         {
             return;
         }
@@ -212,7 +218,7 @@ internal sealed class Trade
         if (gold > who.Player.Gold)
         {
             who.Connection.Send(Reply(ExchangeEvent.LessGold, false));
-            who.SendChatInfo("Não tens esse yang.");
+            who.SendText(Texts.Trade.NotThatMuchYang);
             return;
         }
 
@@ -223,7 +229,7 @@ internal sealed class Trade
         if (tooRich is not null)
         {
             side.Gold = previous; // refused: the offer stays as it was
-            who.SendChatInfo($"{tooRich.Player.Name} ficaria com demasiado yang.");
+            who.SendText(Texts.Trade.TooMuchYang, tooRich.Player.Name);
             return;
         }
 
@@ -253,7 +259,7 @@ internal sealed class Trade
         // before the first acceptance counts: both sessions have to be the live ones, or nothing of this can be saved
         if (!_first.Player.CanKeepTrade || !_second.Player.CanKeepTrade)
         {
-            End("A troca foi cancelada.");
+            End(Texts.Trade.Cancelled.Line());
             return;
         }
 
@@ -269,13 +275,11 @@ internal sealed class Trade
     }
 
     internal void CancelBy(PlayerEntity who) =>
-        End(ReferenceEquals(who, _first.Player) ? null : $"{who.Name} cancelou a troca.",
-            ReferenceEquals(who, _second.Player) ? null : $"{who.Name} cancelou a troca.");
+        End(ReferenceEquals(who, _first.Player) ? null : Texts.Trade.CancelledBy.Line(who.Name),
+            ReferenceEquals(who, _second.Player) ? null : Texts.Trade.CancelledBy.Line(who.Name));
 
     /// <summary>The player died or left (warp, quit, lost connection, character select)</summary>
-    internal void Abort(PlayerEntity who, TradeEnd why) => End(why == TradeEnd.Died
-        ? $"A troca foi cancelada: {who.Name} morreu."
-        : $"A troca foi cancelada: {who.Name} saiu.");
+    internal void Abort(PlayerEntity who, TradeEnd why) => End((why == TradeEnd.Died ? Texts.Trade.CancelledDied : Texts.Trade.CancelledLeft).Line(who.Name));
 
     /// <summary>Called by each player's tick: the pair that walked apart (or into another map) is cancelled</summary>
     internal void CheckDistance(PlayerEntity me)
@@ -283,7 +287,7 @@ internal sealed class Trade
         var other = Other(SideOf(me)).Player;
         if (!_over && (!ReferenceEquals(me.Map, other.Map) || me.DistanceTo(other) >= MaxDistance))
         {
-            End("A troca foi cancelada: estão demasiado afastados.");
+            End(Texts.Trade.CancelledTooFar.Line());
         }
     }
 
@@ -306,7 +310,26 @@ internal sealed class Trade
             Other(side).Player.Connection.Send(Reply(ExchangeEvent.Accept, false, 0));
         }
 
-        Other(changer).Player.SendChatInfo($"{changer.Player.Name} alterou a troca. As aceitações foram anuladas.");
+        Other(changer).Player.SendText(Texts.Trade.Changed, changer.Player.Name);
+    }
+
+    /// <summary>
+    /// The bags could not hold the trade: nothing changed, the window stays open with the acceptances taken back and the
+    /// message, so the players can take something out or make room (the original closed it)
+    /// </summary>
+    private void Reopen(PlayerEntity full)
+    {
+        foreach (var side in (ReadOnlySpan<Side>)[_first, _second])
+        {
+            if (side.Accepted)
+            {
+                side.Accepted = false;
+                side.Player.Connection.Send(Reply(ExchangeEvent.Accept, true, 0));
+                Other(side).Player.Connection.Send(Reply(ExchangeEvent.Accept, false, 0));
+            }
+
+            side.Player.SendText(Texts.Trade.NoSpace, full.Name);
+        }
     }
 
     private bool Tradable(ItemInstance item, out ItemData proto)
@@ -329,25 +352,25 @@ internal sealed class Trade
     }
 
     /// <summary>Why the trade can't be done as it stands (null: it can); looks at the real state, not the window's</summary>
-    private string? Refusal(Side side)
+    private Text? Refusal(Side side)
     {
         var player = side.Player;
         if (!player.CanKeepTrade)
         {
-            return $"{player.Name} já não pode trocar.";
+            return Texts.Trade.CancelledCannotTrade;
         }
 
         foreach (var offer in side.Offers)
         {
-            if (!StillThere(side, offer)) return $"um item de {player.Name} mudou.";
+            if (!StillThere(side, offer)) return Texts.Trade.CancelledItemChanged;
         }
 
         if (player.Player.Gold < side.Gold)
         {
-            return $"{player.Name} já não tem o yang oferecido.";
+            return Texts.Trade.CancelledYangGone;
         }
 
-        return Overflows(side) ? $"{player.Name} ficaria com demasiado yang." : null;
+        return Overflows(side) ? Texts.Trade.CancelledTooMuchYang : null;
     }
 
     /// <summary>
@@ -365,9 +388,15 @@ internal sealed class Trade
     private void CompleteInScope()
     {
         var (a, b) = (_first, _second);
-        if ((Refusal(a) ?? Refusal(b)) is { } why)
+        if (Refusal(a) is { } whyA)
         {
-            End($"A troca foi cancelada: {why}");
+            End(whyA.Line(a.Player.Name));
+            return;
+        }
+
+        if (Refusal(b) is { } whyB)
+        {
+            End(whyB.Line(b.Player.Name));
             return;
         }
 
@@ -383,7 +412,7 @@ internal sealed class Trade
             if (!((Inventory)move.To.Inventory).TryPlaceFirstFree(move.Item))
             {
                 Undo(moves);
-                End($"A troca foi cancelada: {move.To.Name} não tem espaço no inventário.");
+                Reopen(move.To);
                 return;
             }
 
@@ -405,7 +434,7 @@ internal sealed class Trade
         {
             Notify(moves, a, b);
             LogDone(moves, a, b);
-            End($"Troca concluída com {b.Player.Name}.", $"Troca concluída com {a.Player.Name}.");
+            End(Texts.Trade.Done.Line(b.Player.Name), Texts.Trade.Done.Line(a.Player.Name));
         }
         finally
         {
@@ -468,7 +497,12 @@ internal sealed class Trade
     /// <summary>The clients: what left a bag, what came into the other, the yang. Their window closes after (End)</summary>
     private static void Notify(List<Move> moves, Side a, Side b)
     {
-        foreach (var move in moves) move.From.SendRemoveItem(WindowType.INVENTORY, (ushort)move.OldPosition);
+        foreach (var move in moves)
+        {
+            move.From.ClearShortcutsOf((ushort)move.OldPosition); // the item left the bag: the shortcut to it goes
+            move.From.SendRemoveItem(WindowType.INVENTORY, (ushort)move.OldPosition);
+        }
+
         foreach (var move in moves) move.To.SendItem(move.Item);
         if (a.Gold != 0 || b.Gold != 0)
         {
@@ -505,18 +539,18 @@ internal sealed class Trade
         }
     }
 
-    private void End(string message) => End(message, message);
+    private void End(TextLine message) => End(message, message);
 
     /// <summary>Closes the window of both players, each with its message (null: none)</summary>
-    private void End(string? forFirst, string? forSecond)
+    private void End(TextLine? forFirst, TextLine? forSecond)
     {
         if (_over) return;
         _over = true;
-        foreach (var (side, message) in ((Side, string?)[])[(_first, forFirst), (_second, forSecond)])
+        foreach (var (side, message) in ((Side, TextLine?)[])[(_first, forFirst), (_second, forSecond)])
         {
             if (ReferenceEquals(side.Player.Trade, this)) side.Player.Trade = null;
             side.Player.Connection.Send(Reply(ExchangeEvent.End, false));
-            if (message is not null) side.Player.SendChatInfo(message);
+            if (message is { } line) side.Player.SendText(line);
         }
     }
 

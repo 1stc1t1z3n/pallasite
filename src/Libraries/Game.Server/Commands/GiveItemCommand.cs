@@ -30,14 +30,14 @@ public class GiveItemCommand : ICommandHandler<GiveCommandOptions>
 
         if (target is null)
         {
-            context.Player.SendChatInfo("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
         }
         else
         {
             var item = _itemManager.GetItem(context.Arguments.ItemId);
             if (item is null)
             {
-                context.Player.SendChatInfo("Item not found");
+                context.Player.SendText(Texts.Gm.ItemNotFound);
                 return;
             }
 
@@ -49,7 +49,7 @@ public class GiveItemCommand : ICommandHandler<GiveCommandOptions>
             if (!await PlayerEntity.GiveAsync(target, instance))
             {
                 // No space left in inventory, drop item with player name
-                context.Player.SendChatInfo("No place in inventory");
+                context.Player.SendText(Texts.Gm.NoRoom);
                 return;
             }
         }

@@ -86,6 +86,17 @@ public class InMemoryRedisStore : IRedisStore
         return ValueTask.FromResult(key);
     }
 
+    public ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry)
+    {
+        var copy = JsonSerializer.SerializeToUtf8Bytes(item);
+        lock (_lock)
+        {
+            if (TryGetLive(key, out _)) return ValueTask.FromResult(false);
+            _dict[key] = (copy, DateTime.UtcNow + expiry);
+            return ValueTask.FromResult(true);
+        }
+    }
+
     public ValueTask<T> GetAsync<T>(string key)
     {
         lock (_lock)

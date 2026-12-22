@@ -98,12 +98,12 @@ public sealed class GuildWarTests(GuildWarServer fixture) : IClassFixture<GuildW
 
         // a guild at war cannot invite
         await ana.SendAsync(new GuildInviteIncoming { InvitedPlayerId = benPlayer.Vid }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.WarInviteAtWar.Format(Language.Pt), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.War.InviteAtWar.Format(Language.Pt), Timeout, ct);
 
         // the minute passes: Alpha won
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, TimeSpan.FromSeconds(30), ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.WarWon.Format(Language.Pt, "GuerraB", 25, 0), Timeout, ct);
-        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.WarLost.Format(Language.Pt, "GuerraA", 0, 25), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.War.Won.Format(Language.Pt, "GuerraB", 25, 0), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.War.Lost.Format(Language.Pt, "GuerraA", 0, 25), Timeout, ct);
         await ben.WaitForAsync<GuildWarEndList>(null, Timeout, ct);
 
         using var scope = Server.Services.CreateScope();

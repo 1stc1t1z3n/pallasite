@@ -37,7 +37,7 @@ public class SpawnCommand : ICommandHandler<SpawnCommandOptions>
         var proto = _monsterManager.GetMonster(context.Arguments.MonsterId);
         if (proto is null)
         {
-            context.Player.SendChatInfo("No monster found with the specified id");
+            context.Player.SendText(Texts.Gm.NoMonster);
             return Task.CompletedTask;
         }
 
@@ -51,7 +51,7 @@ public class SpawnCommand : ICommandHandler<SpawnCommandOptions>
 
             if (map is null)
             {
-                context.Player.SendChatInfo("Map could not be found. This shouldn't happen");
+                context.Player.SendText(Texts.Gm.MapNotFound);
                 return Task.CompletedTask;
             }
 
