@@ -276,6 +276,9 @@ internal sealed class TickWorld : IDisposable
 
     public ServerTimestamp Now => _clock.Now;
 
+    /// <summary>The context of a tick of <paramref name="elapsedMilliseconds"/> of game time, for a test that calls one part of the world and not the whole tick</summary>
+    public TickContext NextContext(double elapsedMilliseconds) => Context(elapsedMilliseconds);
+
     private TickContext Context(double elapsedMilliseconds)
     {
         var delta = TimeSpan.FromMilliseconds(elapsedMilliseconds);
