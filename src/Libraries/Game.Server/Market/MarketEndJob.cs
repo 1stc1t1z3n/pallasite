@@ -70,6 +70,10 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
             if (ended.Count < Batch) break;
         }
 
+        // yang taken for a collection that was never sealed goes back to the balance, once
+        await using var takes = scopes.CreateAsyncScope();
+        total += await takes.ServiceProvider.GetRequiredService<IMarketRepository>().ReturnExpiredTakesAsync(Batch);
+
         return total;
     }
 }
