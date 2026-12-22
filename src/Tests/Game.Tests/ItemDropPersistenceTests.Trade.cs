@@ -892,18 +892,90 @@ public partial class ItemDropPersistenceTests
         (1, Gen.Const<TradeOp>(new TDatabaseFails())),
         (2, Gen.Const<TradeOp>(new TFlush())));
 
-    // A failure prints the CsCheck seed and the smallest sequence; replay with CsCheck_Seed=...
+    // A failure prints the CsCheck seed, the smallest sequence and the memory against the database; replay with
+    // CsCheck_Seed=..., and run more sequences with CsCheck_Iter=...
     [Fact]
     public async Task Trades_RandomSequences_NothingCreatedOrLost()
     {
         await TradeOps.Array[1, 30].SampleAsync(RunTradesAsync,
-            writeLine: TestContext.Current.TestOutputHelper!.WriteLine, iter: 60, threads: 1,
+            writeLine: TestContext.Current.TestOutputHelper!.WriteLine,
+            iter: int.TryParse(Environment.GetEnvironmentVariable("CsCheck_Iter"), out var iter) ? iter : 60, threads: 1,
             print: ops => string.Join(" ", ops.Select(x => x.ToString())));
         TestContext.Current.TestOutputHelper!.WriteLine($"trades done: {_tradesDone}");
         _tradesDone.Should().BeGreaterThan(0, "the sequences have to reach the last step now and then");
     }
 
     private int _tradesDone;
+
+    // what runs while the answer of a refused trade is still being given (the first connection closed), on another
+    // thread: the overlap of the next step with that answer, which the server's tick never allows
+    private TradeOp[]? _beside;
+
+    [Theory]
+    [InlineData(false)] // the yang and the items both ways
+    [InlineData(true)]
+    public async Task ForcedOverlap_TheNextStepsRunWhileARefusedTradeIsAnswered(bool crash)
+    {
+        _beside = crash ? [new TCrash()] : [new TStart(true), new TOffer(true, 0, 1), new TGold(false, 10), new TFlush()];
+        try
+        {
+            await RunTradesAsync([
+                new TStart(true), new TOffer(true, 2, 0), new TGold(true, 100), new TOffer(false, 0, 0),
+                new TGold(false, 50), new TDatabaseFails(), new TBothAccept(true), new TAwaitAnswer(), new TFlush(),
+            ]);
+        }
+        finally
+        {
+            _beside = null;
+        }
+
+        _overlapped.Should().BeTrue("the steps ran beside the answer");
+    }
+
+    private bool _overlapped;
+
+    // Two answers that change one player's yang at once lost one of them in the box test (PR 104). A refused trade
+    // with yang and the player's own refused yang write, answered together: the trade's answer changes no yang, a
+    // drop waits for the trade (refused at once), and the pickup's taking back is the only one left
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARefusedTradeWithYang_AndARefusedYangWrite_AnsweredTogether_LoseNothing(bool pickup)
+    {
+        await GetReadyToTradeAsync(gold: 1_000, otherGold: 100);
+        await Queue.FlushAsync();
+        await StartTradeAsync();
+        await SendAsync(_player, ExchangeAction.GoldAdd, 100);
+        await SendAsync(_other, ExchangeAction.GoldAdd, 30);
+        await SendAsync(_player, ExchangeAction.Accept);
+        var hold = HoldWrites("UPDATE", "Players", fail: true);
+        await SendAsync(_other, ExchangeAction.Accept);
+        await ReachedAsync(hold);
+        (_player.Player.Gold, _other.Player.Gold).Should().Be((930u, 170u), "the trade is in memory while it is written");
+
+        _player.Map = NewMap();
+        var other = pickup ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        hold.Gate.Set();
+#pragma warning disable VSTHRD003 // the task of this test, started above
+        try
+        {
+            await other;
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteOutcomeUnknownException)
+        {
+        }
+#pragma warning restore VSTHRD003
+        await StopFailingAsync();
+        await Queue.FlushAsync();
+
+        (_player.Player.Gold + _other.Player.Gold).Should().Be(1_100u, "memory: the trade moves yang, the refused write is taken back once");
+        ((long)await GoldOfAsync(PLAYER_ID) + await GoldOfAsync(SECOND_PLAYER)).Should().Be(1_100, "the database: nothing of either");
+    }
+
+    private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed record TAwaitAnswer : TradeOp; // until the refused trade's answer has been held beside the steps
 
     private async Task RunTradesAsync(TradeOp[] ops)
     {
@@ -937,6 +1009,28 @@ public partial class ItemDropPersistenceTests
             players[n].PositionY = 100;
         }
 
+        ItemInstance[][]? mine = null;
+        if (_beside is { } beside)
+        {
+            var once = 0;
+            connections[0].When(x => x.Close(Arg.Any<bool>())).Do(_ =>
+            {
+                // the trade's own answer (ObserveAsync: the first session aborted; the second, the marks and the
+                // counters still to come), not the queue's report of the dead letter before it
+                if (!new System.Diagnostics.StackTrace().ToString().Contains("ObserveAsync", StringComparison.Ordinal) ||
+                    Interlocked.Exchange(ref once, 1) != 0) return;
+                var steps = Task.Run(async () =>
+                {
+                    foreach (var op in beside) await ApplyTradeOpAsync(op, players, connections, mine!);
+                });
+                // the answer waits here (on the queue's thread) while the steps run, up to half a second
+#pragma warning disable VSTHRD002 // the point: hold the answer while the steps run
+                _overlapped = !steps.Wait(TimeSpan.FromMilliseconds(500)) || steps.IsCompletedSuccessfully;
+#pragma warning restore VSTHRD002
+                _answered.TrySetResult();
+            });
+        }
+
         var all = new List<ItemInstance>();
         foreach (var player in players)
         {
@@ -948,12 +1042,14 @@ public partial class ItemDropPersistenceTests
 
         await Queue.FlushAsync();
         var failed = Queue.DeadLettered + Queue.StaleRefused;
-        var mine = new[] { all.Take(6).ToArray(), all.Skip(6).ToArray() };
+        mine = new[] { all.Take(6).ToArray(), all.Skip(6).ToArray() };
         try
         {
-            foreach (var op in ops)
+            for (var step = 0; step < ops.Length; step++)
             {
+                var op = ops[step];
                 await ApplyTradeOpAsync(op, players, connections, mine);
+                var at = $"after step {step} ({op}); memory: {Memory(players, all)}";
                 if (op is TAccept or TBothAccept && players[0].Trade is null && all.Any(x => x.PlayerId != (all.IndexOf(x) < 6 ? PLAYER_ID : SECOND_PLAYER)))
                 {
                     _tradesDone++;
@@ -961,10 +1057,10 @@ public partial class ItemDropPersistenceTests
 
                 // memory: every item in exactly one bag, and the yang is the same
                 players.SelectMany(x => x.Inventory.Items).Should().BeEquivalentTo(all, o => o.Using<ItemInstance>(c =>
-                    c.Subject.Should().BeSameAs(c.Expectation)).WhenTypeIs<ItemInstance>());
-                players.Sum(x => (long)x.Player.Gold).Should().Be(2 * start);
-                all.Should().OnlyContain(x => players.Count(p => p.Inventory.Items.Contains(x)) == 1);
-                all.Should().OnlyContain(x => players.Any(p => p.Player.Id == x.PlayerId && p.Inventory.Items.Contains(x)));
+                    c.Subject.Should().BeSameAs(c.Expectation)).WhenTypeIs<ItemInstance>(), at);
+                players.Sum(x => (long)x.Player.Gold).Should().Be(2 * start, at);
+                all.Should().OnlyContain(x => players.Count(p => p.Inventory.Items.Contains(x)) == 1, at);
+                all.Should().OnlyContain(x => players.Any(p => p.Player.Id == x.PlayerId && p.Inventory.Items.Contains(x)), at);
             }
         }
         finally
@@ -974,23 +1070,34 @@ public partial class ItemDropPersistenceTests
 
         await Queue.FlushAsync();
         // the database: every item once, with an owner; the yang is the same
-        var rows = await _db.Items.AsNoTracking().Select(x => new { x.Id, x.PlayerId, x.Position }).ToListAsync(TestContext.Current.CancellationToken);
-        rows.Select(x => x.Id).Should().BeEquivalentTo(all.Select(x => x.Id));
-        rows.Should().OnlyContain(x => x.PlayerId == PLAYER_ID || x.PlayerId == SECOND_PLAYER);
-        var gold = await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID || x.Id == SECOND_PLAYER)
-            .SumAsync(x => (long)x.Gold, TestContext.Current.CancellationToken);
-        gold.Should().Be(2 * start);
+        var rows = await _db.Items.AsNoTracking().Select(x => new { x.Id, x.PlayerId, x.Position, x.Count })
+            .ToListAsync(TestContext.Current.CancellationToken);
+        var golds = await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID || x.Id == SECOND_PLAYER)
+            .Select(x => new { x.Id, x.Gold }).ToListAsync(TestContext.Current.CancellationToken);
+        var refused = Queue.DeadLettered + Queue.StaleRefused - failed;
+        // what a failure prints with the seed and the sequence: the memory against the database
+        var diff = $"memory: {Memory(players, all)}; database: " +
+                   string.Join(" ", rows.OrderBy(x => x.Id).Select(x => $"{x.Id.ToString()[..8]}@{x.PlayerId}/{x.Position}x{x.Count}")) +
+                   " yang " + string.Join(" ", golds.Select(x => $"{x.Id}={x.Gold}")) + $"; writes refused: {refused}";
+        rows.Select(x => x.Id).Should().BeEquivalentTo(all.Select(x => x.Id), diff);
+        rows.Should().OnlyContain(x => x.PlayerId == PLAYER_ID || x.PlayerId == SECOND_PLAYER, diff);
+        golds.Sum(x => (long)x.Gold).Should().Be(2 * start, diff);
         // when nothing was refused, the database is the memory
-        if (Queue.DeadLettered + Queue.StaleRefused == failed)
+        if (refused == 0)
         {
             rows.Should().OnlyContain(r => all.Single(x => x.Id == r.Id).PlayerId == r.PlayerId &&
-                                           all.Single(x => x.Id == r.Id).Position == r.Position);
-            (await GoldOfAsync(PLAYER_ID)).Should().Be(players[0].Player.Gold);
-            (await GoldOfAsync(SECOND_PLAYER)).Should().Be(players[1].Player.Gold);
+                                           all.Single(x => x.Id == r.Id).Position == r.Position, diff);
+            (await GoldOfAsync(PLAYER_ID)).Should().Be(players[0].Player.Gold, diff);
+            (await GoldOfAsync(SECOND_PLAYER)).Should().Be(players[1].Player.Gold, diff);
         }
 
         foreach (var player in players) player.Dispose();
     }
+
+    /// <summary>Each item as id@owner/position x count, and the yang of each player</summary>
+    private static string Memory(PlayerEntity[] players, List<ItemInstance> all) =>
+        string.Join(" ", all.OrderBy(x => x.Id).Select(x => $"{x.Id.ToString()[..8]}@{x.PlayerId}/{x.Position}x{x.Count}")) + " yang " +
+        string.Join(" ", players.Select(p => $"{p.Player.Id}={p.Player.Gold}"));
 
     private async Task ApplyTradeOpAsync(TradeOp op, PlayerEntity[] players, IGameConnection[] connections,
         ItemInstance[][] originals)
@@ -1023,6 +1130,9 @@ public partial class ItemDropPersistenceTests
                 await players[1].OnDespawnAsync();
                 break;
             case TDatabaseFails: await FailOnAsync(FAIL_UPDATE); break;
+            case TAwaitAnswer:
+                await _answered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+                break;
             case TFlush:
                 await StopFailingAsync();
                 await Queue.FlushAsync();
