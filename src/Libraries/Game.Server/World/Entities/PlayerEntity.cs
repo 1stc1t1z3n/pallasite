@@ -808,7 +808,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var dealt = base.Damage(attacker, damageType, damage);
         if (!wasDead && Dead && attacker is IPlayerEntity killer)
         {
-            PunishMurder(killer, duel: _pvp.Died(this, killer));
+            // a duel death scores nothing for a war; a war kill is no murder
+            var duel = _pvp.Died(this, killer);
+            PunishMurder(killer, duel: duel || _pvp.WarKill(killer, this));
         }
 
         return dealt;

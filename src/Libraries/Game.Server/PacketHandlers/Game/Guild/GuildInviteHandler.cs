@@ -45,7 +45,12 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
 
         if (invitee.CurrentQuest is not null) return; // the original says nothing here
 
-        // TODO check if player blocks guild invites (no block mode yet)
+        // the invited player refuses guild invites (the options window), checked right after the quest check
+        if (((Friends.BlockMode)invitee.Player.BlockMode & Friends.BlockMode.GuildInvite) != 0)
+        {
+            inviter.SendText(Texts.WarInviteBlocked);
+            return;
+        }
 
         if (!await _guildManager.HasPermissionAsync(inviter.Player.Id, GuildRankPermissions.ADD_MEMBER,
                 token))
@@ -68,6 +73,12 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
         if (guild.GetJoinRefusal(invitee, penalty) is { } refusal)
         {
             inviter.SendChatInfo(refusal);
+            return;
+        }
+
+        if (await _guildManager.IsAtWarAsync(guildId, token))
+        {
+            inviter.SendText(Texts.WarInviteAtWar);
             return;
         }
 

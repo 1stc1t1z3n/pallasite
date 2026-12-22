@@ -249,10 +249,25 @@ public class GuildManager : IGuildManager
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, packetName), token);
     }
 
-    public async Task RemoveGuildAsync(uint guildId, CancellationToken token = default)
+    public Task RemoveGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, false, token);
+
+    public Task<bool> TryDisbandGuildAsync(uint guildId, CancellationToken token = default) => RemoveAsync(guildId, true, token);
+
+    public Task<bool> IsAtWarAsync(uint guildId, CancellationToken token = default) => _db.GuildWars.AnyAsync(
+        x => (x.GuildAId == guildId || x.GuildBId == guildId) &&
+             (x.Status == GuildWarStatus.Waiting || x.Status == GuildWarStatus.OnWar), token);
+
+    /// <summary>The call that tells the guild changes to the other core processes; it is written with the guild follow-ups</summary>
+    // ponytail: nothing to tell yet; the other core processes read the guild from the database when they need it
+    internal static void TellOtherCores(uint guildId)
+    {
+    }
+
+    private async Task<bool> RemoveAsync(uint guildId, bool unlessAtWar, CancellationToken token)
     {
         // one transaction: the penalties only count if the guild is really gone, and the other way round
         await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
         var now = Now;
         await _db.Players
             .Where(x => x.Members.Any(m => m.GuildId == guildId))
@@ -264,6 +279,8 @@ public class GuildManager : IGuildManager
             .Where(x => x.Id == guildId)
             .ExecuteDeleteAsync(token);
         await transaction.CommitAsync(token);
+        TellOtherCores(guildId);
+        return true;
     }
 
     public async Task ChangePermissionAsync(uint guildId, byte position, GuildRankPermissions permissions,

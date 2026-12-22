@@ -191,7 +191,13 @@ internal static class GuildFounding
 
         var online = player.Map?.World.GetGuildMembers(guild.Id).OfType<PlayerEntity>().ToList() ?? [];
         if (!online.Contains(player)) online.Add(player);
-        await guilds.RemoveGuildAsync(guild.Id, token);
+        if (!await guilds.TryDisbandGuildAsync(guild.Id, token))
+        {
+            player.SendText(Texts.WarDisbandAtWar);
+            return;
+        }
+
+        player.Services.GetService<GuildWars.GuildWarManager>()?.GuildGone(guild.Id, guild.Name);
         await player.Services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
         foreach (var member in online)
         {

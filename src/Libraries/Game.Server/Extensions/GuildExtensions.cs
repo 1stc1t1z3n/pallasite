@@ -29,7 +29,7 @@ public static class GuildExtensions
     /// </summary>
     public const string GuildFullMessage = "[Guild] A guild já tem o número máximo de membros.";
 
-    // ponytail: no guild war yet, so no "at war" refusal; add it here with the wars
+    // the "at war" refusal needs the database (IGuildManager.IsAtWarAsync), so the two invite handlers ask it after this
     public static string? GetJoinRefusal(this GuildData guild, IPlayerEntity invitee, GuildJoinPenalty penalty)
     {
         if (penalty.WithdrawDays > 0)

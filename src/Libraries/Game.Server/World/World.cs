@@ -411,6 +411,7 @@ public class World : IWorld
         {
             NotifyParty(player, login: true);
             NotifyFriends(player, login: true);
+            NotifyGuildWars(player);
         }
     }
 
@@ -552,6 +553,19 @@ public class World : IWorld
         {
             _logger.LogError(ex, "Friends update failed for player {PlayerId} on {Event}", player.Player.Id,
                 login ? "login" : "logout");
+        }
+    }
+
+    /// <summary>The running guild wars and the war of the player's guild go to a player who enters (S2-32). Never throws.</summary>
+    private void NotifyGuildWars(IPlayerEntity player)
+    {
+        try
+        {
+            _serviceProvider.GetService<GuildWars.GuildWarManager>()?.Enter(player);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Guild wars could not be sent to player {PlayerId}", player.Player.Id);
         }
     }
 

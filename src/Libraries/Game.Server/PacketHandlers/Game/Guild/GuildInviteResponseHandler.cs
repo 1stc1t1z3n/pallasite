@@ -40,6 +40,12 @@ public class GuildInviteResponseHandler : IGamePacketHandler<GuildInviteResponse
                 return;
             }
 
+            if (await _guildManager.IsAtWarAsync(guildId, token))
+            {
+                invitee.SendText(Texts.WarInviteAtWar);
+                return;
+            }
+
             const byte RANK = GuildConstants.DEFAULT_JOIN_RANK;
             // the last slot may have gone to another player since the check above: counted again with the write
             if (!await _guildManager.AddMemberAsync(guildId, invitee.Player.Id, RANK, token))

@@ -47,12 +47,18 @@ public sealed class PvpManager
     private readonly Lock _lock = new();
     private readonly Dictionary<(uint High, uint Low), Duel> _duels = new();
 
-    public PvpManager(IWorld world, EventSystem events, TimeProvider time)
+    private readonly GuildWars.IGuildWarRules? _wars;
+
+    public PvpManager(IWorld world, EventSystem events, TimeProvider time, GuildWars.IGuildWarRules? wars = null)
     {
         _world = world;
         _events = events;
         _time = time;
+        _wars = wars;
     }
+
+    /// <summary>A kill in a guild war (a duel death is no war kill): the killer's guild scores. <c>true</c> if it was one.</summary>
+    public bool WarKill(IPlayerEntity killer, IPlayerEntity victim) => _wars?.Killed(killer, victim) == true;
 
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));
 
@@ -106,8 +112,8 @@ public sealed class PvpManager
     }
 
     /// <summary>
-    /// Whether one player may hit another, like the original's attack check for players: another empire
-    /// always; the same party never; otherwise only in a duel, and each hit keeps the duel alive.
+    /// Whether one player may hit another, like the original's attack check for players: a guild at war with the
+    /// victim's guild always; another empire always; the same party never; otherwise only in a duel, and each hit keeps the duel alive.
     /// </summary>
     // ponytail: PK modes (free/guild/revenge) and alignment are not implemented, so in the same empire only a duel
     // allows a hit, as in the original's default peace mode.
@@ -116,6 +122,7 @@ public sealed class PvpManager
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(victim);
         if (attacker == victim) return false;
+        if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
         if (attacker.Empire != victim.Empire) return true;
         if (attacker.Party is not null && attacker.Party == victim.Party) return false;
 

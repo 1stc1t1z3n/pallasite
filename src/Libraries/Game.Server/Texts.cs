@@ -221,4 +221,128 @@ public static class Texts
 
     public static readonly Text GuildDisbanded = new("guild.disband.done",
         "[Guild] A guild {0} foi dissolvida.", "[Guild] The guild {0} was disbanded.");
+
+    public static readonly Text WarNoGuild = new("war.no-guild",
+        "Não pertences a nenhuma guild.",
+        "You are not in a guild.");
+
+    public static readonly Text WarNotLeader = new("war.not-leader",
+        "Só o líder da guild pode declarar guerra ou responder a uma declaração.",
+        "Only the guild leader can declare a war or answer a declaration.");
+
+    public static readonly Text WarTypeUnavailable = new("war.type-unavailable",
+        "Esse tipo de guerra ainda não está disponível.",
+        "That kind of war is not available yet.");
+
+    public static readonly Text WarOwnBusy = new("war.own-busy",
+        "A tua guild já está numa guerra.",
+        "Your guild is already in a war.");
+
+    public static readonly Text WarUnknownGuild = new("war.unknown-guild",
+        "Não existe nenhuma guild chamada {0}.",
+        "There is no guild called {0}.");
+
+    public static readonly Text WarSelf = new("war.self",
+        "Não podes declarar guerra à tua própria guild.",
+        "You cannot declare war on your own guild.");
+
+    public static readonly Text WarTargetBusy = new("war.target-busy",
+        "A guild {0} já está noutra guerra.",
+        "The guild {0} is already in another war.");
+
+    public static readonly Text WarAlready = new("war.already",
+        "Já existe uma guerra declarada entre as duas guilds.",
+        "There is already a war declared between the two guilds.");
+
+    public static readonly Text WarCooldown = new("war.cooldown",
+        "Tens de esperar {0} minuto(s) antes de declarar guerra a {1} outra vez.",
+        "Wait {0} minute(s) before declaring war on {1} again.");
+
+    public static readonly Text WarCannotFightOwn = new("war.cannot-fight-own",
+        "A tua guild precisa de pelo menos {0} membros e de pontos de classificação para fazer guerra.",
+        "Your guild needs at least {0} members and ladder points to fight a war.");
+
+    public static readonly Text WarCannotFightTheirs = new("war.cannot-fight-theirs",
+        "A guild {0} precisa de pelo menos {1} membros e de pontos de classificação para fazer guerra.",
+        "The guild {0} needs at least {1} members and ladder points to fight a war.");
+
+    public static readonly Text WarLeaderOffline = new("war.leader-offline",
+        "O líder da guild {0} não está online.",
+        "The leader of the guild {0} is not online.");
+
+    public static readonly Text WarDeclared = new("war.declared",
+        "Declaraste guerra à guild {0}. À espera da resposta.",
+        "You declared war on the guild {0}. Waiting for the answer.");
+
+    public static readonly Text WarAsked = new("war.asked",
+        "A guild {0} declarou-te guerra.",
+        "The guild {0} declared war on you.");
+
+    public static readonly Text WarNoDeclaration = new("war.no-declaration",
+        "A guild {0} não te declarou guerra.",
+        "The guild {0} did not declare war on you.");
+
+    public static readonly Text WarRefusedBy = new("war.refused-by",
+        "A guild {0} recusou a guerra.",
+        "The guild {0} refused the war.");
+
+    public static readonly Text WarRefused = new("war.refused",
+        "Recusaste a guerra da guild {0}.",
+        "You refused the war of the guild {0}.");
+
+    public static readonly Text WarExpired = new("war.expired",
+        "A declaração de guerra entre {0} e {1} expirou sem resposta.",
+        "The war declaration between {0} and {1} ran out without an answer.");
+
+    public static readonly Text WarAccepted = new("war.accepted",
+        "A guerra entre {0} e {1} começa dentro de {2} segundo(s).",
+        "The war between {0} and {1} starts in {2} second(s).");
+
+    public static readonly Text WarCancelled = new("war.cancelled",
+        "A guerra entre {0} e {1} foi cancelada: uma das guilds já não pode lutar.",
+        "The war between {0} and {1} was cancelled: one of the guilds can no longer fight.");
+
+    public static readonly Text WarStarted = new("war.started",
+        "A guerra contra a guild {0} começou! Dura {1} minuto(s).",
+        "The war against the guild {0} started! It lasts {1} minute(s).");
+
+    public static readonly Text WarWon = new("war.won",
+        "A tua guild ganhou a guerra contra {0}: {1} a {2}.",
+        "Your guild won the war against {0}: {1} to {2}.");
+
+    public static readonly Text WarLost = new("war.lost",
+        "A tua guild perdeu a guerra contra {0}: {1} a {2}.",
+        "Your guild lost the war against {0}: {1} to {2}.");
+
+    public static readonly Text WarDraw = new("war.draw",
+        "A guerra contra {0} acabou empatada: {1} a {2}.",
+        "The war against {0} ended in a draw: {1} to {2}.");
+
+    public static readonly Text WarLadder = new("war.ladder",
+        "Pontos de classificação da guild: {0}.",
+        "Guild ladder points: {0}.");
+
+    public static readonly Text WarGone = new("war.gone",
+        "A guild {0} deixou de existir: a guerra terminou.",
+        "The guild {0} no longer exists: the war is over.");
+
+    public static readonly Text WarFailed = new("war.failed",
+        "Não foi possível tratar da guerra agora. Tenta outra vez mais tarde.",
+        "The war could not be handled now. Try again later.");
+
+    public static readonly Text WarBusyNow = new("war.busy-now",
+        "Aguarda: a tua guild está a tratar de outra guerra.",
+        "Wait: your guild is handling another war.");
+
+    public static readonly Text WarInviteAtWar = new("war.invite-at-war",
+        "A guild está em guerra e não pode convidar nem receber membros.",
+        "The guild is at war and can neither invite nor take in members.");
+
+    public static readonly Text WarInviteBlocked = new("war.invite-blocked",
+        "Esse jogador não aceita convites de guild.",
+        "That player does not accept guild invites.");
+
+    public static readonly Text WarDisbandAtWar = new("war.disband-at-war",
+        "Não podes dissolver a guild enquanto ela está em guerra.",
+        "You cannot disband the guild while it is at war.");
 }

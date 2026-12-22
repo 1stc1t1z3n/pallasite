@@ -21,6 +21,14 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Guild wars: `IGuildManager` and `GuildData`
+
+- `IGuildManager` gained `TryDisbandGuildAsync` (removes the guild unless it has a war that waits to start or runs,
+  checked in the same transaction) and `IsAtWarAsync` (two new members on an interface a plugin may implement).
+  `RemoveGuildAsync` is unchanged and removes the guild whatever its wars (its war rows go with it).
+- `GuildData` gained `LadderPoints`, `Wins`, `Draws` and `Losses` (new properties; a plugin that builds a `GuildData`
+  keeps compiling, and a new guild starts at the ladder points of `Game:Guild:LadderStart`).
+
 ## Founding a guild at the guild manager: `IGuildManager`
 
 - `IGuildManager` gained `ReserveGuildAsync`, `CompleteFoundingAsync` and `AbandonGuildAsync` (three new members on an

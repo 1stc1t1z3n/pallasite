@@ -154,6 +154,26 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Guild
+
+Section: `Game:Guild`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`WithdrawDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after leaving one|
+|`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
+|`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
+|`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
+|`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
+|`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
+|`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|
+|`WarMinutes`|`int`|`30`|`false`|`30`|minutes a war runs; the guild with more points wins|
+|`WarStartSeconds`|`int`|`60`|`false`|`60`|seconds between the accept and the start of a war, so both guilds can gather|
+|`DeclarationMinutes`|`int`|`5`|`false`|`5`|minutes a declaration waits for the answer before it runs out|
+|`DeclareCooldownMinutes`|`int`|`10`|`false`|`10`|minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war|
+|`LadderStart`|`int`|`1000`|`false`|`1000`|ladder points of a new guild; a guild with none cannot fight a war|
+|`LadderRepeatHours`|`int`|`12`|`false`|`12`|hours in which a repeat war of the same two guilds gives the winner half the ladder gain|
+
 ## Jobs
 
 Section: `job` (array, defaults built in)

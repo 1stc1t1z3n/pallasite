@@ -114,6 +114,9 @@ public static class ServiceExtensions
         services.AddHostedService<StaffAccountsPublisher>();
         services.AddSingleton<INpcTranslationManager, NpcTranslationManager>();
         services.AddSingleton<IPartyManager, PartyManager>();
+        services.AddSingleton<GuildWars.GuildWarManager>();
+        services.AddSingleton<GuildWars.IGuildWarRules>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
+        services.AddSingleton<ILoadable>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
         services.AddSingleton<PvpManager>();
         services.AddSingleton<GuildSync>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
