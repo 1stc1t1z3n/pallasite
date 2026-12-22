@@ -2,7 +2,7 @@ using Pallasite.Networking;
 
 namespace Pallasite.API.Packets.Party;
 
-// TPacketGCPartyUpdate: player id (4), state (1), HP percent (1), 7 affects (2 each)
+// TPacketGCPartyUpdate: player id (4), state (1), HP percent (1), 7 affects (2 each). State is the member's role, as in PartySetState (0 for none)
 [Packet(0x4F, EDirection.OUTGOING)]
 [PacketGenerator]
 public partial class PartyUpdate

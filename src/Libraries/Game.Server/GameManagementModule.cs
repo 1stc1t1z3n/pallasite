@@ -211,6 +211,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     // ---- rankings (credential Site): what the site shows to everyone ---------------------------------------------
 
     private const int RankingCacheSeconds = 30;
+    private const int RankingFailureSeconds = 5;
     private const int RankingMaxPage = 100;
     private const int RankingMaxOffset = 1000;
     private const int RankingTop = RankingMaxOffset + RankingMaxPage;
@@ -222,7 +223,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     /// that asks often (or with any offset) never becomes more than one indexed query per half minute. The read has a scope and a
     /// time limit of its own: it does not belong to the call that happened to start it.
     /// </summary>
-    private sealed class Top<T>
+    internal sealed class Top<T>
     {
         private readonly object _lock = new();
         private (DateTime At, Task<List<T>> Rows)? _hit;
@@ -232,7 +233,8 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         {
             lock (_lock)
             {
-                if (_hit is { } h && h.At.AddSeconds(RankingCacheSeconds) > now && !h.Rows.IsFaulted && !h.Rows.IsCanceled) return h.Rows;
+                // a failed read (the database is down) is kept a few seconds too, so each request does not start another
+                if (_hit is { } h && h.At.AddSeconds(h.Rows.IsFaulted || h.Rows.IsCanceled ? RankingFailureSeconds : RankingCacheSeconds) > now) return h.Rows;
                 var rows = read();
                 _hit = (now, rows);
                 return rows;

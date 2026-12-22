@@ -73,7 +73,28 @@ public class PartyManager : IPartyManager
 
             _memberIndex.Remove(playerId);
             party.Members = [.. before.Where(m => m.Id != playerId)];
+            party.Attackers = [.. party.Attackers.Where(id => id != playerId)]; // the role goes with the member
             return (before, false);
+        }
+    }
+
+    public PartyRoleResult SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        lock (_lock)
+        {
+            if (memberId == party.LeaderId || !party.Members.Any(m => m.Id == memberId)) return PartyRoleResult.NotAMember;
+            var has = party.Attackers.Contains(memberId);
+            if (has == give) return PartyRoleResult.Same;
+            if (!give)
+            {
+                party.Attackers = [.. party.Attackers.Where(id => id != memberId)];
+                return PartyRoleResult.Changed;
+            }
+
+            if (party.Attackers.Count >= maxAttackers) return PartyRoleResult.Full;
+            party.Attackers = [.. party.Attackers, memberId];
+            return PartyRoleResult.Changed;
         }
     }
 

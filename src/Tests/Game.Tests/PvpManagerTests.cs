@@ -524,6 +524,21 @@ public class PvpManagerTests
     }
 
     [Fact]
+    public void TheBlock_IsKeptWhenAPlayerLeavesTheMap_AndForgottenWhenTheSessionEnds()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.SetBlocked(b, true);
+
+        _pvp.Leave(b); // every despawn, a warp too
+
+        _pvp.IsBlocked(2).Should().BeTrue();
+        _pvp.Forget(b); // logout, quit, lost connection
+        _pvp.IsBlocked(2).Should().BeFalse();
+        _pvp.Request(a, b);
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
+    }
+
+    [Fact]
     public void ABlockedPlayer_CanStillChallenge_AndAnswerOneAlreadyWaiting()
     {
         var (a, b) = (Player(1), Player(2));

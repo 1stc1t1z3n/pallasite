@@ -42,7 +42,7 @@ says where.
   and packets are limited per connection.
 - **Optional negotiated cipher.** ECDH P-256 and AES-GCM for clients that support it; off by default, so the original
   client still connects ([ADR-005](docs/plan/ADR-005-negotiated-cipher.md)).
-- **Signed update manifest.** A tool lists and signs the files of a client release, so a patcher can check them
+- **Signed update manifest.** A tool lists and signs the files of a release and the keys of each realm, so they can be checked
   ([guide](docs/docs/Guides/release-manifest.md)).
 - **Management API.** For a website and a back office, off by default: server status, characters, sanctions and the GM
   command log; signed commands with receipts; and player accounts, where the login server itself checks every proof

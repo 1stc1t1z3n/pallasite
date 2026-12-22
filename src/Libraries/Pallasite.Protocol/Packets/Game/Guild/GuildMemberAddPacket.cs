@@ -11,6 +11,6 @@ namespace Pallasite.API.Packets.Guild;
 [PacketGenerator]
 public partial class GuildMemberAddPacket
 {
-    [Field(0)] public ushort Unused { get; set; }
+    [Field(0)] public ushort Size => (ushort)GetSize(); // the whole packet, as the client splits the stream by it
     [Field(1)] public uint PlayerId { get; set; }
 }
