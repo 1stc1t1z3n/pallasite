@@ -18,8 +18,8 @@ public sealed record ManagedChannel(string Name, bool Online, int Players);
 /// <summary>The experience rate in percent from this level up to the next band</summary>
 public sealed record ManagedExpBand(int From, int Rate);
 
-/// <summary>The rates in force (BAL-01); the experience ones are the effective bands, x1 from level 0 when none is configured</summary>
-public sealed record ManagedRates(IReadOnlyList<ManagedExpBand> Exp);
+/// <summary>The rates in force (BAL-01); the experience ones are the effective bands, x1 from level 0 when none is configured; the others are in percent (100 is x1)</summary>
+public sealed record ManagedRates(IReadOnlyList<ManagedExpBand> Exp, int Item, int GoldDrop, int GoldAmount);
 
 /// <summary>The most a sash absorbs, in percent (BAL-11)</summary>
 public sealed record ManagedSash(int MaxAbsorption);
@@ -54,7 +54,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     /// <summary>The time one tick may take: a second divided by the tick rate</summary>
     private readonly double _tickLimitMs = 1000.0 / (game?.Value ?? new GameOptions()).TickRate;
     private readonly ManagedSash _sash = new((game?.Value ?? new GameOptions()).Sash.MaxAbsorption);
-    private readonly ManagedRates _rates = new(Bands((game?.Value ?? new GameOptions()).Rates));
+    private readonly ManagedRates _rates = Rates((game?.Value ?? new GameOptions()).Rates);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly string _channel = configuration["Management:ChannelName"] is { Length: > 0 and <= 32 } name ? name : "game";
     private readonly string _realm = configuration["Management:Realm"] is { Length: > 0 and <= 32 } realm ? realm : "realm";
@@ -74,6 +74,8 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
             await commands.ReceiptAsync(Guid.Parse((string)call.Http.Request.RouteValues["id"]!), call.Token) is { } receipt
                 ? Results.Json(receipt, ManagementJson.Strict) : ManagementJson.NotFound("command-not-found"));
     }
+
+    private static ManagedRates Rates(RatesOptions rates) => new(Bands(rates), rates.Item, rates.GoldDrop, rates.GoldAmount);
 
     private static List<ManagedExpBand> Bands(RatesOptions rates) =>
         rates.Exp.Count == 0 ? [new ManagedExpBand(0, 100)] : [.. rates.Exp.OrderBy(b => b.From).Select(b => new ManagedExpBand(b.From, b.Rate))];

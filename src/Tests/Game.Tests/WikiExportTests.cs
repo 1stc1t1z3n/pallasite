@@ -42,18 +42,18 @@ public sealed class WikiExportTests : IDisposable
     private static MonsterData Monster(uint id, EEntityType type = EEntityType.MONSTER, uint dropItem = 0) => new()
     {
         Id = id, Name = "internal" + id, TranslatedName = "Monster " + id, Folder = "model_folder", Type = type, Rank = (byte)EMonsterLevel.KNIGHT, Level = 20,
-        Hp = 1000, DamageRange = [5, 9], BattleType = EBattleType.MELEE, AiFlag = EAiFlags.AGGRESSIVE, RaceFlag = (uint)ERaceFlags.ORC, ImmuneFlag = 1 | 4,
+        Hp = 1000, MinGold = 10, MaxGold = 20, DamageRange = [5, 9], BattleType = EBattleType.MELEE, AiFlag = EAiFlags.AGGRESSIVE, RaceFlag = (uint)ERaceFlags.ORC, ImmuneFlag = 1 | 4,
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
-    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync()
+    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
         ItemData[] items = [Item(10, 11, 1), Item(11, 12, 1), Item(12), Item(20), Item(28030), Item(28130), Item(99)];
         var manager = Substitute.For<IItemManager>();
         manager.GetItem(Arg.Any<uint>()).Returns(c => items.FirstOrDefault(i => i.Id == c.Arg<uint>()));
-        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }] } };
+        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate } };
         var parser = new ParserService(NullLoggerFactory.Instance, files);
         var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(options), manager, parser, files, new Random(1));
         await drops.LoadAsync(token);
@@ -110,7 +110,20 @@ public sealed class WikiExportTests : IDisposable
         drops.Where(d => d.Monster == 8001).Should().Equal((8001u, 28030u, 30.19802, "oneOf", 0u), (8001u, 28130u, 19.80198, "oneOf", 0u));
     }
 
-    /// <summary>The same sum the game does: a million of its own draws come out close to the chance of the export.</summary>
+    /// <summary>The rate of the realm is in the numbers; the drops of a level group have none, and no chance passes 100 %.</summary>
+    [Fact]
+    public async Task TheRatesOfTheServerAreInTheNumbersAsync()
+    {
+        Fill();
+        var files = await BuildAsync(itemRate: 300, yangRate: 200);
+        double[] Chances(uint monster) => [.. files["drops"].Where(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == monster).Select(d => d.GetProperty("chance").GetDouble())];
+        Chances(101).Should().Equal(7.5, 56.25, 18.75, 50);
+        Chances(8001).Sum().Should().BeApproximately(100, 0.001); // 50 x3
+        files["monsters"].First().GetProperty("yang").ToString().Should().Be("""{"min":20,"max":40}""");
+        files["rules"].Single().GetProperty("yangChanceRate").GetInt32().Should().Be(200);
+    }
+
+    /// <summary>The grade of a spirit stone for every roll there is</summary>
     [Fact]
     public void TheChanceOfAStoneGradeIsTheOneOfTheGame()
     {

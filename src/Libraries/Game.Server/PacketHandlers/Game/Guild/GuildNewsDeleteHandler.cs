@@ -25,6 +25,8 @@ public class GuildNewsDeleteHandler : IGamePacketHandler<GuildNewsDelete>
             return;
         }
 
+        if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
+
         // leaders delete any news of their guild, everyone else only their own (like the original)
         var playerId = ctx.Connection.Player.Player.Id;
         uint? authorId = await _guildManager.IsLeaderAsync(playerId, token) ? null : playerId;

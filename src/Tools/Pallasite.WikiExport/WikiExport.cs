@@ -61,7 +61,7 @@ internal static class WikiExport
         return
         [
             ("items", [.. source.Items.OrderBy(i => i.Id).Select(i => Item(i, obtainable.Contains(i.Id)))]),
-            ("monsters", [.. monsters.Select(Monster)]),
+            ("monsters", [.. monsters.Select(m => Monster(m, source.Options.Rates.GoldAmount))]),
             ("skills", [.. source.Skills.OrderBy(s => s.Id).Select(Skill)]),
             ("maps", [.. source.Maps.OrderBy(m => m.Id).Select(m => new { m.Id, m.Width, m.Height })]),
             ("places", places),
@@ -91,11 +91,11 @@ internal static class WikiExport
         UpgradesTo = item.UpgradeId, item.UpgradeSet, Obtainable = obtainable
     };
 
-    private static object Monster(MonsterData monster) => new
+    private static object Monster(MonsterData monster, int yangRate) => new
     {
         monster.Id, Name = monster.TranslatedName, Kind = monster.Type, Rank = (EMonsterLevel)monster.Rank, monster.Level, Health = monster.Hp,
         Damage = new { Min = monster.DamageRange.ElementAtOrDefault(0), Max = monster.DamageRange.ElementAtOrDefault(1) },
-        Defence = monster.Defence, monster.Experience, Yang = new { Min = monster.MinGold, Max = monster.MaxGold },
+        Defence = monster.Defence, monster.Experience, Yang = new { Min = RatesOptions.Scale(monster.MinGold, yangRate), Max = RatesOptions.Scale(monster.MaxGold, yangRate) },
         Recovery = new { Seconds = monster.RegenDelay, Percent = monster.RegenPercentage }, Fights = monster.BattleType,
         Races = Words((ERaceFlags)monster.RaceFlag), Behaviour = Words(monster.AiFlag),
         // only what the server does something with
@@ -149,16 +149,16 @@ internal static class WikiExport
         source.Groups.TryGetValue(group, out var found) ? [found.Leader, .. found.Members.Select(m => m.Id)] : [];
 
     /// <param name="Monster">Null: any monster of <paramref name="Rank"/></param>
-    /// <param name="Chance">In % for each kill, with the player at the level of the monster and without bonuses</param>
+    /// <param name="Chance">In % for each kill, with the player at the level of the monster and without bonuses; the rate of the server is in it</param>
     /// <param name="Rule"><c>each</c> is drawn on its own, <c>oneOf</c> is one item of a list, <c>fromLevel</c> does not change with the levels</param>
     internal sealed record Drop(uint? Monster, EMonsterLevel? Rank, uint Item, uint Count, double Chance, string Rule, uint MinLevel = 0, uint MaxLevel = 0);
 
     private static IEnumerable<Drop> Drops(WikiSource source, MonsterData monster)
     {
         foreach (var drop in source.Drops.GetDropItemsGroupForMob(monster.Id)?.Drops ?? [])
-            yield return new(monster.Id, null, drop.ItemProtoId, drop.Amount, Percent(drop.Chance, DropProvider.DropRange), "each");
+            yield return new(monster.Id, null, drop.ItemProtoId, drop.Amount, Percent(drop.Chance, DropProvider.DropRange, source), "each");
         foreach (var drop in source.Drops.EtcDrops.Where(d => d.ItemProtoId == monster.DropItemId))
-            yield return new(monster.Id, null, drop.ItemProtoId, 1, Percent(drop.Multiplier, DropProvider.DropRange), "each");
+            yield return new(monster.Id, null, drop.ItemProtoId, 1, Percent(drop.Multiplier, DropProvider.DropRange, source), "each");
         if (source.Drops.GetMonsterDropsForMob(monster.Id) is { IsEmpty: false } group)
         {
             var weights = group.Probabilities; // running sums
@@ -166,7 +166,7 @@ internal static class WikiExport
             {
                 var weight = weights[i] - (i == 0 ? 0 : weights[i - 1]);
                 yield return new(monster.Id, null, group.Drops[i].ItemProtoId, group.Drops[i].Amount,
-                    Round(Percent(DropProvider.KillGroupChance / group.MinKillCount, DropProvider.DropRange) * weight / weights[^1]), "oneOf");
+                    Round(Percent((double)DropProvider.KillGroupChance / group.MinKillCount, DropProvider.DropRange, source) * weight / weights[^1]), "oneOf");
             }
         }
 
@@ -182,13 +182,16 @@ internal static class WikiExport
         foreach (var stone in options.SpiritStones)
         foreach (var (grade, part) in grades)
             yield return new(monster.Id, null, stone + (uint)grade * DropProvider.StoneGradeStep, 1,
-                Round(Math.Min(100, metin.DropChance) * part / options.SpiritStones.Count), "oneOf");
+                Round(Percent(metin.DropChance, 100, source) * part / options.SpiritStones.Count), "oneOf");
     }
 
     private static IEnumerable<Drop> CommonDrops(WikiSource source) => source.Drops.CommonDrops.Select(d =>
-        new Drop(null, (EMonsterLevel)d.Rank, d.ItemProtoId, 1, Percent(d.Chance, DropProvider.DropRange), "common", d.MinLevel, d.MaxLevel));
+        new Drop(null, (EMonsterLevel)d.Rank, d.ItemProtoId, 1, Percent(d.Chance, DropProvider.DropRange, source), "common", d.MinLevel, d.MaxLevel));
 
     private static double Percent(double chance, int range) => Round(Math.Min(100, chance / range * 100));
+
+    /// <summary>With the server's rate, which every drop has but the ones of a level group (<c>DropProvider.CalculateDropPercentages</c>)</summary>
+    private static double Percent(double chance, int range, WikiSource source) => Percent(chance * source.Options.Rates.Item / 100, range);
 
     // a chance is a float in the server: past this it is only noise
     private static double Round(double percent) => Math.Round(percent, 6);
@@ -236,6 +239,7 @@ internal static class WikiExport
         source.Experience.MaxLevel,
         Experience = Enumerable.Range(1, source.Experience.MaxLevel).Select(l => source.Experience.GetNeededExperience((byte)l)),
         Rates = source.Options.Rates.Exp.OrderBy(b => b.From).Select(b => new { b.From, Percent = b.Rate }),
+        YangChanceRate = source.Options.Rates.GoldDrop,
         PartyBonus = Enumerable.Range(2, API.Game.Party.PartyData.MaxMembers - 1).Select(source.Options.Rates.PartyBonusFor),
         // from 15 levels under the player to 15 above, in %
         LevelGap = new { Experience = ExperienceConstants.Table, Drops = source.Options.Drops.Delta.NormalOrOriginal, BossDrops = source.Options.Drops.Delta.BossOrOriginal },

@@ -37,6 +37,8 @@ public class GuildNewsAddHandler : IGamePacketHandler<GuildNewsAddPacket>
             return;
         }
 
+        if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
+
         if (!await _guildManager.HasPermissionAsync(player.Id, GuildRankPermissions.MODIFY_NEWS, token))
         {
             ctx.Connection.Player.SendChatInfo("[Guild] Não tens permissão para criar notícias da guild.");
