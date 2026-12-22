@@ -62,7 +62,7 @@ The protocol divergences in dispute (Attack 8 vs 48 bytes, AttackBroadcast 0xDC,
 
 ### A. Stay in clear (current state)
 
-Do not start the exchange.
+Do not start the exchange. A client that has its exchange turned off falls back to a known fixed key, which is why option A means not starting it.
 
 - Cost: zero.
 - Risk: password and token readable by anyone on the path. Unacceptable on a server open to the internet; acceptable
@@ -78,6 +78,7 @@ connection.
   because each direction draws its own (a missing algorithm fails a share of the connections).
 - Layout per mode: with the cipher on, the sequence byte is also sent in the Pong, so the packet has to be read according
   to the cipher state.
+- The keys and the choice of algorithm come straight from the bytes of the shared secret, with no key derivation.
 - Limits: without server authentication an active attacker on the path does man-in-the-middle; without a MAC, encrypted
   traffic can be altered blindly. It is obfuscation, not modern security.
 
@@ -110,7 +111,7 @@ never a guess; each packet gets a byte test (S0-09) that pins it.
    - a single-use token, invalidated on disconnect and reissued by `Warp` before the packet leaves (done in S1-13) and
      bound to the connection's IP (done in S1-21);
    - a limit on attempts per IP and per account, also counting invalid `TokenLogin`.
-3. **Before the open beta:** a mandatory cipher in production. The route is the negotiated cipher of
+3. **Before the open beta:** a mandatory cipher in production. The new dependency (BouncyCastle or equivalent) for option B is approved by this ADR if the S2-12 spike confirms the 14 algorithms. The route is the negotiated cipher of
    [ADR-005](ADR-005-negotiated-cipher.md) (option D). Option B applies again only if we want to accept a client that
    does not know it.
 4. **Option C only on internal connections** (auth/game/DB/Valkey), when there is a deploy outside a private network.
