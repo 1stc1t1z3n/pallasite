@@ -402,6 +402,12 @@ public class GuildOptions
     /// <summary>Seconds after a war death before either restart; 0: the usual waits (<c>Game:Restart</c>)</summary>
     public int WarRestartSeconds { get; set; }
 
+    /// <summary>
+    /// A player killed by an enemy guild in a war who restarts where it died comes back with the whole life and SP (the owner's
+    /// rule); the town keeps the usual restart. False: the usual restart in both
+    /// </summary>
+    public bool WarRestartFull { get; set; } = true;
+
     /// <summary>Guilds that can ask one guild for a war at the same time</summary>
     public int WarMaxAsked { get; set; } = 3;
 

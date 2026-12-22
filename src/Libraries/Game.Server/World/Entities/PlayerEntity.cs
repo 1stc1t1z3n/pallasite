@@ -1878,8 +1878,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             entity.ShowEntity(Connection);
         }
 
-        Health = PlayerConstants.RESPAWN_HEALTH;
-        Mana = PlayerConstants.RESPAWN_MANA;
+        // the maximum now: the affects the death took are gone already (ClearAffectsOnDeath)
+        (Health, Mana) = !town && Restart.HereFull
+            ? (GetPoint(EPoint.MAX_HP), GetPoint(EPoint.MAX_SP))
+            : (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA);
         this.SendPoints();
     }
 

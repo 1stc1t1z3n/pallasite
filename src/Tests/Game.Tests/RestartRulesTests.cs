@@ -8,6 +8,12 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types;
+using Pallasite.Game;
+using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
 using Pallasite.Game.World;
@@ -27,15 +33,18 @@ public sealed class RestartRulesTests : IDisposable
 
     public void Dispose() => _tick.Dispose();
 
-    private (PlayerEntity Player, FakeConnection Connection) NewDeadPlayer(bool dead = true)
+    private (PlayerEntity Player, FakeConnection Connection) NewDeadPlayer(bool dead = true, PvpManager? pvp = null,
+        EEmpire empire = EEmpire.SHINSOO)
     {
         var data = new PlayerData
         {
-            Id = _nextId++, Name = $"R{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
+            Id = _nextId++, Name = $"R{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000,
+            Empire = empire,
         };
         var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
+        object[] args = pvp is null ? [_tick.World, data, connection] : [_tick.World, data, connection, pvp];
 #pragma warning disable CA2000 // the world owns it
-        var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
+        var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), args);
 #pragma warning restore CA2000
         connection.Player = player;
         _tick.World.SpawnEntity(player);
@@ -145,12 +154,65 @@ public sealed class RestartRulesTests : IDisposable
     {
         var standard = new RestartRule(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(7));
 
-        using var today = War(new GuildOptions());
-        using var decided = War(new GuildOptions { WarRestartHere = false, WarRestartSeconds = 15 });
+        using var project = War(new GuildOptions());
+        using var other = War(new GuildOptions { WarRestartHere = false, WarRestartSeconds = 15, WarRestartFull = false });
 
-        today.Restart(standard).Should().Be(standard, "until the owner decides, the war is as today");
-        decided.Restart(standard).Should()
+        project.Restart(standard).Should().Be(standard with { HereFull = true }, "the owner's rule: here, full, after the usual wait");
+        other.Restart(standard).Should()
             .Be(new RestartRule(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15), HereAllowed: false));
+    }
+
+    /// <summary>
+    /// The owner's rule for the wars: killed by the enemy guild, a restart in place comes back with the whole life and SP
+    /// (the maximum without the affects the death took); in town as anyone. The kill scores once, as before.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void KilledInAWar_RestartsHereFull_InTownAsAnyone(bool town, bool full)
+    {
+        var wars = Substitute.For<IGuildWarRules>();
+        wars.AreEnemies(default!, default!).ReturnsForAnyArgs(true);
+        wars.Killed(default!, default!).ReturnsForAnyArgs(true);
+        wars.Restart(default).ReturnsForAnyArgs(c => c.Arg<RestartRule>() with { HereFull = true });
+        var pvp = new PvpManager(_tick.World, _tick.Get<EventSystem>(), _tick.Get<TimeProvider>(), wars);
+        var (victim, _) = NewDeadPlayer(dead: false, pvp: pvp);
+        var (killer, _) = NewDeadPlayer(dead: false, pvp: pvp);
+        var maxHp = victim.GetPoint(EPoint.MAX_HP);
+        victim.AddAffect(94, EApplyType.MAX_HP, 1000, 0, 600, 0); // a buff: the death takes it
+
+        victim.Damage(killer, EDamageType.POISON, 1_000_000);
+        victim.Dead.Should().BeTrue();
+        wars.ReceivedWithAnyArgs(1).Killed(default!, default!);
+        _tick.Tick(10_000);
+        victim.Respawn(town);
+
+        victim.Dead.Should().BeFalse();
+        if (full) (victim.Health, victim.Mana).Should().Be((maxHp, victim.GetPoint(EPoint.MAX_SP)));
+        else (victim.Health, victim.Mana).Should().Be((PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA));
+        victim.GetPoint(EPoint.MAX_HP).Should().Be(maxHp, "the buff is gone");
+    }
+
+    /// <summary>Killed by a monster, or by a player outside a war: the usual restart in place, 50 and 50</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void KilledOutsideAWar_RestartsHereAsUsual(bool byAMonster)
+    {
+        var wars = Substitute.For<IGuildWarRules>(); // no war: AreEnemies and Killed say false
+        wars.Restart(default).ReturnsForAnyArgs(c => c.Arg<RestartRule>() with { HereFull = true });
+        var pvp = new PvpManager(_tick.World, _tick.Get<EventSystem>(), _tick.Get<TimeProvider>(), wars);
+        var (victim, _) = NewDeadPlayer(dead: false, pvp: pvp);
+        // a monster's hit is a hit of anything that is not a player; another empire's player may hit outside a war
+        var attacker = byAMonster ? Substitute.For<IEntity>() : NewDeadPlayer(dead: false, empire: EEmpire.CHUNJO).Player;
+
+        victim.Damage(attacker, EDamageType.POISON, 1_000_000);
+        victim.Dead.Should().BeTrue();
+        _tick.Tick(10_000);
+        victim.Respawn(false);
+
+        (victim.Health, victim.Mana).Should().Be((PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA));
+        wars.DidNotReceiveWithAnyArgs().Restart(default);
     }
 
     private static GuildWarManager War(GuildOptions guild) =>

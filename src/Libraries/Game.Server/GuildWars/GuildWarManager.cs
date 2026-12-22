@@ -266,6 +266,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
     {
         var wait = TimeSpan.FromSeconds(_options.WarRestartSeconds);
         if (wait > TimeSpan.Zero) rule = rule with { HereWait = wait, TownWait = wait };
+        rule = rule with { HereFull = _options.WarRestartFull };
         return _options.WarRestartHere ? rule : rule with { HereAllowed = false };
     }
 
