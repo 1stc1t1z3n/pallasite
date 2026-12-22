@@ -80,11 +80,11 @@ public static partial class Texts
             "Monster spawned at ({0}|{1}).");
 
         public static readonly Text GuildId = new("gm.guild-id",
-            "Id da guild: {0}",
+            "Id da guilda: {0}",
             "Guild id: {0}");
 
         public static readonly Text GuildOwnerId = new("gm.guild-owner-id",
-            "Id do dono da guild: {0}",
+            "Id do dono da guilda: {0}",
             "Guild owner id: {0}");
 
         public static readonly Text NoticeUsage = new("gm.notice-usage",

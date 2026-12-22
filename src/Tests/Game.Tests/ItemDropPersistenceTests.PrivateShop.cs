@@ -205,9 +205,9 @@ public partial class ItemDropPersistenceTests
             await Closes.ExecuteAsync(new GamePacketContext<ShopClose>(new ShopClose(), _connection), TestContext.Current.CancellationToken);
         }
 
-        ChatsOf(_connection).Should().NotContain(Texts.ShopTooFast.Format(Language.Pt));
+        ChatsOf(_connection).Should().NotContain(Texts.PrivateShops.TooFast.Format(Language.Pt));
         await OpenShopAsync(_player, "Loja", Entry(item, 5));
-        ChatsOf(_connection).Should().Contain(Texts.ShopTooFast.Format(Language.Pt));
+        ChatsOf(_connection).Should().Contain(Texts.PrivateShops.TooFast.Format(Language.Pt));
         _player.OwnShop.Should().BeNull();
         _time.Advance(TimeSpan.FromMinutes(1.1));
         await OpenShopAsync(_player, "Loja", Entry(item, 5));
@@ -241,7 +241,7 @@ public partial class ItemDropPersistenceTests
             await OpenShopAsync(_player, "Loja", Entry(item, 5)); // a build while open closes it, and is never refused as too fast
         }
 
-        ChatsOf(_connection).Should().NotContain(Texts.ShopTooFast.Format(Language.Pt));
+        ChatsOf(_connection).Should().NotContain(Texts.PrivateShops.TooFast.Format(Language.Pt));
     }
 
     [Fact]
@@ -292,7 +292,7 @@ public partial class ItemDropPersistenceTests
         _other.PositionX = 5_000;
         await VisitAsync(_other, _player);
         Sent<ShopOpen>(_otherConnection).Should().BeEmpty();
-        ChatsOf(_otherConnection).Should().Contain(Texts.ShopTooFar.Format(Language.Pt));
+        ChatsOf(_otherConnection).Should().Contain(Texts.PrivateShops.TooFar.Format(Language.Pt));
 
         _other.PositionX = 200;
         await VisitAsync(_other, _player);
@@ -491,7 +491,7 @@ public partial class ItemDropPersistenceTests
         await BuyAsync(_other, 0);
 
         Sent<ShopOk>(_otherConnection).Should().BeEmpty();
-        ChatsOf(_otherConnection).Should().Contain(Texts.ShopChanged.Format(Language.Pt));
+        ChatsOf(_otherConnection).Should().Contain(Texts.PrivateShops.Changed.Format(Language.Pt));
         _player.Inventory.Items.Should().Contain(item);
         (_player.Player.Gold, _other.Player.Gold).Should().Be((0u, 1_000u));
 

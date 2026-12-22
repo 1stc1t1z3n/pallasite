@@ -36,7 +36,7 @@ public class StorageNotAvailableHandler :
 
     private static Task SayAsync(IGameConnection connection)
     {
-        connection.Player?.SendText(Texts.StorageNotAvailable);
+        connection.Player?.SendText(Texts.Storage.NotAvailable);
         return Task.CompletedTask;
     }
 }
@@ -58,7 +58,7 @@ public class PrivateShopNotAvailableHandler :
 
     private static Task SayAsync(IGameConnection connection)
     {
-        connection.Player?.SendText(Texts.PrivateShopNotAvailable);
+        connection.Player?.SendText(Texts.PrivateShops.SearchNotAvailable);
         return Task.CompletedTask;
     }
 }
