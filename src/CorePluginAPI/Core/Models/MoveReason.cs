@@ -71,6 +71,18 @@ public enum MoveReason : short
 
     /// <summary>The account was erased (S2-64): what its characters and its storage held is gone</summary>
     AccountDeleted = 26,
+
+    /// <summary>Put on the player market: the item leaves the bag for a listing, and the listing fee leaves the yang</summary>
+    MarketListed = 27,
+
+    /// <summary>Taken off the market by the seller: the item back in the bag, and the fee back when it was within the first minute</summary>
+    MarketWithdrawn = 28,
+
+    /// <summary>Collected from the Market Box: the item from the box to the bag</summary>
+    MarketCollected = 29,
+
+    // 30 and 31 are the purchase and the collection of yang of the market (a later step)
+
     /// <summary>A box opened (S2-68): the box leaves, its prizes come, all with the ids, in one operation. Counts in the economy (the prizes are made here)</summary>
     BoxOpened = 32,
 }
