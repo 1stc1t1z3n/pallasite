@@ -28,7 +28,7 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
 
         if (target is null)
         {
-            context.Player.SendChatInfo("Player not found");
+            context.Player.SendText(Texts.Commands.PlayerNotFound);
             return Task.CompletedTask;
         }
 

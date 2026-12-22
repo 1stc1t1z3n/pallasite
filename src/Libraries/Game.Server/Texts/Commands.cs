@@ -18,5 +18,61 @@ public static partial class Texts
         public static readonly Text LanguageNotSaved = new("commands.language-not-saved",
             "Não foi possível guardar o idioma: só fica até saíres. Tenta outra vez mais tarde.",
             "The language could not be saved: it lasts until you log out. Try again later.");
+
+        public static readonly Text StatusWhileTransformed = new("commands.status-while-transformed",
+            "Não podes mudar os teus pontos de estado enquanto estás transformado.",
+            "You cannot change your status points while transformed.");
+
+        public static readonly Text EmoteNeedsTarget = new("commands.emote-needs-target",
+            "Esta emoção precisa de um alvo.",
+            "This emote needs a target.");
+
+        public static readonly Text PlayerNotFound = new("commands.player-not-found",
+            "Jogador não encontrado.",
+            "Player not found.");
+
+        public static readonly Text Quitting = new("commands.quitting",
+            "A sair do jogo. Aguarda um momento.",
+            "Leaving the game. Please wait.");
+
+        public static readonly Text LoggingOut = new("commands.logging-out",
+            "A terminar a sessão. Aguarda um momento.",
+            "Logging out. Please wait.");
+
+        public static readonly Text ToCharacterSelect = new("commands.to-character-select",
+            "A voltar à escolha de personagem. Aguarda um momento.",
+            "Going back to character selection. Please wait.");
+
+        public static readonly Text SkillGroupLevel = new("commands.skill-group-level",
+            "Tens de chegar ao nível {0} para escolheres o teu caminho de habilidades.",
+            "You must reach level {0} to choose a skill path.");
+
+        public static readonly Text SkillGroupChosen = new("commands.skill-group-chosen",
+            "Já escolheste o teu caminho de habilidades. Não pode ser mudado.",
+            "You have already chosen your skill path. It cannot be changed.");
+
+        public static readonly Text SkillGroupUsage = new("commands.skill-group-usage",
+            "Grupo inválido. Usa /skillgroup 1 ou /skillgroup 2.",
+            "Invalid group. Use /skillgroup 1 or /skillgroup 2.");
+
+        public static readonly Text SkillGroupDone = new("commands.skill-group-done",
+            "Caminho escolhido! Abre a janela de Habilidades (K) e começa a subir as tuas habilidades.",
+            "Skill path chosen! Open the Skills window (K) and start levelling up your skills.");
+
+        public static readonly Text CostumeHeader = new("commands.costume-header",
+            "Trajes vestidos:",
+            "Costumes worn:");
+
+        public static readonly Text CostumeBody = new("commands.costume-body",
+            "  Corpo: {0}",
+            "  Body: {0}");
+
+        public static readonly Text CostumeHair = new("commands.costume-hair",
+            "  Cabelo: {0}",
+            "  Hair: {0}");
+
+        public static readonly Text CostumeWeapon = new("commands.costume-weapon",
+            "  Arma: {0}",
+            "  Weapon: {0}");
     }
 }

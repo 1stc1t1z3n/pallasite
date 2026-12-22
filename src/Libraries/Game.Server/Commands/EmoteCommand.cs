@@ -73,7 +73,7 @@ public abstract class EmoteCommand(string command, bool requiresTarget = false) 
         var p = context.Player;
         if (requiresTarget && p.Target is null or not IPlayerEntity)
         {
-            p.SendChatInfo("Emote requires a target");
+            p.SendText(Texts.Commands.EmoteNeedsTarget);
         }
         else
         {

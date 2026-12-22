@@ -673,7 +673,7 @@ public class CommandTests : IAsyncLifetime
         messages.Should().HaveCountGreaterThan(1);
         messages.Select(x => x.Message).Should().Contain(["- /stat_reset", "- /stat_reset_full", "- /stat-"]);
         messages[0].Should().BeEquivalentTo(
-            new ChatOutcoming { Message = "The following commands are available", MessageType = ChatMessageType.INFO },
+            new ChatOutcoming { Message = CommandTexts.HelpHeader.Format(Language.Pt), MessageType = ChatMessageType.INFO },
             cfg => cfg
                 .Including(x => x.Message)
                 .Using<string>(ctx => ctx.Subject.Should().StartWith(ctx.Expectation)).WhenTypeIs<string>()
@@ -1037,7 +1037,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(5);
         _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .Contain(m => m.Message == StatValCommand.PolymorphedMessage);
+            .Contain(m => m.Message.Is(Texts.Commands.StatusWhileTransformed));
     }
 
     // S2-06: /stat- gives the point back and uses one reset; HT takes the max HP down with it
@@ -1164,7 +1164,7 @@ public class CommandTests : IAsyncLifetime
         await commandRepo.DidNotReceive().GetGroupsForPlayerAsync(Arg.Any<uint>());
         await cacheManager.DidNotReceive().KeysAsync(Arg.Any<string>());
         var messages = ((MockedGameConnection)_connection).SentMessages.Select(x => x.Message).ToList();
-        messages.Should().HaveCount(50).And.OnlyContain(x => x == "You don't have enough permission to use this command");
+        messages.Should().HaveCount(50).And.OnlyContain(x => x.Is(CommandTexts.NoPermission));
     }
 
     [Fact]
@@ -1177,7 +1177,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/makeguild Test");
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainSingle(x =>
-            x.Message == "You don't have enough permission to use this command");
+            x.Message.Is(CommandTexts.NoPermission));
     }
 
     [Fact]
@@ -1374,7 +1374,7 @@ public class CommandTests : IAsyncLifetime
         // the command manager catches the exception and answers with this chat line, so check it is not sent
         await _commandManager.HandleAsync(_connection, $"/skillup {(uint)SKILL_ID}");
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .NotContain(x => x.Message.StartsWith("Failed to execute command"));
+            .NotContain(x => x.Message.Is(CommandTexts.Failed));
     }
 
     // Leadership (vnum 121), a passive skill outside the skill groups
@@ -2403,7 +2403,7 @@ public class CommandTests : IAsyncLifetime
     private void ShouldAllBeSentFrom(int thread)
     {
         var connection = (MockedGameConnection)_connection;
-        connection.SentMessages.Should().NotContain(x => x.Message.StartsWith("Failed to execute command"));
+        connection.SentMessages.Should().NotContain(x => x.Message.Is(CommandTexts.Failed));
         connection.SentOn.Should().OnlyContain(t => t == thread, "what the work sends, it sends from the tick");
     }
 

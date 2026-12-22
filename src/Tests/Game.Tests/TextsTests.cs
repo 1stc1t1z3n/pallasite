@@ -22,10 +22,13 @@ public class TextsTests
             .Where(f => f.FieldType == typeof(Text)).Select(f => (Text)f.GetValue(null)!)
             .Concat(type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(All));
 
+    /// <summary>The server's texts: <see cref="Texts"/>, and the command manager's, a library below it</summary>
+    private static IEnumerable<Text> Core() => All(typeof(Texts)).Concat(All(typeof(CommandTexts)));
+
     [Fact]
     public void EveryCoreText_HasBothLanguages_WithTheSamePlaceholders()
     {
-        var texts = All(typeof(Texts)).ToList();
+        var texts = Core().ToList();
         texts.Where(t => t.Problem is not null || string.IsNullOrWhiteSpace(t.Template(Language.Pt)) ||
                          string.IsNullOrWhiteSpace(t.Template(Language.En)))
             .Select(t => $"{t.Id}: {t.Problem ?? "empty"}").Should().BeEmpty();
@@ -34,7 +37,7 @@ public class TextsTests
     [Fact]
     public void TheKeys_AreUnique()
     {
-        var ids = All(typeof(Texts)).Select(t => t.Id).ToList();
+        var ids = Core().Select(t => t.Id).ToList();
         ids.Should().OnlyHaveUniqueItems();
     }
 
