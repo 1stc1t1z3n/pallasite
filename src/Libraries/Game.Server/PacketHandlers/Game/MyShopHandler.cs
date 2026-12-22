@@ -19,17 +19,17 @@ public class MyShopHandler(IOptions<GameOptions> options) : IGamePacketHandler<M
             return Task.CompletedTask;
         }
 
+        // the original closes the open shop when the window sends a new one; closing is never limited by the pace
+        if (player.OwnShop is { } open)
+        {
+            open.Close(ShopEndReason.ByOwner);
+            return Task.CompletedTask;
+        }
+
         var shops = options.Value.PrivateShops;
         if (!player.OpenPace.Allow(player.Time, shops.OpensPerMinute))
         {
             player.SendText(Texts.ShopTooFast);
-            return Task.CompletedTask;
-        }
-
-        // the original closes the open shop when the window sends a new one
-        if (player.OwnShop is { } open)
-        {
-            open.Close(ShopEndReason.ByOwner);
             return Task.CompletedTask;
         }
 

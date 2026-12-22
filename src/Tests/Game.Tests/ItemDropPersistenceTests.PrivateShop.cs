@@ -41,7 +41,7 @@ public partial class ItemDropPersistenceTests
     private readonly GameOptions _shopOptions = new();
 
     private MyShopHandler Opens => new(Options.Create(_shopOptions));
-    private ShopCloseHandler Closes => new(Options.Create(_shopOptions));
+    private static ShopCloseHandler Closes => new();
     private ClickNpcHandler Clicks => new(NullLogger<ClickNpcHandler>.Instance, Options.Create(_shopOptions));
 
     private async Task GetReadyToSellAsync(uint gold = 0, uint otherGold = 0)
@@ -200,15 +200,48 @@ public partial class ItemDropPersistenceTests
         var item = await HoldAsync(_player, WEAPON_A);
         for (var i = 0; i < _shopOptions.PrivateShops.OpensPerMinute; i++)
         {
-            await OpenShopAsync(_player, "Loja", Entry(item, 5)); // opens, closes, opens...
+            await OpenShopAsync(_player, "Loja", Entry(item, 5));
+            _player.OwnShop.Should().NotBeNull();
+            await Closes.ExecuteAsync(new GamePacketContext<ShopClose>(new ShopClose(), _connection), TestContext.Current.CancellationToken);
         }
 
         ChatsOf(_connection).Should().NotContain(Texts.ShopTooFast.Format(Language.Pt));
         await OpenShopAsync(_player, "Loja", Entry(item, 5));
         ChatsOf(_connection).Should().Contain(Texts.ShopTooFast.Format(Language.Pt));
+        _player.OwnShop.Should().BeNull();
         _time.Advance(TimeSpan.FromMinutes(1.1));
         await OpenShopAsync(_player, "Loja", Entry(item, 5));
         _player.OwnShop.Should().NotBeNull();
+    }
+
+    /// <summary>Closing never counts against the pace of opening: a shop that used the last opening of the minute still closes</summary>
+    [Fact]
+    public async Task Close_IsNeverLimitedByThePaceOfOpening_NeitherByTheButtonNorByAnotherBuildAsync()
+    {
+        await GetReadyToSellAsync();
+        var item = await HoldAsync(_player, WEAPON_A);
+        for (var i = 0; i < _shopOptions.PrivateShops.OpensPerMinute; i++)
+        {
+            await OpenShopAsync(_player, "Loja", Entry(item, 5));
+            if (i < _shopOptions.PrivateShops.OpensPerMinute - 1)
+            {
+                await Closes.ExecuteAsync(new GamePacketContext<ShopClose>(new ShopClose(), _connection), TestContext.Current.CancellationToken);
+            }
+        }
+
+        _player.OwnShop.Should().NotBeNull("the last opening of the minute is open now");
+        await Closes.ExecuteAsync(new GamePacketContext<ShopClose>(new ShopClose(), _connection), TestContext.Current.CancellationToken);
+        _player.OwnShop.Should().BeNull("the pace is used up, and the button still closes");
+        _player.IsHeld(item).Should().BeFalse();
+
+        _time.Advance(TimeSpan.FromMinutes(1.1));
+        await OpenShopAsync(_player, "Loja", Entry(item, 5));
+        for (var i = 0; i < _shopOptions.PrivateShops.OpensPerMinute; i++)
+        {
+            await OpenShopAsync(_player, "Loja", Entry(item, 5)); // a build while open closes it, and is never refused as too fast
+        }
+
+        ChatsOf(_connection).Should().NotContain(Texts.ShopTooFast.Format(Language.Pt));
     }
 
     [Fact]

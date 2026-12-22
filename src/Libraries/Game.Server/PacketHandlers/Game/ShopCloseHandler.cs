@@ -7,7 +7,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
 
-public class ShopCloseHandler(IOptions<GameOptions> options) : IGamePacketHandler<ShopClose>
+public class ShopCloseHandler : IGamePacketHandler<ShopClose>
 {
     public Task ExecuteAsync(GamePacketContext<ShopClose> ctx, CancellationToken token = default)
     {
@@ -20,8 +20,9 @@ public class ShopCloseHandler(IOptions<GameOptions> options) : IGamePacketHandle
 
         if (player is PlayerEntity own)
         {
-            // the owner closes his shop with it; a visitor only his window (the answer is the end of the window)
-            if (own.OwnShop is { } shop && own.OpenPace.Allow(own.Time, options.Value.PrivateShops.OpensPerMinute * 2))
+            // the owner closes his shop with it, whatever the pace of opening; a visitor only his window (the answer is
+            // the end of the window)
+            if (own.OwnShop is { } shop)
             {
                 shop.Close(Shops.ShopEndReason.ByOwner);
                 return Task.CompletedTask;
