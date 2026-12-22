@@ -791,9 +791,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // after the flush above: what the last session saved (the logout or the warp) is committed
         var players = _scope.ServiceProvider.GetService<IDbPlayerRepository>();
         _loadedAffects = players is null ? [] : await players.GetAffectsAsync(Player.Id) ?? [];
-        // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
-        using var own = _scopeFactory.CreateScope();
-        Guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
+        var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        Guild = await guildManager.GetGuildForPlayerAsync(Player.Id);
         Player.GuildId = Guild?.Id;
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
@@ -1804,8 +1803,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task RefreshGuildAsync()
     {
-        var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
-        Guild = await guildManager.GetGuildForPlayerAsync(Player.Id);
+        // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
+        using var own = _scopeFactory.CreateScope();
+        Guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
         Player.GuildId = Guild?.Id;
         SendGuildInfo();
         this.SendCharacterUpdate();
