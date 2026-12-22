@@ -25,6 +25,10 @@ internal static class DailyEventTexts
         "Não há nenhum evento a decorrer.",
         "No event is running.");
 
+    public static readonly Text NoMinutesLeft = new("daily-event.no-minutes-left",
+        "O /event hoje só pode durar mais {0} minutos.",
+        "Today /event has only {0} minutes left.");
+
     public static readonly Text Usage = new("daily-event.usage",
         "Uso: /event start [minutos, de 1 a 1440] | stop | status",
         "Usage: /event start [minutes, 1 to 1440] | stop | status");
