@@ -21,11 +21,11 @@ public partial class PartyFinderDrops
     /// <summary>0 to <see cref="Parts"/> - 1</summary>
     [Field(5)] public byte Part { get; set; }
     [Field(6)] public byte Parts { get; set; }
-    [Field(7)] public FinderDropRow[] Rows { get; set; } = [];
+    [Field(7)] public FinderDropEntry[] Rows { get; set; } = [];
 }
 
 /// <summary>A row of <see cref="PartyFinderDrops"/>, 18 bytes. <see cref="Chance"/> is in millionths of 1 %</summary>
-public class FinderDropRow
+public class FinderDropEntry
 {
     /// <summary>0: the prize of a dungeon</summary>
     [Field(0)] public uint Monster { get; set; }

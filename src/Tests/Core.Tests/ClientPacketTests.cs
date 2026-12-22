@@ -201,7 +201,7 @@ public class ClientPacketTests
         ["PartyFinderDrops"] = new(new PartyFinderDrops
         {
             Request = 0x01020304, Target = 10, Version = 0, Level = 40, Part = 1, Parts = 1,
-            Rows = [new FinderDropRow { Monster = 0x0A0B0C0D, Item = 100, Count = 2, Chance = 10000, Rule = 2, FromLevel = 15 }]
+            Rows = [new FinderDropEntry { Monster = 0x0A0B0C0D, Item = 100, Count = 2, Chance = 10000, Rule = 2, FromLevel = 15 }]
         }, "EB 22 00 04 03 02 01 0A 00 00 00 00 00 28 01 01  0D 0C 0B 0A 64 00 00 00 02 00 00 00 10 27 00 00 02 0F", false),
         ["PartyFinderMine"] = new(new PartyFinderMine
         {
