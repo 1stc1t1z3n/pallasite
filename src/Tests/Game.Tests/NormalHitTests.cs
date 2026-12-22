@@ -16,7 +16,7 @@ namespace Game.Tests;
 public class NormalHitTests
 {
     /// <summary>
-    /// Level 10, DX 30, ATT_GRADE 100, weapon 50-50 (the roll is always 50, × 2 = 100). Hit rate: both ratings are
+    /// Level 10, DX 30, attack grade 100, weapon 50-50 (the roll is always 50, × 2 = 100). Hit rate: both ratings are
     /// min(90, (30 × 4 + 10 × 2) / 6) = 23, so (23 + 210) / 300 − (2 × 23 + 5) / (23 + 95) × 0.3 = 0.6470.
     /// Attack: (100 + 100 − 20) × 0.6470 = 116.46 → 116, + 2 × 10 = 136.
     /// </summary>

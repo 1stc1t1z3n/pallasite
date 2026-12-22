@@ -76,7 +76,7 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The prism (Vidro da Perspicácia) an item link in the chat uses up, not in the seed</summary>
     public const uint Prism = 71113;
 
-    /// <summary>Leather shoes (ARMOR_FOOTS), not in the seed either: the movement speed tests give them a bonus</summary>
+    /// <summary>Leather shoes, not in the seed either: the movement speed tests give them a bonus</summary>
     public const uint Boots = 15000;
 
     /// <summary>The sash cleaning scroll (USE_DETACHMENT, VALUE0 7), not in the seed either (F2-24)</summary>

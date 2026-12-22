@@ -21,7 +21,7 @@ public sealed class ElementTests(TestServer server) : IClassFixture<TestServer>
 
     /// <summary>
     /// "Força contra Relâmpago 20" on the worn sword: the client sees point 140, and the same hit does
-    /// <c>attack × 20 / 100</c> more to the dog once it is an ATT_ELEC monster (the bonus is before the defence)
+    /// <c>attack × 20 / 100</c> more to the dog once it is a lightning monster (the bonus is before the defence)
     /// </summary>
     [Fact]
     public async Task LightningBonus_TwentyPercentMoreOnAnElecMonsterAsync()
@@ -54,7 +54,7 @@ public sealed class ElementTests(TestServer server) : IClassFixture<TestServer>
     }
 
     /// <summary>
-    /// 50 % fire resistance on the worn sword: a fire (ATT_FIRE) dog's hit loses <c>attack × 30 × 50 / 10000</c>,
+    /// 50 % fire resistance on the worn sword: a fire dog's hit loses <c>attack × 30 × 50 / 10000</c>,
     /// 15 % of the attack before the defence; the same dog without the element hits in full
     /// </summary>
     [Fact]

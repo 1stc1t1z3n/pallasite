@@ -145,7 +145,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         dbPlayer.RandomSp.Should().Be(45);
     }
 
-    // S2-06: the /stat- resets are kept, like the original's stat_reset_count
+    // S2-06: the /stat- resets are kept, like the original
     [Fact]
     public async Task StatResetCountIsSavedAsync()
     {

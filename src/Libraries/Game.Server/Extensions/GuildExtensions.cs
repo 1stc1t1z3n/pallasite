@@ -24,12 +24,12 @@ public static class GuildExtensions
     }
 
     /// <summary>
-    /// The original's VerifyGuildJoinableCondition, in its order, with its message (the same to the inviter and, on
+    /// The original's checks before a player joins a guild, in its order, with its message (the same to the inviter and, on
     /// accepting, to the invitee); <c>null</c> when the player may join.
     /// </summary>
     public const string GuildFullMessage = "[Guild] A guild já tem o número máximo de membros.";
 
-    // ponytail: no guild war yet, so no "at war" refusal (GERR_GUILD_IS_IN_WAR); add it here with the wars
+    // ponytail: no guild war yet, so no "at war" refusal; add it here with the wars
     public static string? GetJoinRefusal(this GuildData guild, IPlayerEntity invitee, GuildJoinPenalty penalty)
     {
         if (penalty.WithdrawDays > 0)

@@ -14,7 +14,7 @@ namespace Game.Tests;
 
 /// <summary>
 /// ItemGive (CG 83) comes from the client: the NPC must be on the player's map and near him (2000 units, like the
-/// original's CanReceiveItem), and the count one the player has in that slot (rule 3).
+/// original's check), and the count one the player has in that slot (rule 3).
 /// </summary>
 public class ItemGiveHandlerTests
 {

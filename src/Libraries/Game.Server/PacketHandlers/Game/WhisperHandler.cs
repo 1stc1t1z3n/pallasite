@@ -31,7 +31,7 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
         if (counted?.IsChatBlocked(withTimeLeft: false) == true) return; // as the original: before it counts
         if (counted is not null && await AccountMute.BlocksAsync(counted, _sanctions, _time, _logger, token)) return; // S2-50
 
-        // case-insensitive, as the original's FindPC
+        // case-insensitive, as the original finds players
         var target = sender.Map!.World.GetPlayer(ctx.Packet.NameTo);
         if (target == sender) return; // as the original: nothing, and it does not count
         counted?.Whispered(); // even to a name that is not online, as there

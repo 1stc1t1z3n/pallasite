@@ -22,7 +22,7 @@ namespace Game.Tests;
 
 /// <summary>
 /// S2-04: the server refuses a normal hit on a target out of reach, from where it has the attacker after the moves
-/// queued before the hit, as the original's battle_melee_attack (300 units, or 115 % of a melee monster's range).
+/// queued before the hit, as the original (300 units, or 115 % of a melee monster's range).
 /// </summary>
 public class AttackReachTests
 {
@@ -39,7 +39,7 @@ public class AttackReachTests
     [InlineData(EBattleType.MELEE, 1000, 1150)]
     [InlineData(EBattleType.RANGE, 1000, 300)]
     [InlineData(EBattleType.MAGIC, 2000, 300)]
-    [InlineData(EBattleType.POWER, 1000, 300)] // only BATTLE_TYPE_MELEE, as the original
+    [InlineData(EBattleType.POWER, 1000, 300)] // only the melee battle type, as the original
     [InlineData(EBattleType.TANKER, 1000, 300)]
     public void Reach_ByTheMonstersBattleType(EBattleType type, ushort range, int expected)
     {
@@ -54,7 +54,7 @@ public class AttackReachTests
     }
 
     /// <summary>
-    /// Measured with the original's DISTANCE_APPROX, so the same hits land: up to 313 on the axes and 312.5 at 45
+    /// Measured with the original's approximate distance, so the same hits land: up to 313 on the axes and 312.5 at 45
     /// degrees, but only about 288 at 22.5
     /// </summary>
     [Theory]
@@ -191,7 +191,7 @@ public class AttackReachTests
 
     /// <summary>
     /// Refused close to the reach (up to Game:Battle:AttackAbuseMargin past it, 500) the hit is only dropped, as the
-    /// original's VICTIM_FAR: a target that ran off while the client lags. Past that it counts.
+    /// original: a target that ran off while the client lags. Past that it counts.
     /// </summary>
     [Theory]
     [InlineData(600, false)]
@@ -212,7 +212,7 @@ public class AttackReachTests
 
     /// <summary>
     /// A skill's hit (SkillMotion != 0: the client sends one per splash victim) is not a normal hit: no 300 and no
-    /// abuse, as the original's ComputeSkill path; the skills' own reach is another item
+    /// abuse, as the original's skill path; the skills' own reach is another item
     /// </summary>
     [Fact]
     public void SkillHits_NotCheckedAgainstTheNormalReach()
@@ -228,7 +228,7 @@ public class AttackReachTests
     }
 
     /// <summary>
-    /// S2-04: a skill's target past its TargetRange + 50 (the original's ComputeSkill) is refused; past that by the
+    /// S2-04: a skill's target past its TargetRange + 50 (as the original) is refused; past that by the
     /// margin (500) it counts as a hit out of reach
     /// </summary>
     [Theory]

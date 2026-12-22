@@ -15,7 +15,7 @@ No code, excerpt or asset was copied.
 **Packet conventions.** Structures packed to 1 byte (no padding), little-endian. Sizes
 include the header. The client-to-server packets (CG) carry 1 more byte of sequence at the end,
 except where said otherwise. An item position is 3 bytes: window (u8) and cell (u16). Yang in 4 bytes
-(`FULL_YANG` is off on both sides). The new headers cited here (0x3A, 0x3C, 0xCD, 0xD1,
+(the 8-byte yang build option is off on both sides). The new headers cited here (0x3A, 0x3C, 0xCD, 0xD1,
 0xD3, 0xD7, 0xD8, 0xD9, 0xDA) are free in our `Libraries/Pallasite.Protocol/Packets/Game`.
 
 **Data.** `item_proto`, `mob_proto`, `item_attr`, `dragon_soul_table.txt`, `blend.txt` and the quests
@@ -95,27 +95,27 @@ items, bonuses and Dragon stones.
 ### What the client already does and expects
 There is no new packet. The client only needs the right apply types and point indexes:
 
-| Apply (item/bonus) | No. | Point (in `CharacterPoints`) | No. |
+| Apply (`EApplyType`) | No. | Point (`EPoint`, in `CharacterPoints`) | No. |
 |---|---|---|---|
 | RESIST_FIRE | 35 | RESIST_FIRE | 75 |
-| RESIST_ELEC | 36 | RESIST_ELEC | 76 |
+| RESIST_ELEC | 36 | RESIST_ELECTRIC | 76 |
 | RESIST_WIND | 38 | RESIST_WIND | 78 |
 | RESIST_ICE | 87 | RESIST_ICE | 133 |
 | RESIST_EARTH | 88 | RESIST_EARTH | 134 |
 | RESIST_DARK | 89 | RESIST_DARK | 135 |
-| ATTBONUS_STONE | 92 | ATTBONUS_STONE | 138 |
-| ATTBONUS_BOSS | 93 | ATTBONUS_BOSS | 139 |
-| ATTBONUS_ELEC | 94 | ATTBONUS_ELEC | 140 |
-| ATTBONUS_FIRE | 95 | ATTBONUS_FIRE (the old, race one) | 50 |
-| ATTBONUS_ICE | 96 | ATTBONUS_ICE (the old, race one) | 51 |
-| ATTBONUS_WIND | 97 | ATTBONUS_WIND | 141 |
-| ATTBONUS_EARTH | 98 | ATTBONUS_EARTH | 142 |
-| ATTBONUS_DARK | 99 | ATTBONUS_DARK | 143 |
+| ATTACK_BONUS_STONE | 92 | ATTACK_BONUS_STONE | 138 |
+| ATTACK_BONUS_BOSS | 93 | ATTACK_BONUS_BOSS | 139 |
+| ATTACK_BONUS_ELEC | 94 | ATTACK_BONUS_ELEC | 140 |
+| ATTACK_BONUS_FIRE | 95 | ATTACK_BONUS_FIRE (the old, race one) | 50 |
+| ATTACK_BONUS_ICE | 96 | ATTACK_BONUS_ICE (the old, race one) | 51 |
+| ATTACK_BONUS_WIND | 97 | ATTACK_BONUS_WIND | 141 |
+| ATTACK_BONUS_EARTH | 98 | ATTACK_BONUS_EARTH | 142 |
+| ATTACK_BONUS_DARK | 99 | ATTACK_BONUS_DARK | 143 |
 
 - The points go in `CharacterPoints` (GC 0x10, 255 × u32, already exists) and in changes with
   `CharacterPointChange` (GC 0x11).
-- Monsters carry the element in the race flags of the `mob_proto`: bits 11 to 16 (`ATT_ELEC`,
-  `ATT_FIRE`, `ATT_ICE`, `ATT_WIND`, `ATT_EARTH`, `ATT_DARK`). Bits 17 to 20 exist in the original's
+- Monsters carry the element in the race flags of the `mob_proto`: bits 11 to 16 (`ERaceFlags.ATTACK_ELEC`,
+  `ATTACK_FIRE`, `ATTACK_ICE`, `ATTACK_WIND`, `ATTACK_EARTH`, `ATTACK_DARK`). Bits 17 to 20 exist in the original's
   enum but nobody uses them.
 - Note: in the client's applies enum, 75 to 77 are in another order (it only affects the tooltips of those three,
   which we do not use). From 78 up it matches the server.
@@ -124,15 +124,15 @@ There is no new packet. The client only needs the right apply types and point in
 All in the attack bonus calculation, after the base attack and before the defense:
 
 1. **Player against monster.** The original walks an "else" chain: if the monster has the flag
-   `ATT_ELEC`, it adds `attack × ATTBONUS_ELEC / 100`; else, if it has `ATT_WIND`, it uses wind; else
+   `ATTACK_ELEC`, it adds `attack × ATTACK_BONUS_ELEC / 100`; else, if it has `ATTACK_WIND`, it uses wind; else
    earth; else dark; only if it has none of these does the race bonus apply (animal, undead,
    devil, human, orc, esoteric, insect, fire, ice, desert, tree). Fire and Ice use the old points
    50 and 51 and are triggered by the **race** flags `FIRE`/`ICE` (bits 7 and 8), not by
-   `ATT_FIRE`/`ATT_ICE`.
-   After that the bonus against monsters (`ATTBONUS_MONSTER`), against metins (`ATTBONUS_STONE`,
-   if it is a stone) and against bosses (`ATTBONUS_BOSS`, if it is a boss and not a stone) is always added. Each step is an integer and
+   `ATTACK_FIRE`/`ATTACK_ICE`.
+   After that the bonus against monsters (`ATTACK_BONUS_MONSTER`), against metins (`ATTACK_BONUS_STONE`,
+   if it is a stone) and against bosses (`ATTACK_BONUS_BOSS`, if it is a boss and not a stone) is always added. Each step is an integer and
    multiplies the value already accumulated.
-2. **Monster against player.** If the monster has an `ATT_x` flag, the damage drops by
+2. **Monster against player.** If the monster has an `ATTACK_x` flag, the damage drops by
    `damage × 30 × RESIST_x / 10000`, that is, **each point of resistance is worth 0.3 %** (50 %
    fire resistance takes 15 % off the damage of a fire mob). It is also an "else" chain (a single
    element per mob), in the order Lightning, Fire, Ice, Wind, Earth, Dark.
@@ -144,21 +144,21 @@ All in the attack bonus calculation, after the base attack and before the defens
 
 **Decision (Hélder, 2026-12-20): same as the original in everything.** The game stays as close as possible
 to the original, so the two proposals this section made (element and race adding up; Fire and Ice
-by the `ATT_FIRE`/`ATT_ICE` flags) were dropped. The server follows rules 1 to 4 above to the letter:
+by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 1 to 4 above to the letter:
 - **Element or race, never both.** A single "else" chain, in the order Lightning, Wind, Earth,
   Dark, animal, undead, devil, human, orc, esoteric, insect, fire, ice, desert, tree. A
   Lightning mob that is also an animal gets only the Lightning bonus, even if the player has
   none. Example: attack 1000 with 20 % against Lightning and 20 % against animals gives 1200 against a
   Lightning animal (before, adding up, it gave 1440).
-- **`ATT_FIRE` and `ATT_ICE` give no attack bonus.** Points 50 and 51 only count against mobs with
+- **`ATTACK_FIRE` and `ATTACK_ICE` give no attack bonus.** Points 50 and 51 only count against mobs with
   the old race flags `FIRE`/`ICE`. The two flags still apply to the player's
-  resistance (rule 2). An `ATT_FIRE` mob that is an animal gets the bonus against animals.
+  resistance (rule 2). An `ATTACK_FIRE` mob that is an animal gets the bonus against animals.
 - **No cap in the calculation.** The original does not limit any of these points on the hit. The
   `Game:Battle:ElementApplyCap` (20 by default) only warns on startup about an `item_proto` above the
   cap (see Risks).
 - Each step is an integer and truncates as in C, over the value already accumulated.
 - PvP without elements, as in the original (PvP bonuses are still class and human).
-- Only the marriage bonuses at the start of `CalcAttBonus` are left out, because there is no marriage yet.
+- Only the marriage bonuses at the start of the original's attack bonus are left out, because there is no marriage yet.
 
 ### What already exists in Pallasite
 - `EApplyType` goes up to 91 (`ANTI_PENETRATE_PCT`): **92 to 99 are missing**.
@@ -179,7 +179,7 @@ has an element apply above a configured cap.
 `item_proto` (applies 92–99 on weapons, armors and stones), `item_attr`/`item_attr_rare` (rows
 of the new applies, if the user wants them to be drawn as random bonuses), `mob_proto` (`ATT_x`
 flags and resistances), `dragon_soul_table.txt` (the Earth, Lightning and Dark stones give
-`RESIST_x` and `ATTBONUS_x` of 10).
+`RESIST_x` and `ATTACK_BONUS_x` of 10).
 
 ### Estimate and owner
 **M** after the base (#0). Owner: `gameplay-engineer`. The same item closes the rest of
@@ -382,7 +382,7 @@ grade, step and strength.
 |---|---|---|
 | Deck 0 equipped | equipment | 212–217 (equipment position 32–37) |
 | Deck 1 equipped | equipment | 218–223 (38–43) |
-| Stone inventory | `DRAGON_SOUL_INVENTORY` = 5 | 0–1151 (6 types × 6 grades × 32; without Mythic it would be 960) |
+| Stone inventory | window 5 | 0–1151 (6 types × 6 grades × 32; without Mythic it would be 960) |
 
 The cell of the equipped slot is 212 + 6 × deck + subtype (0 to 5); a stone only goes into the slot of its
 subtype. In the inventory, each (type, grade) has a box of 32 cells (8 × 4).
@@ -436,7 +436,7 @@ used, cell of the target), to recharge and extract. Activating and deactivating 
 
 ### What already exists in Pallasite
 Nothing of the system. `WindowType` only has 0, 1 and 2 (5 is missing); `EItemType` has no `DS` (29),
-`SPECIAL_DS` (30) or `EXTRACT` (31); `EquipmentSlot` has no 32–43; there is no `ItemUseToItem`.
+special dragon stone (30) or extract (31); `EquipmentSlot` has no 32–43; there is no `ItemUseToItem`.
 
 ### Risks (rule 3) and bugs of the original
 - **Distance to the alchemist on every request** and window closed on warp, death and logout: in the original,
@@ -569,7 +569,7 @@ A second currency for high values: in the reference client data, **1 won = 100,0
 used in shops and trades.
 
 ### What the client already does and expects
-- Point **145** (`POINT_CHEQUE`) in `CharacterPoints` and in `CharacterPointChange`.
+- Point **145** (the won) in `CharacterPoints` and in `CharacterPointChange`.
 - **`ItemDrop2` CG 20 (0x14): carries a won field (u32) between the yang and the amount**; the packet has
   13 bytes (plus the sequence). `ItemDrop` CG 12 (0x0C) the same, without the amount (12 bytes).
 - Trades (CG 27 / GC 42): subheader to put won (CG 6, GC 8) and "not enough won" (GC 9).
@@ -775,7 +775,7 @@ Nothing. There are `SendChatCommand` and the `[Command]` commands, which are eno
 | System | Scenario |
 |---|---|
 | 0 | An item with 2 bonuses is dropped, picked up, saved and read back: the bonuses and sockets are kept; equipping it changes the points in `CharacterPoints`; taking it off restores them |
-| 1 | Bot with a weapon of "Força contra Relâmpago 20" hits an `ATT_ELEC` mob: damage 20 % above the bot without the bonus (same seed); fire mob against a bot with 50 % fire resistance: −15 % |
+| 1 | Bot with a weapon of "Força contra Relâmpago 20" hits a lightning (`ATTACK_ELEC`) mob: damage 20 % above the bot without the bonus (same seed); fire mob against a bot with 50 % fire resistance: −15 % |
 | 2 | Bot opens the window, combines two grade 1 sashes with the seed that gives success: receives grade 2 with 5 %, loses 100,000 yang; absorbs a weapon: the weapon disappears, the sash keeps its vnum and the points go up by the formula; ADD of an equipped item is refused |
 | 3 | Body costume worn: the neighbors receive part 0 with the costume's vnum; weapon costume with a different subtype is refused; mount worn appears as a follower and `/ride` sends the `MountVnum` |
 | 4 | Stone equipped in deck 0, `/dragon_soul a 0`: affect 541 and bonus; 60 s later socket 0 went down 60; grade refining with 2 different stones returns "invalid material" |

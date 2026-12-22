@@ -58,7 +58,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         uint inviteeId = target.Player.Id, leaderId = inviter.Player.Id;
         if (!_partyManager.TryAddPendingInvite(inviteeId, leaderId, out var invite)) return Task.CompletedTask;
 
-        // Like the original's party_invite_event: after 10 s without an answer the leader is told it was declined.
+        // Like the original's invite timer: after 10 s without an answer the leader is told it was declined.
         // Runs in the tick and handles only this invite: answered or replaced, the timer ends (no pile-up of timers).
         var name = target.Player.Name;
         _events.EnqueueEvent(() =>

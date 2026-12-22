@@ -27,7 +27,7 @@ public abstract partial class Entity
 
     internal virtual uint ImmuneFlags => 0;
 
-    /// <summary>The original's IsImmune: with the flag, 9 times in 10</summary>
+    /// <summary>As the original's immunity: with the flag, 9 times in 10</summary>
     internal bool IsImmune(uint flag) => (ImmuneFlags & flag) != 0 && Random.Next(1, 101) <= 90;
 
     /// <summary>A monster is poisoned once in its life; a player as often as it is hit</summary>

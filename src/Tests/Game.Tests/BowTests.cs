@@ -146,7 +146,7 @@ public class BowTests
         world.Connections[0].Closed.Should().Be(closes);
     }
 
-    /// <summary>The pace of the original's IS_SPEED_HACK: an arrow too soon after the last is refused, nothing spent</summary>
+    /// <summary>The pace of the original's attack speed check: an arrow too soon after the last is refused, nothing spent</summary>
     [Fact]
     public void Shot_TooSoon_IsRefused()
     {
@@ -188,7 +188,7 @@ public class BowTests
         (mob.Health < health).Should().Be(cost == 0);
     }
 
-    /// <summary>The arrow's flight is shown to the players around, not to the shooter (the original's PacketAround)</summary>
+    /// <summary>The arrow's flight is shown to the players around, not to the shooter (as the original)</summary>
     [Fact]
     public void FlyTargeting_IsShownToTheOthers()
     {
