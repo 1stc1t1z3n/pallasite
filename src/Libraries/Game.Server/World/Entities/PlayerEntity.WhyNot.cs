@@ -34,6 +34,9 @@ internal enum Reason
     /// <summary>A market request is in flight</summary>
     MarketBusy,
 
+    /// <summary>A unit of the market that moves yang is in flight (one round trip): everything that moves yang waits</summary>
+    YangBusy,
+
     /// <summary>In a trade</summary>
     Trade,
 
@@ -65,7 +68,7 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
         Reason.Gone => null,
         Reason.Dead => Texts.Refusal.Dead,
         Reason.Trade => Texts.Refusal.Trade,
-        Reason.Pending or Reason.MarketBusy => Texts.Refusal.Pending,
+        Reason.Pending or Reason.MarketBusy or Reason.YangBusy => Texts.Refusal.Pending,
         _ => Texts.Refusal.Window,
     };
 }
@@ -81,8 +84,9 @@ public partial class PlayerEntity
     internal Refusal? WhyNot(Activity what)
     {
         if (Dead) return new Refusal(Reason.Dead);
-        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: what that one grows (YangBusy) is a reason with a text
+        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (MarketBusy) return new Refusal(Reason.MarketBusy);
+        if (YangBusy) return new Refusal(Reason.YangBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);
         if (Shop is not null || OwnShop is not null || Visiting is not null) return new Refusal(Reason.Shop);
         if (what != Activity.Storage && Storage.IsActive) return new Refusal(Reason.Storage);
