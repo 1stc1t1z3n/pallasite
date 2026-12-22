@@ -1,44 +1,46 @@
 # Levels 70 to 78 (BAL-12)
 
 Author: `game-designer`, 22 Dec 2026. State: **proposal, waiting for the owner**. The hours come from the hunting model of
-[game-loop-and-balance.md](game-loop-and-balance.md) (section 2.2); the `balance-designer` was asked to confirm them and has not yet.
+[game-loop-and-balance.md](game-loop-and-balance.md) (section 2.2), with the correction and the target of the `balance-designer`.
 
-From 60 to 69 a player spends 40 hours. From 70 to 77, **183**: the best place is still the second spider cave, 8 to 17 levels
-below, and the experience falls from 9.9 million an hour at 70 to 3.6 at 77. At 78 the first cave of exile opens and it goes back to 12.5.
+From 60 to 69 a player spends 36 hours. From 70 to 77, **154**: the best place is still the second spider cave, 8 to 17 levels
+below, and the experience falls from 10.9 million an hour at 70 to 4.0 at 77. At 78 the first cave of exile opens and it goes back to 12.5.
+(Older documents say 183 hours, and 1,299 to 99: they counted monster groups of that cave that cannot spawn.)
 
 | | What | Needs | From 70 to 77 |
 |---|---|---|---:|
-| today | | | 183 h |
-| **A. Main: the upper tower** | the last three floors of the demon tower, for a party, as often as they like, with prizes twice a day | the dungeon engine, and one file | 113 h with half of the time there |
-| **B. Cheaper: the red forest worth its level** | the experience of one existing map at 250 %, from level 70 up | one small setting, and one number | 105 h |
-| both | | | 94 h |
+| today | | | 154 h |
+| **A. Main: the upper tower** | the last three floors of the demon tower, for a party, with prizes twice a day | the dungeon engine, and one file | 138 h with two runs a day |
+| **B. Cheaper: the red forest worth its level** | the experience of one existing map at 210 %, from level 70 up | one small setting, and one number | **121 h** |
+| both | | | 117 h |
 
-**Recommendation: B now, A as the first dungeon.** B is one small setting, plus a way to reach the map, and closes the hole for whoever plays alone. A is what one
-remembers afterwards. Neither has a new monster, map or drawing, and neither changes the levels outside 70 to 78.
+**Recommendation: B now, A as the first dungeon.** They do different things. **B solves the hours**, also for whoever plays alone: it is one small
+setting, plus a way to reach the map. **A hardly shortens the levels; it is worth making for its prizes and the company.** Neither has a new
+monster or drawing, and neither changes the levels outside 70 to 78.
 
 ## The target
 
-About **10 million an hour, alone**. It is what continues the line: 12.9 at level 69, 12.5 at 78. The time per level then goes up
-without a wall:
+About **120 hours** from 70 to 77, which is about 8 million an hour alone at level 75. It takes away the wall at 75 to 77 and keeps the way to 99
+within 5 % of the approved one.
 
 | Level | 69 | 70 | 71 | 72 | 73 | 74 | 75 | 76 | 77 | 78 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Hours today | 5.9 | 8.6 | 10.2 | 12.4 | 15.5 | 19.8 | 27.1 | 38.2 | 51.2 | 16.2 |
-| Hours with B | 5.9 | 7.5 | 8.6 | 10.0 | 11.5 | 13.3 | 15.4 | 17.9 | 20.5 | 16.2 |
+| Hours today | 5.4 | 7.8 | 9.1 | 10.9 | 13.3 | 16.5 | 21.8 | 29.9 | 45.1 | 16.2 |
+| Hours with B | 5.4 | 7.8 | 9.1 | 10.9 | 13.3 | 15.8 | 18.3 | 21.3 | 24.4 | 16.2 |
 
 **Against the approved pace** (targets of section 2.3 there: 75 in 150 to 200 hours, 99 in 1,200 to 1,300):
 
-| Dedicated player | To 75 | To 90 | To 99 |
-|---|---:|---:|---:|
-| Today | 165 h | 559 h | 1,299 h |
-| B | 150 h | 481 h | 1,221 h |
-| A, a quarter of the time in the tower | 158 h | 515 h | 1,254 h |
-| A, half of the time | 152 h | 490 h | 1,229 h |
-| B and A, half of the time | 146 h | 471 h | 1,210 h |
-| A, always in the tower | 143 h | 462 h | 1,201 h |
+| Dedicated player | 70 to 77 | To 75 | To 90 | To 99 |
+|---|---:|---:|---:|---:|
+| Today | 154 h | 154 h | 528 h | 1,268 h |
+| **B** | **121 h** | 153 h | 495 h | 1,234 h |
+| A, two runs a day (a fifth of the time) | 138 h | 153 h | 512 h | 1,251 h |
+| A, half of the time | 121 h | 152 h | 495 h | 1,235 h |
+| B and A, two runs a day | 117 h | 152 h | 491 h | 1,230 h |
+| B and A, half of the time | 112 h | 151 h | 486 h | 1,225 h |
+| A, always in the tower | 104 h | 150 h | 478 h | 1,217 h |
 
-All stay inside the target for 99; only the last two go a few hours under the one for 75. The casual player goes from 277 to 166 hours with B, and
-from 2,203 to 2,092 to 99.
+All stay inside both targets. The casual player goes from 233 to 189 hours with B, and from 2,156 to 2,112 to 99.
 
 ---
 
@@ -47,20 +49,23 @@ from 2,203 to 2,092 to 99.
 The map `metin2_map_trent02` has monsters of 74 to 82, a boss and metins. It is the right place, and gives 3.8 million an hour at 75: nobody goes
 there for the experience.
 
-**One rule:** on this map a kill gives **250 %** of the experience, to players of **level 70 or more**.
+**One rule:** on this map a kill gives **210 %** of the experience, to players of **level 70 or more**.
 
 | Per hour, alone | 70 | 72 | 74 | 75 | 76 | 77 | 78 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Best place today | 9.9 M | 8.6 M | 6.6 M | 5.4 M | 4.3 M | 3.6 M | 12.5 M |
+| Best place today | 10.9 M | 9.7 M | 7.9 M | 6.7 M | 5.5 M | 4.0 M | 12.5 M |
 | Red forest, 100 % | 4.5 M | 4.2 M | 3.9 M | 3.8 M | 3.6 M | 3.6 M | 3.5 M |
-| **Red forest, 250 %** | 11.3 M | 10.5 M | 9.8 M | 9.5 M | 9.0 M | 8.9 M | 8.7 M |
+| **Red forest, 210 %** | 9.5 M | 8.9 M | 8.3 M | 8.0 M | 7.7 M | 7.5 M | 7.3 M |
 
-- **From 70 up** because below it the forest would beat the places of 66 to 69, which are fine. From 78 on it is again the cave that pays.
+What other numbers give, from 70 to 77: 200 % 125 h, **210 % 121 h**, 220 % 117 h, 250 % 105 h.
+
+- **When it pays:** the spider cave stays the best place up to 73, the forest from 74 to 77, the cave of exile from 78. **From level 70 up** is a guard:
+  who is below does not come to be pulled by others.
 - **Can one live there?** Its monsters hit somewhat less than the strong ones of the second spider cave (about 600 to 750 a blow against 800, estimated on the
   same armour), but some shoot, and there are several of them at a time. It is for who has equipment of 65 or more.
 - **Prizes:** the ones of `drop-tables.md` (branch `docs/drop-tables-2`) as they are: three times the pieces and more than four times the yang of the spider cave.
-  *To watch:* about 105 hours there leave some 29 million yang, where 183 hours today leave about 14. If it is too much, `GoldAmount` does not
-  help, because it is for every map: the yang table of that document does.
+  *To watch:* the four levels spent there leave some 22 million yang, and the whole of 70 to 77 about 25, against 12 today. If it is too much,
+  `GoldAmount` does not help, because it is for every map: the yang table of that document does.
 - **Boss:** the one of the map, at its place and time. No daily limit: whoever comes first, with the split by damage that exists.
 - **Old school:** it is hunting on a map of the original. The player only notices that it is worth going.
 
@@ -120,42 +125,54 @@ Each floor is an apart place of the same map, so **going up is moving the party 
 - **Losing the connection:** 3 minutes to come back. **Time over:** everybody leaves, without prize.
 
 ### Experience
-The monsters of the tower give little for their life: by themselves, less than the red forest at 250 %. So two numbers of the dungeon, not of
+The monsters of the tower give little for their life: by themselves, less than the red forest at 210 %. So two numbers of the dungeon, not of
 the monsters:
 
 | | |
 |---|---|
 | experience of the monsters inside | 300 % |
-| for finishing, each one | 1,000,000, before the rate (2,000,000 at ×2) |
+| for finishing, each one | 500,000, before the rate (1,000,000 at ×2) |
 
 | Party at 75 | One run | Each one receives | Per hour |
 |---|---|---:|---:|
-| 2 | about 35 min | 7.4 M | 13 M |
-| **4** | about 25 min | **5.1 M** | **12 M** |
-| 8 | about 18 min, held by the waves | 4.4 M | 15 M |
+| 2 | about 35 min | 6.4 M | 11 M |
+| **4** | about 25 min | **4.1 M** | **10 M** |
+| 8 | about 18 min, held by the waves | 3.4 M | 11 M |
 
 The minutes are an estimate from the same model, with walking and waiting added; they were not played. With four it is 1.2 times
-the 10 million target of who hunts alone, inside the ceiling of 1.25 of [creating-content.md](creating-content.md). With eight it is above
-that ceiling, but under what eight make hunting together. A party that can
-stand the first cave of exile makes more there (17 M and up), so the tower does not become the only place to go.
-Whoever does nothing in the party gets nothing: [party-taking-part.md](party-taking-part.md).
+what one hunts alone in the red forest with B (8.0 M), inside the ceiling of 1.25 of [creating-content.md](creating-content.md). With two and with
+eight it is about 1.4 times, above it: to be measured before opening. A party that can stand the first cave of exile makes more there (17 M and up), so
+the tower does not become the only place to go. Whoever does nothing in the party gets nothing: [party-taking-part.md](party-taking-part.md).
 
 ### Prizes
-The Reaper drops nothing on the ground. Each member who took part and still has one of the two of the day gets **their own**, with chances
-taken from the boss column of the drop tables, made smaller because each member draws:
+The Reaper and the four stones drop nothing on the ground: otherwise a party would enter, break the stones, leave and enter again. The other monsters
+drop what their tables say. At the end, each member who took part and still has one of the two prizes of the day gets **their own**. Many parties run at the
+same time and each member draws, so the chances are lower than the ones of a boss in the open:
 
-| Prize | Chance per member |
-|---|---:|
-| a piece of equipment of 65 to 75, with the upgrade of a boss | 1 |
-| material that no monster has | 1 |
-| blessing scroll | 1/2 |
-| spirit stone, +2 to +4 | 1/3 |
-| first grade sash | 1/6 |
-| special weapon of level 70 | 1/60 |
-| yang | 60,000 |
+| Prize | Boss of 75 in the open | Tower, each member |
+|---|---:|---:|
+| piece of equipment of 65 to 75, with the upgrade of a boss | 3 | 1 |
+| skill book | 2 | 1 |
+| material that no monster has | 2 | 1 |
+| blessing scroll | 1/2 | 1/4 |
+| item that changes bonuses | 1/2 | 1/4 |
+| item that adds a bonus | 1/3 | 1/6 |
+| first grade sash | 1/3 | **1/6** |
+| soul stone | 1/8 | 1/16 |
+| special weapon of level 70 | 1/60 | **1/120** |
+| bell of level 52 | 1/60 | 1/120 |
+| yang | | 60,000 |
 
-Somebody who takes both prizes every day sees a special weapon about once a month, and two sashes a week. Everything can be traded. With the
+Somebody who takes both prizes every day sees a special weapon about once in two months, and two sashes a week. Everything can be traded. With the
 prizes of the day taken, one still gets the experience and helps the others.
+
+### Its place in the world
+In the original's list of maps the tower is at (204800, 665600), 3 by 3 squares. The last of its three columns is also covered by a large map that begins at
+(256000, 665600). The server keeps one map per square, and the last one loaded wins: part of the tower would belong to the other map.
+
+**Place: (51200, 665600)**, on the same line, 6 squares to the west. The 3 by 3 squares there are free in the server's data and in the client's list, and the
+world does not grow. It is one line in the server's `atlasinfo.txt` and the same line in the client's list, published together: the client knows a map by its position.
+A realm that does not use the other map can leave the tower where it is. The check of the content (CT-03) already has the rule "map overlapping another".
 
 ### Why it is old school
 It is the tower everybody remembers, with its order: stones, key, Reaper. A party that talks, no arrow on the ground, no list of tasks, no
@@ -182,7 +199,7 @@ ticket from a shop. What is ours: each party has its copy, so nobody waits or st
 **It could be the first dungeon**, before the mill cellar: the cellar has a new monster and a new sword, so it waits for the packs and for the
 client. The tower waits only for the engine.
 
-*To confirm:* that the floors are really apart in the terrain file; that the client accepts being moved inside that map; the life of the metins with a
+*To confirm:* that the client opens the tower at its new place with only that line changed; that the floors are really apart in the terrain file; that the client accepts being moved inside that map; the life of the metins with a
 party of two.
 
 ### Tests
@@ -227,7 +244,7 @@ Everything that is of one dungeon is in one file. This is the tower (positions a
       "onEnd": [{ "reward": "reaper" }] }
   ],
   "bosses": { "0": [{ "belowHpPercent": 75, "spawn": 0 }, { "belowHpPercent": 50, "spawn": 0 }, { "belowHpPercent": 25, "spawn": 0 }] },
-  "rewards": { "reaper": { "perDay": 2, "experience": 1000000, "table": "boss-75" } }
+  "rewards": { "reaper": { "perDay": 2, "experience": 500000, "table": "tower-reaper" } }
 }
 ```
 
@@ -251,7 +268,7 @@ changes some numbers, and the client's copy of them. With them the mill cellar c
 ## Order
 
 ```
-now:    Game:Rates:Maps (S) -> red forest at 250 %            (needs a way to the map: CT-09)
+now:    Game:Rates:Maps (S) -> red forest at 210 %            (needs a way to the map: CT-09)
 then:   DG-01 -> DG-02 -> DG-03 -> DG-04
                        -> DG-05 (no doors) -> DG-06
                  QM-08 -> DG-07
@@ -259,21 +276,20 @@ then:   DG-01 -> DG-02 -> DG-03 -> DG-04
 after:  the file of the lower tower; CT-01 to CT-05 -> the mill cellar
 ```
 
-With both, the percent of the red forest may go down a little when the tower opens (225 %: 116 hours alone). The metrics decide it, not this page:
-hours per level from 70 to 77, and where they are spent.
+When the tower opens, the metrics decide if the percent of the forest changes, not this page: hours per level from 70 to 77, and where they are spent.
 
 ## For the balance-designer
-1. The target of 10 million an hour, and the 250 %.
-2. The 300 % and the 1,000,000 of the tower, with 2, 4 and 8 players, measured with skills and potions.
-3. The yang of 105 hours in the red forest.
+1. The 210 % (it was asked for about 120 hours).
+2. The 300 % and the 500,000 of the tower, with 2, 4 and 8 players, measured with skills and potions.
+3. The yang of the red forest.
 4. The prize table, twice a day.
 
 How the hours were made: the model of `experience_model.py`, level table "Approved", with the experience of one map multiplied, or with a part of the time of each
-level spent at 12 million an hour (7 for the casual player).
+level spent at 9.7 million an hour, where that is better. The groups of the second spider cave with a monster that does not exist are left out.
 
 ## Decisions for the owner
 
-1. **The red forest at 250 % of experience from level 70, now?** Recommended: yes. It takes the wall away (183 to 105 hours) and leaves 99 at about 1,221 hours,
-   inside the approved 1,200 to 1,300.
-2. **The upper demon tower as the first dungeon, before the mill cellar?** Recommended: yes. It has nothing new to draw, is the one players remember, and proves the
-   whole engine. The cellar comes after it, with the first monster and sword of our own.
+1. **The red forest at 210 % of experience from level 70, now?** Recommended: yes. From 70 to 77 it goes from 154 to 121 hours, and 99 comes at about
+   1,234 hours instead of 1,268, inside the approved 1,200 to 1,300.
+2. **The upper demon tower as the first dungeon, before the mill cellar?** Recommended: yes, for its prizes and for playing together, not to level faster (two runs a
+   day take 4 hours more off). It has nothing new to draw and proves most of the engine. The cellar comes after it, with the first monster and sword of our own.
