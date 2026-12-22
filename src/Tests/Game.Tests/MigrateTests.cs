@@ -230,6 +230,43 @@ public class MigrateTests(TestDatabases databases)
     }
 
     /// <summary>
+    /// The scores of the features (AR-04) join a database with characters, on each provider: nothing else changes, a score goes with its
+    /// character, and the migration goes down and up again. Rollback plan: the scores are lost, nothing else reads them.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task PlayerScores_UpAndDown_KeepTheCharactersAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var scores = migrations.FindIndex(x => x.EndsWith("_AddPlayerScores", StringComparison.Ordinal));
+        Assert.EndsWith("_AddMarketSales", migrations[scores - 1], StringComparison.Ordinal);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(migrations[scores - 1], ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.PlayerScores.Add(new PlayerScore { Feature = "arena", List = "points", PlayerId = 1, Value = 1016 });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(migrations[scores - 1], ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.PlayerScores.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        db.PlayerScores.Add(new PlayerScore { Feature = "arena", List = "points", PlayerId = 1, Value = 1000 });
+        await db.SaveChangesAsync(ct);
+        await db.PermissionUsers.Where(x => x.PlayerId == 1).ExecuteDeleteAsync(ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteDeleteAsync(ct);
+        Assert.Equal(0, await db.PlayerScores.CountAsync(ct));
+    }
+
+    /// <summary>
     /// The cells of a storage become unique. A database that already has two items in one cell is not refused: the older keeps the cell, the
     /// other is parked outside the grid (nothing is deleted), on each provider. The index then refuses a double cell, and the migration
     /// goes down and up again.
