@@ -90,6 +90,7 @@ dotnet test --project Tests/E2E             # only the scenarios with bots (no D
 |---|---|
 | `src/Executables` | `Auth`, `Game`, `Single` (both in one process) and `DocsGenerator` (packet and command pages) |
 | `src/Libraries` | `Game.Server`, `Auth.Server`, `Game.Commands`, `Management` (the management API), `Pallasite.Protocol` (packets, cipher, manifest) and its source generator |
+| `src/Features` | Optional features, each in its own project and off by default ([how to write one](docs/docs/Guides/features.md)) |
 | `src/Core`, `src/CorePluginAPI` | Networking and hosting; the public interfaces of the game |
 | `src/Data` | Database access, migrations and caching |
 | `src/Tools` | Headless client, load test and the manifest tool |
@@ -104,6 +105,7 @@ dotnet test --project Tests/E2E             # only the scenarios with bots (no D
   [configuration](docs/docs/Configuration/index.md), [accounts](docs/docs/Guides/account-creation.md),
   [player permissions](docs/docs/Guides/player-permission.md)
 - **Develop:** [developer guide](docs/docs/Getting%20Started/developer.md),
+  [writing a feature](docs/docs/Guides/features.md),
   [migrations](docs/docs/Guides/dev-migrations.md), [technical rules](CLAUDE.md), [contributing](CONTRIBUTING.md),
   [breaking changes of the plugin API](docs/plugins/API-BREAKS.md) (for plugins written for Quantum Core X)
 - **Design:** [trades](docs/design/trades.md), [upgrading](docs/design/item-upgrading.md),

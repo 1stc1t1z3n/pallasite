@@ -36,6 +36,8 @@ public class GameOptions
 
     public SashOptions Sash { get; set; } = new SashOptions();
 
+    public DungeonOptions Dungeons { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -58,6 +60,16 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
+public class DungeonOptions
+{
+    /// <summary>Copies that may exist at once in this process (the target of DG-09 is 30). 0: none can be made</summary>
+    public int MaxCopies { get; set; } = 30;
+
+    /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
+    public int IdleSeconds { get; set; } = 300;
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -322,6 +334,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two <c>/war</c> or <c>/nowar</c> commands</summary>
     public int WarCommandSeconds { get; set; } = 3;
+
+    /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
+    public int MembershipCommandSeconds { get; set; } = 2;
 }
 
 public class DropOptions

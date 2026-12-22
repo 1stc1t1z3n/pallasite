@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Features;
@@ -42,11 +43,16 @@ public class GameEventsTests
     private sealed class Lines : ILogger<GameEvents>
     {
         public List<(LogLevel Level, string Text)> All { get; } = [];
+        public bool Broken;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-            Func<TState, Exception?, string> formatter) => All.Add((logLevel, formatter(state, exception)));
+            Func<TState, Exception?, string> formatter)
+        {
+            if (Broken) throw new IOException("the disk of the logs is full");
+            All.Add((logLevel, formatter(state, exception)));
+        }
     }
 
     private static InvalidOperationException Boom() => new InvalidOperationException("boom");
@@ -61,11 +67,76 @@ public class GameEventsTests
         events.Add("bad", bad);
         events.Add("after", after);
 
-        for (var i = 0; i < 20; i++) events.MonsterKilled.Raise(new(Player, Monster));
+        for (var i = 0; i < 9; i++) events.MonsterKilled.Raise(new(Player, Monster));
 
-        (before.Count, bad.Count, after.Count).Should().Be((20, 20, 20));
+        (before.Count, bad.Count, after.Count).Should().Be((9, 9, 9));
         log.All.Where(x => x.Level == LogLevel.Error).Should().HaveCountLessThan(5, "one a second, not one a kill")
             .And.NotBeEmpty().And.OnlyContain(x => x.Text.Contains("Feature bad failed in MonsterKilled"));
+    }
+
+    [Fact]
+    public void AListenerThatFailsTenTimesInAMinute_IsLeftOutOfThatEvent_AndTradesOpenAgain()
+    {
+        var (log, time) = (new Lines(), new FakeTimeProvider());
+        var events = new GameEvents(log, time);
+        var asked = 0;
+        events.Add("bad", new Asked(() =>
+        {
+            asked++;
+            throw Boom();
+        }));
+        events.Add("good", new Asked(() => null));
+        events.Add("bad", new Percent(() => 50));
+
+        for (var i = 0; i < 30; i++) // slowly, it is only told
+        {
+            events.TradeStart.Refusal(new(Player, Player)).Should().NotBeNull();
+            time.Advance(TimeSpan.FromSeconds(10));
+        }
+
+        log.All.Should().NotContain(x => x.Level == LogLevel.Critical);
+        time.Advance(GameEvents.FailureWindow * 2);
+        for (var i = 0; i < GameEvents.MaxFailures; i++) events.TradeStart.Refusal(new(Player, Player)).Should().NotBeNull();
+
+        events.TradeStart.Refusal(new(Player, Player)).Should().BeNull("only the good one is asked now");
+        asked.Should().Be(30 + GameEvents.MaxFailures);
+        events.Experience.Percent(new(Player, Monster)).Should().Be(50, "its other events go on");
+        log.All.Should().ContainSingle(x => x.Level == LogLevel.Critical).Which.Text.Should()
+            .Contain("Feature bad failed 10 times in a minute in TradeStart");
+    }
+
+    [Fact]
+    public void AnErrorBetweenTheListeners_DoesNotDropTheEventsAfterIt()
+    {
+        var log = new Lines { Broken = true };
+        var events = new GameEvents(log);
+        var (fail, heard) = (true, 0);
+        for (var i = 0; i < GameEvents.MaxDepth; i++) // each raise ends at the first failure that has no line yet
+        {
+            events.Add("test", new Heard { Then = () => { if (fail) throw Boom(); heard++; } });
+            events.Add("test", new Percent(() => fail ? throw Boom() : 1));
+        }
+
+        events.Add("test", new Asked(() => fail ? throw Boom() : null));
+        var kinds = new[]
+        {
+            () => events.MonsterKilled.Raise(new(Player, Monster)),
+            () => { _ = events.Experience.Percent(new(Player, Monster)); },
+        };
+        foreach (var raise in kinds)
+        {
+            for (var i = 0; i < GameEvents.MaxDepth; i++) raise.Should().Throw<IOException>();
+        }
+
+        FluentActions.Invoking(() => events.TradeStart.Refusal(new(Player, Player))).Should().Throw<IOException>();
+        events.Stuck(TimeSpan.Zero).Should().BeNull("nobody is running");
+
+        (fail, log.Broken) = (false, false);
+        kinds[0]();
+        heard.Should().Be(GameEvents.MaxDepth);
+        events.Experience.Percent(new(Player, Monster)).Should().Be(GameEvents.MaxDepth);
+        events.TradeStart.Refusal(new(Player, Player)).Should().BeNull();
+        log.All.Should().NotContain(x => x.Text.Contains("dropped"));
     }
 
     [Theory]
