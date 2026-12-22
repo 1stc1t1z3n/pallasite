@@ -159,6 +159,7 @@ public class ClientPacketTests
         ["ShopOk"] = new(new ShopOk(), "26 04 00 04", false),
         ["GuildWarState"] = new(new GuildWarState { Guild = 0x01020304, Enemy = 0x05060708, Type = 0, Phase = GuildWarPhase.OnWar },
             "4B 0E 00 0F 04 03 02 01 08 07 06 05 00 06", false),
+        ["GuildMemberGrade"] = new(new GuildMemberGradePacket { PlayerId = 0x01020304, Grade = 5 }, "4B 09 00 0B 04 03 02 01 05", false),
         ["GuildWarPoint"] = new(new GuildWarPoint { Gaining = 0x01020304, Other = 0x05060708, Points = -2 },
             "4B 10 00 13 04 03 02 01 08 07 06 05 FE FF FF FF", false),
         ["GuildWarList"] = new(new GuildWarList { Pairs = [new GuildWarPair { First = 1, Second = 2 }, new GuildWarPair { First = 3, Second = 4 }] },

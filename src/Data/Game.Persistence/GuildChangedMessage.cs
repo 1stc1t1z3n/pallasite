@@ -15,4 +15,7 @@ public sealed class GuildChangedMessage
 
     /// <summary>The member to refresh; 0 for every member of the guild</summary>
     public uint PlayerId { get; set; }
+
+    /// <summary>The name of the guild the member was expelled from, to tell the player; <c>null</c> for any other change</summary>
+    public string? ExpelledFrom { get; set; }
 }

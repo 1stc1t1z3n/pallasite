@@ -334,6 +334,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two <c>/war</c> or <c>/nowar</c> commands</summary>
     public int WarCommandSeconds { get; set; } = 3;
+
+    /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
+    public int MembershipCommandSeconds { get; set; } = 2;
 }
 
 public class DropOptions

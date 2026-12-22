@@ -66,6 +66,10 @@ public interface IGuildManager
     Task RemoveMemberAsync(uint playerId, CancellationToken token = default);
     Task<GuildJoinPenalty> GetJoinPenaltyAsync(uint playerId, CancellationToken token = default);
     /// <returns><c>false</c> if the player is not a member of the guild (nothing changed)</returns>
+    /// <summary>Gives a member of that guild a rank (2 to 15; 1 is the owner's)</summary>
+    /// <returns><c>false</c> if the player is not a member of that guild or the rank is not one that can be given</returns>
+    Task<bool> SetMemberRankAsync(uint guildId, uint playerId, byte rank, CancellationToken token = default);
+
     Task<bool> SetLeaderAsync(uint guildId, uint playerId, bool toggle, CancellationToken token = default);
 
     /// <summary>
