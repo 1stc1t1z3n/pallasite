@@ -33,9 +33,20 @@ internal sealed class TeleporterManager(ILogger<TeleporterManager> logger, IFile
             foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                          .OrderBy(f => f.Name, StringComparer.Ordinal))
             {
-                await using var stream = info.CreateReadStream();
-                using var reader = new StreamReader(stream);
-                var file = TeleporterFile.Parse(info.Name, await reader.ReadToEndAsync(token));
+                string text;
+                try
+                {
+                    await using var stream = info.CreateReadStream();
+                    using var reader = new StreamReader(stream);
+                    text = await reader.ReadToEndAsync(token);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // any other error of a loadable is only logged, and then there is no teleporter: a file that cannot be read stops the start
+                    throw new FatalLoadException($"teleporters/{info.Name}: the file cannot be read: {e.Message}");
+                }
+
+                var file = TeleporterFile.Parse(info.Name, text);
                 if (loaded.Any(t => t.Id == file.Id)) throw new FatalLoadException($"teleporters/{info.Name}: the id {file.Id} is in another file");
                 if (loaded.FirstOrDefault(t => t.Npc == file.Npc) is { } same)
                     throw new FatalLoadException($"teleporters/{info.Name}: the NPC {file.Npc} is the NPC of {same.Id} already");

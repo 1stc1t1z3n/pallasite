@@ -1,4 +1,8 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Pallasite.API.Game.Types;
 using Pallasite.Game;
 using Pallasite.Game.Teleporters;
@@ -86,6 +90,25 @@ public sealed class TeleporterFileTests
 
         file.Destinations.Select(d => d.OfferedOn("m1")).Should().Equal(true, false, true);
         file.Destinations.Select(d => d.OfferedOn("m3")).Should().Equal(false, true, true);
+    }
+
+    [Fact]
+    public async Task AFileThatCannotBeRead_StopsTheStart_NamingTheFileAsync()
+    {
+        var info = Substitute.For<IFileInfo>();
+        info.Name.Returns("locked.json");
+        info.IsDirectory.Returns(false);
+        info.CreateReadStream().Throws(new IOException("in use"));
+        var folder = Substitute.For<IDirectoryContents>();
+        folder.Exists.Returns(true);
+        folder.GetEnumerator().Returns(_ => new List<IFileInfo> { info }.GetEnumerator());
+        var files = Substitute.For<IFileProvider>();
+        files.GetDirectoryContents("teleporters").Returns(folder);
+        var manager = new TeleporterManager(Microsoft.Extensions.Logging.Abstractions.NullLogger<TeleporterManager>.Instance, files);
+
+        var act = () => manager.LoadAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<FatalLoadException>()).Where(e => e.Message.StartsWith("teleporters/locked.json", StringComparison.Ordinal));
     }
 
     [Fact]
