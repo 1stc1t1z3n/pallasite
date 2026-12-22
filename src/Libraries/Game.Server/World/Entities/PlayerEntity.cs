@@ -1552,7 +1552,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             if (Mana < 5) return;
             Mana -= 5;
-            this.SendPoints();
+            this.SendPointChange(EPoint.SP, -5);
         }
 
         var damage = ArrowDamage(victim, bow, arrow, distance);
@@ -2027,7 +2027,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             CheckExpiry();
         }
 
-        var hpOrSpChanged = false;
+        var (hpBefore, spBefore) = (Health, Mana);
+        bool hpChanged = false, spChanged = false;
 
         var maxHp = GetPoint(EPoint.MAX_HP);
         if (Health < maxHp && !Dead)
@@ -2048,7 +2049,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             {
                 var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
                 Health = Math.Min((int)maxHp, Health + 15 + (int)(maxHp * factor));
-                hpOrSpChanged = true;
+                hpChanged = true;
 
                 _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, HealthRegenInterval);
             }
@@ -2066,7 +2067,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             {
                 var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
                 Mana = Math.Min((int)maxSp, Mana + 15 + (int)(maxSp * factor));
-                hpOrSpChanged = true;
+                spChanged = true;
 
                 _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, ManaRegenInterval);
             }
@@ -2074,17 +2075,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (HpRecovery > 0 || SpRecovery > 0)
         {
-            RecoverFromPotions(ctx, ref hpOrSpChanged);
+            RecoverFromPotions(ctx, ref hpChanged, ref spChanged);
         }
 
-        if (hpOrSpChanged)
-        {
-            this.SendPoints();
-        }
+        // the regeneration and the potions move the life and the SP only: a packet for each that moved
+        if (hpChanged) this.SendPointChange(EPoint.HP, Health - hpBefore);
+        if (spChanged) this.SendPointChange(EPoint.SP, Mana - spBefore);
     }
 
     /// <summary>Each second the pools give back 7 % of the maximum at most; full, they empty</summary>
-    private void RecoverFromPotions(TickContext ctx, ref bool changed)
+    private void RecoverFromPotions(TickContext ctx, ref bool hpChanged, ref bool spChanged)
     {
         if (Dead)
         {
@@ -2107,7 +2107,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var step = Health >= maxHp ? HpRecovery : PlayerUtils.Potions.Step(HpRecovery, maxHp);
             if (Health < maxHp) Health = Math.Min(maxHp, Health + step);
             HpRecovery -= step;
-            changed = true;
+            hpChanged = true;
         }
 
         if (SpRecovery > 0)
@@ -2115,7 +2115,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var step = Mana >= maxSp ? SpRecovery : PlayerUtils.Potions.Step(SpRecovery, maxSp);
             if (Mana < maxSp) Mana = Math.Min(maxSp, Mana + step);
             SpRecovery -= step;
-            changed = true;
+            spChanged = true;
         }
     }
 
@@ -3743,7 +3743,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 if (Mana >= spCost)
                 {
                     Mana -= spCost;
-                    this.SendPoints();
+                    this.SendPointChange(EPoint.SP, -spCost);
                     if (--affect.SecondsLeft > 0) return OneSecond;
                 }
 
