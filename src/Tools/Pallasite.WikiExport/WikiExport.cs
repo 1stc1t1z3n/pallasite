@@ -345,7 +345,10 @@ internal static class WikiExport
         LevelGap = new { Experience = ExperienceConstants.Table, Drops = source.Options.Drops.Delta.NormalOrOriginal, BossDrops = source.Options.Drops.Delta.BossOrOriginal },
         SashCap = source.Options.Sash.MaxAbsorption,
         BonusAddChance = ItemBonuses.AddPercent, BonusAddLevels = ItemBonuses.AddLevels, BonusChangeLevels = ItemBonuses.ChangeLevels,
-        Blacksmiths = source.Refine.Blacksmiths.Order()
+        Blacksmiths = source.Refine.Blacksmiths.Order(),
+        // only when the server does it: without this, the recovery of the table is a number that nobody sees in the game
+        MonsterRecovery = source.Options.Battle.MonsterRegen
+            ? new { IdleSeconds = Math.Max(1, source.Options.Battle.MonsterRegenIdleSeconds), Stones = source.Options.Battle.MonsterRegenStones } : null
     };
 
     /// <summary>The names of the flags; one the server has no name for is left out: it does nothing with it.</summary>

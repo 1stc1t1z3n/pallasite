@@ -67,7 +67,7 @@ public sealed class WikiExportTests : IDisposable
             Skill(ESkill.COMBO, ESkillCategoryType.PASSIVE_SKILLS, ESkillFlags.DISABLE_BY_POINT_UP), Skill(ESkill.HORSE_CHARGE, ESkillCategoryType.HORSE_SKILLS), Skill(ESkill.MINING, ESkillCategoryType.PASSIVE_SKILLS)];
         var manager = Substitute.For<IItemManager>();
         manager.GetItem(Arg.Any<uint>()).Returns(c => items.FirstOrDefault(i => i.Id == c.Arg<uint>()));
-        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate } };
+        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate }, Battle = { MonsterRegen = _recovers } };
         var parser = new ParserService(NullLoggerFactory.Instance, files);
         var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(options), manager, parser, files, new Random(1));
         await drops.LoadAsync(token);
@@ -216,6 +216,21 @@ public sealed class WikiExportTests : IDisposable
         rules.GetProperty("experience").ToString().Should().Be("[300,800]");
         rules.GetProperty("rates").ToString().Should().Be("""[{"from":1,"percent":250}]""");
         rules.GetProperty("partyBonus").ToString().Should().Be("[12,18,26,40,53,70,100]");
+    }
+
+    private bool _recovers;
+
+    /// <summary>The table has a recovery for every monster, and the server only does it with the option on: the export says which it is.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhetherMonstersRecoverIsInTheRulesAsync(bool on)
+    {
+        Fill();
+        _recovers = on;
+        var found = (await BuildAsync())["rules"].Single().TryGetProperty("monsterRecovery", out var recovery);
+        found.Should().Be(on);
+        if (on) (recovery.GetProperty("idleSeconds").GetInt32(), recovery.GetProperty("stones").GetBoolean()).Should().Be((10, false));
     }
 
     /// <summary>As the server hits, walks and sees: its limits and its defaults are in the numbers, and what stands still has none of them.</summary>
