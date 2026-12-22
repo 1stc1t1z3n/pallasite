@@ -283,9 +283,11 @@ public abstract class Quest : IQuest
         Task? commit = null;
         player.RewardPending = true;
         foreach (var item in placed) bag.Mark(item); // not the player's to drop, sell, give or use until it is decided
+        var joined = joins.Select(j => j.Stack).Distinct().ToList(); // the stacks it filled: held the same way
+        foreach (var stack in joined) bag.Mark(stack);
         try
         {
-            using (var unit = player.BeginWriteUnit())
+            using (var unit = player.BeginCommitUnit()) // dropped, nothing written, when it is left before the commit: Undo puts the bag back
             {
                 // first, as it does the most (a level up): if it throws, the state has not moved
                 if (reward.Experience > 0) player.AddPoint(EPoint.EXPERIENCE, (int)Math.Min(reward.Experience, int.MaxValue));
@@ -307,6 +309,7 @@ public abstract class Quest : IQuest
         finally
         {
             foreach (var item in placed) bag.Unmark(item);
+            foreach (var stack in joined) bag.Unmark(stack);
             player.RewardPending = false;
         }
 

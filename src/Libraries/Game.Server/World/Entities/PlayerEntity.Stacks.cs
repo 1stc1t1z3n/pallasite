@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -64,28 +64,50 @@ public partial class PlayerEntity
         }
 
         var total = item.Count;
+        if (item.Id == Guid.Empty) item.Id = Guid.NewGuid(); // the joins' lines name the item they took from
         foreach (var (stack, _) in plan) Bag.Mark(stack);
         var placed = false;
+        var applied = 0; // joins whose count was raised
+        var committing = false;
         try
         {
+            using var unit = BeginCommitUnit();
             try
             {
-                using var unit = BeginWriteUnit();
-                foreach (var (stack, add) in plan)
+                // The slot first: taken in the same stretch as the check above (no await between), so nothing that runs while
+                // the rows are saved can take it, and an all-or-nothing store never ends partial
+                item.Count = (byte)rest;
+                if (rest > 0 && hasSlot)
                 {
-                    stack.Count += add;
-                    await _itemRepository.SaveItemToDatabaseAsync(stack);
+                    placed = await Inventory.PlaceItemAsync(item);
+                    if (!placed && (allOrNothing || joined == 0))
+                    {
+                        item.Count = (byte)total;
+                        return default;
+                    }
                 }
 
-                item.Count = (byte)rest;
-                if (rest > 0 && hasSlot) placed = await Inventory.PlaceItemAsync(item);
+                using (MoveScope.Begin(MoveScope.Current?.Reason ?? MoveReason.PickedUp, item.Id))
+                {
+                    foreach (var (stack, add) in plan)
+                    {
+                        stack.Count += add;
+                        applied++;
+                        await _itemRepository.SaveItemToDatabaseAsync(stack);
+                    }
+                }
+
+                committing = true;
                 await unit.CommitAsync();
             }
-            catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+            catch (Exception e)
             {
-                // the unit was refused: nothing was written. Any other exception (a cache step after the write) leaves
-                // what the unit holds, which the database gets, as a placement always did
-                foreach (var (stack, add) in plan) stack.Count -= add;
+                if (!WriteWasNotDone(e, committing, unit, "store of an item"))
+                {
+                    throw;
+                }
+
+                for (var i = 0; i < applied; i++) plan[i].Stack.Count -= plan[i].Add;
                 item.Count = (byte)total;
                 if (placed && Inventory.Items.Contains(item)) Inventory.RemoveItem(item);
                 throw;
@@ -104,6 +126,22 @@ public partial class PlayerEntity
 
         if (placed) this.SendItem(item);
         return new StoreResult((byte)(joined + (placed ? item.Count : 0)), placed);
+    }
+
+    /// <summary>
+    /// The one rule of a store, a join and a split when they fail, so the memory and the database agree. True: nothing was written
+    /// (the exception came before the commit was asked for, so the unit is dropped, or the commit was refused or the queue
+    /// stopped), and the caller puts every count back. False: the outcome is unknown (the commit failed some other way, the row
+    /// may be stored), nothing is put back and the session ends, so the next login reads the database. A flow inside a
+    /// bigger unit (a purchase) leaves it to the flow that owns it: false and no close.
+    /// </summary>
+    private bool WriteWasNotDone(Exception e, bool committing, WriteBehindQueue.UnitScope unit, string what)
+    {
+        if (!unit.IsOwner) return false;
+        if (!committing || e is DeadLetterException or WriteBehindStoppedException) return true;
+        _logger.LogError(e, "The outcome of the write of a {What} of {Name} is unknown: the session ends", what, Name);
+        CloseConnection();
+        return false;
     }
 
     /// <summary>The cache entry goes after the commit: the row is stored, so a cache failure never undoes what was done</summary>
@@ -133,17 +171,21 @@ public partial class PlayerEntity
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        var add = (byte)Math.Min(Math.Min(count == 0 ? source.Count : count, source.Count), PlayerUtils.Inventory.MaxStack - target.Count);
+        // in int: a target above the maximum (an old stack, a command) has no room, it must not wrap to a big one
+        var room = Math.Max(0, PlayerUtils.Inventory.MaxStack - target.Count);
+        var add = (byte)Math.Min(Math.Min(count == 0 ? source.Count : count, source.Count), room);
         if (add == 0 || !CanJoinStacks(source, target)) return false;
 
         Bag.Mark(source);
         Bag.Mark(target);
         var (sourceCount, targetCount, from) = (source.Count, target.Count, (ushort)source.Position);
+        var committing = false;
         try
         {
+            using var unit = BeginCommitUnit();
             try
             {
-                using var unit = BeginWriteUnit();
+                // all that can fail in memory is done: from here only rows are queued
                 using (MoveScope.Begin(MoveReason.StackMerged))
                 {
                     if (add == source.Count)
@@ -163,11 +205,16 @@ public partial class PlayerEntity
                     await _itemRepository.SaveItemToDatabaseAsync(target);
                 }
 
+                committing = true;
                 await unit.CommitAsync();
             }
-            catch
+            catch (Exception e)
             {
-                (source.Count, target.Count) = (sourceCount, targetCount);
+                if (WriteWasNotDone(e, committing, unit, "join of stacks"))
+                {
+                    (source.Count, target.Count) = (sourceCount, targetCount);
+                }
+
                 throw;
             }
         }
@@ -210,29 +257,42 @@ public partial class PlayerEntity
         Bag.Mark(source);
         var placed = false;
         var sourceCount = source.Count;
+        var committing = false;
         try
         {
+            using var unit = BeginCommitUnit();
             try
             {
-                using var unit = BeginWriteUnit();
-                using (MoveScope.Begin(MoveReason.StackSplit))
-                {
-                    source.Count -= count;
-                    await _itemRepository.SaveItemToDatabaseAsync(source);
-                }
-
+                // The slot first, in the same stretch as the check above: taken before any row is queued, so nothing that runs
+                // while the rows are saved can take it, and a split that cannot be placed writes nothing
+                source.Count -= count;
                 using (MoveScope.Begin(MoveReason.StackSplit, source.Id))
                 {
                     placed = await Inventory.PlaceItemAsync(part, position);
                 }
 
-                if (!placed) throw new InvalidOperationException("The slot of a split was free and then it was not");
+                if (!placed)
+                {
+                    source.Count = sourceCount;
+                    return false;
+                }
+
+                using (MoveScope.Begin(MoveReason.StackSplit))
+                {
+                    await _itemRepository.SaveItemToDatabaseAsync(source);
+                }
+
+                committing = true;
                 await unit.CommitAsync();
             }
-            catch
+            catch (Exception e)
             {
-                source.Count = sourceCount;
-                if (placed && Inventory.Items.Contains(part)) Inventory.RemoveItem(part);
+                if (WriteWasNotDone(e, committing, unit, "split of a stack"))
+                {
+                    source.Count = sourceCount;
+                    if (placed && Inventory.Items.Contains(part)) Inventory.RemoveItem(part);
+                }
+
                 throw;
             }
         }

@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using CsCheck;
 using Game.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +8,7 @@ using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
@@ -339,6 +340,169 @@ public partial class ItemDropPersistenceTests
         (await DbCountsAsync()).Should().Equal(190);
     }
 
+    // ---- the review of the stacks (security): a stack above the maximum, the slot held first, one rule when the write fails
+
+    [Theory]
+    [InlineData(201, 30, 0, 0)]   // a target above the maximum has no room: it must not wrap to a big one
+    [InlineData(255, 30, 0, 0)]
+    [InlineData(255, 255, 0, 0)]
+    [InlineData(200, 10, 0, 0)]   // exactly full
+    [InlineData(100, 201, 100, 101)] // a source above the maximum fills what the target has room for
+    [InlineData(100, 255, 100, 155)]
+    [InlineData(199, 255, 1, 254)]
+    public async Task Join_WithStacksAboveTheMaximum_NeverWrapsTheRoom(int target, int source, int moved, int left)
+    {
+        var from = await StackOfAsync((byte)source);
+        var to = await StackOfAsync((byte)target);
+
+        var joined = await _player.JoinStacksAsync(from, to, 0);
+
+        joined.Should().Be(moved > 0);
+        (to.Count, from.Count).Should().Be(((byte)(target + moved), (byte)(moved > 0 ? left : source)));
+        (await DbCountsAsync()).Should().BeEquivalentTo(moved > 0 ? new[] { target + moved, left } : new[] { source, target });
+    }
+
+    [Theory]
+    [InlineData(201)]
+    [InlineData(255)]
+    public async Task NewItem_NextToAStackAboveTheMaximum_GoesToAFreeSlot(int existing)
+    {
+        var big = await StackOfAsync((byte)existing);
+        var item = new ItemInstance { ItemId = STACK, Count = 10 };
+        using var move = MoveScope.Begin(MoveReason.PickedUp);
+
+        var stored = await _player.StoreAsync(item, allOrNothing: true);
+
+        (stored.Stored, stored.Placed, big.Count).Should().Be(((byte)10, true, (byte)existing));
+    }
+
+    /// <summary>The hold the cache step of an item row: the write of the stack waits there until released</summary>
+    private TaskCompletionSource HoldItemCacheSets()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+#pragma warning disable VSTHRD003 // the task of this test, to hold the cache step
+        _serverCache.HoldSet = key => key.StartsWith("item:", StringComparison.Ordinal) ? release.Task : Task.CompletedTask;
+#pragma warning restore VSTHRD003
+        return release;
+    }
+
+    [Fact]
+    public async Task Split_TheSlotIsTakenBeforeTheRows_AnotherPacketCannotTakeItDuringTheAwait()
+    {
+        var a = await StackOfAsync(20);
+        await Queue.FlushAsync();
+        var release = HoldItemCacheSets();
+        using var limit = new CancellationTokenSource(WaitLimit);
+
+        var split = _player.SplitStackAsync(a, 30, 8);
+        while (_player.Inventory.GetItem(30) is null) await Task.Delay(5, limit.Token);
+        var other = new ItemInstance { ItemId = STACK_B, Count = 3 };
+        var taken = await _player.Inventory.PlaceItemAsync(other, 30); // another packet wants the same slot: the cache hold is not for it
+        release.SetResult();
+        (await split).Should().BeTrue();
+
+        taken.Should().BeFalse("the slot was held from the start");
+        (await DbCountsAsync()).Should().Equal(12, 8);
+        CountsOf(_player).Should().Equal(12, 8);
+    }
+
+    [Fact]
+    public async Task Join_FailingInMemoryBeforeTheCommit_WritesNothing()
+    {
+        var a = await StackOfAsync(30);
+        var b = await StackOfAsync(50);
+        await Queue.FlushAsync();
+        _serverCache.FailDel = key => key.StartsWith("item:", StringComparison.Ordinal); // the source's cache entry, after its row
+
+        try
+        {
+            await _player.JoinStacksAsync(a, b, 0);
+        }
+        catch (Exception)
+        {
+            // whatever the cache does after the commit does not undo it; what matters is below
+        }
+
+        _serverCache.FailDel = null;
+        (await DbCountsAsync()).Sum().Should().Be(80, "the database never has more or less than the bag had");
+        CountsOf(_player).Sum().Should().Be(80);
+    }
+
+    [Fact]
+    public async Task ACommitUnit_LeftWithoutACommit_WritesNone_AndAWriteUnitStillQueuesAtDispose()
+    {
+        await StackOfAsync(1); // makes the player's rows exist
+        await Queue.FlushAsync();
+        var dropped = new ItemInstance { ItemId = STACK, Count = 7, Id = Guid.NewGuid(), PlayerId = PLAYER_ID, Position = 40 };
+        var queued = new ItemInstance { ItemId = STACK, Count = 8, Id = Guid.NewGuid(), PlayerId = PLAYER_ID, Position = 41 };
+        using var move = MoveScope.Begin(MoveReason.PickedUp);
+
+        using (Queue.BeginCommitUnit()) Queue.SaveItem(dropped);
+        using (Queue.BeginUnit()) Queue.SaveItem(queued);
+        await Queue.FlushAsync();
+
+        (await _db.Items.AsNoTracking().AnyAsync(i => i.Id == dropped.Id, TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await _db.Items.AsNoTracking().AnyAsync(i => i.Id == queued.Id, TestContext.Current.CancellationToken)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Pickup_FullyJoined_TheLineNamesTheItemItCameFrom()
+    {
+        var stack = await StackOfAsync(50);
+        _player.Map = NewMap();
+        await ClearLogAsync();
+        var item = new ItemInstance { ItemId = STACK, Count = 20 };
+
+        await _player.PickupAsync(Ground(item, 0));
+
+        var (lines, _) = await LogAsync();
+        var line = lines.Should().ContainSingle().Subject;
+        (line.ItemId, line.RelatedItemId).Should().Be((stack.Id, (Guid?)item.Id));
+        item.Id.Should().NotBe(Guid.Empty);
+    }
+
+    [Fact]
+    public async Task ShopBuy_ThatDoesNotFit_ChargesNothing_AndTheStackKeepsItsCount()
+    {
+        StackProtos();
+        var (shop, _) = OpenShopAtNpc();
+        shop.AddItem(STACK, 30, 100);
+        _player.SetPoint(EPoint.GOLD, 1000);
+        for (var i = 1; i < _player.Inventory.Size; i++) await StackOfAsync(200);
+        var last = await StackOfAsync(190);
+
+        await shop.BuyAsync(_player, 1, 1);
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(1000u);
+        last.Count.Should().Be(190);
+        (await DbCountsAsync()).Should().NotContain(200 + 20);
+    }
+
+    [Fact]
+    public async Task ShopBuy_TheFreeSlotIsHeldFromTheStart_AnotherPacketCannotTakeItWhileTheRowsAreSaved()
+    {
+        StackProtos();
+        var (shop, _) = OpenShopAtNpc();
+        shop.AddItem(STACK, 30, 100);
+        _player.SetPoint(EPoint.GOLD, 1000);
+        for (var i = 2; i < _player.Inventory.Size; i++) await StackOfAsync(200);
+        var last = await StackOfAsync(190); // one slot is free, and 10 of room in `last`
+        await Queue.FlushAsync();
+        var release = HoldItemCacheSets();
+        using var limit = new CancellationTokenSource(WaitLimit);
+
+        var buy = shop.BuyAsync(_player, 1, 1);
+        while (_player.Inventory.Items.Count < _player.Inventory.Size) await Task.Delay(5, limit.Token); // the slot is taken
+        var other = new ItemInstance { ItemId = STACK_B, Count = 3 };
+        var taken = await _player.Inventory.PlaceItemAsync(other);
+        release.SetResult();
+        await buy;
+
+        taken.Should().BeFalse();
+        _player.GetPoint(EPoint.GOLD).Should().Be(900u, "bought whole, charged once");
+        (last.Count, _player.Inventory.Items.Sum(i => i.ItemId == STACK ? (long)i.Count : 0)).Should().Be(((byte)200, 200L * (_player.Inventory.Size - 2) + 200 + 20));
+    }
+
     // ---- property: the total of an item never changes by moving
 
     private abstract record StackOp;
@@ -367,9 +531,14 @@ public partial class ItemDropPersistenceTests
             new PlayerData { Id = PLAYER_ID, Name = "Dropper", Empire = EEmpire.CHUNJO }, connection);
         connection.Player.Returns(player);
         var expected = 0;
+        await _db.ItemMovements.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
         foreach (var c in new byte[] { 120, 80, 200, 5 })
         {
-            (await player.Inventory.PlaceItemAsync(new ItemInstance { ItemId = STACK, Count = c })).Should().BeTrue();
+            using (MoveScope.Begin(MoveReason.PickedUp))
+            {
+                (await player.Inventory.PlaceItemAsync(new ItemInstance { ItemId = STACK, Count = c })).Should().BeTrue();
+            }
+
             expected += c;
         }
 
@@ -399,5 +568,14 @@ public partial class ItemDropPersistenceTests
         var rows = await _db.Items.AsNoTracking().ToArrayAsync(TestContext.Current.CancellationToken);
         rows.Select(r => (r.Id, r.Count, r.Position)).Should()
             .BeEquivalentTo(inBag.Select(x => (x.Id, x.Count, (uint)x.Position)), "the database is the memory");
+
+        // the log rebuilds the sums: by item id, what came in less what went out is what the row holds (0: no row)
+        var log = await _db.ItemMovements.AsNoTracking().ToArrayAsync(TestContext.Current.CancellationToken);
+        log.Should().OnlyContain(l => l.Reason != (short)MoveReason.Unspecified);
+        var byId = log.GroupBy(l => l.ItemId).ToDictionary(g => g.Key,
+            g => g.Sum(l => l.ToPlayerId is null ? -l.Count : l.Count));
+        foreach (var row in rows) byId.GetValueOrDefault(row.Id).Should().Be(row.Count, "the log of {0} adds up to its row", row.Id);
+        byId.Where(kv => rows.All(r => r.Id != kv.Key)).Should().OnlyContain(kv => kv.Value == 0, "a stack that is gone nets to nothing");
+        log.Sum(l => l.ToPlayerId is null ? -l.Count : l.Count).Should().Be(expected);
     }
 }

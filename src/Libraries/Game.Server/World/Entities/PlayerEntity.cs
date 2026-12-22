@@ -2751,6 +2751,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
 
+    /// <summary>
+    /// A write unit that is dropped, none of its rows written, when it is left without <c>CommitAsync</c> or <c>Release</c>: for the
+    /// flows that put their memory back on an exception (<see cref="BeginWriteUnit"/> queues at Dispose either way)
+    /// </summary>
+    internal WriteBehindQueue.UnitScope BeginCommitUnit() => _writeBehind?.BeginCommitUnit() ?? default;
+
     protected override void OnNewNearbyEntity(IEntity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);

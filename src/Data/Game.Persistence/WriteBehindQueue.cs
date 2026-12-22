@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
@@ -137,6 +137,25 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         _unit.Value = new List<Op>();
         return new UnitScope(this);
     }
+
+    /// <summary>
+    /// Like <see cref="BeginUnit"/>, but for a flow that ends the unit on purpose: <see cref="UnitScope.CommitAsync"/> (queued,
+    /// and waited for) or <see cref="UnitScope.Release"/> (queued, not waited for). Disposed without either (an exception
+    /// between, an early return) the unit is dropped and none of its rows is written, so the memory the flow puts back and
+    /// the database agree. <see cref="BeginUnit"/> keeps queueing at Dispose, which the flows that never commit rely on.
+    /// </summary>
+    public UnitScope BeginCommitUnit()
+    {
+        if (_unit.Value is not null)
+        {
+            return default;
+        }
+
+        _unit.Value = new List<Op>();
+        return new UnitScope(this, dropUncommitted: true);
+    }
+
+    private void DropUnit() => _unit.Value = null;
 
     private void EndUnit()
     {
@@ -1280,7 +1299,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     {
         private readonly WriteBehindQueue? _queue;
 
-        internal UnitScope(WriteBehindQueue queue) => _queue = queue;
+        private readonly bool _drop;
+
+        /// <summary>This scope opened the unit (a nested one is <c>default</c> and joins the outer unit, which commits)</summary>
+        public bool IsOwner => _queue is not null;
+
+        internal UnitScope(WriteBehindQueue queue, bool dropUncommitted = false) => (_queue, _drop) = (queue, dropUncommitted);
 
         /// <summary>
         /// Ends the unit now and completes when all of it is committed; throws <see cref="DeadLetterException"/>
@@ -1288,7 +1312,14 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         /// </summary>
         public Task CommitAsync() => _queue?.EndUnitCommittedAsync() ?? Task.CompletedTask;
 
-        public void Dispose() => _queue?.EndUnit();
+        /// <summary>Ends the unit now and queues it without waiting (the same as <see cref="CommitAsync"/> but not awaited)</summary>
+        public void Release() => _queue?.EndUnit();
+
+        public void Dispose()
+        {
+            if (_drop) _queue?.DropUnit();
+            else _queue?.EndUnit();
+        }
     }
 
     private readonly record struct ItemOp(

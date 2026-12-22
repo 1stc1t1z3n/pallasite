@@ -36,8 +36,24 @@ A stack that is held (a write in flight, a trade, the sash window, expired) is n
 ## Guarantees
 
 - Each join, split and store is one write unit that is committed before memory, client and cache follow
-  (`BeginWriteUnit` + `CommitAsync`). The database has all of it or none; a refusal (dead letter) puts every count back and
+  (`BeginCommitUnit` + `CommitAsync`). The database has all of it or none; a refusal (dead letter) puts every count back and
   throws `DeadLetterException`; the caller then does nothing.
+- **One rule when the write fails** (store, join and split alike, `PlayerEntity.WriteWasNotDone`): the counts go back when
+  nothing was written, that is when the exception came before the commit was asked for (the unit is dropped, see below) or
+  the commit was refused (`DeadLetterException`) or the queue stopped (`WriteBehindStoppedException`). Any other failure of
+  the commit is an unknown outcome: nothing is put back, the error is logged and the session ends, so the next login reads
+  what the database has. A store inside a bigger unit (a shop purchase) leaves the rule to the flow that owns the unit.
+- **The unit is dropped when it is left without a commit.** `BeginWriteUnit` queues what it holds at Dispose, committed or
+  not (the flows that never commit rely on it); `BeginCommitUnit` queues only through `CommitAsync` (queued and awaited) or
+  `Release` (queued, not awaited) and drops the rows otherwise, so a flow that puts its memory back never leaves the rows
+  behind. Used by the three flows here and by the quest reward; the others keep `BeginWriteUnit` until each is checked.
+- **The slot is taken first**: a store or a split takes its free slot in the same stretch as the check (no `await` between),
+  before any row is queued, so another packet cannot take it while the rows are saved. A purchase therefore never ends
+  partial: it fits whole or nothing is charged.
+- **Room is computed in `int`**: a stack at or above 200 (an old stack, one from a command) is full; it never wraps into a
+  big room and a source above 200 only fills what the target has room for.
+- The pickup, join and store lines carry the id of the source in `RelatedItemId` (the item taken from the ground, the
+  stack moved), so the sums by item id can be rebuilt from the log; the property test does it.
 - The items involved are held (`Inventory.Mark`) from the start to the decision: nothing else moves, uses, sells or drops
   them meanwhile. A trade or a shop that holds an item stops the join before it starts.
 - The movement log keeps its sums (`item-history.md`): a join is `StackMerged`, a split `StackSplit`, a pickup stays
@@ -46,7 +62,7 @@ A stack that is held (a write in flight, a trade, the sash window, expired) is n
 ## Tests
 
 `ItemDropPersistenceTests.Stacks.cs` (tables of cases, the log, refusals by the database, a property test of random moves
-whose total per item never changes and whose database equals the memory) and `E2E/StackTests.cs` (a bot that picks up,
+whose total per item never changes, whose database equals the memory and whose log rebuilds the sums by item id) and `E2E/StackTests.cs` (a bot that picks up,
 splits and joins).
 
 ## For the other branches that touch the bag
