@@ -234,6 +234,20 @@ public class GuildOptions
     /// Days a player cannot join or create a guild after disbanding one (original guild_disband_delay)
     /// </summary>
     public int DisbandDelayDays { get; set; } = 1;
+
+    /// <summary>Lowest level that can found a guild (original: 40)</summary>
+    public byte CreateMinLevel { get; set; } = 40;
+
+    /// <summary>Yang the founder pays to the guild manager (original: 200000)</summary>
+    public uint CreateFee { get; set; } = 200_000;
+
+    /// <summary>
+    /// The NPCs that found and disband guilds: the guard on the square of each kingdom's village, as in the original
+    /// </summary>
+    public IReadOnlyList<uint> ManagerNpcs { get; set; } = [11000, 11002, 11004];
+
+    /// <summary>Seconds the client's name window may stay open: an answer after that is ignored</summary>
+    public int NameWindowSeconds { get; set; } = 120;
 }
 
 public class DropOptions

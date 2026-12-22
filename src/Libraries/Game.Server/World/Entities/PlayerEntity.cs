@@ -1707,6 +1707,29 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    /// <summary>
+    /// Until when the client's guild name window is open (set when the guild manager asked for it); the answer of a
+    /// player who was not asked, or after this time, is ignored
+    /// </summary>
+    internal DateTimeOffset? GuildNameAskedUntil { get; set; }
+
+    internal DateTimeOffset UtcNow => _time.GetUtcNow();
+
+    /// <summary>The services of this player's scope (the guild manager and the like): one DbContext, one flow at a time</summary>
+    internal IServiceProvider Services => _scope.ServiceProvider;
+
+    /// <summary>
+    /// Queues the last step of founding a guild (the leader's member row), to go with the unit that charges the fee.
+    /// <c>false</c>, queuing nothing, when there is no write-behind (no database queue in this host): the caller then
+    /// writes it itself.
+    /// </summary>
+    internal bool SaveGuildFounding(uint guildId)
+    {
+        if (_writeBehind is null) return false;
+        if (!_deadLettered) _writeBehind.SaveGuildFounding(guildId, Player.Id, _session);
+        return true;
+    }
+
     public async Task RefreshGuildAsync()
     {
         var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
