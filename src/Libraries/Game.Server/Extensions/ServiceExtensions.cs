@@ -73,6 +73,8 @@ public static class ServiceExtensions
             // PurchasesPerDay, MaxYangPerDay and FightSeconds are read by market ME4: until then the market cannot be turned on (ME4 removes this line)
             .Validate(o => !o.Market.Enabled, "Game:Market:Enabled cannot be on until the limits of the market (purchases and yang per day, fights) are built")
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
+            // a fee nobody can hold could never be paid, and the charge works it out as an int
+            .Validate(o => o.Guild.CreateFee < YangLimit.Max, $"Game:Guild:CreateFee must be below {YangLimit.Max} (the most yang a character holds)")
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         return services;
