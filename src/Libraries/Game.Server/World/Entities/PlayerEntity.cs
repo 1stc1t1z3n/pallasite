@@ -1525,7 +1525,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         var damage = ArrowDamage(victim, bow, arrow, distance);
         UseArrow(arrows);
-        damage = (int)(damage * (100 - (long)victim.GetPoint(EPoint.RESIST_BOW)) / 100);
 
         // the victim may dodge it (S2-37): its Damage rolls
         victim.Damage(this, EDamageType.NORMAL_RANGE, Math.Max(0, damage));
@@ -1536,7 +1535,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// the attacker's defence bonus (the melee hit uses the victim's), and nothing is added for a party: no party
     /// attack bonus yet.
     /// </summary>
-    internal int ArrowDamage(IEntity victim, ItemData bow, ItemData arrow, int distance, bool ignoreDefence = false)
+    internal int ArrowDamage(IEntity victim, ItemData bow, ItemData arrow, int distance, bool ignoreDefence = false,
+        bool resisted = true)
     {
         var gap = distance / 100 - 5 - GetBonus(EApplyType.BOW_DISTANCE);
         var percent = Math.Min(100, 100 - gap * 5);
@@ -1549,6 +1549,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         attack += bow.Values[5] * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
+        // the resistance to arrows before the defence, where a ranged skill takes it (a skill's own path does it after)
+        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, (int)victim.GetPoint(EPoint.RESIST_BOW));
 
         var defence = ignoreDefence
             ? 0
