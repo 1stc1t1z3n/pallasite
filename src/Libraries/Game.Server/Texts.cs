@@ -22,9 +22,57 @@ public static class Texts
 
     // What a player reads when the client asks for a feature the server does not have yet (S2-18): the packet is read,
     // nothing else happens. A feature that arrives takes its packets out of NotAvailableYetHandlers.
-    public static readonly Text FriendsNotAvailable = new("friends.not-available",
-        "A lista de amigos ainda não está disponível.",
-        "The friends list is not available yet.");
+    public static readonly Text FriendsSelf = new("friends.self",
+        "Não podes adicionar-te a ti próprio.",
+        "You cannot add yourself.");
+
+    public static readonly Text FriendsAlready = new("friends.already",
+        "{0} já é teu amigo.",
+        "{0} is already your friend.");
+
+    public static readonly Text FriendsFull = new("friends.full",
+        "A tua lista de amigos está cheia ({0}).",
+        "Your friends list is full ({0}).");
+
+    public static readonly Text FriendsNotOnline = new("friends.not-online",
+        "{0} não está online.",
+        "{0} is not online.");
+
+    public static readonly Text FriendsRequestSent = new("friends.request-sent",
+        "Pedido de amizade enviado a {0}.",
+        "Friend request sent to {0}.");
+
+    public static readonly Text FriendsRequestPending = new("friends.request-pending",
+        "Já pediste a amizade de {0}: espera pela resposta.",
+        "You already asked {0}: wait for the answer.");
+
+    public static readonly Text FriendsTooFast = new("friends.too-fast",
+        "Estás a pedir amizades depressa de mais. Espera um pouco.",
+        "You are sending friend requests too fast. Wait a moment.");
+
+    public static readonly Text FriendsNoAnswer = new("friends.no-answer",
+        "{0} não respondeu ao teu pedido de amizade.",
+        "{0} did not answer your friend request.");
+
+    public static readonly Text FriendsRefused = new("friends.refused",
+        "{0} recusou o teu pedido de amizade.",
+        "{0} refused your friend request.");
+
+    public static readonly Text FriendsAdded = new("friends.added",
+        "{0} é agora teu amigo.",
+        "{0} is now your friend.");
+
+    public static readonly Text FriendsNoRequest = new("friends.no-request",
+        "Esse pedido de amizade já não existe.",
+        "That friend request no longer exists.");
+
+    public static readonly Text FriendsNotSaved = new("friends.not-saved",
+        "Não foi possível guardar a amizade. Tenta outra vez mais tarde.",
+        "The friendship could not be saved. Try again later.");
+
+    public static readonly Text BlockModeSaved = new("block-mode.not-saved",
+        "Não foi possível guardar o bloqueio.",
+        "The block setting could not be saved.");
 
     public static readonly Text StorageNotAvailable = new("storage.not-available",
         "O armazém ainda não está disponível.",

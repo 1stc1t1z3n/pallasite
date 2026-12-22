@@ -1,8 +1,8 @@
 # Friends on the wire (S2-61)
 
-The messenger (friends list) as the client speaks it. The packets exist and have byte tests (`ClientPacketTests`);
-until the feature is built the three client packets of it get one "not available yet" text
-(`FriendsNotAvailableHandler`). Take them out of that class when you add the real handler.
+The messenger (friends list), as the client speaks it and as the server does it (S2-61, built). The packets have byte
+tests (`ClientPacketTests`); the rules are in `FriendsManager`, the scenarios in `Game.Tests/FriendsTests.cs` and
+`E2E/FriendsTests.cs`.
 
 ## Packets
 
@@ -24,32 +24,36 @@ Server to client (header 0x4A, `size` is the whole packet, no sequence byte):
 
 The 4 bytes are `header (1) + size (2) + sub header (1)`. A name is a length byte and that many characters, **no
 terminator**, at most 24. States are bits: 0 offline, 1 online (2, mobile, is not used). An empty list is the 4 bytes
-alone (size 4). Sub header 3 of the original (an invitation) and 4 (mobile) are not sent: the client has no
-handler for the invitation, and mobile is not part of the project.
+alone (size 4). Sub header 3 of the original (an invitation) and 4 (mobile) are not sent: the invitation is a chat command
+(below), and mobile is not part of the project.
 
 ## Flow
 
-1. On entering the game the server sends one `MessengerList` with every friend and its state.
-2. Add by name or by vid: the server looks the player up, checks the rules below and, on success, tells the client
-   with `MessengerLogin` (friend online) or `MessengerLogout` (friend offline). The client adds the name to its
-   list when it sees either one. On failure it sends a chat line (the original has no wire answer for it).
-3. Remove: the client removes the name from its own list when it sends 0x43/2; the server removes it from the
-   stored list and tells nothing back.
-4. While the player is in the game, every login and logout of one of his friends sends `MessengerLogin` or
-   `MessengerLogout` to him, across channels when the server has them.
-5. The client has no invitation window, so adding is one-sided and immediate; a design with confirmation needs a
-   new packet and a client change, which this document does not plan.
+1. On entering the game the server sends one `MessengerList` with every friend and its state, and the chat command
+   `setblockmode N` when the player blocks something (the options window shows it).
+2. Add by name or by vid (a player in view): the server checks the rules below, tells the asker "request sent" and
+   asks the other player with the chat command `messenger_auth <asker>`. The client shows its question and answers
+   with the chat command `/messenger_auth y <asker>` or `/messenger_auth n <asker>`.
+3. On `y` both lists get the friendship (two rows, one per side) and both clients get `MessengerLogin` (or
+   `MessengerLogout` for a friend who is offline), which is how a client adds a name to its list. On `n` the asker is
+   told it was refused. A request that is not answered in `RequestSeconds` ends with "did not answer" for the asker.
+4. Remove: the client removes the name from its own list when it sends 0x43/2; the server removes the friend from
+   that player's stored list and tells nothing back. The other side keeps its row, as in the original.
+5. While the player is in the game, every login and logout of one of the friends sends `MessengerLogin` or
+   `MessengerLogout`, also when the friend is on another core.
+6. `/setblockmode N` keeps the mask with the character and echoes it. Only the friend-request bit (16) acts here.
 
-## Limits the server must enforce
+## Rules (all server side)
 
-- Names are read as 24 bytes; the server uses up to 24 characters (the character name limit is 24) and rejects
-  anything that is not an existing character.
-- A maximum number of friends per player (the wire allows far more: about 150 in one list packet before the buffer
-  of 4096 bytes). Choose a number and tell the client's window can hold it; the original does not state one on the
-  wire.
-- Not oneself, not twice, not a game master hiding as a normal player.
-- The vid must be a player in view of the sender (same map, near), like every packet that names a vid.
-- A packet rate limit applies as for all packets (S2-35); adding is not free for the server (a database write
-  through the write-behind queue, never in the tick).
-- Persistence: the list belongs to the account's character; loading it is part of entering the game, not of the
-  tick (ADR-001).
+- The name is at most 24 characters; it must be a player online (this core or another). Not oneself, not a player
+  already on the list, not while the list is full (`Game:Friends:MaxFriends`).
+- One pending request per pair: a second one to the same player while the first waits is refused with a text.
+- `RequestsPerMinute` limits every request a player sends, whatever follows; `MaxPendingPerTarget` limits how many
+  wait on one player. A request that goes over is dropped without a word to the other player.
+- A player who blocks friend requests, whose list is full or who has too many pending is never questioned, and the
+  asker gets the same "request sent" and later the same "did not answer": the answer does not reveal the block.
+- The friendship is kept by character id, so it survives a rename (the list shows the current name) and is erased
+  with the character (cascade), on both sides.
+- Who is online: the shared cache key `friends:online:<name>` (renewed while the player plays, deleted on exit) and
+  the channel `friends` between cores. The tick never queries either: the list is read while the player loads.
+- Whispers do not depend on the list and work as before.

@@ -15,8 +15,7 @@ nothing here is copied from the client or from any other server.
 - **Closes the connection**: the header is unknown. The reader cannot find the next header, so it ends the
   connection, as the original does. These are packets the client never sends in a game session.
 
-A feature that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`FriendsNotAvailableHandler`,
-`StorageNotAvailableHandler`, `PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
+A feature that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`StorageNotAvailableHandler`, `PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
 handler: the packet manager picks the last handler it finds for a packet, so a packet must not have two.
 
 ## Wire rules of the client
@@ -74,7 +73,7 @@ handler: the packet manager picks the last handler it finds for a packet, so a p
 | 61 | 0x3D | target | TargetChange | Handled |  |
 | 65 | 0x41 | warp | WarpRequest | Read, nothing | feature not built yet |
 | 66 | 0x42 | script button | ScriptButton | Handled |  |
-| 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Read, one text | "not available yet" (PT/EN) |
+| 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Handled (S2-61) | The friends list, see [friends.md](friends.md) |
 | 69 | 0x45 | mall checkout | MallCheckout | Read, one text | "not available yet" (PT/EN) |
 | 70 | 0x46 | safebox checkin | SafeboxCheckin | Read, one text | "not available yet" (PT/EN) |
 | 71 | 0x47 | safebox checkout | SafeboxCheckout | Read, one text | "not available yet" (PT/EN) |

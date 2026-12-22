@@ -111,6 +111,8 @@ public static class ServiceExtensions
         services.AddSingleton<INpcTranslationManager, NpcTranslationManager>();
         services.AddSingleton<IPartyManager, PartyManager>();
         services.AddSingleton<PvpManager>();
+        services.AddSingleton<Friends.FriendsManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
         services.AddSingleton<SimulationThread>();
         services.AddSingleton<TickPacketHandlers>();

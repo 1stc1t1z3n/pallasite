@@ -407,7 +407,11 @@ public class World : IWorld
 
         if (player is PlayerEntity spawned) spawned.SpawnedOn = map;
         map.SpawnEntity(e);
-        if (player is not null) NotifyParty(player, login: true);
+        if (player is not null)
+        {
+            NotifyParty(player, login: true);
+            NotifyFriends(player, login: true);
+        }
     }
 
     public void DespawnEntity(IEntity entity)
@@ -417,7 +421,11 @@ public class World : IWorld
         var removed = entity is IPlayerEntity player && TryRemovePlayer(player);
 
         entity.Map?.DespawnEntity(entity);
-        if (removed) NotifyParty((IPlayerEntity)entity, login: false);
+        if (removed)
+        {
+            NotifyParty((IPlayerEntity)entity, login: false);
+            NotifyFriends((IPlayerEntity)entity, login: false);
+        }
     }
 
     /// <summary>
@@ -498,6 +506,7 @@ public class World : IWorld
                 ? map
                 : GetMapAt((uint)player.PositionX, (uint)player.PositionY)))?.DespawnEntity(player);
             NotifyParty(player, login: false);
+            NotifyFriends(player, login: false);
         }
     }
 
@@ -529,6 +538,35 @@ public class World : IWorld
     /// <summary>
     /// Runs after the player is spawned or saved and despawned: a party failure must never stop either.
     /// </summary>
+    /// <summary>The friends list (S2-61): the player's friends hear it came or went, and it hears them. Never throws.</summary>
+    private void NotifyFriends(IPlayerEntity player, bool login)
+    {
+        try
+        {
+            var friends = _serviceProvider.GetService<Friends.FriendsManager>();
+            if (friends is null) return;
+            if (login) _ = EnterFriendsAsync(friends, player);
+            else friends.Leave(player);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Friends update failed for player {PlayerId} on {Event}", player.Player.Id,
+                login ? "login" : "logout");
+        }
+    }
+
+    private async Task EnterFriendsAsync(Friends.FriendsManager friends, IPlayerEntity player)
+    {
+        try
+        {
+            await friends.EnterAsync(player);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Friends of player {PlayerId} could not be sent", player.Player.Id);
+        }
+    }
+
     private void NotifyParty(IPlayerEntity player, bool login)
     {
         try

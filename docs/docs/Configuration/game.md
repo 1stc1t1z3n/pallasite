@@ -115,6 +115,18 @@ Section: `Game:Chat`
 |`WhisperBurstSeconds`|`int`|`1`|`false`|`1`, `2`|the gap after a whisper that ends its burst, the original's 1 s. Above `0`|
 |`WhisperFloodAction`|`ChatFloodAction`|`Disconnect`|`false`|`Disconnect`, `Drop`|as `FloodAction`, for the whispers: `Disconnect` closes the connection at once, as the original; `Drop` only drops them and counts them on the abuse counter (`DroppedMessagesToKick`)|
 
+### Friends
+
+Section: `Game:Friends`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MaxFriends`|`int`|`50`|`false`|`50`, `100`|friends one player may have. The list goes to the client in one packet of 4096 bytes, so about 150 names at most. A full list refuses new requests (the asker is told, the one asked is not questioned)|
+|`RequestSeconds`|`int`|`60`|`false`|`60`|seconds a request waits for an answer. After it the asker reads that nobody answered, and a late answer is refused|
+|`RequestsPerMinute`|`int`|`6`|`false`|`6`|requests one player may send in a minute, to anyone, whatever the answers: a player cannot flood another with questions|
+|`MaxPendingPerTarget`|`int`|`3`|`false`|`3`|requests that wait for one player's answer at once; the next ones are dropped with no word to either, so nobody can fill another player's screen with questions|
+|`PresenceSeconds`|`int`|`60`|`false`|`60`|how long a player counts as online in the shared cache without being renewed; each core renews its players every third of it, and a core that dies leaves its players offline after this|
+
 ## Jobs
 
 Section: `job` (array, defaults built in)
