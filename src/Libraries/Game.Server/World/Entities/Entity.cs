@@ -290,6 +290,11 @@ public abstract partial class Entity : IEntity
         KnockbackPending = true;
     }
 
+    /// <summary>A player took <paramref name="dealt"/> points of health from this entity (the damage split of a monster). Tick only.</summary>
+    internal virtual void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal)
+    {
+    }
+
     /// <summary>Puts the entity where a client synced it (the original's position sync). Tick only.</summary>
     internal virtual void Sync(int x, int y)
     {
@@ -615,10 +620,20 @@ public abstract partial class Entity : IEntity
     }
 
     /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
-    private void GiveKillExperience(PlayerEntity killer)
+    internal void GiveKillExperience(PlayerEntity killer)
+    {
+        if (this is MonsterEntity mob && mob.GiveSplitExperience(killer)) return;
+        GiveShare(killer, (int)GetPoint(EPoint.EXPERIENCE), alone: false);
+    }
+
+    /// <summary>
+    /// Gives <paramref name="experience"/> (the part of this kill that is due) to <paramref name="killer"/> and, unless
+    /// <paramref name="alone"/>, to the members of his party near it (<see cref="KillShares"/>).
+    /// </summary>
+    internal void GiveShare(PlayerEntity killer, int experience, bool alone)
     {
         Span<int> shares = stackalloc int[PartyData.MaxMembers];
-        var count = KillShares(killer, shares);
+        var count = KillShares(killer, shares, experience, alone);
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
@@ -632,16 +647,22 @@ public abstract partial class Entity : IEntity
     /// Who shares this kill and how much each gets, before the server rate: the members go to <c>killer.NearBuffer</c>, their
     /// experience to <paramref name="shares"/> (no allocation: rule 5). Returns how many.
     /// </summary>
-    internal int KillShares(PlayerEntity killer, Span<int> shares)
+    internal int KillShares(PlayerEntity killer, Span<int> shares) =>
+        KillShares(killer, shares, (int)GetPoint(EPoint.EXPERIENCE), alone: false);
+
+    /// <summary>The same for a part of the monster's experience; <paramref name="alone"/>: the killer shares with nobody</summary>
+    internal int KillShares(PlayerEntity killer, Span<int> shares, int experience, bool alone)
     {
         var members = killer.NearBuffer;
-        var count = killer.NearPartyMembers(this, members);
+        var count = 1;
+        if (alone) members[0] = killer;
+        else count = killer.NearPartyMembers(this, members);
         Span<uint> levels = stackalloc uint[PartyData.MaxMembers];
         for (var i = 0; i < count; i++) levels[i] = members[i]!.GetPoint(EPoint.LEVEL);
-        var party = killer.Party;
+        var party = alone ? null : killer.Party;
         var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party);
         var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
-        PartyExperience.Split((int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
+        PartyExperience.Split(experience, GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
             shares[..count]);
         return count;
     }
@@ -774,6 +795,7 @@ public abstract partial class Entity : IEntity
             {
                 attackerPlayer.Connection.Send(damageInfo);
                 RecordHit(attackerPlayer);
+                OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
             }
         }
 
@@ -794,8 +816,6 @@ public abstract partial class Entity : IEntity
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
                 GiveKillExperience(attackerPlayer);
-                // ponytail: the original rewards by damage dealt; here the killer and, in a party, the members near.
-                // Track damage per attacker when the exp is split by damage (BAL-05, second half).
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
