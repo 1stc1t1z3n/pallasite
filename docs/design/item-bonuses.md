@@ -49,7 +49,7 @@ level 5 on that item type and — means it is not drawn.
 | Bonus (`EApplyType`) | Weight | Lv. 1–5 | Where it is drawn |
 |---|---|---|---|
 | Strong against animals, orcs, mystics, undead and devils (`ATTACK_BONUS_ANIMAL`/`ORC`/`MILGYO`/`UNDEAD`/`DEVIL`) | 10 each | 2/4/6/10/20 % | Weapon, Wrist, Head, Shield, Ear |
-| Strong against half-humans (`ATTACK_BONUS_HUMAN`) | 4 | 1/2/3/5/6 % | Weapon, Wrist, Head, Shield, Ear |
+| Strong against half-humans (`ATTACK_BONUS_HUMAN`) | 4 | 1/2/3/5/10 % | Weapon, Wrist, Head, Shield, Ear |
 | Attack value (`ATT_GRADE_BONUS`) | 6 | 5/10/15/30/50 | Body |
 | Cast speed (`CAST_SPEED`) | 6 | 2/4/6/10/20 % | Weapon, Body |
 | Attack speed (`ATTACK_SPEED`) | 4 | 1/2/3/5/8 % | Foots, Head |
@@ -108,12 +108,11 @@ at the maximum level of that piece.
    - Level 5 is rare: 1 % on the switch with 76014 and 15 % on the normal switch. A set with 30 %
      critical costs a lot.
    - The soft cap on normal hits (BAL-06, section 4.4) holds the peak.
-3. **Bonus against half-humans at 6 % at most per piece and with a low weight (4).**
-   - Added up over the five pieces where it can be drawn, it gives 30 % at most. There is no rare one against humans.
-   - The summed cap of 30 % against class and human (section 4.4) **does not exist in the code yet**: the
-     `CalculateAttackBonus` does not cap any point. Until then, the table holds the total.
-   - Future work (BAL-15 in the backlog): apply the 30 % cap when the point is read and then
-     raise the maximum to the classic (1/2/3/5/10 %).
+3. **Bonus against half-humans at the classic values (1/2/3/5/10 %) and with a low weight (4).**
+   - Added up over the five pieces where it can be drawn, it gives 50 % at most. There is no rare one against humans.
+   - **There is no cap** on the bonuses against class and human, or on the resistances to class (owner's decision:
+     whoever has the better equipment wins, as in the original). `CalculateAttackBonus` and `GetPoint` count the sum in
+     full; the weight of 4 and the odds of level 5 are what keep the top rare.
 4. **No bonus against class (`ATTACK_BONUS_WARRIOR`…) or class resistances in 1–5 or in the
    rare ones.**
    - In the classic they came from specific items and not from the draw.
@@ -148,7 +147,6 @@ at the maximum level of that piece.
   - `BLOCK` at level 4 and 5: the wiki gives 6 % and 8 %; we use 10 % and 15 %, because the wiki itself
     lists 15 % in the sequence.
   - `MAX_HP`: the wiki does not give level 5, so the maximum level is 4.
-  - `ATTACK_BONUS_HUMAN` at level 5: the wiki gives 10 %; we use 6 % until there is the 30 % cap (decision 3).
 - The weights and the rare values per item type are ours. They come from the analysis in
   `docs/design/game-loop-and-balance.md` (sections 4.3 and 4.4) and from the probabilities of
   adding and switching that are already in the code.
