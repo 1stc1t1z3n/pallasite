@@ -227,6 +227,14 @@ public static partial class Texts
             "[Guilda] Foste expulso da guilda {0}. Aguarda {1} dia(s) antes de entrares noutra ou fundares uma.",
             "[Guild] You were expelled from the guild {0}. Wait {1} day(s) before joining another or founding one.");
 
+        public static readonly Text TooFast = new("guild.too-fast",
+            "[Guilda] Aguarda um momento antes do próximo comando da guilda.",
+            "[Guild] Wait a moment before the next guild command.");
+
+        public static readonly Text ExpelAbove = new("guild.expel.above",
+            "[Guilda] Não podes expulsar quem tem o teu cargo ou acima.",
+            "[Guild] You cannot expel a member of your own rank or above.");
+
         public static readonly Text GradeNoRight = new("guild.grade.no-right",
             "[Guilda] Só o dono e os líderes da guilda mudam o cargo dos membros.",
             "[Guild] Only the owner and the leaders of the guild change the rank of members.");

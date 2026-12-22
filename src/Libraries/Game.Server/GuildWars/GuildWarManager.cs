@@ -167,14 +167,21 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         var wars = await (ReadWars ?? _store.LoadAsync)(token);
         OnTheTick(() =>
         {
-            if (_loaded && _wars.Count > 0) return; // a second read that also worked
-            foreach (var stored in wars) _wars.Add(new War(stored));
+            // a war that a message already put in memory before this read is not added twice
+            foreach (var stored in wars)
+            {
+                if (!_wars.Exists(w => w.Id == stored.Id)) _wars.Add(new War(stored));
+            }
+
             PublishRunning();
             _loaded = true;
         });
     }
 
     /// <summary>A war is being written or sent right now (tests wait for it)</summary>
+    /// <summary>How many wars are in memory (tests)</summary>
+    internal int WarCount => _wars.Count;
+
     internal bool Working => _wars.Exists(w => w.Busy);
 
     public void Dispose()

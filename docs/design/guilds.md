@@ -68,6 +68,21 @@ Both go through one piece of code (`GuildMembership`), so they follow the same r
 
 Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `guild.expel.*`, `guild.expelled`.
 
+**Pace.** A player's leave, expel and rank commands go `Game:Guild:MembershipCommandSeconds` (2) apart; one that comes sooner gets
+`guild.too-fast` and does nothing (each one reads and writes the database).
+
+**Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
+and only the owner expels a leader. The text is `guild.expel.above`.
+
+**A removal and a war.** A removal (leave, expel, disband) first takes the guild's row in the database, as the accept of a war does
+for both guilds, and only then reads whether the guild is at war. Whoever takes the row first wins: if the accept goes first the removal
+is refused ("at war"); if the removal goes first the member is gone when the war starts. A war accepted on another process in between
+cannot let a member out. Test on MySQL, PostgreSQL and SQLite.
+
+**The expelled on another process.** The expulsion is announced with the guild name (`IGuildSync.AnnounceExpelledAsync`), and the
+process where the player is online sends the text `guild.expelled` and refreshes the window. A war message that came before the read of the wars at start
+does not make the read add the war twice (wars are kept by id).
+
 ## What the guild window can send
 
 | Packet from the client | Status |

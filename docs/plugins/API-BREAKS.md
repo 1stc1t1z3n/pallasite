@@ -504,3 +504,5 @@ Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsM
 ## Boxes with prizes (S2-68)
 
 Not breaking: `MoveReason.BoxOpened` (32) is new; it counts in the economy totals (the prizes are made by the box). A plugin that switches on every `MoveReason` should handle it.
+
+Not breaking: `IGuildSync` has a new member `AnnounceExpelledAsync(guildId, playerId, guildName)` with a default body that only refreshes the player, so a class that implements the interface keeps compiling.

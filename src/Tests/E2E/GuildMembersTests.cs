@@ -29,6 +29,7 @@ public sealed class GuildMembersServer : IAsyncLifetime
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarStartSeconds = 1;
                 o.Guild.WarSeconds = 300;
+                o.Guild.MembershipCommandSeconds = 0; // the scenarios send several commands in a row; one test sets it
             },
             ReplaceServices = services => services.AddSingleton<IGuildSync>(new Recorder(Announced))
         };
@@ -208,5 +209,53 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         await AskAsync(ana, "Cargo3", 1);
         await ana.SyncAsync(ct);
         (await RankAsync("Cargo3")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Expel_OfTheOwnRankOrAbove_IsRefused_BelowIsAllowedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ana = await EnterAsync("Rango1", ct); // owner
+        await using var ben = await EnterAsync("Rango2", ct); // rank 2: may expel
+        await using var cris = await EnterAsync("Rango3", ct); // rank 2: a peer
+        await using var dan = await EnterAsync("Rango4", ct); // rank 3
+        _ = (cris, dan);
+        await FoundAsync("Rango1", "RangoA", ("Rango2", 2), ("Rango3", 2), ("Rango4", 3));
+        uint Id(string n) => Server.Player(n).Player.Id;
+
+        await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Rango3") }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelAbove), Timeout, ct);
+        (await StateAsync("Rango3")).Member.Should().BeTrue("a peer is not expelled");
+
+        await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Rango4") }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Rango4"), Timeout, ct);
+
+        await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Rango3") }, ct); // the owner expels any rank
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Rango3"), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task TheGuildCommands_OfOnePlayer_GoAFewSecondsApartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = Server.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Guild;
+        await using var ana = await EnterAsync("Ritmo1", ct);
+        await using var ben = await EnterAsync("Ritmo2", ct);
+        await using var cris = await EnterAsync("Ritmo3", ct);
+        _ = (ben, cris);
+        await FoundAsync("Ritmo1", "RitmoA", ("Ritmo2", 3), ("Ritmo3", 3));
+        options.MembershipCommandSeconds = 30;
+        try
+        {
+            await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Ritmo2").Player.Id }, ct);
+            await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Ritmo2"), Timeout, ct);
+            await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Ritmo3").Player.Id }, ct);
+            await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.TooFast), Timeout, ct);
+            (await StateAsync("Ritmo3")).Member.Should().BeTrue("the second command did nothing");
+        }
+        finally
+        {
+            options.MembershipCommandSeconds = 0;
+        }
     }
 }

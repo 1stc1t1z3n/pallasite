@@ -165,6 +165,7 @@ Section: `Game:Guild`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`WithdrawDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after leaving one|
+|`MembershipCommandSeconds`|`int`|`2`|`false`|`2`|seconds a player waits between two leave, expel or rank commands of the guild window|
 |`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
 |`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
 |`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|

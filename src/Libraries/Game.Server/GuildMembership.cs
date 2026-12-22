@@ -16,9 +16,28 @@ namespace Pallasite.Game;
 /// </summary>
 internal static class GuildMembership
 {
+    /// <summary>
+    /// A player's leave, expel and rank commands go a few seconds apart (<c>Game:Guild:MembershipCommandSeconds</c>): each one reads
+    /// and writes the database. <c>true</c> when this one is too soon.
+    /// </summary>
+    private static bool Paced(PlayerEntity player)
+    {
+        var now = player.UtcNow;
+        if (now < player.GuildCommandUntil)
+        {
+            player.SendText(Texts.Guild.TooFast);
+            return true;
+        }
+
+        var seconds = player.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild.MembershipCommandSeconds;
+        player.GuildCommandUntil = now.AddSeconds(seconds);
+        return false;
+    }
+
     public static async Task LeaveAsync(PlayerEntity player, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(player);
+        if (Paced(player)) return;
         var guilds = player.Services.GetRequiredService<IGuildManager>();
         if (player.Player.GuildId is null)
         {
@@ -46,9 +65,14 @@ internal static class GuildMembership
         await TellAsync(player, guild, player.Player.Id);
     }
 
+    /// <summary>
+    /// The owner, or a member with the right to expel, removes a member. As for changing ranks, only the owner touches a member of
+    /// the own rank or above; a leader is expelled by the owner only.
+    /// </summary>
     public static async Task ExpelAsync(PlayerEntity actor, uint targetId, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (Paced(actor)) return;
         var guilds = actor.Services.GetRequiredService<IGuildManager>();
         if (actor.Player.GuildId is null)
         {
@@ -70,6 +94,8 @@ internal static class GuildMembership
         else if (targetId == guild.OwnerId) actor.SendText(Texts.Guild.ExpelOwner);
         else if (target is null) actor.SendText(Texts.Guild.ExpelNotMember);
         else if (target.IsLeader && guild.OwnerId != actor.Player.Id) actor.SendText(Texts.Guild.ExpelNoRight); // only the owner expels a leader
+        else if (guild.OwnerId != actor.Player.Id && (guild.Members.FirstOrDefault(x => x.Id == actor.Player.Id) is not { } me || target.Rank <= me.Rank))
+            actor.SendText(Texts.Guild.ExpelAbove); // the rule of the rank change: nobody of the own rank or above
         else if (!await guilds.TryRemoveMemberAsync(guild.Id, targetId, token))
             await RefusedAsync(actor, guilds, guild.Id, Texts.Guild.ExpelAtWar, token);
         else
@@ -81,6 +107,8 @@ internal static class GuildMembership
             }
 
             actor.SendText(Texts.Guild.ExpelDone, target.Name);
+            // a player who is on another process is told there, with the text of the expulsion
+            await actor.Services.GetRequiredService<IGuildSync>().AnnounceExpelledAsync(guild.Id, targetId, guild.Name);
             await TellAsync(actor, guild, targetId);
         }
     }
@@ -92,6 +120,7 @@ internal static class GuildMembership
     public static async Task ChangeGradeAsync(PlayerEntity actor, uint targetId, byte grade, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (Paced(actor)) return;
         var guilds = actor.Services.GetRequiredService<IGuildManager>();
         if (actor.Player.GuildId is null)
         {

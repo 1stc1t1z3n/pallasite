@@ -261,6 +261,7 @@ public class GuildManager : IGuildManager
     {
         // one transaction: the penalties only count if the guild is really gone, and the other way round
         await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        if (unlessAtWar) await LockGuildAsync(guildId, token);
         if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
         var now = Now;
         await _db.Players
@@ -305,9 +306,18 @@ public class GuildManager : IGuildManager
         return true;
     }
 
+    /// <summary>
+    /// Takes the write lock of the guild row (a no-op update, as the accept of a war does for both guilds), so that a removal and an
+    /// accept of a war on the same guild never run side by side, on this process or another: whoever takes the row first wins, and
+    /// the other reads what it did. A guild never loses a member, or disbands, while a war is accepted or running.
+    /// </summary>
+    private Task<int> LockGuildAsync(uint guildId, CancellationToken token) =>
+        _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+
     public async Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        await LockGuildAsync(guildId, token); // the war's accept takes this row too: one of the two goes first, the other sees it
         if (await IsAtWarAsync(guildId, token)) return false;
         if (await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId).ExecuteDeleteAsync(token) == 0) return false;
         var now = Now;
