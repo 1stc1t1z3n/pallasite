@@ -27,6 +27,12 @@ public class HostingOptions
     /// connection never logs in: the client leaves it once it has the login key, and reconnects to log in again</summary>
     public TimeSpan LoginTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>A connection that has not finished the time handshake by then closes, on the server's clock. Each round is
+    /// one round trip: one is enough when it takes 50 ms or less, and each further one ends when the next trip is no shorter
+    /// and at most 50 ms longer than the last, so a slow line usually needs 2 or 3. 15 s gives 15 rounds even at 1 s a
+    /// trip; it ends before the <see cref="LoginTimeout"/></summary>
+    public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromSeconds(15);
+
     /// <summary>Connections open at once from one IP address (IPv6: one /64), counted per server (auth and game
     /// apart); one more is closed on accept (S1-84). 5 lets a family or a CGNAT play and stops big multi-account
     /// farms; 0: no limit</summary>
@@ -74,13 +80,13 @@ public class HostingOptions
 
     /// <summary>The login limits are not negative and the lockout is above 0 (a PEXPIRE of 0 deletes the counter)</summary>
     public bool LoginLimitsAreValid => MaxLoginFailuresPerConnection >= 0 && MaxLoginFailuresPerIp >= 0 &&
-                                       MaxLoginFailuresPerAccount >= 0 && LoginLockout > TimeSpan.Zero &&
+                                       MaxLoginFailuresPerAccount >= 0 && LoginLockout > TimeSpan.Zero && HandshakeTimeout > TimeSpan.Zero &&
                                        LoginTakeOverWait >= TimeSpan.Zero && LoginTakeOverWait <= TimeSpan.FromSeconds(10) &&
                                        MaxWaitingLoginsPerIp >= 0;
 
     public const string LoginLimitsError =
         "Hosting:MaxLoginFailuresPerConnection, PerIp, PerAccount and MaxWaitingLoginsPerIp cannot be negative, " +
-        "Hosting:LoginLockout must be above 0 and Hosting:LoginTakeOverWait between 0 and 10 s";
+        "Hosting:LoginLockout and Hosting:HandshakeTimeout must be above 0 and Hosting:LoginTakeOverWait between 0 and 10 s";
 
     /// <summary>S2-01: bytes that may wait for a client that does not read them (its own TCP buffers full) before it
     /// is disconnected. Entering a zone with 100 players and 200 monsters in view is 18.5 KB (CrowdedZoneBytesTests), so

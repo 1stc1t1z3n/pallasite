@@ -97,8 +97,9 @@ internal static class GuildFounding
         try
         {
             // the dialogue took time: no await from the last check to the charge, so two answers cannot both pay
+            // and what stopped a founding before the await may have begun in it: a trade, a market request, a yang unit
             if (player.Player.GuildId is not null || player.Player.Gold < options.CreateFee ||
-                player.Player.Level < options.CreateMinLevel || player.Dead)
+                player.Player.Level < options.CreateMinLevel || player.Dead || player.WhyNot(Activity.Found) is not null)
             {
                 player.SendText(Texts.Guild.FoundFailed);
                 return;

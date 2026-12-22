@@ -14,6 +14,7 @@ namespace Pallasite.Game.Features;
 internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger) : IScores
 {
     private const int Tries = 3;
+    private const int LoggedChanges = 16; // what a failure puts in the log: the rest is counted
     private const int BannedMargin = 100; // lines read besides the ones asked for, so that leaving out the banned does not shorten the list
 
     private readonly ConcurrentDictionary<string, HashSet<Guid>> _banned = new(); // by list, of the last read that worked
@@ -30,6 +31,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             ArgumentOutOfRangeException.ThrowIfGreaterThan(change.Start, ScoreChange.MaxValue);
         }
 
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(changes.Count, ScoreChange.MaxChanges);
         if (changes.Count == 0) return true;
         // always in the same order: two matches that end together lock the rows one after the other, not crossed
         var ordered = changes.OrderBy(x => x.List, StringComparer.Ordinal).ThenBy(x => x.PlayerId).ToArray();
@@ -52,7 +54,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
                 }
 
                 logger.LogError(e, "The scores of {Feature} were not saved{Maybe}: {Changes}", feature,
-                    committing ? " (or were: the commit gave no answer)" : "", string.Join(", ", ordered));
+                    committing ? " (or were: the commit gave no answer)" : "", string.Join(", ", ordered.Take(LoggedChanges)) + (ordered.Length > LoggedChanges ? $" and {ordered.Length - LoggedChanges} more" : ""));
                 return false;
             }
         }

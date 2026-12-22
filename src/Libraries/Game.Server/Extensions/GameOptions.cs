@@ -49,7 +49,7 @@ public class GameOptions
     public bool ChannelsAreValid => Channels.Count == 0 ||
         Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
 
-    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
+    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100, ReservedSeconds 0 to 3600";
 
     public RespawnOptions Respawn { get; set; } = new();
 
@@ -60,6 +60,8 @@ public class GameOptions
     public const int MaxYangUnitWaitSeconds = 300;
     public static string YangUnitWaitError => $"Game:YangUnitWaitSeconds must be between {MinYangUnitWaitSeconds} and {MaxYangUnitWaitSeconds}";
     public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
+
+    public PortalOptions Portals { get; set; } = new();
 
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
@@ -132,8 +134,11 @@ public class ChannelEntry
     public int MaxPlayers { get; set; } = 500;
     public int BusyPercent { get; set; } = 70;
 
+    /// <summary>Seconds a place stays for an account that lost its connection while the channel is full (0: none)</summary>
+    public int ReservedSeconds { get; set; } = 120;
+
     public bool IsValid => Id is >= 1 and <= 99 && Name.Length is >= 1 and <= 32 && Port is >= 0 and <= 65535 &&
-                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
+                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100 && ReservedSeconds is >= 0 and <= 3600;
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
@@ -646,6 +651,34 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The portals between and inside the maps (CT-09)</summary>
+public class PortalOptions
+{
+    /// <summary>How near a player has to walk to go through. Many arrivals of the usual data are 400 units from the portal back: more than 300 makes them start inside it</summary>
+    public int Radius { get; set; } = 300;
+
+    /// <summary>Seconds after the last hit given or taken, of a player or a monster, in which no NPC takes him to another place (0: no wait). The portals do not ask it</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Seconds a player has to be in the world before he may travel to another map, by a portal or an NPC (0: no wait). Every warp is a save, a
+    /// session key and a new connection, and the arrival is a step from the way back
+    /// </summary>
+    public int WarpSeconds { get; set; } = 5;
+
+    /// <summary>Seconds between two portals inside one map (0: no wait)</summary>
+    public int GotoSeconds { get; set; } = 1;
+
+    /// <summary>The lowest level that may travel to a map (by a portal or an NPC), by the name of that map; a map that is not here takes any</summary>
+    public Dictionary<string, byte> MinLevel { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal byte MinLevelOf(string map) => MinLevel.GetValueOrDefault(map);
+
+    internal const int MaxRadius = 1000;
+    internal bool IsValid => Radius is >= 1 and <= MaxRadius && FightSeconds is >= 0 and <= 600 &&
+                             WarpSeconds is >= 0 and <= 600 && GotoSeconds is >= 0 and <= 600;
 }
 
 /// <summary>The private shops (S2-62)</summary>
