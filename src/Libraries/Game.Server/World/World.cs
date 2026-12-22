@@ -499,6 +499,27 @@ public partial class World : IWorld
             }
         }
 
+        if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
+            _serviceProvider.GetService<IOnlyCopied>() is { } copied && copied.IsOnlyCopied(onBase.Name))
+        {
+            // saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the
+            // exit of the dungeon, else the town of the map. Staff walk where they want
+            (int X, int Y)? to = copied.ExitOf(onBase.Name) is var (exitMap, exitX, exitY) && GetMapByName(exitMap) is { } exitOf
+                ? ((int)exitOf.Position.X + exitX * 100, (int)exitOf.Position.Y + exitY * 100)
+                : null;
+            if (to is null && onBase.TownCoordinates is { } town)
+            {
+                var at = stray.Player.Empire switch { Pallasite.API.Game.Types.EEmpire.CHUNJO => town.Chunjo, Pallasite.API.Game.Types.EEmpire.JINNO => town.Jinno, _ => town.Shinsoo };
+                to = ((int)at.X, (int)at.Y);
+            }
+
+            if (to is { } point && GetMapAt((uint)point.X, (uint)point.Y) is { } exit)
+            {
+                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which only exists to be copied: sent to its exit", stray.Name, onBase.Name);
+                (stray.PositionX, stray.PositionY, map) = (point.X, point.Y, exit);
+            }
+        }
+
         if (map is null)
         {
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,
