@@ -21,6 +21,13 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Founding a guild at the guild manager: `IGuildManager`
+
+- `IGuildManager` gained `ReserveGuildAsync`, `CompleteFoundingAsync` and `AbandonGuildAsync` (three new members on an
+  interface a plugin may implement). A guild is reserved first (name and ranks, no member), and the founder is added
+  together with the fee by the write unit, so the fee and the guild are written or lost together. `CreateGuildAsync`
+  (used by `/makeguild`) is unchanged.
+
 ## Player language (PR 253)
 
 The default of `GameConnection.Locale` goes from `en` to `pt` (it is set at login from the account, `Game:DefaultLanguage` when it never chose one), and the `/locale` command is gone: `/language pt|en` replaces it and is kept with the account.

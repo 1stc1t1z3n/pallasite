@@ -191,6 +191,13 @@ public class OutgoingPacketTests
         );
     }
 
+    /// <summary>GC 82: only the header (the client opens its guild name window); the answer is CG 81</summary>
+    [Fact]
+    public void GuildCreateRequest()
+    {
+        _serializer.Serialize(new GuildCreateRequest()).Should().Equal(new byte[] { 0x52 });
+    }
+
     [Fact]
     public void CharacterDead()
     {
