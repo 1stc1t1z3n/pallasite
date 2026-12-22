@@ -138,7 +138,7 @@ public partial class ItemDropPersistenceTests
         var first = await BagItemAsync(MARKET_OK);
         var second = await BagItemAsync(MARKET_OK);
         var third = await BagItemAsync(MARKET_OK);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager,
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager, _world,
             _time, NullLogger<MarketService>.Instance);
 
         await SellAsync(first, 1_000);
@@ -205,6 +205,33 @@ public partial class ItemDropPersistenceTests
         (await _db.YangMovements.AsNoTracking().SingleAsync(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -4_000,
             TestContext.Current.CancellationToken)).PlayerId.Should().Be(0);
         (await _db.MarketBalances.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TheRefund_WhatFitsUnderTheYangLimitAtTheMomentOfTheCredit_GoesToThePlayer_TheRestToTheBalance()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000_000); // fee 10_000
+        var number = (await ListingsAsync()).Single().Number;
+        var done = false;
+        _writeFailures.When(c =>
+        {
+            if (!done && WriteFailures.Matches("DELETE", "MarketListings")(c))
+            {
+                done = true;
+                _player.Player.Gold = (uint)(YangLimit.Max - 1 - 3_000); // yang came in meanwhile: only 3_000 fit
+            }
+
+            return false;
+        });
+
+        await _market.WithdrawAsync(_player, number);
+
+        _player.Player.Gold.Should().Be((uint)(YangLimit.Max - 1));
+        await Queue.FlushAsync();
+        (await _db.MarketBalances.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).Yang.Should().Be(7_000);
+        (await GoldInDatabaseAsync()).Should().Be(YangLimit.Max - 1);
     }
 
     [Fact]
