@@ -10,10 +10,8 @@ namespace Pallasite.Game.Matches;
 /// <see cref="PlayerEntity.WhyNot"/>. The start checks everybody in one step and changes nothing when one cannot; the copy of the map and the
 /// warps join it (DG-03): until then a start that passes the checks says that the arena is not available.
 /// </summary>
-internal sealed class ArenaService(IWorld world, MatchManager matches, MatchRegistry registry) : IPlayerCheck, IArenaMatches
+internal sealed class ArenaService(IWorld world, MatchManager matches) : IPlayerCheck, IArenaMatches
 {
-    private int _numbers;
-
     public Text? WhyNot(IPlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);

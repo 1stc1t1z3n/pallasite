@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\Libraries\Game.Server\Game.Server.csproj"/>
     <ProjectReference Include="..\..\Tools\Pallasite.WikiExport\Pallasite.WikiExport.csproj"/>
     <ProjectReference Include="..\..\Features\DailyEvent\DailyEvent.csproj"/>
+    <ProjectReference Include="..\..\Features\Arena\Arena.csproj"/>
   </ItemGroup>
 
   <ItemGroup>

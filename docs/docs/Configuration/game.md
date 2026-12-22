@@ -292,6 +292,26 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 }
 ```
 
+### Arena queue
+
+Section: `Features:arena`
+
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. **Until the copy of the map exists in the core, a call that passes every check says that the arena is not available and the players stay in the queue.**
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MinLevel`|`byte`|`50`|`false`|`50`|Lowest level that may enter|
+|`UpperFrom`|`byte`|`75`|`false`|`75`|The second ranking starts here (50 to 74, 75 to 99); a pair counts by its highest level|
+|`MaxMatches`|`int`|`10`|`false`|`10`|Matches at the same time; more wait in the queue|
+|`AnswerSeconds`|`int`|`20`|`false`|`20`|Time to answer `/arena yes`, `5` to `120`|
+|`RefuseMinutes`|`int`|`2`|`false`|`2`|Wait of one who says no or does not answer, `0` to `60`|
+|`OtherRankingAfterSeconds`|`int`|`90`|`false`|`90`|After this wait an opponent of the other ranking is accepted; that match moves no points|
+|`BusySeconds`|`int`|`30`|`false`|`30`|Busy (trade, dungeon, war, dialog) for this long takes a player out of the queue|
+|`RoundSeconds`, `PairRoundSeconds`|`int`|`90`, `150`|`false`|`90`|Time of a round for one against one and for two against two|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
+|`Windows:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days of the window. Empty: every day|
+|`Windows:N:Start`, `End`|`string`|none|`false`|`"21:00"`, `"23:30"`|The window; it does not cross midnight (write two). No window given: every day 21:00 to 23:30 and Saturday and Sunday 14:00 to 19:00|
+
 ## Jobs
 
 Section: `job` (array, defaults built in)

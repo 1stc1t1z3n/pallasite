@@ -127,6 +127,11 @@ One queue. The size (one or two) is what the player asked for; the two sizes nev
    two rankings cannot be compared, and a level 50 should not lose any against a 99.
 4. The same two do not meet again within 10 minutes if there is anybody else.
 
+### Hours, busy players and the limit (decided with the queue)
+- **Hours** (the owner's): the arena is open **21:00 to 23:30 every day, and Saturday and Sunday 14:00 to 19:00** (`Features:arena:Windows`, in the zone of the players). Outside them, entering is refused with the next opening. When a window closes, those waiting leave the queue with a text; calls and matches already running finish.
+- **One who is in the queue and walks into a dungeon, a war, a trade or a shop** is *skipped* while the core's check (`IPlayerCheck`, the same list as `WhyNot`) refuses him, and **leaves the queue after 30 seconds** of it, told why (`BusySeconds`). One who goes offline leaves at once, with no wait. A call is checked again by the core when the match starts, in one step.
+- **A start that cannot happen now** (no free copy, or the core's answer is "not available") keeps everybody in the queue and tries again 10 seconds later.
+
 ## 5. Points and rankings
 
 **Four lists:** two ranges of level, each with one against one and two against two. Everybody starts at 1000 in each. Who goes from 74 to 75 starts the other list at
