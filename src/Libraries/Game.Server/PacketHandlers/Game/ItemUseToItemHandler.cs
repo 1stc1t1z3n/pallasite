@@ -98,75 +98,73 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
 
         if (targetProto.IsType(EItemType.COSTUME) || ItemBonuses.AttributeSet(targetProto) < 0)
         {
-            player.SendChatInfo("Os bónus deste item não podem ser alterados.");
+            player.SendText(Texts.Items.BonusesLocked);
             return;
         }
 
         if (UpToLevel40.Contains(item.ItemId) && !UpToLevel40Target(targetProto))
         {
-            player.SendChatInfo("Este item só funciona em armas e armaduras até ao nível 40.");
+            player.SendText(Texts.Items.UpToLevel40Only);
             return;
         }
 
-        string message;
+        Text message;
         var count = ItemBonuses.Count(bonuses);
         switch (rare ? item.ItemId : proto.Subtype)
         {
             case ADD_RARE:
                 if (!ItemBonuses.AddRare(tables.Rare, targetProto, bonuses, player.RollInclusive))
                 {
-                    player.SendChatInfo("Já não se podem juntar mais bónus raros a este item.");
+                    player.SendText(Texts.Items.NoMoreRareBonuses);
                     return;
                 }
 
-                message = "A rare bonus was added.";
+                message = Texts.Items.RareBonusAdded;
                 break;
             case CHANGE_RARE:
                 if (!ItemBonuses.ChangeRare(tables.Rare, targetProto, bonuses, player.RollInclusive))
                 {
-                    player.SendChatInfo("Este item não tem nenhum bónus raro para mudar.");
+                    player.SendText(Texts.Items.NoRareBonusToChange);
                     return;
                 }
 
-                message = "The rare bonuses were changed.";
+                message = Texts.Items.RareBonusesChanged;
                 break;
             case USE_CHANGE_ATTRIBUTE:
                 if (count == 0)
                 {
-                    player.SendChatInfo("Este item não tem nenhum bónus para mudar.");
+                    player.SendText(Texts.Items.NoBonusToChange);
                     return;
                 }
 
                 ItemBonuses.Change(tables.Normal, targetProto, bonuses,
                     item.ItemId == CHANGE_76014 ? ItemBonuses.ChangeLevels76014 : ItemBonuses.ChangeLevels,
                     player.RollInclusive);
-                message = "The bonuses were changed.";
+                message = Texts.Items.BonusesChanged;
                 break;
             case USE_ADD_ATTRIBUTE when count >= 4:
-                player.SendChatInfo("Já não se podem juntar mais bónus com este item.");
+                player.SendText(Texts.Items.NoMoreBonuses);
                 return;
             case USE_ADD_ATTRIBUTE2 when count != 4:
-                player.SendChatInfo(count < 4
-                    ? "Junta primeiro bónus com o outro item."
-                    : "Já não se podem juntar mais bónus com este item.");
+                player.SendText(count < 4 ? Texts.Items.AddBonusesFirst : Texts.Items.NoMoreBonuses);
                 return;
             default: // add, add2: the chance falls with the bonuses already there
                 if (player.RollInclusive(1, 100) <= ItemBonuses.AddPercent[count])
                 {
                     ItemBonuses.Add(tables.Normal, targetProto, bonuses, player.RollInclusive);
-                    message = "Foi juntado um bónus.";
+                    message = Texts.Items.BonusAdded;
                 }
                 else
                 {
                     bonuses = target.Attributes; // used up, nothing added
-                    message = "Não foi possível juntar o bónus.";
+                    message = Texts.Items.BonusNotAdded;
                 }
 
                 break;
         }
 
         await player.UseOneOnAsync(item, target, target.Sockets, bonuses);
-        player.SendChatInfo(message);
+        player.SendText(message);
     }
 
     /// <summary>
@@ -180,20 +178,20 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
     {
         if (!Sash.IsSash(sashProto))
         {
-            player.SendChatInfo("Este pergaminho só limpa faixas.");
+            player.SendText(Texts.Items.CleansOnlySashes);
             return;
         }
 
         if (sash.Sockets[Sash.ABSORBED_SOCKET] <= 0)
         {
-            player.SendChatInfo("Esta faixa não absorveu nenhum item.");
+            player.SendText(Texts.Items.SashNothingAbsorbed);
             return;
         }
 
         var sockets = (int[])sash.Sockets.Clone();
         sockets[Sash.ABSORBED_SOCKET] = 0;
         await player.UseOneOnAsync(scroll, sash, sockets, new ItemAttribute[ItemInstance.ATTRIBUTE_COUNT]);
-        player.SendChatInfo("A faixa foi limpa: pode absorver outro item.");
+        player.SendText(Texts.Items.SashCleaned);
     }
 
     private static bool UpToLevel40Target(ItemData proto) =>

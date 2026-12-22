@@ -6,18 +6,6 @@ namespace Pallasite.Game;
 // goes into its feature's file when that feature is next touched.
 public static partial class Texts
 {
-    public static readonly Text BagFull = new("bag.full",
-        "Não tens espaço no inventário.",
-        "You have no room in your bag.");
-
-    public static readonly Text PickedUp = new("bag.picked-up",
-        "Apanhaste {0}x {1}.",
-        "You picked up {0}x {1}.");
-
-    public static readonly Text PickedUpPartly = new("bag.picked-up-partly",
-        "Apanhaste {0}x {1}; o resto ficou no chão porque não cabe no inventário.",
-        "You picked up {0}x {1}; the rest stays on the ground because it does not fit in your bag.");
-
     // What a player reads when the client asks for a feature the server does not have yet (S2-18): the packet is read,
     // nothing else happens. A feature that arrives takes its packets out of NotAvailableYetHandlers.
     public static readonly Text FriendsSelf = new("friends.self",

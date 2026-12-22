@@ -2965,7 +2965,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // to end.
         if (!string.IsNullOrEmpty(groundItem.OwnerName) && !string.Equals(groundItem.OwnerName, Name))
         {
-            this.SendChatInfo("Este item não é teu.");
+            this.SendText(Texts.Items.NotYours);
             return;
         }
 
@@ -3025,19 +3025,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (result.Stored == 0)
         {
             groundItem.ReleaseClaim();
-            this.SendText(Texts.BagFull);
+            this.SendText(Texts.Items.InventoryFull);
             return;
         }
 
-        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? "?";
+        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? Texts.Items.UnknownItem.Format(this.Language);
         if (item.Count > 0 && !result.Placed)
         {
             groundItem.ReleaseClaim(); // some of it joined a stack: the rest waits on the ground
-            this.SendText(Texts.PickedUpPartly, result.Stored, itemName);
+            this.SendText(Texts.Items.PickedUpPartly, result.Stored, itemName);
             return;
         }
 
-        this.SendText(Texts.PickedUp, result.Stored, itemName);
+        this.SendText(Texts.Items.PickedUp, result.Stored, itemName);
         Map.DespawnEntity(groundItem);
     }
 
@@ -3053,7 +3053,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (_dropsInWindow >= MAX_DROPS_PER_SECOND)
         {
-            this.SendChatInfo("Estás a largar itens depressa demais.");
+            this.SendText(Texts.Items.DroppingTooFast);
             return false;
         }
 
@@ -3078,7 +3078,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (PendingTrades > 0)
         {
-            this.SendChatInfo("A troca ainda está a ser guardada. Tenta outra vez daqui a pouco.");
+            this.SendText(Texts.Trade.StillSaving);
             return;
         }
 
