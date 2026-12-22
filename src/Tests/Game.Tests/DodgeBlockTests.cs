@@ -48,7 +48,8 @@ public class DodgeBlockTests
     {
         var (world, mob, player) = Fight();
         using var _ = world;
-        player.AddAffect(1, point, 100, 0, -1, 0, isPassive: true);
+        player.AddAffect(1, point, 100, 0, -1, 0, isPassive: true); // read as 50 (BonusCaps), so the roll is fixed at 1
+        player.Random = new FixedRandom((min, _) => min);
         var health = player.Health;
 
         var dealt = player.Damage(mob, type, HIT);
@@ -67,7 +68,9 @@ public class DodgeBlockTests
     [InlineData(30, 31, false)]
     [InlineData(1, 1, true)]
     [InlineData(99, 100, false)]
-    [InlineData(150, 100, true)]
+    [InlineData(150, 50, true)] // the point is capped at 50 % (BonusCaps)
+    [InlineData(150, 51, false)]
+    [InlineData(150, 100, false)]
     public void TheRoll_AtOrBelowThePoint_Misses(int point, int roll, bool missed)
     {
         var (world, mob, player) = Fight();
