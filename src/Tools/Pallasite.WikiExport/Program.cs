@@ -105,8 +105,8 @@ public static class Program
     internal static bool Overlap(string a, string b)
     {
         var (first, second) = (Inside(a), Inside(b));
-        var compare = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return first.StartsWith(second, compare) || second.StartsWith(first, compare);
+        // Without regard to case on every system: a disk of Linux or macOS can be so too, and refusing one folder too many does no harm.
+        return first.StartsWith(second, StringComparison.OrdinalIgnoreCase) || second.StartsWith(first, StringComparison.OrdinalIgnoreCase);
 
         static string Inside(string path)
         {

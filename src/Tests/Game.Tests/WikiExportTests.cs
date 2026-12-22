@@ -265,8 +265,7 @@ public sealed class WikiExportTests : IDisposable
 
         try
         {
-            string[] refused = [_server, _server + Path.DirectorySeparatorChar, Path.Combine(_server, "out"), Path.Combine(_server, "data", "..", "x"), Path.GetDirectoryName(_server)!, link, Path.Combine(link, "out"),
-                .. OperatingSystem.IsWindows() ? new[] { _server.ToUpperInvariant() } : []];
+            string[] refused = [_server, _server.ToUpperInvariant(), _server + Path.DirectorySeparatorChar, Path.Combine(_server, "out"), Path.Combine(_server, "data", "..", "x"), Path.GetDirectoryName(_server)!, link, Path.Combine(link, "out")];
             foreach (var folder in refused)
             {
                 using var error = new StringWriter();
