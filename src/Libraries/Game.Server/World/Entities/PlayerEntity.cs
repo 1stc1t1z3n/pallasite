@@ -1128,9 +1128,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _simulation?.AssertTick();
         Stop();
+        var (fromX, fromY) = (PositionX, PositionY);
         PositionX = x;
         PositionY = y;
-        _movement.Pushed(x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+        _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>S2-08: refused syncs forgiven so far (as the original, never reset). Tick only.</summary>

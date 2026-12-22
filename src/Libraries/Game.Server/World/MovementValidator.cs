@@ -95,6 +95,7 @@ internal sealed class MovementValidator
     private double _scoreAtMs;
     private double _correctedAtMs = double.NegativeInfinity;
     private double _pushedUntilMs = double.NegativeInfinity;
+    private int _pushFromX, _pushFromY, _pushToX, _pushToY;
 
     // the tick counts the moves and attacks, the connection's thread the dropped chat lines (S2-10)
     private readonly Lock _scoreLock = new();
@@ -127,7 +128,7 @@ internal sealed class MovementValidator
         _started = false;
     }
 
-    /// <summary>After a push the client may still report positions from before it reached it: a refused one inside this window (ms) is dropped without counting</summary>
+    /// <summary>After a push the client may still report positions from before it reached it: a refused one inside this window (ms) and near the line of the push is dropped without counting</summary>
     public const double PushGraceMs = 1500;
 
     /// <summary>
@@ -135,11 +136,25 @@ internal sealed class MovementValidator
     /// is no free movement and a hit that repeats is no way to speed or to cross a wall. Positions the client sent before it
     /// got the push are measured from here: the plausible ones are accepted as any walk, the others dropped for a while.
     /// </summary>
-    public void Pushed(int x, int y, double nowMs)
+    public void Pushed(int fromX, int fromY, int x, int y, double nowMs)
     {
+        // an open window is not made longer by a new push: it only gets the new line, so being hit again and again does not keep it open
+        if (nowMs >= _pushedUntilMs) _pushedUntilMs = nowMs + PushGraceMs;
+        (_pushFromX, _pushFromY, _pushToX, _pushToY) = (fromX, fromY, x, y);
         AnchorX = x;
         AnchorY = y;
-        _pushedUntilMs = nowMs + PushGraceMs;
+    }
+
+    /// <summary>How far from the line of a push a late report may be, in map units, to be dropped without counting</summary>
+    public const double PushLineTolerance = 150;
+
+    private bool NearPushLine(int x, int y)
+    {
+        double dx = _pushToX - _pushFromX, dy = _pushToY - _pushFromY;
+        var length2 = dx * dx + dy * dy;
+        var t = length2 < 1 ? 0 : Math.Clamp(((x - _pushFromX) * dx + (y - _pushFromY) * dy) / length2, 0, 1);
+        var (nx, ny) = (_pushFromX + t * dx - x, _pushFromY + t * dy - y);
+        return nx * nx + ny * ny <= PushLineTolerance * PushLineTolerance;
     }
 
     /// <param name="x">Reported position</param>
@@ -193,7 +208,7 @@ internal sealed class MovementValidator
         }
 
         LastViolation = violation;
-        if (nowMs - _correctedAtMs < GraceMs || nowMs < _pushedUntilMs)
+        if (nowMs - _correctedAtMs < GraceMs || nowMs < _pushedUntilMs && NearPushLine(x, y))
         {
             return MovementVerdict.Ignored;
         }

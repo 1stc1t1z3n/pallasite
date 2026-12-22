@@ -116,11 +116,26 @@ public class PushTests
 
         var wait = TimeSpan.FromSeconds(1);
         world.Tick(0);
-        victim.Push(0, victim.PositionY, 100, cooldown: wait, now: world.NextContext(0).Timestamp).Should().BeTrue("the last push has no time to count from");
+        victim.Push(0, victim.PositionY, 100, cooldown: wait, now: world.NextContext(1100).Timestamp).Should().BeTrue("the last push was over a second ago");
         world.Tick(0);
         victim.Push(0, victim.PositionY, 100, cooldown: wait, now: world.NextContext(500).Timestamp).Should().BeFalse("0.5 s after the last one");
         world.Tick(0);
         victim.Push(0, victim.PositionY, 100, cooldown: wait, now: world.NextContext(600).Timestamp).Should().BeTrue("1.1 s after");
+    }
+
+    [Fact]
+    public void APushWithoutATime_StillCountsForTheCooldownOfTheNextBossPush()
+    {
+        var (world, victim, _) = Setup();
+        using var _w = world;
+        var wait = TimeSpan.FromSeconds(1);
+        victim.Push(0, victim.PositionY, 100, cooldown: wait, now: world.NextContext(0).Timestamp).Should().BeTrue();
+        world.Tick(0);
+        world.NextContext(400);
+        victim.Push(0, victim.PositionY, 100).Should().BeTrue("a player's skill has no cooldown");
+        world.Tick(0);
+
+        victim.Push(0, victim.PositionY, 100, cooldown: wait, now: world.NextContext(600).Timestamp).Should().BeFalse("0.6 s after the skill's push");
     }
 
     [Fact]
@@ -144,12 +159,25 @@ public class PushTests
     {
         var check = new MovementValidator(0, 0);
         check.Check(250, 0, 0, 0.1, null).Should().Be(MovementVerdict.Accepted); // budget 300 -> 50
-        check.Pushed(1000, 0, 0);
+        check.Pushed(250, 0, 1000, 0, 0);
         check.AnchorX.Should().Be(1000);
 
         // the client still reports from before the push: too far for the budget, but inside the window: dropped, not a correction
         check.Check(250, 0, 100, 0.1, null).Should().Be(MovementVerdict.Ignored);
+        // a report from afar is not one of those in flight: it counts, the window or not
+        check.Check(250, 4000, 200, 0.1, null).Should().Be(MovementVerdict.Corrected);
         // no free budget: a hop of 800 from the pushed place is refused all the same, for good once the window is over
         check.Check(1800, 0, 3000, 0.1, null).Should().Be(MovementVerdict.Corrected);
+    }
+
+    [Fact]
+    public void AChainOfPushes_DoesNotKeepTheWindowOpen()
+    {
+        var check = new MovementValidator(0, 0);
+        check.Check(250, 0, 0, 0.01, null).Should().Be(MovementVerdict.Accepted);
+        check.Pushed(250, 0, 1000, 0, 0);
+        check.Pushed(1000, 0, 1600, 0, 1000); // hit again inside the window: the line is the new one, the end is not later
+        check.Check(1000, 0, 1400, 0.01, null).Should().Be(MovementVerdict.Ignored, "near the line of the second push, inside the window");
+        check.Check(1000, 0, 1600, 0.01, null).Should().Be(MovementVerdict.Corrected, "the window of the first push is over: a push does not renew it");
     }
 }

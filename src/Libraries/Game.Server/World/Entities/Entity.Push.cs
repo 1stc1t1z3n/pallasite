@@ -68,7 +68,7 @@ public abstract partial class Entity
         if (x == PositionX && y == PositionY) return false;
 
         _pushedTick = map.Ticks;
-        _pushedAt = now;
+        _pushedAt = now ?? map.Clock.Now; // a push of a player's skill counts too: the boss's cooldown goes from the last push, whoever made it
         PushTo(x, y);
         var data = new byte[12];
         BinaryPrimitives.WriteUInt32LittleEndian(data, Vid);
