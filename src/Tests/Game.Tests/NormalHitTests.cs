@@ -103,6 +103,31 @@ public class NormalHitTests
         });
     }
 
+    /// <summary>
+    /// BAL-13: the hit rate step truncates toward zero, as the original. With the same ratings as
+    /// <see cref="BASE_HIT"/> (rate 0.6470): (grade + 2 × weapon − 20) × 0.6470, then + 20. Before, Math.Floor gave
+    /// one less whenever the first part was negative.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0, 8)] // −20 × 0.647 = −12.94 → −12 (floor −13 gave 7)
+    [InlineData(0, 5, 14)] // −10 × 0.647 = −6.47 → −6 (floor −7 gave 13)
+    [InlineData(10, 2, 17)] // −6 × 0.647 = −3.88 → −3 (floor −4 gave 16)
+    [InlineData(20, 0, 20)] // 0
+    [InlineData(100, 50, BASE_HIT)] // 180 × 0.647 = 116.46 → 116, the same either way
+    public void HitRate_TruncatesTowardZero(uint grade, int weapon, int expected)
+    {
+        var attacker = new Fighter(1)
+        {
+            [EPoint.LEVEL] = 10, [EPoint.DX] = 30, [EPoint.ATTACK_GRADE] = grade,
+            MinDamage = weapon, MaxDamage = weapon,
+        };
+        var victim = Victim();
+
+        attacker.Attack(victim);
+
+        victim.LastBase.Should().Be(expected);
+    }
+
     /// <summary>A melee entity with settable points that records the last hit it took</summary>
     private sealed class Fighter(uint vid) : Entity(Substitute.For<IAnimationManager>(), vid)
     {

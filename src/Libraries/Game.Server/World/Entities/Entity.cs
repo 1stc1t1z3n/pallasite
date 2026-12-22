@@ -384,11 +384,11 @@ public abstract partial class Entity : IEntity
         var attackRating = AttackRating(victim, ignoreTargetRating);
         var damage = Random.Next(GetMinDamage(), GetMaxDamage() + 1) * 2;
         var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
-        attack = (int)Math.Floor(attack * attackRating);
+        attack = (int)(attack * attackRating); // BAL-13: truncated toward zero, as the original
         attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
-        if (this is MonsterEntity monster) attack = (int)Math.Floor(attack * monster.Proto.DamageMultiply);
+        if (this is MonsterEntity monster) attack = (int)(attack * monster.Proto.DamageMultiply);
         return attack;
     }
 
@@ -426,7 +426,7 @@ public abstract partial class Entity : IEntity
 
         var damage = Random.Next(minDamage, maxDamage + 1) * 2;
         var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
-        attack = (int)Math.Floor(attack * attackRating);
+        attack = (int)(attack * attackRating); // BAL-13: truncated toward zero
         attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
@@ -435,7 +435,7 @@ public abstract partial class Entity : IEntity
                             100);
         if (this is MonsterEntity thisMonster)
         {
-            attack = (int)Math.Floor(attack * thisMonster.Proto.DamageMultiply);
+            attack = (int)(attack * thisMonster.Proto.DamageMultiply);
         }
 
         damage = Math.Max(0, attack - defence);
@@ -458,14 +458,7 @@ public abstract partial class Entity : IEntity
             }
         }
 
-        // Dodge check — ranged attacks only; victim rolls against their DODGE stat
-        var dodgePct = victim.GetPoint(EPoint.DODGE);
-        if (dodgePct > 0 && Random.Next(1, 101) <= dodgePct)
-        {
-            victim.Damage(this, EDamageType.NORMAL_RANGE, 0);
-            return;
-        }
-
+        // the victim may dodge it (S2-37): its Damage rolls
         victim.Damage(this, EDamageType.NORMAL_RANGE, damage);
     }
 
@@ -667,7 +660,24 @@ public abstract partial class Entity : IEntity
             damage = (int)(damage * (100 + attacker.GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100f + 0.5f);
         }
 
-        // todo block
+        // S2-37: a normal melee hit can be blocked and a normal ranged one dodged, by the victim's point, before
+        // anything else of the hit (docs/design/dodge-and-block.md). Rolled only with a point: no draw otherwise.
+        var missFlag = damageType switch
+        {
+            EDamageType.NORMAL => EDamageFlags.BLOCKED,
+            EDamageType.NORMAL_RANGE => EDamageFlags.DODGE,
+            _ => default,
+        };
+        if (missFlag != default)
+        {
+            var chance = GetPoint(missFlag == EDamageFlags.BLOCKED ? EPoint.BLOCK : EPoint.DODGE);
+            if (chance > 0 && Random.Next(1, 101) <= chance)
+            {
+                SendDamageInfo(attacker as PlayerEntity, 0, missFlag);
+                return 0;
+            }
+        }
+
         // todo handle berserk, fear, blessing skill
         // todo handle reflect melee
 
@@ -687,7 +697,6 @@ public abstract partial class Entity : IEntity
             {
                 isCritical = true;
                 damage *= 2;
-                // todo send SE_CRITICAL effect to clients
                 if (TracesDamage(attacker)) SendDebugDamage(attacker,
                     $"{attacker}->{this} Critical hit -> {damage} (effective% was {criticalPercentage})");
             }
@@ -735,24 +744,10 @@ public abstract partial class Entity : IEntity
 
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
-        if (victimPlayer is not null || attackerPlayer is not null)
-        {
-            var damageInfo = new DamageInfo();
-            damageInfo.Vid = Vid;
-            damageInfo.Damage = damage;
-            damageInfo.DamageFlags = damageFlags;
-
-            if (victimPlayer is not null)
-            {
-                victimPlayer.Connection.Send(damageInfo);
-            }
-
-            if (attackerPlayer is not null)
-            {
-                attackerPlayer.Connection.Send(damageInfo);
-                RecordHit(attackerPlayer);
-            }
-        }
+        SendDamageInfo(attackerPlayer, damage, damageFlags);
+        if (attackerPlayer is not null) RecordHit(attackerPlayer);
+        if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
+        if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
         Health -= damage;
         if (victimPlayer is not null)
@@ -782,6 +777,31 @@ public abstract partial class Entity : IEntity
         }
 
         return damage;
+    }
+
+    /// <summary>The hit's <see cref="DamageInfo"/>, to the victim and the attacker when they are players</summary>
+    private void SendDamageInfo(PlayerEntity? attacker, int damage, EDamageFlags flags)
+    {
+        var victim = this as PlayerEntity;
+        if (victim is null && attacker is null) return;
+
+        var damageInfo = new DamageInfo { Vid = Vid, Damage = damage, DamageFlags = flags };
+        victim?.Connection.Send(damageInfo);
+        attacker?.Connection.Send(damageInfo);
+    }
+
+    /// <summary>
+    /// S2-37: the effect of a critical or a penetration on this victim, to it (a player) and to the players in view.
+    /// One packet object for all of them, as the attack broadcast.
+    /// </summary>
+    private void SendSpecialEffect(ESpecialEffect effect)
+    {
+        var packet = new SpecialEffect { Effect = effect, Vid = Vid };
+        (this as PlayerEntity)?.Connection.Send(packet);
+        foreach (var nearby in NearbyEntities)
+        {
+            if (nearby is IPlayerEntity player) player.Connection.Send(packet);
+        }
     }
 
     public virtual void Die()

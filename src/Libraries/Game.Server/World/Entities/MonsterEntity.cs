@@ -247,6 +247,9 @@ public sealed class MonsterEntity : Entity
             case EPoint.DEFENCE_GRADE:
                 return (uint)(Proto.Level + Proto.Ht + Proto.Defence);
             case EPoint.DEFENCE_BONUS:
+            // S2-37: every normal hit reads them of its victim; the monster data has neither
+            case EPoint.BLOCK:
+            case EPoint.DODGE:
             // what a skill asks of its victim: a monster has no SP and no bonus against skills
             case EPoint.MAX_SP:
             case EPoint.SKILL_DEFEND_BONUS:
