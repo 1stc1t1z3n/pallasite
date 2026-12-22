@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
@@ -306,5 +307,82 @@ public sealed class DungeonPhaseTests : IDisposable
         copy.Rules.Should().NotBeNull();
         var normal = _tick.World.GetMapByName("test_map") as Map;
         normal!.Rules.Should().BeNull("only the copy has rules: the shared map is a normal one");
+    }
+
+    private const string BossFile = """
+        "timeLimitSeconds": 600,
+        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": 42 },
+                      "thresholds": [ { "belowPercent": 75, "monster": 42 }, { "belowPercent": 50, "monster": 42, "count": 2 }, { "belowPercent": 25, "monster": 42 } ] } ]
+        """;
+
+    private (DungeonRun Run, Map Copy, MonsterEntity Boss, PlayerEntity Player) Boss()
+    {
+        var (run, copy) = Make(File(BossFile));
+        var player = Player(copy);
+        Step(run);
+        var boss = run.AliveMonsters.Single();
+        _tick.Tick(); // the map takes it in
+        boss.Watch.Should().BeSameAs(run, "the boss of a phase with thresholds is watched");
+        return (run, copy, boss, player);
+    }
+
+    [Fact]
+    public void OneHitFrom80To20_CallsTheThreeThresholdsOnce_AtTheEndOfTheTick()
+    {
+        var (run, _, boss, player) = Boss();
+        boss.Health = (int)boss.Proto.Hp * 80 / 100;
+        boss.Damage(player, EDamageType.NORMAL, (int)boss.Proto.Hp * 60 / 100);
+        run.Alive.Should().Be(1, "the hit only notes it");
+
+        Step(run);
+
+        run.Alive.Should().Be(1 + 1 + 2 + 1, "75, 50 (two) and 25 all called");
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        Step(run);
+        run.Alive.Should().Be(5, "once each");
+    }
+
+    [Fact]
+    public void ABossHealedAboveAThreshold_AndHurtAgain_DoesNotCallItAgain()
+    {
+        var (run, _, boss, player) = Boss();
+        boss.Health = (int)boss.Proto.Hp * 80 / 100;
+        boss.Damage(player, EDamageType.NORMAL, (int)boss.Proto.Hp * 10 / 100); // 70 %
+        Step(run);
+        run.Alive.Should().Be(2);
+
+        boss.Health = boss.Proto.Hp; // healed
+        boss.Damage(player, EDamageType.NORMAL, (int)boss.Proto.Hp * 30 / 100); // 70 % again
+        Step(run);
+
+        run.Alive.Should().Be(2, "the threshold of 75 was called already");
+    }
+
+    [Fact]
+    public void AHitThatKills_CallsNothing()
+    {
+        var (run, _, boss, player) = Boss();
+        boss.Health = (int)boss.Proto.Hp * 60 / 100;
+
+        boss.Damage(player, EDamageType.NORMAL, (int)boss.Proto.Hp);
+        Step(run);
+
+        boss.Dead.Should().BeTrue();
+        run.Alive.Should().Be(0);
+    }
+
+    [Fact]
+    public void AThresholdNeedsAPhaseThatEndsWithTheBoss_AndAKnownShape()
+    {
+        foreach (var bad in new[]
+                 {
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": "all" }, "thresholds": [ { "belowPercent": 50, "monster": 42 } ] } ] """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 42 }, "thresholds": [ { "belowPercent": 100, "monster": 42 } ] } ] """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 42 }, "thresholds": [ { "belowPercent": 50 } ] } ] """,
+                 })
+        {
+            var act = () => DungeonFile.Parse("cave.json", File("\"timeLimitSeconds\": 600, " + bad));
+            act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("phases[0]");
+        }
     }
 }

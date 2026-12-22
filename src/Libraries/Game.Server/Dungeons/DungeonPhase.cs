@@ -8,7 +8,8 @@ namespace Pallasite.Game.Dungeons;
 /// <c>{"killed":"all"}</c> (what it put at the start), <c>{"killed":vnum}</c> (every monster of that vnum), or <c>{"kills":[min,max]}</c> (any kills,
 /// the number drawn when the phase begins). <c>RestSeconds</c> pass before the next one.
 /// </summary>
-internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0)
+internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
+    IReadOnlyList<PhaseThreshold>? Thresholds = null)
 {
     /// <summary>What is wrong with this phase, or null</summary>
     public string? Why()
@@ -35,9 +36,23 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0))
             return "killed names a monster that the phase does not put";
         if (kind == PhaseEnd.EndKind.Kills && (Until.Kills![0] < 1 || Until.Kills[0] > Until.Kills[1] || Until.Kills[1] > 100_000)) return "kills is [min, max], 1 up";
+        if (Thresholds is { Count: > 0 } list)
+        {
+            if (kind != PhaseEnd.EndKind.Vnum) return "thresholds are for the boss: the phase ends by {\"killed\":vnum}";
+            if (list.Count > 10) return "at most 10 thresholds";
+            foreach (var t in list)
+            {
+                if (t is null || t.BelowPercent is < 1 or > 99 || (t.Group == 0) == (t.Monster == 0) || t.Count is < 1 or > DungeonFile.MaxMonstersAtOnce)
+                    return "a threshold needs belowPercent 1 to 99, a monster or a group (one of them) and a count of 1 to 60";
+            }
+        }
+
         return null;
     }
 }
+
+/// <summary>When the boss is hurt below <c>belowPercent</c> of its life, once: a group of group.txt, or <c>count</c> monsters, appear where it stands</summary>
+internal sealed record PhaseThreshold(int BelowPercent, uint Group = 0, uint Monster = 0, int Count = 1);
 
 internal sealed record DungeonPoint(int X, int Y);
 

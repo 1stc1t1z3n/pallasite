@@ -99,6 +99,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             {
                 var phase = dungeon.PhaseList[i];
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                foreach (var t in phase.Thresholds ?? [])
+                {
+                    if (t.Group != 0 && (loaded as World.World)?.GetGroup(t.Group) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which is not in group.txt");
+                    if (t.Group == 0 && monsters is not null && monsters.GetMonster(t.Monster) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the monster {t.Monster}, which is not in mob_proto");
+                }
+
                 foreach (var s in (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []))
                 {
                     if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)

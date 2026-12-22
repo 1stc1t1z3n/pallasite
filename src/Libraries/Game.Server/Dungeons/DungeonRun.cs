@@ -10,7 +10,7 @@ namespace Pallasite.Game.Dungeons;
 /// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
 /// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
 /// </summary>
-internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime) : ICopyRules
+internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime) : ICopyRules, IHealthWatch
 {
     /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
     internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
@@ -20,6 +20,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private readonly HashSet<MonsterEntity> _alive = [];
     private readonly HashSet<MonsterEntity> _first = [];
     private readonly Dictionary<uint, int> _deaths = new();
+    private readonly HashSet<(MonsterEntity, int)> _called = [];
+    private readonly List<(MonsterEntity, PhaseThreshold)> _calls = [];
     private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
     private ServerTimestamp _since = start;
     private ServerTimestamp _lastWave = start;
@@ -75,6 +77,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// </summary>
     public bool Step(TickContext ctx)
     {
+        Call();
         StepPhases(ctx);
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
@@ -160,6 +163,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         Now = Stage.Fighting;
         _since = _lastWave = ctx.Timestamp;
         _kills = 0;
+        _called.Clear();
+        _calls.Clear();
         _first.Clear();
         _alive.Clear();
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
@@ -167,6 +172,31 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 #pragma warning restore CA5394
         if (floor != _floor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
         Put(phase.Spawn ?? [], first: true);
+    }
+
+    /// <summary>The boss is hurt and lives: every threshold it is below and has not called yet calls its help, once</summary>
+    public void Hurt(MonsterEntity boss)
+    {
+        if (Phase < 0 || File.PhaseList[Phase].Thresholds is not { } thresholds) return;
+        var life = boss.HealthPercentage;
+        for (var i = 0; i < thresholds.Count; i++)
+        {
+            var t = thresholds[i];
+            if (life < t.BelowPercent && _called.Add((boss, i))) _calls.Add((boss, t)); // only noted: the help comes at the end of the tick
+        }
+    }
+
+    private void Call()
+    {
+        foreach (var (boss, t) in _calls)
+        {
+            var x = (boss.PositionX - (int)Copy.Position.X) / 100;
+            var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
+            var put = t.Group != 0 ? Copy.SpawnGroupMonsters(t.Group, x, y) : Enumerable.Range(0, t.Count).Select(_ => Copy.SpawnMonster(t.Monster, x, y)).OfType<MonsterEntity>().ToList();
+            foreach (var monster in put) _alive.Add(monster);
+        }
+
+        _calls.Clear();
     }
 
     private void Put(IReadOnlyList<PhaseSpawn> list, bool first)
@@ -181,6 +211,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 {
                     _alive.Add(monster);
                     if (first) _first.Add(monster);
+                    if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
                 }
             }
         }

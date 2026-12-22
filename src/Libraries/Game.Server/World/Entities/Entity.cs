@@ -813,6 +813,7 @@ public abstract partial class Entity : IEntity
         if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
         Health -= damage;
+        if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
         if (victimPlayer is not null)
         {
             victimPlayer.SendPoints();

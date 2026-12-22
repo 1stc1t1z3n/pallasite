@@ -63,6 +63,9 @@ public sealed class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
+    /// <summary>Who is told when this monster is hurt and survives (null: nobody)</summary>
+    internal IHealthWatch? Watch { get; set; }
+
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
     private ServerTimestamp? _diedAt;

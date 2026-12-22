@@ -173,6 +173,9 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
   `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
   `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
   death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
+- **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
+  percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
+  the help comes at the end of the tick. A hit that kills calls nothing.
 - Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
 - **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
