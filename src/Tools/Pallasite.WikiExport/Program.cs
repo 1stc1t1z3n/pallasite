@@ -20,11 +20,15 @@ namespace Pallasite.WikiExportTool;
 
 public static class Program
 {
+    private const string IncludeUnobtainable = "--include-unobtainable";
+
     private const string Usage = """
-        pallasite-wiki-export <server-folder> <output-folder>
+        pallasite-wiki-export <server-folder> <output-folder> [--include-unobtainable]
 
           <server-folder>  has the appsettings.json of the game server and its data folder
-          <output-folder>  is created; its files are replaced
+          <output-folder>  is created; the files of an older export are replaced and nothing else is touched.
+                           It cannot be the server's folder, inside it, or have it inside
+          --include-unobtainable  also the items and skills no player can get by the data: not to be published
         """;
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -42,6 +46,8 @@ public static class Program
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        var includeUnobtainable = args.Contains(IncludeUnobtainable);
+        args = [.. args.Where(a => a != IncludeUnobtainable)];
         if (args.Length != 2 || !Directory.Exists(Path.Combine(args[0], "data")))
         {
             await error.WriteLineAsync(Usage);
@@ -50,12 +56,20 @@ public static class Program
 
         try
         {
+            // Who publishes the output folder would take the settings of the server with it.
+            if (Overlap(args[0], args[1]) || Overlap(Path.Combine(args[0], "data"), args[1]))
+            {
+                await error.WriteLineAsync("The output folder cannot be the server's folder, inside it, or have it inside");
+                return 2;
+            }
+
             var (source, unnumbered) = await LoadAsync(Path.GetFullPath(args[0]), error);
-            var files = WikiExport.Build(source);
+            var (files, leftOutItems, leftOutSkills) = WikiExport.Build(source, includeUnobtainable);
             var folder = Directory.CreateDirectory(args[1]).FullName;
-            // export.json says that the export is whole: it goes away first and comes back last
+            // export.json says that the export is whole: it goes away first and comes back last. Of the folder, only our own names are touched.
             var last = Path.Combine(folder, "export.json");
             File.Delete(last);
+            foreach (var (file, _) in files) File.Delete(Path.Combine(folder, file + ".json"));
             foreach (var (file, rows) in files)
             {
                 // one row per line: comparing two exports shows what changed
@@ -64,19 +78,55 @@ public static class Program
                 await output.WriteLineAsync($"{file}: {rows.Count}");
             }
 
+            await output.WriteLineAsync(includeUnobtainable
+                ? "It has what no player can get: do not publish it"
+                : $"Left out, no player can get them by the data: {leftOutItems} items and {leftOutSkills} skills");
             foreach (var map in unnumbered) await error.WriteLineAsync($"Left out, without a number in maps/index: {map}");
             await File.WriteAllTextAsync(last, JsonSerializer.Serialize(new
             {
-                WikiExport.Format, ServerVersion = typeof(ItemManager).Assembly.GetName().Version?.ToString(), AtUtc = DateTime.UtcNow,
+                WikiExport.Format, ServerVersion = typeof(ItemManager).Assembly.GetName().Version?.ToString(), AtUtc = DateTime.UtcNow, IncludesUnobtainable = includeUnobtainable,
                 Files = files.ToDictionary(f => f.File, f => f.Rows.Count)
             }, Json) + "\n");
             return 0;
+        }
+        catch (Exception e) when (FatalLoadException.Find(e) is { } fatal)
+        {
+            await error.WriteLineAsync(fatal.Message);
+            return FatalLoadException.ExitCode;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or OptionsValidationException or ParserException)
         {
             await error.WriteLineAsync(e.Message);
             return 1;
         }
+    }
+
+    /// <summary>One is the other or is inside it, once the links are followed</summary>
+    internal static bool Overlap(string a, string b)
+    {
+        var (first, second) = (Inside(a), Inside(b));
+        var compare = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return first.StartsWith(second, compare) || second.StartsWith(first, compare);
+
+        static string Inside(string path)
+        {
+            path = Real(path);
+            return Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
+        }
+    }
+
+    /// <summary>The full path with every link on the way followed; what does not exist yet stays as it is</summary>
+    private static string Real(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var real = Path.GetPathRoot(full)!;
+        foreach (var part in full[real.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            real = Path.Combine(real, part);
+            if (Directory.Exists(real) && Directory.ResolveLinkTarget(real, returnFinalTarget: true) is { } target) real = Real(target.FullName);
+        }
+
+        return real;
     }
 
     private static async Task<(WikiSource Source, IReadOnlyList<string> Unnumbered)> LoadAsync(string server, TextWriter error)

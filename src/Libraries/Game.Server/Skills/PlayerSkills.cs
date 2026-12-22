@@ -115,6 +115,14 @@ public partial class PlayerSkills : IPlayerSkills
         ESkill.PENETRATION_RESISTANCE
     ];
 
+    /// <summary>
+    /// Whether any player can raise this skill: the ones of the classes and, of the passive ones, those that take points or have a
+    /// book (<paramref name="hasBook"/>). Nothing in the server gives points for the horse skills yet.
+    /// </summary>
+    internal static bool CanBeLearned(SkillData proto, bool hasBook) => SkillList.Cast<ESkill>().Contains(proto.Id) ||
+        PassiveSkillIds.Contains(proto.Id) && proto.Type == ESkillCategoryType.PASSIVE_SKILLS &&
+        (hasBook || (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) == 0);
+
     #endregion
 
     public PlayerSkills(ILogger<PlayerSkills> logger, PlayerEntity player, IDbPlayerSkillsRepository repository,

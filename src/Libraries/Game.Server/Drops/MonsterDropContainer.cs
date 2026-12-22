@@ -65,6 +65,9 @@ public class MonsterItemGroup : MonsterDropContainer
         return _probabilities.Count - 1;
     }
 
+    /// <summary>The part (0 to 1) of the draws of <see cref="GetOneIndex"/> that give this entry</summary>
+    internal double ShareOf(int index) => (_probabilities[index] - (index == 0 ? 0.0 : _probabilities[index - 1])) / _probabilities[^1];
+
     public Drop? GetDrop(Random random)
     {
         if (IsEmpty)

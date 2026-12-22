@@ -79,8 +79,5 @@ default path in development is `src/Executables/Game/data`
 * [`item_proto`](item_mob_proto.md)
 * [`mob_proto`](item_mob_proto.md)
 * `skilltable.txt`
-* `maps/*/boss.txt`
-* `maps/*/npc.txt`
-* `maps/*/regen.txt`
-* `maps/*/stone.txt`
+* [`maps/*/boss.txt`, `maps/*/npc.txt`, `maps/*/regen.txt`, `maps/*/stone.txt`](spawns.md)
 * `maps/*/Town.txt`
