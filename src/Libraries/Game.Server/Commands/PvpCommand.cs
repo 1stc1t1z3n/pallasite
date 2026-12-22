@@ -52,6 +52,36 @@ public class PvpRefuseCommand : ICommandHandler<PvpCommandOptions>
     }
 }
 
+[Command("pvp_block", "Take no duel challenges (on), or take them again (off); without a word it switches")]
+[CommandNoPermission]
+public class PvpBlockCommand : ICommandHandler<PvpBlockOptions>
+{
+    private readonly PvpManager _pvp;
+
+    public PvpBlockCommand(PvpManager pvp)
+    {
+        _pvp = pvp;
+    }
+
+    public Task ExecuteAsync(CommandContext<PvpBlockOptions> context)
+    {
+        bool? wanted = context.Arguments.State?.ToLowerInvariant() switch
+        {
+            "on" => true,
+            "off" => false,
+            _ => null,
+        };
+        var blocked = _pvp.SetBlocked(context.Player, wanted);
+        context.Player.SendText(blocked ? Texts.PvpBlockOn : Texts.PvpBlockOff);
+        return Task.CompletedTask;
+    }
+}
+
+public class PvpBlockOptions
+{
+    [Value(0, Required = false)] public string? State { get; set; }
+}
+
 public class PvpCommandOptions
 {
     [Value(0, Required = true)] public string Target { get; set; } = "";

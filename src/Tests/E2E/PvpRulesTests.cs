@@ -69,9 +69,26 @@ public sealed class PvpRulesTests(TestServer server) : IClassFixture<TestServer>
         await red.SyncAsync(ct);
         bluePlayer.Health.Should().Be(health);
 
-        // asked again at once: the wait for that player holds, and only the answer to a challenge goes through
+        // asked again at once: the pause of the asker holds
         await red.ChatAsync("/pvp Pb2", ct);
-        await WaitToldAsync(red, redPlayer, Texts.PvpTargetBusy, "Pb2", ct);
+        await WaitToldAsync(red, redPlayer, Texts.PvpAskerBusy, "", ct);
+    }
+
+    [Fact]
+    public async Task Blocked_NobodyCanChallenge_AndTheAskerIsToldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (red, blue, redPlayer, bluePlayer) = await PairAsync("7", ct);
+        await using var _ = red;
+        await using var __ = blue;
+
+        await blue.ChatAsync("/pvp_block on", ct);
+        await WaitToldAsync(blue, bluePlayer, Texts.PvpBlockOn, "", ct);
+        await red.ChatAsync("/pvp Pb7", ct);
+
+        await WaitToldAsync(red, redPlayer, Texts.PvpBlocked, "Pb7", ct);
+        await blue.ChatAsync("/pvp_block off", ct);
+        await WaitToldAsync(blue, bluePlayer, Texts.PvpBlockOff, "", ct);
     }
 
     [Fact]

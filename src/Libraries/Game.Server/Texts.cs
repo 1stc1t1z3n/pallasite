@@ -96,8 +96,28 @@ public static class Texts
         "You cannot challenge {0} to a duel: you are in the same party.");
 
     public static readonly Text PvpTargetBusy = new("pvp.target-busy",
-        "{0} acabou de receber um desafio. Tenta outra vez daqui a pouco.",
-        "{0} was just challenged. Try again in a moment.");
+        "Já desafiaste {0} há pouco. Tenta outra vez daqui a pouco.",
+        "You challenged {0} a moment ago. Try again in a moment.");
+
+    public static readonly Text PvpAskerBusy = new("pvp.asker-busy",
+        "Aguarda alguns segundos antes de desafiar outra vez.",
+        "Wait a few seconds before challenging again.");
+
+    public static readonly Text PvpTooMany = new("pvp.too-many",
+        "Já tens {0} desafios à espera de resposta. Aguarda ou retira um com /pvp_refuse.",
+        "You already have {0} challenges waiting for an answer. Wait, or take one back with /pvp_refuse.");
+
+    public static readonly Text PvpBlocked = new("pvp.blocked",
+        "{0} não aceita duelos.",
+        "{0} takes no duels.");
+
+    public static readonly Text PvpBlockOn = new("pvp.block-on",
+        "Já não recebes desafios para duelos. /pvp_block volta a ativá-los.",
+        "You no longer get duel challenges. /pvp_block turns them back on.");
+
+    public static readonly Text PvpBlockOff = new("pvp.block-off",
+        "Voltas a receber desafios para duelos.",
+        "You get duel challenges again.");
 
     public static readonly Text PvpAlreadyAsked = new("pvp.already-asked",
         "Já desafiaste {0}. Aguarda a resposta.",
