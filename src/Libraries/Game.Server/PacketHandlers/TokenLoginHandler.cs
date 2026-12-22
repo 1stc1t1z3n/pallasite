@@ -129,11 +129,13 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             }
         }
 
-        // A full channel lets in who is handed over by another core, who lost the connection a moment ago, and the staff. The refusal keeps the
-        // token, as the one above: it is tried again when there is room
+        // A full channel lets in who is handed over by another core, who lost the connection a moment ago, and the staff. The refusal frees the token and the
+        // account key, as the sanction above: the player logs in again at the auth when there is room
         if (_channel is { HasRoom: false } full && !token.Warp && !full.KeepsAPlace(token.AccountId) && !await IsStaffAsync(token.AccountId, cancellationToken))
         {
             _logger.LogInformation("The channel is full ({Count} players): the entry of {Username} is refused", full.Count, token.Username);
+            await _cacheManager.Server.DelAsync(key);
+            await _cacheManager.Shared.DelIfEqualsAsync(accountTokenKey, ctx.Packet.Key); // the account key does not outlive the refusal: it logs in again at once
             ctx.Connection.Close();
             return;
         }

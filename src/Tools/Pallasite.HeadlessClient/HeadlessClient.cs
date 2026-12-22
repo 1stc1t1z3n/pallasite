@@ -330,6 +330,21 @@ public sealed class HeadlessClient : IAsyncDisposable
     internal static IPacketReader GetPacketReader(string mode) =>
         PacketServices.GetRequiredKeyedService<IPacketReader>(mode);
 
+    /// <summary>
+    /// What the client does to colour a channel in its list: connects to the game port, asks the state (<c>StateCheck</c>, which needs no login) and
+    /// returns what the server answers for each port it names
+    /// </summary>
+    public static async Task<IReadOnlyList<ServerStatus>> CheckStatusAsync(IPEndPoint game, TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        await using var client = new HeadlessClient("status", timeout ?? DefaultTimeout);
+        await using var connection = await client.ConnectAsync("game", game, MODE_GAME, cancellationToken);
+        await connection.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOGIN, client._timeout, cancellationToken);
+        await connection.SendAsync(new StateCheckPacket(), cancellationToken);
+        return (await connection.WaitForAsync<ServerStatusPacket>(null, client._timeout, cancellationToken)).Statuses;
+    }
+
     private async Task<PacketConnection> ConnectAsync(string name, IPEndPoint endpoint, string mode,
         CancellationToken cancellationToken)
     {

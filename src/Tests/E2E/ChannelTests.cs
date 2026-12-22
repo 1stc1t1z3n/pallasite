@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Packets;
+using Pallasite.HeadlessClient;
 using Xunit;
 
 namespace E2E;
@@ -77,6 +78,43 @@ public sealed class ChannelTests
         var (bot, _) = await server.EnterGameAsync("nucleo", "Nucleo", ct);
         await using var _b = bot;
         bot.PacketLog.Should().Contain(e => e.Packet is Channel && ((Channel)e.Packet).ChannelNo == 1);
+    }
+
+    [Fact]
+    public async Task AFullChannel_SaysSo_RefusesTheNewcomer_AndLetsBackWhoLostTheConnectionAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Configuration = new Dictionary<string, string?>
+            {
+                ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1", ["Game:Channels:0:MaxPlayers"] = "1",
+            },
+        };
+        await server.InitializeAsync();
+        var state = server.Services.GetRequiredService<Pallasite.Game.Channels.ChannelState>();
+        (await HeadlessClient.CheckStatusAsync(server.Game, cancellationToken: ct)).Should().ContainSingle()
+            .Which.Status.Should().Be(Pallasite.API.Game.Types.EServerStatus.ONLINE);
+
+        var (first, _) = await server.EnterGameAsync("cheio1", "Cheio1", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(state.Count == 1), "one player counted", ct);
+        (await HeadlessClient.CheckStatusAsync(server.Game, cancellationToken: ct)).Single().Status
+            .Should().Be(Pallasite.API.Game.Types.EServerStatus.ONLINE_FULL);
+
+        var refused = async () => await server.EnterGameAsync("cheio2", "Cheio2", ct);
+        await refused.Should().ThrowAsync<Exception>("the channel is full");
+        state.Count.Should().Be(1, "a refused login is not counted");
+
+        await first.DisposeAsync(); // lost connection
+        await TestServer.WaitUntilAsync(() => Task.FromResult(state.Count == 0), "the connection ended", ct);
+        var (second, _) = await server.EnterGameAsync("cheio2", "Cheio2", ct);
+        await using var _s = second;
+        await TestServer.WaitUntilAsync(() => Task.FromResult(state.Count == 1), "the second counted", ct);
+
+        // the first one comes back: its place was kept, though the channel is full again
+        var (back, _) = await server.EnterGameAsync("cheio1", "Cheio1", ct);
+        await using var _b = back;
+        state.Count.Should().Be(2);
     }
 
     [Fact]
