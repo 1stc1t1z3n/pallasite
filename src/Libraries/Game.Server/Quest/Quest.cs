@@ -253,32 +253,47 @@ public abstract class Quest : IQuest
 
         // The biggest first, each in the first free slot of its real size; the first that does not fit takes the ones
         // placed back out (memory only, nothing queued yet)
+        // The stacks of its kind come first, as for every item that is given (PlayerEntity.StoreAsync)
         var bag = player.Bag;
-        var placed = new List<ItemInstance>();
+        var joins = new List<(ItemInstance Stack, byte Add)>();
+        var counts = items.ToDictionary(x => x, x => x.Count);
+
+        void Undo()
+        {
+            foreach (var (stack, add) in joins) stack.Count -= add;
+            foreach (var (item, count) in counts)
+            {
+                if (item.Count > 0 && bag.ItemList.Contains(item)) bag.RemoveItem(item);
+                item.Count = count;
+            }
+        }
+
         foreach (var item in items.OrderByDescending(x => player.ItemManager.GetItem(x.ItemId)?.Size ?? 1))
         {
-            if (!bag.TryPlaceFirstFree(item))
+            if (!bag.TryStageStore(item, joins, player.IsHeld))
             {
-                foreach (var done in placed) bag.RemoveItem(done);
-
+                Undo();
                 return QuestRewardResult.NoSpace;
             }
-
-            placed.Add(item);
         }
+
+        var placed = items.Where(x => x.Count > 0).ToList(); // what took a slot; the rest of the items joined stacks
 
         using var move = MoveScope.Begin(MoveReason.Quest);
         Task? commit = null;
         player.RewardPending = true;
-        foreach (var item in items) bag.Mark(item); // not the player's to drop, sell, give or use until it is decided
+        foreach (var item in placed) bag.Mark(item); // not the player's to drop, sell, give or use until it is decided
+        var joined = joins.Select(j => j.Stack).Distinct().ToList(); // the stacks it filled: held the same way
+        foreach (var stack in joined) bag.Mark(stack);
         try
         {
-            using (var unit = player.BeginWriteUnit())
+            using (var unit = player.BeginCommitUnit()) // dropped, nothing written, when it is left before the commit: Undo puts the bag back
             {
                 // first, as it does the most (a level up): if it throws, the state has not moved
                 if (reward.Experience > 0) player.AddPoint(EPoint.EXPERIENCE, (int)Math.Min(reward.Experience, int.MaxValue));
                 State.SetName(to); // queued by the state's own hook: it joins the unit
-                foreach (var item in items) player.QueueItem(item);
+                foreach (var (stack, _) in joins.DistinctBy(j => j.Stack)) player.QueueItem(stack);
+                foreach (var item in placed) player.QueueItem(item);
                 player.Player.Gold += reward.Gold; // not SetPoint: the row is queued once, below, with the experience
                 player.SavePlayerSnapshot();
                 commit = unit.CommitAsync();
@@ -288,12 +303,13 @@ public abstract class Quest : IQuest
         }
         catch when (commit is null)
         {
-            foreach (var item in items) bag.RemoveItem(item); // the step did not end: the bag does not keep its items
+            Undo(); // the step did not end: the bag does not keep its items
             throw;
         }
         finally
         {
-            foreach (var item in items) bag.Unmark(item);
+            foreach (var item in placed) bag.Unmark(item);
+            foreach (var stack in joined) bag.Unmark(stack);
             player.RewardPending = false;
         }
 
@@ -302,7 +318,8 @@ public abstract class Quest : IQuest
             return QuestRewardResult.Granted; // left meanwhile: the database has it, the client is gone
         }
 
-        foreach (var item in items) player.SendItem(item);
+        foreach (var (stack, _) in joins.DistinctBy(j => j.Stack)) player.SendItem(stack);
+        foreach (var item in placed) player.SendItem(item);
         player.SendPoints();
         return QuestRewardResult.Granted;
     }
