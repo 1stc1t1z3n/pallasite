@@ -35,7 +35,7 @@ internal static class MetinStones
     /// for the player. Only these checks; the caller checks that both are in the inventory and not worn.
     /// </summary>
     public static int? FreeSocket(IItemManager itemManager, ItemData stone, ItemInstance target, ItemData targetProto,
-        out string? refusal)
+        out Text? refusal)
     {
         ArgumentNullException.ThrowIfNull(itemManager);
         ArgumentNullException.ThrowIfNull(stone);
@@ -48,7 +48,7 @@ internal static class MetinStones
             if ((stoneWear & EWearFlags.BODY) != EWearFlags.BODY ||
                 ((EWearFlags)targetProto.WearFlags & EWearFlags.BODY) != EWearFlags.BODY)
             {
-                refusal = "Esta pedra não pode ser colocada nesta armadura.";
+                refusal = Texts.Upgrade.StoneNotThisArmour;
                 return null;
             }
         }
@@ -56,13 +56,13 @@ internal static class MetinStones
         {
             if ((stoneWear & EWearFlags.WEAPON) != EWearFlags.WEAPON)
             {
-                refusal = "Esta pedra não pode ser colocada numa arma.";
+                refusal = Texts.Upgrade.StoneNotWeapon;
                 return null;
             }
         }
         else
         {
-            refusal = "Este item não tem ranhura para pedras.";
+            refusal = Texts.Upgrade.NoStoneSocket;
             return null;
         }
 
@@ -71,7 +71,7 @@ internal static class MetinStones
         {
             if (Stone(itemManager, socket) is { } inside && Value(inside, 5) == Value(stone, 5))
             {
-                refusal = "Este item já tem uma pedra deste tipo.";
+                refusal = Texts.Upgrade.StoneSameKind;
                 return null;
             }
         }
@@ -87,7 +87,7 @@ internal static class MetinStones
             }
         }
 
-        refusal = "Este item não tem nenhuma ranhura livre.";
+        refusal = Texts.Upgrade.NoFreeSocket;
         return null;
     }
 

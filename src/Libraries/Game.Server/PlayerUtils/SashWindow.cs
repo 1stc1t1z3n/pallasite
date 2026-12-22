@@ -41,7 +41,7 @@ internal sealed class SashWindow(IItemManager items, int cap)
     {
         if (IsOpen)
         {
-            player.SendChatInfo("A janela da faixa já está aberta.");
+            player.SendText(Texts.Upgrade.SashWindowOpen);
             return;
         }
 
@@ -92,7 +92,7 @@ internal sealed class SashWindow(IItemManager items, int cap)
 
         if (Refusal(player, slot, item) is { } refusal)
         {
-            if (refusal.Length > 0) player.SendChatInfo(refusal);
+            player.SendText(refusal);
             return;
         }
 
@@ -146,7 +146,7 @@ internal sealed class SashWindow(IItemManager items, int cap)
         var price = Sash.CombinePrice(grade);
         if (player.GetPoint(EPoint.GOLD) < price)
         {
-            player.SendChatInfo("Não tens yang suficiente.");
+            player.SendText(Texts.Upgrade.NotEnoughYang);
             return;
         }
 
@@ -166,11 +166,13 @@ internal sealed class SashWindow(IItemManager items, int cap)
         if (success)
         {
             _materials[0] = null;
-            player.SendChatInfo(grade == 4 ? $"Nova taxa de absorção: {sockets[0]}%" : "Com sucesso.");
+            if (grade == 4) player.SendText(Texts.Upgrade.NewAbsorption, sockets[0]);
+            else player.SendText(Texts.Upgrade.SashSucceeded);
         }
         else
         {
-            player.SendChatInfo(grade == 4 ? $"Nova taxa de absorção: {Sash.Absorption(sash, proto, cap)}%" : "Falhou.");
+            if (grade == 4) player.SendText(Texts.Upgrade.NewAbsorption, Sash.Absorption(sash, proto, cap));
+            else player.SendText(Texts.Upgrade.SashFailed);
         }
 
         var reply = Reply(SashEvent.Refined);
@@ -194,31 +196,31 @@ internal sealed class SashWindow(IItemManager items, int cap)
 
         await player.UseOneOnAsync(other, sash, sockets, bonuses); // free, as the original
         Clear();
-        player.SendChatInfo("Com sucesso.");
+        player.SendText(Texts.Upgrade.SashSucceeded);
         var reply = Reply(SashEvent.Refined);
         (reply.Slot, reply.MaxAbsorption) = (ANY_SLOT, ABSORBED);
         player.Connection.Send(reply);
     }
 
     /// <summary>Why the item can't be in this slot (null: it can), checked on add and again on refine</summary>
-    private string? Refusal(PlayerEntity player, int slot, ItemInstance item)
+    private Text? Refusal(PlayerEntity player, int slot, ItemInstance item)
     {
         if (item.Window != WindowType.INVENTORY || item.Position >= player.Inventory.Size ||
             item.PlayerId != player.Player.Id ||
             !ReferenceEquals(player.Inventory.GetItem((ushort)item.Position), item) || player.IsExpired(item) ||
             items.GetItem(item.ItemId) is not { } proto)
         {
-            return ""; // not in this player's bag (moved, gone, equipped); Add refuses one already in the window
+            return Text.None; // not in this player's bag (moved, gone, equipped); Add refuses one already in the window
         }
 
         if (slot == 1 && !_combination)
         {
-            return Sash.CanBeAbsorbed(proto) ? null : "Só podes absorver os bónus de armas e armaduras.";
+            return Sash.CanBeAbsorbed(proto) ? null : Texts.Upgrade.AbsorbOnlyWeaponsArmour;
         }
 
         if (!Sash.IsSash(proto))
         {
-            return "";
+            return Text.None;
         }
 
         if (_combination)
@@ -226,15 +228,15 @@ internal sealed class SashWindow(IItemManager items, int cap)
             if (slot == 1 && items.GetItem(_materials[0]!.ItemId) is { } first &&
                 Sash.Grade(first) != Sash.Grade(proto))
             {
-                return "Só podes juntar faixas do mesmo grau.";
+                return Texts.Upgrade.SameGradeOnly;
             }
 
             return Sash.Absorption(item, proto, cap) >= cap
-                ? "Esta faixa já tem a absorção máxima."
+                ? Texts.Upgrade.MaxAbsorption
                 : null;
         }
 
-        return item.Sockets[Sash.ABSORBED_SOCKET] != 0 ? "Esta faixa já absorveu um item." : null;
+        return item.Sockets[Sash.ABSORBED_SOCKET] != 0 ? Texts.Upgrade.AlreadyAbsorbed : null;
     }
 
     /// <summary>The result the window shows once both items are in: vnum and absorption range</summary>

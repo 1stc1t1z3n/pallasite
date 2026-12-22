@@ -77,13 +77,13 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
 
         if (MetinStones.FreeSocket(itemManager, sourceProto, target, targetProto, out var refusal) is not { } socket)
         {
-            player.SendChatInfo(refusal!);
+            player.SendText(refusal!);
             return;
         }
 
-        player.SendChatInfo(await player.InsertStoneAsync(source, target, socket)
-            ? "A pedra foi colocada na ranhura."
-            : "A pedra partiu-se.");
+        player.SendText(await player.InsertStoneAsync(source, target, socket)
+            ? Texts.Upgrade.StoneInserted
+            : Texts.Upgrade.StoneBroke);
     }
 
     private async Task UseBonusItemAsync(PlayerEntity player, ItemInstance item, ItemData proto,
