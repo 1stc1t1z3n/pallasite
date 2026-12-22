@@ -1859,13 +1859,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void RecalculateStatusPoints()
     {
-        var shouldHavePoints = (uint)((Player.Level - 1) * 3);
         var steps = (byte)Math.Floor(
             GetPoint(EPoint.EXPERIENCE) / (double)GetPoint(EPoint.NEEDED_EXPERIENCE) * 4);
-        shouldHavePoints += steps;
+        var shouldHavePoints = StatusPointRules.Total(Player.Level, steps);
 
         if (shouldHavePoints <= Player.GivenStatusPoints)
         {
+            // A character above the last level that gives points keeps what it was given, spent or not (BAL-04)
+            if (Player.Level > StatusPointRules.LastLevel) return;
+
             // Remove available points if possible
             var tooMuch = Player.GivenStatusPoints - shouldHavePoints;
             if (Player.AvailableStatusPoints < tooMuch)
@@ -2734,6 +2736,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
+
+    /// <summary>The share of a kill after the server rate of this level, then cut to a tenth of what the level needs (BAL-04)</summary>
+    internal int ScaleAndCapExperience(int exp) =>
+        PartyExperience.Cap(ScaleExperience(exp), _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
 
     internal ILogger PlayerLogger => _logger;
 

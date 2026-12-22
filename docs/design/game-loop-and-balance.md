@@ -285,9 +285,9 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
 | XP table | `exp.csv` outside the repo; the maximum level is the number of rows |
 | XP % by level difference | `ExperienceConstants` uses **the boss table** for all mobs (from −5 to −15 it gives less than the original for normal mobs, for example 30 % instead of 50 % at −10) |
-| XP cap per kill (1/10 of the level) | Does not exist |
+| XP cap per kill (1/10 of the level) | Done (BAL-04, `docs/design/exp-rules.md`): after the rate, per member's share |
 | XP sharing (damage, party) | Party half: see `docs/design/party-experience.md`; the split by damage between attackers does not exist: the last attacker takes everything |
-| Status points | 3 per level **without the cap at 90** |
+| Status points | Capped at level 90 (BAL-04); a character above it keeps what it has |
 | Refining, sash, trades, private shops | Do not exist (Phase 2, F2-04, F2-10) |
 
 ---
