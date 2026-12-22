@@ -19,7 +19,6 @@ public partial class PlayerEntity
     /// <summary>The server's clock in ms, the one the hit pace and the skill windows are measured with</summary>
     internal double ClockMs => Connection.Server.Clock.Elapsed.TotalMilliseconds;
 
-    /// <summary>The weapon worn, or null (bare hands)</summary>
     /// <summary>The resistance of the victim that counts against the weapon worn: one per melee weapon type, none bare-handed or with a bow (arrows have their own)</summary>
     internal override EPoint? WeaponResistPoint => WornWeapon() is { } weapon && weapon.IsType(EItemType.WEAPON)
         ? (EWeaponType)weapon.Subtype switch
@@ -33,6 +32,7 @@ public partial class PlayerEntity
         }
         : null;
 
+    /// <summary>The weapon worn, or null (bare hands)</summary>
     internal ItemData? WornWeapon()
     {
         var weapon = Inventory.EquipmentWindow.Weapon;

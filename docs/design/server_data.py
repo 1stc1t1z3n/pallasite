@@ -103,12 +103,19 @@ def read(path):
     return kind, rows
 
 
-def write_monsters(path, rows):
+def without_yang(rows):
+    """The monster table with the yang of every monster at 0, to know whether two are the same but for that."""
+    out = bytearray(rows)
+    for at in range(MIN_YANG, len(out), MONSTER.size):
+        out[at:at + 8] = bytes(8)
+    return out
+
+
+def pack_monsters(rows):
     packed = b"MCOZ" + _pack(rows)
     padded = packed + b"\0" * (-len(packed) % 8)
     body = b"MCOZ" + struct.pack("<3I", len(padded), len(packed) - 4, len(rows)) + _xtea(padded, KEYS[b"MMPT"], True)
-    with open(path, "wb") as f:
-        f.write(struct.pack(HEAD[b"MMPT"], b"MMPT", len(rows) // MONSTER.size, len(body)) + body)
+    return struct.pack(HEAD[b"MMPT"], b"MMPT", len(rows) // MONSTER.size, len(body)) + body
 
 
 def text(raw):
@@ -141,9 +148,11 @@ def selfcheck():
         struct.pack_into("<I", rows, n * MONSTER.size, 100 + n)
         struct.pack_into("<2I", rows, n * MONSTER.size + MIN_YANG, n, 2 * n)
     path = os.path.join(tempfile.mkdtemp(), "mob_proto")
-    write_monsters(path, bytes(rows))
+    with open(path, "wb") as f:
+        f.write(pack_monsters(bytes(rows)))
     kind, back = read(path)
     os.remove(path)
+    os.rmdir(os.path.dirname(path))
     assert kind == b"MMPT" and back == bytes(rows)
     assert [(m["id"], m["max_yang"]) for m in monsters(back)][-1] == (139, 78)
 

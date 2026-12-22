@@ -1553,7 +1553,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
         // the resistance to arrows before the defence, where a ranged skill takes it (a skill's own path does it after)
-        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, (int)victim.GetPoint(EPoint.RESIST_BOW));
+        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Entity.Resist(victim, EPoint.RESIST_BOW));
 
         var defence = ignoreDefence
             ? 0

@@ -144,6 +144,12 @@ internal partial class AtlasProvider : IAtlasProvider
     }
 
     /// <summary>
+    /// The four lines of a Town.txt, in the order the data has them: common, Shinsoo, Chunjo, Jinno
+    /// </summary>
+    internal static TownCoordinates FromLines(IReadOnlyList<Coordinates> lines) =>
+        new() { Common = lines[0], Shinsoo = lines[1], Chunjo = lines[2], Jinno = lines[3] };
+
+    /// <summary>
     /// Town.txt must contain 1 or 4 lines
     /// </summary>
     private async Task<TownCoordinates?> GetTownCordsAsync(string mapName)
@@ -172,7 +178,7 @@ internal partial class AtlasProvider : IAtlasProvider
 
         if (list.Count >= 4)
         {
-            return new TownCoordinates { Jinno = list[0], Shinsoo = list[1], Chunjo = list[2], Common = list[3] };
+            return FromLines(list);
         }
         else if (list.Count == 1)
         {
