@@ -74,8 +74,9 @@ public class AuthConnection : Connection, IAuthConnection
 
     private void RefuseVersion(string username)
     {
-        _logger.LogInformation("Login of {Username} from {RemoteIp} refused: client version {Version}, at least {Min}",
-            username, RemoteIpAddress, ClientVersion?.ToString() ?? "none (original client)",
+        // without the address: an old client is no attack, and a name next to an address is more than this line needs
+        _logger.LogInformation("Login of {Username} refused: client version {Version}, at least {Min}",
+            username, ClientVersion?.ToString() ?? "none (original client)",
             _minVersion?.ToString() ?? "a version");
         if (_minVersion is not null && ClientVersion is not null)
         {

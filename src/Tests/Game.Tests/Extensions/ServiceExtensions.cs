@@ -53,9 +53,9 @@ public static class ServiceExtensions
         var drained = true;
         if (services.GetService<WriteBehindQueue>() is { } writeBehind)
         {
-            using var cts = new CancellationTokenSource(timeout ?? DrainTimeout);
-            await writeBehind.StopAsync(cts.Token);
-            drained = !cts.IsCancellationRequested;
+            writeBehind.StopLimit = timeout ?? DrainTimeout;
+            await writeBehind.StopAsync(CancellationToken.None);
+            drained = writeBehind.NotWritten == 0;
         }
 
         await services.DisposeAsync();

@@ -21,6 +21,20 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Guild wars: `IGuildManager` and `GuildData`
+
+- `IGuildManager` gained `TryDisbandGuildAsync` (removes the guild unless it has a war that waits to start or runs,
+  checked in the same transaction) and `IsAtWarAsync` (two new members on an interface a plugin may implement).
+  `RemoveGuildAsync` is unchanged and removes the guild whatever its wars (its war rows go with it).
+- `GuildData` gained `LadderPoints`, `Wins`, `Draws` and `Losses` (new properties; a plugin that builds a `GuildData`
+  keeps compiling, and a new guild starts at the ladder points of `Game:Guild:LadderStart`).
+
+## Yang tables and the yang limit: `IDropProvider`, `YangLimit`, `PartyData`
+
+- `IDropProvider` (`Pallasite.Game.Services`, the server's project) changed: `CalculateDropPercentages` returns `(deltaPercentage, dropRange, yangDelta)` (the third is the kill's chance without the server rate of the items, for an item number 1 in a table, which is yang); `CalculateCommonDropItems`, `CalculateDropItemGroupItems` and `CalculateEtcDropItems` take `(delta, yangDelta, range)`; new `TableYangAmount(uint)` (the amount of a yang entry of a table after the server's yang rate). A plugin that implements or calls them recompiles and passes the new values.
+- A plugin that gives yang to a character (not a refund of what it took) must ask the one rule of the limit, `YangLimit.Refuses(current, final)` (`internal` in the server: a plugin without access checks the same: a character ends below 2,000,000,000 and one at or above it gains nothing more), or the character can pass what the shops, trades and quests refuse.
+- `PartyData` keeps the pace of role changes (one a second per leader) in internal members, `RoleChangeIntervalMs` and `RoleChangedAtMs`: nothing public changed.
+
 ## Storage lock (S2-60): `IRedisStore.SetIfAbsentAsync`
 
 `IRedisStore` gained `ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry)`: it sets the key only if it does not exist, with an expiry, and says whether it did (the storage lock of an account across cores). A plugin that implements `IRedisStore` adds it (`SET key value NX PX` on a real store). The enum `MoveReason` gained `StackSplit = 21`.
@@ -469,6 +483,22 @@ changes items or yang outside the server's own flows (shop, trade, quest, GM com
 Additions of the same item, not breaking: `MoveReason.PrivateShop` (22, a sale in a private shop), `EAntiFlags.MYSHOP` (bit 16: the item cannot be sold in a private shop), `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
 total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/item-history.md`.
 
+## Guild in memory on the player (S2-32)
+
+`IPlayerEntity` gained `GuildData? Guild`, the guild as read at login and refreshed when it changes. A class that implements `IPlayerEntity` outside the server must add it; nothing else changes.
+
+## Bans in the rankings
+
+`ISanctionService` has a new member, `BannedAmongAsync(accountIds, token)`: only a plugin that implements the interface stops compiling.
+
 ## Party roles (BAL-13)
 
 `IPartyManager` gained `SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)` (a class that implements the interface must add it), with the new enum `PartyRoleResult` (`Pallasite.API.Game.Party`). `PartyData` gained `Attackers` (the members the leader gave the attacker role; replaced under the manager's lock, never changed in place).
+
+## Sorting the bag (S2-67)
+
+Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsMoveOnly` list, so a sort never counts in the economy totals. A plugin that switches on every `MoveReason` should handle it like `StackMerged`.
+
+## Boxes with prizes (S2-68)
+
+Not breaking: `MoveReason.BoxOpened` (32) is new; it counts in the economy totals (the prizes are made by the box). A plugin that switches on every `MoveReason` should handle it.

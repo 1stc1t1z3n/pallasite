@@ -110,22 +110,21 @@ public class ChatFloodTests
     [Fact]
     public void Check_AllocatesNothing()
     {
-        using var world = new TickWorld(mobs: 0, players: 1, settings: DropMode);
+        using var world = new TickWorld(mobs: 0, players: 1, settings: new Dictionary<string, string?>(DropMode)
+            { ["Game:Chat:DroppedMessagesToKick"] = "10000" }); // no limit: a count may be taken more than once
         var player = world.Players[0];
         player.Player.Level = 15;
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 20; i++) player.AllowChat();
-            player.CanShout();
-            player.Shouted();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+                for (var i = 0; i < 20; i++) player.AllowChat();
+                player.CanShout();
+                player.Shouted();
+        });
 
         Round(); // JIT
         Round().Should().Be(0);
-        world.Connections[0].Closed.Should().BeFalse("drops short of the 100 that close it");
+        world.Connections[0].Closed.Should().BeFalse();
     }
 
     private static readonly Dictionary<string, string?> WhisperDropMode =
@@ -246,19 +245,18 @@ public class ChatFloodTests
     [Fact]
     public void WhisperCheck_AllocatesNothing()
     {
-        using var world = new TickWorld(mobs: 0, players: 1, settings: WhisperDropMode);
+        using var world = new TickWorld(mobs: 0, players: 1, settings: new Dictionary<string, string?>(WhisperDropMode)
+            { ["Game:Chat:DroppedMessagesToKick"] = "10000" }); // no limit: a count may be taken more than once
         var player = world.Players[0];
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 6; i++)
-            {
-                if (player.AllowWhisper()) player.Whispered();
-            }
+                for (var i = 0; i < 6; i++)
+                {
+                    if (player.AllowWhisper()) player.Whispered();
+                }
 
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+        });
 
         Round(); // JIT
         Round().Should().Be(0);

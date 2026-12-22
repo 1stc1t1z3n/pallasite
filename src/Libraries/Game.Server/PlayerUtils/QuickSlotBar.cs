@@ -109,6 +109,22 @@ public class QuickSlotBar : IQuickSlotBar
         }
     }
 
+    /// <summary>
+    /// The shortcuts to items of the bag follow them to another cell (the sort): <paramref name="cellOf"/> gives the new cell of the
+    /// item that was in a cell. One packet for each shortcut that changed (at most eight).
+    /// </summary>
+    internal void Follow(Func<ushort, ushort> cellOf)
+    {
+        ArgumentNullException.ThrowIfNull(cellOf);
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (_slots[i] is not { Type: ItemType } slot) continue;
+            var cell = cellOf((ushort)slot.Position);
+            if (cell == slot.Position) continue;
+            Add((byte)i, new QuickSlotData { Type = slot.Type, Position = (byte)cell });
+        }
+    }
+
     public void Remove(byte position)
     {
         if (position >= 8)

@@ -286,18 +286,55 @@ public sealed class TokenSessionTests : IAsyncLifetime
         (await _shared.ExistsAsync(SessionManager.OwnerKey(AccountId))).Should().Be(1);
     }
 
+    // S2-55: a second process with the id of a live one stops at the start (exit code 78), and frees nothing
     [Fact]
-    public async Task CoreRestart_AnotherLiveCoreWithTheSameId_FreesNothingAsync()
+    public async Task CoreStart_AnotherLiveCoreWithTheSameId_StopsWithAClearLine_AndFreesNothingAsync()
     {
         var coreA = Core(13001);
         await IssueTokenAsync(KEY);
         (await LoginAsync(await NewConnectionAsync(core: Core(13001)), KEY)).Should().BeTrue();
         await _shared.SetAsync(SessionManager.AliveKey(coreA), "another instance", SessionManager.AliveTtl);
 
-        await RestartAsync(coreA);
+        var start = () => RestartAsync(coreA);
 
+        (await start.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should()
+            .Contain("another process runs the core 127.0.0.1:13001 on this cache");
+        (await _shared.GetAsync<string>(SessionManager.AliveKey(coreA))).Should().Be("another instance");
         (await _shared.ExistsAsync(AccountTokenKey)).Should().Be(1, "the other core with this id keeps its player");
         (await _shared.ExistsAsync(SessionManager.OwnerKey(AccountId))).Should().Be(1);
+    }
+
+    // S2-55: a crashed process (it never gave the id back) frees it by itself once its lease is not renewed
+    [Fact]
+    public async Task CoreStart_AfterACrash_GetsTheIdOnceTheLeaseRunsOutAsync()
+    {
+        var coreA = Core(13001);
+        await _shared.SetAsync(SessionManager.AliveKey(coreA), "crashed", TimeSpan.FromMilliseconds(200));
+        var start = () => RestartAsync(coreA);
+        await start.Should().ThrowAsync<FatalLoadException>();
+
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+
+        await RestartAsync(coreA);
+    }
+
+    // S2-55: a clean stop gives the id back at once
+    [Fact]
+    public async Task CoreStop_GivesTheIdBack_SoTheNextStartRunsAsync()
+    {
+        var coreA = Core(13001);
+        var cache = Substitute.For<ICacheManager>();
+        cache.Shared.Returns(_shared);
+        cache.Server.Returns(_server);
+        await using (var manager = new SessionManager(new ListLogger<SessionManager>(), cache,
+                         Substitute.For<IGameServer>(), coreA))
+        {
+            await manager.LoadAsync(TestContext.Current.CancellationToken);
+            (await _shared.ExistsAsync(SessionManager.AliveKey(coreA))).Should().Be(1);
+        }
+
+        (await _shared.ExistsAsync(SessionManager.AliveKey(coreA))).Should().Be(0);
+        await RestartAsync(coreA);
     }
 
     [Fact]
@@ -636,6 +673,8 @@ public sealed class TokenSessionTests : IAsyncLifetime
             .Returns(c => real.SetAsync(c.ArgAt<string>(0), c.ArgAt<object>(1)));
         spy.SetAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>())
             .Returns(c => real.SetAsync(c.ArgAt<string>(0), c.ArgAt<object>(1), c.ArgAt<TimeSpan>(2)));
+        spy.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>())
+            .Returns(c => real.SetIfAbsentAsync(c.ArgAt<string>(0), c.ArgAt<object>(1), c.ArgAt<TimeSpan>(2)));
         spy.ExpireAsync(Arg.Any<string>(), Arg.Any<TimeSpan>())
             .Returns(c => real.ExpireAsync(c.ArgAt<string>(0), c.ArgAt<TimeSpan>(1)));
         spy.DelAsync(Arg.Any<string>()).Returns(c => real.DelAsync(c.Arg<string>()));

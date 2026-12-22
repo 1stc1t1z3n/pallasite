@@ -34,6 +34,7 @@ public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
 
         await _guildManager.RemoveGuildAsync(guild.Id);
         await _services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
+        _services.GetService<GuildWars.GuildWarManager>()?.GuildGone(guild.Id, guild.Name); // its wars go with it
 
         if (onlineMembers is not null)
             foreach (var member in onlineMembers)

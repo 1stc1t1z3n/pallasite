@@ -43,7 +43,7 @@ public class SkillAllocationTests
             mobs.Sum(m => (double)m.Health).Should().BeLessThan(healthBefore, "the skill hits");
 
             const int Uses = 500;
-            var allocated = TickAllocationTests.AllocatedWithoutGc(() =>
+            var allocated = AllocationProbe.Bytes(() =>
             {
                 for (var i = 0; i < Uses; i++) Use();
             });

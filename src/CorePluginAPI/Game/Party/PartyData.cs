@@ -25,6 +25,12 @@ public class PartyData
     /// </summary>
     public IReadOnlyList<uint> Attackers { get; set; } = [];
 
+    /// <summary>The least time between two role changes of the leader (each writes to the whole party), in milliseconds</summary>
+    internal int RoleChangeIntervalMs { get; set; } = 1000;
+
+    /// <summary>When the leader last changed a role, on the server clock in milliseconds (a very old value: never)</summary>
+    internal double RoleChangedAtMs { get; set; } = double.NegativeInfinity;
+
     /// <summary>
     /// Members, online or not. Only <see cref="IPartyManager"/> replaces this list, under its lock, and it is never
     /// changed in place: a reader on any thread always iterates a consistent snapshot.

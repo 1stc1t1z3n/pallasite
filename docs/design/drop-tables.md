@@ -94,7 +94,7 @@ of the times; "Count" is how many come together.
   metins from 75 up, which gave none.
 - **Change and add** are the same two items for pieces above level 40.
 - **A first grade sash** is where the sash system begins: without it there is nothing to combine.
-- **Boss boxes** wait: the server cannot open a box yet. Until then the boss drops its prizes on the ground, the same ones the box
+- **Boss boxes:** the server opens boxes now (`item-boxes.md`). Until the data has the groups, the boss drops its prizes on the ground, the same ones the box
   would have.
 
 **Upgrade level of a piece:**
@@ -291,7 +291,7 @@ python -I docs/design/drop_tables.py --data <server>/data --counts counts.tsv
 | What | Why it matters | Who |
 |---|---|---|
 | **A warning at the start of the server** when no monster has yang | Worth it: one line in the log, once, after the monster table is read. The server runs without a single error in that state, and nobody notices until the players have no yang | gameplay-engineer |
-| **Boxes** | The server cannot open one yet (section 2) | gameplay-engineer |
+| **Boxes** | The server opens them (`item-boxes.md`); the groups of the boss boxes are still to be written (section 2) | balance-designer |
 | **Leadership books** | The attack bonus of a party depends on that skill, and the server does not read those books yet. When it does, they come in here | gameplay-engineer |
 | **The demon tower and other dungeons** | Their monsters are on no map, so they are not covered. Their materials come from metins for now | with the dungeons |
 

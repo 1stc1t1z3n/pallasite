@@ -7,6 +7,8 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pallasite;
+using Pallasite.API;
+using Pallasite.Auth.Persistence;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
@@ -32,10 +34,11 @@ public sealed class ManagementReadsTests
         return http;
     }
 
-    private static async Task<TestServer> StartAsync()
+    private static async Task<TestServer> StartAsync(Action<IServiceCollection>? replace = null)
     {
         var server = new TestServer
         {
+            ReplaceServices = replace ?? (_ => { }),
             Configuration = new Dictionary<string, string?>
             {
                 ["Management:Address"] = "http://127.0.0.1:0",
@@ -48,13 +51,99 @@ public sealed class ManagementReadsTests
         return server;
     }
 
-    private static Player NewPlayer(uint id, string name, byte level, uint experience, uint? guild = null) => new()
+    private static Player NewPlayer(uint id, string name, byte level, uint experience, uint? guild = null, Guid? account = null) => new()
     {
-        Id = id, AccountId = Guid.NewGuid(), Name = name, Empire = EEmpire.SHINSOO, CreatedAt = default, UpdatedAt = default,
+        Id = id, AccountId = account ?? Guid.NewGuid(), Name = name, Empire = EEmpire.SHINSOO, CreatedAt = default, UpdatedAt = default,
         PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = level, Experience = experience, Gold = 12345, St = 0, Ht = 0, Dx = 0,
         Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0,
         AvailableStatusPoints = 0, AvailableSkillPoints = 0, GuildId = guild
     };
+
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Ahead;
+    }
+
+    /// <summary>Ana leads Lobos and Rui leads Corvos; each has an account that can be sanctioned. The clock jumps over the 30 seconds of the cached list.</summary>
+    private static async Task<(TestServer Server, Clock Clock, Guid Ana, Guid Rui)> StartWithLeadersAsync(Func<string, Task>? onSanctions, CancellationToken ct)
+    {
+        var clock = new Clock();
+        var server = await StartAsync(services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            if (onSanctions is not null) CloseSaveTests.Decorate<ISanctionService>(services, onSanctions);
+        });
+        var accounts = new List<Guid>();
+        foreach (var name in new[] { "contaana", "contarui" }) await server.CreateAccountAsync(name);
+        await using var scope = server.Services.CreateAsyncScope();
+        foreach (var name in new[] { "contaana", "contarui" })
+            accounts.Add((await scope.ServiceProvider.GetRequiredService<IAccountManager>().FindByNameAsync(name))!.Id);
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.Players.AddRange(NewPlayer(101, "Ana", 60, 0, account: accounts[0]), NewPlayer(102, "Rui", 50, 0, account: accounts[1]), NewPlayer(103, "Zé", 40, 0));
+        await db.SaveChangesAsync(ct);
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        await guilds.CreateGuildAsync("Lobos", 101, ct);
+        await guilds.CreateGuildAsync("Corvos", 102, ct);
+        return (server, clock, accounts[0], accounts[1]);
+    }
+
+    private static async Task<List<string?>> ColumnAsync(HttpClient site, string ranking, string field, CancellationToken ct) =>
+        [.. (await site.GetFromJsonAsync<JsonElement>("/management/v1/rankings/" + ranking, ct)).EnumerateArray().Select(x => x.GetProperty(field).GetString())];
+
+    [Fact]
+    public async Task ABannedAccount_IsNotInTheRanking_AndItsGuildShowsNoLeader_UntilTheBanIsLiftedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, clock, ana, rui) = await StartWithLeadersAsync(null, ct);
+        await using var _ = server;
+        using var site = Client(server, Site);
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var sanctions = scope.ServiceProvider.GetRequiredService<ISanctionService>();
+            await sanctions.ApplyAsync(ana, SanctionKind.BAN, "x", "GM", token: ct);
+            await sanctions.ApplyAsync(rui, SanctionKind.SUSPEND, "x", "GM", DateTime.UtcNow.AddDays(1), token: ct); // it ends by itself: he stays
+        }
+
+        (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Rui", "Zé");
+        (await site.GetFromJsonAsync<JsonElement>("/management/v1/rankings/level", ct))[0].GetProperty("rank").GetInt32().Should().Be(1); // the places close up
+        (await ColumnAsync(site, "guilds", "name", ct)).Should().Equal("Lobos", "Corvos");
+        (await ColumnAsync(site, "guilds", "leader", ct)).Should().Equal(null, "Rui");
+
+        await using (var scope = server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<ISanctionService>().LiftAllAsync(ana, "GM", token: ct);
+        clock.Ahead = TimeSpan.FromSeconds(31);
+        (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Ana", "Rui", "Zé");
+        (await ColumnAsync(site, "guilds", "leader", ct)).Should().Equal("Ana", "Rui");
+    }
+
+    /// <summary>The auth server fails or hangs: the ranking comes all the same and in time, without who was known to be banned, and the log says it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithoutTheBans_TheRankingIsServedWithTheLastOnesKnownAsync(bool hangs)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var down = true;
+        var (server, clock, ana, _) = await StartWithLeadersAsync(method =>
+            !down || method != nameof(ISanctionService.BannedAmongAsync) ? Task.CompletedTask
+            : hangs ? Task.Delay(Timeout.Infinite, ct) : throw new HttpRequestException("the auth server is down"), ct);
+        await using var stop = server;
+        using var site = Client(server, Site);
+        await using (var scope = server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<ISanctionService>().ApplyAsync(ana, SanctionKind.BAN, "x", "GM", token: ct);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Ana", "Rui", "Zé"); // nothing is known yet
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        server.Logs.Should().Contain(l => l.Contains("the bans could not be read", StringComparison.Ordinal) && l.Contains("only the 0", StringComparison.Ordinal));
+
+        (down, clock.Ahead) = (false, TimeSpan.FromSeconds(31));
+        (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Rui", "Zé");
+        (down, clock.Ahead) = (true, TimeSpan.FromSeconds(62));
+        (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Rui", "Zé");
+        server.Logs.Should().Contain(l => l.Contains("only the 1", StringComparison.Ordinal));
+    }
 
     [Fact]
     public async Task TheRankings_AreForTheSite_OrderedByLevelThenExperience_AndShowNoStaffNoIdNoAccountAsync()

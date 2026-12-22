@@ -50,11 +50,10 @@ public class PlayerTextTests
     public void Accents_Colours_AndLinks_StayAsTheyAre_WithoutAllocating(string text)
     {
         PlayerText.Clean(text); // warm up
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        string? clean = null;
 
-        var clean = PlayerText.Clean(text);
+        AllocationProbe.Bytes(() => clean = PlayerText.Clean(text)).Should().Be(0);
 
-        GC.GetAllocatedBytesForCurrentThread().Should().Be(before);
         clean.Should().BeSameAs(text);
     }
 

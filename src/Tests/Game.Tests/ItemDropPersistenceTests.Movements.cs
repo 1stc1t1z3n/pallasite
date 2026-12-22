@@ -441,7 +441,7 @@ public partial class ItemDropPersistenceTests
 
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         using var service = new MovementRetentionService(_services.GetRequiredService<IServiceScopeFactory>(),
-            Microsoft.Extensions.Options.Options.Create(new MovementOptions { RetentionDays = 5, BatchSize = 2, WarnRows = 4 }),
+            Microsoft.Extensions.Options.Options.Create(new MovementOptions { RetentionDays = 5, BatchSize = 2, Pause = TimeSpan.Zero, WarnRows = 4 }),
             TimeProvider.System, NullLogger<MovementRetentionService>.Instance);
 
         (await service.WarnWhenBigAsync(TestContext.Current.CancellationToken)).Should().Be(5);
@@ -450,6 +450,38 @@ public partial class ItemDropPersistenceTests
         _db.ChangeTracker.Clear();
         (await _db.ItemMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
         (await _db.YangMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+    }
+
+    /// <summary>Stopped in the middle of a year of lines: what is deleted stays deleted, a pause does not hold the stop, and the next run goes on</summary>
+    [Fact]
+    public async Task Retention_StoppedInTheMiddle_GoesOnAtTheNextRunAsync()
+    {
+        await ClearLogAsync();
+        for (var i = 0; i < 10; i++) _db.ItemMovements.Add(new ItemMovement { At = DateTime.UtcNow.AddDays(-10), Reason = R(MoveReason.Dropped), Count = 1 });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        MovementRetentionService Service(TimeSpan pause) => new(_services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Options.Options.Create(new MovementOptions { RetentionDays = 5, BatchSize = 2, Pause = pause }), TimeProvider.System, NullLogger<MovementRetentionService>.Instance);
+
+        using var stop = new CancellationTokenSource();
+        using var slow = Service(TimeSpan.FromMinutes(5));
+        var purge = slow.PurgeAsync(stop.Token);
+        for (var i = 0; i < 100 && await _db.ItemMovements.CountAsync(TestContext.Current.CancellationToken) == 10; i++) await Task.Delay(50, TestContext.Current.CancellationToken);
+        await stop.CancelAsync();
+        var stopped = false;
+        try
+        {
+            await purge;
+        }
+        catch (OperationCanceledException)
+        {
+            stopped = true;
+        }
+
+        stopped.Should().BeTrue();
+        (await _db.ItemMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(8, "one statement of two, and then the pause");
+
+        using var next = Service(TimeSpan.Zero);
+        (await next.PurgeAsync(TestContext.Current.CancellationToken)).Should().Be(8);
     }
 
     /// <summary>From the bag to the equipment window (and back), saved with no scope: no line and no movement without a reason</summary>

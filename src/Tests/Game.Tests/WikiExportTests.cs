@@ -55,11 +55,11 @@ public sealed class WikiExportTests : IDisposable
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
-    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false)
+    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
-        ItemData[] items = [Item(10, 11, 1), Item(11, 13, 2), Item(12, 14, 3), Item(13), Item(14), Item(20), Item(28030), Item(28130), Item(50, teaches: ESkill.COMBO), Item(99, 13, 1)];
+        ItemData[] items = [.. yangItem ? [Item(1)] : Array.Empty<ItemData>(), Item(10, 11, 1), Item(11, 13, 2), Item(12, 14, 3), Item(13), Item(14), Item(20), Item(28030), Item(28130), Item(50, teaches: ESkill.COMBO), Item(99, 13, 1)];
         SkillData Skill(ESkill id, ESkillCategoryType type, ESkillFlags flags = 0) => new() { Id = id, Name = "Skill", Type = type, Flags = flags };
         SkillData[] skills = [Skill(ESkill.THREE_WAY_CUT, ESkillCategoryType.WARRIOR_SKILLS), Skill(ESkill.LEADERSHIP, ESkillCategoryType.PASSIVE_SKILLS, ESkillFlags.DISABLE_BY_POINT_UP),
             Skill(ESkill.COMBO, ESkillCategoryType.PASSIVE_SKILLS, ESkillFlags.DISABLE_BY_POINT_UP), Skill(ESkill.HORSE_CHARGE, ESkillCategoryType.HORSE_SKILLS), Skill(ESkill.MINING, ESkillCategoryType.PASSIVE_SKILLS)];
@@ -135,6 +135,28 @@ public sealed class WikiExportTests : IDisposable
         Chances(8001).Sum().Should().BeApproximately(100, 0.001); // 50 x3
         files["monsters"].First().GetProperty("yang").ToString().Should().Be("""{"min":20,"max":40}""");
         files["rules"].Single().GetProperty("yangChanceRate").GetInt32().Should().Be(200);
+    }
+
+    /// <summary>Yang in an item table (item number 1): its chance has the rate of the yang, not the rate of the items, and its amount the rate of the yang</summary>
+    [Fact]
+    public async Task YangOfATable_ShowsItsAmountAtTheYangRate_AndItsChanceWithoutTheItemRateAsync()
+    {
+        Fill();
+        var file = Path.Combine(Data, "mob_drop_item.txt");
+        // the yang in the three kinds of group: a drop group, a kill group and a level group
+        var text = (await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))
+            .Replace("\t2\t12\t1\t10\t0\n", "\t2\t1\t5\t10\t0\n", StringComparison.Ordinal)
+            .Replace("\t1\t20\t2\t50\n", "\t1\t1\t3\t50\n", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(file, text + "Group\ty\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t1\t10\t10\n}\n", TestContext.Current.CancellationToken);
+
+        var files = await BuildAsync(itemRate: 300, yangRate: 200, yangItem: true);
+
+        var rows = files["drops"].Where(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() is 1 or 10)
+            .Select(d => (Item: d.GetProperty("item").GetUInt32(), Count: d.GetProperty("count").GetUInt32(), Rule: d.GetProperty("rule").GetString())).ToList();
+        // at x2: 10 -> 20 (drop group), 5 -> 10 (kill group), 3 -> 6 (level group); the item 10 keeps its count
+        rows.Should().BeEquivalentTo([(10u, 1u, "each"), (1u, 20u, "each"), (1u, 10u, "oneOf"), (1u, 6u, "fromLevel")]);
+        files["drops"].Single(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() == 1 && d.GetProperty("rule").GetString() == "each")
+            .GetProperty("chance").GetDouble().Should().Be(2.5, "x1 in its chance: the rate of the items (x3) is not in it");
     }
 
     /// <summary>The grade of a spirit stone for every roll there is</summary>
@@ -265,8 +287,7 @@ public sealed class WikiExportTests : IDisposable
 
         try
         {
-            string[] refused = [_server, _server + Path.DirectorySeparatorChar, Path.Combine(_server, "out"), Path.Combine(_server, "data", "..", "x"), Path.GetDirectoryName(_server)!, link, Path.Combine(link, "out"),
-                .. OperatingSystem.IsWindows() ? new[] { _server.ToUpperInvariant() } : []];
+            string[] refused = [_server, _server.ToUpperInvariant(), _server + Path.DirectorySeparatorChar, Path.Combine(_server, "out"), Path.Combine(_server, "data", "..", "x"), Path.GetDirectoryName(_server)!, link, Path.Combine(link, "out")];
             foreach (var folder in refused)
             {
                 using var error = new StringWriter();

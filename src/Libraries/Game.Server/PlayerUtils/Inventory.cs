@@ -267,6 +267,7 @@ public class Inventory : IInventory
 
     private async Task<bool> PlaceMarkedAsync(ItemInstance item)
     {
+        if (Sealed) return false;
         for (var i = 0; i < _pages.Length; i++)
         {
             var page = _pages[i];
@@ -335,6 +336,7 @@ public class Inventory : IInventory
 
     private async Task<bool> PlaceMarkedAsync(ItemInstance item, ushort position)
     {
+        if (Sealed) return false;
         var pageSize = _width * _height;
         var page = position / pageSize;
         if (page >= _pages.Length)
@@ -395,6 +397,7 @@ public class Inventory : IInventory
     /// </summary>
     internal bool TryPlaceFirstFree(ItemInstance item)
     {
+        if (Sealed) return false;
         var pageSize = _width * _height;
         for (var i = 0; i < _pages.Length; i++)
         {
@@ -409,11 +412,80 @@ public class Inventory : IInventory
         return false;
     }
 
+    /// <summary>The place of an item in the order of the sort: equipment, potions (what is used), materials (stones), books, the rest</summary>
+    internal int SortKindOf(ItemInstance item) => (EItemType?)(_itemManager.GetItem(item.ItemId)?.Type) switch
+    {
+        EItemType.WEAPON or EItemType.ARMOR or EItemType.COSTUME or EItemType.ROD or EItemType.PICK => BagSort.KindEquipment,
+        EItemType.USE => BagSort.KindPotions,
+        EItemType.METIN => BagSort.KindMaterials,
+        EItemType.SKILLBOOK => BagSort.KindBooks,
+        _ => BagSort.KindRest,
+    };
+
     /// <summary>The most one stack holds, as in the original</summary>
     internal const byte MaxStack = 200;
 
+    /// <summary>
+    /// The bag takes no new item (a sort is being written): every way an item is placed here answers as a full bag, so
+    /// a pickup, a purchase, a reward, a trade or an unequip waits for another time. Only the tick changes it.
+    /// </summary>
+    internal bool Sealed { get; set; }
+
+    /// <summary>In memory only: the items leave their cells and the list (the first half of moving them, see <see cref="Attach"/>)</summary>
+    internal bool Detach(IEnumerable<ItemInstance> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var all = true;
+        foreach (var item in items)
+        {
+            all &= IsInCell(item);
+            RemoveItem(item);
+        }
+
+        return all;
+    }
+
+    /// <summary>The item is the one in the cell its <see cref="ItemInstance.Position"/> says (and so a removal by position takes it out)</summary>
+    internal bool IsInCell(ItemInstance item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var pageSize = _width * _height;
+        var page = item.Position / pageSize;
+        return page < _pages.Length && ReferenceEquals(_pages[page].GetItem(item.Position - page * pageSize), item);
+    }
+
+    /// <summary>
+    /// Some item has a write in flight (<see cref="Mark"/>). Flows that take an item out of its cell, or reserve a cell for one
+    /// that is coming in, mark it before their first await, so while this is true the cells and the list do not say all that is going on
+    /// </summary>
+    internal bool AnyBusy => _busy.Count > 0;
+
+    /// <summary>
+    /// In memory only: the items take the cell their <see cref="ItemInstance.Position"/> says and join the list. False when one does
+    /// not fit (then the ones before it stay placed: the caller takes them out with <see cref="Detach"/> or ends the session).
+    /// </summary>
+    internal bool Attach(IEnumerable<ItemInstance> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var pageSize = _width * _height;
+        foreach (var item in items)
+        {
+            var page = (int)(item.Position / pageSize);
+            if (page >= _pages.Length || !_pages[page].Place(item, item.Position - page * pageSize)) return false;
+            _items.Add(item);
+        }
+
+        return true;
+    }
+
+    /// <summary>The sort's view of the bag: the page layout and the most one stack holds</summary>
+    internal (int Width, int Height, int Pages) Layout => (_width, _height, _pages.Length);
+
+    /// <summary>The size in cells of an item (1 to 3; 1 when its proto is unknown)</summary>
+    internal int CellsOf(ItemInstance item) => Math.Max((int)(_itemManager.GetItem(item.ItemId)?.Size ?? 1), 1);
+
     /// <summary>The proto flag of an item that stacks</summary>
-    private const uint StackableFlag = 1 << 2;
+    internal const uint StackableFlag = 1 << 2;
 
     /// <summary>
     /// Stackable by the proto and with nothing of its own: a socket or a bonus (also a timed item's clock, which sits in
@@ -437,7 +509,7 @@ public class Inventory : IInventory
     internal List<(ItemInstance Stack, byte Add)> PlanJoins(ItemInstance item, Func<ItemInstance, bool>? held = null)
     {
         var plan = new List<(ItemInstance, byte)>();
-        if (!CanStack(item)) return plan;
+        if (Sealed || !CanStack(item)) return plan;
         var left = (int)item.Count;
         foreach (var stack in _items.Where(s => s.ItemId == item.ItemId && s.Count < MaxStack).OrderBy(s => s.Position))
         {
@@ -452,7 +524,7 @@ public class Inventory : IInventory
     }
 
     /// <summary>A free place for the item's own size somewhere in the bag</summary>
-    internal bool HasFreeSlotFor(ItemInstance item) => _pages.Any(p => p.HasSpaceFor(item));
+    internal bool HasFreeSlotFor(ItemInstance item) => !Sealed && _pages.Any(p => p.HasSpaceFor(item));
 
     /// <summary>
     /// In memory only (a reward decided before its write): fills the stacks of its kind, then takes the first free slot with
@@ -503,7 +575,8 @@ public class Inventory : IInventory
         }
 
         _items.Remove(item);
-        _pages[page].RemoveItem(item.Position - page * pageSize);
+        // only the cell that holds this very item is cleared: a stale position never empties the cell of another one
+        if (IsInCell(item)) _pages[page].RemoveItem(item.Position - page * pageSize);
     }
 
     public ItemInstance? GetItem(ushort position)

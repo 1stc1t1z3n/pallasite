@@ -203,7 +203,7 @@ public sealed class SingleSessionTests
         var connection = ConnectionOf(server, accountId);
         connection.Close();
         release.SetResult();
-        await connection.ExecuteTask!.WaitAsync(TestServer.ConditionTimeout, ct); // the handler ran to its end
+        await connection.ReadEnded.WaitAsync(TestServer.ConditionTimeout, ct); // the handler ran to its end
 
         connection.Player.Should().BeNull();
         using var scope = server.Services.CreateScope();
@@ -282,7 +282,7 @@ public sealed class SingleSessionTests
         connection.Close();
         await connection.Closing.WaitAsync(TestServer.ConditionTimeout, ct); // its close ran with no player
         release.SetResult();
-        await connection.ExecuteTask!.WaitAsync(TestServer.ConditionTimeout, ct);
+        await connection.ReadEnded.WaitAsync(TestServer.ConditionTimeout, ct);
 
         await WaitUntilFreedAsync(server, character.Id, ct);
     }

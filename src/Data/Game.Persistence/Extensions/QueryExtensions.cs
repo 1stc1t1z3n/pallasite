@@ -87,6 +87,10 @@ public static class QueryExtensions
             Level = x.Level,
             Experience = x.Experience,
             Gold = x.Gold,
+            LadderPoints = x.LadderPoints,
+            Wins = x.Wins,
+            Draws = x.Draws,
+            Losses = x.Losses,
             OwnerId = x.OwnerId,
             MaxMemberCount = x.MaxMemberCount,
             Members = x.Members.Select(member => new GuildMemberData
