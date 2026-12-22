@@ -112,7 +112,7 @@ public static class ServiceExtensions
 
         // sink to files
         var files = configuration.GetSection(LogFileOptions.Section).Get<LogFileOptions>() ?? new();
-        if (files.KeepDays > 0) AddFiles(config, Path.GetFullPath(files.Folder), files);
+        if (files.KeepDays > 0) LogFiles.AddTo(config, Path.GetFullPath(files.Folder), files, MESSAGE_TEMPLATE);
 
         config.ReadFrom.Configuration(configuration);
 
@@ -125,24 +125,4 @@ public static class ServiceExtensions
         return services;
     }
 
-    /// <summary>
-    /// A file a day, and another one when it is full: a single file with a size limit stops writing at the limit, and what happens after it is lost. A
-    /// file goes when its day is older than <see cref="LogFileOptions.KeepDays"/>, because lines can have addresses of players.
-    /// </summary>
-    internal static LoggerConfiguration AddFiles(LoggerConfiguration config, string folder, LogFileOptions options)
-    {
-        // the one of the versions that had a single file: the rolling never looks at it
-        var single = new FileInfo(Path.Combine(folder, "api.log"));
-        if (single.Exists && single.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-options.KeepDays)) single.Delete();
-        return config.WriteTo.File(Path.Combine(folder, "api-.log"),
-            rollingInterval: RollingInterval.Day,
-            fileSizeLimitBytes: Math.Max(1, options.MaxFileMegabytes) * 1024L * 1024,
-            rollOnFileSizeLimit: true,
-            retainedFileTimeLimit: TimeSpan.FromDays(options.KeepDays),
-            // of all the days: a flood of lines fills this and not the disk of the database
-            retainedFileCountLimit: Math.Max(1, options.MaxFiles),
-            buffered: true,
-            flushToDiskInterval: TimeSpan.FromSeconds(1), // a crash loses a second and not a buffer
-            outputTemplate: MESSAGE_TEMPLATE);
-    }
 }

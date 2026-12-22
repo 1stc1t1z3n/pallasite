@@ -15,9 +15,9 @@ public sealed class LogFilesTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private string[] Files => [.. Directory.GetFiles(_folder).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
+    private string[] Files => [.. Directory.GetFiles(_folder).Where(f => !f.EndsWith(".lock", StringComparison.Ordinal)).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
 
-    private Serilog.Core.Logger Open(LogFileOptions? options = null) => ServiceExtensions.AddFiles(new LoggerConfiguration(), _folder, options ?? new()).CreateLogger();
+    private Serilog.Core.Logger Open(LogFileOptions? options = null) => LogFiles.AddTo(new LoggerConfiguration(), _folder, options ?? new(), "{Message:lj}{NewLine}").CreateLogger();
 
     /// <summary>What there was before: one file with a limit. It is here to show the fault, not to be used.</summary>
     [Fact]
@@ -44,25 +44,37 @@ public sealed class LogFilesTests : IDisposable
     public void FilesOlderThanTheDaysTheyAreKept_AreDeleted_AndNothingElseIs()
     {
         string Day(int ago) => $"api-{DateTime.Now.AddDays(-ago):yyyyMMdd}";
-        foreach (var name in new[] { Day(29) + ".log", Day(32) + ".log", Day(40) + "_001.log", "notes.txt", "api.log" }) File.WriteAllText(Path.Combine(_folder, name), "x");
+        foreach (var name in new[] { Day(29) + ".log", Day(32) + ".log", Day(40) + "_001.log", "notes.txt", "api.log", Day(40).Replace("api", "api3", StringComparison.Ordinal) + ".log", "api-notes.log" }) File.WriteAllText(Path.Combine(_folder, name), "x");
         File.SetLastWriteTimeUtc(Path.Combine(_folder, "api.log"), DateTime.UtcNow.AddDays(-31)); // of a version that had only one file
         using (var log = Open()) log.Information("now");
-        Files.Should().BeEquivalentTo(Day(29) + ".log", Day(0) + ".log", "notes.txt");
+        Files.Should().BeEquivalentTo(Day(29) + ".log", Day(0) + ".log", "notes.txt", "api-notes.log"); // also the ones of a third server that no longer runs
     }
 
-    /// <summary>The auth and the game of one machine in the same folder: each has its file</summary>
+    /// <summary>
+    /// The auth and the game of one machine in the same folder. In one file they would write over each other, and only Windows stops the second from opening
+    /// it: each has its own, with the same name after a restart.
+    /// </summary>
     [Fact]
-    public void TwoServers_CanShareTheFolder()
+    public void ServersInTheSameFolder_NeverShareAFile()
     {
-        using (var one = Open())
-        using (var other = Open())
+        for (var start = 0; start < 2; start++)
         {
-            one.Information("from one");
-            other.Information("from other");
+            using var one = Open();
+            using var other = Open();
+            using var third = Open();
+            for (var i = 0; i < 500; i++)
+            {
+                one.Information("from one {Line}", i);
+                other.Information("from other {Line}", i);
+                third.Information("from third {Line}", i);
+            }
         }
 
-        var text = string.Concat(Files.Select(f => File.ReadAllText(Path.Combine(_folder, f))));
-        text.Should().Contain("from one").And.Contain("from other");
+        string[] Lines(string name) => File.ReadAllLines(Path.Combine(_folder, $"{name}-{DateTime.Now:yyyyMMdd}.log"));
+        Files.Should().HaveCount(3);
+        Lines("api").Should().HaveCount(1000).And.OnlyContain(l => l.StartsWith("from one "));
+        Lines("api2").Should().HaveCount(1000).And.OnlyContain(l => l.StartsWith("from other "));
+        Lines("api3").Should().HaveCount(1000).And.OnlyContain(l => l.StartsWith("from third "));
     }
 
     [Fact]
