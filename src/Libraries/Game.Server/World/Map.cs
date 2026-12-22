@@ -219,6 +219,7 @@ public class Map : IMap, IMovementTerrain
 
         var channel = _serviceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
         var core = $"{_server.AdvertisedIpAddress}:{_server.Port}";
+        if (_serviceProvider.GetService<Channels.MapClaims>() is { } claims) await claims.ClaimAsync(channel, Name);
         await _cacheManager.SetAsync(channel.MapKey(Name), core);
         await _cacheManager.PublishAsync(channel.MapsTopic, $"{Name} {core}");
         if (channel.KeepsLegacyKeys)

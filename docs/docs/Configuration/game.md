@@ -176,13 +176,15 @@ several, each process runs one channel (`Hosting:ChannelId`), and every process 
 |`Id`|`int`||`true`|`1`|1 to 99, not repeated. The client is told this number when it enters the game|
 |`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
 |`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
-|`Port`|`int`|`0`|`false`|`13002`|if set, it must be the `Hosting:Port` of that process or the start stops|
+|`Port`|`int`|`0`|`false`|`13002`|the entry of the channel: where the clients come in. A channel of several cores shares one `Hosting:ChannelId`, and only one listens here; the others start and say so in the log. The server warns, 30 seconds after the start, if no core of the channel has registered a map on this port|
 |`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (used by the next step)|
 |`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy (used by the next step)|
 
 Each channel keeps its own keys in the shared cache: `ch<id>:maps:<map>` and the topic `ch<id>:maps`, so two channels on one cache do not
 overwrite each other's maps. Channel 1 also writes and reads the old `maps:<map>` and `maps`, so a process of the version before channels
-and one after can run together while a realm is upgraded. What the whole realm shares (accounts, friends, guilds, the shout) is not prefixed.
+and one after can run together while a realm is upgraded; `Hosting:LegacyMapKeys` `false` turns that off, once every process runs this version.
+A process also claims each map it holds as `ch<id>:owner:<map>`: a second process of the channel that holds the same map stops at the start (a crashed one frees it in 30 s).
+**One cache for one realm, with a password:** whoever can write in it decides where the clients are sent. What the whole realm shares (accounts, friends, guilds, the shout) is not prefixed.
 
 ### Dungeons
 

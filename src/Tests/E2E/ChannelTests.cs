@@ -62,6 +62,24 @@ public sealed class ChannelTests
     }
 
     [Fact]
+    public async Task ACoreThatIsNotTheEntryOfItsChannel_StartsAllTheSame()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Configuration = new Dictionary<string, string?>
+            {
+                ["Hosting:ChannelId"] = "1", ["Game:Channels:0:Id"] = "1", ["Game:Channels:0:Name"] = "CH1", ["Game:Channels:0:Port"] = "1",
+            },
+        };
+        await server.InitializeAsync();
+
+        var (bot, _) = await server.EnterGameAsync("nucleo", "Nucleo", ct);
+        await using var _b = bot;
+        bot.PacketLog.Should().Contain(e => e.Packet is Channel && ((Channel)e.Packet).ChannelNo == 1);
+    }
+
+    [Fact]
     public async Task WithNothingWritten_TheChannelIs1()
     {
         var ct = TestContext.Current.CancellationToken;

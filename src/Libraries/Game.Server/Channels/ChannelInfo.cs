@@ -14,9 +14,10 @@ public sealed class ChannelInfo
     public const int MaxId = 99;
 
     public ChannelInfo(int id, string name, int maxPlayers, int busyPercent, IReadOnlyList<ChannelEntry>? all = null, bool listed = false,
-        int reservedSeconds = 120)
+        int reservedSeconds = 120, bool legacyKeys = true)
     {
         ReservedSeconds = reservedSeconds;
+        _legacyKeys = legacyKeys;
         Id = id;
         Name = name;
         MaxPlayers = maxPlayers;
@@ -24,6 +25,8 @@ public sealed class ChannelInfo
         All = all ?? [];
         Listed = listed;
     }
+
+    private readonly bool _legacyKeys;
 
     public int Id { get; }
 
@@ -61,19 +64,22 @@ public sealed class ChannelInfo
         if (said is { Length: > 0 } && (!int.TryParse(said, out id) || id is < 1 or > MaxId))
             throw new FatalLoadException($"Hosting:ChannelId is 1 to {MaxId}, not '{said}'");
 
+        var legacy = !string.Equals(configuration["Hosting:LegacyMapKeys"], "false", StringComparison.OrdinalIgnoreCase);
         var legacyName = configuration["Management:ChannelName"] is { Length: > 0 and <= 32 } name ? name : "game";
-        if (list.Count == 0) return new ChannelInfo(id, legacyName, Default.MaxPlayers, Default.BusyPercent);
+        if (list.Count == 0) return new ChannelInfo(id, legacyName, Default.MaxPlayers, Default.BusyPercent, legacyKeys: legacy);
         var entry = list.FirstOrDefault(e => e.Id == id)
                     ?? throw new FatalLoadException($"Hosting:ChannelId {id} is not in Game:Channels ({string.Join(", ", list.Select(e => e.Id))})");
-        return new ChannelInfo(id, entry.Name, entry.MaxPlayers, entry.BusyPercent, list, listed: true, entry.ReservedSeconds);
+        return new ChannelInfo(id, entry.Name, entry.MaxPlayers, entry.BusyPercent, list, listed: true, entry.ReservedSeconds, legacy);
     }
 
-    /// <summary>The list may give this channel a port: it is the one the process listens on, or the start stops</summary>
-    public void Check(int ownPort)
-    {
-        if (Listed && All.First(e => e.Id == Id) is { Port: > 0 } entry && entry.Port != ownPort)
-            throw new FatalLoadException($"Game:Channels says channel {Id} listens on {entry.Port}, and Hosting:Port is {ownPort}");
-    }
+    /// <summary>
+    /// The port the list gives this channel, 0 when it gives none. It is where the clients come in: of the processes of a channel (several cores
+    /// share one <c>Hosting:ChannelId</c>) only one listens on it, so another port is not a mistake of the process
+    /// </summary>
+    public int EntryPort => Listed ? All.First(e => e.Id == Id).Port : 0;
+
+    /// <summary>This process is the entry of its channel, or the list names no entry port</summary>
+    public bool IsEntry(int ownPort) => EntryPort is 0 || EntryPort == ownPort;
 
     /// <summary>The cache key where the core of a map registers for this channel</summary>
     public string MapKey(string map) => $"ch{Id}:maps:{map}";
@@ -83,9 +89,19 @@ public sealed class ChannelInfo
     /// <summary>The topic where a core tells this channel that it holds a map</summary>
     public string MapsTopic => $"ch{Id}:maps";
 
+    // ponytail: the old keys go in the release after every process of the realm runs this version (a rolling upgrade needs both until then)
     /// <summary>
     /// Channel 1 also keeps the keys and the topic the version before channels used (<c>maps:&lt;map&gt;</c>, <c>maps</c>): a process that was not
-    /// upgraded yet reads only those, and an upgraded one finds the maps of a core that registered before the upgrade.
+    /// upgraded yet reads only those, and an upgraded one finds the maps of a core that registered before the upgrade. <c>Hosting:LegacyMapKeys</c>
+    /// <c>false</c> turns it off, once every process of the realm runs this version.
     /// </summary>
-    public bool KeepsLegacyKeys => Id == 1;
+    public bool KeepsLegacyKeys => Id == 1 && _legacyKeys;
+
+    /// <summary>The key a process of this channel takes for each map it holds: a second one with the same map is refused at the start</summary>
+    public string OwnerKey(string map) => $"ch{Id}:owner:{map}";
+
+    /// <summary>An address whose port is the entry of another channel of the list: it is not a core of this one</summary>
+    public bool BelongsToAnother(string address) =>
+        address is not null && address.LastIndexOf(':') is var at and > 0 && int.TryParse(address.AsSpan(at + 1), out var port) &&
+        All.Any(e => e.Id != Id && e.Port > 0 && e.Port == port);
 }

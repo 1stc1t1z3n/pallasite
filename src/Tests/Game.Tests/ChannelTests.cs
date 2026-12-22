@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using NSubstitute;
 using Microsoft.Extensions.Configuration;
 using Pallasite.Game;
 using Pallasite.Game.Channels;
@@ -62,14 +63,32 @@ public sealed class ChannelTests
     }
 
     [Fact]
-    public void ThePortOfTheList_MustBeTheOneTheProcessListensOn()
+    public void ThePortOfTheList_IsTheEntryOfTheChannel_AndAnotherCoreOfItIsNotAMistake()
     {
         var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), [Entry(1, "CH1", 13001), Entry(2, "CH2", 13002)]);
 
-        channel.Check(13002);
-        var act = () => channel.Check(13001);
-        act.Should().Throw<FatalLoadException>().WithMessage("*channel 2 listens on 13002*");
-        ChannelInfo.From(Config(("Hosting:ChannelId", "2")), [Entry(1, "CH1"), Entry(2, "CH2")]).Check(1); // no port in the list: any
+        channel.EntryPort.Should().Be(13002);
+        channel.IsEntry(13002).Should().BeTrue();
+        channel.IsEntry(13003).Should().BeFalse("a second core of the channel listens elsewhere, and it starts all the same");
+        ChannelInfo.From(Config(("Hosting:ChannelId", "2")), [Entry(1, "CH1"), Entry(2, "CH2")]).IsEntry(1).Should().BeTrue("no port in the list: any");
+        ChannelInfo.From(Config(), null).EntryPort.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1:13002", true)]
+    [InlineData("127.0.0.1:13003", false)]
+    [InlineData("127.0.0.1:113002", false)]
+    public async Task TheEntryIsUp_WhenACoreOfTheChannelRegisteredAnAddressWithItsPortAsync(string address, bool up)
+    {
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), [Entry(2, "CH2", 13002)]);
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.KeysAsync("ch2:maps:*").Returns(new ValueTask<string[]>(["ch2:maps:a1"]));
+        cache.GetAsync<string>("ch2:maps:a1").Returns(new ValueTask<string>(address));
+#pragma warning restore CA2012
+        using var watch = new ChannelEntryWatch(channel, cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChannelEntryWatch>.Instance);
+
+        (await watch.EntryIsUpAsync()).Should().Be(up);
     }
 
     [Fact]
@@ -84,6 +103,38 @@ public sealed class ChannelTests
         two.MapsTopic.Should().NotBe(one.MapsTopic);
         one.KeepsLegacyKeys.Should().BeTrue();
         two.KeepsLegacyKeys.Should().BeFalse("a second channel never wrote the old key, and must not read or write it");
+    }
+
+    [Fact]
+    public async Task AMapIsHeldByOneProcessOfAChannel_TheSecondStopsTheStartAsync()
+    {
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), null);
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.SetIfAbsentAsync("ch2:owner:a1", Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<bool>(true), new ValueTask<bool>(false));
+#pragma warning restore CA2012
+        using var first = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance);
+        using var second = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance);
+
+        await first.ClaimAsync(channel, "a1");
+        var act = () => second.ClaimAsync(channel, "a1");
+
+        (await act.Should().ThrowAsync<FatalLoadException>()).WithMessage("*channel 2 holds the map a1*");
+        channel.OwnerKey("a1").Should().Be("ch2:owner:a1");
+    }
+
+    [Fact]
+    public void AnAddressThatIsTheEntryOfAnotherChannel_IsNotACoreOfThisOne_AndTheOldKeysCanBeTurnedOff()
+    {
+        var list = new[] { Entry(1, "CH1", 13001), Entry(2, "CH2", 13002) };
+        var one = ChannelInfo.From(Config(), list);
+
+        one.BelongsToAnother("10.0.0.1:13002").Should().BeTrue();
+        one.BelongsToAnother("10.0.0.1:13001").Should().BeFalse();
+        one.BelongsToAnother("10.0.0.1:14000").Should().BeFalse();
+        one.BelongsToAnother("nonsense").Should().BeFalse();
+        one.KeepsLegacyKeys.Should().BeTrue();
+        ChannelInfo.From(Config(("Hosting:LegacyMapKeys", "false")), list).KeepsLegacyKeys.Should().BeFalse();
     }
 
     [Fact]
