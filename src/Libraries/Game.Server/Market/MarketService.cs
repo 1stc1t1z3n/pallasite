@@ -195,7 +195,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         // a day starts at 06:00; the counter is kept in the cache shared by the cores, and starts again if the cache is lost
         if (p.SharedCache is { } cache)
         {
-            var today = await cache.GetAsync<long>(DayKey(account));
+            // ponytail: read, then counted after the write: two characters of one account listing at the same moment can pass together,
+            // so the day can end one or two over the limit. A conditional counter in the database is the upgrade.
+            var today = await cache.GetAsync<int>(DayKey(account));
             if (today >= o.MaxListingsPerDay)
             {
                 p.SendText(Texts.Market.Day);

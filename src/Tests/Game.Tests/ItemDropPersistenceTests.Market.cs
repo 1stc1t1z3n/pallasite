@@ -132,6 +132,24 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task TheListingsOfTheDay_AreCountedAndLimited_WithTheInMemoryCacheToo()
+    {
+        await MarketSceneAsync();
+        var first = await BagItemAsync(MARKET_OK);
+        var second = await BagItemAsync(MARKET_OK);
+        var third = await BagItemAsync(MARKET_OK);
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager,
+            _time, NullLogger<MarketService>.Instance);
+
+        await SellAsync(first, 1_000);
+        await SellAsync(second, 1_000);
+        await SellAsync(third, 1_000);
+
+        (await ListingsAsync()).Should().HaveCount(2);
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Market.Day));
+    }
+
+    [Fact]
     public async Task AListingThatWasNotWritten_DoesNotCountForTheDay()
     {
         await MarketSceneAsync();

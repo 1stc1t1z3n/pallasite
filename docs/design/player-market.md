@@ -160,6 +160,7 @@ it ends, so holds cannot be used to start many purchases that have not been coun
 
 **Refused attempts count too.** The daily counters (purchases, holds) count the attempts that took a hold, also when the purchase was then
 refused or abandoned: a hold that did not end in a purchase is still one of the day. Only the listings of the day count what was written.
+Known ceiling: two characters of one account listing at the same moment can both pass the check, so a day may end one over its limit.
 
 **Repeated sales between two accounts.** In ME4 a warning goes to the staff when the same two accounts trade with each other
 more than a set number of times in a day (default 5), whatever the prices are: the usual-price warning needs ten sales to know
