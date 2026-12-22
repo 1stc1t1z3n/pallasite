@@ -4,6 +4,7 @@ using Pallasite.API.Packets;
 using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Party;
+using Pallasite.API.Packets.Market;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Packets.Shop;
@@ -140,6 +141,38 @@ public class ClientPacketTests
            "53 77 6F 72 64 z20 0A 00 00 00 0B 00 00 00 00"),
         ["PrivateShopSearchClose"] = new(new PrivateShopSearchClose(), "D9 00"),
         ["PrivateShopSearchBuy"] = new(new PrivateShopSearchBuy { Position = 3, ShopPid = 0x01020304 }, "DA 03 04 03 02 01 00"),
+        // ---- the market window (ours: headers 0xE0 to 0xE4, not used by the original client)
+        ["MarketAct"] = new(new MarketAct { Request = 1, Kind = 2, Number = 0x01020304, Price = 1000, Cell = 5, Days = 1 },
+            "E0 01 00 00 00 02 04 03 02 01 E8 03 00 00 05 00 01 00"),
+        ["MarketQuote"] = new(new MarketQuote { Request = 7, Number = 0x01020304 }, "E1 07 00 00 00 04 03 02 01 00"),
+        ["MarketSearch"] = new(new MarketSearch
+        {
+            Request = 1, Page = 2, Job = 1, ItemType = 3, ItemSubtype = 4, MinLevel = 5, MaxLevel = 6, MinPrice = 7, MaxPrice = 8, ItemName = "Sw"
+        }, "E2 01 00 00 00 02 00 01 03 04 05 06 07 00 00 00 08 00 00 00 53 77 z23 00"),
+        ["MarketSearch (defaults)"] = new(new MarketSearch(),
+            "E2 00 00 00 00 00 00 FF FF FF 00 FF 00 00 00 00 FF FF FF FF z25 00"),
+        ["MarketOwn"] = new(new MarketOwn { Request = 5, Kind = 2 }, "E3 05 00 00 00 02 00"),
+        ["MarketOpen"] = new(new MarketOpen { Request = 9 }, "E4 09 00 00 00 00"),
+        ["MarketReply"] = new(new MarketReply { Request = 1, Code = 4, Ok = 1, Number = 0x01020304 }, "E0 01 00 00 00 04 00 01 04 03 02 01", false),
+        ["MarketQuoteResult"] = new(new MarketQuoteResult
+        {
+            Request = 1, Number = 2, Price = 1000, Fee = 40, Open = 1, ToBox = 0, Usual = 900, Count = 1
+        }, "E1 01 00 00 00 02 00 00 00 E8 03 00 00 28 00 00 00 01 00 84 03 00 00 01", false),
+        ["MarketStatus"] = new(new MarketStatus
+        {
+            Request = 1, Listings = 3, MaxListings = 20, Things = 9, MaxThings = 40, ListedToday = 5, MaxListedToday = 40,
+            PurchasesLeftToday = 25, YangLeftToday = 4_000_000_000, BoxYang = 500, WaitSeconds = 2, Enabled = 1
+        }, "E3 01 00 00 00 03 14 09 28 05 00 28 00 19 00 00 28 6B EE 00 00 00 00 F4 01 00 00 00 00 00 00 02 01", false),
+        ["MarketPage (empty)"] = new(new MarketPage { Request = 1, Kind = 1, Page = 0, Pages = 1 }, "E2 0C 00 01 00 00 00 01 00 00 01 00", false),
+        ["MarketPage"] = new(new MarketPage
+        {
+            Request = 1, Kind = 1, Page = 0, Pages = 1,
+            Entries =
+            [
+                new MarketEntry { Number = 1, ItemId = 100, Count = 2, Price = 1000, Unit = 500, Usual = 400, Seconds = 60, Flags = 1, Seller = "Ana" }
+            ]
+        }, "E2 60 00 01 00 00 00 01 00 00 01 00 " +
+           "01 00 00 00 64 00 00 00 02 E8 03 00 00 F4 01 00 00 90 01 00 00 3C 00 00 00 01 41 6E 61 z22 z12 z21", false),
         ["ShopSign"] = new(new ShopSign { Vid = 0x01020304, Sign = "Shop" }, "27 04 03 02 01 53 68 6F 70 z29", false),
         ["PrivateShopSearchOpen"] = new(new PrivateShopSearchOpen(), "D9", false),
         ["PrivateShopSearchResult"] = new(new PrivateShopSearchResult

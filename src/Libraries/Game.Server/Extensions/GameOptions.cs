@@ -789,6 +789,18 @@ public class MarketOptions
     /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
     public int SanctionWaitSeconds { get; set; } = 5;
 
+    /// <summary>Searches of one account: one every <see cref="SearchWaitSeconds"/>, so many a minute and an hour (they guard time, not money)</summary>
+    public int SearchWaitSeconds { get; set; } = 2;
+
+    public int SearchesPerMinute { get; set; } = 20;
+
+    public int SearchesPerHour { get; set; } = 300;
+
+    /// <summary>Holds of one account in an hour that did not end in a purchase; then it cannot buy for <see cref="CoolingMinutes"/></summary>
+    public int HoldsWithoutPurchase { get; set; } = 5;
+
+    public int CoolingMinutes { get; set; } = 10;
+
     /// <summary>Seconds between two collections of one player (items or yang)</summary>
     public int CollectWaitSeconds { get; set; } = 2;
 

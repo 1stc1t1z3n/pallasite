@@ -16,6 +16,9 @@ public enum MarketHoldKind : byte
     Buy = 2,
 }
 
+/// <summary>One sale as its own account sees it: no other account, only the item and the price</summary>
+public sealed record OwnSale(DateTime At, uint Vnum, byte Count, long Price, long Fee, bool Bought);
+
 /// <summary>A listing that the job has just moved to the box</summary>
 public sealed record MarketEnded(uint Number, uint Vnum, byte Count, Guid AccountId, uint PlayerId);
 
@@ -55,6 +58,21 @@ public interface IMarketRepository
 
     /// <summary>The prices of those holds together (the yang of the day counts them; a hold to withdraw counts too, which is the safe side)</summary>
     Task<long> OpenHoldYangAsync(Guid accountId);
+
+    /// <summary>Listings the account made since <paramref name="since"/> (for the count of the window)</summary>
+    Task<int> ListedSinceAsync(Guid accountId, DateTime since);
+
+    /// <summary>One listing by its number, as it is now (no hold): for the quote</summary>
+    Task<MarketListing?> FindAsync(uint number);
+
+    /// <summary>Every listing on sale (open or held, not ended): the source of the search copy</summary>
+    Task<IReadOnlyList<MarketListing>> OnSaleAsync();
+
+    /// <summary>
+    /// The sales of the last days of ONE account, as that account saw them: the query is selected by the account given by the
+    /// connection, never by a number the client sent, and the other account is not in the projection.
+    /// </summary>
+    Task<IReadOnlyList<OwnSale>> OwnSalesAsync(Guid accountId, DateTime since, int take);
 
     /// <summary>What the account bought and sold in the market since <paramref name="since"/>, from the sales table (the cache is only faster), and its last purchase</summary>
     Task<(int Purchases, long Yang, DateTime? LastPurchase)> SalesSinceAsync(Guid accountId, DateTime since);
@@ -173,6 +191,27 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         return await db.MarketListings.AsNoTracking().Where(x => x.ItemId == itemId).Select(x => (uint?)x.Number)
             .FirstOrDefaultAsync();
     }
+
+    public async Task<MarketListing?> FindAsync(uint number) =>
+        await db.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Number == number);
+
+    public async Task<IReadOnlyList<MarketListing>> OnSaleAsync()
+    {
+        var now = await NowAsync();
+        return await db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<OwnSale>> OwnSalesAsync(Guid accountId, DateTime since, int take)
+    {
+        await writeBehind.FlushAsync();
+        return await db.MarketSales.AsNoTracking()
+            .Where(x => x.At >= since && (x.BuyerAccountId == accountId || x.SellerAccountId == accountId))
+            .OrderByDescending(x => x.At).Take(take)
+            .Select(x => new OwnSale(x.At, x.Vnum, x.Count, x.Price, x.Fee, x.BuyerAccountId == accountId)).ToListAsync();
+    }
+
+    public async Task<int> ListedSinceAsync(Guid accountId, DateTime since) =>
+        await db.MarketListings.CountAsync(x => x.SellerAccountId == accountId && x.CreatedAt >= since);
 
     public async Task<int> OpenHoldsAsync(Guid accountId)
     {

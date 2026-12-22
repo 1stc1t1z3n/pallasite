@@ -1,0 +1,112 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+
+namespace Pallasite.Game.Market;
+
+/// <summary>What the search asks (every filter is a limit, clamped before use)</summary>
+internal sealed record MarketFilter(byte Job, byte ItemType, byte ItemSubtype, byte MinLevel, byte MaxLevel, long MinPrice, long MaxPrice, string Name);
+
+/// <summary>
+/// The search of the market (ME5): an immutable copy in memory of what is on sale, loaded when it is first asked for and again when it is
+/// older than a minute or a local commit changed it. The search reads the copy outside the tick and never touches the world. What it
+/// shows may be old; the hold decides. One process: listings made on another one are seen after the next reload.
+/// </summary>
+internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisposable
+{
+    public const int PageSize = 25;
+    public const int MaxResults = 100;
+    private static readonly TimeSpan Reload = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan SoonDelay = TimeSpan.FromSeconds(2);
+
+    private readonly SemaphoreSlim _loading = new(1, 1);
+    private ImmutableArray<MarketListing> _copy = [];
+    private DateTimeOffset _loaded = DateTimeOffset.MinValue;
+    private DateTimeOffset _dirtyAt = DateTimeOffset.MaxValue;
+
+    public void Dispose() => _loading.Dispose();
+
+    /// <summary>A commit of this process changed what is on sale: the copy is read again soon (not at each change)</summary>
+    public void Changed() => _dirtyAt = time.GetUtcNow() + SoonDelay;
+
+    /// <summary>The copy, read again when it is old or was changed more than a moment ago</summary>
+    public async Task<ImmutableArray<MarketListing>> CopyAsync(IMarketRepository repo)
+    {
+        var now = time.GetUtcNow();
+        if (now - _loaded < Reload && now < _dirtyAt) return _copy;
+        await _loading.WaitAsync();
+        try
+        {
+            now = time.GetUtcNow();
+            if (now - _loaded < Reload && now < _dirtyAt) return _copy;
+            _copy = [.. await repo.OnSaleAsync()];
+            _loaded = now;
+            _dirtyAt = DateTimeOffset.MaxValue;
+            return _copy;
+        }
+        finally
+        {
+            _loading.Release();
+        }
+    }
+
+    /// <summary>Without capitals and accents, to compare the beginning of a name</summary>
+    internal static string Fold(string text)
+    {
+        var d = (text ?? "").Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(d.Length);
+        foreach (var c in d)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToLowerInvariant(c));
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// The listings that pass the filter, the lowest price of one unit first (200 for 210,000 comes before 1 for 1,100), at most 100.
+    /// A name of fewer than 3 letters with no other filter finds nothing. Listings still hidden (the first minute) or the asker's own
+    /// are left out. Ranges are clamped, never an error.
+    /// </summary>
+    public IReadOnlyList<MarketListing> Search(ImmutableArray<MarketListing> copy, MarketFilter f, Guid asker, DateTime now, out bool more)
+    {
+        var name = Fold((f.Name ?? "").Trim());
+        var other = f.Job != 255 || f.ItemType != 255 || f.ItemSubtype != 255 || f.MinLevel > 0 || f.MaxLevel < 255 || f.MinPrice > 0 || f.MaxPrice < uint.MaxValue;
+        more = false;
+        if (name.Length is > 0 and < 3 && !other) return [];
+        var (minLevel, maxLevel) = f.MinLevel <= f.MaxLevel ? (f.MinLevel, f.MaxLevel) : (f.MaxLevel, f.MinLevel);
+        var (minPrice, maxPrice) = f.MinPrice <= f.MaxPrice ? (f.MinPrice, f.MaxPrice) : (f.MaxPrice, f.MinPrice);
+        var found = new List<(long Unit, MarketListing Row)>();
+        foreach (var row in copy)
+        {
+            if (row.VisibleAt > now || row.EndsAt <= now || row.SellerAccountId == asker) continue;
+            if (row.Price < minPrice || row.Price > maxPrice) continue;
+            var data = items.GetItem(row.Vnum);
+            if (data is null) continue;
+            if (f.ItemType != 255 && data.Type != f.ItemType) continue;
+            if (f.ItemSubtype != 255 && data.Subtype != f.ItemSubtype) continue;
+            if (f.Job != 255 && !AllowsJob(data, f.Job)) continue;
+            var level = data.Limits.Where(x => x.Type == (byte)ELimitType.LEVEL).Select(x => x.Value).FirstOrDefault();
+            if (level < minLevel || level > maxLevel) continue;
+            if (name.Length > 0 && !Fold(data.TranslatedName).StartsWith(name, StringComparison.Ordinal)) continue;
+            found.Add((row.Price / Math.Max(1, (int)row.Count), row));
+        }
+
+        found.Sort((a, b) => a.Unit != b.Unit ? a.Unit.CompareTo(b.Unit) : a.Row.Number.CompareTo(b.Row.Number));
+        more = found.Count > MaxResults;
+        return [.. found.Take(MaxResults).Select(x => x.Row)];
+    }
+
+    /// <summary>The job byte of the window: 0 warrior, 1 assassin, 2 sura, 3 shaman</summary>
+    private static bool AllowsJob(ItemData data, byte job)
+    {
+        var flag = job switch { 0 => EAntiFlags.WARRIOR, 1 => EAntiFlags.ASSASSIN, 2 => EAntiFlags.SURA, 3 => EAntiFlags.SHAMAN, _ => (EAntiFlags)0 };
+        return flag == 0 || (data.AntiFlags & (uint)flag) == 0;
+    }
+}
