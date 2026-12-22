@@ -145,6 +145,7 @@ public partial class World : IWorld
             }
         }
 
+        _serviceProvider.GetService<PartyFinding.PartyFinder>()?.Load(); // the bosses of the maps, now that their spawn files are read
         LoadShops();
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())

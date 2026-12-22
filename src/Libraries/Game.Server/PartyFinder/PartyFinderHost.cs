@@ -25,7 +25,6 @@ internal static class PartyFinderHost
         var wars = services.GetRequiredService<GuildWarManager>();
         var options = services.GetRequiredService<IOptions<GameOptions>>().Value.PartyFinder;
         var log = services.GetRequiredService<ILogger<PartyFinder>>();
-        IReadOnlyList<FinderTarget>? targets = null;
         var host = new FinderHost
         {
             Find = pid => world.Value.GetPlayerByPid(pid) is PlayerEntity player ? Describe(player) : null,
@@ -33,7 +32,7 @@ internal static class PartyFinderHost
             Admit = (leader, asker) => world.Value.GetPlayerByPid(leader) is { } l && world.Value.GetPlayerByPid(asker) is { } a
                 ? PartyRules.Admit(l, a, parties, world.Value)
                 : PartyJoinError.AlreadyInParty,
-            Targets = () => targets ??= BossesOf(world.Value, services, log),
+            Targets = () => BossesOf(world.Value, services, log),
             Tell = (pid, note) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is not { } player) return;
