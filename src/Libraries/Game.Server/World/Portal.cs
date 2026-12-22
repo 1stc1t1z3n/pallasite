@@ -14,8 +14,8 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.World;
 
 /// <summary>
-/// The maps that nobody walks into, because a dungeon makes copies of them: no portal opens to one. The dungeons register it; without it
-/// there is none
+/// The maps that nobody walks into, because a dungeon makes copies of them: no portal opens to one and no NPC takes anybody there. The
+/// dungeons register it, whole before the first tick, when the portals enter their maps; without it there is none
 /// </summary>
 internal interface IOnlyCopied
 {

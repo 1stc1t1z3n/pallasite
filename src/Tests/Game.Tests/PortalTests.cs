@@ -314,7 +314,7 @@ public sealed class PortalTests : IDisposable
             case "trade written": player.PendingTrades = 1; break;
             case "market": player.MarketBusy = true; break;
             case "reward": player.RewardPending = true; break;
-            case "price of a journey": player.TravelPaying = true; break;
+            case "price of a journey": player.BeginPaying(); break;
             default: player.CurrentQuest = Substitute.For<IQuest>(); break;
         }
 
@@ -442,9 +442,56 @@ public sealed class PortalTests : IDisposable
     }
 
     [Fact]
+    public async Task ThePriceOfAJourney_IsAScope_ThatEndsAlsoWithAnErrorAsync()
+    {
+        var player = Player();
+        async Task PayAsync(bool fails)
+        {
+            using (player.BeginPaying())
+            {
+                await Task.Yield();
+                player.TravelPaying.Should().BeTrue();
+                FluentActions.Invoking(player.BeginPaying).Should().Throw<InvalidOperationException>();
+                player.TryTravel(THERE, THERE).Should().BeFalse("it closes before the travel");
+                if (fails) throw new IOException("the database is down");
+            }
+        }
+
+        await FluentActions.Awaiting(() => PayAsync(true)).Should().ThrowAsync<IOException>();
+        player.TravelPaying.Should().BeFalse();
+        await PayAsync(false);
+        player.TryTravel(THERE, THERE).Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithAYangUnitOfUnknownOutcome_Refused()
+    {
+        var player = Player();
+        player.BeginYang();
+        player.WhyNotTravel()!.Value.Text.Should().BeSameAs(Pallasite.Game.Texts.Travel.Busy);
+        player.EndYang();
+        player.WhyNotTravel().Should().BeNull();
+    }
+
+    [Fact]
+    public void AnNpc_TakesNobodyToAMapThatIsOnlyCopied()
+    {
+        var player = Player();
+        typeof(PlayerEntity).GetField("_onlyCopied", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(player, new Copied());
+
+        player.TryTravel(THERE, THERE).Should().BeFalse();
+
+        player.WarpTo.Should().BeNull();
+        Texts(player).Should().Equal(Pallasite.Game.Texts.Travel.CannotTravel.Format(player.Language));
+    }
+
+    [Fact]
     public void APortalThatLeavesTheMap_TakesNobody()
     {
         var portal = Stands();
+        _tick.World.SpawnEntity(portal); // placed twice: it is in the list once
+        _tick.Tick();
         _tick.World.DespawnEntity(portal);
         _tick.Tick();
         var player = Player();

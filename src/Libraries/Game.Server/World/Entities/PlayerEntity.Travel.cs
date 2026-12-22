@@ -11,6 +11,7 @@ namespace Pallasite.Game.World.Entities;
 public partial class PlayerEntity
 {
     private readonly PortalOptions _travel;
+    private readonly IOnlyCopied? _onlyCopied;
 
     /// <summary>
     /// Inside the radius of some portal. A portal only takes who comes in from outside of all of them: who arrives on one, is put or
@@ -21,11 +22,26 @@ public partial class PlayerEntity
     private bool _putHere; // since the map last looked: placed, not walked (Place)
     private TimeSpan? _lastFight, _enteredAt, _lastGoto; // on HitClock
 
+    /// <summary>The price of a journey is being written (<see cref="BeginPaying"/>)</summary>
+    internal bool TravelPaying { get; private set; }
+
     /// <summary>
-    /// The price of a journey is being written: no portal and no other NPC takes the player meanwhile, or he would be handed over before it
-    /// is known. Who takes the price sets it before the first await and clears it right before <see cref="TryTravel"/>, or when it gives up
+    /// While the price of a journey is written no portal and no other NPC takes the player, or he would be handed over before it is known.
+    /// Around the write only, from before its first await, and closed before <see cref="TryTravel"/>, which refuses inside it:
+    /// <c>using (player.BeginPaying()) { ... }</c>. It ends however the write ends, also with an exception. Ask
+    /// <see cref="WhyNotTravel"/> first: with one open it refuses, and a second one is a mistake of the caller
     /// </summary>
-    internal bool TravelPaying { get; set; }
+    internal Paying BeginPaying()
+    {
+        if (TravelPaying) throw new InvalidOperationException("The price of a journey is being written already");
+        TravelPaying = true;
+        return new Paying(this);
+    }
+
+    internal readonly struct Paying(PlayerEntity player) : IDisposable
+    {
+        public void Dispose() => player.TravelPaying = false;
+    }
 
     /// <summary>A hit given or taken, of a player or a monster, also one that was blocked</summary>
     internal void NoteFight() => _lastFight = HitClock;
@@ -92,6 +108,14 @@ public partial class PlayerEntity
             return false;
         }
 
+        if (map is not null && _onlyCopied?.IsOnlyCopied(map.Name) == true)
+        {
+            // of the data of an NPC: a portal like this is closed when it enters its map
+            _logger.LogWarning("Nobody travels to {Map}: it only exists to be copied", map.Name);
+            this.SendText(Texts.Travel.CannotTravel);
+            return false;
+        }
+
         Warp(x, y);
         return WarpTo is not null;
     }
@@ -116,7 +140,8 @@ public partial class PlayerEntity
         bool inside = false)
     {
         if (!CanReceiveReward) return (null, 0); // dead, leaving, warping, or its session ends
-        if (PendingTrades != 0 || RewardPending || MarketBusy || TravelPaying) return (Texts.Travel.Busy, 0);
+        // YangBusy: a yang unit whose outcome is not known. To the author of Reason.YangBusy (WhyNot, part B): its text goes here too
+        if (PendingTrades != 0 || RewardPending || MarketBusy || YangBusy || TravelPaying) return (Texts.Travel.Busy, 0);
         if (!CanStartTrade || Trade is not null) return (Texts.Travel.CloseWindow, 0);
         if (_pvp.IsDueling(this)) return (Texts.Travel.InADuel, 0);
         if (EnemyOfAWarInSight()) return (Texts.Travel.InAWar, 0);
