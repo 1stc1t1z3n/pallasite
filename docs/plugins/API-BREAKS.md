@@ -469,6 +469,10 @@ changes items or yang outside the server's own flows (shop, trade, quest, GM com
 Additions of the same item, not breaking: `MoveReason.PrivateShop` (22, a sale in a private shop), `EAntiFlags.MYSHOP` (bit 16: the item cannot be sold in a private shop), `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
 total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/item-history.md`.
 
+## Bans in the rankings
+
+`ISanctionService` has a new member, `BannedAmongAsync(accountIds, token)`: only a plugin that implements the interface stops compiling.
+
 ## Party roles (BAL-13)
 
 `IPartyManager` gained `SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)` (a class that implements the interface must add it), with the new enum `PartyRoleResult` (`Pallasite.API.Game.Party`). `PartyData` gained `Attackers` (the members the leader gave the attacker role; replaced under the manager's lock, never changed in place).

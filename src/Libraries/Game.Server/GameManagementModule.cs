@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Management;
@@ -48,14 +49,14 @@ public sealed record OwnCharacter(uint Id, string Name, int Level, string Class,
 /// <summary>A line of the public ranking of characters: no id, no account</summary>
 public sealed record RankedCharacter(int Rank, string Name, int Level, string Class, string Kingdom, string? Guild);
 
-/// <summary>A line of the public ranking of guilds</summary>
-public sealed record RankedGuild(int Rank, string Name, int Level, int Members, string Leader);
+/// <summary>A line of the public ranking of guilds; without a leader when his account is banned</summary>
+public sealed record RankedGuild(int Rank, string Name, int Level, int Members, string? Leader);
 
 public sealed record ManagedGmCommand(long Id, DateTime AtUtc, string Author, string Command, string? Target, string Result);
 
 /// <summary>The part of the management API (ADR-007) that belongs to the game: status, health, character sheets, the GM command log</summary>
 public sealed class GameManagementModule(IConfiguration configuration, TickStats tickStats, ManagementCommandService commands,
-    IOptions<GameOptions>? game = null, TimeProvider? time = null) : IManagementModule
+    IOptions<GameOptions>? game = null, TimeProvider? time = null, ILogger<GameManagementModule>? logger = null) : IManagementModule
 {
     /// <summary>The time one tick may take: a second divided by the tick rate</summary>
     private readonly double _tickLimitMs = 1000.0 / (game?.Value ?? new GameOptions()).TickRate;
@@ -215,8 +216,16 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     private const int RankingMaxPage = 100;
     private const int RankingMaxOffset = 1000;
     private const int RankingTop = RankingMaxOffset + RankingMaxPage;
+
+    // ponytail: twice the lines, so that the banned ones leave no hole; with more than 1,100 banned among the first 2,200 the list is only shorter
+    private const int RankingRead = 2 * RankingTop;
+
+    /// <summary>The site waits a few seconds for a ranking: an auth server that hangs must not take the ranking with it</summary>
+    private static readonly TimeSpan BannedLimit = TimeSpan.FromSeconds(2);
+
     private readonly Top<RankedCharacter> _levelTop = new();
     private readonly Top<RankedGuild> _guildTop = new();
+    private HashSet<Guid> _bannedPlayers = [], _bannedLeaders = []; // of the last read that worked
 
     /// <summary>
     /// The first 1,100 lines of one ranking, read once for everybody and kept 30 s: the pages are cut from this list, so a site
@@ -243,7 +252,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
 #pragma warning restore VSTHRD003
     }
 
-    private async Task<IResult> PageAsync<T>(ManagementCall call, Top<T> top, Func<GameDbContext, CancellationToken, Task<List<T>>> read,
+    private async Task<IResult> PageAsync<T>(ManagementCall call, Top<T> top, Func<IServiceProvider, CancellationToken, Task<List<T>>> read,
         Func<T, int, T> rank)
     {
         var q = call.Http.Request.Query;
@@ -256,7 +265,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             using var scope = scopes.CreateScope();
-            return await read(scope.ServiceProvider.GetRequiredService<GameDbContext>(), limit.Token);
+            return await read(scope.ServiceProvider, limit.Token);
         }).WaitAsync(call.Token);
 #pragma warning restore VSTHRD003
         return Results.Json(rows.Skip(offset).Take(max).Select((r, i) => rank(r, offset + i + 1)).ToList(), ManagementJson.Strict);
@@ -266,23 +275,48 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
 
     private Task<IResult> GuildRankingAsync(ManagementCall call) => PageAsync(call, _guildTop, ReadGuildTopAsync, (r, rank) => r with { Rank = rank });
 
-    /// <summary>By level, then experience, then who came first (the index of the table has this order). Staff characters (any permission group) are not in it</summary>
-    private static async Task<List<RankedCharacter>> ReadLevelTopAsync(GameDbContext db, CancellationToken token)
+    /// <summary>By level, then experience, then who came first (the index of the table has this order). Staff characters (any permission group) and banned accounts are not in it</summary>
+    private async Task<List<RankedCharacter>> ReadLevelTopAsync(IServiceProvider services, CancellationToken token)
     {
+        var db = services.GetRequiredService<GameDbContext>();
         var rows = await db.Players.AsNoTracking().Where(x => !db.PermissionUsers.Any(u => u.PlayerId == x.Id))
-            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingTop)
-            .Select(x => new { x.Name, x.Level, x.PlayerClass, x.Empire, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(token);
-        return [.. rows.Select(r => new RankedCharacter(0, r.Name, r.Level,
+            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingRead)
+            .Select(x => new { x.AccountId, x.Name, x.Level, x.PlayerClass, x.Empire, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(token);
+        var banned = _bannedPlayers = await BannedAsync(services, "level", rows.Select(r => r.AccountId), _bannedPlayers, token);
+        return [.. rows.Where(r => !banned.Contains(r.AccountId)).Take(RankingTop).Select(r => new RankedCharacter(0, r.Name, r.Level,
             Enum.IsDefined((EPlayerClass)r.PlayerClass) ? ((EPlayerClass)r.PlayerClass).ToString().ToLowerInvariant() : "?",
             r.Empire.ToString().ToLowerInvariant(), r.Guild))];
     }
 
-    /// <summary>By level, then experience, then the older guild. Guilds with no member (a founding still waiting) are not in it</summary>
-    private static async Task<List<RankedGuild>> ReadGuildTopAsync(GameDbContext db, CancellationToken token)
+    /// <summary>By level, then experience, then the older guild. Guilds with no member (a founding still waiting) are not in it, and one whose leader is banned shows without him</summary>
+    private async Task<List<RankedGuild>> ReadGuildTopAsync(IServiceProvider services, CancellationToken token)
     {
+        var db = services.GetRequiredService<GameDbContext>();
         var rows = await db.Guilds.AsNoTracking().Where(x => x.Members.Any())
             .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingTop)
-            .Select(x => new { x.Name, x.Level, Members = x.Members.Count, Leader = x.Leader.Name }).ToListAsync(token);
-        return [.. rows.Select(r => new RankedGuild(0, r.Name, r.Level, r.Members, r.Leader))];
+            .Select(x => new { x.Name, x.Level, Members = x.Members.Count, Leader = x.Leader.Name, x.Leader.AccountId }).ToListAsync(token);
+        var banned = _bannedLeaders = await BannedAsync(services, "guilds", rows.Select(r => r.AccountId), _bannedLeaders, token);
+        return [.. rows.Select(r => new RankedGuild(0, r.Name, r.Level, r.Members, banned.Contains(r.AccountId) ? null : r.Leader))];
+    }
+
+    /// <summary>
+    /// Of these accounts, the banned ones. The sanctions belong to the auth server, so they are asked for apart, once per read of a ranking. Without
+    /// an answer the ranking goes out all the same, with the ones known from the last time: the log says so.
+    /// </summary>
+    private async Task<HashSet<Guid>> BannedAsync(IServiceProvider services, string ranking, IEnumerable<Guid> accounts, HashSet<Guid> last, CancellationToken token)
+    {
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(BannedLimit);
+            var banned = (await services.GetRequiredService<ISanctionService>().BannedAmongAsync([.. accounts.Distinct()], limit.Token).WaitAsync(limit.Token)).ToHashSet();
+            logger?.LogDebug("Ranking {Ranking}: the {Count} banned accounts among its lines are left out", ranking, banned.Count);
+            return banned;
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            logger?.LogWarning(e, "Ranking {Ranking}: the bans could not be read; it is served leaving out only the {Count} banned accounts known from the last time", ranking, last.Count);
+            return last;
+        }
     }
 }
