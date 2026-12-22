@@ -2732,6 +2732,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
     internal WriteBehindQueue? WriteBehind => _writeBehind;
 
+    /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
+    internal IRedisStore? SharedCache => _cacheManager.Shared;
+
     internal IStorageRepository? StorageRepository => _scope.ServiceProvider.GetService<IStorageRepository>();
 
     /// <summary>Left the game or lost the connection: what it held (the storage of its account) is free</summary>

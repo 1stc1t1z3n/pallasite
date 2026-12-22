@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Storage lock (S2-60): `IRedisStore.SetIfAbsentAsync`
+
+`IRedisStore` gained `ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry)`: it sets the key only if it does not exist, with an expiry, and says whether it did (the storage lock of an account across cores). A plugin that implements `IRedisStore` adds it (`SET key value NX PX` on a real store). The enum `MoveReason` gained `StackSplit = 21`.
+
 ## Player language (PR 253)
 
 The default of `GameConnection.Locale` goes from `en` to `pt` (it is set at login from the account, `Game:DefaultLanguage` when it never chose one), and the `/locale` command is gone: `/language pt|en` replaces it and is kept with the account.

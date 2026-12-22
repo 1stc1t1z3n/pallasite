@@ -81,16 +81,17 @@ default and 3 at most (so 9, 18 or 27; the client shows pages = rows / 9). The s
   storage is shared by the whole account.
 - **Opening.** The storekeeper NPCs (vnum 9005 and 20007, `StorageQuest`) ask "Open the storage"; the
   server sends the client command `ShowMeSafeboxPassword`, and the client answers with `/safebox_password <password>`.
-  The window opens only on the right password. One window per account at a time (a second character is refused with a
-  text), and none while trading, in a shop, in the sash window, dead or with a trade write in flight.
-- **Distance.** Checked on every action (2000 units; the client closes its own window at 1000).
+  The window opens only on the right password. One window per account at a time, also across core processes: a lock per account in the shared cache (`storage:lock:<account>`, SET if absent, owner token, 60 s expiry renewed every 20 s while the window is open, released only by its owner); a second character, here or on another core, is refused with a
+  text, and none while trading, in a shop, in the sash window, dead or with a trade write in flight.
+- **Distance.** Checked on every action (1100 units: the client closes its own window at 1000, the rest is a margin for lag).
 - **Password.** 1 to 6 printable characters without spaces (what the client's dialog takes). A new storage has the
   original's default password, `000000`: the original client cannot ask a player to choose one on first opening, and the
   player changes it in the window (`/safebox_change_password <old> <new>`). Stored as a salted PBKDF2-SHA256 hash,
   compared in constant time, never in clear and never in a log: the lines `/safebox_*` are taken in
   `ChatIncomingHandler` before the command parser. 5 wrong passwords (also a wrong old password when changing it) lock the
   account's storage for 5 minutes; the count and the lock are in the database, so a relog or a restart does not reset
-  them. Every wrong password answers `SafeboxWrongPassword` and nothing else.
+  them. Every wrong password answers `SafeboxWrongPassword` and nothing else. The count goes up with one atomic update in the database (two cores cannot lose a try); an empty `/safebox_password` line is a cancel of the dialog, not a try.
+- **Conditional writes.** The lock alone is not trusted. Every unit that moves rows says what it read: a withdraw or a move fails if the storage row is no longer there with the count and cell it was read with, a deposit if the bag row is not, and a cell taken meanwhile refuses the unit. The whole unit is refused (`StorageConflictException`), the window closes, the storage reopens from the database and the player gets a text; nothing is half written. A commit whose outcome is not known (`WriteOutcomeUnknownException`) closes the window and leaves memory alone. Everything that can fail in memory is checked before the unit opens: a unit that is disposed without its commit still queues its rows.
 - **Closing.** `/safebox_close` is answered with the client command `CloseSafebox` (the client closes its window only
   then). The server closes it by itself on death, warp, logout, and when a trade or a shop starts (those refuse to
   start while it is open).

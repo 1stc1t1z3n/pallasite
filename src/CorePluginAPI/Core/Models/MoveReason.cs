@@ -53,6 +53,9 @@ public enum MoveReason : short
 
     /// <summary>An item from the storage of the account into a player's bag (S2-60)</summary>
     StorageWithdraw = 20,
+
+    /// <summary>Part of a stack moved to its own slot: the new stack points to the one it came from</summary>
+    StackSplit = 21,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

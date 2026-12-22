@@ -345,13 +345,45 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         if (item.Id == Guid.Empty) throw new ArgumentException("A stored item has an id", nameof(item));
         Enqueue(new Op(default, null, null, null, null, new StorageItemOp(playerId, accountId, item.Id, false, position,
-            item.ItemId, item.Count, [.. item.Sockets], [.. item.Attributes], WriterOf(playerId, session))));
+            item.ItemId, item.Count, [.. item.Sockets], [.. item.Attributes], WriterOf(playerId, session), MoveScope.Current)));
     }
 
     /// <summary>Takes the row of the item out of the storage of the account (see <see cref="SaveStorageItem"/>)</summary>
     public void DeleteStorageItem(Guid accountId, Guid id, uint playerId, PlayerSession? session = null) =>
         Enqueue(new Op(default, null, null, null, null, new StorageItemOp(playerId, accountId, id, true, 0, 0, 0, [], [],
-            WriterOf(playerId, session))));
+            WriterOf(playerId, session), MoveScope.Current)));
+
+    /// <summary>
+    /// Makes the unit it is queued in conditional: before anything of the unit is written, each row of
+    /// <paramref name="inStorage"/> must be in the storage of the account (and each of <paramref name="inBag"/> in the bag of
+    /// the player) with the place and count it was read with, and no storage row of the account may sit at a cell of
+    /// <paramref name="freeCells"/> (the top cell of an item). If one is not so, the whole unit is refused with a
+    /// <see cref="StorageConflictException"/> and the rest of the batch is written. The rows checked stay locked until the commit.
+    /// </summary>
+    // ponytail: a free cell only looks at the top cell of the other rows, not at the cells a tall item covers.
+    public void ExpectStorage(Guid accountId, uint playerId, IReadOnlyList<StoredRow> inStorage,
+        IReadOnlyList<StoredRow> inBag, IReadOnlyList<uint> freeCells, PlayerSession? session = null)
+    {
+        ArgumentNullException.ThrowIfNull(inStorage);
+        ArgumentNullException.ThrowIfNull(inBag);
+        ArgumentNullException.ThrowIfNull(freeCells);
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, accountId, [.. inStorage],
+            [.. inBag], [.. freeCells], WriterOf(playerId, session))));
+    }
+
+    /// <summary>
+    /// Counts a wrong password of the storage with one atomic update of the row (two cores never overwrite each other's
+    /// count) and completes when it is committed. At <paramref name="maxTries"/> the storage is locked until
+    /// <paramref name="lockedUntil"/> and the count starts again. Returns whether this try locked it.
+    /// </summary>
+    public async Task<bool> CountWrongStorageTryAsync(Guid accountId, int maxTries, DateTime lockedUntil, uint playerId,
+        PlayerSession? session = null)
+    {
+        var result = new WrongTryResult();
+        await EnqueueCommittedAsync(new Op(default, null, null, null, null,
+            new StorageTryOp(playerId, accountId, maxTries, lockedUntil, result, WriterOf(playerId, session))));
+        return result.Locked;
+    }
 
     /// <summary>
     /// Replaces the settings of the storage of the account (password hash, pages, wrong tries) and completes when it is
@@ -690,6 +722,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         QuestOp quest => KeyOf(quest.Session, quest.PlayerId),
         StorageItemOp storage => KeyOf(storage.Session, storage.PlayerId),
         StorageSettingsOp settings => KeyOf(settings.Session, settings.PlayerId),
+        StorageExpectOp expect => KeyOf(expect.Session, expect.PlayerId),
+        StorageTryOp attempt => KeyOf(attempt.Session, attempt.PlayerId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
 
@@ -901,6 +935,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// </summary>
     private void FinishRefused()
     {
+        FinishConflicts();
         foreach (var op in _refused)
         {
             Interlocked.Increment(ref _staleRefused);
@@ -936,6 +971,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private async Task WriteBatchAsync(IReadOnlyList<Op> ops, CancellationToken token)
     {
         _commitStarted = false;
+        _conflicts.Clear();
         _refused.Clear();
         _changes.Clear();
         foreach (var op in ops)
@@ -962,7 +998,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         await using (var tx = await db.Database.BeginTransactionAsync(token))
         {
-            if (await RefuseStaleAsync(db, ops, token) && _changes.IsEmpty)
+            var stale = await RefuseStaleAsync(db, ops, token);
+            var conflicted = await RefuseConflictsAsync(db, ops, token);
+            if ((stale || conflicted) && _changes.IsEmpty)
             {
                 return; // all refused: nothing to write, the transaction ends with its lock
             }
@@ -979,6 +1017,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
             var movedAt = DateTime.UtcNow;
             await LoadPriorItemsAsync(db, token);
+            if (LogMovements) await LoadPriorStorageAsync(db, token);
             if (LogMovements) LogItemMovements(db, movedAt);
 
             if (_deleteIds.Count > 0)
@@ -1127,7 +1166,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 await WriteQuestsAsync(db, _changes.Quests, token);
             }
 
-            if (_changes.StorageItems.Count > 0 || _changes.StorageSettings.Count > 0)
+            if (_changes.StorageItems.Count > 0 || _changes.StorageSettings.Count > 0 || _changes.StorageTries.Count > 0)
             {
                 await WriteStorageAsync(db, _changes, token);
             }
@@ -1233,6 +1272,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                     (op.Data.PasswordHash, op.Data.Pages, op.Data.FailedTries, op.Data.LockedUntil, now);
             }
         }
+
+        if (changes.StorageTries.Count > 0) await CountStorageTriesAsync(db, changes.StorageTries, token);
     }
 
     /// <summary>
@@ -1400,7 +1441,20 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>The row of an item in the storage of an account, or its delete</summary>
     private sealed record StorageItemOp(uint PlayerId, Guid AccountId, Guid Id, bool Delete, uint Position, uint ItemId,
-        byte Count, int[] Sockets, ItemAttribute[] Attributes, PlayerSession? Session);
+        byte Count, int[] Sockets, ItemAttribute[] Attributes, PlayerSession? Session, MoveTag? Tag);
+
+    /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
+    private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
+        uint[] FreeCells, PlayerSession? Session);
+
+    /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
+    private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
+        WrongTryResult Result, PlayerSession? Session);
+
+    private sealed class WrongTryResult
+    {
+        public volatile bool Locked; // written by each attempt of the batch: the last one is the one committed
+    }
 
     /// <summary>The whole settings row of the storage of an account, replacing the saved one</summary>
     private sealed record StorageSettingsOp(uint PlayerId, Guid AccountId, StorageSettingsData Data, PlayerSession? Session);
@@ -1423,11 +1477,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<(uint, string), QuestOp> Quests = new();
         public readonly Dictionary<Guid, StorageItemOp> StorageItems = new();
         public readonly Dictionary<Guid, StorageSettingsOp> StorageSettings = new();
+        public readonly List<StorageTryOp> StorageTries = new();
+        public bool HasExpectations;
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0;
+                               StorageSettings.Count == 0 && StorageTries.Count == 0;
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1446,6 +1502,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             Quests.Clear();
             StorageItems.Clear();
             StorageSettings.Clear();
+            StorageTries.Clear();
+            HasExpectations = false;
             Sessions.Clear();
         }
 
@@ -1477,6 +1535,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(storage.Session, storage.PlayerId));
                 StorageItems[storage.Id] = storage;
+                // the movement log sees the storage as one more owner of the item
+                ItemSeq.Add(new ItemOp(storage.Delete, storage.Id, StorageOwner, storage.ItemId, WindowType.INVENTORY,
+                    storage.Position, storage.Count, storage.Sockets, storage.Attributes, storage.Tag));
+            }
+            else if (op.Row is StorageExpectOp expect)
+            {
+                Sessions.Add(KeyOf(expect.Session, expect.PlayerId));
+                HasExpectations = true;
+            }
+            else if (op.Row is StorageTryOp attempt)
+            {
+                Sessions.Add(KeyOf(attempt.Session, attempt.PlayerId));
+                StorageTries.Add(attempt);
             }
             else if (op.Row is StorageSettingsOp settings)
             {

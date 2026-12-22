@@ -76,6 +76,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     private readonly IItemManager _itemManager = CreateItemManager();
     private readonly WriteFailures _writeFailures = new();
     private readonly FlakyRedisStore _serverCache = new(new InMemoryRedisStore());
+    private readonly InMemoryRedisStore _sharedCache = new(); // what every core of a test shares
     private readonly IWorld _world = Substitute.For<IWorld>();
     private readonly FakeTimeProvider _time = new();
     private ServerClock _clock = null!;
@@ -149,10 +150,10 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         return itemManager;
     }
 
-    private void Build(DatabaseProvider provider, string connectionString)
+    private ServiceProvider CreateServices(DatabaseProvider provider, string connectionString)
     {
         var itemManager = _itemManager;
-        _services = new ServiceCollection()
+        return new ServiceCollection()
             .AddCoreServices(new ConfigurationBuilder().Build())
             .AddGameServices()
             .AddSingleton(Substitute.For<IServerBase>())
@@ -167,7 +168,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                     { "Game:Drops:OwnershipSeconds", "7" }, // not the default (30), to see it is read
                 })
                 .Build())
-            .AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, new InMemoryRedisStore())
+            .AddKeyedSingleton<IRedisStore>(CacheStoreType.SHARED, _sharedCache)
             .AddKeyedSingleton<IRedisStore>(CacheStoreType.SERVER, _serverCache)
             .Replace(new ServiceDescriptor(typeof(IItemManager), _ => itemManager, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(IExperienceManager), _ => Substitute.For<IExperienceManager>(),
@@ -180,6 +181,15 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             .AddSingleton<IInterceptor>(_writeFailures)
             .AddSingleton<IInterceptor>(_commits)
             .BuildServiceProvider();
+    }
+
+    private DatabaseProvider _provider;
+    private string _connectionString = "";
+
+    private void Build(DatabaseProvider provider, string connectionString)
+    {
+        (_provider, _connectionString) = (provider, connectionString);
+        _services = CreateServices(provider, connectionString);
         _world.GenerateVid().Returns(_ => ++_vid);
         Warps.SaveOnDespawn(_world);
         _clock = new ServerClock(_time);
@@ -211,8 +221,10 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         if (_services is null) return; // skipped before the database was built (no Docker)
         _player.Dispose();
         if (_other is not null) _other.Dispose();
+        _characterB?.Dispose();
         await _db.DisposeAsync();
         await _scope.DisposeAsync();
+        if (_coreB is not null) await _coreB.DisposeDrainedAsync();
         await _services.DisposeDrainedAsync();
     }
 
@@ -2602,5 +2614,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         public ValueTask<long> DelIfEqualsAsync(string key, object value, string dependentKey, object dependentValue) =>
             inner.DelIfEqualsAsync(key, value, dependentKey, dependentValue);
         public ValueTask<string> SetAsync(string key, object item, TimeSpan expiry) => inner.SetAsync(key, item, expiry);
+        public ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry) =>
+            inner.SetIfAbsentAsync(key, item, expiry);
     }
 }

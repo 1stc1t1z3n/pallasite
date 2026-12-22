@@ -26,19 +26,26 @@ namespace Pallasite.Game.PlayerUtils;
 // run between its steps: <see cref="_epoch"/> tells the continuation that the window it started in is gone.
 internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogger logger)
 {
-    /// <summary>How far from the NPC the window works; checked on every action</summary>
-    internal const int MAX_DISTANCE = 2000;
+    /// <summary>
+    /// How far from the NPC the window works; checked on every action. The client closes its own window at 1000: the rest
+    /// is a margin for the lag of a player who walks away just as he acts.
+    /// </summary>
+    internal const int MAX_DISTANCE = 1100;
 
     internal const int Columns = 5, RowsPerPage = 9, MaxPages = 3, MaxStack = 200;
     internal const int MaxWrongTries = 5;
     internal static readonly TimeSpan LockTime = TimeSpan.FromMinutes(5);
 
+    /// <summary>The lock of the account in the shared cache lives this long and is renewed while the window is open</summary>
+    internal static readonly TimeSpan HoldTime = TimeSpan.FromSeconds(60);
+
+    internal static readonly TimeSpan HoldRenewEvery = TimeSpan.FromSeconds(20);
+
+    internal static string HoldKey(Guid account) => "storage:lock:" + account.ToString("N");
+
     private const uint STACKABLE = 1 << 2; // the item flag of stackable items
 
     private enum State { Closed, Asking, Open }
-
-    // One open storage per account; a holder that is gone without closing does not keep it
-    private static readonly Dictionary<Guid, (StorageWindow Window, PlayerEntity Player)> Holders = new();
 
     private State _state;
     private IEntity? _npc;
@@ -47,6 +54,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     private ItemInstance?[] _cells = [];
     private int _epoch;
     private bool _busy;
+    private string? _hold; // the token of this window in the lock of the account, once it holds it
 
     public bool IsOpen => _state == State.Open;
 
@@ -60,7 +68,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     public void Open(PlayerEntity player, IEntity npc)
     {
         if (player.Connection.AccountId is not { } account || player.WriteBehind is null ||
-            player.StorageRepository is null)
+            player.StorageRepository is null || player.SharedCache is null)
         {
             player.SendText(Texts.StorageNotAvailable);
             return;
@@ -73,16 +81,97 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
 
         if (IsOpen) return;
-        if (!TryHold(account, player))
+        if (_state == State.Asking)
         {
-            player.SendText(Texts.StorageOpenElsewhere);
+            if (_hold is not null) player.SendChatCommand("ShowMeSafeboxPassword"); // asked again: the same prompt
             return;
         }
 
         (_state, _npc, _account) = (State.Asking, npc, account);
         _epoch++;
         _cells = [];
-        player.SendChatCommand("ShowMeSafeboxPassword");
+        _ = HoldAsync(player, _epoch);
+    }
+
+    /// <summary>
+    /// Takes the lock of the account in the shared cache (one open storage per account across every core), and only then asks
+    /// for the password. The lock is the window's own token and expires if nobody renews it.
+    /// </summary>
+    private async Task HoldAsync(PlayerEntity p, int epoch)
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var account = _account;
+        var cache = p.SharedCache!;
+        var got = false;
+        try
+        {
+            got = await cache.SetIfAbsentAsync(HoldKey(account), token, HoldTime);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogError(e, "The lock of a storage could not be taken");
+        }
+
+        if (epoch != _epoch)
+        {
+            if (got) await ReleaseAsync(cache, account, token); // closed meanwhile: nobody holds it any more
+            return;
+        }
+
+        if (!got)
+        {
+            p.SendText(Texts.StorageOpenElsewhere);
+            Close(p, notify: false);
+            return;
+        }
+
+        _hold = token;
+        _ = RenewAsync(p, epoch, token);
+        p.SendChatCommand("ShowMeSafeboxPassword");
+    }
+
+    /// <summary>Renews the lock while the window is asking or open; a lock that is gone (expired, taken) closes the window</summary>
+    private async Task RenewAsync(PlayerEntity p, int epoch, string token)
+    {
+        var (cache, account) = (p.SharedCache!, _account);
+        // ponytail: after a close the sleeping loop wakes once more (at most 20 s) and ends on the epoch
+        while (true)
+        {
+            {
+                await Task.Delay(HoldRenewEvery, time);
+                if (epoch != _epoch) return;
+                long renewed;
+                try
+                {
+                    renewed = await cache.ExpireIfEqualsAsync(HoldKey(account), token, HoldTime);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    logger.LogError(e, "The lock of a storage could not be renewed");
+                    continue; // the cache may be back before the lock runs out
+                }
+
+                if (epoch != _epoch) return;
+                if (renewed == 0)
+                {
+                    p.SendText(Texts.StorageOpenElsewhere);
+                    Close(p);
+                    return;
+                }
+            }
+        }
+    }
+
+    private async Task ReleaseAsync(IRedisStore cache, Guid account, string token)
+    {
+        try
+        {
+            await cache.DelIfEqualsAsync(HoldKey(account), token); // only the owner's token deletes it
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The lock of a storage was not released: it expires by itself");
+        }
     }
 
     /// <summary>Closes it (no-op when closed). <paramref name="notify"/>: tell the client to close its window.</summary>
@@ -95,30 +184,13 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         _npc = null;
         _cells = [];
         _checking = false;
-        lock (Holders)
+        if (_hold is { } token && player.SharedCache is { } cache)
         {
-            if (Holders.TryGetValue(_account, out var holder) && ReferenceEquals(holder.Window, this))
-            {
-                Holders.Remove(_account);
-            }
+            _ = ReleaseAsync(cache, _account, token);
         }
 
+        _hold = null;
         if (notify) player.SendChatCommand("CloseSafebox");
-    }
-
-    private bool TryHold(Guid account, PlayerEntity player)
-    {
-        lock (Holders)
-        {
-            if (Holders.TryGetValue(account, out var holder) && !ReferenceEquals(holder.Window, this) &&
-                holder.Window.IsActive && !holder.Player.IsGone)
-            {
-                return false;
-            }
-
-            Holders[account] = (this, player);
-            return true;
-        }
     }
 
     private static bool CanStart(PlayerEntity p) =>
@@ -140,7 +212,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     /// <summary>The chat line <c>/safebox_password</c>: the client's answer to <c>ShowMeSafeboxPassword</c></summary>
     public async Task PasswordAsync(PlayerEntity p, string password)
     {
-        if (_state != State.Asking || _checking || _npc is not { } npc) return;
+        if (_state != State.Asking || _hold is null || _checking || _npc is not { } npc) return;
         if (!Near(p, npc) || !p.CanReceiveReward || !CanStart(p))
         {
             Close(p);
@@ -183,7 +255,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             if (epoch != _epoch) return;
             if (!ok)
             {
-                await WrongAsync(p, settings, epoch);
+                await WrongAsync(p, epoch);
                 return;
             }
 
@@ -204,17 +276,24 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
     }
 
-    /// <summary>A wrong password: counted in the database (a restart does not forget it), the window stays closed</summary>
-    private async Task WrongAsync(PlayerEntity p, StorageSettingsData settings, int epoch)
+    /// <summary>
+    /// A wrong password: counted in the database with one atomic update (a restart does not forget it, and two cores
+    /// never overwrite each other's count), the window stays closed. An empty line is not a try (see HandleLineAsync).
+    /// </summary>
+    private async Task WrongAsync(PlayerEntity p, int epoch)
     {
-        var tries = settings.FailedTries + 1;
-        var locked = tries >= MaxWrongTries;
-        var next = settings with
+        var locked = false;
+        var saved = true;
+        try
         {
-            FailedTries = locked ? 0 : tries,
-            LockedUntil = locked ? time.GetUtcNow().UtcDateTime + LockTime : settings.LockedUntil,
-        };
-        var saved = await SaveSettingsAsync(p, next, epoch, closeOnFailure: false);
+            locked = await p.WriteBehind!.CountWrongStorageTryAsync(_account, MaxWrongTries,
+                time.GetUtcNow().UtcDateTime + LockTime, p.Player.Id, p.Session);
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException or WriteOutcomeUnknownException)
+        {
+            saved = false;
+        }
+
         if (epoch != _epoch) return;
         p.Connection.Send(new SafeboxWrongPassword());
         if (!saved) p.SendText(Texts.StorageFailed);
@@ -230,7 +309,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             await p.WriteBehind!.SaveStorageSettingsCommittedAsync(_account, settings, p.Player.Id, p.Session);
             return true;
         }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException or WriteOutcomeUnknownException)
         {
             if (closeOnFailure && epoch == _epoch)
             {
@@ -262,9 +341,8 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             if (epoch != _epoch) return;
             if (!ok)
             {
-                var settings = _settings;
                 _busy = false;
-                await WrongAsync(p, settings, epoch);
+                await WrongAsync(p, epoch);
                 return;
             }
 
@@ -361,6 +439,75 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         p.Connection.Send(packet);
     }
 
+    // ---- how a write unit ended
+
+    private enum Outcome { Done, Failed, Conflict, Unknown }
+
+    /// <summary>
+    /// Says how the commit of a unit ended. The caller starts the commit itself (<c>OutcomeOfAsync(unit.CommitAsync())</c>):
+    /// ending the unit inside an async helper would leave it open for the caller, and its disposal would queue it again.
+    /// Whatever can fail in memory is done before the unit is opened: a unit that
+    /// is disposed without its commit still queues the rows it holds.
+    /// </summary>
+#pragma warning disable VSTHRD003 // the caller started it, in its own context: see above
+    private static async Task<Outcome> OutcomeOfAsync(Task commit)
+    {
+        try
+        {
+            await commit;
+            return Outcome.Done;
+        }
+        catch (StorageConflictException)
+        {
+            return Outcome.Conflict;
+        }
+        catch (WriteOutcomeUnknownException)
+        {
+            return Outcome.Unknown;
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
+        {
+            return Outcome.Failed;
+        }
+    }
+#pragma warning restore VSTHRD003
+
+    /// <summary>
+    /// Tells the player a unit did not go through. A conflict (another core changed the rows) and an outcome that is not
+    /// known both close the window: it is opened again from the database, which is the truth.
+    /// </summary>
+    private void Report(PlayerEntity p, Outcome outcome, int epoch)
+    {
+        switch (outcome)
+        {
+            case Outcome.Failed:
+                p.SendText(Texts.StorageFailed);
+                break;
+            case Outcome.Conflict:
+                logger.LogWarning("A storage move was refused: the rows were not as they were read");
+                p.SendText(Texts.StorageConflict);
+                if (epoch == _epoch) Close(p);
+                break;
+            case Outcome.Unknown:
+                logger.LogError("A storage move may or may not have been written: the window is closed");
+                p.SendText(Texts.StorageFailed);
+                if (epoch == _epoch) Close(p);
+                break;
+        }
+    }
+
+    private static uint[] CellsOf(uint cell, int size)
+    {
+        var cells = new uint[size];
+        for (var i = 0; i < size; i++) cells[i] = cell + (uint)(i * Columns);
+        return cells;
+    }
+
+    /// <summary>The rows of an item can be queued without an exception (checked before a unit is opened)</summary>
+    private static bool Storable(ItemInstance item) =>
+        item.Id != Guid.Empty && item.Sockets is { Length: ItemInstance.SOCKET_COUNT } &&
+        item.Attributes is { Length: ItemInstance.ATTRIBUTE_COUNT };
+
     // ---- check in: bag to storage
 
     public async Task CheckinAsync(PlayerEntity p, SafeboxCheckin packet)
@@ -383,24 +530,21 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
 
         var slot = packet.StoragePosition;
-        if (!Fits(slot, SizeOf(proto), null)) return; // out of the size, or taken
+        if (!Fits(slot, SizeOf(proto), null) || !Storable(item)) return; // out of the size, taken, or not storable
 
         _busy = true;
         var epoch = _epoch;
+        var (bagRow, cells) = (new StoredRow(item.Id, item.Position, item.Count), CellsOf(slot, SizeOf(proto)));
         p.Bag.Mark(item);
-        var done = false;
+        var outcome = Outcome.Failed;
         try
         {
             using var move = MoveScope.Begin(MoveReason.StorageDeposit);
             using var unit = p.BeginWriteUnit();
+            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, [], [bagRow], cells, p.Session);
             p.QueueItemDelete(item);
-            p.WriteBehind!.SaveStorageItem(_account, item, slot, p.Player.Id, p.Session);
-            await unit.CommitAsync();
-            done = true;
-        }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-        {
-            p.SendText(Texts.StorageFailed);
+            p.WriteBehind.SaveStorageItem(_account, item, slot, p.Player.Id, p.Session);
+            outcome = await OutcomeOfAsync(unit.CommitAsync());
         }
         finally
         {
@@ -408,7 +552,11 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             _busy = false;
         }
 
-        if (!done) return;
+        if (outcome != Outcome.Done)
+        {
+            Report(p, outcome, epoch);
+            return;
+        }
 
         // The row is in the storage now: the bag lets go of it, whatever happened to the window meanwhile
         var oldPosition = (ushort)item.Position;
@@ -433,12 +581,14 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
         var (window, position) = p.ToInternalItemPosition(packet.Window, packet.Position);
         if (At(packet.StoragePosition) is not { } item || window != WindowType.INVENTORY ||
-            position >= p.Inventory.Size || !p.IsSpaceAvailable(item, WindowType.INVENTORY, packet.Position))
+            position >= p.Inventory.Size || !p.IsSpaceAvailable(item, WindowType.INVENTORY, packet.Position) ||
+            !Storable(item))
         {
             return;
         }
 
         var slot = item.Position;
+        var storedRow = new StoredRow(item.Id, slot, item.Count);
         (item.PlayerId, item.Window, item.Position) = (p.Player.Id, WindowType.INVENTORY, position);
         if (!p.Bag.PutBack(item) || item.Position != position)
         {
@@ -451,19 +601,15 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         _busy = true;
         var epoch = _epoch;
         p.Bag.Mark(item);
-        var done = false;
+        var outcome = Outcome.Failed;
         try
         {
             using var move = MoveScope.Begin(MoveReason.StorageWithdraw);
             using var unit = p.BeginWriteUnit();
-            p.WriteBehind!.DeleteStorageItem(_account, item.Id, p.Player.Id, p.Session);
+            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, [storedRow], [], [], p.Session);
+            p.WriteBehind.DeleteStorageItem(_account, item.Id, p.Player.Id, p.Session);
             p.QueueItem(item);
-            await unit.CommitAsync();
-            done = true;
-        }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-        {
-            p.SendText(Texts.StorageFailed);
+            outcome = await OutcomeOfAsync(unit.CommitAsync());
         }
         finally
         {
@@ -471,10 +617,16 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             _busy = false;
         }
 
-        if (!done)
+        if (outcome != Outcome.Done)
         {
-            p.Inventory.RemoveItem(item); // nothing was written: the item stays in the storage
-            (item.PlayerId, item.Position) = (0, slot);
+            if (outcome is Outcome.Failed or Outcome.Conflict)
+            {
+                p.Inventory.RemoveItem(item); // nothing was written: the item stays in the storage
+                (item.PlayerId, item.Position) = (0, slot);
+            }
+
+            // an unknown outcome leaves the bag as it is: giving the item back could make it twice
+            Report(p, outcome, epoch);
             return;
         }
 
@@ -496,7 +648,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (!Ready(p)) return;
         if (packet.FromWindow != WindowType.INVENTORY || packet.ToWindow != WindowType.INVENTORY) return;
         if (At(packet.FromPosition) is not { } item || packet.FromPosition == packet.ToPosition ||
-            packet.ToPosition >= _cells.Length || items.GetItem(item.ItemId) is not { } proto)
+            packet.ToPosition >= _cells.Length || items.GetItem(item.ItemId) is not { } proto || !Storable(item))
         {
             return;
         }
@@ -510,63 +662,83 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         var stackable = (proto.Flags & STACKABLE) != 0;
         var saves = new List<(ItemInstance Item, uint Cell)>();
         var deletes = new List<ItemInstance>();
+        var expectRows = new List<StoredRow> { new(item.Id, from, item.Count) };
+        uint[] freeCells = [];
+        var reason = MoveReason.Unspecified; // a move inside the storage that only changes a cell writes no line
         ItemInstance? created = null;
         byte mergedInto = 0, mergedFrom = 0; // new counts, when stacks merge
         if (other is not null)
         {
             // only a stack onto the same stack
             if (ReferenceEquals(other, item) || other.Position != to || other.ItemId != item.ItemId || !stackable ||
-                other.Count >= MaxStack)
+                !Storable(other))
             {
                 return;
             }
 
-            var moved = Math.Min((int)count, MaxStack - other.Count);
+            var room = MaxStack - (int)other.Count; // in int: a stack of 201 to 255 has no room, and nothing wraps
+            if (room <= 0) return;
+            var moved = Math.Min((int)count, room);
             mergedInto = (byte)(other.Count + moved);
             mergedFrom = (byte)(item.Count - moved);
+            expectRows.Add(new StoredRow(other.Id, other.Position, other.Count));
             saves.Add((Clone(other, mergedInto, Guid.Empty), other.Position));
             if (mergedFrom == 0) deletes.Add(item);
             else saves.Add((Clone(item, mergedFrom, Guid.Empty), from));
+            reason = MoveReason.StackMerged;
         }
         else if (count == item.Count)
         {
             if (!Fits(to, SizeOf(proto), item)) return;
+            freeCells = CellsOf(to, SizeOf(proto));
             saves.Add((item, to));
         }
         else
         {
             // part of a stack to an empty cell: a new item of its own
             if (!stackable || !Fits(to, SizeOf(proto), item)) return;
+            freeCells = CellsOf(to, SizeOf(proto));
             created = Clone(item, count, Guid.NewGuid());
             saves.Add((created, to));
             saves.Add((Clone(item, (byte)(item.Count - count), Guid.Empty), from));
+            reason = MoveReason.StackSplit;
         }
 
         _busy = true;
         var epoch = _epoch;
-        var done = false;
+        var outcome = Outcome.Failed;
         try
         {
             using var unit = p.BeginWriteUnit();
+            p.WriteBehind!.ExpectStorage(_account, p.Player.Id, expectRows, [], freeCells, p.Session);
             foreach (var (save, cell) in saves)
             {
-                p.WriteBehind!.SaveStorageItem(_account, save, cell, p.Player.Id, p.Session);
+                // the part that was split off points to the stack it came from
+                using var move = save == created
+                    ? MoveScope.Begin(reason, item.Id)
+                    : MoveScope.Begin(reason);
+                p.WriteBehind.SaveStorageItem(_account, save, cell, p.Player.Id, p.Session);
             }
 
-            foreach (var gone in deletes) p.WriteBehind!.DeleteStorageItem(_account, gone.Id, p.Player.Id, p.Session);
-            await unit.CommitAsync();
-            done = true;
-        }
-        catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
-        {
-            p.SendText(Texts.StorageFailed);
+            using (MoveScope.Begin(reason))
+            {
+                foreach (var gone in deletes) p.WriteBehind.DeleteStorageItem(_account, gone.Id, p.Player.Id, p.Session);
+            }
+
+            outcome = await OutcomeOfAsync(unit.CommitAsync());
         }
         finally
         {
             _busy = false;
         }
 
-        if (!done || epoch != _epoch || !IsOpen) return;
+        if (outcome != Outcome.Done)
+        {
+            Report(p, outcome, epoch);
+            return;
+        }
+
+        if (epoch != _epoch || !IsOpen) return;
 
         if (other is not null)
         {
@@ -634,7 +806,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         {
             case "/safebox_password":
                 if (words.Length == 2) await PasswordAsync(p, words[1]);
-                else if (_state == State.Asking) await PasswordAsync(p, "");
+                else if (_state == State.Asking) Close(p); // an empty line is a cancel, not a wrong try
                 return true;
             case "/safebox_close":
                 Close(p); // the client closes its window only when the server answers with its close command

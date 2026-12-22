@@ -1,0 +1,191 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Pallasite.Game.Persistence;
+
+/// <summary>A row of a bag or a storage as a unit read it: where it was and how many it held (<see cref="WriteBehindQueue.ExpectStorage"/>)</summary>
+public readonly record struct StoredRow(Guid Id, uint Position, byte Count);
+
+/// <summary>
+/// The storage of an account (S2-60), the parts that guard it: the units that are conditional on the rows they were read
+/// from, and the movement log's view of the storage as one more owner of the items.
+/// </summary>
+public sealed partial class WriteBehindQueue
+{
+    /// <summary>
+    /// The owner the movement log gives the storage of any account: a lane of the player ids that no character has
+    /// (the item id says which storage, and the row tells the account). The lines of an item add up per owner.
+    /// </summary>
+    public const uint StorageOwner = uint.MaxValue;
+
+    private readonly List<Op> _conflicts = new();
+    private readonly List<Op> _kept = new();
+    private readonly List<StorageExpectOp> _expects = new();
+    private readonly Dictionary<Guid, PriorItem> _priorStorage = new();
+    private readonly HashSet<Guid> _claimedStorage = new();
+    private readonly HashSet<Guid> _claimedBag = new();
+    private readonly HashSet<(Guid, uint)> _claimedCells = new();
+
+    private static void CollectExpects(in Op op, List<StorageExpectOp> into)
+    {
+        if (op.Unit is not null)
+        {
+            foreach (var inner in op.Unit) CollectExpects(inner, into);
+        }
+        else if (op.Row is StorageExpectOp expect)
+        {
+            into.Add(expect);
+        }
+    }
+
+    /// <summary>
+    /// Refuses, whole and without touching anybody's session, the units whose rows are not as they were read (see
+    /// <see cref="ExpectStorage"/>). The rows are checked with an update that changes nothing, so they stay locked
+    /// until the commit and no other core changes them between this check and the write. A row that an accepted unit of
+    /// the same batch moves is also refused to the next one: both would otherwise be written. True: something was refused,
+    /// and <see cref="_changes"/> has been rebuilt without it.
+    /// </summary>
+    private async Task<bool> RefuseConflictsAsync(GameDbContext db, IReadOnlyList<Op> ops, CancellationToken token)
+    {
+        _conflicts.Clear();
+        if (!_changes.HasExpectations) return false;
+
+        _claimedStorage.Clear();
+        _claimedBag.Clear();
+        _claimedCells.Clear();
+        _kept.Clear();
+        foreach (var op in ops)
+        {
+            if (_refused.Contains(op)) continue;
+            _expects.Clear();
+            CollectExpects(op, _expects);
+            if (_expects.Count == 0 || await HoldsAsync(db, _expects, token)) _kept.Add(op);
+            else _conflicts.Add(op);
+        }
+
+        if (_conflicts.Count == 0) return false;
+        _changes.Clear();
+        foreach (var op in _kept) _changes.Add(op);
+        return true;
+    }
+
+    private async Task<bool> HoldsAsync(GameDbContext db, List<StorageExpectOp> expects, CancellationToken token)
+    {
+        foreach (var e in expects)
+        {
+            foreach (var row in e.InStorage)
+            {
+                if (_claimedStorage.Contains(row.Id)) return false;
+                var (id, position, count, account) = (row.Id, row.Position, row.Count, e.AccountId);
+                var touched = await db.StorageItems
+                    .Where(x => x.Id == id && x.AccountId == account && x.Position == position && x.Count == count)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, x => x.UpdatedAt), token);
+                if (touched != 1) return false;
+            }
+
+            foreach (var row in e.InBag)
+            {
+                if (_claimedBag.Contains(row.Id)) return false;
+                var (id, position, count, player) = (row.Id, row.Position, row.Count, e.PlayerId);
+                var touched = await db.Items
+                    .Where(x => x.Id == id && x.PlayerId == player && x.Position == position && x.Count == count)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, x => x.UpdatedAt), token);
+                if (touched != 1) return false;
+            }
+
+            if (e.FreeCells.Length > 0)
+            {
+                foreach (var cell in e.FreeCells)
+                {
+                    if (_claimedCells.Contains((e.AccountId, cell))) return false;
+                }
+
+                var (cells, own, account) = (e.FreeCells.ToList(), e.InStorage.Select(x => x.Id).ToList(), e.AccountId);
+                if (await db.StorageItems.AnyAsync(x => x.AccountId == account && cells.Contains(x.Position) &&
+                                                        !own.Contains(x.Id), token))
+                {
+                    return false;
+                }
+            }
+        }
+
+        foreach (var e in expects)
+        {
+            foreach (var row in e.InStorage) _claimedStorage.Add(row.Id);
+            foreach (var row in e.InBag) _claimedBag.Add(row.Id);
+            foreach (var cell in e.FreeCells) _claimedCells.Add((e.AccountId, cell));
+        }
+
+        return true;
+    }
+
+    /// <summary>Tells the callers of the refused units, once the batch is over: nothing of theirs was written</summary>
+    private void FinishConflicts()
+    {
+        foreach (var op in _conflicts)
+        {
+            _logger.LogWarning("Write-behind refused a storage unit: the rows were not as they were read");
+            op.Done?.TrySetException(new StorageConflictException());
+        }
+
+        _conflicts.Clear();
+    }
+
+    /// <summary>The storage rows a batch changes, as they are now: the movement log's start for them</summary>
+    private async Task LoadPriorStorageAsync(GameDbContext db, CancellationToken token)
+    {
+        _priorStorage.Clear();
+        if (_changes.StorageItems.Count == 0) return;
+        _priorIds.Clear();
+        _priorIds.AddRange(_changes.StorageItems.Keys);
+        await foreach (var row in db.StorageItems.Where(x => _priorIds.Contains(x.Id))
+                           .Select(x => new { x.Id, x.ItemId, x.Count }).AsAsyncEnumerable().WithCancellation(token))
+        {
+            _priorStorage[row.Id] = new PriorItem(StorageOwner, row.ItemId, row.Count);
+        }
+    }
+
+    /// <summary>
+    /// The wrong passwords of the batch, each one an atomic increment of the row (the count read now, not the one a
+    /// player saw): at the limit the row is locked and the count starts again. A row that is not there yet starts with 1.
+    /// </summary>
+    private static async Task CountStorageTriesAsync(GameDbContext db, List<StorageTryOp> tries, CancellationToken token)
+    {
+        foreach (var attempt in tries)
+        {
+            var (account, now) = (attempt.AccountId, DateTime.UtcNow);
+            var tracked = db.AccountStorages.Local.FirstOrDefault(x => x.AccountId == account);
+            if (tracked is not null)
+            {
+                tracked.FailedTries++;
+                attempt.Result.Locked = tracked.FailedTries >= attempt.MaxTries;
+                if (attempt.Result.Locked) (tracked.FailedTries, tracked.LockedUntil) = (0, attempt.LockedUntil);
+                continue;
+            }
+
+            var changed = await db.AccountStorages.Where(x => x.AccountId == account).ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.FailedTries, x => x.FailedTries + 1).SetProperty(x => x.UpdatedAt, now), token);
+            if (changed == 0)
+            {
+                // ponytail: two cores adding the very first row of an account at once: the second gets a key error
+                // and its batch is retried, which then finds the row
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                db.AccountStorages.Add(new Entities.AccountStorage
+                {
+                    AccountId = account, Pages = 1, FailedTries = 1, UpdatedAt = now,
+                });
+#pragma warning restore VSTHRD103
+                attempt.Result.Locked = attempt.MaxTries <= 1;
+                continue;
+            }
+
+            var current = await db.AccountStorages.AsNoTracking().Where(x => x.AccountId == account)
+                .Select(x => x.FailedTries).SingleAsync(token);
+            attempt.Result.Locked = current >= attempt.MaxTries;
+            if (!attempt.Result.Locked) continue;
+            var (max, until) = (attempt.MaxTries, (DateTime?)attempt.LockedUntil);
+            await db.AccountStorages.Where(x => x.AccountId == account && x.FailedTries >= max).ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.FailedTries, 0).SetProperty(x => x.LockedUntil, until), token);
+        }
+    }
+}

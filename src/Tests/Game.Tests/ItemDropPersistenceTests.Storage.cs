@@ -335,7 +335,7 @@ public partial class ItemDropPersistenceTests
     // ---- bag to storage and back
 
     [Fact]
-    public async Task Checkin_MovesTheItem_OneRowInTheStorageNoneInTheBag_AndOneLineInTheLog()
+    public async Task Checkin_MovesTheItem_OneRowInTheStorageNoneInTheBag_AndTheLogShowsItLeaveTheBagAndReachTheStorage()
     {
         StorageScene();
         var item = await BagItemAsync(VNUM, 7);
@@ -351,11 +351,12 @@ public partial class ItemDropPersistenceTests
         SentTo<SafeboxSetItem>(_player).Should().ContainSingle(x => x.Position == 12 && x.ItemId == VNUM && x.Count == 7);
         var (lines, _) = await LogAsync();
         lines.Select(x => (x.Reason, x.ItemId, x.FromPlayerId, x.ToPlayerId, x.Count)).Should().Equal(
-            (R(MoveReason.StorageDeposit), item.Id, (uint?)PLAYER_ID, (uint?)null, 7));
+            (R(MoveReason.StorageDeposit), item.Id, (uint?)PLAYER_ID, (uint?)null, 7),
+            (R(MoveReason.StorageDeposit), item.Id, (uint?)null, (uint?)WriteBehindQueue.StorageOwner, 7));
     }
 
     [Fact]
-    public async Task Checkout_MovesItBack_SameIdAndBonuses_AndOneLineInTheLog()
+    public async Task Checkout_MovesItBack_SameIdAndBonuses_AndTheLogShowsItLeaveTheStorageAndReachTheBag()
     {
         StorageScene();
         var item = new ItemInstance { ItemId = WEAPON_A, Count = 1 };
@@ -375,6 +376,7 @@ public partial class ItemDropPersistenceTests
         SentTo<SafeboxDelItem>(_player).Should().ContainSingle(x => x.Position == 3);
         var (lines, _) = await LogAsync();
         lines.Select(x => (x.Reason, x.ItemId, x.FromPlayerId, x.ToPlayerId)).Should().Equal(
+            (R(MoveReason.StorageWithdraw), item.Id, (uint?)WriteBehindQueue.StorageOwner, (uint?)null),
             (R(MoveReason.StorageWithdraw), item.Id, (uint?)null, (uint?)PLAYER_ID));
     }
 

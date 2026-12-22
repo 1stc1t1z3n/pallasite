@@ -82,6 +82,10 @@ public static class Texts
         "As lojas privadas ainda não estão disponíveis.",
         "Private shops are not available yet.");
     // The storage (safebox) of the account (S2-60)
+    public static readonly Text StorageConflict = new("storage.conflict",
+        "O armazém mudou noutro sítio: o movimento foi recusado. Abre-o outra vez.",
+        "The storage changed elsewhere: the move was refused. Open it again.");
+
     public static readonly Text StorageOpenElsewhere = new("storage.open-elsewhere",
         "O armazém já está aberto noutra personagem da tua conta.",
         "Your storage is already open on another character of your account.");

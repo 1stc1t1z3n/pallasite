@@ -1,0 +1,494 @@
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.World;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Storage;
+using Pallasite.Game;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.World.Entities;
+using Xunit;
+
+#pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
+
+namespace Game.Tests;
+
+/// <summary>
+/// S2-60, what keeps the storage right when two cores serve one account: the lock of the account in the shared cache,
+/// the conditional units, the wrong tries counted with one update, and the movement log of the storage. "Another core"
+/// is a second service provider over the same database and the same shared cache.
+/// </summary>
+public partial class ItemDropPersistenceTests
+{
+    private ServiceProvider? _coreB;
+    private PlayerEntity? _characterB;
+
+    private WriteBehindQueue QueueB => _coreB!.GetRequiredService<WriteBehindQueue>();
+
+    /// <summary>A second character of the account, in another core (its own queue and caches, one database and one shared cache)</summary>
+    private async Task<PlayerEntity> OtherCoreAsync()
+    {
+        await AddPlayerRowAsync(OTHER_PLAYER, "Other");
+        _coreB = CreateServices(_provider, _connectionString);
+        var connection = Substitute.For<IGameConnection>();
+        connection.AccountId.Returns(STORAGE_ACCOUNT);
+        connection.Server.Clock.Returns(_clock);
+        _characterB = ActivatorUtilities.CreateInstance<PlayerEntity>(_coreB,
+            new PlayerData { Id = OTHER_PLAYER, Name = "Other", Empire = EEmpire.CHUNJO }, connection);
+        connection.Player.Returns(_characterB);
+        _characterB.Map = _player.Map;
+        return _characterB;
+    }
+
+    private async Task<int> TotalOfBothCoresAsync(uint vnum)
+    {
+        if (_coreB is not null) await QueueB.FlushAsync();
+        return await TotalOfAsync(vnum);
+    }
+
+    private async Task ExpireTheLockAsync() => await _sharedCache.DelAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT));
+
+    private static string Told(PlayerEntity p, Text text) => text.Format(p.Language);
+
+    private static async Task UntilAsync(Func<bool> condition, string what)
+    {
+        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        condition().Should().BeTrue(what);
+    }
+
+    // ---- the lock of the account, across cores
+
+    [Fact]
+    public async Task TwoCores_OpenAtOnce_OnlyOneHoldsTheStorage()
+    {
+        StorageScene();
+        var b = await OtherCoreAsync();
+
+        _player.Storage.Open(_player, _keeper);
+        b.Storage.Open(b, _keeper);
+
+        SentTo<ChatOutcoming>(_player).Count(x => x.Message == "ShowMeSafeboxPassword").Should().Be(1);
+        SentTo<ChatOutcoming>(b).Should().NotContain(x => x.Message == "ShowMeSafeboxPassword");
+        SentTo<ChatOutcoming>(b).Should().Contain(x => x.Message == Told(b, Texts.StorageOpenElsewhere));
+        b.Storage.IsActive.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TheLock_IsReleasedOnClose_AndOnlyByItsOwner()
+    {
+        StorageScene();
+        var b = await OtherCoreAsync();
+        await OpenStorageAsync();
+        (await _sharedCache.ExistsAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT))).Should().Be(1);
+
+        await ExpireTheLockAsync(); // the lock of A runs out, B takes it
+        await OpenStorageAsync(b);
+        b.Storage.IsOpen.Should().BeTrue();
+
+        _player.Storage.Close(_player); // A lets go: that must not free B's lock
+        (await _sharedCache.ExistsAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT))).Should().Be(1);
+        _player.Storage.Open(_player, _keeper);
+        _player.Storage.IsActive.Should().BeFalse("B still holds it");
+
+        b.Storage.Close(b);
+        (await _sharedCache.ExistsAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT))).Should().Be(0);
+        await OpenStorageAsync();
+        _player.Storage.IsOpen.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TheLock_IsRenewedWhileTheWindowIsOpen_AndALostLockClosesIt()
+    {
+        StorageScene();
+        await OpenStorageAsync();
+
+        for (var i = 0; i < 4; i++)
+        {
+            _time.Advance(StorageWindow.HoldRenewEvery);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        _player.Storage.IsOpen.Should().BeTrue("renewed, not closed");
+        (await _sharedCache.ExistsAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT))).Should().Be(1);
+
+        await ExpireTheLockAsync();
+        _time.Advance(StorageWindow.HoldRenewEvery);
+
+        await UntilAsync(() => !_player.Storage.IsActive, "the window closes when its lock is gone");
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == "CloseSafebox");
+    }
+
+    [Fact]
+    public async Task Open_WhenSomebodyElseHoldsTheLock_IsRefused()
+    {
+        StorageScene();
+        var shared = _player.SharedCache;
+        shared.Should().NotBeNull();
+        await _sharedCache.SetAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT), "somebody else", TimeSpan.FromMinutes(1));
+
+        _player.Storage.Open(_player, _keeper);
+
+        _player.Storage.IsActive.Should().BeFalse();
+    }
+
+    // ---- conditional units: a stale write is refused whole
+
+    [Fact]
+    public async Task StaleCheckout_AfterTheLockExpired_IsRefused_AndTheTotalNeverChanges()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 5);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 3);
+        _player.Storage.Close(_player);
+        await OpenStorageAsync(); // A reads the storage
+        await ExpireTheLockAsync();
+        var b = await OtherCoreAsync();
+        await OpenStorageAsync(b);
+        b.Storage.IsOpen.Should().BeTrue();
+
+        await CheckoutAsync(3, 0, b); // B takes it out first
+        await CheckoutAsync(3, 0); // A, with its copy of the storage, takes it too
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        _player.Storage.IsActive.Should().BeFalse("it is opened again from the database");
+        _player.Inventory.Items.Should().NotContain(x => x.Id == item.Id);
+        (await StoredAsync()).Should().BeEmpty();
+        (await BagRowsAsync(OTHER_PLAYER)).Should().ContainSingle(x => x.Id == item.Id);
+        (await BagRowsAsync()).Should().BeEmpty();
+        (await TotalOfBothCoresAsync(VNUM)).Should().Be(5, "the item exists once");
+    }
+
+    [Fact]
+    public async Task StaleCheckout_OfAStackThatChangedMeanwhile_IsRefused()
+    {
+        StorageScene();
+        var item = await BagItemAsync(STACKABLE_ITEM, 10);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 3);
+        await ExpireTheLockAsync();
+        // another core split 4 off it
+        await _db.StorageItems.Where(x => x.Id == item.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Count, (byte)6), TestContext.Current.CancellationToken);
+
+        await CheckoutAsync(3, 0);
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(6);
+        (await BagRowsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task StaleCheckin_WhoseBagRowIsGone_IsRefused()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        await OpenStorageAsync();
+        await _db.Items.Where(x => x.Id == item.Id).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+
+        await CheckinAsync(item, 5);
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        (await StoredAsync()).Should().BeEmpty("nothing was put in the storage");
+        _player.Storage.IsActive.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task StaleCheckin_IntoACellTakenMeanwhile_IsRefused()
+    {
+        StorageScene();
+        var mine = await BagItemAsync(VNUM, 4);
+        var theirs = await BagItemAsync(VNUM, 2);
+        await OpenStorageAsync();
+        await ExpireTheLockAsync();
+        var b = await OtherCoreAsync();
+        await OpenStorageAsync(b);
+        // B's character brings an item of its own into cell 7
+        var other = new ItemInstance { ItemId = VNUM, Count = 3 };
+        (await b.Inventory.PlaceItemAsync(other)).Should().BeTrue();
+        await QueueB.FlushAsync();
+        await CheckinAsync(other, 7, b);
+
+        await CheckinAsync(mine, 7); // A, whose copy of the grid has cell 7 free
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        (await StoredAsync()).Should().ContainSingle().Which.Id.Should().Be(other.Id);
+        (await BagRowsAsync()).Should().Contain(x => x.Id == mine.Id).And.Contain(x => x.Id == theirs.Id);
+        (await TotalOfBothCoresAsync(VNUM)).Should().Be(9);
+    }
+
+    [Fact]
+    public async Task StaleSplit_OfAStackThatChanged_IsRefused_NothingIsCreated()
+    {
+        StorageScene();
+        var item = await BagItemAsync(STACKABLE_ITEM, 10);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 3);
+        await ExpireTheLockAsync();
+        await _db.StorageItems.Where(x => x.Id == item.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Count, (byte)7), TestContext.Current.CancellationToken);
+
+        await MoveInStorageAsync(3, 9, 4);
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(7);
+        (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(7);
+    }
+
+    [Fact]
+    public async Task StaleMerge_OntoAStackThatChanged_IsRefused()
+    {
+        StorageScene();
+        var a = await BagItemAsync(STACKABLE_ITEM, 5);
+        var b = await BagItemAsync(STACKABLE_ITEM, 3);
+        await OpenStorageAsync();
+        await CheckinAsync(a, 1);
+        await CheckinAsync(b, 2);
+        await ExpireTheLockAsync();
+        await _db.StorageItems.Where(x => x.Id == a.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Count, (byte)50), TestContext.Current.CancellationToken);
+
+        await MoveInStorageAsync(2, 1, 0); // all of b onto a
+
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        (await StoredAsync()).Select(x => (x.Id, x.Count)).Should().BeEquivalentTo([(a.Id, (byte)50), (b.Id, (byte)3)]);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(201)]
+    [InlineData(255)]
+    public async Task AFullStack_HasNoRoom_AndNothingWraps(int stackCount)
+    {
+        StorageScene();
+        var full = await BagItemAsync(STACKABLE_ITEM, 1);
+        var part = await BagItemAsync(STACKABLE_ITEM, 9);
+        await OpenStorageAsync();
+        await CheckinAsync(full, 1);
+        await CheckinAsync(part, 2);
+        await Queue.FlushAsync();
+        await _db.StorageItems.Where(x => x.Id == full.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Count, (byte)stackCount), TestContext.Current.CancellationToken);
+        _player.Storage.Close(_player);
+        await OpenStorageAsync();
+
+        await MoveInStorageAsync(2, 1, 0);
+
+        (await StoredAsync()).Select(x => (x.Id, x.Count)).Should()
+            .BeEquivalentTo([(full.Id, (byte)stackCount), (part.Id, (byte)9)]);
+    }
+
+    // ---- the outcome of a commit is not known
+
+    private async Task LoseTheCommitAsync()
+    {
+        // the connection is lost after the commit, and the character is selected elsewhere before the repetition:
+        // the write may have landed, and its repetition is refused
+        _commits.After = async () =>
+        {
+            await _db.Players.Where(x => x.Id == PLAYER_ID)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.SessionNumber, p => p.SessionNumber + 1));
+            throw new IOException("connection lost");
+        };
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Checkin_WhoseOutcomeIsUnknown_ClosesTheWindow_AndLeavesTheBagAlone()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        await OpenStorageAsync();
+        await LoseTheCommitAsync();
+
+        await CheckinAsync(item, 5);
+
+        _player.Storage.IsActive.Should().BeFalse();
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        _player.Inventory.Items.Should().Contain(item, "giving or taking it again could make it twice");
+    }
+
+    [Fact]
+    public async Task Checkout_WhoseOutcomeIsUnknown_ClosesTheWindow_AndKeepsTheItemWhereItIs()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 5);
+        await LoseTheCommitAsync();
+
+        await CheckoutAsync(5, 0);
+
+        _player.Storage.IsActive.Should().BeFalse();
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+    }
+
+    [Fact]
+    public async Task Move_WhoseOutcomeIsUnknown_ClosesTheWindow()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 5);
+        await LoseTheCommitAsync();
+
+        await MoveInStorageAsync(5, 8, 0);
+
+        _player.Storage.IsActive.Should().BeFalse();
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+    }
+
+    // ---- wrong tries, the empty line and the distance
+
+    [Fact]
+    public async Task WrongTries_FromTwoCoresAtOnce_AreAllCounted_AndTheFifthLocks()
+    {
+        StorageScene();
+        await OtherCoreAsync();
+        var until = _time.GetUtcNow().UtcDateTime + StorageWindow.LockTime;
+        var calls = new List<Task<bool>>();
+        for (var i = 0; i < 3; i++)
+        {
+            calls.Add(Queue.CountWrongStorageTryAsync(STORAGE_ACCOUNT, StorageWindow.MaxWrongTries, until, PLAYER_ID));
+            calls.Add(QueueB.CountWrongStorageTryAsync(STORAGE_ACCOUNT, StorageWindow.MaxWrongTries, until, OTHER_PLAYER));
+        }
+
+        var locked = await Task.WhenAll(calls);
+
+        locked.Count(x => x).Should().Be(1, "exactly the fifth try locks it");
+        var row = await _db.AccountStorages.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        (row.FailedTries, row.LockedUntil).Should().Be((1, (DateTime?)until), "the sixth try starts a new count");
+    }
+
+    [Fact]
+    public async Task AnEmptyPasswordLine_IsACancel_NotAWrongTry()
+    {
+        StorageScene();
+        _player.Storage.Open(_player, _keeper);
+
+        await SayAsync(_player, "/safebox_password");
+
+        _player.Storage.IsActive.Should().BeFalse();
+        SentTo<SafeboxWrongPassword>(_player).Should().BeEmpty();
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == "CloseSafebox");
+        await Queue.FlushAsync();
+        (await _db.AccountStorages.AsNoTracking().AnyAsync(TestContext.Current.CancellationToken)).Should().BeFalse();
+        (await _sharedCache.ExistsAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT))).Should().Be(0, "the lock was let go");
+    }
+
+    [Theory]
+    [InlineData(1100, true)]
+    [InlineData(1101, false)]
+    public async Task TheKeeper_IsReachedAtTheDistanceTheClientClosesItsWindow_PlusAMargin(int distance, bool opens)
+    {
+        StorageScene();
+        _keeper.PositionX.Returns(distance);
+
+        _player.Storage.Open(_player, _keeper);
+
+        _player.Storage.IsActive.Should().Be(opens);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task AStorageAction_QueuesItsUnitOnce()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        await OpenStorageAsync();
+        var before = Queue.Committed;
+
+        await CheckinAsync(item, 2);
+        await Queue.FlushAsync();
+
+        (Queue.Committed - before).Should().Be(3, "the expectation, the delete and the save: once each");
+        Queue.DeadLettered.Should().Be(0);
+        (await StoredAsync()).Should().ContainSingle();
+    }
+
+    // ---- the movement log of the storage
+
+    private async Task<bool> LedgerAddsUpAsync()
+    {
+        await Queue.FlushAsync();
+        var lines = await _db.ItemMovements.AsNoTracking().OrderBy(x => x.Id).ToArrayAsync(TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        var storage = await _db.StorageItems.AsNoTracking().ToDictionaryAsync(x => x.Id, x => (int)x.Count, ct);
+        var bag = await _db.Items.AsNoTracking().Where(x => x.PlayerId == PLAYER_ID)
+            .ToDictionaryAsync(x => x.Id, x => (int)x.Count, ct);
+        foreach (var id in lines.Select(x => x.ItemId).Distinct())
+        {
+            foreach (var (owner, held) in new[] { (WriteBehindQueue.StorageOwner, storage), (PLAYER_ID, bag) })
+            {
+                var net = lines.Where(x => x.ItemId == id).Sum(x =>
+                    (x.ToPlayerId == owner ? x.Count : 0) - (x.FromPlayerId == owner ? x.Count : 0));
+                if (net != held.GetValueOrDefault(id)) return false;
+            }
+        }
+
+        return true;
+    }
+
+    [Fact]
+    public async Task ASplitInTheStorage_IsInTheHistory_TheNewStackPointsToItsSource()
+    {
+        StorageScene();
+        var item = await BagItemAsync(STACKABLE_ITEM, 10);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 3);
+        await ClearLogAsync();
+
+        await MoveInStorageAsync(3, 9, 4);
+
+        var stored = await StoredAsync();
+        var created = stored.Single(x => x.Id != item.Id);
+        var (lines, _) = await LogAsync();
+        lines.Select(x => (x.Reason, x.ItemId, x.FromPlayerId, x.ToPlayerId, x.Count, x.RelatedItemId)).Should().BeEquivalentTo(new[] { 
+            (R(MoveReason.StackSplit), item.Id, (uint?)WriteBehindQueue.StorageOwner, (uint?)null, 4, (Guid?)null),
+            (R(MoveReason.StackSplit), created.Id, (uint?)null, (uint?)WriteBehindQueue.StorageOwner, 4, (Guid?)item.Id) });
+        (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(10);
+    }
+
+    [Fact]
+    public async Task AMergeInTheStorage_IsInTheHistory_AndEverySumCanBeRebuilt()
+    {
+        StorageScene();
+        var a = await BagItemAsync(STACKABLE_ITEM, 5);
+        var b = await BagItemAsync(STACKABLE_ITEM, 3);
+        await OpenStorageAsync();
+        await CheckinAsync(a, 1);
+        await CheckinAsync(b, 2);
+        await ClearLogAsync();
+
+        await MoveInStorageAsync(2, 1, 0);
+
+        var (lines, _) = await LogAsync();
+        lines.Select(x => (x.Reason, x.ItemId, x.FromPlayerId, x.ToPlayerId, x.Count)).Should().Equal(
+            (R(MoveReason.StackMerged), a.Id, (uint?)null, (uint?)WriteBehindQueue.StorageOwner, 3),
+            (R(MoveReason.StackMerged), b.Id, (uint?)WriteBehindQueue.StorageOwner, (uint?)null, 3));
+        (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(8);
+    }
+
+    [Fact]
+    public async Task TheLog_OfADepositASplitAMergeAndAWithdraw_AddsUpPerOwner()
+    {
+        StorageScene();
+        var item = await BagItemAsync(STACKABLE_ITEM, 12);
+        await OpenStorageAsync();
+        await CheckinAsync(item, 1);
+        await MoveInStorageAsync(1, 6, 5); // split 5 into cell 6
+        await MoveInStorageAsync(6, 1, 0); // and back
+        await MoveInStorageAsync(1, 11, 7); // another split
+        await CheckoutAsync(11, 0);
+
+        (await LedgerAddsUpAsync()).Should().BeTrue("in minus out is what each owner holds, for every item id");
+        (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(12);
+    }
+}
