@@ -85,7 +85,19 @@ public partial class PlayerEntity
         // refusal would put back a count that included it
         var spendCount = spend?.Count ?? 0;
         if (spend is not null) bag.Mark(spend);
-        var undo = StageItems([.. grant.Items], out var placed, out var joins);
+        Action? undo;
+        List<ItemInstance> placed;
+        List<(ItemInstance Stack, byte Add)> joins;
+        try
+        {
+            undo = StageItems([.. grant.Items], out placed, out joins);
+        }
+        catch
+        {
+            if (spend is not null) bag.Unmark(spend); // an exception between the hold and the try below never leaves it held
+            throw;
+        }
+
         if (undo is null)
         {
             if (spend is not null) bag.Unmark(spend);

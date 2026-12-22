@@ -37,7 +37,18 @@ public partial class PlayerEntity
 
         // the worst case first (the roll comes after it, so nothing is learned by trying)
         if (YangLimit.RefusesAdding(Player.Gold, group.BiggestYang())) return BoxResult.TooMuchYang;
-        var undoWorst = StageItems(MakeItems(group.BiggestItems(CellsOf)), out _, out _);
+        // with the box held, as in the grant that follows: both see the same bag, so the box's own stack is not room that only the check has
+        Action? undoWorst;
+        bag.Mark(box);
+        try
+        {
+            undoWorst = StageItems(MakeItems(group.BiggestItems(CellsOf)), out _, out _);
+        }
+        finally
+        {
+            bag.Unmark(box);
+        }
+
         if (undoWorst is null) return BoxResult.NoSpace;
         undoWorst();
 

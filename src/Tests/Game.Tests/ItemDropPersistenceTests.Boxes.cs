@@ -231,4 +231,24 @@ public partial class ItemDropPersistenceTests
         _player.IsHeld(box).Should().BeFalse();
         _player.RewardPending.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task Box_WhoseOnlyRoomIsItsOwnStack_IsRefusedBeforeTheRoll_AndCanBeTriedAgainAsync()
+    {
+        _player.Map = Substitute.For<IMap>();
+        var box = await BoxAsync(2);
+        var filler = 0;
+        _itemManager.GetItem(27053u).Returns(new ItemData { Id = 27053, Size = 1 }); // a plain piece that does not stack
+        while (await _player.Inventory.PlaceItemAsync(new ItemInstance { ItemId = 27053, Count = 1 })) filler++;
+        filler.Should().BeGreaterThan(0);
+        var group = Group(BoxRule.Special, new BoxEntry(BoxKind.Item, BOX, 1, 1));
+        var items = _player.Inventory.Items.Count;
+
+        for (var i = 0; i < 20; i++) (await _player.OpenBoxAsync(box, group)).Should().Be(PlayerEntity.BoxResult.NoSpace);
+
+        box.Count.Should().Be(2);
+        _player.Inventory.Items.Count.Should().Be(items);
+        _player.IsHeld(box).Should().BeFalse();
+        _player.RewardPending.Should().BeFalse();
+    }
 }
