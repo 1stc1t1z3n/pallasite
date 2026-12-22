@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Finder;
 using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Party;
@@ -86,6 +87,9 @@ public class ClientPacketTests
         ["GuildNewsAdd (accent)"] = new(new GuildNewsAddPacket { Message = "Ol\u00e1" }, "50 05 03 4F 6C E1 00 00"),
         ["GuildNewsAdd (50 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 50) }, "50 05 32 " + string.Join(' ', Enumerable.Repeat("78", 50)) + " 00 00"),
         ["GuildNewsAdd (255 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 255) }, "50 05 FF " + string.Join(' ', Enumerable.Repeat("78", 255)) + " 00 00"),
+        // the party finder (PF-02): packets of this server, with no struct in the original client. Sizes of docs/design/party-finder.md, section 6
+        ["PartyFinderGet"] = new(new PartyFinderGet { Request = 0x01020304, Kind = FinderGetKind.Parties, Target = 0x0506, Page = 7 }, "E8 04 03 02 01 01 06 05 07 00"),
+        ["PartyFinderAct"] = new(new PartyFinderAct { Request = 0x01020304, Kind = FinderActKind.Accept, Number = 0x05060708, Target = 10 }, "E9 04 03 02 01 04 08 07 06 05 0A 00 00"),
         ["GuildRemoveMemberRequest"] = new(new GuildRemoveMemberRequest { PlayerId = 0x01020304 }, "50 01 04 03 02 01 00"),
         ["GuildChangeMemberGrade"] = new(new GuildChangeMemberGrade { PlayerId = 0x01020304, Grade = 5 }, "50 08 04 03 02 01 05 00"),
         ["GuildUseSkill"] = new(new GuildUseSkill { SkillId = 0x0A0B0C0D, TargetVid = 0x01020304 }, "50 09 0D 0C 0B 0A 04 03 02 01 00"),
@@ -172,6 +176,35 @@ public class ClientPacketTests
             "4B 14 00 11 01 00 00 00 02 00 00 00 03 00 00 00 04 00 00 00", false),
         ["GuildWarEndList"] = new(new GuildWarEndList { Pairs = [new GuildWarPair { First = 1, Second = 2 }] },
             "4B 0C 00 12 01 00 00 00 02 00 00 00", false),
+        ["PartyFinderReply"] = new(new PartyFinderReply { Request = 0x01020304, Code = 102, Ok = 0, Number = 0 }, "E8 04 03 02 01 66 00 00 00 00 00 00", false),
+        ["PartyFinderTargets"] = new(new PartyFinderTargets
+        {
+            Request = 0x01020304, Part = 1, Parts = 1,
+            Entries = [new FinderTarget
+            {
+                Number = 1, Kind = 2, Id = "Map", Monster = 0x0A0B0C0D, Difficulty = 0, MinLevel = 5, MaxLevel = 6, MinPlayers = 1, MaxPlayers = 8,
+                ComesBackMin = 300, ComesBackMax = 600, Parties = 3, DropsVersion = 0, State = 1, MayEnterIn = 0x0102
+            }]
+        }, "E9 46 00 04 03 02 01 01 01  01 00 02 4D 61 70 z30 0D 0C 0B 0A 00 05 06 01 08 2C 01 00 00 58 02 00 00 03 00 00 00 00 01 02 01", false),
+        ["PartyFinderParties"] = new(new PartyFinderParties
+        {
+            Request = 0x01020304, Target = 10, Page = 1, Pages = 2,
+            Entries = [new FinderParty
+            {
+                Number = 0x01020304, Offline = 2,
+                Members = [new() { Name = "Ana", Class = 3, Level = 40 }, new() { Class = 1, Level = 20 }, new(), new(), new(), new(), new(), new()]
+            }]
+        }, "EA E8 00 04 03 02 01 0A 00 01 02  04 03 02 01 02 41 6E 61 z22 03 28 z25 01 14 z162", false),
+        ["PartyFinderDrops"] = new(new PartyFinderDrops
+        {
+            Request = 0x01020304, Target = 10, Version = 0, Level = 40, Part = 1, Parts = 1,
+            Rows = [new FinderDrop { Monster = 0x0A0B0C0D, Item = 100, Count = 2, Chance = 10000, Rule = 2, FromLevel = 15 }]
+        }, "EB 22 00 04 03 02 01 0A 00 00 00 00 00 28 01 01  0D 0C 0B 0A 64 00 00 00 02 00 00 00 10 27 00 00 02 0F", false),
+        ["PartyFinderMine"] = new(new PartyFinderMine
+        {
+            Request = 0x01020304, Listing = 0x05060708, Target = 10, OwnAsk = 0,
+            Entries = [new FinderMine { Kind = 0, Number = 0, Name = "Ana", Class = 3, Level = 40 }, new FinderMine { Kind = 2, Number = 0x0A0B0C0D, Name = "Rui", Class = 1, Level = 20 }]
+        }, "EC 51 00 04 03 02 01 08 07 06 05 0A 00 00 00 00 00  00 00 00 00 00 41 6E 61 z22 03 28  02 0D 0C 0B 0A 52 75 69 z22 01 14", false),
         ["ShopSoldOut"] = new(new ShopSoldOut(), "26 04 00 06", false),
         ["ShopInvalidPos"] = new(new ShopInvalidPos(), "26 04 00 08", false),
         ["ShopNotEnoughCheque"] = new(new ShopNotEnoughCheque(), "26 04 00 0C", false),
