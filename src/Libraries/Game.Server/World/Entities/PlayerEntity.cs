@@ -2070,8 +2070,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// Expired (<see cref="IsExpired"/>), in the sash window, in the trade window or with a write in flight (<see cref="Inventory.Mark"/>):
-    /// it stays where it is
+    /// Expired (<see cref="IsExpired"/>), in the sash window, in the trade window, in the open private shop or with a write in
+    /// flight (<see cref="Inventory.Mark"/>): it stays where it is.
+    /// <para>
+    /// Every way out of a cell asks it. Move in the bag, move onto the equipment, drop and destroy ask
+    /// <see cref="CanUnequip"/>, which ends here (one place for those four); use, use on an item, give, sell to an NPC,
+    /// add to a trade, add to the sash window, refine, a quest taking it, clearing the bag and the shop's own sale ask
+    /// <c>IsHeld</c> where they start. A new way out of a cell asks it too;
+    /// <c>ItemDropPersistenceTests.HeldItems</c> tries each hold against the four.
+    /// </para>
     /// </summary>
     internal bool IsHeld(ItemInstance item) =>
         IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
