@@ -53,7 +53,7 @@ public partial class PlayerEntity
         uint charged = 0;
         try
         {
-            using var unit = BeginWriteUnit();
+            using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
             if (destroy)
             {
                 await _itemRepository.DeleteItemAsync(target);
