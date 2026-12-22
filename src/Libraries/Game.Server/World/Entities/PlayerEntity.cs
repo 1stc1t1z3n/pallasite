@@ -1900,7 +1900,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (Player.Level >= PlayerSkills.MINIMUM_LEVEL && (byte)Player.SkillGroup == 0)
         {
-            this.SendChatInfo("Já podes escolher o teu caminho de habilidades! Abre a janela de Habilidades (K) e escolhe o Grupo 1 ou o Grupo 2.");
+            this.SendText(Texts.Skills.ChooseGroup);
         }
 
         // todo: animation (I think this actually is a quest sent by the server on character login and not an actual packet at this stage)
