@@ -181,6 +181,26 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
 
+### Channels
+
+Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With
+several, each process runs one channel (`Hosting:ChannelId`), and every process of the realm reads the same list.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Id`|`int`||`true`|`1`|1 to 99, not repeated. The client is told this number when it enters the game|
+|`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
+|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
+|`Port`|`int`|`0`|`false`|`13002`|the entry of the channel: where the clients come in. A channel of several cores shares one `Hosting:ChannelId`, and only one listens here; the others start and say so in the log. The server warns, 30 seconds after the start, if no core of the channel has registered a map on this port|
+|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (used by the next step)|
+|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy (used by the next step)|
+
+Each channel keeps its own keys in the shared cache: `ch<id>:maps:<map>` and the topic `ch<id>:maps`, so two channels on one cache do not
+overwrite each other's maps. Channel 1 also writes and reads the old `maps:<map>` and `maps`, so a process of the version before channels
+and one after can run together while a realm is upgraded; `Hosting:LegacyMapKeys` `false` turns that off, once every process runs this version.
+A process also claims each map it holds as `ch<id>:owner:<map>`: a second process of the channel that holds the same map stops at the start (a crashed one frees it in 30 s).
+**One cache for one realm, with a password:** whoever can write in it decides where the clients are sent. What the whole realm shares (accounts, friends, guilds, the shout) is not prefixed.
+
 ### Dungeons
 
 Section: `Game:Dungeons`

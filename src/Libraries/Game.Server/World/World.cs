@@ -124,8 +124,19 @@ public partial class World : IWorld
     /// Initialize maps, spawn monsters etc
     /// Must be loaded via <see cref="LoadAsync"/> first
     /// </summary>
+    private Channels.ChannelInfo Channel => _serviceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
+
     public async Task InitAsync()
     {
+        var channel = Channel;
+        var port = _serviceProvider.GetRequiredService<IServerBase>().Port;
+        if (channel.All.Count > 1)
+            _logger.LogWarning("Game:Channels lists {Count} channels. Before a second channel is opened, read the section 'Before a second channel' of docs/design/channels.md: " +
+                               "some limits live in the memory of one process", channel.All.Count);
+        if (channel.WarnsOfOldKeys)
+            _logger.LogWarning("Game:Channels lists {Count} channels and the keys of the version before channels are still written (channel 1): turn them off with Hosting:LegacyMapKeys=false once every process of the realm runs this version", channel.All.Count);
+        if (!channel.IsEntry(port))
+            _logger.LogInformation("Channel {Id}: this process listens on {Port}, not on {Entry}, the entry of the channel (Game:Channels): one core of it", channel.Id, port, channel.EntryPort);
         foreach (var map in _maps.Values)
         {
             if (map is Map m)
@@ -179,52 +190,50 @@ public partial class World : IWorld
 
     private async Task LoadRemoteMapsAsync()
     {
-        var keys = await _cacheManager.KeysAsync("maps:*");
-
-        foreach (var key in keys)
+        // the legacy keys first (channel 1 only, written by a process of the version before channels), then this channel's own: what both
+        // say about a map, the newer wins
+        var channel = Channel;
+        var prefixes = channel.KeepsLegacyKeys ? new[] { "maps:", $"ch{channel.Id}:maps:" } : new[] { $"ch{channel.Id}:maps:" };
+        foreach (var prefix in prefixes)
         {
-            var mapName = key[5..];
-            var map = _maps[mapName];
-            if (map is not RemoteMap remoteMap)
+            foreach (var key in await _cacheManager.KeysAsync(prefix + "*"))
             {
-                continue;
+                if (_maps.TryGetValue(key[prefix.Length..], out var map) && map is RemoteMap remoteMap)
+                    SetCore(remoteMap, await _cacheManager.GetAsync<string>(key), "available");
             }
-
-            var address = await _cacheManager.GetAsync<string>(key);
-            var parts = address.Split(":");
-            Debug.Assert(parts.Length == 2);
-
-            remoteMap.Host = IPAddress.Parse(parts[0]);
-            remoteMap.Port = ushort.Parse(parts[1]);
-
-            _logger.LogDebug("Map {Name} is available at {Host}:{Port}", remoteMap.Name, remoteMap.Host,
-                remoteMap.Port);
         }
 
         _mapSubscriber = _cacheManager.Subscribe();
-        _mapSubscriber.Register<string>("maps", mapDetails =>
-        {
-            var data = mapDetails.Split(" ");
-            Debug.Assert(data.Length == 2);
-
-            var mapName = data[0];
-            var parts = data[1].Split(":");
-            Debug.Assert(parts.Length == 2);
-
-            var map = _maps[mapName];
-            if (map is not RemoteMap remoteMap)
-            {
-                return;
-            }
-
-            remoteMap.Host = IPAddress.Parse(parts[0]);
-            remoteMap.Port = ushort.Parse(parts[1]);
-
-            _logger.LogDebug("Map {Name} is now available at {Host}:{Port}", remoteMap.Name, remoteMap.Host,
-                remoteMap.Port);
-        });
-
+        _mapSubscriber.Register<string>(channel.MapsTopic, OnMapRegistered);
+        if (channel.KeepsLegacyKeys) _mapSubscriber.Register<string>("maps", OnMapRegistered);
         _mapSubscriber.Listen();
+    }
+
+    private void OnMapRegistered(string mapDetails)
+    {
+        var data = mapDetails.Split(" ");
+        if (data.Length != 2) return;
+        if (_maps.TryGetValue(data[0], out var map) && map is RemoteMap remoteMap) SetCore(remoteMap, data[1], "now available");
+    }
+
+    private void SetCore(RemoteMap remoteMap, string address, string what)
+    {
+        if (Channel.BelongsToAnother(address))
+        {
+            _logger.LogWarning("Map {Name}: the core address '{Address}' is the entry of another channel, ignored", remoteMap.Name, address);
+            return;
+        }
+
+        var parts = address.Split(":");
+        if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var host) || !ushort.TryParse(parts[1], out var port))
+        {
+            _logger.LogWarning("Map {Name}: the core address '{Address}' is not host:port, ignored", remoteMap.Name, address);
+            return;
+        }
+
+        remoteMap.Host = host;
+        remoteMap.Port = port;
+        _logger.LogDebug("Map {Name} is {What} at {Host}:{Port}", remoteMap.Name, what, remoteMap.Host, remoteMap.Port);
     }
 
     public void Update(TickContext ctx)
@@ -464,6 +473,15 @@ public partial class World : IWorld
         {
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,
                 e.PositionY);
+            return;
+        }
+
+        if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))
+        {
+            // another process took the claim of this map: two hold it, and this one takes nobody new until the claim is its own again
+            _logger.LogError("Map {Name} is held by another process of channel {Id}: {Player} is not let in", map.Name, Channel.Id, refusedHere.Name);
+            refusedHere.LeftTheGame = true;
+            refusedHere.Disconnect();
             return;
         }
 

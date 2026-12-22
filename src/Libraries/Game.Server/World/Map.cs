@@ -231,8 +231,17 @@ public class Map : IMap, IMovementTerrain
         GameServer.Meter.CreateObservableGauge($"Map:{Name}:EntityCount", () => Entities.Count);
         _logger.LogDebug("Load map {Name} at {Position} (size {Width}x{Height})", Name, Position, Width, Height);
 
-        await _cacheManager.SetAsync($"maps:{Name}", $"{_server.AdvertisedIpAddress}:{_server.Port}");
-        await _cacheManager.PublishAsync("maps", $"{Name} {_server.AdvertisedIpAddress}:{_server.Port}");
+        var channel = _serviceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
+        var core = $"{_server.AdvertisedIpAddress}:{_server.Port}";
+        if (_serviceProvider.GetService<Channels.MapClaims>() is { } claims) await claims.ClaimAsync(channel, Name);
+        await _cacheManager.SetAsync(channel.MapKey(Name), core);
+        await _cacheManager.PublishAsync(channel.MapsTopic, $"{Name} {core}");
+        if (channel.KeepsLegacyKeys)
+        {
+            // for a process of the version before channels, which reads only these (a rolling upgrade)
+            await _cacheManager.SetAsync($"maps:{Name}", core);
+            await _cacheManager.PublishAsync("maps", $"{Name} {core}");
+        }
 
         var loadAttributesTask = _attributeProvider.GetAttributesAsync(Name, Position, Width, Height);
         var loadSpawnPointsTask = _spawnPointProvider.GetSpawnPointsForMapAsync(Name);

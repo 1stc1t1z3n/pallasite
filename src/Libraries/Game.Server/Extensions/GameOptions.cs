@@ -42,6 +42,15 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
+    // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
+    public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
+
+    public bool ChannelsAreValid => Channels.Count == 0 ||
+        Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
+
+    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
+
     public RespawnOptions Respawn { get; set; } = new();
 
     /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
@@ -113,6 +122,20 @@ public class DynamicMapOptions
     public bool? Enabled { get; set; }
 
     public double? MinFactor { get; set; }
+}
+
+/// <summary>One channel of <c>Game:Channels</c>: <c>Host</c> and <c>Port</c> are where the client reaches it (the release tools write them in the manifest and in the client's list)</summary>
+public class ChannelEntry
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? Host { get; set; }
+    public int Port { get; set; }
+    public int MaxPlayers { get; set; } = 500;
+    public int BusyPercent { get; set; } = 70;
+
+    public bool IsValid => Id is >= 1 and <= 99 && Name.Length is >= 1 and <= 32 && Port is >= 0 and <= 65535 &&
+                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>

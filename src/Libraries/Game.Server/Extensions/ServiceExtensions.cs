@@ -43,6 +43,7 @@ public static class ServiceExtensions
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
+            .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
@@ -76,6 +77,9 @@ public static class ServiceExtensions
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
+        services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
+            provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Channels));
         return services;
     }
 
@@ -95,6 +99,9 @@ public static class ServiceExtensions
             int.TryParse(provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Management:Commands:MaxPerTick"], out var n) && n > 0 ? n : 4));
         services.AddSingleton<Management.ManagementCommandService>();
         services.AddHostedService(provider => provider.GetRequiredService<Management.ManagementCommandService>());
+        services.AddHostedService<Pallasite.Game.Channels.ChannelEntryWatch>();
+        services.AddSingleton<Pallasite.Game.Channels.MapClaims>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Channels.MapClaims>());
         services.AddManagement();
         services.AddSingleton<IManagementModule, GameManagementModule>();
         services.AddGameCaching();

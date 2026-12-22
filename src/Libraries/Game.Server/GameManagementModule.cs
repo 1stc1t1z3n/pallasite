@@ -63,7 +63,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     private readonly ManagedSash _sash = new((game?.Value ?? new GameOptions()).Sash.MaxAbsorption);
     private readonly ManagedRates _rates = Rates((game?.Value ?? new GameOptions()).Rates);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly string _channel = configuration["Management:ChannelName"] is { Length: > 0 and <= 32 } name ? name : "game";
+    private readonly string _channel = Channels.ChannelInfo.From(configuration, game?.Value.Channels).Name;
     private readonly string _realm = configuration["Management:Realm"] is { Length: > 0 and <= 32 } realm ? realm : "realm";
 
     public void Map(ManagementRoutes routes)
@@ -103,7 +103,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var online = Online();
         var p99 = tickStats.P99();
         return Results.Json(new ManagedHealth(_time.GetUtcNow().UtcDateTime, online, p99, _tickLimitMs, queue?.Pending ?? 0, queue?.Refused ?? 0,
-            [new ManagedChannelHealth(_channel, p99 is null ? "offline" : "online", online, p99, null, null)], queue?.OldestWait.TotalSeconds ?? 0), ManagementJson.Strict);
+            [new ManagedChannelHealth(_channel, p99 is null ? "offline" : call.Services.GetService<Channels.MapClaims>() is { Lost.Count: > 0 } ? "unhealthy" : "online", online, p99, null, null)], queue?.OldestWait.TotalSeconds ?? 0), ManagementJson.Strict);
     }
 
     /// <summary>Without a valid signature: 403 and no receipt. With one, the server decides again and answers with the receipt</summary>
