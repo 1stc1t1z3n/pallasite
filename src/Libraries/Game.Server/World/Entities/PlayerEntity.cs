@@ -568,84 +568,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// follow only after the commit. A refusal puts items and gold back as they were and throws
     /// <see cref="DeadLetterException"/>.
     /// </summary>
-    internal async Task UseOneOnAsync(ItemInstance used, ItemInstance target, int[] sockets,
+    internal Task UseOneOnAsync(ItemInstance used, ItemInstance target, int[] sockets,
         ItemAttribute[] attributes, uint vnum = 0, uint gold = 0)
     {
         ArgumentNullException.ThrowIfNull(used);
         ArgumentNullException.ThrowIfNull(target);
-        using var move = MoveScope.Begin(MoveReason.UpgradeSuccess);
-        Bag.Mark(used);
-        Bag.Mark(target);
-        try
-        {
-            await UseOneOnMarkedAsync(used, target, sockets, attributes, vnum, gold);
-        }
-        finally
-        {
-            Bag.Unmark(target);
-            Bag.Unmark(used);
-        }
-    }
-
-    private async Task UseOneOnMarkedAsync(ItemInstance used, ItemInstance target, int[] sockets,
-        ItemAttribute[] attributes, uint vnum, uint gold)
-    {
-        var (oldSockets, oldAttributes, count) = (target.Sockets, target.Attributes, used.Count);
-        var oldVnum = target.ItemId;
-        uint charged = 0;
-        var committing = false;
-        try
-        {
-            using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
-            (target.Sockets, target.Attributes) = (sockets, attributes);
-            if (vnum != 0) target.ItemId = vnum;
-            await _itemRepository.SaveItemToDatabaseAsync(target);
-            if (count == 1)
-            {
-                await _itemRepository.DeleteItemAsync(used);
-            }
-            else
-            {
-                used.Count--;
-                await _itemRepository.SaveItemToDatabaseAsync(used);
-            }
-
-            if (gold != 0)
-            {
-                var before = Player.Gold;
-                AddPoint(EPoint.GOLD, -(int)gold);
-                charged = before - Player.Gold;
-            }
-
-            committing = true;
-            await unit.CommitAsync();
-        }
-        catch (Exception e)
-        {
-            // an unknown outcome puts nothing back (the rows may be stored) and ends the session: KnownNotWritten
-            if (KnownNotWritten(e, committing, "use of an item on another"))
-            {
-                (target.Sockets, target.Attributes, used.Count, target.ItemId) = (oldSockets, oldAttributes, count, oldVnum);
-                // Gives back only what was charged (like the refused gold pickup, S1-62): the gold may have changed while
-                // the commit was awaited, and that change stays
-                Player.Gold += charged;
-            }
-
-            throw;
-        }
-
-        if (gold != 0) this.SendPoints();
-        this.SendItem(target);
-        if (count == 1)
-        {
-            RemoveItem(used);
-            this.SendRemoveItem(used.Window, (ushort)used.Position);
-            await used.DestroyAsync(_cacheManager);
-        }
-        else
-        {
-            this.SendItem(used);
-        }
+        ArgumentNullException.ThrowIfNull(sockets);
+        ArgumentNullException.ThrowIfNull(attributes);
+        return RefineAsync([(used, (byte)1)], target, vnum, false, gold, (sockets, attributes));
     }
 
     /// <summary>
@@ -2789,13 +2719,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!_deadLettered) _writeBehind?.SaveItem(item, _session);
     }
 
-    /// <summary>Can start a trade: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
 
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
 
+    /// <summary>Can start a trade: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade =>
         CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
 

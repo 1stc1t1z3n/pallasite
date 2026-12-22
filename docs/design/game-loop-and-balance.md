@@ -655,6 +655,96 @@ To get there, when the systems are implemented:
   −1 % magic damage per 10 magic defense above 100, with a cap of 30 %. Decision for the
   `game-designer`, sheet in BAL-06.
 
+### 4.5 The party's attack bonus (BAL-13)
+
+Written on 22 Dec 2026 from the public wikis of the game: the pages on the leadership skill (English, German, Portuguese,
+French, Spanish and Polish) and the German pages on the attack value and on damage. What they do not say, or do not agree on,
+is marked **our choice**.
+
+**The rule.** The leader of a party gives a member the attacker role. While that member is near the leader, their
+physical hits gain a flat number that depends only on the level of the **leader's** leadership skill:
+
+| Leadership | 0–4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bonus | 0 | 15 | 17 | 18 | 19 | 20 | 20 | 21 | 22 | 24 | 25 | 25 | 27 | 28 | 28 | 30 |
+
+| Leadership | M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 | M10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bonus | 35 | 35 | 37 | 38 | 38 | 40 | 41 | 43 | 44 | 46 |
+
+| Leadership | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | G9 | G10 | P |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bonus | 50 | 52 | 53 | 55 | 56 | 59 | 60 | 62 | 65 | 67 | 72 |
+
+**Where the sources disagree.** English, German and Portuguese give this table, and French the same to within
+1 point. The Spanish page has higher numbers (40 at M1, 59 at G1) and starts at level 10; the text of the Portuguese page says 11, against its own
+table; the Polish one starts at level 1. We take the table the most pages share, from level 5.
+
+**When it holds**, looked at on each hit (or at most one second old, our choice):
+
+| Point | Rule |
+|---|---|
+| Role | The member has the attacker role, given by the leader. A member has one role at most; the leader cannot take one |
+| How many attackers | Two in a party, three when the leader is at P (English and French; German says one below P, Spanish two at P). **Our choice** between them |
+| Distance | Attacker and leader on the same map, less than **5,000 units** apart. The wikis say "as for sharing experience"; the number is **our choice**, the range the server already uses there. At exactly 5,000 it does not count |
+| Leader | Online and alive (**our choice**, as for sharing experience). Away, dead or offline, the bonus stops and the role is kept: it comes back when the leader does |
+| Members near | **They do not count.** No source ties the attack bonus to how many there are; only the experience bonus grows with them. An attacker alone with the leader gets all of it |
+| Leader's level | Only the leadership skill counts, not the character's level, nor the attacker's own leadership |
+| Ends | The leader takes the role away, the member leaves, or the party ends |
+| Against whom | Monsters, metin stones and players alike (**our choice**: no source makes a difference) |
+
+**Not included, on purpose:** the part of the bonus that goes back to the leader, and the two later skills that raise it for the
+member and for the leader. They came with much later versions of the game.
+
+**Where it comes in.** For the normal melee hit, the arrow, and the melee and bow skills that start from them. Magic skills and
+monsters never have it.
+
+1. Attack grade + 2 × the weapon's draw − 2 × level.
+2. Times the hit rate, **truncated toward zero**.
+3. Plus 2 × level, plus 2 × the weapon's upgrade bonus, **plus the party bonus**, added once (not doubled).
+4. The attack bonuses in percent, truncated; then race, class and element.
+5. Minus the victim's defense; and the rest as today.
+
+So the hit rate does not reduce it, and the percentages raise it. It is a whole number and needs no rounding of its own. It must
+not go into the attack grade: there the hit rate would cut it, and the wiki's formula puts it apart. The two places in our code are the
+shared melee base and the arrow; in the arrow, the loss by distance still applies to the final damage, bonus included.
+
+**Worked examples**, for the melee hit, with no race, class or element bonus, and the victim's defense bonus at 0. "Draw" is the weapon's, before
+doubling, and "hit" is the damage after the defense:
+
+| # | Level | DX | Victim's DX | Attack grade | Draw | Upgrade bonus | Attack bonus % | Defense | Leader's skill | Distance | Party bonus | After step 2 | Step 3 | Step 4 | Hit | Hit without the role |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 30 | 40 | 20 | 120 | 45 | 10 | 0 | 50 | 19 | 1,000 | 30 | 103 | 213 | 213 | **163** | 133 |
+| 2 | 30 | 40 | 20 | 120 | 45 | 10 | 0 | 50 | M1 | 1,000 | 35 | 103 | 218 | 218 | **168** | 133 |
+| 3 | 50 | 60 | 40 | 220 | 80 | 15 | 20 | 120 | G1 | 4,999 | 50 | 192 | 372 | 446 | **326** | 266 |
+| 4 | 50 | 60 | 40 | 220 | 80 | 15 | 20 | 120 | G1 | 5,000 | 0 | 192 | 322 | 386 | **266** | 266 |
+| 5 | 75 | 45 | 60 | 330 | 110 | 38 | 0 | 230 | P | 0 | 72 | 252 | 550 | 550 | **320** | 248 |
+| 6 | 75 | 90 | 60 | 290 | 95 | 27 | 35 | 230 | M6 | 3,000 | 40 | 240 | 484 | 653 | **423** | 369 |
+| 7 | 90 | 60 | 90 | 360 | 140 | 50 | 10 | 300 | 5 | 2,500 | 15 | 291 | 586 | 644 | **344** | 328 |
+| 8 | 90 | 60 | 90 | 360 | 140 | 50 | 10 | 300 | 4 | 2,500 | 0 | 291 | 571 | 628 | **328** | 328 |
+
+Example 3 checks that the percentage applies to the bonus (50 becomes 60); 3 and 4, the edge of the distance; 7 and 8, the first
+level that gives anything.
+
+**The approved pace holds.** Alone nothing changes: 1,299 h. With the bonus held from level 1 to 99, which nobody can do, a spread party of
+section 2.4 gets faster by this much (`experience_model.py`):
+
+| Party | Attackers | Bonus | Hours to 99 without | With |
+|---:|---:|---:|---:|---:|
+| 2 | 1 | 35 (M1) | 1,159 | 1,138 (−1.8 %) |
+| 4 | 2 | 35 (M1) | 1,031 | 1,012 (−1.8 %) |
+| 8 | 2 | 35 (M1) | 649 | 643 (−0.9 %) |
+| 8 | 2 | 50 (G1) | 649 | 641 (−1.3 %) |
+| 8 | 3 | 72 (P) | 649 | 632 (−2.7 %) |
+| 2 | 1 | 72 (P) | 1,159 | 1,118 (−3.5 %) |
+
+In PvP it weighs more on whoever hits fast and weak, because it is the same number on every hit. A leader at P takes about 230
+books read well, so it is a goal of many months; if the telemetry of section 5.4 shows group fights ending below the 3 s of section 4.4, this
+is the first place to look.
+
+**To confirm:** which value the client sends for the attacker role, by trying it with the client. The other five roles are not in
+this item.
+
 ---
 
 ## 5. Recommendations
