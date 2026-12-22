@@ -25,6 +25,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
     private readonly HashSet<MonsterEntity> _noLoot = []; // the monsters of the waves and of the calls: what they carry stays with them
     private readonly Dictionary<uint, int> _byVnum = new(); // the monsters alive of each vnum: a phase that ends with a boss asks it every tick
+    private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
     private int _waveSize; // what a wave puts, groups counted: worked out when the phase begins
     private ServerTimestamp _since = start;
     private ServerTimestamp _lastWave = start;
@@ -51,7 +52,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     public int DeathsOf(uint character) => _deaths.GetValueOrDefault(character);
 
-    public int ExperiencePercent => File.ExperiencePercent;
+    public int ExperiencePercentOf(MonsterEntity monster) => _noLoot.Contains(monster) ? _helpPercent : File.ExperiencePercent;
 
     public bool NoDrops(MonsterEntity monster) => _noDrops.Contains(monster.Proto.Id) || _noLoot.Contains(monster);
 
@@ -182,6 +183,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _noLoot.Clear();
         _byVnum.Clear();
         _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
+        _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
         _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
@@ -207,7 +209,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             var x = (boss.PositionX - (int)Copy.Position.X) / 100;
             var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
-            var put = t.Group != 0 ? Copy.SpawnGroupMonsters(t.Group, x, y) : Enumerable.Range(0, t.Count).Select(_ => Copy.SpawnMonster(t.Monster, x, y)).OfType<MonsterEntity>().ToList();
+            var put = t.Group != 0
+                ? Enumerable.Range(0, t.Count).SelectMany(_ => Copy.SpawnGroupMonsters(t.Group, x, y)).ToList()
+                : Enumerable.Range(0, t.Count).Select(_ => Copy.SpawnMonster(t.Monster, x, y)).OfType<MonsterEntity>().ToList();
             foreach (var monster in put)
             {
                 Track(monster);

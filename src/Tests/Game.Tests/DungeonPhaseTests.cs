@@ -279,7 +279,7 @@ public sealed class DungeonPhaseTests : IDisposable
         copy.Rules = run;
 
         player.ScaleAndCapExperience(1000, monster).Should().Be(plain * 3);
-        run.ExperiencePercent.Should().Be(300);
+        run.ExperiencePercentOf(copy.SpawnMonster(42, 500, 500)!).Should().Be(300);
     }
 
     [Fact]
@@ -379,6 +379,47 @@ public sealed class DungeonPhaseTests : IDisposable
             run.NoDrops(first).Should().BeFalse("what the phase put is as every monster");
             run.NoDrops(wave).Should().Be(!drops);
         }
+    }
+
+    [Fact]
+    public void TheMonstersOfWaves_GiveAQuarterOfTheExperience_UnlessTheFileSays()
+    {
+        foreach (var (extra, expected) in new[] { ("", 25), (", \"experiencePercent\": 60", 60) })
+        {
+            var (run, copy) = Make(File($$"""
+                "timeLimitSeconds": 600, "experiencePercent": 200,
+                "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
+                              "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60{{extra}} }, "until": { "kills": [1000, 1000] } } ]
+                """));
+            Player(copy);
+            Step(run);
+            var first = run.AliveMonsters.Single();
+            Step(run, 5_500);
+            var wave = run.AliveMonsters.Single(m => m != first);
+
+            run.ExperiencePercentOf(first).Should().Be(200, "what the phase put gives the percent of the dungeon");
+            run.ExperiencePercentOf(wave).Should().Be(expected);
+        }
+    }
+
+    [Fact]
+    public void AThresholdThatCallsAGroup_CallsItCountTimes()
+    {
+        var (run, _) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 50, "group": 7, "count": 2 } ] } ]
+            """));
+        var player = Player(run.Copy);
+        Step(run);
+        var boss = run.AliveMonsters.Single();
+        _tick.Tick();
+        boss.Health = boss.Proto.Hp * 40 / 100;
+        boss.Damage(player, EDamageType.NORMAL, 1);
+
+        Step(run);
+
+        run.Alive.Should().Be(1 + 2 * 4, "two times a leader and three members");
     }
 
     [Fact]

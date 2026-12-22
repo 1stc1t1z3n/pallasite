@@ -8,7 +8,7 @@ namespace Pallasite.Game.World;
 internal interface ICopyRules
 {
     /// <summary>Of a hundred: what a kill on this map gives of the experience it would give</summary>
-    int ExperiencePercent { get; }
+    int ExperiencePercentOf(Entities.MonsterEntity monster);
 
     /// <summary>Monsters of this vnum leave nothing on the ground here (the experience is as usual)</summary>
     bool NoDrops(Entities.MonsterEntity monster);

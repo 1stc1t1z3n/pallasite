@@ -1756,6 +1756,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private void CloseWindows(TradeEnd trade, Shops.ShopEndReason shop)
     {
         CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
+        Shop?.Close(this); // the window of an NPC's shop
         SashWindow.Close(this);
         Storage.Close(this);
         CancelTrade(trade);
@@ -2866,7 +2867,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>A copy of a dungeon gives a percent of the experience (the cap of the level comes after it)</summary>
     private static int CopyPercent(int exp, IEntity monster) =>
-        monster.Map is Map { Rules: { } rules } && rules.ExperiencePercent != 100 ? (int)Math.Min(int.MaxValue, (long)exp * rules.ExperiencePercent / 100) : exp;
+        monster is MonsterEntity mob && monster.Map is Map { Rules: { } rules } && rules.ExperiencePercentOf(mob) is var percent && percent != 100 ? (int)Math.Min(int.MaxValue, (long)exp * percent / 100) : exp;
 
     internal ILogger PlayerLogger => _logger;
 
@@ -3942,7 +3943,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private (long Health, long Mana) _savedLife;
     private bool _lifeToRestore;
 
-    /// <summary>The last save had no life: a death that was not undone before the logout</summary>
+    /// <summary>
+    /// The last save had no life: a death that was not undone before the logout. Read it after the load only (<see cref="_savedLife"/> is
+    /// (0, 0) until then, which says dead)
+    /// </summary>
     internal bool SavedDead => _savedLife.Health <= 0;
 
     /// <summary>

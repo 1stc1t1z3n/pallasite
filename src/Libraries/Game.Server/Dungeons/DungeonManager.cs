@@ -135,13 +135,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 {
                     // what the boss calls comes on top of what the phase put: together they stay inside the limit
                     var together = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(calls, s)) +
-                                   called.Sum(t => t.Group != 0 ? 1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0) : t.Count);
+                                   called.Sum(t => t.Group != 0 ? t.Count * (1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
                     if (together > DungeonFile.MaxMonstersAtOnce)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
                     foreach (var t in called.Where(t => t.Group != 0 && calls.GetGroup(t.Group) is { } g && (g.Leader == phase.Until.Vnum || g.Members.Any(m => m.Id == phase.Until.Vnum))))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which has the boss's own kind");
                 }
 
+                if (phase.Waves is { ExperiencePercent: > 100 }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] waves give {Percent} % of the experience: more than the monsters themselves", dungeon.Id, i, phase.Waves.ExperiencePercent);
                 if (phase.Waves is { Drops: true }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] has waves that drop: farming them is possible, the time of the copy is the limit", dungeon.Id, i);
                 foreach (var t in phase.Thresholds ?? [])
                 {

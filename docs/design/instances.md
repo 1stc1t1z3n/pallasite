@@ -173,7 +173,7 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
   `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
   `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
   death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
-- **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
+- **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls give `waves.experiencePercent` of their experience (25 by default; the start warns above 100) and carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
   `experiencePercent` above 100); a floor change closes the dialog, the storage, the trade and the shops as a death does, and shows the player again; a character saved dead who has no deaths left
   does not come back to the copy: his place ends and he logs in at the exit, and one with deaths left stands at the entry alive (the death was counted when he died). What a boss calls, with the
   phase, stays inside 60 monsters (the groups counted), and a threshold never calls the boss's own kind, alone or inside a group.
