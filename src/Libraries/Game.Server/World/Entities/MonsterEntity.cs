@@ -248,7 +248,7 @@ public sealed class MonsterEntity : Entity
     /// </summary>
     internal bool RegenTick(TickContext ctx)
     {
-        if (Dead || Map is null) return false;
+        if (!_regen || Dead || Map is null) return false;
         var max = (int)GetPoint(EPoint.MAX_HP);
         if (Health >= max)
         {
