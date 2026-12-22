@@ -222,10 +222,11 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         var epoch = _epoch;
         try
         {
-            StorageContent content;
+            StorageSettingsData settings;
             try
             {
-                content = await p.StorageRepository!.GetAsync(_account);
+                // the settings only: a locked account or a wrong password never reads the items
+                settings = await p.StorageRepository!.GetSettingsAsync(_account);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -240,7 +241,6 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             if (epoch != _epoch) return;
-            var settings = content.Settings;
             var now = time.GetUtcNow().UtcDateTime;
             if (settings.LockedUntil is { } until && until > now)
             {
@@ -264,8 +264,26 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 if (!await SaveSettingsAsync(p, settings, epoch)) return;
             }
 
+            IReadOnlyList<ItemInstance> items;
+            try
+            {
+                items = await p.StorageRepository!.GetItemsAsync(_account);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogError(e, "Reading the storage of an account failed");
+                if (epoch == _epoch)
+                {
+                    p.SendText(Texts.StorageFailed);
+                    Close(p);
+                }
+
+                return;
+            }
+
+            if (epoch != _epoch) return;
             _settings = settings;
-            Load(content.Items);
+            Load(items);
             _state = State.Open;
             SendAll(p);
         }
@@ -475,7 +493,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     /// Tells the player a unit did not go through. A conflict (another core changed the rows) and an outcome that is not
     /// known both close the window: it is opened again from the database, which is the truth.
     /// </summary>
-    private void Report(PlayerEntity p, Outcome outcome, int epoch)
+    private void Report(PlayerEntity p, Outcome outcome, int epoch, string? endsSession = null)
     {
         switch (outcome)
         {
@@ -490,6 +508,8 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             case Outcome.Unknown:
                 logger.LogError("A storage move may or may not have been written: the window is closed");
                 p.SendText(Texts.StorageFailed);
+                // the bag in memory may say the opposite of the database: nothing is put back and the session ends (KnownNotWritten)
+                if (endsSession is not null) p.KnownNotWritten(new WriteOutcomeUnknownException(endsSession), true, endsSession);
                 if (epoch == _epoch) Close(p);
                 break;
         }
@@ -575,7 +595,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
         if (outcome != Outcome.Done)
         {
-            Report(p, outcome, epoch);
+            Report(p, outcome, epoch, "storage check-in");
             return;
         }
 
@@ -647,7 +667,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             // an unknown outcome leaves the bag as it is: giving the item back could make it twice
-            Report(p, outcome, epoch);
+            Report(p, outcome, epoch, "storage check-out");
             return;
         }
 

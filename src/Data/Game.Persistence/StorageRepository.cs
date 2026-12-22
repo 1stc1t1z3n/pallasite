@@ -18,16 +18,30 @@ public interface IStorageRepository
 {
     /// <summary>Completes after what was queued before has been committed (read your own writes)</summary>
     Task<StorageContent> GetAsync(Guid accountId);
+
+    /// <summary>Only the settings (password hash, tries, lock): a locked or wrong-password attempt does not need the items</summary>
+    Task<StorageSettingsData> GetSettingsAsync(Guid accountId);
+
+    /// <summary>Only the items, for after the password was right</summary>
+    Task<IReadOnlyList<ItemInstance>> GetItemsAsync(Guid accountId);
 }
 
 public sealed class StorageRepository(GameDbContext db, WriteBehindQueue writeBehind) : IStorageRepository
 {
-    public async Task<StorageContent> GetAsync(Guid accountId)
+    public async Task<StorageContent> GetAsync(Guid accountId) =>
+        new(await GetSettingsAsync(accountId), await GetItemsAsync(accountId));
+
+    public async Task<StorageSettingsData> GetSettingsAsync(Guid accountId)
     {
         await writeBehind.FlushAsync();
-        var settings = await db.AccountStorages.AsNoTracking().Where(x => x.AccountId == accountId)
+        return await db.AccountStorages.AsNoTracking().Where(x => x.AccountId == accountId)
             .Select(x => new StorageSettingsData(x.PasswordHash, x.Pages, x.FailedTries, x.LockedUntil))
             .FirstOrDefaultAsync() ?? StorageSettingsData.Default;
+    }
+
+    public async Task<IReadOnlyList<ItemInstance>> GetItemsAsync(Guid accountId)
+    {
+        await writeBehind.FlushAsync();
         var rows = await db.StorageItems.AsNoTracking().Where(x => x.AccountId == accountId)
             .OrderBy(x => x.Position).ThenBy(x => x.CreatedAt).ToListAsync();
         var items = new List<ItemInstance>(rows.Count);
@@ -47,6 +61,6 @@ public sealed class StorageRepository(GameDbContext db, WriteBehindQueue writeBe
             });
         }
 
-        return new StorageContent(settings, items);
+        return items;
     }
 }

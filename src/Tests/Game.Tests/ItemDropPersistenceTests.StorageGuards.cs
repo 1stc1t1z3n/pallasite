@@ -55,6 +55,9 @@ public partial class ItemDropPersistenceTests
 
     private async Task ExpireTheLockAsync() => await _sharedCache.DelAsync(StorageWindow.HoldKey(STORAGE_ACCOUNT));
 
+    private static int ClosesOf(IGameConnection connection) =>
+        connection.ReceivedCalls().Count(c => c.GetMethodInfo().Name == "Close");
+
     private static string Told(PlayerEntity p, Text text) => text.Format(p.Language);
 
     private static async Task UntilAsync(Func<bool> condition, string what)
@@ -313,6 +316,7 @@ public partial class ItemDropPersistenceTests
         _player.Storage.IsActive.Should().BeFalse();
         SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
         _player.Inventory.Items.Should().Contain(item, "giving or taking it again could make it twice");
+        ClosesOf(_connection).Should().Be(2, "the session ends: once for the character selected elsewhere (how the test makes the outcome unknown), once by the rule of an unknown outcome");
     }
 
     [Fact]
@@ -328,6 +332,7 @@ public partial class ItemDropPersistenceTests
 
         _player.Storage.IsActive.Should().BeFalse();
         SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        ClosesOf(_connection).Should().Be(2, "the session ends by the rule of an unknown outcome, besides the selection elsewhere");
     }
 
     [Fact]
