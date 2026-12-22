@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The experience each level needs, 1 to 99: writes docs/design/data/exp.csv (BAL-10).
+"""The experience each level needs, 1 to 99: writes src/Libraries/Game.Server/Data/exp.csv (BAL-10).
 
 A curve of our own: level 1 needs 300 and each level needs a fixed percentage more than the one before. The percentage
 changes every ten levels, level 90 adds a step, and the numbers are rounded to three digits. The parameters were chosen
@@ -14,6 +14,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# the one copy: the server embeds this file and uses it when the data folder has no exp.csv
+EXP_CSV = os.path.join(HERE, "..", "..", "src", "Libraries", "Game.Server", "Data", "exp.csv")
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import experience_model as model  # noqa: E402
@@ -52,7 +54,7 @@ def compare(need, path, share):
     if not share:
         return
     old = model.World(share, path)
-    new = model.World(share, os.path.join(HERE, "data", "exp.csv"))
+    new = model.World(share, EXP_CSV)
     for name, kw in (("dedicated", {}), ("casual", dict(kpm=10, aoe=2))):
         model.show(f"Hours alone, {name}", {k: w.hours(model.STUDY, **kw) for k, w in (("Reference", old), ("Ours", new))})
         for k, w in (("reference", old), ("ours", new)):
@@ -70,7 +72,7 @@ def main():
     a = ap.parse_args()
     need = curve()
     selfcheck(need)
-    with open(os.path.join(HERE, "data", "exp.csv"), "w", encoding="ascii", newline="\n") as f:
+    with open(EXP_CSV, "w", encoding="ascii", newline="\n") as f:
         f.write("\n".join(map(str, need)) + "\n")
     if a.reference:
         compare(need, a.reference, a.share)
