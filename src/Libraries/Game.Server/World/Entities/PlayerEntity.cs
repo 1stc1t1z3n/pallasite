@@ -589,6 +589,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (oldSockets, oldAttributes, count) = (target.Sockets, target.Attributes, used.Count);
         var oldVnum = target.ItemId;
         uint charged = 0;
+        var committing = false;
         try
         {
             using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
@@ -612,14 +613,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 charged = before - Player.Gold;
             }
 
+            committing = true;
             await unit.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            (target.Sockets, target.Attributes, used.Count, target.ItemId) = (oldSockets, oldAttributes, count, oldVnum);
-            // Gives back only what was charged (like the refused gold pickup, S1-62): the gold may have changed while
-            // the commit was awaited, and that change stays
-            Player.Gold += charged;
+            // an unknown outcome puts nothing back (the rows may be stored) and ends the session: KnownNotWritten
+            if (KnownNotWritten(e, committing, "use of an item on another"))
+            {
+                (target.Sockets, target.Attributes, used.Count, target.ItemId) = (oldSockets, oldAttributes, count, oldVnum);
+                // Gives back only what was charged (like the refused gold pickup, S1-62): the gold may have changed while
+                // the commit was awaited, and that change stays
+                Player.Gold += charged;
+            }
+
             throw;
         }
 
@@ -693,6 +700,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         var effected = false;
+        var committing = false;
         try
         {
             using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
@@ -717,12 +725,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             }
 
             if (affects is not null) QueueAffects(affects);
+            committing = true;
             await unit.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
-            if (effected) undo?.Invoke();
+            if (KnownNotWritten(e, committing, "use of items"))
+            {
+                for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
+                if (effected) undo?.Invoke();
+            }
+
             throw;
         }
 
@@ -1859,13 +1872,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void RecalculateStatusPoints()
     {
-        var shouldHavePoints = (uint)((Player.Level - 1) * 3);
         var steps = (byte)Math.Floor(
             GetPoint(EPoint.EXPERIENCE) / (double)GetPoint(EPoint.NEEDED_EXPERIENCE) * 4);
-        shouldHavePoints += steps;
+        var shouldHavePoints = StatusPointRules.Total(Player.Level, steps);
 
         if (shouldHavePoints <= Player.GivenStatusPoints)
         {
+            // A character above the last level that gives points keeps what it was given, spent or not (BAL-04)
+            if (Player.Level > StatusPointRules.LastLevel) return;
+
             // Remove available points if possible
             var tooMuch = Player.GivenStatusPoints - shouldHavePoints;
             if (Player.AvailableStatusPoints < tooMuch)
@@ -2734,6 +2749,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
+
+    /// <summary>The share of a kill after the server rate of this level, then cut to a tenth of what the level needs (BAL-04)</summary>
+    internal int ScaleAndCapExperience(int exp) =>
+        PartyExperience.Cap(ScaleExperience(exp), _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
 
     internal ILogger PlayerLogger => _logger;
 

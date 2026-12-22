@@ -142,9 +142,16 @@ public partial class PlayerEntity
     /// may be stored), nothing is put back and the session ends, so the next login reads the database. A flow inside a
     /// bigger unit (a purchase) leaves it to the flow that owns it: false and no close.
     /// </summary>
-    private bool WriteWasNotDone(Exception e, bool committing, WriteBehindQueue.UnitScope unit, string what)
+    private bool WriteWasNotDone(Exception e, bool committing, WriteBehindQueue.UnitScope unit, string what) =>
+        unit.IsOwner && KnownNotWritten(e, committing, what);
+
+    /// <summary>
+    /// The rule itself, for a flow that owns or not its unit: true when the failure leaves nothing written (before the commit was
+    /// asked for, refused, or the queue stopped); false, with the session ended and the error logged, when the commit's outcome
+    /// is unknown. The flow puts its memory back only on true.
+    /// </summary>
+    internal bool KnownNotWritten(Exception e, bool committing, string what)
     {
-        if (!unit.IsOwner) return false;
         if (!committing || e is DeadLetterException or WriteBehindStoppedException) return true;
         _logger.LogError(e, "The outcome of the write of a {What} of {Name} is unknown: the session ends", what, Name);
         CloseConnection();
