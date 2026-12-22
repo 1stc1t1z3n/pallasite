@@ -326,6 +326,33 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(0, await db.MarketListings.CountAsync(ct));
     }
 
+    /// <summary>The table of names waiting to leave the staff logs joins a database with data and goes away again, and the rest is kept</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task NameScrubs_UpAndDown_KeepsTheRestAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddNameScrubs", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.PendingNameScrubs.Add(new PendingNameScrub { Id = Guid.NewGuid(), Name = "Gone1", CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(1, await db.PendingNameScrubs.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.PendingNameScrubs.CountAsync(ct));
+    }
+
     /// <summary>The hold of a market listing on each provider: the database's clock, one winner, and a hold that is not let go opens by itself</summary>
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
