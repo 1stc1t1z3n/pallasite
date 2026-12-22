@@ -36,7 +36,14 @@ internal sealed class QuestManager : IQuestManager, ILoadable
         foreach (var questType in assembly.GetTypes()
                      .Where(type => type.GetCustomAttribute<QuestAttribute>() is not null))
         {
-            RegisterQuest(questType);
+            try
+            {
+                RegisterQuest(questType);
+            }
+            catch (InvalidOperationException e)
+            {
+                _logger.LogError("{Problem}", e.Message); // one bad quest does not leave the others out
+            }
         }
 
         return Task.CompletedTask;
@@ -131,25 +138,21 @@ internal sealed class QuestManager : IQuestManager, ILoadable
         string[] aliases = attribute?.Aliases ?? [];
         if (_quests.ContainsKey(key))
         {
-            _logger.LogError("Can't register quest {Type} because it's already registered or a duplicate",
-                questType.FullName);
-            return;
+            throw new InvalidOperationException($"Can't register quest {questType.FullName}: it is registered already");
         }
 
         var names = id is null ? [] : new[] { id }.Concat(aliases).ToArray();
         if (names.FirstOrDefault(name => !QuestState.IsValidName(name)) is { } invalid)
         {
-            _logger.LogError("Can't register quest {Type}: '{Id}' is not a valid quest id (1 to 32 of a-z 0-9 _ .)",
-                questType.FullName, invalid);
-            return;
+            throw new InvalidOperationException(
+                $"Can't register quest {questType.FullName}: '{invalid}' is not a valid quest id (1 to 32 of a-z 0-9 _ .)");
         }
 
         var taken = names.FirstOrDefault(_ids.ContainsKey);
         if (taken is not null || names.Distinct().Count() != names.Length)
         {
-            _logger.LogError("Can't register quest {Type}: the id '{Id}' belongs to another quest",
-                questType.FullName, taken ?? id);
-            return;
+            throw new InvalidOperationException(
+                $"Can't register quest {questType.FullName}: the id '{taken ?? id}' belongs to another quest");
         }
 
         foreach (var name in names)

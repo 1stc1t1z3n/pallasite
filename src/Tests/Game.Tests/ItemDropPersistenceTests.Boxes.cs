@@ -147,4 +147,30 @@ public partial class ItemDropPersistenceTests
         held.Should().Be(PlayerEntity.BoxResult.Unavailable);
         _player.Inventory.Items.Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task Box_WhoseRollWouldFit_ButNotTheWorstCase_ConsumesNothing_WritesNothing()
+    {
+        var box = await BoxAsync();
+        // one free cell besides the box's: a small prize fits, the big one (3 cells) does not
+        var filler = new ItemInstance { ItemId = VNUM, Count = 1 };
+        while (_player.Bag.TryPlaceFirstFree(filler)) filler = new ItemInstance { ItemId = VNUM, Count = 1 };
+        _player.Bag.RemoveItem(_player.Inventory.Items.Last(i => i.ItemId == VNUM)); // one cell free
+        _player.Bag.HasFreeSlotFor(new ItemInstance { ItemId = PRIZE, Count = 1 }).Should().BeTrue();
+        var group = Group(BoxRule.Special, new BoxEntry(BoxKind.Item, PRIZE, 1, 999), new BoxEntry(BoxKind.Item, BIG_PRIZE, 1, 1));
+        var gold = _player.Player.Gold;
+        var items = _player.Inventory.Items.Count;
+        await Queue.FlushAsync();
+        var rows = await _db.Items.AsNoTracking().CountAsync(TestContext.Current.CancellationToken);
+
+        for (var i = 0; i < 50; i++) (await _player.OpenBoxAsync(box, group)).Should().Be(PlayerEntity.BoxResult.NoSpace);
+
+        box.Count.Should().Be(1);
+        (_player.Inventory.Items.Count, _player.Player.Gold).Should().Be((items, gold));
+        _player.IsHeld(box).Should().BeFalse();
+        _player.RewardPending.Should().BeFalse();
+        await Queue.FlushAsync();
+        (await _db.Items.AsNoTracking().CountAsync(TestContext.Current.CancellationToken)).Should().Be(rows, "nothing was written");
+        (await DbCountsAsync(BOX)).Should().Equal(1);
+    }
 }

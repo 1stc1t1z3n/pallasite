@@ -69,7 +69,8 @@ public enum MoveReason : short
     /// <summary>The bag was sorted (S2-67): the stacks of one item that were joined. Moving items between cells writes no line; one operation for the whole sort</summary>
     BagSorted = 25,
 
-    // 26 is the deletion of an account; the market starts at 27
+    /// <summary>The account was erased (S2-64): what its characters and its storage held is gone</summary>
+    AccountDeleted = 26,
 
     /// <summary>Put on the player market: the item leaves the bag for a listing, and the listing fee leaves the yang</summary>
     MarketListed = 27,

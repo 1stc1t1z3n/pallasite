@@ -554,13 +554,8 @@ public class MarketOptions
     /// <summary>Listings and box rows of an account together</summary>
     public int MaxTogether { get; set; } = 40;
 
-    /// <summary>
-    /// The durations a listing may have, in hours. Empty by default so that an operator who writes [24, 72] gets exactly that (the
-    /// binder adds to a collection that already has items): read <see cref="AllowedHours"/>, which falls back to 24 and 72.
-    /// </summary>
-    public System.Collections.ObjectModel.Collection<int> Hours { get; } = new();
-
-    public IReadOnlyList<int> AllowedHours => Hours.Count == 0 ? [24, 72] : Hours;
+    /// <summary>The durations a listing may have, in hours (a configured list replaces these, see <c>BindOptions</c>)</summary>
+    public IReadOnlyList<int> AllowedHours { get; set; } = [24, 72];
 
     /// <summary>For this long only the seller sees a listing, and withdrawing it gives the fee back</summary>
     public int HiddenSeconds { get; set; } = 60;

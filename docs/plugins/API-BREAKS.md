@@ -21,6 +21,39 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Leaving and expelling: `IGuildManager`
+
+- `IGuildManager` gained `TryRemoveMemberAsync(guildId, playerId)`: removes a member of that guild and starts its waiting
+  time, unless the guild has a war that waits to start or runs (checked in the same transaction). A new member on an
+  interface a plugin may implement. `RemoveMemberAsync` is unchanged.
+- The removal now also clears `GuildId` of the player row, as adding a member sets it.
+
+## Features (ADR-008)
+
+`src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/docs/Guides/features.md`.
+
+- **Six interfaces of `Pallasite.API.PluginTypes` are removed.** Nothing called them, so a plugin that had them did nothing with them, but it
+  no longer compiles:
+
+  | Removed | Use instead |
+  |---|---|
+  | `IServiceCollectionPlugin.ModifyServiceCollection` | `IFeature.Configure`: it adds the feature's own classes, options, commands, quests and packet handlers. It cannot replace a service of the core; only the executable (`Program.cs`) can |
+  | `ISingletonPlugin.InitializeAsync` | `IFeatureBuilder.Add<T>()`: one instance, created at the start with its services. There is no asynchronous start |
+  | `IGameTickListener.PreUpdateAsync`, `PostUpdateAsync` | `IGameTimers.Every(period, work)`, on the tick. Nothing runs before or after each tick |
+  | `IConnectionLifetimeListener.OnConnectedAsync`, `OnDisconnectedAsync` | `IOn<PlayerEntered>` and `IOn<PlayerLeft>`: the player in the world. A connection that did not get there has no event |
+  | `IGameEntityLifetimeListener` (created, deleted) | `IOn<PlayerEntered>` and `IOn<PlayerLeft>` for players, `IOn<MonsterKilled>` for a death. The spawn and despawn of the other entities have no event |
+  | `IPacketOperationListener` | Nothing: packets are not listened to. `IFeatureBuilder.AddPacketHandler<T>()` handles one the core does not |
+
+  The new ones are synchronous: they run on the tick and return at once, where the old ones returned a `Task`.
+- `ICommandManager` gained `Register(Type command)`. Registering two commands with one name throws `InvalidOperationException` with both
+  classes (it was an `ArgumentException` without them).
+- `IQuestManager.RegisterQuest` throws `InvalidOperationException` for a bad id or one another quest has. It used to write a line in the
+  log and leave the quest out. The quests of the server are still loaded one by one.
+- `ICommandHandler`, `ICommandHandler<T>`, `CommandContext` and `CommandContext<T>` moved from the assembly `Game.Commands` to
+  `CorePluginAPI`. The namespace is the same: recompile.
+- `[PlaceholderHandler]` is new: a handler with it only stands in for something missing, and a feature may take its packets.
+- `GamePacketLocationProvider` is internal.
+
 ## Guild wars: `IGuildManager` and `GuildData`
 
 - `IGuildManager` gained `TryDisbandGuildAsync` (removes the guild unless it has a war that waits to start or runs,
@@ -28,6 +61,12 @@ against an old version can fail to load or throw `MissingMethodException` at run
   `RemoveGuildAsync` is unchanged and removes the guild whatever its wars (its war rows go with it).
 - `GuildData` gained `LadderPoints`, `Wins`, `Draws` and `Losses` (new properties; a plugin that builds a `GuildData`
   keeps compiling, and a new guild starts at the ladder points of `Game:Guild:LadderStart`).
+
+## Yang tables and the yang limit: `IDropProvider`, `YangLimit`, `PartyData`
+
+- `IDropProvider` (`Pallasite.Game.Services`, the server's project) changed: `CalculateDropPercentages` returns `(deltaPercentage, dropRange, yangDelta)` (the third is the kill's chance without the server rate of the items, for an item number 1 in a table, which is yang); `CalculateCommonDropItems`, `CalculateDropItemGroupItems` and `CalculateEtcDropItems` take `(delta, yangDelta, range)`; new `TableYangAmount(uint)` (the amount of a yang entry of a table after the server's yang rate). A plugin that implements or calls them recompiles and passes the new values.
+- A plugin that gives yang to a character (not a refund of what it took) must ask the one rule of the limit, `YangLimit.Refuses(current, final)` (`internal` in the server: a plugin without access checks the same: a character ends below 2,000,000,000 and one at or above it gains nothing more), or the character can pass what the shops, trades and quests refuse.
+- `PartyData` keeps the pace of role changes (one a second per leader) in internal members, `RoleChangeIntervalMs` and `RoleChangedAtMs`: nothing public changed.
 
 ## Storage lock (S2-60): `IRedisStore.SetIfAbsentAsync`
 

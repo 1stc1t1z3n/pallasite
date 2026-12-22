@@ -1,15 +1,22 @@
 # Drop tables (BAL-09)
 
-Author: `balance-designer`, 22 Dec 2026. State: **design, first part: monsters of level 1 to 45, for players of level 1 to 40**. The rest
-follows with the same rules.
+Author: `balance-designer`, 22 Dec 2026. State: **design, levels 1 to 99** (monsters of level 1 to 110).
 
 Today almost nothing can be found: by the server's data, 86 of 5,811 items have a source. This document says what falls, from
 whom and how often. **The tables here are the source**: `drop_tables.py` reads the ones marked `table:` and writes the server's
-file from them. To change a chance, change it here and run the script; the written file is never edited.
+files from them. To change a chance, change it here and run the script; the written file is never edited.
 
 ```shell
-python -I docs/design/drop_tables.py --share <server>/share --refine <data>/refine_proto.txt --out <data folder>
+python -I docs/design/drop_tables.py --data <server>/data --out <server>/data
 ```
+
+It reads the data folder as the game server does, and nothing else: no other copy of the data is needed. It writes:
+
+| File | What | When |
+|---|---|---|
+| `mob_drop_item.txt` | What falls (section 2) | always |
+| `shops.tsv`, `shop_items.tsv` | The three village shops (section 2.2); the shops of other keepers stay | always |
+| `mob_proto` | The same monster table with yang where it had 0 (section 2.1) | only with `--yang`; an old one there stays as `mob_proto.before-yang` |
 
 The numbers are ours. The items and monsters are not listed here: the script finds them in the operator's own data by what they are
 (kind, level, class, creature), so no table of the original enters the repository. The written file stays in the data folder, which git ignores.
@@ -34,8 +41,10 @@ The numbers are ours. The items and monsters are not listed here: the script fin
 4. **Pieces fall low**, from +0 to +2 from monsters, up to +4 from metins and +5 from bosses. Going up is the blacksmith's work.
 5. **Upgrade materials fall from the monster that owns them** in the server's data: the bear's from bears. The ones that no monster on
    the maps owns, such as the pearls, come from metins and bosses.
-6. **The special weapons of level 30** are a prize. They never fall from an ordinary monster.
-7. **The level difference applies to everything**, with the table the server already has: hunting far below one's level gives little.
+6. **The special weapons** (of level 30, 38, 52, 70 and 80) are a prize. They never fall from an ordinary monster; the ones above 30, only
+   from bosses and the great metins.
+7. **The last equipment is slow.** From monsters of level 87 up, pieces are three times rarer than just below. Nothing above level 99 falls.
+8. **The level difference applies to everything**, with the table the server already has: hunting far below one's level gives little.
 
 ## 2. The numbers
 
@@ -46,15 +55,34 @@ of the times; "Count" is how many come together.
 | Item | Monsters of level | Count | Pawn | Strong pawn | Knight | Strong knight | Metin | Boss |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | equipment | 1–45 | 1 | 1/100 | 1/80 | 1/60 | 1/15 | 1.5 | 3 |
+| equipment | 46–59 | 1 | 1/500 | 1/400 | 1/300 | 1/200 | 1.5 | 3 |
+| equipment | 60–74 | 1 | 1/600 | 1/480 | 1/360 | 1/240 | 1.5 | 3 |
+| equipment | 75–86 | 1 | 1/800 | 1/650 | 1/500 | 1/350 | 1.5 | 3 |
+| equipment | 87–110 | 1 | 1/2,500 | 1/2,000 | 1/1,600 | 1/1,000 | 1 | 3 |
 | own material | 1–45 | 1 | 1/150 | 1/120 | 1/90 | 1/30 | — | 2 |
+| own material | 46–110 | 1 | 1/150 | 1/130 | 1/110 | 1/100 | — | 2 |
 | material without a monster | 25–45 | 1 | — | — | — | — | 1/3 | 1 |
-| red potion | 1–45 | 2 | 1/40 | 1/40 | 1/30 | 1/10 | 1 | 1 |
-| blue potion | 1–45 | 2 | 1/80 | 1/80 | 1/60 | 1/20 | 1 | 1 |
+| material without a monster | 46–110 | 1 | — | — | — | — | 1/2 | 2 |
+| red potion | 1–110 | 2 | 1/40 | 1/40 | 1/30 | 1/30 | 1 | 1 |
+| blue potion | 1–110 | 2 | 1/80 | 1/80 | 1/60 | 1/60 | 1 | 1 |
 | skill book | 20–45 | 1 | 1/600 | 1/450 | 1/300 | 1/100 | 1/5 | 1 |
+| skill book | 46–59 | 1 | 1/400 | 1/350 | 1/300 | 1/280 | 1/5 | 1 |
+| skill book | 60–110 | 1 | 1/330 | 1/300 | 1/270 | 1/240 | 1/4 | 2 |
 | blessing scroll | 30–45 | 1 | 1/3,000 | 1/2,500 | 1/2,000 | 1/600 | 1/30 | 1/5 |
+| blessing scroll | 46–110 | 1 | 1/900 | 1/800 | 1/750 | 1/700 | 1/8 | 1/2 |
 | green change | 10–45 | 1 | — | — | — | 1/80 | 1/5 | 1/2 |
 | green add | 10–45 | 1 | — | — | — | 1/120 | 1/8 | 1/3 |
+| change | 46–110 | 1 | — | — | — | 1/1,500 | 1/5 | 1/2 |
+| add | 46–110 | 1 | — | — | — | 1/2,500 | 1/8 | 1/3 |
+| spirit stone | 75–110 | 1 | — | — | — | — | 60 % | — |
+| soul stone | 75–110 | 1 | 1/24,000 | 1/19,000 | 1/14,000 | 1/9,500 | 1/40 | 1/8 |
+| first grade sash | 50–110 | 1 | — | — | — | — | 1/25 | 1/3 |
 | special weapon of level 30 | 30–45 | 1 | — | — | — | 1/2,000 | 1/200 | 1/40 |
+| special weapon of level 30 | 46–59 | 1 | — | — | — | — | 1/200 | 1/40 |
+| special weapon of level 38 | 42–59 | 1 | — | — | — | — | — | 1/60 |
+| special weapon of level 52 | 52–79 | 1 | — | — | — | — | — | 1/60 |
+| special weapon of level 70 | 70–110 | 1 | — | — | — | — | 1/300 | 1/60 |
+| special weapon of level 80 | 80–110 | 1 | — | — | — | — | 1/300 | 1/60 |
 
 - **Equipment** is one draw: the kind first, then the upgrade level.
 - **A skill book** is of the two branches or so the creature was dealt; metins and strong knights give any. Only the books of the first five or six
@@ -62,7 +90,10 @@ of the times; "Count" is how many come together.
 - **Potions** follow the level of the monster: small, medium, large.
 - **Green change and green add** are the items that change and add bonuses on pieces up to level 40. They are the only two the script has by
   number (71151 and 71152), because the server's own code knows them by number too.
-- **Spirit stones** are not here: metins from 25 up give one 60 % of the times by the server's configuration, and that stays.
+- **Spirit stones:** metins of level 25 to 70 give one 60 % of the times by the server's configuration, and that stays. These tables add the
+  metins from 75 up, which gave none.
+- **Change and add** are the same two items for pieces above level 40.
+- **A first grade sash** is where the sash system begins: without it there is nothing to combine.
 - **Boss boxes:** the server opens boxes now (`item-boxes.md`). Until the data has the groups, the boss drops its prizes on the ground, the same ones the box
   would have.
 
@@ -77,12 +108,17 @@ of the times; "Count" is how many come together.
 
 **Which potion:**
 
+<!-- table: spirit stones -->
+| +2 | +3 | +4 |
+|---:|---:|---:|
+| 50 % | 44 % | 6 % |
+
 <!-- table: potions -->
 | Monsters of level | Step |
 |---|---:|
 | 1–19 | 1 |
 | 20–39 | 2 |
-| 40–45 | 3 |
+| 40–110 | 3 |
 
 **How the kinds are dealt:**
 
@@ -103,23 +139,82 @@ of the times; "Count" is how many come together.
 | 20 | 28 |
 | 30 | 32 |
 | 40 | 42 |
+| 50 | 54 |
+| 75 | 80 |
+| 90 | 96 |
 
 A full set is eight pieces the class can use: weapon, armor, helmet, shield, bracelet, shoes, necklace and earrings, each of the best
 family of that level or better.
 
+### 2.1 Yang of the monsters
+
+The monster table that comes with the client has 0 yang in every monster, and a server that uses it has no yang from hunting. The script says so at once.
+With `--yang` it writes this table of ours, only in the monsters that have 0. It is the average of a pile, times the rank; each pile is between 80 % and
+120 % of that. How often a kill gives yang stays the server's rule, and `Game:Rates:GoldDrop` and `GoldAmount` apply as always.
+
+<!-- table: yang -->
+| Monster of level | Yang |
+|---:|---:|
+| 1 | 20 |
+| 10 | 45 |
+| 20 | 110 |
+| 30 | 150 |
+| 40 | 190 |
+| 50 | 200 |
+| 60 | 415 |
+| 70 | 600 |
+| 80 | 800 |
+| 90 | 970 |
+| 110 | 1,300 |
+
+<!-- table: yang by rank -->
+| Pawn | Strong pawn | Knight | Strong knight | Metin | Boss |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.4 | 1.7 | 1.7 | 4 | 20 |
+
+By ten levels it stays within 12 % of the yang per hour of the study (`game-loop-and-balance.md`, section 3.1), and a player makes 229 M from 1 to 99
+against 223 M there.
+
+### 2.2 Village shops
+
+Potions, arrows and first pieces at +0. The price is the item's own, which the server takes from its data. The first weapon of most classes costs nothing
+there, and sells for nothing.
+
+<!-- table: shops -->
+| Keeper | Item | Of level | Count |
+|---:|---|---|---|
+| 9001 | weapon | 0, 10, 20 | 1 |
+| 9001 | arrow | 0–50 | 200 |
+| 9002 | armor | 0–20 | 1 |
+| 9002 | helmet | 0–20 | 1 |
+| 9002 | shield | 0–20 | 1 |
+| 9002 | shoes | 0–20 | 1 |
+| 9003 | red potion | 1–3 | 1, 50 |
+| 9003 | blue potion | 1–3 | 1, 50 |
+| 9003 | bracelet | 0–20 | 1 |
+| 9003 | necklace | 0–20 | 1 |
+| 9003 | earrings | 0–20 | 1 |
+
+The weapon shop has only levels 0, 10 and 20 because its window has 40 places. Arrows go up to level 50: no drop can feed an archer.
+
 ## 3. What a player gets
 
-From the hunting model of `game-loop-and-balance.md` (dedicated, ×2.5 experience, the map it chooses at each level). **Metins and bosses are
-not counted**, so real play gives more.
+From the hunting model of `game-loop-and-balance.md` (dedicated, the approved experience rates, the map it chooses at each level). **Metins and
+bosses are not counted**, so real play gives more.
 
 | Level | Kills per hour | Pieces | Own materials | Skill books | Blessing scrolls | Yang from monsters | Yang of the pieces at the NPC |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 10 | 1,076 | 16 | 8 | 1.1 | 0 | 24,400 | 9,400 |
-| 20 | 1,118 | 9 | 5 | 0.8 | 0 | 15,800 | 6,400 |
-| 25 | 984 | 15 | 8 | 2.5 | 0.3 | 53,700 | 21,200 |
-| 30 | 999 | 12 | 7 | 2.1 | 0.2 | 44,700 | 17,900 |
-| 35 | 812 | 10 | 4 | 1.7 | 0.3 | 82,200 | 19,400 |
-| 40 | 848 | 9 | 4 | 1.5 | 0.3 | 71,800 | 17,100 |
+| 10 | 1,076 | 16 | 10 | 1.1 | 0 | 25,900 | 9,400 |
+| 20 | 1,118 | 9 | 6 | 0.8 | 0 | 17,000 | 6,400 |
+| 30 | 999 | 12 | 7 | 2.1 | 0.2 | 42,500 | 17,900 |
+| 40 | 848 | 10 | 7 | 2.4 | 0.6 | 65,700 | 27,400 |
+| 50 | 663 | 3.5 | 8 | 2.8 | 1.1 | 121,000 | 48,900 |
+| 60 | 631 | 2.1 | 6 | 2.7 | 1.0 | 159,100 | 46,800 |
+| 70 | 801 | 1.9 | 6 | 2.5 | 0.9 | 144,300 | 42,200 |
+| 75 | 811 | 1.0 | 3 | 1.2 | 0.4 | 79,100 | 24,700 |
+| 80 | 577 | 0.8 | 3 | 2.4 | 0.9 | 197,400 | 14,000 |
+| 90 | 618 | 0.3 | 0 | 2.2 | 0.8 | 209,500 | 4,300 |
+| 95 | 626 | 0.3 | 0 | 1.9 | 0.7 | 181,900 | 3,800 |
 
 **Full set:**
 
@@ -128,49 +223,85 @@ not counted**, so real play gives more.
 | 10 | 24–25 | 14–17 | 26–30 |
 | 20 | 26–27 | 14–18 | 27–33 |
 | 30 | 29–30 | **8–10** | 13–16 |
-| 40 | 39–41 | **14–18** | 21–25 |
+| 40 | 39–40 | 16–18 | 23–25 |
+| 50 | 52 | **92–95** | 153–159 |
+| 75 | 77 (shaman 68) | not on the map of that level (section 3.1) | — |
+| 90 | 89–90 | **300–314** | 519–543 |
 
 The range is between classes. What it means:
 
-- **At 30 and 40 the set comes with the level**, with no need to stop and hunt for it.
-- **At 10 and 20 it does not, and that is right**: the way from 10 to 20 takes two hours. The first pieces are the shops' (section 5).
-- **The best sword of level 30 to +7** takes 8.2 of them at the blacksmith, 36 h for one player alone at 0.22 per hour. Trading with
-  others, metins and the scrolls shorten it. At level 40, 83 h: this is where trade between players begins.
-- **Skill books:** two per hour at 25 to 30, of eight branches, is one of the player's own class every two hours, the target of section 5.2 of the
-  balance document. One can be read per day or so, so the rest is for selling.
-- **Yang:** the pieces sold to the NPC add 25 to 40 % to what the monsters give. In the 17 h to level 40 that is about 0.28 M,
-  over 0.9 M from the monsters: about what one +7 of level 25 costs (0.3 M). To watch in the telemetry of section 5.4.
+- **From 30 on the set comes with the level**, with no need to stop and hunt for it. "Hours at that level" is for who does not go on: at 50 most of the
+  set comes from the stronger monsters of the next levels.
+- **At 10 and 20 it comes later, and that is right**: the way from 10 to 20 takes two hours. The first pieces are the shops'.
+- **The set of 90 takes about 300 h**, against the 740 h from 90 to 99. Metins and bosses shorten it: each boss gives three pieces.
+- **The shaman's set of 75 is easier** because there is no ordinary fan of that level: the best is the one of 65.
+- **Blessing scrolls** come about one per hour from 50 on, as proposed in section 3.5 of the balance document.
+- **A +7 made alone at the blacksmith** takes 36 h with the sword of level 30, 45 h with the one of 40, but 480 h with the one of 50 and
+  1,350 h with the one of 60, because from 45 up it takes 55 swords. There, scrolls and trade are the way: 50 scrolls are about 50 h.
+- **Skill books:** two to three per hour, of eight branches: one of the player's own class every two hours or a little less.
+- **Yang:** the pieces sold to the NPC add 25 to 40 % up to 70 and little after.
+- **Upgrade materials:** the 81 that equipment up to level 99 asks for all have a source. 21 of them have no monster on the maps and come from
+  metins and bosses. At 85 and above the usual maps give no material of their own: whoever upgrades goes back to the lower maps or buys.
 - **The experience does not change**: no table here touches it.
-- **Upgrade materials:** of the 43 that pieces up to level 40 ask for, 35 now have a source. The other 8 belong to monsters above 45 and
-  come with the second part: one is first asked for at +7, the rest at +8 and +9. Up to +6 nothing is missing.
 
-A special weapon of level 30, at one metin and one boss per hour: one of any kind every 33 h, one of a given kind every 200 h.
+A special weapon of level 30, at one metin and one boss per hour: one of any kind every 33 h, one of a given kind every 200 h. The others, one in 60 bosses.
+
+### 3.1 The hole from 70 to 78 (BAL-12)
+
+From 70 to 77 a player spends 183 h, against 40 h from 60 to 69. The best experience a lone player can reach is still the second spider cave, whose monsters are
+8 to 17 levels below. So the experience falls from 8.6 M per hour at 72 to 3.0 M at 77, and so do the drops.
+
+**What the tables can do.** The red forest (monsters of level 74 to 82, map `metin2_map_trent02`) is the right place and nobody would go there for the experience.
+At level 76, per hour:
+
+| | Experience at 75 | Experience at 77 | Pieces of level 65 or more | Blessing scrolls | Skill books | Yang |
+|---|---:|---:|---:|---:|---:|---:|
+| Second spider cave | 5.4 M | 3.0 M | 0.35 | 0.3 | 0.9 | 62,000 |
+| Red forest | 3.8 M | 3.6 M | 1.1 | 1.1 | 3.0 | 278,000 |
+
+It gives three times the things and more than four times the yang, and from 77 also more experience. It is where the weapon of level 75 is found, and its metins
+give spirit stones again. So the hole stops being empty: the player chooses between levelling and getting ready.
+
+**What needs new content.** The 183 hours. No table of drops shortens them, and a rate would change the approved pace everywhere. It takes a map or dungeon with
+monsters of level 72 to 78 that give the experience of their level, as BAL-12 says. A party can already do better: the first cave of exile
+(monsters of 81 to 89) gives 13 to 15 M per hour at 72 to 77, but it is too dangerous for one player alone.
 
 ## 4. How it was checked
 
 - `drop_tables.py` stops, and writes nothing, if an item does not exist, if a piece is above the level of its monster, if a special weapon falls
-  from an ordinary monster, if a chance is above one, or if a set comes later than the table demands.
+  from an ordinary monster, if a chance is above one, if a set comes later than the table demands, if a shop does not fit in its window or if its keeper does
+  not exist.
 - It also stops if a chance is so small that the server would never draw it (under 1 in 4,000,000 for one item) or would be written as 0, which
   makes the server refuse to load. It then says the line and the column of this document.
-- The written file was read with the server's own loaders (`pallasite-wiki-export`, two maps): it loads with no warning about it, and the
-  chance the server gives each of 8,868 pairs of monster and item is the script's to within 0.1 %. With the same data the items that can be had
-  go from 86 to more than 1,200, counting what the blacksmith makes of them.
-- A monster can have up to 161 different lines, because each upgrade level is an item. A click on it sends the client one small packet for
-  each; the engineer should see that its window copes.
+- **1.2 million kills by the server's own code**, 100,000 in each ten levels (`DropTablesSimulationTests`): the monsters are hit, die and drop as in the game.
+  What fell, of each kind and in each ten levels, is within 5 % of this document, and the yang within 2 %. To repeat it on any data folder:
+
+```shell
+DROP_TABLES_DATA=<server>/data DROP_TABLES_COUNTS=counts.tsv dotnet test --project src/Tests/Game.Tests --filter-class Game.Tests.DropTablesSimulationTests
+python -I docs/design/drop_tables.py --data <server>/data --counts counts.tsv
+```
+
+- The three files were read with the server's own loaders (`pallasite-wiki-export`): the shops have everything at the right price. On six maps
+  1,860 items can be had, counting what the blacksmith makes of them, against 86.
+- **One click on a monster sends the client one packet of 14 bytes for each line**: 56 for the wild dog, about 76 for most, up to 257 for a boss of level 42 and
+  318 for the great metins. Some items are there twice, because the second and third piece of a boss are drawn apart. To be tried in the client.
 
 ## 5. What is missing around it
 
 | What | Why it matters | Who |
 |---|---|---|
-| **The monsters give no yang** | In the monster table the server reads, the yang of every monster is 0. The text version of the same data has it. Until it is corrected, the yang column above does not exist and the economy has no source but the NPC | gameplay-engineer |
-| **The shops of the villages** | The weapon, armor and general stores are missing from the data, so nobody sells potions, arrows or a first weapon. An archer shoots thousands of arrows per hour: no drop can feed that | game-designer and balance-designer |
-| **Boxes** | Rule of section 2 | gameplay-engineer |
+| **A warning at the start of the server** when no monster has yang | Worth it: one line in the log, once, after the monster table is read. The server runs without a single error in that state, and nobody notices until the players have no yang | gameplay-engineer |
+| **Boxes** | The server opens them (`item-boxes.md`); the groups of the boss boxes are still to be written (section 2) | balance-designer |
+| **Leadership books** | The attack bonus of a party depends on that skill, and the server does not read those books yet. When it does, they come in here | gameplay-engineer |
+| **The demon tower and other dungeons** | Their monsters are on no map, so they are not covered. Their materials come from metins for now | with the dungeons |
+
+What stays without a source on purpose: costumes, mounts, pets, event items and Dragon stones.
 
 ## 6. For the owner to decide
 
-1. **Special weapons of level 30.** Only from bosses (1 in 40), metins (1 in 200) and, very rarely, strong knights (1 in 2,000)?
-   *Recommendation: yes.* It keeps them a prize that is worth a trade, as in the old days.
+1. **Special weapons.** Those of level 30 only from bosses (1 in 40), metins (1 in 200) and, very rarely, strong knights (1 in 2,000); the others,
+   one in 60 bosses? *Recommendation: yes.* It keeps them a prize that is worth a trade, as in the old days.
 2. **Village shops.** Sell potions, arrows, and weapons and armors +0 up to level 20, and nothing above?
    *Recommendation: yes.* The first hours do not depend on luck, and from there on the equipment comes from hunting and from other players.
-3. **Blessing scrolls.** Already asked: one per hour from level 45. These tables keep one every 3 to 4 h from 30 to 44, where the blacksmith alone is
-   enough to reach +7. *Recommendation: yes to both.*
+3. **Blessing scrolls.** One per hour from level 45, and one every 3 to 4 h from 30 to 44, where the blacksmith alone is enough to reach +7?
+   *Recommendation: yes to both.*

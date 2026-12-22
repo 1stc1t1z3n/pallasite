@@ -73,6 +73,7 @@ internal sealed class PrivateShop
     public string Sign { get; }
     private readonly Slot?[] _slots = new Slot?[Slots];
     private readonly List<PlayerEntity> _visitors = [];
+    private bool _ownerViewing; // the owner has the window of his own shop open: he sees every sale, but is no visitor
     private readonly IItemManager _items;
     private readonly ILogger _logger;
     private bool _closed;
@@ -280,6 +281,19 @@ internal sealed class PrivateShop
         visitor.Connection.Send(open);
     }
 
+    /// <summary>
+    /// The owner clicked on his own shop: the shop as it is now, and from here each sale (the same update the visitors get). He is not a
+    /// visitor (no distance, no count of visits) and cannot buy from it; closing the window is <see cref="ShopEndReason.ByOwner"/>.
+    /// </summary>
+    internal void ShowToOwner()
+    {
+        if (_closed) return;
+        _ownerViewing = true;
+        var open = new ShopOpen { Vid = Owner.Vid };
+        for (var i = 0; i < Slots; i++) open.Items[i] = Show(_slots[i]);
+        Owner.Connection.Send(open);
+    }
+
     private static API.Packets.Shop.ShopItem Show(Slot? slot)
     {
         var shown = new API.Packets.Shop.ShopItem();
@@ -313,7 +327,7 @@ internal sealed class PrivateShop
     /// </summary>
     internal void Buy(PlayerEntity buyer, byte position)
     {
-        if (_closed || !ReferenceEquals(buyer.Visiting, this)) return;
+        if (_closed || ReferenceEquals(buyer, Owner) || !ReferenceEquals(buyer.Visiting, this)) return; // never from his own shop
         if (!InRange(buyer))
         {
             Leave(buyer);
@@ -395,6 +409,7 @@ internal sealed class PrivateShop
             buyer.Connection.Send(new ShopOk());
             var empty = new ShopUpdateItem { Position = position, Item = Show(null) };
             foreach (var visitor in _visitors) visitor.Connection.Send(empty);
+            if (_ownerViewing) seller.Connection.Send(empty);
             seller.Connection.Send(new ShopUpdatePrice { Gold = (int)seller.Player.Gold });
             seller.SendText(Texts.PrivateShops.Sold, slot.Price);
             buyer.SendText(Texts.PrivateShops.Bought, slot.Price);
@@ -470,6 +485,8 @@ internal sealed class PrivateShop
         }
 
         _visitors.Clear();
+        if (_ownerViewing && why is not ShopEndReason.ByOwner) Owner.Connection.Send(new ShopEnd()); // his window ends with the shop
+        _ownerViewing = false;
         SendSign(null, taken: true);
         if (why is ShopEndReason.SoldOut) Owner.SendText(Texts.PrivateShops.SoldOut);
         else if (why is ShopEndReason.Unsafe) Owner.SendText(Texts.PrivateShops.ClosedUnsafe);

@@ -204,8 +204,9 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`Movements:RetentionDays`|`int`|`0`|`false`|`90`|Lines older than this many days are deleted. `0` keeps everything and the purge does nothing|
+|`Movements:RetentionDays`|`int`|`0`|`false`|`90`|Lines older than this many days are deleted, **from the first start and for good**. `0` keeps everything and the purge does nothing|
 |`Movements:BatchSize`|`int`|`2000`|`false`|`5000`|Lines deleted per statement, so the tables are never locked for long|
+|`Movements:Pause`|`TimeSpan`|`00:00:00.1`|`false`|`00:00:00.5`|Between two of those statements, for the writes of the game. With the defaults about 5000 lines a second go; see `docs/design/item-history.md` before turning the retention on with a year of lines behind|
 |`Movements:Interval`|`TimeSpan`|`01:00:00`|`false`|`00:30:00`|Time between two runs of the purge and of the size check|
 |`Movements:WarnRows`|`long`|`50000000`|`false`|`10000000`|The server logs a warning, at start and at every interval, when the item or yang table holds more lines than this (counted as the span of the ids, never with a `COUNT`). `0` turns the warning off. It does not delete anything|
 

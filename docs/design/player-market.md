@@ -240,7 +240,7 @@ on the market, collected (yang), listing fee. An item goes from the player to no
 storage. The rows in the box write their line when they are collected.
 
 **Settings** (`Game:Market`): `Enabled` (false until ME4), `MinLevel` 20, `MaxListings` 20, `MaxListingsPerDay` 40, `MaxTogether` 40,
-`Hours` [24, 72], `HiddenSeconds` 60, `ListingFeePercent` 1, `SaleFeePercent` 4, `HoldSeconds` 60, `PurchasesPerDay` 30,
+`AllowedHours` [24, 72], `HiddenSeconds` 60, `ListingFeePercent` 1, `SaleFeePercent` 4, `HoldSeconds` 60, `PurchasesPerDay` 30,
 `FightSeconds` 10, `MaxYangPerDay` 4,000,000,000, `MaxHoldsOpen` 3, and the limits of the search. The counters that guard money are
 counted from `MarketSales`; the cache is only faster. The counters of the searches and of the holds may start again if the
 cache is lost.

@@ -57,10 +57,11 @@ public class ItemAttributeDesignTablesTests
         foreach (var r in rare.Where(r => r.Apply is >= (byte)EApplyType.ATTACK_BONUS_ELEC and <= (byte)EApplyType.ATTACK_BONUS_DARK))
             r.MaxLevelBySet.Skip(1).Should().AllBeEquivalentTo((byte)0);
 
-        // the doc's sums: 30 % critical, 20 % penetrate, 30 % human (no cap in the code yet: BAL-15)
+        // the doc's sums: 30 % critical, 20 % penetrate, 50 % human (no cap in the code: the owner decided against one)
         SumAtMax(N(EApplyType.CRITICAL_PCT)).Should().Be(30);
         SumAtMax(N(EApplyType.PENETRATE_PCT)).Should().Be(20);
-        SumAtMax(N(EApplyType.ATTACK_BONUS_HUMAN)).Should().BeLessThanOrEqualTo(30);
+        SumAtMax(N(EApplyType.ATTACK_BONUS_HUMAN)).Should().Be(50);
+        N(EApplyType.ATTACK_BONUS_HUMAN).Values.Take(5).Should().Equal(1, 2, 3, 5, 10); // the classic values
 
         // sash at 20 %: nothing absorbed from a weapon or body armour reaches half a level 5
         foreach (var r in normal.Where(r => r.MaxLevelBySet[0] > 0 || r.MaxLevelBySet[1] > 0))
