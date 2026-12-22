@@ -60,7 +60,11 @@ public static class EconomyMeter
     public static bool IsMoveOnly(MoveReason reason) => reason is
         MoveReason.Dropped or MoveReason.PickedUp or MoveReason.YangDropped or MoveReason.YangPickedUp
         or MoveReason.StackMerged or MoveReason.StackSplit or MoveReason.StorageDeposit or MoveReason.StorageWithdraw
-        or MoveReason.BagSorted;
+        or MoveReason.BagSorted
+        // the market: an item in a listing or in the box still exists; the yang of a sale waits in the box of the seller. What leaves
+        // the game (the fees) and what is given back is told on its own, by the flow, with <see cref="Yang"/>
+        or MoveReason.MarketListed or MoveReason.MarketWithdrawn or MoveReason.MarketCollected or MoveReason.MarketBought
+        or MoveReason.MarketYangCollected;
 
     private static int Slot(MoveReason reason) => (uint)reason < Slots ? (int)reason : 0;
 

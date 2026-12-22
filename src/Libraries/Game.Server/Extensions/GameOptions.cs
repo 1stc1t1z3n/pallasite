@@ -44,6 +44,14 @@ public class GameOptions
 
     public RespawnOptions Respawn { get; set; } = new();
 
+    /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
+    public int YangUnitWaitSeconds { get; set; } = 30;
+
+    public const int MinYangUnitWaitSeconds = 1;
+    public const int MaxYangUnitWaitSeconds = 300;
+    public static string YangUnitWaitError => $"Game:YangUnitWaitSeconds must be between {MinYangUnitWaitSeconds} and {MaxYangUnitWaitSeconds}";
+    public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -701,8 +709,7 @@ public class MonsterSkillRow
 }
 
 /// <summary>
-/// The player market (docs/design/player-market.md): off until it is finished. <b>Do not turn <see cref="Enabled"/> on before ME3 has the
-/// collection of yang</b>: until then a refund that the character cannot hold goes to a balance nobody can collect.
+/// The player market (docs/design/player-market.md): off until the server settings turn it on.
 /// </summary>
 public class MarketOptions
 {
@@ -734,6 +741,12 @@ public class MarketOptions
     public const int MaxHoldSeconds = 300;
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
+
+    /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
+    public int MaxHoldsOpen { get; set; } = 3;
+
+    /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
+    public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;

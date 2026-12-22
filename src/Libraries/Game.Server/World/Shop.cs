@@ -147,6 +147,12 @@ public class Shop : IShop
             return;
         }
 
+        if (p.YangBusy) // a unit of the market that moves yang is in flight: one round trip
+        {
+            p.SendText(Texts.Market.Busy);
+            return;
+        }
+
         // Look up item the player wants to buy
         var item = _items.Find(item => item.Position == position);
         if (item is null)
@@ -263,6 +269,12 @@ public class Shop : IShop
     {
         if (player is not PlayerEntity p || !IsNearShopKeeper(p))
         {
+            return;
+        }
+
+        if (p.YangBusy)
+        {
+            p.SendText(Texts.Market.Busy);
             return;
         }
 
