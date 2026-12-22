@@ -9,7 +9,8 @@ namespace Pallasite.API.Packets.Guild;
 [PacketGenerator]
 public partial class GuildRankPacket
 {
-    [Field(0)] public ushort Size => (ushort)Ranks.Length;
+    // the whole packet, as the client splits the stream by it: header (1), size (2), sub header (1), count (1), 11 bytes a rank
+    [Field(0)] public ushort Size => (ushort)(5 + 11 * Ranks.Length);
     [Field(1)] public byte Length { get; set; } = GuildConstants.RANKS_LENGTH;
 
     [Field(2, ArrayLength = GuildConstants.RANKS_LENGTH)]
