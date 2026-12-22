@@ -101,6 +101,31 @@ public class AttackBonusTests
         player.CalculateAttackBonus(Fighter.Monster(0), 1000).Should().Be(1100);
     }
 
+    /// <summary>
+    /// A resistance is read as a percent that is never below 0 for a player (a point is unsigned: one that wrapped would read as
+    /// negative and raise the damage); a monster's, signed by its data, keeps its sign
+    /// </summary>
+    [Theory]
+    [InlineData(40u, 40)]
+    [InlineData(uint.MaxValue, 0)]
+    [InlineData(0x80000000u, 0)]
+    public void Resist_OfAPlayer_IsNeverBelowZero(uint point, int expected)
+    {
+        var victim = Fighter.Player(EPlayerClass.SURA);
+        victim[EPoint.RESIST_SWORD] = point;
+
+        Entity.Resist(victim, EPoint.RESIST_SWORD).Should().Be(expected);
+    }
+
+    [Fact]
+    public void WrappedClassResistance_DoesNotRaiseTheHit()
+    {
+        var victim = Fighter.Player(EPlayerClass.SURA);
+        victim[EPoint.RESIST_WARRIOR] = uint.MaxValue;
+
+        Fighter.Player(EPlayerClass.WARRIOR).CalculateAttackBonus(victim, 1000).Should().Be(1000);
+    }
+
     /// <summary>A resistance of 100 % takes all of the hit and one above it goes under zero: what is left is the scratch rule's (no healing)</summary>
     [Theory]
     [InlineData(100, 0)]

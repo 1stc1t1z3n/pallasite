@@ -421,7 +421,7 @@ public abstract partial class Entity : IEntity
 
         var attack = MeleeAttackValue(victim);
         // the victim's resistance to the weapon, before the defence, where a melee skill takes it (SkillDamage.Mitigate); none is no cap
-        if (WeaponResistPoint is { } resist) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, (int)victim.GetPoint(resist));
+        if (WeaponResistPoint is { } resist) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Resist(victim, resist));
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} With bonus and level {attack}");
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -543,6 +543,17 @@ public abstract partial class Entity : IEntity
     }
 
     /// <summary>
+    /// A resistance of <paramref name="victim"/> as a signed percent, the one place where the damage reads them. A point is unsigned: one that wrapped
+    /// (or a plugin's entity that gives a huge one) would read as a negative resistance and raise the damage, so below 0 is 0. A monster's is
+    /// signed on purpose (the mob_proto's: −30 is 30 % more damage), so it keeps its sign.
+    /// </summary>
+    internal static int Resist(IEntity victim, EPoint point)
+    {
+        var value = (int)victim.GetPoint(point);
+        return victim is MonsterEntity ? value : Math.Max(0, value);
+    }
+
+    /// <summary>
     /// The race, class and element bonuses of a hit, as the original's attack bonus, every step in integers
     /// on the value so far (<c>attack += attack × bonus / 100</c>, truncated as C):
     /// <list type="bullet">
@@ -600,7 +611,7 @@ public abstract partial class Entity : IEntity
 
         if (Job is { } job)
         {
-            value -= value * victim.GetPoint(job switch
+            value -= value * Resist(victim, job switch
             {
                 EPlayerClass.WARRIOR => EPoint.RESIST_WARRIOR,
                 EPlayerClass.NINJA => EPoint.RESIST_ASSASSIN,
@@ -614,7 +625,7 @@ public abstract partial class Entity : IEntity
             foreach (var (flag, resist) in Elements)
             {
                 if ((attackerRace & flag) != flag) continue;
-                value -= value * 30 * victim.GetPoint(resist) / 10000;
+                value -= value * 30 * Resist(victim, resist) / 10000;
                 break;
             }
         }
@@ -633,9 +644,9 @@ public abstract partial class Entity : IEntity
         if ((victim as Entity)?.MonsterRace is null) return damage;
 
         long value = damage; // bitwise: see CalculateAttackBonus
-        if ((flags & ESkillFlags.WIND) != 0) value = value * (100 - (int)victim.GetPoint(EPoint.RESIST_WIND)) / 100;
-        if ((flags & ESkillFlags.ELEC) != 0) value = value * (100 - (int)victim.GetPoint(EPoint.RESIST_ELECTRIC)) / 100;
-        if ((flags & ESkillFlags.FIRE) != 0) value = value * (100 - (int)victim.GetPoint(EPoint.RESIST_FIRE)) / 100;
+        if ((flags & ESkillFlags.WIND) != 0) value = value * (100 - Resist(victim, EPoint.RESIST_WIND)) / 100;
+        if ((flags & ESkillFlags.ELEC) != 0) value = value * (100 - Resist(victim, EPoint.RESIST_ELECTRIC)) / 100;
+        if ((flags & ESkillFlags.FIRE) != 0) value = value * (100 - Resist(victim, EPoint.RESIST_FIRE)) / 100;
         return (int)Math.Max(0, value);
     }
 
@@ -762,7 +773,7 @@ public abstract partial class Entity : IEntity
         {
             // Normal hits use the raw percentage, like the original; a skill's the soft cap
             if (skill) criticalPercentage = SoftCap(criticalPercentage);
-            var resist = (int)GetPoint(EPoint.RESIST_CRITICAL);
+            var resist = Resist(this, EPoint.RESIST_CRITICAL);
             criticalPercentage = Math.Max(0, criticalPercentage - resist);
             if (criticalPercentage > 0 && Random.Next(1, 101) <= (uint)criticalPercentage)
             {
