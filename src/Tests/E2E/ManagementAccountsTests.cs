@@ -147,8 +147,19 @@ public sealed partial class ManagementAccountsTests : IDisposable
         logins.Select(l => l.GetProperty("result").GetString()).Should().Equal("ok", "wrong-password"); // newest first
         (await site.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/mine/{id}/logins?max=1", ct)).GetArrayLength().Should().Be(1);
 
-        var text = await site.GetStringAsync($"/management/v1/accounts/mine/{id}/personal-data", ct);
-        var data = JsonDocument.Parse(text).RootElement;
+        // the site's credential alone reads no email: the password of the account is checked here
+        async Task<HttpResponseMessage> AskAsync(HttpClient http, Guid account, string password) =>
+            await http.PostAsJsonAsync($"/management/v1/accounts/mine/{account}/personal-data", new { password, playerAddress = "198.51.100.7" }, ct);
+        (await site.GetAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).IsSuccessStatusCode.Should().BeFalse();
+        var wrong = await (await AskAsync(site, id, "errada-2")).Content.ReadAsStringAsync(ct);
+        wrong.Should().Contain("wrong-password").And.NotContain("@");
+        (await AskAsync(site, id, "")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var text = await (await AskAsync(site, id, TestServer.Password)).Content.ReadAsStringAsync(ct);
+        JsonDocument.Parse(text).RootElement.GetProperty("result").GetString().Should().Be("ok");
+        var data = JsonDocument.Parse(text).RootElement.GetProperty("data");
+        data.GetProperty("id").GetGuid().Should().Be(id);
+        data.GetProperty("events")[0].GetProperty("kind").GetString().Should().Be("personal-data-read"); // the owner sees that it was done
         data.GetProperty("userName").GetString().Should().Be("acessos");
         data.GetProperty("email").GetString().Should().Contain("@").And.NotContain("*"); // the owner's own email, whole
         data.GetProperty("lastLoginUtc").GetDateTime().Should().BeAfter(DateTime.UtcNow.AddMinutes(-5));
@@ -164,14 +175,14 @@ public sealed partial class ManagementAccountsTests : IDisposable
             await auth.SaveChangesAsync(ct);
         }
 
-        var later = JsonDocument.Parse(await site.GetStringAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).RootElement;
+        var later = JsonDocument.Parse(await (await AskAsync(site, id, TestServer.Password)).Content.ReadAsStringAsync(ct)).RootElement.GetProperty("data");
         later.GetProperty("logins").GetArrayLength().Should().Be(100);
         later.GetProperty("lastLoginUtc").GetDateTime().Should().BeBefore(DateTime.UtcNow.AddMinutes(1));
 
         var unknown = Guid.NewGuid();
         (await site.GetAsync($"/management/v1/accounts/mine/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await site.GetAsync($"/management/v1/accounts/mine/{unknown}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await read.GetAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await AskAsync(site, unknown, TestServer.Password)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await AskAsync(read, id, TestServer.Password)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await read.GetAsync($"/management/v1/accounts/mine/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await site.GetAsync($"/management/v1/accounts/mine/{id}/logins?max=x", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
@@ -187,6 +198,12 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await read.GetAsync($"/management/v1/accounts/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await site.GetAsync($"/management/v1/accounts/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await RevealAsync(site, id)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // the right password has a limit too: 10 an hour for the account
+        var last = "";
+        for (var i = 0; i < 12 && !last.Contains("too-many-attempts", StringComparison.Ordinal); i++)
+            last = await (await AskAsync(site, id, TestServer.Password)).Content.ReadAsStringAsync(ct);
+        last.Should().Contain("too-many-attempts").And.NotContain("@");
 
         // nobody asks without a name and a reason, and nobody lists the emails: there is a limit for the credential, whatever the accounts
         (await RevealAsync(read, id, staff: " \u200B")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
