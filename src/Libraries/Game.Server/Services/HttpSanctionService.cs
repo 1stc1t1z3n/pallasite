@@ -50,15 +50,20 @@ public sealed class HttpSanctionService(HttpClient http, IConfiguration configur
         (await PostAsync<SanctionAccountRequest, SanctionValue<SanctionData>>(SanctionCalls.Mute,
             new SanctionAccountRequest(accountId), token)).Value;
 
-    public async Task<IReadOnlyList<Guid>> BlockedAmongAsync(IReadOnlyCollection<Guid> accountIds,
-        CancellationToken token = default)
+    public Task<IReadOnlyList<Guid>> BlockedAmongAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken token = default) =>
+        AmongAsync(accountIds, bansOnly: false, token);
+
+    public Task<IReadOnlyList<Guid>> BannedAmongAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken token = default) =>
+        AmongAsync(accountIds, bansOnly: true, token);
+
+    private async Task<IReadOnlyList<Guid>> AmongAsync(IReadOnlyCollection<Guid> accountIds, bool bansOnly, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(accountIds);
         var blocked = new List<Guid>();
         foreach (var chunk in accountIds.Chunk(SanctionCalls.MaxAccounts))
         {
             blocked.AddRange(await PostAsync<BlockedAmongRequest, List<Guid>>(SanctionCalls.BlockedAmong,
-                new BlockedAmongRequest(chunk), token));
+                new BlockedAmongRequest(chunk, bansOnly), token));
         }
 
         return blocked;
