@@ -431,7 +431,7 @@ public class World : IWorld
             var left = (IPlayerEntity)entity;
             NotifyParty(left, login: false);
             NotifyFriends(left, login: false);
-            _events.PlayerLeft.Raise(new(left.Player.Id, left.Name));
+            // no PlayerLeft: nothing was saved here, and the features are told that the save has ended
         }
     }
 
@@ -514,7 +514,7 @@ public class World : IWorld
                 : GetMapAt((uint)player.PositionX, (uint)player.PositionY)))?.DespawnEntity(player);
             NotifyParty(player, login: false);
             NotifyFriends(player, login: false);
-            _events.PlayerLeft.Raise(new(player.Player.Id, player.Name));
+            _events.PlayerLeft.Raise(new(player.Player.Id, player.Name)); // the only place: after the save, once a stay
         }
     }
 
