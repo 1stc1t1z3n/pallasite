@@ -67,6 +67,7 @@ public static class ServiceExtensions
         services.AddScoped<IQuestStateRepository, QuestStateRepository>();
         services.AddScoped<IFriendRepository, FriendRepository>();
         services.AddScoped<IStorageRepository, StorageRepository>();
+        services.AddScoped<IMarketRepository, MarketRepository>();
         services.AddScoped<IMovementRepository, MovementRepository>();
         services.AddOptions<MovementOptions>().BindOptions("Movements").Validate(o => o.IsValid, MovementOptions.Error).ValidateOnStart();
         services.AddScoped<PlayerSession>(); // the character of the scope that a player entity creates

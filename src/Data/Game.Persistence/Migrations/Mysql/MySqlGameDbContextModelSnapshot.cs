@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222060100_AddGuildWarKills";
+    public override string LastMigrationId => "20261222163606_AddMarket";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -614,6 +614,146 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AuthorId", "Type", "CreatedAt");
 
                 b.ToTable("management_commands");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketBalance", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("char(36)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("bigint");
+
+                b.HasKey("AccountId");
+
+                b.ToTable("MarketBalances");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketListing", b =>
+            {
+                var number = b.Property<uint>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int unsigned");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(number);
+
+                b.Property<byte>("AttrType0")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType1")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType2")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType3")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType4")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType5")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType6")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<short>("AttrValue0")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue1")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue2")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue3")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue4")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue5")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue6")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("BoxReason")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("char(36)");
+
+                b.Property<DateTime?>("HeldUntil")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<Guid>("ItemId")
+                    .HasColumnType("char(36)");
+
+                b.Property<long>("ListingFee")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid?>("OwnerAccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("SellerAccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<string>("SellerName")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("varchar(32)");
+
+                b.Property<uint>("SellerPlayerId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("Socket0")
+                    .HasColumnType("int");
+
+                b.Property<int>("Socket1")
+                    .HasColumnType("int");
+
+                b.Property<int>("Socket2")
+                    .HasColumnType("int");
+
+                b.Property<byte>("State")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<DateTime>("VisibleAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("Vnum")
+                    .HasColumnType("int unsigned");
+
+                b.HasKey("Number");
+
+                b.HasIndex("ItemId")
+                    .IsUnique();
+
+                b.HasIndex("OwnerAccountId");
+
+                b.HasIndex("SellerAccountId");
+
+                b.HasIndex("State", "EndsAt");
+
+                b.ToTable("MarketListings");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

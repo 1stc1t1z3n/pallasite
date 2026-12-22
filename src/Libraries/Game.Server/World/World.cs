@@ -22,7 +22,7 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.World;
 
-public class World : IWorld
+public partial class World : IWorld
 {
     private readonly ILogger<World> _logger;
     private uint _vid;
@@ -224,6 +224,7 @@ public class World : IWorld
         }
 
         if (_copies.Count > 0) UpdateCopies(ctx);
+        if (_places.Count > 0) UpdatePlaces(ctx);
     }
 
     private readonly List<Map> _copies = new(); // tick thread only
@@ -240,14 +241,28 @@ public class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName)
+    internal Map? MakeCopy(string mapName, uint owner = 0)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
         if (_copies.Count >= Dungeons.MaxCopies) return null;
+        if (owner != 0 && WaitingOf(owner) >= Dungeons.MaxWaitingPerOwner) return null;
         var copy = Map.CopyOf(original, ++_copyNumber);
+        copy.Owner = owner;
         _copies.Add(copy);
         return copy;
+    }
+
+    /// <summary>Copies of an owner (a party, for example) that no player has entered yet, and that are not closing</summary>
+    private int WaitingOf(uint owner)
+    {
+        var waiting = 0;
+        foreach (var copy in _copies)
+        {
+            if (copy.Owner == owner && !copy.Closing && !copy.Entered) waiting++;
+        }
+
+        return waiting;
     }
 
     /// <summary>
@@ -264,13 +279,14 @@ public class World : IWorld
             var copy = _copies[i];
             if (!copy.Closing)
             {
-                if (copy.PlayerCount > 0) copy.IdleSince = null;
+                if (copy.PlayerCount > 0 || copy.PlaceCount > 0) copy.IdleSince = null; // a place is somebody on the way
                 else if (copy.IdleSince is not { } since) copy.IdleSince = ctx.Timestamp;
                 else if (ctx.Clock.ElapsedAt(ctx.Timestamp) - ctx.Clock.ElapsedAt(since) >= idle) copy.Closing = true;
             }
 
             if (!copy.Closing) continue;
             copy.Update(ctx); // what was queued to enter comes in, to go out with the rest
+            ReleasePlaces(copy); // the players first: what they drop meets a copy that takes nothing
             copy.EmptyForClosing();
             copy.Update(ctx);
             if (copy.Entities.Count == 0) _copies.RemoveAt(i);
@@ -417,6 +433,20 @@ public class World : IWorld
         ArgumentNullException.ThrowIfNull(e);
         _simulation?.AssertTick();
         var map = e is MonsterEntity monster ? monster.HomeMap : GetMapAt((uint)e.PositionX, (uint)e.PositionY);
+        Place? place = null;
+        if (e is PlayerEntity { LeftTheGame: false } placed && _places.TryGetValue(placed.Player.Id, out place))
+        {
+            map = place.Map; // a character with a place comes in on the copy, whatever its position says
+            if (place.Map.Closing)
+            {
+                // the copy closes: nobody comes in. The connection ends, and the next login is at the exit (every save wrote it)
+                _logger.LogInformation("Player {PlayerName} came to a copy that closes: not spawned", placed.Name);
+                placed.LeftTheGame = true;
+                placed.Disconnect();
+                return;
+            }
+        }
+
         if (map is null)
         {
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,
@@ -462,7 +492,12 @@ public class World : IWorld
                 player.Vid, map.Name);
         }
 
-        if (player is PlayerEntity spawned) spawned.SpawnedOn = map;
+        if (player is PlayerEntity spawned)
+        {
+            spawned.SpawnedOn = map;
+            spawned.CopyPlace = place; // none: the character has none (any more)
+        }
+
         map.SpawnEntity(e);
         if (player is not null)
         {

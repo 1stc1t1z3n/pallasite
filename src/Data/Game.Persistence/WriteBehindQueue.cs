@@ -773,6 +773,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         StorageSettingsOp settings => KeyOf(settings.Session, settings.PlayerId),
         StorageExpectOp expect => KeyOf(expect.Session, expect.PlayerId),
         StorageTryOp attempt => KeyOf(attempt.Session, attempt.PlayerId),
+        MarketInsertOp insert => KeyOf(insert.Session, insert.PlayerId),
+        MarketSealOp seal => KeyOf(seal.Session, seal.PlayerId),
+        MarketBalanceOp balance => KeyOf(balance.Session, balance.PlayerId),
         GuildFoundingOp founding => KeyOf(founding.Session, founding.LeaderId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
@@ -1068,6 +1071,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             var movedAt = DateTime.UtcNow;
             await LoadPriorItemsAsync(db, token);
             if (LogMovements) await LoadPriorStorageAsync(db, token);
+            if (LogMovements) await LoadPriorMarketAsync(db, token);
             if (LogMovements) LogItemMovements(db, movedAt);
 
             if (_deleteIds.Count > 0)
@@ -1219,6 +1223,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             if (_changes.StorageItems.Count > 0 || _changes.StorageSettings.Count > 0 || _changes.StorageTries.Count > 0)
             {
                 await WriteStorageAsync(db, _changes, token);
+            }
+
+            if (_changes.MarketSeq.Count > 0)
+            {
+                await WriteMarketAsync(db, _changes, token);
             }
 
             foreach (var founding in _changes.Foundings)
@@ -1533,7 +1542,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
-        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session);
+        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null);
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
@@ -1569,13 +1578,14 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<Guid, StorageItemOp> StorageItems = new();
         public readonly Dictionary<Guid, StorageSettingsOp> StorageSettings = new();
         public readonly List<StorageTryOp> StorageTries = new();
+        public readonly List<object> MarketSeq = new(); // inserts, seals and balance adds, in the order they were queued
         public readonly List<GuildFoundingOp> Foundings = new();
         public bool HasExpectations;
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
                                QuickSlots.Count == 0 && Quests.Count == 0 && StorageItems.Count == 0 &&
-                               StorageSettings.Count == 0 && StorageTries.Count == 0 && Foundings.Count == 0;
+                               StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0;
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1595,6 +1605,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             StorageItems.Clear();
             StorageSettings.Clear();
             StorageTries.Clear();
+            MarketSeq.Clear();
             HasExpectations = false;
             Foundings.Clear();
             Sessions.Clear();
@@ -1636,6 +1647,30 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(expect.Session, expect.PlayerId));
                 HasExpectations = true;
+            }
+            else if (op.Row is MarketInsertOp mInsert)
+            {
+                Sessions.Add(KeyOf(mInsert.Session, mInsert.PlayerId));
+                MarketSeq.Add(mInsert);
+                var r = mInsert.Row;
+                ItemSeq.Add(new ItemOp(false, r.ItemId, MarketOwner, r.Vnum, WindowType.INVENTORY, 0, r.Count,
+                    [r.Socket0, r.Socket1, r.Socket2], [], mInsert.Tag));
+            }
+            else if (op.Row is MarketSealOp mSeal)
+            {
+                Sessions.Add(KeyOf(mSeal.Session, mSeal.PlayerId));
+                MarketSeq.Add(mSeal);
+                // a box row is still in the market, so only a deleted one leaves the log's owner
+                if (mSeal.Seal == MarketSeal.Delete)
+                {
+                    ItemSeq.Add(new ItemOp(true, mSeal.ItemId, MarketOwner, mSeal.Vnum, WindowType.INVENTORY, 0, mSeal.Count, [], [],
+                        mSeal.Tag));
+                }
+            }
+            else if (op.Row is MarketBalanceOp mBalance)
+            {
+                Sessions.Add(KeyOf(mBalance.Session, mBalance.PlayerId));
+                MarketSeq.Add(mBalance);
             }
             else if (op.Row is StorageTryOp attempt)
             {

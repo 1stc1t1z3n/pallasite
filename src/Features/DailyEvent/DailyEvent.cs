@@ -25,6 +25,9 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
     private readonly ILogger<DailyEvent> _logger;
 
     private DateTimeOffset _stoppedUntil; // a GM stopped this one: the calendar waits for the next
+    private (long Since, TimeSpan Length)? _byStaff; // the one that is on, by the monotonic clock: moving the hour does not make it longer
+    private DateOnly _staffDay; // in the zone of the players
+    private int _staffMinutes; // that /event has used in that day
 
     public DailyEvent(IOptions<DailyEventOptions> options, IGameTimers timers, IWorld world, TimeProvider time,
         ILogger<DailyEvent> logger)
@@ -34,18 +37,40 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
         _maps = new HashSet<string>(_options.Maps, StringComparer.OrdinalIgnoreCase);
         (_world, _time, _logger) = (world, time, logger);
         timers.Every(TimeSpan.FromSeconds(1), Check);
+        foreach (var map in _maps)
+        {
+            if (!world.FindMapsByName(map).Any(x => string.Equals(x.Name, map, StringComparison.OrdinalIgnoreCase)))
+                logger.LogWarning("Features:{Feature}:Maps has {Map}, and this server has no map with that name: the event does nothing there",
+                    DailyEventFeature.Id, map);
+        }
     }
 
     /// <summary>The end of the event that is on, or null</summary>
     public DateTimeOffset? EndsAt { get; private set; }
 
-    /// <summary>A GM starts it now, whatever the calendar says; false when it is on</summary>
+    /// <summary>
+    /// A GM starts it now, whatever the calendar says; false when it is on, or when it would pass <see cref="StaffMinutesLeft"/>
+    /// </summary>
     public bool Start(int minutes)
     {
-        if (EndsAt is not null) return false;
+        if (EndsAt is not null || minutes > StaffMinutesLeft) return false;
+        _byStaff = (_time.GetTimestamp(), TimeSpan.FromMinutes(minutes));
+        _staffDay = Today;
         Begin(_time.GetUtcNow().AddMinutes(minutes));
         return true;
     }
+
+    /// <summary>What /event may still use today on this core. An event counts in the day it starts, by the minutes it was on</summary>
+    public int StaffMinutesLeft
+    {
+        get
+        {
+            if (EndsAt is null && Today != _staffDay) _staffMinutes = 0;
+            return Math.Max(0, _options.StaffMinutesPerDay - _staffMinutes);
+        }
+    }
+
+    private DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_time.GetUtcNow(), _zone).DateTime);
 
     /// <summary>A GM ends it, and the rest of the hour of the calendar too; false when it is off</summary>
     public bool Stop()
@@ -74,7 +99,11 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
     private void Check()
     {
         var now = _time.GetUtcNow();
-        if (EndsAt is { } end)
+        if (_byStaff is { } staff)
+        {
+            if (_time.GetElapsedTime(staff.Since) >= staff.Length) End();
+        }
+        else if (EndsAt is { } end)
         {
             if (now >= end) End();
         }
@@ -115,6 +144,13 @@ internal sealed class DailyEvent : IOn<PlayerEntered>, IModify<ItemDropChance>
     private void End()
     {
         EndsAt = null;
+        if (_byStaff is { } staff)
+        {
+            // a started minute counts whole: starting and stopping in a loop uses the day too
+            _staffMinutes += (int)Math.Ceiling(Math.Min(_time.GetElapsedTime(staff.Since).TotalMinutes, staff.Length.TotalMinutes));
+            _byStaff = null;
+        }
+
         _logger.LogInformation("The daily event is over");
         Announce(DailyEventTexts.Ended.Line());
     }

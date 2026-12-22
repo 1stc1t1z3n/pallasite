@@ -186,8 +186,8 @@ internal static class WikiExport
 
     /// <summary>
     /// Where monsters appear, for a map to look at and not for a bot to follow: every rectangle of the spawn files grows to whole cells, and the ones that end up
-    /// on the same cells are one row, so neither the points nor how many there are can be read back. A monster that is on the same cells everywhere, a boss, stays in
-    /// as in <see cref="Places"/>, and with it everything that appears at its side: the guards would give the place away. A person is easy to find on purpose.
+    /// on the same cells are one row, so neither the points nor how many there are can be read back. A monster that is on the same cells everywhere, a boss, is left
+    /// out (<see cref="Places"/> counts points, and this cells), and with it everything that appears at its side: the guards would give the place away. A person is easy to find on purpose.
     /// </summary>
     private static IEnumerable<Spot> Spots(WikiSource source, WikiMap map, HashSet<uint> known)
     {
