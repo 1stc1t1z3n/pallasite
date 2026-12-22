@@ -128,7 +128,13 @@ public partial class World : IWorld
 
     public async Task InitAsync()
     {
-        Channel.Check(_serviceProvider.GetRequiredService<IServerBase>().Port); // the list and the port of this process agree, or the start stops
+        var channel = Channel;
+        var port = _serviceProvider.GetRequiredService<IServerBase>().Port;
+        if (channel.All.Count > 1)
+            _logger.LogWarning("Game:Channels lists {Count} channels. Before a second channel is opened, read the section 'Before a second channel' of docs/design/channels.md: " +
+                               "some limits live in the memory of one process", channel.All.Count);
+        if (!channel.IsEntry(port))
+            _logger.LogInformation("Channel {Id}: this process listens on {Port}, not on {Entry}, the entry of the channel (Game:Channels): one core of it", channel.Id, port, channel.EntryPort);
         foreach (var map in _maps.Values)
         {
             if (map is Map m)
@@ -197,6 +203,12 @@ public partial class World : IWorld
 
     private void SetCore(RemoteMap remoteMap, string address, string what)
     {
+        if (Channel.BelongsToAnother(address))
+        {
+            _logger.LogWarning("Map {Name}: the core address '{Address}' is the entry of another channel, ignored", remoteMap.Name, address);
+            return;
+        }
+
         var parts = address.Split(":");
         if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var host) || !ushort.TryParse(parts[1], out var port))
         {

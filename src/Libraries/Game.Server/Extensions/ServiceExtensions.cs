@@ -92,6 +92,9 @@ public static class ServiceExtensions
             int.TryParse(provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Management:Commands:MaxPerTick"], out var n) && n > 0 ? n : 4));
         services.AddSingleton<Management.ManagementCommandService>();
         services.AddHostedService(provider => provider.GetRequiredService<Management.ManagementCommandService>());
+        services.AddHostedService<Pallasite.Game.Channels.ChannelEntryWatch>();
+        services.AddSingleton<Pallasite.Game.Channels.MapClaims>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Channels.MapClaims>());
         services.AddManagement();
         services.AddSingleton<IManagementModule, GameManagementModule>();
         services.AddGameCaching();
