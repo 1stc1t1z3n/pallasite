@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222192301_AddMarketSales";
+    public override string LastMigrationId => "20261222205450_AddPlayerScores";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1162,6 +1162,32 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PlayerQuickSlots");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.Property<string>("Feature")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("List")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Value")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Feature", "List", "PlayerId");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("Feature", "List", "Value", "PlayerId")
+                    .IsDescending(false, false, true, false);
+
+                b.ToTable("PlayerScores");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerSkill", b =>
             {
                 b.Property<Guid>("Id")
@@ -1515,6 +1541,17 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
                     .WithMany("QuickSlots")
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
                     .HasForeignKey("PlayerId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
