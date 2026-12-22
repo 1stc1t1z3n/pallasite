@@ -174,6 +174,82 @@ public static class Texts
         "A loja fechou porque os itens mudaram.",
         "The shop closed because the items changed.");
 
+    // Duels by /pvp (S2-53)
+    public static readonly Text PvpNotFound = new("pvp.not-found",
+        "Jogador não encontrado.",
+        "Player not found.");
+
+    public static readonly Text PvpTooFar = new("pvp.too-far",
+        "{0} está longe de mais para um duelo: tem de estar no mesmo mapa e à vista.",
+        "{0} is too far away for a duel: they must be on the same map and in view.");
+
+    public static readonly Text PvpSameParty = new("pvp.same-party",
+        "Não podes desafiar {0} para um duelo: estão no mesmo grupo.",
+        "You cannot challenge {0} to a duel: you are in the same party.");
+
+    public static readonly Text PvpTargetBusy = new("pvp.target-busy",
+        "Já desafiaste {0} há pouco. Tenta outra vez daqui a pouco.",
+        "You challenged {0} a moment ago. Try again in a moment.");
+
+    public static readonly Text PvpAskerBusy = new("pvp.asker-busy",
+        "Aguarda alguns segundos antes de desafiar outra vez.",
+        "Wait a few seconds before challenging again.");
+
+    public static readonly Text PvpTooMany = new("pvp.too-many",
+        "Já tens {0} desafios à espera de resposta. Aguarda ou retira um com /pvp_refuse.",
+        "You already have {0} challenges waiting for an answer. Wait, or take one back with /pvp_refuse.");
+
+    public static readonly Text PvpBlocked = new("pvp.blocked",
+        "{0} não aceita duelos.",
+        "{0} takes no duels.");
+
+    public static readonly Text PvpBlockOn = new("pvp.block-on",
+        "Já não recebes desafios para duelos. /pvp_block volta a ativá-los.",
+        "You no longer get duel challenges. /pvp_block turns them back on.");
+
+    public static readonly Text PvpBlockOff = new("pvp.block-off",
+        "Voltas a receber desafios para duelos.",
+        "You get duel challenges again.");
+
+    public static readonly Text PvpAlreadyAsked = new("pvp.already-asked",
+        "Já desafiaste {0}. Aguarda a resposta.",
+        "You already challenged {0}. Wait for the answer.");
+
+    public static readonly Text PvpChallenged = new("pvp.challenged",
+        "{0} desafiou-te para um duelo. Usa /pvp {0} para aceitar ou /pvp_refuse {0} para recusar. O pedido expira em {1} segundos.",
+        "{0} challenged you to a duel. Use /pvp {0} to accept or /pvp_refuse {0} to refuse. The request expires in {1} seconds.");
+
+    public static readonly Text PvpChallengeSent = new("pvp.challenge-sent",
+        "Desafiaste {0} para um duelo.",
+        "You challenged {0} to a duel.");
+
+    public static readonly Text PvpStarted = new("pvp.started",
+        "O duelo com {0} começou!",
+        "The duel with {0} has begun!");
+
+    public static readonly Text PvpRefused = new("pvp.refused",
+        "{0} recusou o teu desafio.",
+        "{0} refused your challenge.");
+
+    public static readonly Text PvpRefusedYou = new("pvp.refused-you",
+        "Recusaste o desafio de {0}.",
+        "You refused the challenge of {0}.");
+
+    public static readonly Text PvpWithdrawn = new("pvp.withdrawn",
+        "{0} retirou o desafio.",
+        "{0} withdrew the challenge.");
+
+    public static readonly Text PvpWithdrawnYou = new("pvp.withdrawn-you",
+        "Retiraste o desafio a {0}.",
+        "You withdrew your challenge to {0}.");
+
+    public static readonly Text PvpNothingToRefuse = new("pvp.nothing-to-refuse",
+        "Não há nenhum desafio pendente com {0}.",
+        "There is no waiting challenge with {0}.");
+
+    public static readonly Text PvpExpired = new("pvp.expired",
+        "O desafio com {0} expirou.",
+        "The challenge with {0} expired.");
     // The guild manager: founding a guild and disbanding it (dialogue and the chat lines after the name window)
     public static readonly Text GuildManagerHello = new("guild.manager.hello",
         "Sou o responsável pelas guilds desta aldeia.\nFundar uma guild exige nível {0} e {1} Yang.",
