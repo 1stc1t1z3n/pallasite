@@ -154,6 +154,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         ctx.Connection.AccountId = token.AccountId;
         ctx.Connection.SessionKey = ctx.Packet.Key;
         ctx.Connection.Locale = Languages.Code(Languages.Parse(token.Language) ?? _defaultLanguage);
+        if (ctx.Connection is GameConnection game) game.ReplacedSession = token.ReplacedSession;
         (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
 
         _logger.LogDebug("Logged in user {UserName} ({AccountId})", token.Username, token.AccountId);
