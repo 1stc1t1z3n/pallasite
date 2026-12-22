@@ -73,6 +73,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return; // expired (F2-05) or in the sash window (F2-04)
         }
 
+        // in an arena round the fighters bring their equipment and nothing is drunk or used (docs/design/arenas.md, section 3); wearing is as always
+        if (player is PlayerEntity { InRound: true } fighter && !player.IsEquippable(item) &&
+            !(ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size))
+        {
+            fighter.SendText(Texts.Match.NoUse);
+            return;
+        }
+
         if (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)
         {
             if (player is PlayerEntity worn && !worn.CanUnequip(item))
@@ -312,12 +320,6 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private static async Task DrinkAsync(PlayerEntity player, ItemInstance item, ItemData proto)
     {
         if (player.Dead) return;
-        if (player.InMatch)
-        {
-            player.SendText(Texts.Match.NoPotion);
-            return;
-        }
-
         var v = proto.Values;
         var bonus = player.GetBonus(EApplyType.POTION_BONUS);
         var (maxHp, maxSp) = ((long)player.GetPoint(EPoint.MAX_HP), (long)player.GetPoint(EPoint.MAX_SP));

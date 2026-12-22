@@ -241,7 +241,10 @@ public partial class World : IWorld
 
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
+        (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
     }
+
+    private Matches.MatchManager? _matches;
 
     private readonly List<Map> _copies = new(); // tick thread only
     private int _copyNumber;

@@ -139,6 +139,9 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
         services.AddSingleton<Pallasite.Game.Matches.MatchRegistry>();
         services.AddSingleton<Pallasite.Game.Matches.IMatches>(p => p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>());
+        services.AddSingleton<Pallasite.Game.Matches.IMatchHost, Pallasite.Game.Matches.WorldMatchHost>();
+        services.AddSingleton<Pallasite.Game.Matches.MatchManager>(p => new Pallasite.Game.Matches.MatchManager(
+            p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>(), p.GetRequiredService<Pallasite.Game.Matches.IMatchHost>()));
         services.AddSingleton<PvpManager>();
         services.AddSingleton<GuildSync>();
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
