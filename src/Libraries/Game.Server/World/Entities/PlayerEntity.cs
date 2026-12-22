@@ -1148,6 +1148,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (fromX, fromY) = (PositionX, PositionY);
         PositionX = x;
         PositionY = y;
+        _putHere = true; // no portal takes who was pushed on it
         _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
     }
 

@@ -29,15 +29,6 @@ public sealed class PortalTests : IDisposable
     private const int THERE = 70_000;
     private const int RADIUS = 300;
 
-    /// <summary>All free but for the ground from 90,000 on</summary>
-    private sealed class Ground : IMapAttributeProvider, IMapAttributeSet
-    {
-        public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
-            CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
-
-        public EMapAttributes GetAttributesAt(Coordinates coords) => coords.X >= 90_000 ? EMapAttributes.BLOCK : EMapAttributes.NONE;
-    }
-
     private sealed class Lines(List<string> lines) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
@@ -47,7 +38,7 @@ public sealed class PortalTests : IDisposable
             Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception));
     }
 
-    private readonly TickWorld _tick = new(0, 0, ground: new Ground());
+    private readonly TickWorld _tick = new(0, 0, ground: at => at.X >= 90_000 ? EMapAttributes.BLOCK : EMapAttributes.NONE);
     private uint _nextId = 100;
 
     public PortalTests()
@@ -103,7 +94,7 @@ public sealed class PortalTests : IDisposable
     private void WalkTo(PlayerEntity player, int x, int y = Y)
     {
         player.Goto(x, y, _tick.Now);
-        for (var i = 0; i < 1_000 && player.State == EEntityState.MOVING; i++) _tick.Tick(50);
+        for (var i = 0; i < 2_000 && player.State == EEntityState.MOVING; i++) _tick.Tick(50);
         _tick.Tick();
     }
 
@@ -346,6 +337,10 @@ public sealed class PortalTests : IDisposable
             player.WhyNotTravel(afterFight: true)!.Value.Should().Be((Pallasite.Game.Texts.Travel.InAFight, 10));
             player.TryTravel(THERE, THERE, afterFight: true).Should().BeFalse();
             player.WarpTo.Should().BeNull();
+        }
+
+        foreach (var player in new[] { hurt, striker })
+        {
             WalkTo(player, X);
             Travelled(player).Should().BeTrue();
         }
@@ -427,6 +422,23 @@ public sealed class PortalTests : IDisposable
         other.TryTravel(100, 100).Should().BeFalse();
         remote.NextDownLog.Should().BeGreaterThan(said);
         (one.WarpTo ?? other.WarpTo).Should().BeNull();
+    }
+
+    [Fact]
+    public void WhoIsPushedOnAPortal_IsNotTaken_NorByHisNextStep()
+    {
+        Stands();
+        var player = Player(X + 500);
+
+        player.Push(X + 1_500, Y, 300).Should().BeTrue();
+        player.PositionX.Should().BeLessThanOrEqualTo(X + RADIUS, "the push ends inside the radius");
+        _tick.Tick(50);
+        WalkTo(player, X);
+        Travelled(player).Should().BeFalse();
+
+        WalkTo(player, X + 1_000);
+        WalkTo(player, X);
+        Travelled(player).Should().BeTrue();
     }
 
     private sealed class Copied : IOnlyCopied
