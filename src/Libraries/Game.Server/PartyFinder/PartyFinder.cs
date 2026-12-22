@@ -409,6 +409,23 @@ internal sealed class PartyFinder
         return page;
     }
 
+    private readonly HashSet<ushort> _cutWarned = [];
+
+    /// <summary>
+    /// The drops of a target at the level of this player, worked out now from the tables in memory (never a file): the level is the character's, never a
+    /// field of a packet. Bosses only: a dungeon's drops come with its file. A target with more rows than fit is cut from the end, with one warning.
+    /// The window asks at most 60 times a minute (<see cref="AllowGet"/>).
+    /// </summary>
+    public (FinderCode Code, FinderDrops? Drops) DropsOf(FinderPlayer me, ushort target)
+    {
+        if (!Enabled) return (FinderCode.Closed, null);
+        var targets = _host.Targets();
+        if (target >= targets.Count || targets[target].Kind != TargetKind.Boss) return (FinderCode.NoTarget, null);
+        var drops = FinderDropList.Build(target, me.Level, me.Class, _host.Drops(targets[target].Monster, me.Level), _host.Item);
+        if (drops.Cut > 0 && _cutWarned.Add(target)) _log?.LogWarning("Party finder: target {Target} has {Cut} drop rows more than the {Most} that fit; they are left out", target, drops.Cut, FinderDropList.MaxRows);
+        return (FinderCode.Ok, drops);
+    }
+
     private void Changed(Listing listing) => _pages.Remove((listing.Empire, listing.Target.Number));
 
     /// <summary>Looks at the party of the listing now: who is online and who is not, the level of each, the guilds, whether it is full</summary>

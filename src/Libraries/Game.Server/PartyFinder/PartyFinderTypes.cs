@@ -1,3 +1,5 @@
+using Pallasite.API.Core.Models;
+using Pallasite.Game.Services;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.World.Entities;
 
@@ -96,6 +98,12 @@ internal sealed class FinderHost
 
     /// <summary>The catalogue: asked once, when the maps are loaded (<see cref="PartyFinder.Load"/>)</summary>
     public required Func<IReadOnlyList<FinderTarget>> Targets { get; init; }
+
+    /// <summary>What a monster drops for a player of this level (<see cref="DropChances.Rows"/>): in memory, no file is read</summary>
+    public required Func<uint, byte, IEnumerable<DropRow>> Drops { get; init; }
+
+    /// <summary>The data of an item, for the order of the rows</summary>
+    public required Func<uint, ItemData?> Item { get; init; }
 
     /// <summary>A line of chat for a member</summary>
     public required Action<uint, FinderNote> Tell { get; init; }

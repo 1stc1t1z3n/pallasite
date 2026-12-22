@@ -48,6 +48,8 @@ public sealed class PartyFinderTests
                 return error != PartyJoinError.None ? error : _parties.Join(leader, l.Name, asker, a.Name, out _) is null ? PartyJoinError.AlreadyInParty : PartyJoinError.None;
             },
             Targets = () => [Boss, Dungeon],
+            Drops = (_, _) => [],
+            Item = _ => null,
             Tell = (pid, note) => _told.Add((pid, note)),
             AskEnded = (pid, code) => _asksEnded.Add((pid, code)),
         };
@@ -640,7 +642,7 @@ public sealed class PartyFinderTests
         var asked = 0;
         var host = new FinderHost
         {
-            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; },
+            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; }, Drops = (_, _) => [], Item = _ => null,
         };
         var off = new PartyFinder(_time, _parties, host, new PartyFinderOptions(), numbers: () => 1);
         off.Load();
@@ -672,7 +674,7 @@ public sealed class PartyFinderTests
         var clock = new JumpingClock();
         var host = new FinderHost
         {
-            Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss], Tell = (_, _) => { },
+            Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss], Tell = (_, _) => { }, Drops = (_, _) => [], Item = _ => null,
         };
         var finder = new PartyFinder(clock, _parties, host, _options, numbers: () => _next++);
         finder.Load();
@@ -713,7 +715,7 @@ public sealed class PartyFinderTests
         var numbers = new Queue<uint>([0, 5, 5, 6]);
         var finder = new PartyFinder(_time, _parties, new FinderHost
         {
-            Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss], Tell = (_, _) => { },
+            Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss], Tell = (_, _) => { }, Drops = (_, _) => [], Item = _ => null,
         }, _options, numbers: () => numbers.Dequeue());
         finder.Load();
         Add(1);
