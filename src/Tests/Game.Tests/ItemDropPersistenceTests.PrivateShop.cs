@@ -300,7 +300,92 @@ public partial class ItemDropPersistenceTests
         _other.Visiting.Should().BeSameAs(_player.OwnShop);
 
         await VisitAsync(_player, _player);
-        Sent<ShopOpen>(_connection).Should().BeEmpty("nobody visits his own shop");
+        _player.Visiting.Should().BeNull("nobody visits his own shop: the owner has his own view");
+        _player.OwnShop!.Visitors.Should().NotContain(_player);
+    }
+
+    // ---- the owner's view of his own shop
+
+    [Fact]
+    public async Task OwnerClick_ShowsTheShopAsItIs_AndIsNoVisitorAsync()
+    {
+        await GetReadyToSellAsync();
+        var item = await HoldAsync(_player, WEAPON_A);
+        var spare = await HoldAsync(_player, WEAPON_B);
+        var shop = await ShopOfAsync(_player, (item, 250), (spare, 40));
+
+        await VisitAsync(_player, _player);
+
+        var open = Sent<ShopOpen>(_connection).Should().ContainSingle().Subject;
+        (open.Vid, open.Items[0].Price, open.Items[1].Price).Should().Be((_player.Vid, 250u, 40u));
+        shop.Visitors.Should().BeEmpty("the owner is not a visitor: no distance, no count of visits");
+        _player.Visiting.Should().BeNull();
+        _player.OwnShop.Should().BeSameAs(shop);
+    }
+
+    [Fact]
+    public async Task OwnerView_SeesEachSaleAtOnce_AndCannotBuyFromHisOwnShopAsync()
+    {
+        await GetReadyToSellAsync(gold: 100, otherGold: 1_000);
+        var item = await HoldAsync(_player, WEAPON_A);
+        var spare = await HoldAsync(_player, WEAPON_B);
+        await ShopOfAsync(_player, (item, 300), (spare, 50));
+        await VisitAsync(_player, _player);
+        await VisitAsync(_other, _player);
+
+        await BuyAsync(_player, 1); // the owner asks to buy from his own shop
+        _player.Inventory.Items.Should().Contain(spare, "nothing was sold to him");
+        (_player.Player.Gold, _player.OwnShop!.ItemsLeft).Should().Be((100u, 2));
+
+        await BuyAsync(_other, 0);
+
+        var update = Sent<ShopUpdateItem>(_connection).Should().ContainSingle("the owner is told like the visitors").Subject;
+        (update.Position, update.Item.ItemId).Should().Be(((byte)0, 0u));
+        Sent<ShopUpdateItem>(_otherConnection).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task OwnerView_ClosesTheShopWithShopCloseAsync()
+    {
+        await GetReadyToSellAsync();
+        var item = await HoldAsync(_player, WEAPON_A);
+        await ShopOfAsync(_player, (item, 250));
+        await VisitAsync(_player, _player);
+        await VisitAsync(_other, _player);
+
+        await Closes.ExecuteAsync(new GamePacketContext<ShopClose>(new ShopClose(), _connection), TestContext.Current.CancellationToken);
+
+        _player.OwnShop.Should().BeNull();
+        _other.Visiting.Should().BeNull();
+        Sent<ShopEnd>(_otherConnection).Should().ContainSingle();
+        _player.IsHeld(item).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task OwnerView_EndsWhenTheLastItemIsSoldAsync()
+    {
+        await GetReadyToSellAsync(otherGold: 1_000);
+        var item = await HoldAsync(_player, WEAPON_A);
+        await ShopOfAsync(_player, (item, 300));
+        await VisitAsync(_player, _player);
+        await VisitAsync(_other, _player);
+
+        await BuyAsync(_other, 0);
+
+        _player.OwnShop.Should().BeNull();
+        Sent<ShopEnd>(_connection).Should().ContainSingle("his window ends with the shop");
+    }
+
+    [Fact]
+    public async Task OwnerClick_CanBeRepeated_NoPaceLimitsItAsync()
+    {
+        await GetReadyToSellAsync();
+        var item = await HoldAsync(_player, WEAPON_A);
+        await ShopOfAsync(_player, (item, 250));
+
+        for (var i = 0; i < _shopOptions.PrivateShops.VisitsPerMinute + 5; i++) await VisitAsync(_player, _player);
+
+        Sent<ShopOpen>(_connection).Should().HaveCount(_shopOptions.PrivateShops.VisitsPerMinute + 5);
     }
 
     [Fact]

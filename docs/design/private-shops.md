@@ -56,6 +56,9 @@ used by private shops.
    and cheques, the visitor's space, moves the item, the money to the owner, writes the history entry of both,
    and answers `ShopOk` or the error packet. Then `ShopUpdateItem` to everyone who has the shop open and
    `ShopUpdatePrice` to the owner.
+   **The owner's view.** The owner clicks on his own shop (`ClickNpc` with his own vid) and gets `ShopOpen` with what is left. From then each
+   sale also reaches him as the same `ShopUpdateItem` the visitors get, and `ShopEnd` when the shop ends without him closing it (sold out,
+   unsafe). He is not a visitor (no distance, no count of visits, no pace) and `Buy` from his own shop is refused. `ShopClose` from him closes the shop.
 4. **Close.** The visitor sends `ShopClose`; the server answers `ShopEnd`. The owner closes his shop with the same
    packet (there is no chat command), or by sending a new `MyShopBuild` while his shop is open; the server sends
    `ShopEnd` to every visitor and an empty `ShopSign` to everyone in view. Nothing is given back: the items never left

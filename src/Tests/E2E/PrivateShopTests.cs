@@ -116,4 +116,48 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await using var _ = again;
         back.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.Sword);
     }
+
+    [Fact]
+    public async Task TheOwnerClicksHisShop_SeesTheSale_AndClosesItFromTheWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (seller, ps) = await EnterAsync("Vendedor3", ct);
+        var (buyer, _) = await EnterAsync("Comprador3", ct);
+        await server.OnTheTickAsync(() => server.Player("Comprador3").SetPoint(EPoint.GOLD, 1_000));
+        await server.GiveItemAsync(ps, TestServer.Sword);
+        var sword = await seller.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+        await server.GiveItemAsync(ps, TestServer.AddBonus);
+        var spare = await seller.WaitForAsync<SetItem>(i => i.ItemId == TestServer.AddBonus, Timeout, ct);
+        await buyer.WaitForAsync<SpawnCharacter>(s => s.Vid == ps.Vid, Timeout, ct);
+        await seller.SendAsync(new MyShopBuild
+        {
+            Sign = "Minha",
+            Items =
+            [
+                new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 20, DisplayPosition = 0 },
+                new MyShopItem { ItemId = spare.ItemId, Count = 1, Window = spare.Window, Position = spare.Position, Price = 5, DisplayPosition = 1 },
+            ]
+        }, ct);
+        await seller.WaitForAsync<ShopSign>(s => s.Vid == ps.Vid && s.Sign == "Minha", Timeout, ct);
+
+        // the owner clicks on his own shop: the window with what is left
+        await seller.SendAsync(new ClickNpc { Vid = ps.Vid }, ct);
+        var view = await seller.WaitForAsync<ShopOpen>(o => o.Vid == ps.Vid, Timeout, ct);
+        (view.Items[0].ItemId, view.Items[1].ItemId).Should().Be((TestServer.Sword, TestServer.AddBonus));
+
+        // a sale shows in his window at once
+        await buyer.SendAsync(new ClickNpc { Vid = ps.Vid }, ct);
+        await buyer.WaitForAsync<ShopOpen>(null, Timeout, ct);
+        await buyer.SendAsync(new ShopBuy { Position = 0, Count = 1 }, ct);
+        await buyer.WaitForAsync<ShopOk>(null, Timeout, ct);
+        await seller.WaitForAsync<ShopUpdateItem>(u => u.Position == 0 && u.Item.ItemId == 0, Timeout, ct);
+
+        // the owner closes from the window
+        await seller.SendAsync(new ShopClose(), ct);
+        await seller.WaitForAsync<ShopSign>(s => s.Vid == ps.Vid && string.IsNullOrEmpty(s.Sign), Timeout, ct);
+        await buyer.WaitForAsync<ShopEnd>(null, Timeout, ct);
+        ps.Inventory.Items.Select(x => x.ItemId).Should().Equal(TestServer.AddBonus);
+        await seller.DisposeAsync();
+        await buyer.DisposeAsync();
+    }
 }
