@@ -15,6 +15,9 @@ killer's party who is
 - on the **same map** as the killer, and
 - within **5000 units** of the monster (the same range the alignment share of a murder uses, `AlignmentRules.PartyRange`).
 
+Proposed (S2-68, not built): a member also has to have taken part in the last minutes, see
+[party-taking-part.md](party-taking-part.md).
+
 A member who is offline, dead, on another map or farther than that gets nothing, and does not count for the bonus. The
 killer always shares, also when the monster dies at long range. With no party the group is the killer alone.
 
