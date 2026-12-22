@@ -266,7 +266,7 @@ What this implies:
 - **S0-10 (`client-engineer`):** first try to compile the reference client source **as it is**, with the current
   Visual Studio toolset (solution upgrade, without porting to CMake), and record the errors and the missing
   dependencies. Nothing is ported to Python 3, D3D9 or x64 in this phase. No code is copied, nor
-  patches from community forks, into our repo (rule 9); reading the forks to learn is Hélder's decision.
+  patches from community forks, into our repo (rule 9); reading the forks to learn is the owner's decision.
 - **S0-02 and testers: try DXVK and dgVoodoo2** as a solution for those who have graphics or screen problems
   on Windows 11. They are documented in `docs/client/`, and each player installs the wrapper; we are not the ones
   distributing it. They do not touch the binary, so they do not increase the legal risk.

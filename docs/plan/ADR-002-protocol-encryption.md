@@ -75,7 +75,7 @@ here it is only described, rule 9):
    and is turned on by the client's Python root. The original server closes
    the connection if the byte does not match the table's expected position.
 
-At the same time, Hélder put on the table **changing the client to adapt to our server**,
+At the same time, the owner put on the table **changing the client to adapt to our server**,
 which would also resolve the protocol divergences in dispute (`docs/qa/reference-client-validation.md`):
 Attack 8 vs 48 bytes, AttackBroadcast 0xDC, HackCheck 255/256, ShopItem price 4/8 bytes.
 
@@ -167,7 +167,7 @@ is only worth it when all three conditions are met:
    a feature the client cannot show).
 2. We already control distribution: the client compiles reproducibly, there is a patcher and there is a
    mandatory version (S0-10 done and approved).
-3. Hélder accepted the added legal risk, after hearing it from someone who knows.
+3. the owner accepted the added legal risk, after hearing it from someone who knows.
 
 **General rule for the protocol divergences** (Attack, AttackBroadcast, HackCheck, ShopItem):
 the reference is the **binary we distribute to players**. As long as there is no client fork,

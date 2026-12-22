@@ -142,7 +142,7 @@ All in the attack bonus calculation, after the base attack and before the defens
    earth or dark on mobs).
 4. **PvP:** no element bonus or resistance applies.
 
-**Decision (Hélder, 2026-12-20): same as the original in everything.** The game stays as close as possible
+**Decision (the owner, 2026-12-20): same as the original in everything.** The game stays as close as possible
 to the original, so the two proposals this section made (element and race adding up; Fire and Ice
 by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 1 to 4 above to the letter:
 - **Element or race, never both.** A single "else" chain, in the order Lightning, Wind, Earth,
