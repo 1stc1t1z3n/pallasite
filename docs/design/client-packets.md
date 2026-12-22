@@ -1,0 +1,177 @@
+# Client packets (S2-18)
+
+Every packet the original client sends to the game server, what the server does with it, and what is left to
+confirm against a capture of the real client. The layouts follow the client's packets, field by field, with no padding;
+nothing here is copied from the client or from any other server.
+
+## Reading the table
+
+- **Handled**: a handler does the work.
+- **Read, one text**: the packet is read to its end and the player gets one chat line in his language
+  ("... is not available yet", `Texts`, Portuguese and English). The feature has its own document (see below).
+- **Read, nothing**: the packet is read to its end and ignored. The connection stays.
+- **Skipped by size**: not a game packet; `OriginalClientPackets` gives its size, the reader skips it, the
+  connection stays (SEC-04).
+- **Closes the connection**: the header is unknown. The reader cannot find the next header, so it ends the
+  connection, as the original does. These are packets the client never sends in a game session.
+
+A feature that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`FriendsNotAvailableHandler`,
+`StorageNotAvailableHandler`, `PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
+handler: the packet manager picks the last handler it finds for a packet, so a packet must not have two.
+
+## Wire rules of the client
+
+- The client appends one sequence byte (a zero) to almost every packet. Our packet classes say it with
+  `Sequence = true`, and the reader consumes it. A few packets go without it (the guild mark connection, the
+  symbol upload, the dragon soul refine): `Sequence = false`.
+- An item position is 3 bytes: a window byte and a 16-bit cell (`WindowType` + `ushort`).
+- Names are fixed-size byte arrays: the bytes after the name are zero, and the last byte is always zero.
+- Variable-size packets: the symbol upload has a 16-bit size (the whole packet). The private shop build has no size:
+  a count byte says how many 17-byte items follow. The server packets of the friend list and of the shop search
+  carry a 16-bit size that counts the whole packet.
+- The size of the packets is capped by `NetworkingConstants.BufferSize`. A count or size that does not fit ends
+  the connection; a count that fits but is above the original's limit (40 shop items) is read and refused by the
+  handler.
+
+## Table
+
+| Dec | Hex | Client packet | Our packet | Today | Notes |
+|---|---|---|---|---|---|
+| 1 | 0x01 | login | - | Skipped by size | Login of the original auth protocol; the auth server defines 0x6D and 0x6F. |
+| 2 | 0x02 | attack | Attack | Handled |  |
+| 3 | 0x03 | chat | ChatIncoming | Handled |  |
+| 4 | 0x04 | player create | CreateCharacter | Handled |  |
+| 5 | 0x05 | player destroy | DeleteCharacter | Handled |  |
+| 6 | 0x06 | player select | SelectCharacter | Handled |  |
+| 7 | 0x07 | character move | CharacterMove | Handled |  |
+| 8 | 0x08 | sync position | SyncPosition | Handled |  |
+| 9 | 0x09 | direct enter | - | Closes the connection | No caller in the client: the function that builds it is never used (the character is chosen with 0x06). |
+| 10 | 0x0A | entergame | EnterGame | Handled |  |
+| 11 | 0x0B | item use | ItemUse | Handled |  |
+| 12 | 0x0C | item drop | ItemDropMoney | Read, nothing | feature not built yet |
+| 13 | 0x0D | item move | ItemMove | Handled |  |
+| 15 | 0x0F | item pickup | ItemPickup | Handled |  |
+| 16 | 0x10 | quickslot add | QuickBarAdd | Handled |  |
+| 17 | 0x11 | quickslot del | QuickBarRemove | Handled |  |
+| 18 | 0x12 | quickslot swap | QuickBarSwap | Handled |  |
+| 19 | 0x13 | whisper | WhisperIncoming | Handled |  |
+| 20 | 0x14 | item drop2 | ItemDrop | Handled |  |
+| 21 | 0x15 | item destroy | ItemDestroy | Handled |  |
+| 26 | 0x1A | on click | ClickNpc | Handled |  |
+| 27 | 0x1B | exchange | ExchangeRequest | Handled |  |
+| 28 | 0x1C | character position | CharacterPosition | Handled |  |
+| 29 | 0x1D | script answer | QuestAnswer | Handled |  |
+| 30 | 0x1E | quest input string | QuestInputString | Handled |  |
+| 31 | 0x1F | quest confirm | QuestConfirmAnswer | Read, nothing | feature not built yet |
+| 41 | 0x29 | pvp | - | Closes the connection | Nothing in the client sends it. |
+| 50 | 0x32 | shop | ShopBuy (sub 0x01), ShopClose (sub 0x00), ShopSell (sub 0x03), ShopSellOne (sub 0x02) | Handled | sub header 0x02 read, nothing |
+| 51 | 0x33 | fly targeting | FlyTargeting | Handled |  |
+| 52 | 0x34 | use skill | PlayerUseSkill | Handled |  |
+| 53 | 0x35 | add fly targeting | AddFlyTargeting | Handled |  |
+| 54 | 0x36 | shoot | Shoot | Handled |  |
+| 55 | 0x37 | myshop | MyShopBuild | Read, one text | "not available yet" (PT/EN) |
+| 60 | 0x3C | item use to item | ItemUseToItem | Handled |  |
+| 61 | 0x3D | target | TargetChange | Handled |  |
+| 65 | 0x41 | warp | WarpRequest | Read, nothing | feature not built yet |
+| 66 | 0x42 | script button | ScriptButton | Handled |  |
+| 67 | 0x43 | messenger | MessengerAddByName (sub 0x01), MessengerAddByVid (sub 0x00), MessengerRemove (sub 0x02) | Read, one text | "not available yet" (PT/EN) |
+| 69 | 0x45 | mall checkout | MallCheckout | Read, one text | "not available yet" (PT/EN) |
+| 70 | 0x46 | safebox checkin | SafeboxCheckin | Read, one text | "not available yet" (PT/EN) |
+| 71 | 0x47 | safebox checkout | SafeboxCheckout | Read, one text | "not available yet" (PT/EN) |
+| 72 | 0x48 | party invite | PartyInviteRequest | Handled |  |
+| 73 | 0x49 | party invite answer | PartyInviteAnswer | Handled |  |
+| 74 | 0x4A | party remove | PartyLeave | Handled |  |
+| 75 | 0x4B | party set state | PartySetState | Read, nothing | feature not built yet |
+| 76 | 0x4C | party use skill | PartyUseSkill | Read, nothing | feature not built yet |
+| 77 | 0x4D | safebox item move | SafeboxItemMove | Read, one text | "not available yet" (PT/EN) |
+| 78 | 0x4E | party parameter | PartyParameterIn | Handled |  |
+| 80 | 0x50 | guild | GuildChangeMemberGrade (sub 0x08), GuildChargeGsp (sub 0x0C), GuildDepositMoney (sub 0x0D), GuildExperienceInvestPacket (sub 0x04), GuildInviteIncoming (sub 0x00), GuildInviteResponse (sub 0x0B), GuildMemberMakeLeaderPacket (sub 0x0A), GuildNewsAddPacket (sub 0x05), GuildNewsDelete (sub 0x06), GuildRankChangePacket (sub 0x03), GuildRefreshComments (sub 0x07), GuildRemoveMemberRequest (sub 0x01), GuildRenameRank (sub 0x02), GuildUseSkill (sub 0x09), GuildWithdrawMoney (sub 0x0E) | Handled | sub header 0x08, 0x0C, 0x0D, 0x01, 0x09, 0x0E read, nothing |
+| 81 | 0x51 | answer make guild | GuildCreateAnswer | Read, nothing | feature not built yet |
+| 82 | 0x52 | fishing | FishingAction | Read, nothing | feature not built yet |
+| 83 | 0x53 | give item | ItemGive | Handled |  |
+| 90 | 0x5A | empire | Empire | Handled |  |
+| 96 | 0x60 | refine | RefineRequest | Handled |  |
+| 100 | 0x64 | mark login | - | Skipped by size | Guild mark connection (not the game phase). |
+| 101 | 0x65 | mark crclist | - | Skipped by size | Guild mark connection. |
+| 102 | 0x66 | mark upload | - | Skipped by size | Guild mark connection. |
+| 103 | 0x67 | crc report | - | Closes the connection | The function that builds it is never called. |
+| 104 | 0x68 | mark idxlist | - | Skipped by size | Guild mark connection. |
+| 105 | 0x69 | hack | HackCheck | Handled |  |
+| 106 | 0x6A | change name | ChangeNameRequest | Read, nothing | feature not built yet |
+| 107 | 0x6B | sms | - | Closes the connection | Mobile message of the original; the messenger window sends the chat command /mobile instead. |
+| 108 | 0x6C | china matrix card | - | Closes the connection | Matrix card of a foreign login, only after a server request we never make. |
+| 109 | 0x6D | login2 | TokenLogin | Handled |  |
+| 110 | 0x6E | dungeon | - | Closes the connection | Nothing in the client sends it (the dungeon packets flow server to client). |
+| 111 | 0x6F | login3 | LoginRequest | Skipped by size | Auth server login. |
+| 112 | 0x70 | guild symbol upload | GuildSymbolUpload | Read, nothing | feature not built yet |
+| 113 | 0x71 | guild symbol crc | - | Skipped by size | Guild mark connection: symbol checksum. |
+| 114 | 0x72 | script select item | ScriptSelectItem | Read, nothing | feature not built yet |
+| 115 | 0x73 | login4 | - | Closes the connection | Foreign login variant; no sender in the client. |
+| 116 | 0x74 | login5 openid | - | Skipped by size | OpenID login, not used. |
+| 201 | 0xC9 | runup matrix answer | - | Closes the connection | Matrix card of a foreign login, only after a server request. |
+| 202 | 0xCA | newcibn passpod answer | - | Skipped by size | Pass-pod answer of a foreign login. |
+| 203 | 0xCB | hs ack | - | Closes the connection | Answer to a HackShield request; the server never sends the request. |
+| 204 | 0xCC | xtrap ack | - | Closes the connection | Answer to an XTrap request; the server never sends the request. |
+| 205 | 0xCD | dragon soul refine | DragonSoulRefineRequest | Read, nothing | feature not built yet |
+| 206 | 0xCE | state checker | StateCheckPacket | Handled |  |
+| 216 | 0xD8 | private shop search | PrivateShopSearch | Read, one text | "not available yet" (PT/EN) |
+| 217 | 0xD9 | private shop search close | PrivateShopSearchClose | Read, nothing | nothing to close |
+| 218 | 0xDA | private shop search buy item | PrivateShopSearchBuy | Read, one text | "not available yet" (PT/EN) |
+| 241 | 0xF1 | client version2 | Version | Handled |  |
+| 251 | 0xFB | key agreement | - | Skipped by size | Key agreement of the original handshake (the cipher negotiation of ADR-005 replaces it). |
+| 252 | 0xFC | time sync | - | Skipped by size | Time sync of the original handshake. |
+| 253 | 0xFD | client version | - | Skipped by size | Client version of the original handshake (0xF1 is the one read). |
+| 254 | 0xFE | pong | Pong | Handled |  |
+| 255 | 0xFF | handshake | - | Closes the connection |  |
+
+The header 0x40 (text) was in an earlier note of `OriginalClientPackets`; the client has no packet with it, so it
+closes the connection like any unknown header.
+
+## What each packet means (new in S2-18)
+
+| Packet | Fields after the header (sequence byte after them unless noted) |
+|---|---|
+| `ItemDropMoney` 0x0C | window, cell, yang (u32), cheque (u32) |
+| `QuestConfirmAnswer` 0x1F | answer (u8), request pid (u32) |
+| `ShopSellOne` 0x32/2 | slot (u8): sells the whole stack. `ShopSell` (0x32/3) has a count |
+| `WarpRequest` 0x41 | none |
+| `MallCheckout` 0x45, `SafeboxCheckin` 0x46, `SafeboxCheckout` 0x47 | storage slot (u8), window, cell |
+| `PartySetState` 0x4B | vid (u32), state (u8), flag (u8) |
+| `PartyUseSkill` 0x4C | skill index (u8), target vid (u32) |
+| `SafeboxItemMove` 0x4D | from (window, cell), to (window, cell), count (u8): the layout of `ItemMove` |
+| `GuildCreateAnswer` 0x51 | name, 13 bytes |
+| `FishingAction` 0x52 | rotation (u8, in steps of 5 degrees) |
+| `ChangeNameRequest` 0x6A | character slot (u8), name, 25 bytes |
+| `ScriptSelectItem` 0x72 | selection (u32) |
+| `MessengerAddByVid` 0x43/0, `MessengerAddByName` 0x43/1, `MessengerRemove` 0x43/2 | vid (u32), or name (24 bytes) |
+| `MyShopBuild` 0x37 | sign (33 bytes), count (u8), days (u8), then count x 17 bytes (`MyShopItem`) |
+| `PrivateShopSearch` 0xD8, `PrivateShopSearchClose` 0xD9, `PrivateShopSearchBuy` 0xDA | see [private-shops.md](private-shops.md) |
+| `DragonSoulRefineRequest` 0xCD (no sequence) | sub type (u8), 15 x (window, cell) |
+| `GuildSymbolUpload` 0x70 (no sequence) | size (u16, whole packet), guild id (u32), image bytes |
+| `GuildRemoveMemberRequest` 0x50/1, `GuildChangeMemberGrade` 0x50/8, `GuildUseSkill` 0x50/9, `GuildChargeGsp` 0x50/12, `GuildDepositMoney` 0x50/13, `GuildWithdrawMoney` 0x50/14 | pid (u32) [+ grade u8]; skill id and target vid (u32 each); money (u32) |
+
+Each class names the matching original packet (TPacketCG... or TPacketGC..., with its number) and its layout in words in its XML comment, and `ClientPacketTests` checks its bytes one by one.
+
+## The features behind them
+
+| Feature | Backlog item | Document |
+|---|---|---|
+| Safebox and item shop storage | S2-60 | [storage.md](storage.md) |
+| Friends (messenger) | S2-61 | [friends.md](friends.md) |
+| Private shops and their search | S2-62 | [private-shops.md](private-shops.md) |
+
+## What only a capture of the real client can confirm
+
+The layouts follow the client's structs and its send and receive code, and the sizes agree with the SEC-04 table.
+The points below depend on running behaviour, so a capture of a real session should check them:
+
+1. The sequence byte: that the dragon soul refine (0xCD) and the symbol upload (0x70) go without it, and that every
+   other packet in the table carries it (we infer it from the send code and from the sizes).
+2. The window byte of the item position in the safebox and mall item packets (server to client): the client reads only the
+   cell, so any value works; the original value is not known.
+3. That the client really never sends the headers marked "Closes the connection" in a normal session.
+4. The private shop build: that the 17-byte items follow the 36-byte header in one stream with no gap, and the
+   limits the client's window enforces (days, price).
+5. The `size` of the friend list packet when a list is empty (we send the 4 bytes alone).
+6. The safebox and mall password flow: the client sends it as chat commands (`/safebox_password`,
+   `/safebox_change_password`, `/safebox_close`, `/mall_close`), not as packets.

@@ -107,9 +107,11 @@ Bot capabilities that each scenario asks for (for S0-04):
   not a warning) and executes the `ItemMove`; connection kept.
 - **Normal bot:** uses the UI of features we do not have yet (e.g. trade) and is not disconnected.
 - **Defense:** S1-49. **Today: should pass already.** `src/Libraries/Pallasite.Protocol/OriginalClientPackets.cs`
-  has the original's fixed sizes for the CG packets we do not define yet, and the `PacketReader` skips them
-  (on the server only). The variable-size ones (text 0x40, messenger 0x43, own shop 0x37, guild
-  symbol upload 0x70) and an unknown subheader of a defined header still close the connection.
+  has the original's fixed sizes for the CG packets we do not define, and the `PacketReader` skips them
+  (on the server only). Since S2-18 every game packet of the client is defined (the variable-size ones too:
+  own shop 0x37, guild symbol upload 0x70; the messenger 0x43 is fixed per sub header), so what is left in the table
+  is the auth, mark connection and handshake packets of the original. A header in neither place and an unknown
+  subheader of a defined header still close the connection (`docs/design/client-packets.md`).
   Tests: `OriginalPacketWeDoNotDefine_IsSkippedBySizeAsync` (one per packet in the table, `Core.Tests`) and
   `Sec04_OriginalPacketWeDoNotDefine_IsSkippedAndTheNextOneRunsAsync` (`E2E`).
 - **Bot:** raw. open-mt2: `unimplementedHeaderResyncSecurity`.

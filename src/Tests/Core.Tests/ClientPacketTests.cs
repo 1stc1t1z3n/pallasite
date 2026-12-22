@@ -1,0 +1,257 @@
+using AwesomeAssertions;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Friends;
+using Pallasite.API.Packets.Guild;
+using Pallasite.API.Packets.Party;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Quest;
+using Pallasite.API.Packets.Shop;
+using Pallasite.API.Packets.Storage;
+using Pallasite.Game.Packets.General;
+using Pallasite.Networking;
+using Xunit;
+
+namespace Core.Tests;
+
+/// <summary>
+/// S2-18 (rule 4 of CLAUDE.md): every packet the original client sends or reads for the features we do not have
+/// yet, byte by byte. The expected bytes are written out from the layout of the client's packets, not
+/// produced by the code under test: header, sub header, fields, then the sequence byte the client appends.
+/// Each client packet is also read back through the server's reader followed by another packet, so a wrong size
+/// shows as a lost next packet. "z22" in the bytes is 22 zero bytes.
+/// </summary>
+public class ClientPacketTests
+{
+    private sealed record Wire(IPacketSerializable Packet, string Bytes, bool FromClient = true);
+
+    private static byte[] Hex(string text)
+    {
+        var bytes = new List<byte>();
+        foreach (var token in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (token[0] == 'z') bytes.AddRange(new byte[int.Parse(token[1..])]);
+            else bytes.Add(Convert.ToByte(token, 16));
+        }
+
+        return [.. bytes];
+    }
+
+    private const WindowType Inv = WindowType.INVENTORY;
+
+    private const string ShopItemBytes = "64 00 00 00 E8 03 00 00 01 00 00 00 02 03 z12 z21"; // 47 bytes
+
+    private static ShopItem AShopItem() => new()
+    {
+        ItemId = 100, Price = 1000, Cheque = 1, Count = 2, Position = 3,
+        Bonuses = [new(), new(), new(), new(), new(), new(), new()]
+    };
+
+    private static MyShopItem[] TwoItems() =>
+    [
+        new() { ItemId = 100, Count = 5, Window = Inv, Position = 3, Price = 1000, Cheque = 1, DisplayPosition = 0 },
+        new() { ItemId = 200, Count = 1, Window = Inv, Position = 0x0102, Price = 16, Cheque = 0, DisplayPosition = 1 }
+    ];
+
+    private static SafeboxSetItem ASafeboxItem() => new()
+    {
+        Window = 3, Position = 5, ItemId = 100, Count = 2, Sockets = [1, 0, 0],
+        Bonuses = [new ItemBonus { BonusId = 1, Value = 2 }, new(), new(), new(), new(), new(), new()]
+    };
+
+    private const string SetItemBytes =
+        "03 05 00 64 00 00 00 02 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 01 02 00 z18"; // 50 bytes
+
+    private static readonly Dictionary<string, Wire> Cases = new()
+    {
+        // ---- client to server, no feature behind them yet (docs/design/client-packets.md)
+        ["ItemDropMoney"] = new(new ItemDropMoney { Window = Inv, Position = 0x0203, Gold = 100, Cheque = 2 },
+            "0C 01 03 02 64 00 00 00 02 00 00 00 00"),
+        ["WarpRequest"] = new(new WarpRequest(), "41 00"),
+        ["FishingAction"] = new(new FishingAction { Rotation = 7 }, "52 07 00"),
+        ["ChangeNameRequest"] = new(new ChangeNameRequest { Index = 2, Name = "Ana" }, "6A 02 41 6E 61 z22 00"),
+        ["DragonSoulRefineRequest"] = new(new DragonSoulRefineRequest
+        {
+            SubType = 1,
+            Slots = [new DragonSoulSlot { Window = Inv, Position = 0x0102 }, ..Enumerable.Range(0, 14).Select(_ => new DragonSoulSlot())]
+        }, "CD 01 01 02 01 z42"), // no sequence byte
+        ["QuestConfirmAnswer"] = new(new QuestConfirmAnswer { Answer = 1, RequestPid = 0x01020304 }, "1F 01 04 03 02 01 00"),
+        ["ScriptSelectItem"] = new(new ScriptSelectItem { Selection = 0x0A0B0C0D }, "72 0D 0C 0B 0A 00"),
+        ["PartySetState"] = new(new PartySetState { Vid = 0x01020304, State = 2, Flag = 1 }, "4B 04 03 02 01 02 01 00"),
+        ["PartyUseSkill"] = new(new PartyUseSkill { SkillIndex = 3, TargetVid = 0x01020304 }, "4C 03 04 03 02 01 00"),
+        ["GuildCreateAnswer"] = new(new GuildCreateAnswer { Name = "Lua" }, "51 4C 75 61 z10 00"),
+        ["GuildRemoveMemberRequest"] = new(new GuildRemoveMemberRequest { PlayerId = 0x01020304 }, "50 01 04 03 02 01 00"),
+        ["GuildChangeMemberGrade"] = new(new GuildChangeMemberGrade { PlayerId = 0x01020304, Grade = 5 }, "50 08 04 03 02 01 05 00"),
+        ["GuildUseSkill"] = new(new GuildUseSkill { SkillId = 0x0A0B0C0D, TargetVid = 0x01020304 }, "50 09 0D 0C 0B 0A 04 03 02 01 00"),
+        ["GuildChargeGsp"] = new(new GuildChargeGsp { Money = 1000 }, "50 0C E8 03 00 00 00"),
+        ["GuildDepositMoney"] = new(new GuildDepositMoney { Money = 1000 }, "50 0D E8 03 00 00 00"),
+        ["GuildWithdrawMoney"] = new(new GuildWithdrawMoney { Money = 1000 }, "50 0E E8 03 00 00 00"),
+        ["GuildSymbolUpload"] = new(new GuildSymbolUpload { Handle = 0x01020304, Data = [0xAA, 0xBB, 0xCC] },
+            "70 0A 00 04 03 02 01 AA BB CC"), // size = the whole packet, no sequence byte
+        ["ShopSellOne"] = new(new ShopSellOne { Position = 9 }, "32 02 09 00"),
+
+        // ---- storage (S2-60)
+        ["SafeboxCheckin"] = new(new SafeboxCheckin { StoragePosition = 4, Window = Inv, Position = 0x0102 }, "46 04 01 02 01 00"),
+        ["SafeboxCheckout"] = new(new SafeboxCheckout { StoragePosition = 4, Window = Inv, Position = 0x0102 }, "47 04 01 02 01 00"),
+        ["MallCheckout"] = new(new MallCheckout { StoragePosition = 4, Window = Inv, Position = 0x0102 }, "45 04 01 02 01 00"),
+        ["SafeboxItemMove"] = new(new SafeboxItemMove
+            { FromWindow = Inv, FromPosition = 0x0102, ToWindow = Inv, ToPosition = 0x0304, Count = 2 },
+            "4D 01 02 01 01 04 03 02 00"),
+        ["SafeboxMoneyChange"] = new(new SafeboxMoneyChange { Money = 1000 }, "54 E8 03 00 00", false),
+        ["SafeboxSetItem"] = new(ASafeboxItem(), "55 " + SetItemBytes, false),
+        ["MallSetItem"] = new(new MallSetItem
+        {
+            Window = 4, Position = 5, ItemId = 100, Count = 2, Sockets = [1, 0, 0],
+            Bonuses = [new ItemBonus { BonusId = 1, Value = 2 }, new(), new(), new(), new(), new(), new()]
+        }, "80 04" + SetItemBytes[2..], false),
+        ["SafeboxDelItem"] = new(new SafeboxDelItem { Position = 5 }, "56 05", false),
+        ["SafeboxWrongPassword"] = new(new SafeboxWrongPassword(), "57", false),
+        ["SafeboxSize"] = new(new SafeboxSize { WindowSize = 3 }, "58 03", false),
+        ["MallOpen"] = new(new MallOpen { WindowSize = 3 }, "7A 03", false),
+        ["MallDelItem"] = new(new MallDelItem { Position = 5 }, "81 05", false),
+
+        // ---- friends (S2-61)
+        ["MessengerAddByVid"] = new(new MessengerAddByVid { Vid = 0x01020304 }, "43 00 04 03 02 01 00"),
+        ["MessengerAddByName"] = new(new MessengerAddByName { Name = "Ana" }, "43 01 41 6E 61 z21 00"),
+        ["MessengerRemove"] = new(new MessengerRemove { Name = "Ana" }, "43 02 41 6E 61 z21 00"),
+        ["MessengerLogin"] = new(new MessengerLogin { Name = "Ana" }, "4A 08 00 01 03 41 6E 61", false),
+        ["MessengerLogout"] = new(new MessengerLogout { Name = "Ana" }, "4A 08 00 02 03 41 6E 61", false),
+        ["MessengerList"] = new(new MessengerList
+        {
+            Friends =
+            [
+                new MessengerFriend { State = MessengerState.Online, Name = "Ana" },
+                new MessengerFriend { State = MessengerState.None, Name = "Bob" }
+            ]
+        }, "4A 0E 00 00 01 03 41 6E 61 00 03 42 6F 62", false),
+        ["MessengerList (empty)"] = new(new MessengerList(), "4A 04 00 00", false),
+
+        // ---- private shops (S2-62)
+        ["MyShopBuild"] = new(new MyShopBuild { Sign = "Shop", Days = 1, Items = TwoItems() },
+            "37 53 68 6F 70 z29 02 01 " +
+            "64 00 00 00 05 01 03 00 E8 03 00 00 01 00 00 00 00 " +
+            "C8 00 00 00 01 01 02 01 10 00 00 00 00 00 00 00 01 00"),
+        ["MyShopBuild (no items)"] = new(new MyShopBuild { Sign = "Shop" }, "37 53 68 6F 70 z29 00 00 00"),
+        ["PrivateShopSearch"] = new(new PrivateShopSearch
+        {
+            Job = 1, MaskType = 2, MaskSub = 3, MinRefine = 4, MaxRefine = 5, MinLevel = 6, MaxLevel = 7,
+            MinGold = 8, MaxGold = 9, ItemName = "Sword", MinCheque = 10, MaxCheque = 11
+        }, "D8 01 02 03 00 00 00 04 00 00 00 05 00 00 00 06 00 00 00 07 00 00 00 08 00 00 00 09 00 00 00 " +
+           "53 77 6F 72 64 z20 0A 00 00 00 0B 00 00 00 00"),
+        ["PrivateShopSearchClose"] = new(new PrivateShopSearchClose(), "D9 00"),
+        ["PrivateShopSearchBuy"] = new(new PrivateShopSearchBuy { Position = 3, ShopPid = 0x01020304 }, "DA 03 04 03 02 01 00"),
+        ["ShopSign"] = new(new ShopSign { Vid = 0x01020304, Sign = "Shop" }, "27 04 03 02 01 53 68 6F 70 z29", false),
+        ["PrivateShopSearchOpen"] = new(new PrivateShopSearchOpen(), "D9", false),
+        ["PrivateShopSearchResult"] = new(new PrivateShopSearchResult
+        {
+            Entries =
+            [
+                new PrivateShopSearchEntry
+                {
+                    ItemId = 100, Price = 1000, Cheque = 1, Count = 2, DisplayPosition = 3, Seller = "Ana", ShopPid = 0x01020304
+                }
+            ]
+        }, "D8 4F 00 " + ShopItemBytes + " 41 6E 61 z22 04 03 02 01", false),
+        ["PrivateShopSearchResult (empty)"] = new(new PrivateShopSearchResult(), "D8 03 00", false),
+        ["ShopEnd"] = new(new ShopEnd(), "26 04 00 01", false),
+        ["ShopUpdateItem"] = new(new ShopUpdateItem { Position = 4, Item = AShopItem() }, "26 34 00 02 04 " + ShopItemBytes, false),
+        ["ShopUpdatePrice"] = new(new ShopUpdatePrice { Gold = 1000 }, "26 08 00 03 E8 03 00 00", false),
+        ["ShopOk"] = new(new ShopOk(), "26 04 00 04", false),
+        ["ShopSoldOut"] = new(new ShopSoldOut(), "26 04 00 06", false),
+        ["ShopInvalidPos"] = new(new ShopInvalidPos(), "26 04 00 08", false),
+        ["ShopNotEnoughCheque"] = new(new ShopNotEnoughCheque(), "26 04 00 0C", false),
+        ["ShopNotEnoughMoneyCheque"] = new(new ShopNotEnoughMoneyCheque(), "26 04 00 0D", false),
+    };
+
+    public static TheoryData<string> Names() => [.. Cases.Keys];
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void WireBytes_AreThoseOfTheClientStruct(string name)
+    {
+        var wire = Cases[name];
+        var expected = Hex(wire.Bytes);
+        // a client packet carries the sequence byte after the packet body: the server writes the slot, the client fills it
+        wire.Packet.GetSize().Should().Be((ushort)expected.Length);
+
+        var bytes = new byte[expected.Length];
+        wire.Packet.Serialize(bytes);
+
+        bytes.Should().Equal(expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task ReaderReadsThePacketAndTheNextOneAsync(string name)
+    {
+        var wire = Cases[name];
+        var direction = wire.FromClient ? EDirection.INCOMING : EDirection.OUTGOING;
+        // what follows: a packet each side defines, so a size that is off loses it
+        var next = wire.FromClient ? Hex("1C 01 00") : Hex("57");
+        using var stream = new MemoryStream([.. Hex(wire.Bytes), .. next]);
+
+        var results = await NetworkingTests.GetReader(4096, ProtocolPackets.Game(direction))
+            .EnumerateAsync(stream, TestContext.Current.CancellationToken)
+            .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Should().HaveCount(2);
+        results[0].Should().BeOfType(wire.Packet.GetType());
+        if (wire.Packet.GetType().GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public).Length > 0) // a packet of a header alone has nothing to compare
+        {
+            results[0].Should().BeEquivalentTo((object)wire.Packet);
+        }
+
+        results[1].Should().BeOfType(wire.FromClient ? typeof(CharacterPosition) : typeof(SafeboxWrongPassword));
+        stream.Position.Should().Be(stream.Length);
+    }
+
+    [Fact]
+    public void EveryCase_IsAPacketOfTheProtocol_WithTheHeaderOfItsBytes()
+    {
+        foreach (var (name, wire) in Cases)
+        {
+            var type = wire.Packet.GetType();
+            ProtocolPackets.Game(wire.FromClient ? EDirection.INCOMING : EDirection.OUTGOING).Should().Contain(type, name);
+            ((byte)type.GetProperty(nameof(IPacketSerializable.Header))!.GetValue(null)!).Should().Be(Hex(wire.Bytes)[0], name);
+        }
+    }
+
+    [Fact]
+    public async Task MyShopWithMoreItemsThanAPacketHolds_ClosesTheConnectionAsync()
+    {
+        // 255 items of 17 bytes do not fit the packet buffer: the reader stops, as for any size it cannot honour
+        using var stream = new MemoryStream([.. Hex("37 z33 FF 00"), .. new byte[255 * 17 + 1], .. Hex("1C 01 00")]);
+
+        var results = await NetworkingTests.GetReader(4096, ProtocolPackets.Game(EDirection.INCOMING))
+            .EnumerateAsync(stream, TestContext.Current.CancellationToken)
+            .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MessengerNameLongerThanTheClientKeeps_ClosesTheConnectionAsync()
+    {
+        // a friend of 30 characters in a list: the client keeps 24, so the packet is not one it sent
+        using var stream = new MemoryStream(Hex("4A 24 00 01 1E " + string.Join(' ', Enumerable.Repeat("41", 30))));
+
+        var results = await NetworkingTests.GetReader(4096, ProtocolPackets.Game(EDirection.OUTGOING))
+            .EnumerateAsync(stream, TestContext.Current.CancellationToken)
+            .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UnknownSubHeaderOfADefinedHeader_StillClosesTheConnectionAsync()
+    {
+        // messenger sub headers are 0, 1 and 2: a 7 is nothing the client sends
+        using var stream = new MemoryStream(Hex("43 07 04 03 02 01 00 1C 01 00"));
+
+        var results = await NetworkingTests.GetReader(4096, ProtocolPackets.Game(EDirection.INCOMING))
+            .EnumerateAsync(stream, TestContext.Current.CancellationToken)
+            .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Should().BeEmpty();
+    }
+}
