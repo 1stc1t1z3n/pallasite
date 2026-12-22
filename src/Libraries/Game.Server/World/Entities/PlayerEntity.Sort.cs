@@ -36,7 +36,7 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task<SortResult> SortBagAsync()
     {
-        if (!CanSortBag || Bag.ItemList.Any(IsHeld))
+        if (!CanSortBag || Bag.Sealed || Bag.ItemList.Any(IsHeld))
         {
             this.SendText(Texts.BagSort.Busy);
             return default;
@@ -67,20 +67,27 @@ public partial class PlayerEntity
 
         if (changed.Count == 0) return new SortResult(true, 0);
 
-        foreach (var (item, _, _, _) in changed) bag.Mark(item);
+        // While it is written the tick goes on: every item of the bag is held (nothing is dropped, sold, used, moved or given) and
+        // the bag takes none (a pickup, purchase, reward, trade or unequip finds it full). So the undo below meets the bag as the sort left it.
+        foreach (var item in items) bag.Mark(item);
+        bag.Sealed = true;
         var committing = false;
         try
         {
             using var unit = BeginCommitUnit();
             try
             {
+                bag.Detach(changed.Select(c => c.Item));
                 foreach (var (item, _, _, to) in changed)
                 {
                     item.Position = (uint)to.Position;
                     item.Count = (byte)to.Count;
                 }
 
-                bag.Relayout([.. items.Where(i => i.Count > 0)]);
+                if (!bag.Attach(changed.Where(c => c.To.Count > 0).Select(c => c.Item)))
+                {
+                    throw new InvalidOperationException("The plan of the sort put two items in one cell"); // never: the plan is checked; before any write
+                }
                 // one operation for the whole sort: the joins write their lines under it, a move of cells writes none
                 using (MoveScope.Begin(MoveReason.BagSorted))
                 {
@@ -98,9 +105,14 @@ public partial class PlayerEntity
             {
                 if (WriteWasNotDone(e, committing, unit, "sort of the bag"))
                 {
-                    // the client was told nothing yet: the memory goes back to what it has
+                    // the client was told nothing yet. Only the items the sort changed go back, in place: what else is in the bag
+                    // is as it was (held and sealed), so nothing is rebuilt from the old picture
+                    bag.Detach(changed.Where(c => c.Item.Count > 0).Select(c => c.Item));
                     foreach (var (item, from, count, _) in changed) (item.Position, item.Count) = (from, count);
-                    bag.Relayout(items);
+                    if (!bag.Attach(changed.Select(c => c.Item)))
+                    {
+                        AbortSession("the bag could not be put back after a refused sort"); // never, but memory and database would differ
+                    }
                 }
 
                 throw;
@@ -108,7 +120,8 @@ public partial class PlayerEntity
         }
         finally
         {
-            foreach (var (item, _, _, _) in changed) bag.Unmark(item);
+            bag.Sealed = false;
+            foreach (var item in items) bag.Unmark(item);
         }
 
         var packets = SendSortedBag(changed, items);

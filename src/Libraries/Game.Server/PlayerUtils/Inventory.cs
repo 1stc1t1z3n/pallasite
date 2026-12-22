@@ -35,15 +35,6 @@ public class Inventory : IInventory
             _grid = new Grid<ItemInstance?>(_width, _height);
         }
 
-        /// <summary>Every cell free (the sort puts all the items back in their new cells)</summary>
-        public void Clear()
-        {
-            for (uint y = 0; y < _height; y++)
-            {
-                for (uint x = 0; x < _width; x++) _grid.Set(x, y, null);
-            }
-        }
-
         public ItemInstance? GetItem(long position)
         {
             if (position < 0) return null;
@@ -276,6 +267,7 @@ public class Inventory : IInventory
 
     private async Task<bool> PlaceMarkedAsync(ItemInstance item)
     {
+        if (Sealed) return false;
         for (var i = 0; i < _pages.Length; i++)
         {
             var page = _pages[i];
@@ -344,6 +336,7 @@ public class Inventory : IInventory
 
     private async Task<bool> PlaceMarkedAsync(ItemInstance item, ushort position)
     {
+        if (Sealed) return false;
         var pageSize = _width * _height;
         var page = position / pageSize;
         if (page >= _pages.Length)
@@ -404,6 +397,7 @@ public class Inventory : IInventory
     /// </summary>
     internal bool TryPlaceFirstFree(ItemInstance item)
     {
+        if (Sealed) return false;
         var pageSize = _width * _height;
         for (var i = 0; i < _pages.Length; i++)
         {
@@ -432,25 +426,34 @@ public class Inventory : IInventory
     internal const byte MaxStack = 200;
 
     /// <summary>
-    /// In memory only: the bag holds exactly <paramref name="items"/>, each in the cell its <see cref="ItemInstance.Position"/> says
-    /// (the sort, and its undo). False when one does not fit its cell: nothing was changed in that case only if the caller checked;
-    /// the plan never gives it.
+    /// The bag takes no new item (a sort is being written): every way an item is placed here answers as a full bag, so
+    /// a pickup, a purchase, a reward, a trade or an unequip waits for another time. Only the tick changes it.
     /// </summary>
-    internal bool Relayout(IReadOnlyCollection<ItemInstance> items)
+    internal bool Sealed { get; set; }
+
+    /// <summary>In memory only: the items leave their cells and the list (the first half of moving them, see <see cref="Attach"/>)</summary>
+    internal void Detach(IEnumerable<ItemInstance> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        foreach (var item in items) RemoveItem(item);
+    }
+
+    /// <summary>
+    /// In memory only: the items take the cell their <see cref="ItemInstance.Position"/> says and join the list. False when one does
+    /// not fit (then the ones before it stay placed: the caller takes them out with <see cref="Detach"/> or ends the session).
+    /// </summary>
+    internal bool Attach(IEnumerable<ItemInstance> items)
     {
         ArgumentNullException.ThrowIfNull(items);
         var pageSize = _width * _height;
-        foreach (var page in _pages) page.Clear();
-        _items.Clear();
-        var ok = true;
         foreach (var item in items)
         {
             var page = (int)(item.Position / pageSize);
-            if (page < _pages.Length && _pages[page].Place(item, item.Position - page * pageSize)) _items.Add(item);
-            else ok = false;
+            if (page >= _pages.Length || !_pages[page].Place(item, item.Position - page * pageSize)) return false;
+            _items.Add(item);
         }
 
-        return ok;
+        return true;
     }
 
     /// <summary>The sort's view of the bag: the page layout and the most one stack holds</summary>
@@ -484,7 +487,7 @@ public class Inventory : IInventory
     internal List<(ItemInstance Stack, byte Add)> PlanJoins(ItemInstance item, Func<ItemInstance, bool>? held = null)
     {
         var plan = new List<(ItemInstance, byte)>();
-        if (!CanStack(item)) return plan;
+        if (Sealed || !CanStack(item)) return plan;
         var left = (int)item.Count;
         foreach (var stack in _items.Where(s => s.ItemId == item.ItemId && s.Count < MaxStack).OrderBy(s => s.Position))
         {
@@ -499,7 +502,7 @@ public class Inventory : IInventory
     }
 
     /// <summary>A free place for the item's own size somewhere in the bag</summary>
-    internal bool HasFreeSlotFor(ItemInstance item) => _pages.Any(p => p.HasSpaceFor(item));
+    internal bool HasFreeSlotFor(ItemInstance item) => !Sealed && _pages.Any(p => p.HasSpaceFor(item));
 
     /// <summary>
     /// In memory only (a reward decided before its write): fills the stacks of its kind, then takes the first free slot with

@@ -1,5 +1,8 @@
 using AwesomeAssertions;
 using NSubstitute;
+using Microsoft.EntityFrameworkCore;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -100,5 +103,71 @@ public partial class ItemDropPersistenceTests
         _player.IsHeld(a).Should().BeFalse();
         await StopFailingAsync();
         (await DbCountsAsync()).Should().Equal(100, 150);
+    }
+
+    private async Task<ItemInstance> PlaceAtAsync(uint vnum, byte count, ushort position)
+    {
+        var item = new ItemInstance { ItemId = vnum, Count = count };
+        (await _player.Inventory.PlaceItemAsync(item, position)).Should().BeTrue();
+        return item;
+    }
+
+    /// <summary>
+    /// The tick goes on while the sort is written: a pickup, a drop, a sale and a use of the real flows are tried, and the database
+    /// then refuses the unit. Nothing came in, nothing went out, every item is in the cell it had, and the bag, the ground
+    /// and the database say the same.
+    /// </summary>
+    [Fact]
+    public async Task SortBag_RefusedWhileTheOtherFlowsTryTheBag_PutsBackOnlyTheSort_AndNothingExistsTwiceOrIsLost()
+    {
+        Ready();
+        var map = NewMap();
+        _player.Map = map;
+        _itemManager.GetItem(SELLABLE).Returns(new ItemData { Id = SELLABLE, Size = 1, SellPrice = 1000 });
+        var sword = await PlaceAtAsync(WEAPON_A, 1, 30); // equipment goes first: it moves
+        var potion = await PlaceAtAsync(QUICK_POTION, 3, 17);
+        var sellable = await PlaceAtAsync(SELLABLE, 1, 8);
+        var stays = await PlaceAtAsync(WEAPON_B, 1, 0); // does not move: it is held all the same
+        await Queue.FlushAsync();
+        var before = new[] { sword, potion, sellable, stays }.ToDictionary(i => i, i => (i.Position, i.Count));
+        var ground = new ItemInstance { ItemId = VNUM, Count = 1 };
+        map.AddGroundItem(ground, 0, 0, 1);
+        Tick(map, TimeSpan.Zero);
+        var onGround = GroundItems(map).Single();
+        var gold = _player.GetPoint(EPoint.GOLD);
+        var hold = HoldWrites("UPDATE", "Items", fail: true);
+
+        var sort = _player.SortBagAsync();
+        await ReachedAsync(hold);
+        sword.Position.Should().NotBe(30, "the sort is applied in memory while it is written");
+
+        await _player.PickupAsync(onGround);                       // the bag takes nothing meanwhile
+        await _player.DropItemAsync(stays, 0);                      // nothing is dropped: not even what did not move
+        var (shop, _) = OpenShopAtNpc();
+        await shop.SellAsync(_player, (byte)sellable.Position);     // nor sold
+        await UseAsync(potion);                                     // nor used
+        var taken = await _player.Inventory.PlaceItemAsync(new ItemInstance { ItemId = VNUM, Count = 1 }); // a purchase, a reward, a trade
+        taken.Should().BeFalse("the bag is full while the sort is written");
+        _player.GetPoint(EPoint.GOLD).Should().Be(gold);
+
+        hold.Gate.Set();
+#pragma warning disable VSTHRD003 // the task of this test, started above
+        var refused = () => sort;
+#pragma warning restore VSTHRD003
+        await refused.Should().ThrowAsync<DeadLetterException>();
+        await StopFailingAsync();
+
+        Tick(map, TimeSpan.Zero);
+        before.Should().AllSatisfy(kv => (kv.Key.Position, kv.Key.Count).Should().Be(kv.Value));
+        _player.Inventory.Items.Should().BeEquivalentTo(before.Keys, o => o.Using<ItemInstance>(c => c.Subject.Should().BeSameAs(c.Expectation)).WhenTypeIs<ItemInstance>());
+        _player.Inventory.Items.Should().HaveCount(4);
+        foreach (var item in before.Keys) _player.Inventory.GetItem((ushort)item.Position).Should().BeSameAs(item);
+        _player.Bag.Sealed.Should().BeFalse();
+        _player.Bag.ItemList.Should().OnlyContain(i => !_player.IsHeld(i));
+        GroundItems(map).Should().ContainSingle().Which.Should().BeSameAs(onGround, "the pickup was refused: the pile is still there");
+        await Queue.FlushAsync();
+        var rows = await _db.Items.AsNoTracking().Where(i => i.PlayerId == PLAYER_ID).OrderBy(i => i.Position).ToArrayAsync(TestContext.Current.CancellationToken);
+        rows.Select(r => (r.ItemId, r.Position, r.Count)).Should().Equal(
+            before.Keys.OrderBy(i => i.Position).Select(i => (i.ItemId, i.Position, (byte)i.Count)));
     }
 }
