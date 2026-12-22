@@ -37,11 +37,20 @@ Status: **accepted** (December 2026). It rests on [ADR-001](ADR-001-execution-mo
    `ItemDropChance`. A new one arrives with the feature that needs it. **There is none for a hit, a move or a packet.**
 3. **Everything runs on the tick and returns at once.** The interfaces do not return a `Task`, so a listener cannot await.
 4. **A listener that throws is logged with the name of its feature and the game goes on.** A question then refuses and a
-   number counts as 0. Events raised from events stop at a depth of 8.
-5. **A slow listener is told, never removed.** Each call is timed against the budget of its event. Ten calls over it, or
-   one above 10 ms, write a warning with the feature, at most one a second. Turning a listener off by itself would leave
-   half a feature running. A listener that never returns stops the world, and nothing can stop it: after 5 s another
-   thread writes which feature it is, and the server has to be restarted without it.
+   number counts as 0. Events raised from events stop at a depth of 8. **One that throws 10 times in a minute is left out
+   of that event until the restart**, and a critical line says so: on `TradeStart` it would refuse every trade of the server.
+   Its other events, commands and packets go on. A question left out no longer refuses, so a feature is never the only thing
+   that stops something harmful: that is refused by the core.
+   - It is left out **per event, not per feature**. A feature that keeps state between two events (`PlayerEntered` and
+     `PlayerLeft`) has to cope with one that never comes. A restart is the cure.
+   - A listener or a packet handler **never throws on what a client sends**, or a player could turn it off for everybody. The
+     security review of the feature (point 10) checks that.
+   - **The operator should have an alert on that critical line**: until the restart, part of a feature is off.
+5. **A slow listener is told, never removed**, unlike one that throws: it still gives the right answer. Each call is timed
+   against the budget of its event. Ten calls over it, or one above 10 ms, write a warning with the feature, at most one a
+   second. Turning it off would leave half a feature running because of a pause of the garbage collector. A listener that never
+   returns stops the world, and nothing can stop it: after 5 s another thread writes which feature it is, and the server has to
+   be restarted without it.
 
    | Event | Budget of one listener |
    |---|---|
@@ -55,11 +64,20 @@ Status: **accepted** (December 2026). It rests on [ADR-001](ADR-001-execution-mo
    setting, a section of `Features` that belongs to nobody. Half a feature is worse than none. The last line says it and the
    exit code is 78, as for wrong data.
 7. **A feature does not replace the core.** It takes only the packets nobody handles, or whose handler is marked
-   `[PlaceholderHandler]` ("not available yet"), and gets them only while it is on.
+   `[PlaceholderHandler]` ("not available yet"), and gets them only while it is on. **It then validates everything in the packet
+   itself** (position, distance, amounts, owner, how often): the core only checks the length and the phase of the connection.
 8. **What moves items or yang between owners, decides who may be online or decides a hit stays in the core.**
 9. **An update is a restart.** Code is never unloaded nor loaded again in a running server: unloading in .NET waits for the
    last reference, and one forgotten reference keeps everything in memory.
-10. **Outside DLLs may come later** (option 3), when somebody asks, on the same `IFeature`, with a list of hashes kept by the
+10. **A feature is trusted code.** Nothing separates it from the server: it reaches the database, the keys and every player. So
+    each one gets a security review of its own, by the `security-engineer`, before a real server turns it on, and again when it
+    changes what it reads from a client or what it gives to a player.
+11. **The most the features can add to the drops is 500 %, all of them together: six times the chance** of each item. It
+    multiplies with the bonuses of the player, the premium and the server rate (`Game:Rates:Item`): with a rate of 200, twelve
+    times. It moves the chance, not the amount, and not the gold of a kill; yang written as an item in a drop table does
+    count, by its chance. The experience has the same limit, and a kill never gives more than a tenth of the level. A server
+    that wants less writes less in the feature: the core does not know what is too much for its economy.
+12. **Outside DLLs may come later** (option 3), when somebody asks, on the same `IFeature`, with a list of hashes kept by the
     operator. **No scripting language** (option 4): quests are C# already and dungeons will be data.
 
 ## What the first feature showed
@@ -99,4 +117,5 @@ that needs it:
   listener off it.
 - **Timing one call in 64:** cheaper, but the warning then names the slow feature late or never. These events are rare
   enough to time every call.
-- **An own switch per listener at run time:** `Enabled` and a restart do it. Worth it when a restart costs too much.
+- **An own switch per listener at run time**, to turn one off or back on: `Enabled` and a restart do it. Worth it when a restart
+  costs too much.

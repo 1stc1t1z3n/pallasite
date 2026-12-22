@@ -21,6 +21,14 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Leaving and expelling: `IGuildManager`
+
+- `IGuildManager` gained `TryRemoveMemberAsync(guildId, playerId)`: removes a member of that guild and starts its waiting
+  time, unless the guild has a war that waits to start or runs (checked in the same transaction). A new member on an
+  interface a plugin may implement. `RemoveMemberAsync` is unchanged.
+- `IGuildManager` also gained `SetMemberRankAsync(guildId, playerId, rank)` (rank 2 to 15, never the owner's).
+- The removal now also clears `GuildId` of the player row, as adding a member sets it.
+
 ## Features (ADR-008)
 
 `src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/docs/Guides/features.md`.
@@ -528,3 +536,5 @@ Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsM
 ## Boxes with prizes (S2-68)
 
 Not breaking: `MoveReason.BoxOpened` (32) is new; it counts in the economy totals (the prizes are made by the box). A plugin that switches on every `MoveReason` should handle it.
+
+Not breaking: `IGuildSync` has a new member `AnnounceExpelledAsync(guildId, playerId, guildName)` with a default body that only refreshes the player, so a class that implements the interface keeps compiling.

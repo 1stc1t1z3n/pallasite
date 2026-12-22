@@ -68,6 +68,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace VisitPace { get; } = new();
     internal TimeProvider Time => _time;
 
+    /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
+    internal DateTimeOffset GuildCommandUntil { get; set; }
+
     /// <summary>Can open a private shop: <see cref="CanStartTrade"/> (which also says no shop and no trade is open)</summary>
     internal bool CanOpenShop => CanStartTrade;
     public IQuickSlotBar QuickSlotBar { get; }

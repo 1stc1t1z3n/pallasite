@@ -48,7 +48,7 @@ and `src/Features/DailyEvent` is a complete example.
 | Event | Interface | When |
 |---|---|---|
 | `PlayerEntered` | `IOn<T>` | The player is on the map, after a login or a warp to this server |
-| `PlayerLeft` | `IOn<T>` | The player left this server. Only the id and the name are left |
+| `PlayerLeft` | `IOn<T>` | The player left this server and its save has ended, well or badly. Once for each time it entered. Only the id and the name are left |
 | `MonsterKilled` | `IOn<T>` | A player gave the last hit to a monster or a metin stone, after the drops and the experience |
 | `LevelUp` | `IOn<T>` | The player has a new level. It may come in the middle of a kill: do not hit or kill anything here |
 | `TradeStart` | `IAsk<T>` | A trade is about to open. Answer `null` to allow it, or the text the player reads |
@@ -62,9 +62,13 @@ and `src/Features/DailyEvent` is a complete example.
   after the logout.
 - **Do not count on the order** of the features. The answers are made so that it does not matter.
 - **Items and yang** move only through the methods of the core, inside `MoveScope.Begin(...)`.
-- An exception is logged with the name of the feature and the game goes on. A listener over its budget gets a warning. One
+- An exception is logged with the name of the feature and the game goes on. A listener that throws 10 times in a minute is left
+  out of that event until the restart. A listener over its budget gets a warning. One
   that never returns stops the server.
 - For work by the clock, ask for `IGameTimers` in the constructor: `timers.Every(TimeSpan.FromSeconds(1), Check)`.
 - A packet can be handled only if the core does not handle it, or handles it with a `[PlaceholderHandler]`.
+  Validate everything in it: the client can send anything, at any moment, as often as it wants.
+- All the features together add at most 500 % to the drops or to the experience.
+- A feature gets its own security review before a real server turns it on.
 - A feature with a quest also references `Game.Server`, where the class `Quest` is.
 - An id, the id of a text and the name of a command are never reused for something else.

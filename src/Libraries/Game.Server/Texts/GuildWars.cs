@@ -119,6 +119,10 @@ public static partial class Texts
             "Aguarda: a tua guilda está a tratar de outra guerra.",
             "Wait: your guild is handling another war.");
 
+        public static readonly Text NotReady = new("war.not-ready",
+            "As guerras ainda não estão disponíveis. Tenta outra vez dentro de instantes.",
+            "The wars are not available yet. Try again in a moment.");
+
         public static readonly Text TooFast = new("war.too-fast",
             "Aguarda um momento antes do próximo comando de guerra.",
             "Wait a moment before the next war command.");

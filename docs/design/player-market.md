@@ -154,6 +154,24 @@ either way, with at least 10 sales behind the usual price). It takes no action b
 
 The confirmation after 20 seconds for a price of 1,000,000 or more is only a guard against a wrong click, nothing more.
 
+**Open holds in the limits.** A hold that is open counts as a purchase in the daily limits and in the yang moved per day until
+it ends, so holds cannot be used to start many purchases that have not been counted yet. The sums of yang are read and added as
+64-bit numbers.
+
+**Refused attempts count too.** The daily counters (purchases, holds) count the attempts that took a hold, also when the purchase was then
+refused or abandoned: a hold that did not end in a purchase is still one of the day. Only the listings of the day count what was written.
+Known ceiling: two characters of one account listing at the same moment can both pass the check, so a day may end one over its limit.
+
+**Repeated sales between two accounts.** In ME4 a warning goes to the staff when the same two accounts trade with each other
+more than a set number of times in a day (default 5), whatever the prices are: the usual-price warning needs ten sales to know
+what is usual, and this one needs none. It is a warning only, and nothing is stopped.
+
+**How long `MarketSales` is kept.** The table is kept for 400 days (setting `SalesKeptDays`) and then rows are deleted in small
+batches by the same job that ends listings. When an account is erased, its sales stay for that time with the account ids as they
+are (a number only, no name), because the table is the one source of prices and of the staff checks; after the time they go.
+The sales table is read by no route that a player can reach, and a test goes through the routes of the management API and the
+site and checks that none of them returns it.
+
 ---
 
 ## Two buyers at the same moment
@@ -176,7 +194,9 @@ They can be on two processes, so the database decides. A purchase has three part
   (ADR-003, point 6). That is right for an error and wrong for "somebody was faster". The hold keeps the normal case away
   from the queue.
 - If the database takes longer than the hold and another buyer takes the listing, the seal of the first one changes no row
-  and the unit is refused: that session ends and the next login reads the database. Nothing is doubled.
+  and the unit is refused with the conflict that **keeps the session**, as the storage does (`StorageConflictException`): the
+  buyer gets a text, the yang and the item in memory go back as they were, and nothing is doubled. A lost hold never ends a
+  session; only a write whose outcome is unknown does.
 - **Withdrawing uses the same hold**, so a withdrawal and a purchase at the same moment have one winner.
 - A crash before the seal leaves everything as it was; after it, everything is done.
 
@@ -220,7 +240,7 @@ on the market, collected (yang), listing fee. An item goes from the player to no
 storage. The rows in the box write their line when they are collected.
 
 **Settings** (`Game:Market`): `Enabled` (false until ME4), `MinLevel` 20, `MaxListings` 20, `MaxListingsPerDay` 40, `MaxTogether` 40,
-`Hours` [24, 72], `HiddenSeconds` 60, `ListingFeePercent` 1, `SaleFeePercent` 4, `HoldSeconds` 60, `PurchasesPerDay` 30,
+`AllowedHours` [24, 72], `HiddenSeconds` 60, `ListingFeePercent` 1, `SaleFeePercent` 4, `HoldSeconds` 60, `PurchasesPerDay` 30,
 `FightSeconds` 10, `MaxYangPerDay` 4,000,000,000, `MaxHoldsOpen` 3, and the limits of the search. The counters that guard money are
 counted from `MarketSales`; the cache is only faster. The counters of the searches and of the holds may start again if the
 cache is lost.
@@ -305,6 +325,48 @@ and for a website. Auctions, buy orders and buying part of a stack are not plann
 
 ---
 
+## What the market window needs from the server
+
+The original client has no packets for a market window, so the window is ours and uses **packets of our own in `Pallasite.Protocol`**
+(new opcodes in a range the original client never sends; a client without the window ignores them, and no packet of the
+original client changes). Design only, nothing is built:
+
+1. **One reply for every command.** Each request carries a number chosen by the client, and the server answers it with one
+   `MarketReply { request, code, ... }`, refusals included. `code` is a number the window recognises (ok, closed, level, fight, duel,
+   window open, busy, too fast, day limit, yang limit, not on sale, price changed, no yang, too late, box full, ...), with the same
+   texts as chat for old clients. The chat line stays for the original client and for the logs.
+2. **While the server answers.** The window shows "waiting" until the reply with its request number arrives, and shows it again
+   as busy if no reply comes within a time set by the client (the server replies to every request, a hold included, so the
+   wait has an end).
+3. **Before a purchase.** `MarketQuote { number }` answers, from the database and without a hold, with the price, whether the item
+   would go to the bag or to the box (room in the bag, and the 40 things), the fee, and whether the listing is still open. The window asks
+   it when an entry is selected; the hold still decides.
+4. **The usual price.** Each listing in the search result carries the usual price per unit of its item (from ME4, 0 when fewer than 10
+   sales), and the seller's window shows it before the price is typed. The window may warn above ten times; the server
+   warns the staff at the factor of the setting.
+5. **Counts and limits.** `MarketStatus` is sent when the window opens and after every change: listings, things (listings plus box,
+   the "9/40"), the limits (20, 40, purchases and yang left today, the wait between purchases) and the yang waiting in the box.
+6. **Search and pages.** `MarketSearch { request, filters, page }` (the filters are class, item type, item subtype, level, price and the beginning of the name; a subtype without its type is a bad request) is answered by `MarketPage { request, page, pages, entries }` of at most
+   25 entries; each entry is the number of the listing, the item, the count, the price, the price per unit, the usual price, the name of
+   the seller and the time left. Pages are cut from the same immutable copy of ME5, ordered by price per unit, and an old page is
+   only a list of numbers: the hold decides.
+7. **Own listings and box** are `MarketOwn { request }` and the box likewise, in the same page form; collecting, withdrawing and
+   buying are `MarketAct { request, kind, number, price }`.
+8. **Limits of the packets.** Each opcode has its place in the packet limits (one search every 2 seconds, as in the table), is refused before
+   login phase, and every field is checked as for any packet (price and number in range, strings short).
+9. **Compatibility.** The headers 0xE0 to 0xEF are not used by the original client in either direction.  The commands of the chat (`/market_*`) stay and answer in chat; the original client is untouched.
+10. **Byte tests.** Every new packet has a serialization test, as the rules ask, even without a C++ struct to compare with: the
+    layout is written in the document of the protocol.
+
+**The player's own sales.** A route `MarketOwnSales { request }` may show the asker's sales of the last days (when, item, price, fee, and
+whether bought or sold; never the other account, only the name of the item and the price). It reads only the rows where the asker's account is
+the seller or the buyer, selected in the query by the account of the connection (never by a number the client sent), at most 50 rows
+and 14 days. This keeps the rule: the table is still read by no route that a player chooses the rows of, and what leaves is a
+projection of the asker's own rows without the other account id. The test that no player route reads the table is changed to
+allow this one named query and nothing else.
+
+---
+
 ## Texts
 
 In `Texts`, in both languages.
@@ -361,6 +423,7 @@ Bots and a fake clock, except where the database itself is tested. Two processes
 5. The database refuses the unit: item and yang as before, no listing.
 6. Two characters of the account cannot collect the same row: the second finds nothing.
     A listing is not seen, and cannot be withdrawn, before its unit is committed.
+    No route that a player can reach returns `MarketSales`.
     A deleted account: its listings end into the box, and the box, the balance and the takes are deleted with the account. A banned one cannot collect until the ban ends.
 
 **Buying (ME3)**

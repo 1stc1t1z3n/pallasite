@@ -78,6 +78,26 @@ public class SkillDamageTests
     public void CompiledFormula_TooDeep_DoesNotCompile() =>
         CompiledFormula.TryCompile(new string('(', 10_000) + "1" + new string(')', 10_000)).Should().BeNull();
 
+    /// <summary>
+    /// A resistance of 100 % or more to a skill's hit does not stop it: the hit is cut to nothing (or under it) and then the scratch
+    /// rule gives 1 to 5, as for any hit under 3. Only block and dodge at 100 stop a hit altogether.
+    /// </summary>
+    [Theory]
+    [InlineData(ESkillType.MELEE, 100)]
+    [InlineData(ESkillType.MELEE, 150)]
+    [InlineData(ESkillType.RANGE, 100)]
+    [InlineData(ESkillType.RANGE, 150)]
+    [InlineData(ESkillType.MAGIC, 100)]
+    [InlineData(ESkillType.MAGIC, 150)]
+    public void ResistanceOfHundredOrMore_LeavesAScratch_NeverNothingNorAHeal(ESkillType kind, int resist)
+    {
+        var left = SkillDamage.Mitigate(1000, kind, resist, 0, true);
+
+        left.Should().BeLessThanOrEqualTo(0);
+        SkillDamage.BattleDamage(left, FixedRandom.Lowest).Should().Be(1);
+        SkillDamage.BattleDamage(left, FixedRandom.Highest).Should().Be(5);
+    }
+
     [Theory]
     [InlineData(0, 1, 5)] // under 3: a scratch of 1 to 5
     [InlineData(2, 1, 5)]

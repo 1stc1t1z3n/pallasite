@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using EnumsNET;
@@ -54,6 +55,9 @@ public class Map : IMap, IMovementTerrain
     private readonly QuadTree _quadTree;
     private readonly List<SpawnPoint> _spawnPoints = new();
 
+    /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
+    private int _spawnFailures;
+
     private readonly List<IEntity> _nearby = new();
     private readonly List<IEntity> _remove = new();
     private readonly ConcurrentQueue<IEntity> _pendingRemovals = new();
@@ -76,6 +80,72 @@ public class Map : IMap, IMovementTerrain
     private readonly IServiceProvider _serviceProvider;
     private readonly Random _random;
     private IMapAttributeSet? _attributes;
+
+    /// <summary>0 for a map of the world; the number of a copy (<see cref="CopyOf"/>), for the logs</summary>
+    internal int Number { get; }
+
+    internal bool IsCopy => Number != 0;
+
+    /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
+    internal bool Closing { get; set; }
+
+    /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
+    internal int PlayerCount { get; private set; }
+
+    /// <summary>Since when a copy has no player (null: it has one, or it was not looked at yet)</summary>
+    internal ServerTimestamp? IdleSince { get; set; }
+
+    private bool _emptied;
+
+    /// <summary>
+    /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
+    /// object), its own entities, view and queues. It reads no file, takes no spawn point, writes nothing to the cache and adds no
+    /// gauge. The town of a copy is empty.
+    /// </summary>
+    private Map(Map original, int number)
+    {
+        _monsterManager = original._monsterManager;
+        _animationManager = original._animationManager;
+        _cacheManager = original._cacheManager;
+        _world = original._world;
+        _logger = original._logger;
+        _spawnPointProvider = original._spawnPointProvider;
+        _attributeProvider = original._attributeProvider;
+        _dropProvider = original._dropProvider;
+        _server = original._server;
+        _serviceProvider = original._serviceProvider;
+        _random = original._random;
+        Simulation = original.Simulation;
+        _events = original._events;
+        _ownershipTime = original._ownershipTime;
+        Name = original.Name;
+        Position = original.Position;
+        Width = original.Width;
+        Height = original.Height;
+        _attributes = original._attributes;
+        Number = number;
+        _quadTree = new QuadTree((int)Position.X, (int)Position.Y, (int)(Width * MAP_UNIT), (int)(Height * MAP_UNIT), 20);
+    }
+
+    internal static Map CopyOf(Map original, int number)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        return new Map(original, number);
+    }
+
+    /// <summary>
+    /// Closing a copy: everything that is not a player goes through <see cref="DespawnEntity"/>, which cancels the timers of the items on
+    /// the ground. Once.
+    /// </summary>
+    internal void EmptyForClosing()
+    {
+        if (_emptied) return;
+        _emptied = true;
+        foreach (var entity in _entities)
+        {
+            if (entity is not IPlayerEntity) DespawnEntity(entity);
+        }
+    }
 
     public Map(IMonsterManager monsterManager, IAnimationManager animationManager, ICacheManager cacheManager,
         IWorld world, ILogger logger, ISpawnPointProvider spawnPointProvider,
@@ -140,10 +210,16 @@ public class Map : IMap, IMovementTerrain
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
 
         // Populate map
+        _spawnFailures = 0;
         foreach (var spawnPoint in _spawnPoints)
         {
             var monsterGroup = new MonsterGroup { SpawnPoint = spawnPoint };
             SpawnGroup(monsterGroup);
+        }
+
+        if (_spawnFailures > 0)
+        {
+            _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
         }
     }
 
@@ -185,7 +261,7 @@ public class Map : IMap, IMovementTerrain
         while (_pendingRemovals.TryDequeue(out var entity))
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
-            _entities.Remove(entity);
+            if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
@@ -308,6 +384,7 @@ public class Map : IMap, IMovementTerrain
         }
 
         _entities.Add(entity);
+        if (entity is IPlayerEntity) PlayerCount++;
         if (entity is Entity { StatusActive: true } burning) WatchStatus(burning); // a status put on before it entered
         _entitiesByVid.TryAdd(entity.Vid, entity); // World.GenerateVid never repeats one; if it did, the first stays
         entity.Map = this;
@@ -410,6 +487,19 @@ public class Map : IMap, IMovementTerrain
 
         if (spawnPoint is null) return;
 
+        var failures = _spawnFailures;
+        SpawnGroupCore(groupInstance, spawnPoint);
+        // nothing of it stands (a single monster or a leader found no ground): it is tried again after its respawn time, not only at the next start
+        if (groupInstance.Monsters.Count == 0 && _spawnFailures != failures)
+        {
+            groupInstance.EntryFailed = true;
+            EnqueueGroupRespawn(groupInstance);
+        }
+    }
+
+    private void SpawnGroupCore(MonsterGroup groupInstance, SpawnPoint spawnPoint)
+    {
+
         switch (spawnPoint.Type)
         {
             case ESpawnPointType.GROUP_COLLECTION:
@@ -473,54 +563,49 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
-    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, out MonsterEntity monster)
+    /// <summary>
+    /// Finds ground for a monster before it exists: up to 16 draws inside the spawn point, each asked of this map (the monster has no map
+    /// until the tick lets it in, so it cannot be asked). Nothing is allocated on a try (one monster object per call, whatever the tries).
+    /// NPCs, warps and gotos take the first draw; metins and monsters need ground that is free of block, object and no-PvP flags.
+    /// </summary>
+    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, [NotNullWhen(true)] out MonsterEntity? monster)
     {
-        monster = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this,
-            _logger,
-            id,
-            0,
-            0
-        );
-
-        var ignoreAttrCheck =
-            (EEntityType)monster.Proto.Type is EEntityType.NPC or EEntityType.WARP
-            or EEntityType.GOTO or EEntityType.STONE; // TODO: mining ore
-
-        var foundValidPositionAttr = ignoreAttrCheck;
+        monster = null;
+        var candidate = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, id, 0, 0);
+        var ignoreAttrCheck = (EEntityType)candidate.Proto.Type is EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO;
+        var noMove = (candidate.Proto.AiFlag & EAiFlags.NO_MOVE) == EAiFlags.NO_MOVE;
 
         const int MAX_SPAWN_ATTEMPTS = 16;
-        for (var attempt = 0; attempt < MAX_SPAWN_ATTEMPTS; attempt++)
+        var x = 0;
+        var y = 0;
+        var found = false;
+        for (var attempt = 0; attempt < MAX_SPAWN_ATTEMPTS && !found; attempt++)
         {
             var baseX = RandomizeWithinRange(spawnPoint.X, spawnPoint.RangeX);
             var baseY = RandomizeWithinRange(spawnPoint.Y, spawnPoint.RangeY);
 
-            if ((monster.Proto.AiFlag & EAiFlags.NO_MOVE) != EAiFlags.NO_MOVE)
+            if (!noMove)
             {
                 baseX = RandomizeWithinRange(baseX, SPAWN_BASE_OFFSET);
                 baseY = RandomizeWithinRange(baseY, SPAWN_BASE_OFFSET);
             }
 
-            monster.PositionX = (int)Position.X + baseX * SPAWN_POSITION_MULTIPLIER;
-            monster.PositionY = (int)Position.Y + baseY * SPAWN_POSITION_MULTIPLIER;
-
-            if (ignoreAttrCheck ||
-                !monster.PositionIsAttr(EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP))
-            {
-                foundValidPositionAttr = true;
-                break;
-            }
+            x = (int)Position.X + baseX * SPAWN_POSITION_MULTIPLIER;
+            y = (int)Position.Y + baseY * SPAWN_POSITION_MULTIPLIER;
+            found = ignoreAttrCheck || (IsPositionInside(x, y) &&
+                                        !IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP));
         }
 
-        if (!foundValidPositionAttr)
+        if (!found)
         {
-            _logger.LogWarning(
-                "Cannot spawn mob on {Map}: failed to find spawn position with valid attr for {MonsterName} (id={MonsterId} {SpawnPointSummary})",
-                Name, monster.Proto.TranslatedName, id,
-                $"x={spawnPoint.X} y={spawnPoint.Y}, rangeX={spawnPoint.RangeX} rangeY={spawnPoint.RangeY}");
+            _spawnFailures++; // one line per map at the start, see InitializeAsync
             return false;
         }
 
-        if ((monster.Proto.AiFlag & EAiFlags.NO_MOVE) == EAiFlags.NO_MOVE)
+        monster = candidate;
+        monster.PositionX = x;
+        monster.PositionY = y;
+        if (noMove)
         {
             var compassDirection = (int)spawnPoint.Direction - 1;
             if (compassDirection < 0 || compassDirection > (int)Enum.GetValues<ESpawnPointDirection>().Last())
@@ -581,6 +666,12 @@ public class Map : IMap, IMovementTerrain
 
     public void SpawnEntity(IEntity entity)
     {
+        if (Closing)
+        {
+            _logger.LogDebug("Copy {Number} of {Name} is closing: {Entity} not spawned", Number, Name, entity);
+            return;
+        }
+
         _pendingSpawns.Enqueue(entity);
     }
 

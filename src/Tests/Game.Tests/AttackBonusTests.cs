@@ -101,6 +101,18 @@ public class AttackBonusTests
         player.CalculateAttackBonus(Fighter.Monster(0), 1000).Should().Be(1100);
     }
 
+    /// <summary>A resistance of 100 % takes all of the hit and one above it goes under zero: what is left is the scratch rule's (no healing)</summary>
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(150, -500)]
+    public void ClassResistance_OfHundredOrMore_LeavesNothingOrLess(uint resist, int expected)
+    {
+        var victim = Fighter.Player(EPlayerClass.SURA);
+        victim[EPoint.RESIST_WARRIOR] = resist;
+
+        Fighter.Player(EPlayerClass.WARRIOR).CalculateAttackBonus(victim, 1000).Should().Be(expected);
+    }
+
     [Fact]
     public void Pvp_HumanThenJobThenResist_NoElements()
     {

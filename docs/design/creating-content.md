@@ -52,7 +52,7 @@ A new piece of equipment with bonuses of the already supported types works witho
 | Item with its own use | One branch per type in the handler | `PacketHandlers/Game/ItemUseHandler.cs` |
 | Different AI | `SimpleBehaviour` and `StoneBehaviour` are chosen in the constructor by type | `World/Entities/MonsterEntity.cs`. The `Behaviour` can already be swapped |
 | Boss with phases or special attacks | There is no piece for this. The closest is the metin's health count | `World/AI/StoneBehaviour.cs`, `TookDamage` |
-| Timed event | There is `EventSystem`, with no data format. The monsters' damage rate can already be changed by configuration | `src/Core/Core/Event/EventSystem.cs`; `Extensions/GameOptions.cs` (`MobDamageRate`) |
+| Timed event | It is a feature (ADR-008). The daily event (more drops, by hour and by map) is all configuration; another effect is code | `src/Features/DailyEvent`; `docs/docs/Guides/features.md` |
 
 ### 1.3 Missing, or wrong, and gets in the way of new content
 
@@ -69,7 +69,6 @@ Read in the code, not executed. Each point needs a test that fails before the fi
 | **Monster attack speed.** Fixed at 2 s | `World/AI/SimpleBehaviour.cs` (`todo use attack speed`) |
 | **Reward per group.** XP and ownership of the drops go to whoever lands the last hit | `Entity.cs`, `Damage`; `MonsterEntity.CalculateDrops`; BAL-05 |
 | **Quest state.** `main` creates an empty state on each entry | `QuestManager.InitializePlayer`; QM-03 in progress on a branch |
-| **Plugins.** There are interfaces, but nothing loads a plugin | `src/CorePluginAPI/PluginTypes/`: `IServiceCollectionPlugin` and others with no users |
 | **`Kill` drop.** The draw almost always returns an index outside the list, which throws in the middle of the death. **Do not use until fixed** | `Drops/MonsterDropContainer.cs`, `GetOneIndex` |
 | **`Limit` drop.** The group's monster is ignored: it drops from any monster for whoever has the level | `ParserService.ParseMobGroup`; `Extensions/DropExtensions.cs` |
 | **Probability in `group_group.txt`.** The comparison is the wrong way round: 30 % spawns 70 % of the time | `World/Map.cs`, `SpawnGroup`. The original draws uniformly and ignores the weight (balance note in the BACKLOG): CT-07 chooses which of the two to follow |
@@ -259,7 +258,7 @@ on startup and before publishing. The pipeline only runs with changes in `src/**
 - level above 99;
 - item that nobody gives, monster that does not spawn, text that nobody uses;
 - **after adding item data, stones or skills, check the highest sum of block, dodge and the resistances** (`docs/design/item-bonuses.md`,
-  "Highest sums with no caps"): there is no cap, and at 100 nothing hits;
+  "Highest sums with no caps"): there is no cap; at 100 of block or dodge nothing hits, but at 100 of a resistance the hit is only cut to the scratch of 1 to 5 (the rule for any hit under 3), never to 0 and never to a heal;
 - bonuses above the ceilings: element 20 (`Game:Battle:ElementApplyCap`), sash 20 % (there is no ceiling on the bonuses against class and human, or on block and dodge: owner's decision).
 
 The report also shows the **real probability**. In a `Drop` group, "100" in the file is 25 % per kill at the same

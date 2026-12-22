@@ -119,7 +119,14 @@ public sealed class GmCommandLog : BackgroundService, IGmCommandLog
 
     private async Task PurgeLoopAsync(CancellationToken token)
     {
-        if ((_options?.Value.RetentionDays ?? 0) <= 0) return;
+        var days = _options?.Value.RetentionDays ?? 0;
+        if (days <= 0)
+        {
+            _logger.LogInformation("Staff commands are kept for ever (GmCommandLog:RetentionDays is 0)");
+            return;
+        }
+
+        _logger.LogInformation("Staff commands are kept for {Days} days (GmCommandLog:RetentionDays); older ones are deleted for good", days);
         using var timer = new PeriodicTimer(TimeSpan.FromHours(24), _time);
         try
         {
