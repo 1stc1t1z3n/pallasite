@@ -48,3 +48,12 @@ kill with the player's bonuses, then the **server rate `Item`**, then the **perc
 `delta + delta * percentage / 100`. So a rate of x2 and an event of +50 % make x3 over the base chance. The experience (the
 `ExperienceGain` hook) follows the same order: the rate of `Exp`, then the event's percentage, the cap of a tenth of the level
 last.
+
+## The most yang a character holds
+
+One rule in one place (`YangLimit`): a character ends below 2,000,000,000 yang. Every flow that adds yang asks it: a pickup, a sale to
+an NPC, a trade, a private shop, a quest reward and the GM commands `/gold` and `/set ... gold`. A character that is at the limit or
+above it keeps what it has and gains nothing more until it is below; giving yang away is never refused. A pickup that would pass it
+is refused whole with a text, and the pile stays on the ground (the claim is not taken), for anyone: nothing is split and nothing lost.
+What is given back (a failed write, a refused guild fee, a refused refine) puts back what was taken and never asks. A pile or a table's
+amount is cut at 1,999,999,999, what one character can hold, so no pile exists that nobody could ever pick up.

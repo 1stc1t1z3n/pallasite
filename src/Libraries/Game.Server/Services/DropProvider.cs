@@ -313,8 +313,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     internal static int TableDelta(uint itemId, int delta, int yangDelta) => itemId == GOLD_VNUM ? yangDelta : delta;
 
     /// <summary>The amount of a drop of item number 1 (yang) in a table, after <c>Game:Rates:GoldAmount</c>, like the piles of a kill</summary>
-    public uint TableYangAmount(uint amount) =>
-        (uint)Math.Min(RatesOptions.Scale(amount, _rates.GoldAmount), Pallasite.Game.World.Shop.MaxGold - 1); // the most a character can hold
+    public uint TableYangAmount(uint amount) => YangLimit.CutAmount(RatesOptions.Scale(amount, _rates.GoldAmount));
 
     /// <summary>What the chances of the tables are multiplied by, in percent, with the server's rate of the items in it</summary>
     internal static int Delta(long percent, int itemRate) => (int)Math.Clamp(RatesOptions.Scale(percent, itemRate), 0, MaxDelta);
@@ -391,7 +390,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             {
                 // gold needs no proto: it never becomes an inventory item, the pickup adds the amount to the gold
                 drops.Add(new GoldDrop(new ItemInstance { ItemId = GOLD_VNUM, Count = 1 },
-                    (uint)Math.Min(amount, uint.MaxValue), offsetX, offsetY));
+                    YangLimit.CutAmount(amount), offsetX, offsetY));
             }
         }
 

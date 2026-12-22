@@ -7,6 +7,10 @@ public static partial class Texts
     /// <summary>Items: equipping, picking up, dropping, potions and the bonus scrolls</summary>
     public static class Items
     {
+        public static readonly Text PickupTooMuchYang = new("items.pickup-too-much-yang",
+            "Não podes apanhar: ficarias com mais de 2.000.000.000 de yang.",
+            "You cannot pick it up: you would have more than 2,000,000,000 yang.");
+
         public static readonly Text WeaponCostumeFirst = new("items.weapon-costume-first",
             "Tira primeiro o traje da arma.",
             "Take off the weapon costume first.");

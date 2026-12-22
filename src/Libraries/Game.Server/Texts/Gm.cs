@@ -143,6 +143,10 @@ public static partial class Texts
             "Tipo inválido. Opções: {0}",
             "Type not valid. Options: {0}");
 
+        public static readonly Text YangTooMuch = new("gm.yang-too-much",
+            "O jogador ficaria com 2.000.000.000 de yang ou mais: não alterado.",
+            "The player would have 2,000,000,000 yang or more: not changed.");
+
         public static readonly Text ValueInvalid = new("gm.value-invalid",
             "Valor inválido.",
             "Value not valid.");
