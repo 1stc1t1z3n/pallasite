@@ -27,13 +27,16 @@ internal interface IOnlyCopied
 /// reconnection of every warp; a <c>GOTO</c> to a point of its own map, as a move. Read once, when the portal comes on its map; one whose
 /// destination is no good has none and does nothing
 /// </summary>
-internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Empire, int Radius)
+internal sealed partial record Portal(MonsterEntity Stands, EEntityType Kind, int X, int Y, EEmpire Empire, int Radius)
 {
     private const int NameUnit = 100;
 
-    public bool Contains(int portalX, int portalY, int x, int y)
+    private readonly int _atX = Stands.PositionX, _atY = Stands.PositionY; // it does not walk
+
+    /// <summary>The point is inside its radius</summary>
+    public bool Contains(int x, int y)
     {
-        long dx = portalX - x, dy = portalY - y;
+        long dx = _atX - x, dy = _atY - y;
         return dx * dx + dy * dy <= (long)Radius * Radius;
     }
 
@@ -89,7 +92,7 @@ internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Em
             {
                 // the ground of a map of another process is not known here: the player arrives, as with every warp
                 var options = services.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
-                return new Portal(proto.Type, (int)worldX, (int)worldY, proto.Empire, options.Radius);
+                return new Portal(entity, proto.Type, (int)worldX, (int)worldY, proto.Empire, options.Radius);
             }
         }
 

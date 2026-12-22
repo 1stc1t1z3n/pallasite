@@ -22,8 +22,8 @@ placed on the maps by `npc.txt`.
 ## When it takes a player
 
 1. **Who:** a player that **walks** from outside of every portal to 300 units or less of one.
-2. **Where it is looked at:** in `Map.UpdateView`, which already goes through what is near a player that moved. So the cost follows who moves and what
-   he sees, not how many portals the realm has. Nothing is allocated, and a player who stands still costs nothing.
+2. **Where it is looked at:** in `Map.UpdateView`, for a player that moved, against the open portals **of his map** (a few). So the cost follows who
+   moves, and not how many portals the realm has nor how many monsters are near. Nothing is allocated, and a player who stands still costs nothing.
 3. **No circles:** who arrives on a portal, is put on one (a staff command, a `GOTO`), or is pushed into one by a hit, is not taken. He has to walk out of the
    radius first. The same holds for who was refused, so he reads the reason once.
 4. The position is the one the server walks, not one that the client sends.
@@ -54,7 +54,7 @@ click would be an escape from any fight. In a duel, or in a guild war, leaving i
 A guild war has no map of its own (it is fought in the open world, for half an hour), so "in a war" means that a living enemy is **in sight**. If not,
 the members of the two guilds could not travel at all until it ended.
 
-A portal heals nobody once the life is kept between connections (`pf/keep-life`): today every warp gives full life, as every login does.
+A portal heals nobody: the life is kept between connections.
 
 ## Copies of maps
 

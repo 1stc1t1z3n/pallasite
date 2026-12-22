@@ -126,6 +126,9 @@ public class Map : IMap, IMovementTerrain
 
     private bool _emptied;
 
+    /// <summary>The open portals of this map: a few, looked at for each player that moved</summary>
+    private readonly List<Portal> _portals = new();
+
     /// <summary>
     /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
     /// object), its own entities, view and queues. It reads no file, takes no spawn point, writes nothing to the cache and adds no
@@ -344,6 +347,7 @@ public class Map : IMap, IMovementTerrain
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
             if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
+            if (_portals.Count > 0 && entity is MonsterEntity gone) RemovePortal(gone);
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
@@ -501,8 +505,8 @@ public class Map : IMap, IMovementTerrain
         }
 
         // the world is whole by now (every map and its ground), so a portal knows if its destination exists
-        if (entity is MonsterEntity { Portal: null } portal) portal.Portal = Portal.Open(portal, this, _serviceProvider, _logger);
-        if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving, arriving.NearbyEntities));
+        if (entity is MonsterEntity monster && Portal.Open(monster, this, _serviceProvider, _logger) is { } portal) _portals.Add(portal);
+        if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving));
 
         _entities.Add(entity);
         if (entity is IPlayerEntity)
@@ -525,7 +529,6 @@ public class Map : IMap, IMovementTerrain
         // Update entities nearby
         _quadTree.QueryAround(_nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE);
 
-        Portal? portal = null;
         // Check nearby entities and mark all entities which are too far away now
         foreach (var e in entity.NearbyEntities)
         {
@@ -534,11 +537,7 @@ public class Map : IMap, IMovementTerrain
             {
                 // still in view: an aggressive monster, which only sees what enters its view, notices the player
                 // coming close (LookAt only sets its target: nothing here changes the list being walked)
-                if (e is MonsterEntity monster)
-                {
-                    if (monster.Portal is null) monster.LookAt(entity);
-                    else portal ??= PortalUnder(entity, monster);
-                }
+                if (e is MonsterEntity monster) monster.LookAt(entity);
             }
             else
             {
@@ -563,24 +562,28 @@ public class Map : IMap, IMovementTerrain
             }
 
             AddToViews(e, entity);
-            if (e is MonsterEntity { Portal: not null } monster) portal ??= PortalUnder(entity, monster);
         }
 
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
 
-        (entity as PlayerEntity)?.StepOn(portal); // last: it may move the player or take it out of the world
+        (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
     }
 
-    private static Portal? PortalUnder(IEntity player, MonsterEntity monster) =>
-        monster.Portal is { } portal && portal.Contains(monster.PositionX, monster.PositionY, player.PositionX, player.PositionY) ? portal : null;
-
-    private static Portal? PortalUnder(IEntity player, NearbyEntityList nearby)
+    private void RemovePortal(MonsterEntity gone)
     {
-        foreach (var entity in nearby)
+        for (var i = _portals.Count - 1; i >= 0; i--)
         {
-            if (entity is MonsterEntity monster && PortalUnder(player, monster) is { } portal) return portal;
+            if (_portals[i].Stands == gone) _portals.RemoveAt(i);
+        }
+    }
+
+    private Portal? PortalUnder(IEntity player)
+    {
+        foreach (var portal in _portals)
+        {
+            if (portal.Contains(player.PositionX, player.PositionY)) return portal;
         }
 
         return null;

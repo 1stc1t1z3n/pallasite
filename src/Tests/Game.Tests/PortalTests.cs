@@ -139,7 +139,7 @@ public sealed class PortalTests : IDisposable
     [InlineData(EEntityType.WARP, "gate 9000000 700", false)] // no map
     public void AnOpenPortal_HasADestinationWhereOneCanStand(EEntityType type, string name, bool open)
     {
-        (Stands(type, name).Portal is not null).Should().Be(open);
+        (Portal.Open(Stands(type, name), Real, _tick.Get<IServiceProvider>(), new Lines([])) is not null).Should().Be(open);
         _tick.LoggedErrors.Should().Be(0);
     }
 
@@ -439,6 +439,19 @@ public sealed class PortalTests : IDisposable
         WalkTo(player, X + 1_000);
         WalkTo(player, X);
         Travelled(player).Should().BeTrue();
+    }
+
+    [Fact]
+    public void APortalThatLeavesTheMap_TakesNobody()
+    {
+        var portal = Stands();
+        _tick.World.DespawnEntity(portal);
+        _tick.Tick();
+        var player = Player();
+
+        WalkTo(player, X);
+
+        Travelled(player).Should().BeFalse();
     }
 
     private sealed class Copied : IOnlyCopied
