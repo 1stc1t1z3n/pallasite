@@ -174,6 +174,18 @@ public sealed class ChannelTests
     }
 
     [Fact]
+    public void TwoNamedHostsWithOnePort_IgnoreNothing_AndWithDifferentPortsTheOthersCoreIsIgnored()
+    {
+        var same = ChannelInfo.From(Config(("Hosting:ChannelId", "1")), [Entry(1, "CH1", 13001, "eu1.example.org"), Entry(2, "CH2", 13001, "eu2.example.org")]);
+        same.BelongsToAnother("10.0.0.1:13001").Should().BeFalse("nothing tells the two channels apart: no check");
+        same.BelongsToAnother("10.0.0.2:13001").Should().BeFalse();
+
+        var different = ChannelInfo.From(Config(("Hosting:ChannelId", "1")), [Entry(1, "CH1", 13001, "eu1.example.org"), Entry(2, "CH2", 13002, "eu2.example.org")]);
+        different.BelongsToAnother("10.0.0.2:13002").Should().BeTrue("the port of the other channel's entry");
+        different.BelongsToAnother("10.0.0.1:13001").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task AClaimTheCacheThrewOn_IsTriedAgain_AndIsLostIfAnotherHoldsIt_ButSeveralChannelsStopTheStartAsync()
     {
         var cache = Substitute.For<Pallasite.API.ICacheManager>();
