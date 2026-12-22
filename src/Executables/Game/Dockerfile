@@ -3,8 +3,9 @@ COPY . /src
 WORKDIR /src/Executables/Game
 RUN dotnet publish -c Release -o /src/bin/core -r linux-musl-x64 --no-self-contained -p:PublishSingleFile=true -p:PublishReadyToRun=true
 
-FROM mcr.microsoft.com/dotnet/runtime:11.0-alpine
-RUN apk add --no-cache icu-libs icu-data-full # install korean locale
+# aspnet and not runtime: the server also has the management API, and without the framework it does not start
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine
+RUN apk add --no-cache icu-libs icu-data-full tzdata # korean locale; time zones, that Alpine does not bring
 COPY --from=0 /src/bin/core /app
 WORKDIR /app
 ENTRYPOINT ["/app/Pallasite.Game"]
