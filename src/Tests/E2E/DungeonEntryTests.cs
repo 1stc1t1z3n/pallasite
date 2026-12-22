@@ -137,6 +137,58 @@ public sealed class DungeonEntryTests
     }
 
     [Fact]
+    public async Task TwoLoginsOfOneCharacterAtOnce_WhileItHasAPlace_LeaveOneEntityAndOnePlaceInTheCopyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("dupla1", "Dupla1", ct);
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player("Dupla1").Map?.GetEntity(guard.Vid) is not null);
+            return seen;
+        }, "the guard on the map", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("dupla1", a, "Dupla1", ct);
+        var copy = (Map)((PlayerEntity)server.Player("Dupla1")).SpawnedOn!;
+        copy.IsCopy.Should().BeTrue();
+        await a.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("dupla1", ct);
+
+        // two logins at once: the single session lets one in at most, and either way there is one entity and one place
+        var logins = await Task.WhenAll(LoginAsync(), LoginAsync());
+        await using var _1 = logins[0].Bot;
+        await using var _2 = logins[1].Bot;
+        logins.Count(l => l.Bot is not null).Should().BeGreaterThanOrEqualTo(1);
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var found = -1;
+            await server.OnTheTickAsync(() => found = server.World.GetPlayer("Dupla1") is null ? 0 : 1);
+            return found == 1;
+        }, "the character in the world", ct);
+        var after = (PlayerEntity)server.Player("Dupla1");
+        after.SpawnedOn.Should().BeSameAs(copy, "the place brought it back to the copy");
+        ((Pallasite.Game.World.World)server.World).PlaceCount.Should().Be(1);
+        var entities = 0;
+        await server.OnTheTickAsync(() => entities = copy.Entities.OfType<PlayerEntity>().Count(p => p.Name == "Dupla1"));
+        entities.Should().Be(1);
+
+        async Task<(HeadlessClient? Bot, Exception? Error)> LoginAsync()
+        {
+            try
+            {
+                return ((await server.EnterGameAsync("dupla1", "Dupla1", ct)).Item1, null);
+            }
+            catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException)
+            {
+                return (null, e); // refused: the account is in
+            }
+        }
+    }
+
+    [Fact]
     public async Task ACopyHasALongestLife_IsToldOnEntering_WarnsBeforeItEnds_SendsEverybodyOut_AndTheSameAccountWaitsAsync()
     {
         var ct = TestContext.Current.CancellationToken;

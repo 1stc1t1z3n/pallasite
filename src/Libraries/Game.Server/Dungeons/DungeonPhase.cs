@@ -19,8 +19,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (RestSeconds is < 0 or > DungeonFile.MaxRestSeconds) return $"restSeconds is 0 to {DungeonFile.MaxRestSeconds}";
         foreach (var s in (IEnumerable<PhaseSpawn>)(Spawn ?? []).Concat(Waves?.Spawn ?? []))
         {
-            if (s is null || s.Monster == 0 || s.Count is < 1 or > DungeonFile.MaxMonstersAtOnce || s.X < 0 || s.Y < 0)
-                return "a spawn needs a monster, a count of 1 to 60 and a place that is not negative";
+            if (s is null || (s.Monster == 0) == (s.Group == 0) || s.Count is < 1 or > DungeonFile.MaxMonstersAtOnce || s.X < 0 || s.Y < 0)
+                return "a spawn needs a monster or a group (one of them), a count of 1 to 60 and a place that is not negative";
         }
 
         if ((Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce || (Waves?.Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce)
@@ -32,7 +32,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum} or {\"kills\":[min,max]}";
         if (Waves is not null && kind != PhaseEnd.EndKind.Kills) return "a phase with waves ends by kills: nothing else could ever come";
         if (kind == PhaseEnd.EndKind.All && Spawn is not { Count: > 0 }) return "killed all needs a spawn";
-        if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum))
+        if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum || s.Group != 0))
             return "killed names a monster that the phase does not put";
         if (kind == PhaseEnd.EndKind.Kills && (Until.Kills![0] < 1 || Until.Kills[0] > Until.Kills[1] || Until.Kills[1] > 100_000)) return "kills is [min, max], 1 up";
         return null;
@@ -41,7 +41,8 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 
 internal sealed record DungeonPoint(int X, int Y);
 
-internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1);
+/// <summary>A monster (<c>monster</c>) or a group of group.txt (<c>group</c>: its leader and members), <c>count</c> times, near (x, y)</summary>
+internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0);
 
 internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive);
 

@@ -35,7 +35,7 @@ public sealed class DungeonPhaseTests : IDisposable
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed));
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60));
         copy.Rules = run;
         return (run, copy);
     }

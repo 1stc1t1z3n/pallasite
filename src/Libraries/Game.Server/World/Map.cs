@@ -92,6 +92,24 @@ public class Map : IMap, IMovementTerrain
     /// <summary>What the dungeon that made this copy asks of it (null: nothing, as every normal map)</summary>
     internal ICopyRules? Rules { get; set; }
 
+    /// <summary>Puts a group of group.txt (its leader and members, who wake together) near (x, y); what could be put, none when the group is unknown</summary>
+    internal List<MonsterEntity> SpawnGroupMonsters(uint groupId, int x, int y)
+    {
+        var put = new List<MonsterEntity>();
+        if (_world.GetGroup(groupId) is not { } group) return put;
+        var instance = new MonsterGroup(); // no spawn point: it does not respawn
+        var point = new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y };
+        foreach (var id in group.Members.Select(m => m.Id).Prepend(group.Leader))
+        {
+            if (!TrySpawnMonster(id, point, out var monster)) continue;
+            monster.Group = instance;
+            instance.Monsters.Add(monster);
+            put.Add(monster);
+        }
+
+        return put;
+    }
+
     /// <summary>Puts a monster of this vnum near (x, y), in units of 100 from the corner of the map, on free ground; null when there is none</summary>
     internal MonsterEntity? SpawnMonster(uint vnum, int x, int y) =>
         TrySpawnMonster(vnum, new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y }, out var monster) ? monster : null;

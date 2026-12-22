@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
@@ -101,7 +101,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
                 foreach (var s in (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []))
                 {
-                    if (monsters is not null && monsters.GetMonster(s.Monster) is null)
+                    if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
+                    if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
                     if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster outside the map {map.Name}");
@@ -220,7 +222,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _lastMade[account] = now;
-        var run = new DungeonRun(copy, dungeon, now, account, real, Dice);
+        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds));
         copy.Rules = run;
         _running.Add(run);
         foreach (var member in made)

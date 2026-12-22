@@ -10,13 +10,10 @@ namespace Pallasite.Game.Dungeons;
 /// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
 /// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
 /// </summary>
-internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice) : ICopyRules
+internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime) : ICopyRules
 {
     /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
     internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
-
-    /// <summary>After the win, the players are sent out when this passes</summary>
-    internal static readonly TimeSpan WonTime = TimeSpan.FromSeconds(60);
 
     public enum Stage { Gathering, Fighting, Resting, Won }
 
@@ -79,7 +76,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public bool Step(TickContext ctx)
     {
         StepPhases(ctx);
-        if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= WonTime && End();
+        if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
         if (left <= TimeSpan.Zero) return End(); // the world sends everybody to the exit, then empties it
         if (!Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, File.TimeLimitSeconds / 2)))
@@ -141,10 +138,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private void Finish(TickContext ctx)
     {
         _since = ctx.Timestamp;
+        foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
+        _alive.Clear();
+        _first.Clear();
         if (Phase + 1 >= File.PhaseList.Count)
         {
             Now = Stage.Won;
-            Tell(Texts.Dungeons.Won, (int)WonTime.TotalSeconds);
+            Tell(Texts.Dungeons.Won, (int)wonTime.TotalSeconds);
         }
         else
         {
@@ -165,7 +165,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
         _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
-        if (floor != _floor || index > 0) GoTo(floor, index > 0 && floor != _floor);
+        if (floor != _floor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
         Put(phase.Spawn ?? [], first: true);
     }
 
@@ -175,9 +175,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             for (var i = 0; i < s.Count; i++)
             {
-                if (Copy.SpawnMonster(s.Monster, s.X, s.Y) is not { } monster) continue; // no free ground: one less
-                _alive.Add(monster);
-                if (first) _first.Add(monster);
+                // no free ground: one less
+                var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
+                foreach (var monster in put)
+                {
+                    _alive.Add(monster);
+                    if (first) _first.Add(monster);
+                }
             }
         }
     }
