@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Libraries\Game.Server\Game.Server.csproj"/>
+    <ProjectReference Include="..\..\Tools\Pallasite.WikiExport\Pallasite.WikiExport.csproj"/>
   </ItemGroup>
 
   <ItemGroup>

@@ -232,6 +232,9 @@ public class Shop : IShop
     private const int SELL_PRICE_DIVISOR = 5;
     private const int SELL_TAX_PERCENT = 3;
 
+    /// <summary>Whether the price of the item is how many units cost 1 gold</summary>
+    internal static bool IsUnitsPerGold(ItemData proto) => (proto.Flags & PRICE_IS_UNITS_PER_GOLD) != 0;
+
     /// <summary>
     /// What a stack costs at the NPC: the price per unit (<c>item_proto</c> gold) times the count. Items with
     /// the units-per-gold flag cost 1 gold per that many units instead, at least 1.
@@ -239,7 +242,7 @@ public class Shop : IShop
     internal static long StackPrice(ItemData proto, byte count)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        return (proto.Flags & PRICE_IS_UNITS_PER_GOLD) != 0
+        return IsUnitsPerGold(proto)
             ? (proto.BuyPrice == 0 ? count : Math.Max(1, count / proto.BuyPrice))
             : (long)proto.BuyPrice * count;
     }
@@ -252,7 +255,7 @@ public class Shop : IShop
     internal static long SellPrice(ItemData proto, byte count)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        long price = (proto.Flags & PRICE_IS_UNITS_PER_GOLD) != 0
+        long price = IsUnitsPerGold(proto)
             ? (proto.SellPrice == 0 ? count : count / proto.SellPrice)
             : (long)proto.SellPrice * count;
         price /= SELL_PRICE_DIVISOR;
