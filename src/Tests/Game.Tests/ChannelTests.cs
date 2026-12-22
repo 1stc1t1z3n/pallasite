@@ -13,7 +13,7 @@ public sealed class ChannelTests
     private static IConfiguration Config(params (string, string)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(v => v.Item1, v => (string?)v.Item2)).Build();
 
-    private static ChannelEntry Entry(int id, string name, int port = 0) => new() { Id = id, Name = name, Port = port };
+    private static ChannelEntry Entry(int id, string name, int port = 0, string? host = null) => new() { Id = id, Name = name, Port = port, Host = host };
 
     [Fact]
     public void WithNothingWritten_TheProcessIsChannel1_AsBefore()
@@ -124,15 +124,77 @@ public sealed class ChannelTests
     }
 
     [Fact]
+    public async Task TwoChannelsOnTwoMachinesWithOnePort_EachSeesItsOwnEntryAsync()
+    {
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), [Entry(1, "CH1", 13001, "10.0.0.1"), Entry(2, "CH2", 13001, "10.0.0.2")]);
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.KeysAsync("ch2:maps:*").Returns(new ValueTask<string[]>(["ch2:maps:a1"]));
+        cache.GetAsync<string>("ch2:maps:a1").Returns(new ValueTask<string>("10.0.0.1:13001"));
+#pragma warning restore CA2012
+        using var watch = new ChannelEntryWatch(channel, cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChannelEntryWatch>.Instance);
+
+        (await watch.EntryIsUpAsync()).Should().BeFalse("that address is channel 1's machine");
+        channel.BelongsToAnother("10.0.0.1:13001").Should().BeTrue();
+        channel.BelongsToAnother("10.0.0.2:13001").Should().BeFalse("its own core on its own machine");
+    }
+
+    [Fact]
+    public async Task AClaimTakenByAnother_MakesTheMapLost_AndAnswersAgainWhenItIsFreeAsync()
+    {
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+        var channel = ChannelInfo.From(Config(("Hosting:ChannelId", "2")), null);
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.SetIfAbsentAsync("ch2:owner:a1", Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<bool>(true), new ValueTask<bool>(false), new ValueTask<bool>(true));
+        cache.ExpireIfEqualsAsync("ch2:owner:a1", Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<long>(0));
+#pragma warning restore CA2012
+        using var claims = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance, TimeSpan.FromHours(1));
+        await claims.ClaimAsync(channel, "a1");
+        claims.IsLost("a1").Should().BeFalse();
+
+        await claims.RenewOnceAsync(); // somebody else holds it
+        claims.IsLost("a1").Should().BeTrue();
+        claims.Lost.Should().ContainSingle();
+
+        await claims.RenewOnceAsync(); // it is free and taken back
+        claims.IsLost("a1").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TheClaimIsRenewedFromTheMomentItIsTaken_NotFromTheStartOfTheHostAsync()
+    {
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+        var channel = ChannelInfo.From(Config(), null);
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<bool>(true));
+        cache.ExpireIfEqualsAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<long>(1));
+#pragma warning restore CA2012
+        using var claims = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance, TimeSpan.FromMilliseconds(30));
+
+        await claims.ClaimAsync(channel, "a1"); // the host has not started: nothing called StartAsync
+
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < 100 && !cache.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(Pallasite.API.ICacheManager.ExpireIfEqualsAsync)); i++)
+            await Task.Delay(50, ct);
+        cache.ReceivedCalls().Should().Contain(c => c.GetMethodInfo().Name == nameof(Pallasite.API.ICacheManager.ExpireIfEqualsAsync));
+    }
+
+    [Fact]
     public void AnAddressThatIsTheEntryOfAnotherChannel_IsNotACoreOfThisOne_AndTheOldKeysCanBeTurnedOff()
     {
-        var list = new[] { Entry(1, "CH1", 13001), Entry(2, "CH2", 13002) };
+        var list = new[] { Entry(1, "CH1", 13001, "10.0.0.1"), Entry(2, "CH2", 13002, "10.0.0.2") };
         var one = ChannelInfo.From(Config(), list);
 
-        one.BelongsToAnother("10.0.0.1:13002").Should().BeTrue();
+        one.BelongsToAnother("10.0.0.2:13002").Should().BeTrue();
+        one.BelongsToAnother("10.0.0.1:13002").Should().BeFalse("the port is channel 2's but the machine is not");
         one.BelongsToAnother("10.0.0.1:13001").Should().BeFalse();
-        one.BelongsToAnother("10.0.0.1:14000").Should().BeFalse();
+        one.BelongsToAnother("10.0.0.2:14000").Should().BeFalse();
         one.BelongsToAnother("nonsense").Should().BeFalse();
+        ChannelInfo.From(Config(), [Entry(1, "CH1", 13001), Entry(2, "CH2", 13002)]).BelongsToAnother("10.0.0.2:13002").Should()
+            .BeFalse("the list gives no host: the check is not made");
+        one.WarnsOfOldKeys.Should().BeTrue();
+        ChannelInfo.From(Config(("Hosting:LegacyMapKeys", "false")), list).WarnsOfOldKeys.Should().BeFalse();
+        ChannelInfo.From(Config(), null).WarnsOfOldKeys.Should().BeFalse();
         one.KeepsLegacyKeys.Should().BeTrue();
         ChannelInfo.From(Config(("Hosting:LegacyMapKeys", "false")), list).KeepsLegacyKeys.Should().BeFalse();
     }

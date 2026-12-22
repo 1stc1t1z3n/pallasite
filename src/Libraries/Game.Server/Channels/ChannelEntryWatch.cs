@@ -29,12 +29,12 @@ public sealed class ChannelEntryWatch(ChannelInfo channel, ICacheManager cache, 
         }
     }
 
-    /// <summary>A core of this channel registered an address that ends in the entry port</summary>
+    /// <summary>A core of this channel registered the entry address (the port, and the host when the list gives one)</summary>
     internal async Task<bool> EntryIsUpAsync()
     {
         foreach (var key in await cache.KeysAsync(channel.MapKeys))
         {
-            if ((await cache.GetAsync<string>(key)) is { } address && address.EndsWith(":" + channel.EntryPort, StringComparison.Ordinal)) return true;
+            if (channel.Entry is { } entry && (await cache.GetAsync<string>(key)) is { } address && ChannelInfo.IsEntryAddress(entry, address, hostRequired: false)) return true;
         }
 
         return false;
