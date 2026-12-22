@@ -20,19 +20,34 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
 
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
-        IPlayerEntity? target;
-        if (uint.TryParse(context.Arguments.Target, out var vid))
-            target = _world.GetPlayerById(vid);
-        else
-            target = _world.GetPlayer(context.Arguments.Target);
+        var target = Find(_world, context.Arguments.Target);
+        if (target is null) context.Player.SendText(Texts.PvpNotFound);
+        else _pvp.Request(context.Player, target);
+        return Task.CompletedTask;
+    }
 
-        if (target is null)
-        {
-            context.Player.SendChatInfo("Player not found");
-            return Task.CompletedTask;
-        }
+    internal static IPlayerEntity? Find(IWorld world, string target) =>
+        uint.TryParse(target, out var vid) ? world.GetPlayerById(vid) : world.GetPlayer(target);
+}
 
-        _pvp.Request(context.Player, target);
+[Command("pvp_refuse", "Refuse a duel somebody asked for, or take back the one you asked for")]
+[CommandNoPermission]
+public class PvpRefuseCommand : ICommandHandler<PvpCommandOptions>
+{
+    private readonly IWorld _world;
+    private readonly PvpManager _pvp;
+
+    public PvpRefuseCommand(IWorld world, PvpManager pvp)
+    {
+        _world = world;
+        _pvp = pvp;
+    }
+
+    public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
+    {
+        var target = PvpCommand.Find(_world, context.Arguments.Target);
+        if (target is null) context.Player.SendText(Texts.PvpNotFound);
+        else _pvp.Refuse(context.Player, target);
         return Task.CompletedTask;
     }
 }
