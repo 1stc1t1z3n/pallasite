@@ -20,10 +20,12 @@ All three go through `RatesOptions.Scale` (long, never negative, never wraps).
 An entry of item number 1 in a drop table (`common_drop_item`, a `Drop` group, the etc drops) is yang, not an item. For whoever
 runs a server, "yang x2" means all the yang a monster drops, so it follows `GoldAmount` in its **amount**
 (`DropProvider.TableYangAmount`, applied when the ground item is made in `MonsterEntity`), like the piles of a kill. Its
-**chance** does not follow `Item` (`DropProvider.DeltaOf`: the kill's delta without the rate of the items), or "items x2, yang x2"
-would give x4 chances. It does not follow `GoldDrop` either: that is the chance of the kill's own piles. With `Item` at 0 (no item
-drops) the delta is 0, and the yang of the tables does not fall either. The chance of a whole `kill` group is the group's, not
-the item's, so it follows `Item` like the other items of the group.
+**chance** does not follow `Item`, or "items x2, yang x2" would give x4 chances: `CalculateDropPercentages` gives the kill's delta with
+the item rate and, next to it, the same delta without it (`yangDelta`), and a table reads one or the other by the item
+(`DropProvider.TableDelta`), so it is exact and an item rate of 0 stops the items and not this yang. It does not follow `GoldDrop`
+either: that is the chance of the kill's own piles. A yang rate of 0 makes no ground item at all, and an amount is cut at what a
+character can hold. The chance of a whole `kill` group is the group's, not the item's, so it follows `Item` like the other items of
+the group. The wiki export shows both for item number 1, from the same functions.
 
 ## Places that create yang or items by chance, and the rate
 

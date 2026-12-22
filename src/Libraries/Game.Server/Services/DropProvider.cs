@@ -241,7 +241,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     #endregion
 
-    public (int deltaPercentage, int dropRange) CalculateDropPercentages(IPlayerEntity player, MonsterEntity monster)
+    public (int deltaPercentage, int dropRange, int yangDelta) CalculateDropPercentages(IPlayerEntity player, MonsterEntity monster)
     {
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(player);
@@ -300,22 +300,21 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
         // item a monster or a stone drops by chance (docs/design/drop-rates.md)
-        return (Delta(deltaPercentage, _rates.Item), dropRange);
+        // yangDelta: the same chance without that rate, for an item number 1 in a table (see TableDelta)
+        return (Delta(deltaPercentage, _rates.Item), dropRange, Delta(deltaPercentage, 100));
     }
 
     /// <summary>
-    /// The delta for a table entry: the one of the kill, but for an item number 1 (yang) without the server rate of the items. The
-    /// yang of a table follows <c>GoldAmount</c> in its amount (<see cref="TableYangAmount"/>); its chance would count the rate
-    /// of the items twice for whoever sets "yang x2" and "items x2". Undone by dividing: with <c>Item</c> at 0 (no item drops) the
-    /// delta is 0 and the yang of the tables does not fall either.
+    /// The delta of a table entry: the kill's with the server rate of the items, but the kill's without it
+    /// (<paramref name="yangDelta"/>) for an item number 1, which is yang. The yang of a table follows <c>GoldAmount</c> in its
+    /// amount (<see cref="TableYangAmount"/>); its chance would count the rate of the items twice for whoever sets "yang x2" and
+    /// "items x2". Both come from <see cref="CalculateDropPercentages"/>, so an item rate of 0 stops the items and not this yang.
     /// </summary>
-    internal int DeltaOf(uint itemId, int delta) =>
-        itemId != GOLD_VNUM || _rates.Item is <= 0 or 100
-            ? delta
-            : (int)Math.Clamp(delta * 100L / Math.Min(_rates.Item, RatesOptions.MaxRate), 0, MaxDelta);
+    internal static int TableDelta(uint itemId, int delta, int yangDelta) => itemId == GOLD_VNUM ? yangDelta : delta;
 
     /// <summary>The amount of a drop of item number 1 (yang) in a table, after <c>Game:Rates:GoldAmount</c>, like the piles of a kill</summary>
-    public uint TableYangAmount(uint amount) => (uint)Math.Min(RatesOptions.Scale(amount, _rates.GoldAmount), uint.MaxValue);
+    public uint TableYangAmount(uint amount) =>
+        (uint)Math.Min(RatesOptions.Scale(amount, _rates.GoldAmount), Pallasite.Game.World.Shop.MaxGold - 1); // the most a character can hold
 
     /// <summary>What the chances of the tables are multiplied by, in percent, with the server's rate of the items in it</summary>
     internal static int Delta(long percent, int itemRate) => (int)Math.Clamp(RatesOptions.Scale(percent, itemRate), 0, MaxDelta);
@@ -469,7 +468,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// <summary>The dice range is 4,000,000 and a table chance is at least 1: past this delta every roll passes, so it is the most that counts</summary>
     internal const int MaxDelta = 400_000_000;
 
-    public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta,
+    public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta, int yangDelta,
         int range)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -479,7 +478,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var commonDrops = this.GetPossibleCommonDropsForPlayer(player, monster.Rank);
         foreach (var drop in commonDrops)
         {
-            var percent = TableChance(drop.Chance, DeltaOf(drop.ItemProtoId, delta));
+            var percent = TableChance(drop.Chance, TableDelta(drop.ItemProtoId, delta, yangDelta));
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -518,7 +517,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         return [.. items];
     }
 
-    public ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int range)
+    public ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int yangDelta, int range)
     {
         ArgumentNullException.ThrowIfNull(monster);
         var items = new List<ItemInstance>();
@@ -528,7 +527,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         {
             foreach (var drop in mobItemGroupDrops.Drops)
             {
-                var percent = TableChance(drop.Chance, DeltaOf(drop.ItemProtoId, delta));
+                var percent = TableChance(drop.Chance, TableDelta(drop.ItemProtoId, delta, yangDelta));
                 var target = _random.Next(1, range + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
@@ -649,14 +648,14 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         return [.. items];
     }
 
-    public ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int range)
+    public ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int yangDelta, int range)
     {
         ArgumentNullException.ThrowIfNull(monster);
         var items = new List<ItemInstance>();
         var etcDrops = EtcDrops.Where(x => x.ItemProtoId == monster.Proto.DropItemId);
         foreach (var drop in etcDrops)
         {
-            var percent = TableChance(drop.Multiplier, DeltaOf(drop.ItemProtoId, delta));
+            var percent = TableChance(drop.Multiplier, TableDelta(drop.ItemProtoId, delta, yangDelta));
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))

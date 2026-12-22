@@ -24,12 +24,12 @@ public interface IDropProvider
     ImmutableArray<CommonDropEntry> CommonDrops { get; }
 
     ImmutableArray<LevelItemGroup> LevelDrops { get; }
-    (int deltaPercentage, int dropRange) CalculateDropPercentages(IPlayerEntity player, MonsterEntity monster);
+    (int deltaPercentage, int dropRange, int yangDelta) CalculateDropPercentages(IPlayerEntity player, MonsterEntity monster);
 
     ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta,
-        int range);
+        int yangDelta, int range);
 
-    ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int range);
+    ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int yangDelta, int range);
 
     ImmutableArray<ItemInstance>
         CalculateMobDropItemGroupItems(IPlayerEntity player, MonsterEntity monster, int delta, int range);
@@ -37,7 +37,7 @@ public interface IDropProvider
     ImmutableArray<ItemInstance> CalculateLevelDropItems(IPlayerEntity player, MonsterEntity monster, int delta,
         int range);
 
-    ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int range);
+    ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int yangDelta, int range);
     ImmutableArray<ItemInstance> CalculateMetinDropItems(MonsterEntity monsterEntity, int delta, int range);
 
     /// <summary>The gold a kill drops (the original's gold reward): none, or one or more piles</summary>

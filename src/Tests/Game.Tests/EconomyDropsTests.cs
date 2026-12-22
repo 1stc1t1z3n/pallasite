@@ -132,7 +132,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         var drops = Drops(FixedRandom.Highest);
         var mob = Monster(drops, mobLevel, rank);
 
-        var (delta, range) = drops.CalculateDropPercentages(Player(playerLevel), mob);
+        var (delta, range, _) = drops.CalculateDropPercentages(Player(playerLevel), mob);
 
         delta.Should().Be(expected);
         range.Should().Be(4_000_000);
@@ -325,14 +325,14 @@ public sealed class EconomyDropsTests : IAsyncDisposable
     public void KillDropping_AnItemOne_IsYangWithItsAmount()
     {
         var drops = Substitute.For<IDropProvider>();
-        drops.CalculateDropPercentages(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>()).Returns((100, 100));
+        drops.CalculateDropPercentages(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>()).Returns((100, 100, 100));
         drops.TableYangAmount(Arg.Any<uint>()).Returns(call => call.Arg<uint>() * 3); // the server's yang rate (x3 here)
         System.Collections.Immutable.ImmutableArray<ItemInstance> none = [];
-        drops.CalculateCommonDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
-        drops.CalculateDropItemGroupItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateCommonDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateDropItemGroupItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
         drops.CalculateMobDropItemGroupItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
         drops.CalculateLevelDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
-        drops.CalculateEtcDropItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>())
+        drops.CalculateEtcDropItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>())
             .Returns([new ItemInstance { ItemId = 1, Count = 7 }]);
         var player = Player(1);
         var mob = Monster(drops, 1, EMonsterLevel.PAWN);
@@ -382,7 +382,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         var drops = await LoadedAsync("", FixedRandom.Lowest, CommonDrops);
         var mob = Monster(drops, 1, rank);
 
-        var items = drops.CalculateCommonDropItems(Player(5), mob, 100, 4_000_000);
+        var items = drops.CalculateCommonDropItems(Player(5), mob, 100, 100, 4_000_000);
 
         items.Select(x => x.ItemId).Should().Equal(expected == 0 ? [] : [expected]);
     }
@@ -515,22 +515,55 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         var drops = await LoadedAsync(YangAndItemGroup, FixedRandom.Highest, rates: rates);
         var mob = Monster(drops, 1, EMonsterLevel.PAWN);
         // chance 0.5 (5000 of a range of 10000): the highest dice needs the rate of the items for an item, and the yang stays out of it
-        var (delta, _) = drops.CalculateDropPercentages(Player(1), mob);
+        var (delta, _, yangDelta) = drops.CalculateDropPercentages(Player(1), mob);
         delta.Should().Be(200, "the kill's chance with the item rate");
+        yangDelta.Should().Be(100, "and without it, next to it");
 
-        var items = drops.CalculateDropItemGroupItems(mob, delta, 10_000);
+        var items = drops.CalculateDropItemGroupItems(mob, delta, yangDelta, 10_000);
 
         items.Select(x => x.ItemId).Should().Equal(11u);
         drops.TableYangAmount(10).Should().Be(30, "10 yang from the table at x3");
-        drops.DeltaOf(1, 200).Should().Be(100, "the chance of the yang is the kill's without the item rate");
-        drops.DeltaOf(11, 200).Should().Be(200, "an item keeps it");
+        DropProvider.TableDelta(1, delta, yangDelta).Should().Be(100, "the chance of the yang is the kill's without the item rate");
+        DropProvider.TableDelta(11, delta, yangDelta).Should().Be(200, "an item keeps it");
+    }
+
+    // A yang rate of 0 makes no ground item (and no meter line), and a table's yang is cut at what a character can hold
+    [Fact]
+    public void KillDropping_AnItemOne_WithAYangRateOfZero_MakesNothingOnTheGround()
+    {
+        var drops = Substitute.For<IDropProvider>();
+        drops.CalculateDropPercentages(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>()).Returns((100, 100, 100));
+        drops.TableYangAmount(Arg.Any<uint>()).Returns(0u);
+        System.Collections.Immutable.ImmutableArray<ItemInstance> none = [];
+        drops.CalculateCommonDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateDropItemGroupItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateMobDropItemGroupItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateLevelDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateEtcDropItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns([new ItemInstance { ItemId = 1, Count = 7 }]);
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+
+        mob.Damage(Player(1), EDamageType.NORMAL, 100);
+
+        _map.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IMap.AddGroundItem))
+            .Select(c => c.GetArguments()).Where(a => ((ItemInstance)a[0]!).ItemId == 1).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TableYang_IsCutAtWhatACharacterCanHold()
+    {
+        var drops = DropsWith(new RatesOptions { GoldAmount = 100_000 });
+
+        drops.TableYangAmount(uint.MaxValue).Should().Be(1_999_999_999u);
+        drops.TableYangAmount(2_000_000u).Should().Be(1_999_999_999u, "x1000 of a big amount passes it: cut");
+        drops.TableYangAmount(255).Should().Be(255_000u);
     }
 
     [Theory]
     [InlineData(100, 100, 7u, 100)]
     [InlineData(100, 250, 17u, 100)]
     [InlineData(300, 100, 7u, 100)]
-    [InlineData(0, 100, 7u, 0)]
+    [InlineData(0, 100, 7u, 100)]
     [InlineData(100, 0, 0u, 100)]
     [InlineData(400, 1000, 70u, 100)]
     public void TheTableYang_RatesAreIndependent(int item, int yang, uint amount, int deltaOfYang)
@@ -538,8 +571,9 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         var drops = DropsWith(new RatesOptions { Item = item, GoldAmount = yang });
 
         drops.TableYangAmount(7).Should().Be(amount);
-        drops.DeltaOf(1, DropProvider.Delta(100, item)).Should().Be(item == 0 ? 0 : deltaOfYang,
-            "with no item drops (rate 0) the delta is 0 and the yang of the tables goes with it");
+        var (delta, _, yangDelta) = drops.CalculateDropPercentages(Player(1), Monster(drops, 1, EMonsterLevel.PAWN));
+        delta.Should().Be(DropProvider.Delta(100, item));
+        DropProvider.TableDelta(1, delta, yangDelta).Should().Be(deltaOfYang, "the yang of a table is out of the rate of the items, also at 0 (no item drops)");
     }
 
     [Theory]
@@ -602,7 +636,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         var mob = Monster(drops, 1, EMonsterLevel.KING);
         var player = Player(1);
 
-        var (delta, range) = drops.CalculateDropPercentages(player, mob);
+        var (delta, range, _) = drops.CalculateDropPercentages(player, mob);
 
         delta.Should().BePositive().And.BeLessThanOrEqualTo(DropProvider.MaxDelta);
         DropProvider.Chance(1, delta, 1.0 / 100 * 100).Should().BeGreaterThanOrEqualTo(Math.Min(delta, range));
