@@ -3,6 +3,7 @@ using Core.Tests.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Pallasite;
@@ -17,6 +18,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Event;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
@@ -34,6 +36,8 @@ public class MapTests
     private readonly ServerClock _clock;
     private readonly Map _map;
     private readonly Map _otherMap;
+    private readonly Func<IServiceProvider, Map> _mapWith;
+    private readonly IServiceProvider _provider;
     private readonly Func<TownCoordinates, Map> _mapWithTown;
     private readonly IWorld _world;
     private readonly GameServer _gameServer;
@@ -52,7 +56,7 @@ public class MapTests
                 var mock = Substitute.For<IMonsterManager>();
                 mock.GetMonster(Arg.Any<uint>()).Returns(call => _failingMonster > 0 && --_failingMonster == 0
                     ? throw new InvalidOperationException("no proto")
-                    : new MonsterData { Id = call.Arg<uint>(), TranslatedName = "TestMonster", Type = call.Arg<uint>() == Metin ? EEntityType.STONE : EEntityType.MONSTER });
+                    : new MonsterData { Id = call.Arg<uint>(), TranslatedName = "TestMonster", Type = call.Arg<uint>() == Metin ? EEntityType.STONE : EEntityType.MONSTER, Rank = (byte)(call.Arg<uint>() == Boss ? EMonsterLevel.BOSS : EMonsterLevel.PAWN) });
                 return mock;
             })
             .AddSingleton(Substitute.For<IAnimationManager>())
@@ -143,6 +147,10 @@ public class MapTests
         _world = provider.GetRequiredService<IWorld>();
         _map = NewMap("Test");
         _otherMap = NewMap("Other");
+        _provider = provider;
+        _mapWith = services => new Map(monsterManager, animationManager, cacheManager, _world, _logger,
+            spawnPointProvider, attributeProvider, dropProvider, server,
+            "Dyn", new Coordinates(), 4096, 4096, null, services);
         _mapWithTown = town => new Map(monsterManager, animationManager, cacheManager, _world, _logger,
             spawnPointProvider, attributeProvider, dropProvider, server,
             "Town", new Coordinates(), 4096, 4096, town, provider);
@@ -603,6 +611,163 @@ public class MapTests
         await Task.CompletedTask;
     }
 
+    // The respawn times that follow the share of the map that stands (docs/design/dynamic-respawn.md)
+
+    /// <summary>The services of the tests with the options of the game that a test chooses</summary>
+    private sealed class WithOptions(IServiceProvider inner, GameOptions options) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(IOptions<GameOptions>) ? Options.Create(options) : inner.GetService(serviceType);
+    }
+
+    private static SpawnPoint[] Points(int normal, params uint[] others) =>
+    [
+        .. Enumerable.Range(0, normal).Select(i => new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = 101, X = 500 + i * 20, Y = 500, RespawnTime = 100 }),
+        .. others.Select((id, i) => new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = id, X = 500 + i * 20, Y = 900, RespawnTime = 100 }),
+    ];
+
+    private async Task<(Map Map, SpawnPoint[] Points)> StartDynamicAsync(RespawnOptions options, int normal = 10, params uint[] others)
+    {
+        var points = Points(normal, others);
+        return await StartDynamicAsync(options, points);
+    }
+
+    private async Task<(Map Map, SpawnPoint[] Points)> StartDynamicAsync(RespawnOptions options, SpawnPoint[] points)
+    {
+        _spawnPoints = points;
+        await _world.LoadAsync(TestContext.Current.CancellationToken); // the groups
+        var map = _mapWith(new WithOptions(_provider, new GameOptions { Respawn = options }));
+        await map.InitializeAsync();
+        map.Update(Tick(10));
+        return (map, points);
+    }
+
+    private static RespawnOptions On(double min = 1.0 / 3.0) => new() { Dynamic = true, MinFactor = min };
+
+    /// <summary>Kills the first ones of a kind: the ones that count (the normal monsters) or, with <paramref name="id"/>, those of that id</summary>
+    private void Kill(Map map, int count, uint id = 101)
+    {
+        foreach (var monster in map.Entities.OfType<MonsterEntity>().Where(m => m.EntityClass == id).Take(count).ToArray()) map.DespawnEntity(monster);
+        map.Update(Tick(10));
+    }
+
+    private static TimeSpan Time(Map map, SpawnPoint point) => map.RespawnAfter(point.CurrentGroup!, point);
+
+    [Fact]
+    public async Task AFullMap_BringsThemBackAtTheTimeOfThePoint()
+    {
+        var (map, points) = await StartDynamicAsync(On());
+
+        Time(map, points[0]).Should().Be(TimeSpan.FromSeconds(100));
+    }
+
+    [Theory]
+    [InlineData(9, 90)]
+    [InlineData(5, 50)] // half of them stand: half of the time
+    [InlineData(2, 33.333333333333336)] // nearly none: the lowest factor, a third
+    [InlineData(1, 33.333333333333336)]
+    public async Task WhenFewStand_TheyComeBackSooner_ButNotUnderTheLowestFactor(int standing, double seconds)
+    {
+        var (map, points) = await StartDynamicAsync(On());
+        Kill(map, 10 - standing);
+
+        Time(map, points[0]).Should().Be(TimeSpan.FromSeconds(seconds));
+    }
+
+    [Fact]
+    public async Task AMetinAndABoss_AreNeitherSpedUpNorCounted()
+    {
+        var (map, points) = await StartDynamicAsync(On(), 4, Metin, Boss); // 4 normal, one metin, one boss
+        Kill(map, 1, Metin);
+        Kill(map, 1, Boss);
+        Kill(map, 2); // 2 of 4 normal stand: a half. Were the metin and the boss counted, 2 of 6 would be a third
+
+        Time(map, points[0]).Should().Be(TimeSpan.FromSeconds(50));
+        Time(map, points[4]).Should().Be(TimeSpan.FromSeconds(100), "the metin keeps its time");
+        Time(map, points[5]).Should().Be(TimeSpan.FromSeconds(100), "the boss keeps its time");
+    }
+
+    [Fact]
+    public async Task ACopyHasItsOwnCounters()
+    {
+        var (map, points) = await StartDynamicAsync(On());
+        Kill(map, 5);
+        var copy = Map.CopyOf(map, 1);
+
+        Time(copy, points[0]).Should().Be(TimeSpan.FromSeconds(100), "the copy stands for nothing of the map's");
+        Time(map, points[0]).Should().Be(TimeSpan.FromSeconds(50));
+    }
+
+    [Theory]
+    [InlineData(false, null, null, 100_000.0)] // off: the time of the file, to the millisecond
+    [InlineData(true, false, null, 100_000.0)] // on, but this map says no
+    [InlineData(false, true, null, 33_333.333333333336)] // off, but this map says yes (only 1 of 10 stands: the floor)
+    [InlineData(true, null, 0.5, 50_000.0)] // another lowest factor for this map
+    public async Task TheOptions_SwitchItOffOrOnOrChangeTheFloor_ByMap(bool dynamic, bool? mapEnabled, double? mapFactor, double expectedMilliseconds)
+    {
+        var options = new RespawnOptions { Dynamic = dynamic };
+        if (mapEnabled is not null || mapFactor is not null) options.DynamicMaps["dyn"] = new DynamicMapOptions { Enabled = mapEnabled, MinFactor = mapFactor };
+        var (map, points) = await StartDynamicAsync(options);
+        Kill(map, 9);
+
+        Time(map, points[0]).TotalMilliseconds.Should().BeApproximately(expectedMilliseconds, 0.001);
+    }
+
+    [Fact]
+    public async Task ADeathFollowedByManyAtOnce_GetsEachItsOwnShare_InTheTick()
+    {
+        var (map, _) = await StartDynamicAsync(On());
+        Kill(map, 8); // each of the 8 sets its time at the moment it dies: 90 s, 80, ... and from the seventh on, the floor (33.3 s)
+        map.Entities.OfType<MonsterEntity>().Should().HaveCount(2);
+
+        _events.Update(Tick(34_000));
+        map.Update(Tick(10));
+        map.Entities.OfType<MonsterEntity>().Should().HaveCount(4, "the last two that died come back first");
+
+        _events.Update(Tick(70_000));
+        map.Update(Tick(10));
+        map.Entities.OfType<MonsterEntity>().Should().HaveCount(10);
+    }
+
+    /// <summary>
+    /// A group comes back only when its last member is gone, so it counts whole until then: whoever kills all but one of many groups does not
+    /// make the map look thin, and every point keeps the time of the file
+    /// </summary>
+    [Fact]
+    public async Task AGroupCountsWholeUntilItsLastMemberDies()
+    {
+        var points = Enumerable.Range(0, 6).Select(i => new SpawnPoint { Type = ESpawnPointType.GROUP, Monster = 101, X = 500 + i * 20, Y = 500, RespawnTime = 100 }).ToArray();
+        var (map, _) = await StartDynamicAsync(On(), points);
+        foreach (var point in points) point.CurrentGroup!.Monsters.Should().HaveCount(3);
+
+        foreach (var point in points)
+        {
+            foreach (var monster in point.CurrentGroup!.Monsters.Take(2).ToArray()) map.DespawnEntity(monster); // one survivor each
+        }
+
+        map.Update(Tick(10));
+        foreach (var point in points) point.CurrentGroup!.Monsters.Should().HaveCount(1);
+        Time(map, points[0]).Should().Be(TimeSpan.FromSeconds(100), "18 of 18 still count: the groups are whole until the last one dies");
+
+        var last = points[0].CurrentGroup!;
+        map.DespawnEntity(last.Monsters.Single());
+        map.Update(Tick(10));
+        Time(map, points[0]).TotalSeconds.Should().BeApproximately(100.0 * 15 / 18, 1e-6, "its three left together: 15 of 18 stand");
+    }
+
+    [Theory]
+    [InlineData(0.0, false)]
+    [InlineData(-1.0, false)]
+    [InlineData(1.5, false)]
+    [InlineData(1.0, true)]
+    [InlineData(0.1, true)]
+    [InlineData(0.09, false)]
+    [InlineData(0.01, false)]
+    public void TheLowestFactor_IsAboveZeroAndAtMostOne(double factor, bool valid)
+    {
+        new RespawnOptions { MinFactor = factor }.IsValid.Should().Be(valid);
+        new RespawnOptions { DynamicMaps = { ["a"] = new DynamicMapOptions { MinFactor = factor } } }.IsValid.Should().Be(valid);
+    }
+
     private static TownCoordinates Town(uint common, uint shinsoo, uint chunjo, uint jinno) => new()
     {
         Common = new Coordinates(common, 10), Shinsoo = new Coordinates(shinsoo, 10), Chunjo = new Coordinates(chunjo, 10),
@@ -817,7 +982,7 @@ public class MapTests
         return entity;
     }
 
-    private const uint Metin = 8001;
+    private const uint Metin = 8001, Boss = 8002;
 
     private sealed class Ground(Func<Coordinates, EMapAttributes> at) : IMapAttributeSet
     {

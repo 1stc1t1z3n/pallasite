@@ -10,6 +10,15 @@ public class MonsterGroup
 #pragma warning restore CA1002
     public SpawnPoint? SpawnPoint { get; set; }
 
+    /// <summary>Some monster of it counts for the share of the map that stands (<see cref="Map.EnqueueGroupRespawn"/>): not a metin, a boss or an NPC</summary>
+    internal bool Counted { get; set; }
+
+    /// <summary>
+    /// How many monsters of it the map counts as standing. A group counts whole, as many as it came with, until its last member dies (it comes
+    /// back only then), and all of them leave the count together
+    /// </summary>
+    internal int CountedMembers { get; set; }
+
     /// <summary>A monster of it could not enter the map: its next respawn waits a while, whatever the spawn point says</summary>
     internal bool EntryFailed { get; set; }
 

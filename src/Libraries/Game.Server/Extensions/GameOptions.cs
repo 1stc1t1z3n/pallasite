@@ -51,6 +51,8 @@ public class GameOptions
 
     public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
 
+    public RespawnOptions Respawn { get; set; } = new();
+
     /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
     public int YangUnitWaitSeconds { get; set; } = 30;
 
@@ -83,7 +85,43 @@ public class GameOptions
     public const int MaxTickRate = 100;
 }
 
-/// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
+/// <summary>
+/// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
+/// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
+/// </summary>
+public class RespawnOptions
+{
+    /// <summary>On or off for the maps that <see cref="DynamicMaps"/> does not name. Off by default: the times are those of the files</summary>
+    public bool Dynamic { get; set; }
+
+    /// <summary>
+    /// The lowest factor of the respawn time (the time of a point times the share of the map's monsters that stand, never under this).
+    /// 1/3: a map nearly empty brings them back in a third of the time
+    /// </summary>
+    public double MinFactor { get; set; } = 1.0 / 3.0;
+
+    /// <summary>Maps that switch it off or on, or have another lowest factor; the others follow <see cref="Dynamic"/> and <see cref="MinFactor"/></summary>
+    public Dictionary<string, DynamicMapOptions> DynamicMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>No lower: a factor of 0.01 would bring them back a hundred times as fast</summary>
+    public const double LowestFactor = 0.1;
+
+    public bool IsValid => ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
+                                                                         (m.Value.MinFactor is not { } f || ValidFactor(f)));
+
+    private static bool ValidFactor(double f) => f is >= LowestFactor and <= 1;
+
+    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are 0.1 to 1, and DynamicMaps has names of maps";
+}
+
+/// <summary>One map's own say in <see cref="RespawnOptions"/> (a value that is left out follows the general one)</summary>
+public class DynamicMapOptions
+{
+    public bool? Enabled { get; set; }
+
+    public double? MinFactor { get; set; }
+}
+
 /// <summary>One channel of <c>Game:Channels</c>: <c>Host</c> and <c>Port</c> are where the client reaches it (the release tools write them in the manifest and in the client's list)</summary>
 public class ChannelEntry
 {
@@ -98,6 +136,7 @@ public class ChannelEntry
                            MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
 }
 
+/// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
 public class DungeonOptions
 {
     /// <summary>Copies that may exist at once in this process (the target of DG-09 is 30). 0: none can be made</summary>
@@ -249,6 +288,12 @@ public class BattleOptions
     /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
     /// </summary>
     public bool MobAttackSpeed { get; set; } = true;
+
+    /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
+    public int MaxKnockbackUnits { get; set; } = 1000;
+
+    /// <summary>The same for a monster as the victim (game units). Read at start</summary>
+    public int MaxKnockbackMonsterUnits { get; set; } = 1300;
 
     /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
