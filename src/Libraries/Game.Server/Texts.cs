@@ -16,6 +16,10 @@ public static class Texts
         "Idioma: português.",
         "Language: English.");
 
+    public static readonly Text RefineOutcomeUnknown = new("refine.outcome-unknown",
+        "Não foi possível confirmar a melhoria: ela pode ter sido gravada. Vais ser desligado; ao entrares vês o resultado.",
+        "The upgrade could not be confirmed: it may have been saved. You will be disconnected; log in again to see the result.");
+
     public static readonly Text BagFull = new("bag.full",
         "Não tens espaço no inventário.",
         "You have no room in your bag.");

@@ -1,4 +1,8 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Pallasite.Game.World.Entities;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Core.Models;
@@ -79,5 +83,76 @@ public partial class ItemDropPersistenceTests
         await refine.Should().ThrowAsync<ArgumentException>();
         (target.ItemId, material.Count).Should().Be((WEAPON_A, (byte)3));
         (await RowAsync(target)).ItemId.Should().Be(WEAPON_A, "the new vnum was not written");
+    }
+}
+
+// ---- an unknown outcome: the commit was lost and the row may be stored
+
+public partial class ItemDropPersistenceTests
+{
+    /// <summary>A commit that lands and is then lost while another core takes the character: the queue ends the session and the caller hears it is not known</summary>
+    private void LoseTheNextCommit()
+    {
+        _commits.After = async () =>
+        {
+            await using var other = _services.CreateAsyncScope();
+            await other.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.GameDbContext>().Players
+                .Where(x => x.Id == PLAYER_ID).ExecuteUpdateAsync(x => x.SetProperty(p => p.SessionNumber, p => p.SessionNumber + 1));
+            throw new IOException("connection lost");
+        };
+    }
+
+    [Fact]
+    public async Task UseAsync_UnknownOutcome_PutsNothingBack_AndTheSessionEnds()
+    {
+        using var entity = EntityOfSelection(await SelectAsync());
+        var potion = new ItemInstance { ItemId = VNUM, Count = 5 };
+        (await entity.Inventory.PlaceItemAsync(potion)).Should().BeTrue();
+        await Queue.FlushAsync();
+        LoseTheNextCommit();
+
+        var use = () => entity.UseAsync([(potion, 1)]);
+
+        await use.Should().ThrowExactlyAsync<Pallasite.Game.Persistence.WriteOutcomeUnknownException>();
+        potion.Count.Should().Be(4, "the row may be stored: nothing is put back");
+        _connection.Received().Close(Arg.Any<bool>());
+    }
+
+    [Fact]
+    public async Task UseOneOn_UnknownOutcome_PutsNothingBack_AndTheSessionEnds()
+    {
+        using var entity = EntityOfSelection(await SelectAsync());
+        var target = new ItemInstance { ItemId = WEAPON_A, Count = 1 };
+        var stone = new ItemInstance { ItemId = VNUM, Count = 3 };
+        (await entity.Inventory.PlaceItemAsync(target)).Should().BeTrue();
+        (await entity.Inventory.PlaceItemAsync(stone)).Should().BeTrue();
+        await Queue.FlushAsync();
+        LoseTheNextCommit();
+        var changed = new int[ItemInstance.SOCKET_COUNT];
+        changed[0] = 77;
+
+        var use = () => entity.UseOneOnAsync(stone, target, changed, target.Attributes);
+
+        await use.Should().ThrowExactlyAsync<Pallasite.Game.Persistence.WriteOutcomeUnknownException>();
+        (target.Sockets[0], stone.Count).Should().Be((77, (byte)2));
+        _connection.Received().Close(Arg.Any<bool>());
+    }
+
+    [Fact]
+    public async Task Refine_UnknownOutcome_PutsNothingBack_AndTheSessionEnds()
+    {
+        using var entity = EntityOfSelection(await SelectAsync());
+        var target = new ItemInstance { ItemId = WEAPON_A, Count = 1 };
+        var material = new ItemInstance { ItemId = VNUM, Count = 3 };
+        (await entity.Inventory.PlaceItemAsync(target)).Should().BeTrue();
+        (await entity.Inventory.PlaceItemAsync(material)).Should().BeTrue();
+        await Queue.FlushAsync();
+        LoseTheNextCommit();
+
+        var refine = () => entity.RefineAsync([(material, 1)], target, WEAPON_B, destroy: false, gold: 0);
+
+        await refine.Should().ThrowExactlyAsync<Pallasite.Game.Persistence.WriteOutcomeUnknownException>();
+        (target.ItemId, material.Count).Should().Be((WEAPON_B, (byte)2));
+        _connection.Received().Close(Arg.Any<bool>());
     }
 }
