@@ -124,6 +124,8 @@ public static class ServiceExtensions
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<Friends.FriendsManager>();
+        services.AddSingleton<Market.MarketService>();
+        services.AddHostedService<Market.MarketEndJob>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
         services.AddSingleton<SimulationThread>();

@@ -121,6 +121,27 @@ The session, the exit and the warp that use this queue are in [ADR-004](ADR-004-
     32.2 ms (100); PostgreSQL 4.3 to 5.8 ms (1) and 11.8 to 15.2 ms (100). `ponytail:` if it weighs, a `SELECT ... FOR
     UPDATE` in a single step.
 
+## Addition: when a flow may go to the database directly
+
+The queue is the rule for every change of the world. One kind of flow may talk to the database itself: **a claim that must have an
+answer before anything is changed**, where "somebody was faster" is the normal case and not an error. A refused unit goes to the dead
+letter and ends the session of its players (point 6); that is right for a fault and wrong for a race that happens every day.
+
+The player market is the first (docs/design/player-market.md, "Two buyers at the same moment"). Its **hold** is one conditional `UPDATE`
+in a short transaction of its own, outside the queue and off the tick (`IMarketRepository.TryHoldAsync`):
+
+- It sets who holds the row and until when (`HeldBy`, `HeldUntil`, by the database's clock) only if the row is free for this kind of
+  request. One row changed: the caller has it. None: the answer is a text, and nothing was changed anywhere.
+- Nothing in memory changes before its answer. After it, everything goes as usual: the checks on the tick, then one `BeginCommitUnit`
+  whose first row is `ExpectMarketHold` (the unit is refused, whole, with a `StorageConflictException`, if the row is no longer held by
+  the caller) and then the real changes. So the seal is still in the queue and still all or nothing.
+- A hold that is forgotten (the process died, the unit was refused for another reason) is void after `HeldUntil`: no job is needed.
+  A caller that gives up lets the hold go with `ReleaseAsync`; an outcome that is not known keeps it (it may have been sealed).
+- The hold lives in one place (`MarketRepository`) that the purchase, the withdrawal and the collection all use.
+
+The same rule covers an idempotent maintenance statement that changes one row at a time and can be run twice (the job that moves ended
+listings to the box). Anything else that changes what a player has still goes through the queue.
+
 ## Guarantee
 
 Killing the process loses the changes not yet saved: the batch in progress (rollback) and those in the queue.

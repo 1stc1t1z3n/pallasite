@@ -1,0 +1,63 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+
+namespace Pallasite.Game.Market;
+
+/// <summary>
+/// Moves the listings whose time is over to the box of their sellers, every minute and in small batches. One conditional update per row, so
+/// two processes running it, or the same minute twice, change nothing more. It never touches the tick: the seller is told with a text if
+/// this process has him (the other characters learn it from the box).
+/// </summary>
+internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOptions> options, IWorld world, IItemManager items,
+    TimeProvider time, ILogger<MarketEndJob> logger) : BackgroundService
+{
+    internal const int Batch = 50;
+    internal static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Every, time);
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+        {
+            if (!options.Value.Market.Enabled) continue;
+            try
+            {
+                await RunOnceAsync(stoppingToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "The market's end of time job failed; it runs again in a minute");
+            }
+        }
+    }
+
+    /// <summary>One pass: up to a few batches, so a long backlog does not hold the database</summary>
+    internal async Task<int> RunOnceAsync(CancellationToken token)
+    {
+        var total = 0;
+        for (var i = 0; i < 5 && !token.IsCancellationRequested; i++)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var ended = await scope.ServiceProvider.GetRequiredService<IMarketRepository>().EndExpiredAsync(Batch);
+            foreach (var row in ended)
+            {
+                if (world.GetPlayerByPid(row.PlayerId) is { } player)
+                {
+                    player.SendText(Texts.Market.Ended, items.GetItem(row.Vnum)?.TranslatedName ?? "?");
+                }
+            }
+
+            total += ended.Count;
+            if (ended.Count < Batch) break;
+        }
+
+        return total;
+    }
+}

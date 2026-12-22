@@ -32,6 +32,8 @@ public class GameOptions
 
     public PrivateShopOptions PrivateShops { get; set; } = new();
 
+    public MarketOptions Market { get; set; } = new();
+
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
     public SashOptions Sash { get; set; } = new SashOptions();
@@ -536,4 +538,38 @@ public class PrivateShopOptions
 
     /// <summary>Distance a shop keeps from the NPCs and the other shops (0: none): it must not hide the way to a merchant</summary>
     public int MinDistance { get; set; } = 200;
+}
+
+/// <summary>
+/// The player market (docs/design/player-market.md): off until it is finished. <b>Do not turn <see cref="Enabled"/> on before ME3 has the
+/// collection of yang</b>: until then a refund that the character cannot hold goes to a balance nobody can collect.
+/// </summary>
+public class MarketOptions
+{
+    public bool Enabled { get; set; }
+    public byte MinLevel { get; set; } = 20;
+    public int MaxListings { get; set; } = 20;
+    public int MaxListingsPerDay { get; set; } = 40;
+
+    /// <summary>Listings and box rows of an account together</summary>
+    public int MaxTogether { get; set; } = 40;
+
+    /// <summary>
+    /// The durations a listing may have, in hours. Empty by default so that an operator who writes [24, 72] gets exactly that (the
+    /// binder adds to a collection that already has items): read <see cref="AllowedHours"/>, which falls back to 24 and 72.
+    /// </summary>
+    public System.Collections.ObjectModel.Collection<int> Hours { get; } = new();
+
+    public IReadOnlyList<int> AllowedHours => Hours.Count == 0 ? [24, 72] : Hours;
+
+    /// <summary>For this long only the seller sees a listing, and withdrawing it gives the fee back</summary>
+    public int HiddenSeconds { get; set; } = 60;
+
+    public int ListingFeePercent { get; set; } = 1;
+    public int SaleFeePercent { get; set; } = 4;
+    public int HoldSeconds { get; set; } = 60;
+    public int PurchasesPerDay { get; set; } = 30;
+    public int FightSeconds { get; set; } = 10;
+    public long MinPrice { get; set; } = 100;
+    public long MaxPrice { get; set; } = 1_999_999_999;
 }

@@ -1,0 +1,353 @@
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Game.Tests.Extensions;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Market;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.World.Entities;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>ME2 of the player market: listing, taking back, ending, collecting items. One test per rule of the document.</summary>
+public partial class ItemDropPersistenceTests
+{
+    private const uint MARKET_FORBIDDEN = 27040, MARKET_TIMED = 27041, MARKET_OK = 27042;
+    private MarketService _market = null!;
+
+    private async Task MarketSceneAsync(uint gold = 50_000)
+    {
+        StorageScene();
+        _itemManager.GetItem(MARKET_OK).Returns(new ItemData { Id = MARKET_OK, Size = 1 });
+        _itemManager.GetItem(MARKET_FORBIDDEN).Returns(new ItemData { Id = MARKET_FORBIDDEN, Size = 1, AntiFlags = (uint)EAntiFlags.MYSHOP });
+        _itemManager.GetItem(MARKET_TIMED).Returns(new ItemData
+        {
+            Id = MARKET_TIMED, Size = 1, Limits = [new ItemLimitData { Type = (byte)ELimitType.REAL_TIME, Value = 3600 }],
+        });
+        _player.Player.Level = 25;
+        _player.Player.Gold = gold;
+        await _db.Players.Where(x => x.Id == PLAYER_ID)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _time,
+            NullLogger<MarketService>.Instance);
+    }
+
+    private Task SellAsync(ItemInstance item, long price, int days = 1, PlayerEntity? who = null) =>
+        _market.SellAsync(who ?? _player, (int)item.Position, price, days);
+
+    private async Task<MarketListing[]> ListingsAsync()
+    {
+        await Queue.FlushAsync();
+        return await _db.MarketListings.AsNoTracking().OrderBy(x => x.Number).ToArrayAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<long> GoldInDatabaseAsync()
+    {
+        await Queue.FlushAsync();
+        return await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID).Select(x => (long)x.Gold)
+            .SingleAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task AddListingRowsAsync(int listings, int boxed, Guid? account = null)
+    {
+        var rows = new List<MarketListing>();
+        for (var i = 0; i < listings + boxed; i++)
+        {
+            var open = i < listings;
+            rows.Add(new MarketListing
+            {
+                ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 1000, ListingFee = 10, SellerAccountId = account ?? STORAGE_ACCOUNT,
+                SellerPlayerId = 77, SellerName = "Filler", VisibleAt = _time.GetUtcNow().UtcDateTime,
+                EndsAt = _time.GetUtcNow().UtcDateTime.AddDays(1), State = open ? MarketState.Open : MarketState.Box,
+                OwnerAccountId = open ? null : account ?? STORAGE_ACCOUNT, BoxReason = open ? MarketBoxReason.None : MarketBoxReason.Expired,
+                CreatedAt = _time.GetUtcNow().UtcDateTime,
+            });
+        }
+
+        _db.MarketListings.AddRange(rows);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.ChangeTracker.Clear();
+    }
+
+    // ---- listing
+
+    [Fact]
+    public async Task Sell_TakesTheItemOutOfTheBag_ChargesTheFee_AndKeepsTheItemId()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+
+        await SellAsync(item, 1_000_000);
+
+        var listing = (await ListingsAsync()).Should().ContainSingle().Subject;
+        (listing.ItemId, listing.Vnum, listing.Price, listing.ListingFee).Should().Be((item.Id, MARKET_OK, 1_000_000L, 10_000L));
+        (listing.SellerAccountId, listing.SellerPlayerId, listing.State).Should().Be((STORAGE_ACCOUNT, PLAYER_ID, MarketState.Open));
+        (listing.VisibleAt - _time.GetUtcNow().UtcDateTime).Should().BeCloseTo(TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(2));
+        (listing.EndsAt - _time.GetUtcNow().UtcDateTime).Should().BeCloseTo(TimeSpan.FromHours(24), TimeSpan.FromSeconds(2));
+        (await BagRowsAsync()).Should().NotContain(x => x.Id == item.Id);
+        _player.Inventory.Items.Should().NotContain(item);
+        _player.Player.Gold.Should().Be(40_000);
+        (await GoldInDatabaseAsync()).Should().Be(40_000);
+        (await _scope.ServiceProvider.GetRequiredService<IMarketRepository>().NumberOfAsync(item.Id)).Should().Be(listing.Number);
+    }
+
+    [Fact]
+    public async Task Sell_WritesItsLinesInTheItemHistory()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000);
+
+        await Queue.FlushAsync();
+        var lines = await _db.ItemMovements.AsNoTracking().Where(x => x.ItemId == item.Id && x.Reason == (short)MoveReason.MarketListed)
+            .ToArrayAsync(TestContext.Current.CancellationToken);
+        lines.Should().Contain(x => x.FromPlayerId == PLAYER_ID && x.ToPlayerId == null);
+        lines.Should().Contain(x => x.FromPlayerId == null && x.ToPlayerId == WriteBehindQueue.MarketOwner);
+    }
+
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(70, false)]
+    public async Task Withdraw_GivesTheFeeBack_OnlyInTheFirstMinute(int seconds, bool feeBack)
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000_000);
+        var number = (await ListingsAsync()).Single().Number;
+
+        _time.Advance(TimeSpan.FromSeconds(seconds));
+        await _market.WithdrawAsync(_player, number);
+
+        (await ListingsAsync()).Should().BeEmpty();
+        (await BagRowsAsync()).Should().ContainSingle(x => x.Id == item.Id);
+        _player.Inventory.Items.Should().ContainSingle(x => x.Id == item.Id);
+        var expected = feeBack ? 50_000 : 40_000;
+        _player.Player.Gold.Should().Be((uint)expected);
+        (await GoldInDatabaseAsync()).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task Withdraw_OfAListingOfAnotherAccount_ChangesNothing()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0, Guid.NewGuid());
+        var number = (await ListingsAsync()).Single().Number;
+
+        await _market.WithdrawAsync(_player, number);
+
+        var row = (await ListingsAsync()).Should().ContainSingle().Subject;
+        (row.State, row.HeldBy).Should().Be((MarketState.Open, (Guid?)null));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Market.NotYours));
+    }
+
+    [Fact]
+    public async Task Withdraw_WithAFullBag_SendsTheItemToTheBox()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000);
+        var number = (await ListingsAsync()).Single().Number;
+        while (await _player.Inventory.PlaceItemAsync(new ItemInstance { ItemId = MARKET_OK, Count = 1 })) { }
+
+        await _market.WithdrawAsync(_player, number);
+
+        var row = (await ListingsAsync()).Should().ContainSingle().Subject;
+        (row.State, row.OwnerAccountId, row.BoxReason, row.HeldBy).Should()
+            .Be((MarketState.Box, (Guid?)STORAGE_ACCOUNT, MarketBoxReason.Withdrawn, (Guid?)null));
+        (await BagRowsAsync()).Should().NotContain(x => x.Id == item.Id);
+    }
+
+    [Fact]
+    public async Task TheTimeEnding_MovesTheListingToTheBox_OnceAndTellsTheSeller()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000);
+        _world.GetPlayerByPid(PLAYER_ID).Returns(_player);
+        using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new GameOptions { Market = { Enabled = true } }), _world, _itemManager, _time,
+            NullLogger<MarketEndJob>.Instance);
+
+        _time.Advance(TimeSpan.FromHours(23));
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+        _time.Advance(TimeSpan.FromHours(2));
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(0); // idempotent
+
+        var row = (await ListingsAsync()).Should().ContainSingle().Subject;
+        (row.State, row.OwnerAccountId, row.BoxReason).Should().Be((MarketState.Box, (Guid?)STORAGE_ACCOUNT, MarketBoxReason.Expired));
+        var told = Told(_player, Texts.Market.Ended);
+        SentTo<ChatOutcoming>(_player).Count(x => x.Message.StartsWith(told.Split('{')[0], StringComparison.Ordinal)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Sell_Refusals_ChargeNothingAndLeaveTheBagAlone()
+    {
+        await MarketSceneAsync();
+        var plain = await BagItemAsync(MARKET_OK);
+        var forbidden = await BagItemAsync(MARKET_FORBIDDEN);
+        var timed = await BagItemAsync(MARKET_TIMED);
+        var held = await BagItemAsync(MARKET_OK);
+        _player.Bag.Mark(held);
+
+        await SellAsync(forbidden, 1_000);
+        await SellAsync(timed, 1_000);
+        await SellAsync(held, 1_000);
+        await SellAsync(plain, 99);
+        await SellAsync(plain, 1_000, days: 2);
+        await _market.SellAsync(_player, 150, 1_000, 1); // an empty cell
+        _player.Bag.Unmark(held);
+
+        (await ListingsAsync()).Should().BeEmpty();
+        _player.Player.Gold.Should().Be(50_000);
+        (await BagRowsAsync()).Should().HaveCount(4);
+    }
+
+    [Fact]
+    public async Task Sell_StopsAtTwentyListings_AndAtFortyThingsWithTheBox()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(20, 0);
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000);
+        (await ListingsAsync()).Should().HaveCount(20);
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message.StartsWith("Já tens 20 anúncios", StringComparison.Ordinal));
+
+        await _db.MarketListings.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await AddListingRowsAsync(15, 25);
+        await SellAsync(item, 1_000);
+        (await ListingsAsync()).Should().HaveCount(40);
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message.StartsWith("Já tens 40 itens", StringComparison.Ordinal));
+        _player.Player.Gold.Should().Be(50_000);
+        (await BagRowsAsync()).Should().ContainSingle(x => x.Id == item.Id);
+    }
+
+    [Fact]
+    public async Task Sell_WhenTheDatabaseRefusesTheUnit_LeavesTheItemAndTheYangAsTheyWere()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        Queue.RetryBaseDelay = TimeSpan.FromMilliseconds(1);
+        _writeFailures.When(WriteFailures.Matches("INSERT", "MarketListings"));
+
+        await SellAsync(item, 1_000_000);
+
+        _writeFailures.When(_ => false);
+        (await ListingsAsync()).Should().BeEmpty();
+        (await BagRowsAsync()).Should().ContainSingle(x => x.Id == item.Id);
+        _player.Inventory.Items.Should().Contain(item);
+        _player.Player.Gold.Should().Be(50_000);
+        (await GoldInDatabaseAsync()).Should().Be(50_000);
+    }
+
+    [Fact]
+    public async Task Collect_ByTwoCharactersOfTheAccount_GivesTheRowToOne()
+    {
+        await MarketSceneAsync();
+        await AddPlayerRowAsync(OTHER_PLAYER, "Other");
+#pragma warning disable CA2000
+        var second = SecondCharacter();
+#pragma warning restore CA2000
+        second.Player.Level = 25;
+        await AddListingRowsAsync(0, 1);
+        var number = (await ListingsAsync()).Single().Number;
+
+        await Task.WhenAll(_market.CollectAsync(_player), _market.CollectAsync(second));
+
+        (await ListingsAsync()).Should().BeEmpty();
+        (_player.Inventory.Items.Count + second.Inventory.Items.Count).Should().Be(1);
+        number.Should().BeGreaterThan(0);
+    }
+
+    // ---- the hold and the database
+
+    [Fact]
+    public async Task TheHold_GoesToOneOfTwoProcessesAtTheSameMoment()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0);
+        var number = (await ListingsAsync()).Single().Number;
+        using var other = CreateServices(_provider, _connectionString);
+        var mine = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        await using var scopeB = other.CreateAsyncScope();
+        var theirs = scopeB.ServiceProvider.GetRequiredService<IMarketRepository>();
+
+        var results = await Task.WhenAll(
+            mine.TryHoldAsync(number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60),
+            theirs.TryHoldAsync(number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60));
+
+        results.Count(x => x is not null).Should().Be(1);
+        (await ListingsAsync()).Single().State.Should().Be(MarketState.Held);
+    }
+
+    [Fact]
+    public async Task AHold_WhoseProcessDies_OpensByItself_AndOtherHoldsAreNotLetGoByAStranger()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0);
+        var number = (await ListingsAsync()).Single().Number;
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        var dead = Guid.NewGuid();
+        (await repo.TryHoldAsync(number, dead, MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().NotBeNull();
+
+        (await repo.TryHoldAsync(number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().BeNull();
+        await repo.ReleaseAsync(number, Guid.NewGuid()); // not the holder: nothing happens
+        (await ListingsAsync()).Single().HeldBy.Should().Be(dead);
+
+        _time.Advance(TimeSpan.FromSeconds(61)); // nobody sealed it, nobody let it go
+        (await repo.TryHoldAsync(number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ASeal_ByWhoDoesNotHoldTheListing_IsRefused_AndNothingOfItIsWritten()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0);
+        var row = (await ListingsAsync()).Single();
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        (await repo.TryHoldAsync(row.Number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().NotBeNull();
+
+        var stale = Guid.NewGuid();
+        var act = async () =>
+        {
+            using var unit = Queue.BeginCommitUnit();
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale);
+            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            await unit.CommitAsync();
+        };
+
+        await act.Should().ThrowAsync<StorageConflictException>();
+        (await ListingsAsync()).Should().ContainSingle();
+        (await _db.MarketBalances.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TheBalance_IsOnlyAddedTo_AndTheNumberOfAListingIsNeverUsedAgain()
+    {
+        await MarketSceneAsync();
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200);
+        await Queue.FlushAsync();
+        (await _scope.ServiceProvider.GetRequiredService<IMarketRepository>().BalanceAsync(STORAGE_ACCOUNT)).Should().Be(500);
+
+        await AddListingRowsAsync(2, 0);
+        var numbers = (await ListingsAsync()).Select(x => x.Number).ToArray();
+        await _db.MarketListings.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await AddListingRowsAsync(1, 0);
+        (await ListingsAsync()).Single().Number.Should().BeGreaterThan(numbers.Max());
+    }
+}

@@ -48,6 +48,7 @@ public static class ServiceExtensions
         services.AddScoped<IQuestStateRepository, QuestStateRepository>();
         services.AddScoped<IFriendRepository, FriendRepository>();
         services.AddScoped<IStorageRepository, StorageRepository>();
+        services.AddScoped<IMarketRepository, MarketRepository>();
         services.AddScoped<IMovementRepository, MovementRepository>();
         services.AddOptions<MovementOptions>().BindOptions("Movements");
         services.AddHostedService<MovementRetentionService>();
