@@ -195,6 +195,7 @@ public sealed class DeadEntityDamageTests : IAsyncDisposable
     public void DamageFromASameEmpirePlayer_InADuel_IsDealt()
     {
         using var victim = SameEmpirePlayer();
+        _player.Map = victim.Map = _map; // a duel needs both on one map and in view
         var pvp = _services.GetRequiredService<PvpManager>();
         pvp.Request(_player, victim);
         pvp.Request(victim, _player);

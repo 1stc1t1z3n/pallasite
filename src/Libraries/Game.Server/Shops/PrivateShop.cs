@@ -231,6 +231,12 @@ internal sealed class PrivateShop
     internal void Visit(PlayerEntity visitor)
     {
         if (_closed || ReferenceEquals(visitor, Owner)) return;
+        if (visitor.Storage.IsActive)
+        {
+            visitor.SendText(Texts.ShopStorageOpen);
+            return;
+        }
+
         if (!InRange(visitor))
         {
             visitor.SendText(Texts.ShopTooFar);

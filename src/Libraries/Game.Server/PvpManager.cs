@@ -1,6 +1,8 @@
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Core.Event;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
@@ -13,22 +15,43 @@ public sealed class PvpManager
 {
     public static readonly TimeSpan Expiry = TimeSpan.FromMinutes(10);
 
+    /// <summary>A challenge nobody answers lapses after this long</summary>
+    public static readonly TimeSpan ChallengeExpiry = TimeSpan.FromSeconds(30);
+
+    /// <summary>A player sends a new challenge at most this often, to anybody (ten a second would bury the chat)</summary>
+    public static readonly TimeSpan AskerWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>The same player cannot challenge the same other again for this long (a refused or lapsed challenge is not asked again at once)</summary>
+    public static readonly TimeSpan PairWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>Challenges one player can have waiting for an answer at once</summary>
+    public const int MaxWaiting = 3;
+
     // the original's PvP modes, by number
     internal const byte MODE_NONE = 0;
     internal const byte MODE_AGREE = 1;
     internal const byte MODE_FIGHT = 2;
     internal const byte MODE_REVENGE = 3;
 
-    private sealed class Duel(uint high, uint low)
+    private sealed class Duel(uint high, uint low, uint asker)
     {
         public readonly uint High = high;
         public readonly uint Low = low;
+        public readonly uint Asker = asker;
+
+        /// <summary>It was a fight once: the onlookers saw its name colours, so they hear how it goes on and ends</summary>
+        public bool WasFight;
+
+        /// <summary>The 10 minutes expiry is scheduled once, when the first fight begins</summary>
+        public bool ExpiryScheduled;
         public bool HighAgrees;
         public bool LowAgrees;
         public bool Revenge;
         public long LastFight;
 
         public bool IsFight => HighAgrees && LowAgrees;
+
+        public bool Agrees(uint pid) => pid == High ? HighAgrees : LowAgrees;
 
         /// <summary>The packet's mode, and whether High is its src (the one who agrees). Read it under the lock.</summary>
         public (byte Mode, bool HighIsSrc) State =>
@@ -46,6 +69,9 @@ public sealed class PvpManager
     private readonly TimeProvider _time;
     private readonly Lock _lock = new();
     private readonly Dictionary<(uint High, uint Low), Duel> _duels = new();
+    private readonly Dictionary<uint, long> _lastAsk = new(); // by asker pid, when it last sent a challenge
+    private readonly Dictionary<(uint Asker, uint Target), long> _lastPair = new();
+    private readonly HashSet<uint> _blocked = []; // players who take no duels: kept while the process runs (ponytail: not saved, add it to the account if players ask)
 
     public PvpManager(IWorld world, EventSystem events, TimeProvider time)
     {
@@ -64,7 +90,14 @@ public sealed class PvpManager
         uint fromPid = from.Player.Id, toPid = to.Player.Id;
         if (fromPid == toPid || from.Dead || to.Dead) return;
 
-        bool started;
+        // Asking and answering both need the other in view: the original lets anybody in the game be challenged
+        if (!InReach(from, to))
+        {
+            from.SendText(Texts.PvpTooFar, to.Name);
+            return;
+        }
+
+        bool started, scheduleExpiry = false;
         Duel duel;
         (byte, bool) state;
         lock (_lock)
@@ -72,16 +105,70 @@ public sealed class PvpManager
             if (_duels.TryGetValue(Key(fromPid, toPid), out var existing))
             {
                 var wasFight = existing.IsFight;
+                var asked = existing.Agrees(fromPid);
+
+                // Joining a party after asking does not get round it: the answer is checked like the challenge
+                if (!wasFight && from.Party is not null && from.Party == to.Party)
+                {
+                    from.SendText(Texts.PvpSameParty, to.Name);
+                    return;
+                }
+
                 existing.Agree(fromPid);
-                if (wasFight || !existing.IsFight) return; // asking twice changes nothing, like the original
+                if (wasFight) return;
+                if (!existing.IsFight)
+                {
+                    if (asked) from.SendText(Texts.PvpAlreadyAsked, to.Name);
+                    return;
+                }
+
                 existing.LastFight = _time.GetTimestamp();
+                existing.WasFight = true;
                 duel = existing;
                 started = true;
+                scheduleExpiry = !existing.ExpiryScheduled;
+                existing.ExpiryScheduled = true;
             }
             else
             {
+                // The original starts such a duel and then lets neither hit the other (a party never fights itself)
+                if (from.Party is not null && from.Party == to.Party)
+                {
+                    from.SendText(Texts.PvpSameParty, to.Name);
+                    return;
+                }
+
+                if (_blocked.Contains(toPid))
+                {
+                    from.SendText(Texts.PvpBlocked, to.Name);
+                    return;
+                }
+
+                var now = _time.GetTimestamp();
+                if (Waiting(fromPid) >= MaxWaiting)
+                {
+                    from.SendText(Texts.PvpTooMany, MaxWaiting);
+                    return;
+                }
+
+                if (_lastAsk.TryGetValue(fromPid, out var lastAsk) && _time.GetElapsedTime(lastAsk, now) < AskerWait)
+                {
+                    from.SendText(Texts.PvpAskerBusy);
+                    return;
+                }
+
+                if (_lastPair.TryGetValue((fromPid, toPid), out var lastPair) &&
+                    _time.GetElapsedTime(lastPair, now) < PairWait)
+                {
+                    from.SendText(Texts.PvpTargetBusy, to.Name);
+                    return;
+                }
+
+                if (_lastPair.Count >= 512) PruneChallenges(now);
+                _lastAsk[fromPid] = now;
+                _lastPair[(fromPid, toPid)] = now;
                 var (high, low) = Key(fromPid, toPid);
-                duel = new Duel(high, low) { LastFight = _time.GetTimestamp() };
+                duel = new Duel(high, low, fromPid) { LastFight = now };
                 duel.Agree(fromPid);
                 _duels[(high, low)] = duel;
                 started = false;
@@ -90,24 +177,98 @@ public sealed class PvpManager
             state = duel.State;
         }
 
-        if (!started) _events.EnqueueEvent(() => Expire(duel), Expiry);
+        // A waiting challenge only lapses (30 s); the 10 minutes of a duel start with the fight, not with the asking
+        if (!started) _events.EnqueueEvent(() => ExpireChallenge(duel), ChallengeExpiry);
+        else if (scheduleExpiry) _events.EnqueueEvent(() => Expire(duel), Expiry);
 
         Broadcast(duel, state);
         if (started)
         {
-            from.SendChatInfo($"O duelo com {to.Name} começou!");
-            to.SendChatInfo($"O duelo com {from.Name} começou!");
+            from.SendText(Texts.PvpStarted, to.Name);
+            to.SendText(Texts.PvpStarted, from.Name);
         }
         else
         {
-            to.SendChatInfo($"{from.Name} desafiou-te para um duelo. Usa /pvp {from.Name} para aceitar.");
-            from.SendChatInfo($"Desafiaste {to.Name} para um duelo.");
+            to.SendText(Texts.PvpChallenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
+            from.SendText(Texts.PvpChallengeSent, to.Name);
+        }
+    }
+
+    /// <summary>
+    /// /pvp_refuse: the challenged player turns a waiting challenge down, or the challenger takes it back. A duel
+    /// already fought is not ended this way. The other player is told.
+    /// </summary>
+    public void Refuse(IPlayerEntity from, IPlayerEntity other)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(other);
+        Duel duel;
+        bool withdrawn;
+        lock (_lock)
+        {
+            if (!_duels.TryGetValue(Key(from.Player.Id, other.Player.Id), out var found) || found.IsFight)
+            {
+                from.SendText(Texts.PvpNothingToRefuse, other.Name);
+                return;
+            }
+
+            duel = found;
+            withdrawn = duel.Agrees(from.Player.Id);
+            _duels.Remove((duel.High, duel.Low));
+        }
+
+        Broadcast(duel, Ended);
+        from.SendText(withdrawn ? Texts.PvpWithdrawnYou : Texts.PvpRefusedYou, other.Name);
+        other.SendText(withdrawn ? Texts.PvpWithdrawn : Texts.PvpRefused, from.Name);
+    }
+
+    /// <summary>Same map and inside the view distance, the range in which players see each other</summary>
+    private static bool InReach(IPlayerEntity a, IPlayerEntity b) =>
+        a.Map is not null && a.Map == b.Map && a.DistanceTo(b) <= Entity.VIEW_DISTANCE;
+
+    private void PruneChallenges(long now)
+    {
+        foreach (var (pair, at) in _lastPair)
+        {
+            if (_time.GetElapsedTime(at, now) >= PairWait) _lastPair.Remove(pair);
+        }
+
+        foreach (var (pid, at) in _lastAsk)
+        {
+            if (_time.GetElapsedTime(at, now) >= AskerWait) _lastAsk.Remove(pid);
+        }
+    }
+
+    /// <summary>Challenges of a player that wait for an answer. Read it under the lock.</summary>
+    // ponytail: counts the duels in the table (a few hundred at most); keep a counter if that ever shows in a profile
+    private int Waiting(uint asker)
+    {
+        var waiting = 0;
+        foreach (var duel in _duels.Values)
+        {
+            if (duel.Asker == asker && !duel.IsFight && !duel.Revenge) waiting++;
+        }
+
+        return waiting;
+    }
+
+    /// <summary>/pvp_block: the player takes no new duels (or takes them again). The ones already waiting are left to lapse.</summary>
+    public bool SetBlocked(IPlayerEntity player, bool? blocked = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        lock (_lock)
+        {
+            var now = blocked ?? !_blocked.Contains(player.Player.Id);
+            if (now) _blocked.Add(player.Player.Id);
+            else _blocked.Remove(player.Player.Id);
+            return now;
         }
     }
 
     /// <summary>
     /// Whether one player may hit another, like the original's attack check for players: another empire
-    /// always; the same party never; otherwise only in a duel, and each hit keeps the duel alive.
+    /// always; a duel being fought always, even for two who joined one party after it began; otherwise the same
+    /// party never; otherwise no. Each hit of a duel keeps it alive.
     /// </summary>
     // ponytail: PK modes (free/guild/revenge) and alignment are not implemented, so in the same empire only a duel
     // allows a hit, as in the original's default peace mode.
@@ -117,7 +278,6 @@ public sealed class PvpManager
         ArgumentNullException.ThrowIfNull(victim);
         if (attacker == victim) return false;
         if (attacker.Empire != victim.Empire) return true;
-        if (attacker.Party is not null && attacker.Party == victim.Party) return false;
 
         lock (_lock)
         {
@@ -216,6 +376,28 @@ public sealed class PvpManager
         lock (_lock) return _duels.TryGetValue(Key(pidA, pidB), out var duel) && duel.IsFight;
     }
 
+    /// <summary>A challenge nobody answered lapses; a duel being fought, or waiting for revenge, is the other expiry's</summary>
+    private TimeSpan ExpireChallenge(Duel duel)
+    {
+        lock (_lock)
+        {
+            if (!_duels.TryGetValue((duel.High, duel.Low), out var current) || current != duel || duel.IsFight ||
+                duel.Revenge)
+            {
+                return TimeSpan.Zero;
+            }
+
+            _duels.Remove((duel.High, duel.Low));
+        }
+
+        Broadcast(duel, Ended);
+        var (high, low) = (_world.GetPlayerByPid(duel.High), _world.GetPlayerByPid(duel.Low));
+        if (high is null || low is null) return TimeSpan.Zero;
+        high.SendText(Texts.PvpExpired, low.Name);
+        low.SendText(Texts.PvpExpired, high.Name);
+        return TimeSpan.Zero;
+    }
+
     private TimeSpan Expire(Duel duel)
     {
         lock (_lock)
@@ -235,7 +417,8 @@ public sealed class PvpManager
     }
 
     /// <summary>
-    /// Like the original's duel packet: every player in the game sees the duel state (name colours, attack keys). A leaving
+    /// Like the original's duel packet: every player in the game sees the duel state (name colours, attack keys) once it is a fight;
+    /// a waiting challenge goes to the two players only. A leaving
     /// player is already out of the world's list, so it is passed in for its VID.
     /// </summary>
     private static readonly (byte Mode, bool HighIsSrc) Ended = (MODE_NONE, true);
@@ -252,6 +435,15 @@ public sealed class PvpManager
 
         var (src, dst) = state.HighIsSrc ? (high, low) : (low, high);
         var packet = new Pvp { VidSrc = src.Vid, VidDst = dst.Vid, Mode = state.Mode };
+        // A challenge nobody has accepted is the two players' business: the client only needs it for the two of them.
+        // Once it was a fight, the onlookers have its name colours and must hear how it ends or goes on.
+        if (!duel.WasFight)
+        {
+            high.Connection.Send(packet);
+            low.Connection.Send(packet);
+            return;
+        }
+
         foreach (var player in _world.GetPlayers())
         {
             player.Connection.Send(packet);

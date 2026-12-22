@@ -50,6 +50,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The sash combination or absorption window an NPC opened (F2-04)</summary>
     internal SashWindow SashWindow { get; }
+    internal StorageWindow Storage { get; }
 
     /// <summary>The trade this player is in, with the other one (docs/design/trades.md). On the tick</summary>
     internal Trade? Trade { get; set; }
@@ -369,6 +370,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         SashWindow = new SashWindow(itemManager, _sashCap);
+        Storage = new StorageWindow(itemManager, time, logger);
         _jobManager = jobManager;
         _experienceManager = experienceManager;
         _questManager = questManager;
@@ -589,6 +591,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (oldSockets, oldAttributes, count) = (target.Sockets, target.Attributes, used.Count);
         var oldVnum = target.ItemId;
         uint charged = 0;
+        var committing = false;
         try
         {
             using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
@@ -612,14 +615,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 charged = before - Player.Gold;
             }
 
+            committing = true;
             await unit.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            (target.Sockets, target.Attributes, used.Count, target.ItemId) = (oldSockets, oldAttributes, count, oldVnum);
-            // Gives back only what was charged (like the refused gold pickup, S1-62): the gold may have changed while
-            // the commit was awaited, and that change stays
-            Player.Gold += charged;
+            // an unknown outcome puts nothing back (the rows may be stored) and ends the session: KnownNotWritten
+            if (KnownNotWritten(e, committing, "use of an item on another"))
+            {
+                (target.Sockets, target.Attributes, used.Count, target.ItemId) = (oldSockets, oldAttributes, count, oldVnum);
+                // Gives back only what was charged (like the refused gold pickup, S1-62): the gold may have changed while
+                // the commit was awaited, and that change stays
+                Player.Gold += charged;
+            }
+
             throw;
         }
 
@@ -693,6 +702,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         var effected = false;
+        var committing = false;
         try
         {
             using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
@@ -717,12 +727,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             }
 
             if (affects is not null) QueueAffects(affects);
+            committing = true;
             await unit.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
-            if (effected) undo?.Invoke();
+            if (KnownNotWritten(e, committing, "use of items"))
+            {
+                for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
+                if (effected) undo?.Invoke();
+            }
+
             throw;
         }
 
@@ -875,6 +890,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return count;
     }
 
+    /// <summary>A player of this world by its character id (null: not online)</summary>
+    internal PlayerEntity? FindOnline(uint playerId) => _world.GetPlayerByPid(playerId) as PlayerEntity;
+
     private PlayerEntity?[]? _nearBuffer;
 
     /// <summary>The members near a kill, reused by every kill of this player (the tick is one thread)</summary>
@@ -959,6 +977,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private async Task WarpAsync(Warp packet)
     {
+        Storage.Close(this);
         CancelTrade(TradeEnd.Left); // the trade ends before the first await: the warp saves the character a moment later
         // A warp called inside a write unit (BeginWriteUnit) must not take that unit along: it is closed when the
         // logout save runs, and what the save queued into it would never reach the queue
@@ -1726,6 +1745,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
         CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
         SashWindow.Close(this);
+        Storage.Close(this);
         CancelTrade(TradeEnd.Died);
         OwnShop?.Close(Shops.ShopEndReason.Died);
         Visiting?.Leave(this);
@@ -1859,13 +1879,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void RecalculateStatusPoints()
     {
-        var shouldHavePoints = (uint)((Player.Level - 1) * 3);
         var steps = (byte)Math.Floor(
             GetPoint(EPoint.EXPERIENCE) / (double)GetPoint(EPoint.NEEDED_EXPERIENCE) * 4);
-        shouldHavePoints += steps;
+        var shouldHavePoints = StatusPointRules.Total(Player.Level, steps);
 
         if (shouldHavePoints <= Player.GivenStatusPoints)
         {
+            // A character above the last level that gives points keeps what it was given, spent or not (BAL-04)
+            if (Player.Level > StatusPointRules.LastLevel) return;
+
             // Remove available points if possible
             var tooMuch = Player.GivenStatusPoints - shouldHavePoints;
             if (Player.AvailableStatusPoints < tooMuch)
@@ -2735,6 +2757,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
 
+    /// <summary>The share of a kill after the server rate of this level, then cut to a tenth of what the level needs (BAL-04)</summary>
+    internal int ScaleAndCapExperience(int exp) =>
+        PartyExperience.Cap(ScaleExperience(exp), _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
+
     internal ILogger PlayerLogger => _logger;
 
     internal PlayerSession? Session => _session;
@@ -2764,7 +2790,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>Can start a trade: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade =>
-        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null;
+        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
 
     /// <summary>Trades done in memory whose write the database has not decided yet: nothing the trade gave is spent meanwhile</summary>
     internal int PendingTrades { get; set; }
@@ -2808,6 +2834,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
+    internal WriteBehindQueue? WriteBehind => _writeBehind;
+
+    /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
+    internal IRedisStore? SharedCache => _cacheManager.Shared;
+
+    internal IStorageRepository? StorageRepository => _scope.ServiceProvider.GetService<IStorageRepository>();
+
+    /// <summary>Left the game or lost the connection: what it held (the storage of its account) is free</summary>
+    internal bool IsGone => LeftTheGame || _isDisposed || ConnectionClosed;
+
+    /// <summary>Queues the delete of the item's row in the bag (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
+    internal void QueueItemDelete(ItemInstance item)
+    {
+        if (!_deadLettered) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
+    }
+
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
 
     /// <summary>
@@ -3147,6 +3189,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
+        Storage.Close(this, notify: false);
         OwnShop?.Close(Shops.ShopEndReason.Left); // the items never left the bag: nothing to give back
         Visiting?.Leave(this);
         CancelTrade(TradeEnd.Left);
@@ -4018,6 +4061,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (disposing)
         {
+            Storage.Close(this, notify: false); // the account's storage is free for its other characters
             if (_writeBehind is not null)
             {
                 _writeBehind.PlayerDeadLettered -= OnDeadLettered;
