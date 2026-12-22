@@ -54,6 +54,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// </summary>
     public bool IsOnlyCopied(string mapName) => _onlyCopied.Contains(mapName);
 
+    public (string Map, int X, int Y)? ExitOf(string mapName) =>
+        _byId.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
+            .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
+
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
 
     /// <summary>For tests: the dungeons that were read, instead of the folder</summary>

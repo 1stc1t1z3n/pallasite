@@ -42,7 +42,7 @@ public sealed class DungeonTests : IDisposable
         new Microsoft.Extensions.FileProviders.NullFileProvider(), _tick.World, _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>(),
         _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
 
-    private (PlayerEntity Player, FakeConnection Connection) NewPlayer(int level = 10)
+    private (PlayerEntity Player, FakeConnection Connection) NewPlayer(int level = 10, bool staff = false)
     {
         var data = new PlayerData
         {
@@ -55,6 +55,7 @@ public sealed class DungeonTests : IDisposable
 #pragma warning restore CA2000
         connection.Player = player;
         player.SetPoint(EPoint.LEVEL, (uint)level);
+        if (staff) player.Groups.Add(Guid.NewGuid());
         _tick.World.SpawnEntity(player);
         _tick.Tick();
         return (player, connection);
@@ -287,6 +288,19 @@ public sealed class DungeonTests : IDisposable
 
         player.CopyPlace.Should().BeNull();
         _tick.World.PlaceOf(player.Player.Id).Should().BeNull("the place ended with the warp");
+    }
+
+    [Fact]
+    public void ALoginOnTheBaseMapOfADungeon_GoesToItsExit_AndStaffStays()
+    {
+        Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"entry\": {", "\"entry\": { \"map\": \"town\","))]);
+        Manager.IsOnlyCopied("test_map").Should().BeTrue();
+
+        var (player, _) = NewPlayer();
+        (player.PositionX, player.PositionY).Should().Be((60_000, 60_000), "the exit of the dungeon, not the saved position");
+
+        var (staff, _) = NewPlayer(staff: true);
+        (staff.PositionX, staff.PositionY).Should().Be((40_000, 40_000), "staff walk where they want");
     }
 
     [Fact]
