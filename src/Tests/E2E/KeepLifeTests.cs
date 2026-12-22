@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game;
@@ -112,6 +113,35 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         await using var __ = again;
         var back = server.Player("Acima");
         (back.Health, back.Mana).Should().Be((back.GetPoint(EPoint.MAX_HP), back.GetPoint(EPoint.MAX_SP)));
+    }
+
+    /// <summary>
+    /// Saved with a life that only an affect's maximum holds: the affect is back before the life is clamped, so the life
+    /// is the same. A new character starts full.
+    /// </summary>
+    [Fact]
+    public async Task SavedUnderAnAffectThatRaisesTheMaximum_TheSameLifeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const uint buff = 94; // a skill's affect: it is saved
+        var (bot, _) = await server.EnterGameAsync("forte", "Forte", ct);
+        var player = (PlayerEntity)server.Player("Forte");
+        await using (bot)
+        {
+            player.Health.Should().Be(player.GetPoint(EPoint.MAX_HP), "a new character starts full");
+            player.Mana.Should().Be(player.GetPoint(EPoint.MAX_SP));
+            await server.OnTheTickAsync(() =>
+            {
+                player.AddAffect(buff, EApplyType.MAX_HP, 1000, 0, 600, 0);
+                player.Health = player.GetPoint(EPoint.MAX_HP) - 10; // above the maximum without the affect
+            });
+        }
+
+        var (again, _) = await server.EnterGameAsync("forte", "Forte", ct);
+        await using var __ = again;
+        var back = (PlayerEntity)server.Player("Forte");
+        back.HasAffect(buff).Should().BeTrue();
+        back.Health.Should().Be(player.Health).And.Be(back.GetPoint(EPoint.MAX_HP) - 10);
     }
 
     /// <summary>Who leaves dead comes back alive and full, at the place of the death: the rule from before</summary>
