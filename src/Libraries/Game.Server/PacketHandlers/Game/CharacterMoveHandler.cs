@@ -36,6 +36,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
     internal static void Apply(IGameConnection connection, CharacterMove packet, ILogger logger)
     {
         var ctx = (Connection: connection, Packet: packet);
+        if (connection.Player is PlayerEntity { OwnShop: not null }) return; // a shop is open: the seller stands still
         if (!ctx.Packet.MovementType.IsDefined() &&
             !ctx.Packet.MovementType.HasAnyFlags(CharacterMovementType.SKILL_FLAG))
         {

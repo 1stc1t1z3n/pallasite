@@ -21,7 +21,7 @@ using Pallasite.Game.World.Entities;
 namespace Game.Tests;
 
 /// <summary>
-/// F2-05: the costumes (body, hair, weapon) as the original: the wear rules of CanEquipNow and CanUnequipNow, the
+/// F2-05: the costumes (body, hair, weapon) as the original: the original's rules to wear and take off, the
 /// look of the original's point changes and the bonuses in the F2-02 engine. A level 10 warrior (male) with
 /// ST 20, DX 15, IQ 5, HT 10. Memory only, as <see cref="EquipmentBonusTests"/>.
 /// </summary>
@@ -29,7 +29,7 @@ public sealed class CostumeTests : IAsyncDisposable
 {
     private const ushort SWORD = 10, DAGGER = 1000, ARROW = 8000, ROD = 27400, ARMOUR = 11010;
     private const ushort BODY = 41001, HAIR = 45001, SWORD_COSTUME = 42100, DAGGER_COSTUME = 42101;
-    private const ushort CHARM_SWORD = 20; // a weapon with APPLY_COSTUME_ATTR_BONUS 50
+    private const ushort CHARM_SWORD = 20; // a weapon with EApplyType.COSTUME_ATTR_BONUS 50
     private const uint SASH_1 = 85001, SASH_3 = 85003, SASH_4 = 85004; // grade in VALUE0 (F2-04)
     private const ushort BLADE = 190, PLATE = 11290; // to absorb: a weapon and a body armour
 
@@ -252,7 +252,7 @@ public sealed class CostumeTests : IAsyncDisposable
 
     /// <summary>
     /// F2-05: apply 84 (COSTUME_ATTR_BONUS) adds N % of the costumes' own bonuses, summed per type before the
-    /// percentage (CBuffOnAttributes), and not of their proto applies or of the other items' bonuses
+    /// percentage (as the original), and not of their proto applies or of the other items' bonuses
     /// </summary>
     [Fact]
     public void CostumeAttrBonus_PercentOfTheCostumesBonusesPerType()

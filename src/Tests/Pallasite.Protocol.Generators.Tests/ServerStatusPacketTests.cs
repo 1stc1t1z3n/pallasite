@@ -6,7 +6,7 @@ using Xunit;
 namespace Core.Tests;
 
 /// <summary>
-/// HEADER_GC_RESPOND_CHANNELSTATUS (CInputDB::RespondChannelStatus, read by CServerStateChecker::Update):
+/// HEADER_GC_RESPOND_CHANNELSTATUS (the answer the original client's server state check reads):
 /// header, count (4), then per channel the port (2) and the status (1), then
 /// a success byte (1). The count is the number of channels: the client reads that many statuses.
 /// </summary>

@@ -1,6 +1,7 @@
 ﻿using Pallasite.API;
 using Pallasite.API.Packets.Shop;
 using Pallasite.API.PluginTypes;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
 
@@ -13,6 +14,20 @@ public class ShopBuyHandler : IGamePacketHandler<ShopBuy>
         {
             ctx.Connection.Close();
 
+            return;
+        }
+
+        if (player is PlayerEntity { Visiting: { } stall } visitor)
+        {
+            stall.Buy(visitor, ctx.Packet.Position); // a private shop sells its whole stack: the count is not read
+            return;
+        }
+
+        if (player is PlayerEntity { ClosedShop: not 0 } stale && stale.Visiting is null && player.Shop is null)
+        {
+            // the window is of a shop that closed (and may have opened again with other prices): never buys
+            stale.ClosedShop = 0;
+            player.SendText(Texts.ShopChanged);
             return;
         }
 

@@ -41,16 +41,12 @@ public class StorageNotAvailableHandler :
     }
 }
 
-/// <summary>Private shops and their search (S2-62): one line to the player, nothing for closing the search</summary>
+/// <summary>The search of the private shops (a later step of S2-62): one line to the player, nothing for closing the search</summary>
 public class PrivateShopNotAvailableHandler :
-    IGamePacketHandler<MyShopBuild>,
     IGamePacketHandler<PrivateShopSearch>,
     IGamePacketHandler<PrivateShopSearchBuy>,
     IGamePacketHandler<PrivateShopSearchClose>
 {
-    public Task ExecuteAsync(GamePacketContext<MyShopBuild> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
     public Task ExecuteAsync(GamePacketContext<PrivateShopSearch> ctx, CancellationToken token = default) =>
         SayAsync(ctx.Connection);
 

@@ -110,9 +110,9 @@ Section: `Game:Battle`
 |`MobDamageRate`|`int`|`100`|`false`|`150`|Percent of every monster hit on a player, applied first in the attack bonus, before the element resistance. Same as the original's `mob_dam` event flag: change it for an event; a configuration reload applies at once. Cannot be negative: the start fails, and a reload with a negative value is refused with a warning, keeping the previous rate|
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
 |`RefusedAttacksToKick`|`int`|`10`|`false`|`20`|normal hits refused as out of reach by more than `AttackAbuseMargin` that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it, and the counter loses a correction's worth every 10 s. Above `0`|
-|`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original's VICTIM_FAR: a target that ran off while the client lags lands there. Cannot be negative|
-|`FastAttacksToKick`|`int`|`50`|`false`|`100`, `0`|hits refused as too fast (the original's IS_SPEED_HACK) that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it. 50, as the original's SPEEDHACK_LIMIT_COUNT. `0`: never closes it, only logs a warning every 50 such hits, as the original's European locales|
-|`SpeedHackLimitBonus`|`int`|`80`|`false`|`100`|the original's SPEEDHACK_LIMIT_BONUS: the limit between two hits is the fastest combo step × 100 / (3 × this + the attack speed). Higher is looser. 1 to 10000000|
+|`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
+|`FastAttacksToKick`|`int`|`50`|`false`|`100`, `0`|hits refused as too fast (the original's attack speed check) that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it. 50, as the original's limit. `0`: never closes it, only logs a warning every 50 such hits, as the original's European locales|
+|`SpeedHackLimitBonus`|`int`|`80`|`false`|`100`|the original's attack speed allowance: the limit between two hits is the fastest combo step × 100 / (3 × this + the attack speed). Higher is looser. 1 to 10000000|
 
 ### Chat
 
@@ -120,7 +120,7 @@ Section: `Game:Chat`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`FloodLinesPerWindow`|`int`|`10`|`false`|`10`, `0`|the chat line (normal or shout) that makes this many in `WindowSeconds` is a flood: it and the next ones in the window are dropped, and `FloodAction` says what else happens. As the original's CHAT_HACK counter: 10 in 5 s, so 9 pass. Commands (`/stat st` and the others) do not count, as there. `0`: no limit|
+|`FloodLinesPerWindow`|`int`|`10`|`false`|`10`, `0`|the chat line (normal or shout) that makes this many in `WindowSeconds` is a flood: it and the next ones in the window are dropped, and `FloodAction` says what else happens. As the original's chat flood counter: 10 in 5 s, so 9 pass. Commands (`/stat st` and the others) do not count, as there. `0`: no limit|
 |`WindowSeconds`|`int`|`5`|`false`|`5`, `1`|the window of `FloodLinesPerWindow`, the original's 5. Above `0`|
 |`FloodAction`|`ChatFloodAction`|`Disconnect`|`false`|`Disconnect`, `Drop`|`Disconnect`: the flooding line closes the connection, as the original. `Drop`, the alternative that throws out nobody who types too fast: the lines are only dropped and count on the abuse counter (`DroppedMessagesToKick`)|
 |`CommandsPerWindow`|`int`|`50`|`false`|`50`, `0`|chat commands (`/stat_val`, `/skillup`, `/cube ...`) a player may send in `WindowSeconds`; they do not count on `FloodLinesPerWindow`. Past it they are dropped silently and count on the movement's abuse counter as `DroppedMessagesToKick` says (a flood that goes on closes the connection). The default leaves room for the client's bursts (a click per stat point, the cube's info pages). Players in a permission group (GMs) have no limit. `0`: no limit|
@@ -143,6 +143,16 @@ Section: `Game:Friends`
 |`MaxPendingPerTarget`|`int`|`3`|`false`|`3`|requests that wait for one player's answer at once; the next ones are dropped with no word to either, so nobody can fill another player's screen with questions|
 |`RepeatSeconds`|`int`|`300`|`false`|`300`|seconds before a player may ask the same player again after a request that was not answered. The repeat is shown as sent and reaches nobody, so a few accounts cannot keep one player's waiting places full. An answer (yes or no) lifts it|
 |`PresenceSeconds`|`int`|`60`|`false`|`60`|how long a player counts as online in the shared cache without being renewed; each core renews its players every third of it, and a core that dies leaves its players offline after this|
+
+### PrivateShops
+
+Section: `Game:PrivateShops`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`RequiredItem`|`uint`|`0`|`false`|`0`, `71049`|item a player must have in the bag to open a private shop; it is not consumed. `0` asks for none, as the original does|
+|`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
+|`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
 ## Jobs
 

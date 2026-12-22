@@ -23,7 +23,7 @@ namespace Game.Tests;
 
 /// <summary>
 /// F2-02: the bonuses of the worn items (proto applies and the item's own bonuses) in the points, as the original
-/// (the original's point changes of worn items, the point change of POINT_MAX_HP/SP and the battle points).
+/// (the original's point changes of worn items, the change of the max HP/SP points and the battle points).
 /// Memory only: <see cref="Pallasite.API.IInventory.SetEquipment"/> and RemoveEquipment, the paths the equip
 /// handlers and the undo of a refused move (UndoMoves) go through.
 /// </summary>
@@ -149,9 +149,9 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
     }
 
     /// <summary>
-    /// S2-05 (open-mt2 #257): speeds past the original's GetLimitPoint (170 attack, 200 movement for a player) are sent
+    /// S2-05 (open-mt2 #257): speeds past the original's limits (170 attack, 200 movement for a player) are sent
     /// limited, never wrapped around the byte of the packet; GetPoint keeps the whole sum, as the original's point.
-    /// The bonuses add as points to 100 (ComputePoints): sword +10 and +150 attack speed: 260; armour +10 and +150
+    /// The bonuses add as points to 100, as the original: sword +10 and +150 attack speed: 260; armour +10 and +150
     /// movement: 260. A negative sum is 0.
     /// </summary>
     [Theory]
@@ -175,11 +175,11 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
     /// A sword with +30 attack, +500 HP and 10 % critical among its bonuses, and a body armour with 10 % HP, +20
     /// defence and 15 % sword resistance. Worked out by hand from the original:
     /// <list type="bullet">
-    /// <item>ATT_GRADE (a warrior) = 2 × level + 2 × ST + ATT_GRADE_BONUS = 20 + 40 + 30 = 90 (60 without the sword)</item>
+    /// <item>attack grade (a warrior) = 2 × level + 2 × ST + EApplyType.ATT_GRADE_BONUS = 20 + 40 + 30 = 90 (60 without the sword)</item>
     /// <item>MAX_HP = real + min(3500, real × 10 / 100) + 500 = 1000 + 100 + 500 = 1600</item>
     /// <item>DEF_GRADE = level + ⌊0.8 × HT⌋ + armour value1 + 2 × value5 + DEF_GRADE_BONUS = 10 + 8 + 40 + 4 + 20
     /// = 82 (18 without the armour)</item>
-    /// <item>speeds: 100 and the bonuses as points (ComputePoints): the sword's +10 attack speed is 110; the armour's
+    /// <item>speeds: 100 and the bonuses as points: the sword's +10 attack speed is 110; the armour's
     /// +10 movement speed is 110</item>
     /// </list>
     /// </summary>
@@ -202,7 +202,7 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
         (this[EPoint.MIN_WEAPON_DAMAGE], this[EPoint.MAX_WEAPON_DAMAGE]).Should().Be((15u, 25u));
     }
 
-    /// <summary>The percentage of max HP/SP adds at most 3500 HP and 800 SP (PointChange POINT_MAX_HP/SP)</summary>
+    /// <summary>The percentage of max HP/SP adds at most 3500 HP and 800 SP (as the original)</summary>
     [Fact]
     public void MaxHpAndSpPercentage_Capped()
     {

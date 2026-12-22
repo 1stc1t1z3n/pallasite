@@ -10,7 +10,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.PacketHandlers.Game;
 
 /// <summary>
-/// One item used on another (an item use with a target cell): metin stones on weapons and armour (ITEM_METIN) and the items that add or change bonuses (USE_ADD_ATTRIBUTE, USE_ADD_ATTRIBUTE2,
+/// One item used on another (an item use with a target cell): metin stones on weapons and armour and the items that add or change bonuses (USE_ADD_ATTRIBUTE, USE_ADD_ATTRIBUTE2,
 /// USE_CHANGE_ATTRIBUTE, and 71051/71052 for the rare ones), and the sash cleaning scroll (F2-24). Both items must be
 /// the player's own, in the inventory and not worn, nor held (expired, or in the sash window). A refused use keeps the
 /// item; a failed roll uses it up.
@@ -23,7 +23,7 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
     private const byte USE_SPECIAL = 10, USE_DETACHMENT = 14, USE_CHANGE_ATTRIBUTE = 18, USE_ADD_ATTRIBUTE = 19,
         USE_ADD_ATTRIBUTE2 = 22;
 
-    private const int SASH_CLEAN = 7; // the original's SASH_CLEAN_ATTR_VALUE0: a detachment with VALUE0 7 (85009)
+    private const int SASH_CLEAN = 7; // the VALUE0 that marks a sash cleaner: a detachment with VALUE0 7 (85009)
     private const uint ADD_RARE = 71051, CHANGE_RARE = 71052, CHANGE_76014 = 76014;
 
     // the green ones (the original hard-codes them): only weapons and body armour up to level 40
@@ -36,6 +36,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             ctx.Connection.Close();
             return;
         }
+
+        if (player.OwnShop is not null) return; // a shop is open: no items are used
 
         var packet = ctx.Packet;
         if (packet.SourceWindow != WindowType.INVENTORY || packet.TargetWindow != WindowType.INVENTORY ||

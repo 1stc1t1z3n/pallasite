@@ -13,7 +13,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The movement speed as the original's ComputePoints: 100, and a bonus adds its points (boots with +50 run at 150,
+/// The movement speed as the original adds it up: 100, and a bonus adds its points (boots with +50 run at 150,
 /// what the client is sent and moves at). Running at that speed for longer than the movement check's burst, the
 /// speed-hack check (S1-05, S2-04) refuses nothing; a check still at 100 would (1.5 times, past its 1.25 margin).
 /// </summary>

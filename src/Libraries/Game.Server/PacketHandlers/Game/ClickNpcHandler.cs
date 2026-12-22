@@ -1,4 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.Game.Extensions;
 using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
@@ -9,10 +11,12 @@ namespace Pallasite.Game.PacketHandlers.Game;
 public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
 {
     private readonly ILogger<ClickNpcHandler> _logger;
+    private readonly IOptions<GameOptions> options;
 
-    public ClickNpcHandler(ILogger<ClickNpcHandler> logger)
+    public ClickNpcHandler(ILogger<ClickNpcHandler> logger, IOptions<GameOptions>? options = null)
     {
         _logger = logger;
+        this.options = options ?? Options.Create(new GameOptions());
     }
 
     public Task ExecuteAsync(GamePacketContext<ClickNpc> ctx, CancellationToken token = default)
@@ -28,6 +32,19 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
         if (entity is null || player is PlayerEntity { Trade: not null }) // a player in a trade talks to nobody
         {
             return Task.CompletedTask; // stale or unknown VID (e.g. the NPC just despawned): ignore, like the original
+        }
+
+        if (entity is PlayerEntity { OwnShop: { } shop } seller && player is PlayerEntity visitor)
+        {
+            // a click on a player who sells: his shop window (S2-62); asked at most so often, and never in a trade
+            if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute) && visitor.CanKeepTrade &&
+                visitor.CurrentQuest is null && visitor.OwnShop is null)
+            {
+                shop.Visit(visitor);
+            }
+
+            _ = seller;
+            return Task.CompletedTask;
         }
 
         // Not awaited: a dialog waits for answers this connection still has to read
