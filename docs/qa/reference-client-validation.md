@@ -22,6 +22,11 @@ SpawnCharacter, SetTarget, TokenLogin, Version, Handshake, Phase, GuildInvite, G
 | ShopItem (in ShopOpen) | Price is 4 bytes in the original (and in upstream); the fork made it 8 (`e4fb60b4`). Each item becomes 51 bytes instead of 47 | wrong data in the shop | confirm with a capture and go back to 4 bytes |
 | SyncPosition | Layout OK. Since S2-08, the position is checked as in the original and resent (GC 0x05) to those nearby, with the GC Ownership (0x3E). Tighter than the original: only the victim of a hit by the owner less than 1 s ago is accepted, once per hit, and a player only while the owner can attack them (without this a client dragged anyone, review of #173) | — | done (S2-08) |
 
+**S2-36, AttackBroadcast (0xDC) before the capture: built.**
+1. The option `Game:Battle:AttackBroadcast` has `All` (the default until the capture), `NewerClients` and `Off`; `AttackHandler.Broadcast` skips a connection the option does not allow.
+2. `NewerClients` sends it only to a connection that showed it knows packets of this server: `GameConnection.KnowsNewerPackets` is set by the first packet of the headers 0xE0 to 0xEF (it was `UsesPartyFinder`). A client without a window never sets it, so it never gets 0xDC; one that wants the push before any window can send one request of the finder (a `PartyFinderGet` kind "my party" is the cheapest).
+3. Tests: `HeadlessClient.AnnounceNewerClientAsync` sends that request (nothing calls it unless a test asks); `AttackBroadcastModeTests` checks `All` (both bots read 0xDC), `NewerClients` (only the one that asked) and `Off` (none); `AttackAllocationTests` and `CombatTickTests` keep the default `All`. When the capture says the original client does not need 0xDC, the default becomes `NewerClients`.
+
 Expected sizes for the byte tests (with header): PartyInvite 5, PartyInviteRequest 5,
 PartyInviteAnswer 6, PartyLeave 5, PartyAdd 30, PartyUpdate 21, PartyRemove 5, PartyLink/Unlink 9,
 PartyParameter 2, Pvp 10, ItemDestroy 4, FlyTargeting 13, HackCheck 257, Shoot 2, TargetInfoLoad 5,
