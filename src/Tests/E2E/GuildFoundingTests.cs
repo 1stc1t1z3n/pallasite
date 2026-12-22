@@ -8,6 +8,8 @@ using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Shop;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
@@ -192,11 +194,36 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Não pertences", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
     }
 
+    /// <summary>The name answer is refused too while the player has a shop of their own open</summary>
+    [Fact]
+    public async Task TheNameAnswer_WithAPrivateShopOpen_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, npc) = await ArriveAsync("Lojista", ct);
+        await using var _ = bot;
+        await Server.GiveItemAsync(player, TestServer.Sword);
+        var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+        await TalkAsync(bot, npc, ct, 0, 0);
+        await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja",
+            Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 10 }]
+        }, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Sign == "Loja", HeadlessClient.DefaultTimeout, ct);
+
+        await NameAsync(bot, "Lojistas", ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundBusy), HeadlessClient.DefaultTimeout, ct);
+        player.Player.GuildId.Should().BeNull();
+        player.GetPoint(EPoint.GOLD).Should().Be(500_000);
+    }
+
     private sealed class EmptyShop : IShop
     {
         public uint Vid { get; set; }
         public string Name { get; set; } = "";
-        public IReadOnlyList<ShopItem> Items => [];
+        public IReadOnlyList<Pallasite.API.Core.Models.ShopItem> Items => [];
         public IReadOnlyCollection<IPlayerEntity> Visitors => [];
         public void AddItem(uint itemId, byte count, uint price) { }
         public void Open(IPlayerEntity player, uint npcVid) { }

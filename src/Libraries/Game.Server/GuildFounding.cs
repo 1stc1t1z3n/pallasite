@@ -66,7 +66,7 @@ internal static class GuildFounding
         if (player.GuildNameAskedUntil is not { } until || until < player.UtcNow || player.Dead) return;
         player.GuildNameAskedUntil = null;
 
-        if (player.Trade is not null || player.Shop is not null)
+        if (player.Trade is not null || player.Shop is not null || player.OwnShop is not null)
         {
             player.SendText(Texts.GuildFoundBusy);
             return;
