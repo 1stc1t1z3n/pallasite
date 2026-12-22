@@ -1,3 +1,4 @@
+#pragma warning disable VSTHRD003 // the flows of these tests are started by them
 using AwesomeAssertions;
 using NSubstitute;
 using Microsoft.EntityFrameworkCore;
@@ -153,7 +154,6 @@ public partial class ItemDropPersistenceTests
         hold.Gate.Set();
 #pragma warning disable VSTHRD003 // the task of this test, started above
         var refused = () => sort;
-#pragma warning restore VSTHRD003
         await refused.Should().ThrowAsync<DeadLetterException>();
         await StopFailingAsync();
 
@@ -169,5 +169,99 @@ public partial class ItemDropPersistenceTests
         var rows = await _db.Items.AsNoTracking().Where(i => i.PlayerId == PLAYER_ID).OrderBy(i => i.Position).ToArrayAsync(TestContext.Current.CancellationToken);
         rows.Select(r => (r.ItemId, r.Position, r.Count)).Should().Equal(
             before.Keys.OrderBy(i => i.Position).Select(i => (i.ItemId, i.Position, (byte)i.Count)));
+    }
+
+    // The flows that take an item out of its cell, or reserve a cell for one that is coming in, before their write ends: the
+    // sort must not start while any of them is in flight (it would give the cell away, or plan a cell that is reserved). Each is
+    // listed in docs/design/trades.md. A refused write then leaves the item where it was.
+    private async Task<(ItemInstance Piece, ItemInstance Other)> BagForInFlightAsync()
+    {
+        Ready();
+        var piece = await PlaceAtAsync(WEAPON_A, 1, 30);
+        var other = await PlaceAtAsync(STACK_B, 5, 2);
+        await Queue.FlushAsync();
+        return (piece, other);
+    }
+
+    private async Task AssertRefusedWhileAsync(Task flow, Hold hold)
+    {
+        await ReachedAsync(hold);
+        var result = await _player.SortBagAsync();
+        result.Done.Should().BeFalse("something is in flight in the bag");
+        hold.Gate.Set();
+        await flow;
+    }
+
+    [Fact]
+    public async Task SortBag_WhilePuttingOnAPiece_IsRefused_AndARefusedWriteLeavesThePieceInItsCell()
+    {
+        var (piece, _) = await BagForInFlightAsync();
+        var hold = HoldWrites("UPDATE", "Items", fail: true);
+        var equip = UseAsync(piece);
+
+        var refused = () => AssertRefusedWhileAsync(equip, hold);
+
+        await refused.Should().ThrowAsync<DeadLetterException>();
+        (piece.Window, piece.Position).Should().Be((WindowType.INVENTORY, 30u));
+        _player.Inventory.GetItem(30).Should().BeSameAs(piece, "its cell was not given away");
+        _player.Inventory.EquipmentWindow.Weapon.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SortBag_WhileMovingAPiece_IsRefused_AndARefusedWriteLeavesThePieceInItsCell()
+    {
+        var (piece, _) = await BagForInFlightAsync();
+        var hold = HoldWrites("UPDATE", "Items", fail: true);
+        var move = MoveAsync(_player, piece, 12);
+
+        var refused = () => AssertRefusedWhileAsync(move, hold);
+
+        await refused.Should().ThrowAsync<DeadLetterException>();
+        _player.Inventory.GetItem(30).Should().BeSameAs(piece);
+        _player.Inventory.GetItem(12).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SortBag_WhileAnItemComesIn_IsRefused_ThenSortsWithItIncluded()
+    {
+        await BagForInFlightAsync();
+        var coming = new ItemInstance { ItemId = VNUM, Count = 1 };
+        var hold = HoldWrites("INSERT", "Items");
+        var place = _player.Inventory.PlaceItemAsync(coming);
+
+        await AssertRefusedWhileAsync(place, hold);
+
+        (await place).Should().BeTrue();
+        _time.Advance(TimeSpan.FromSeconds(6));
+        var result = await _player.SortBagAsync();
+        result.Done.Should().BeTrue();
+        _player.Inventory.Items.Should().HaveCount(3).And.Contain(coming);
+        foreach (var item in _player.Inventory.Items) _player.Inventory.GetItem((ushort)item.Position).Should().BeSameAs(item);
+    }
+
+    [Fact]
+    public async Task SortBag_WhileTakingAPieceOff_IsRefused()
+    {
+        var (piece, _) = await BagForInFlightAsync();
+        await UseAsync(piece); // worn
+        await Queue.FlushAsync();
+        var hold = HoldWrites("UPDATE", "Items");
+        var takeOff = UseAsync(piece);
+
+        await AssertRefusedWhileAsync(takeOff, hold);
+
+        _player.Inventory.EquipmentWindow.Weapon.Should().BeNull();
+        _player.Inventory.GetItem((ushort)piece.Position).Should().BeSameAs(piece);
+    }
+
+    [Fact]
+    public async Task RemoveItem_WithAStalePosition_DoesNotEmptyTheCellOfAnother()
+    {
+        var (piece, other) = await BagForInFlightAsync();
+        var stale = new ItemInstance { ItemId = STACK_B, Count = 1, Position = other.Position, PlayerId = piece.PlayerId };
+
+        _player.Inventory.RemoveItem(stale);
+
+        _player.Inventory.GetItem((ushort)other.Position).Should().BeSameAs(other);
     }
 }

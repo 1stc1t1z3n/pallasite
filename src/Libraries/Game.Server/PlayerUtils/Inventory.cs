@@ -432,11 +432,33 @@ public class Inventory : IInventory
     internal bool Sealed { get; set; }
 
     /// <summary>In memory only: the items leave their cells and the list (the first half of moving them, see <see cref="Attach"/>)</summary>
-    internal void Detach(IEnumerable<ItemInstance> items)
+    internal bool Detach(IEnumerable<ItemInstance> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        foreach (var item in items) RemoveItem(item);
+        var all = true;
+        foreach (var item in items)
+        {
+            all &= IsInCell(item);
+            RemoveItem(item);
+        }
+
+        return all;
     }
+
+    /// <summary>The item is the one in the cell its <see cref="ItemInstance.Position"/> says (and so a removal by position takes it out)</summary>
+    internal bool IsInCell(ItemInstance item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var pageSize = _width * _height;
+        var page = item.Position / pageSize;
+        return page < _pages.Length && ReferenceEquals(_pages[page].GetItem(item.Position - page * pageSize), item);
+    }
+
+    /// <summary>
+    /// Some item has a write in flight (<see cref="Mark"/>). Flows that take an item out of its cell, or reserve a cell for one
+    /// that is coming in, mark it before their first await, so while this is true the cells and the list do not say all that is going on
+    /// </summary>
+    internal bool AnyBusy => _busy.Count > 0;
 
     /// <summary>
     /// In memory only: the items take the cell their <see cref="ItemInstance.Position"/> says and join the list. False when one does
@@ -553,7 +575,8 @@ public class Inventory : IInventory
         }
 
         _items.Remove(item);
-        _pages[page].RemoveItem(item.Position - page * pageSize);
+        // only the cell that holds this very item is cleared: a stale position never empties the cell of another one
+        if (IsInCell(item)) _pages[page].RemoveItem(item.Position - page * pageSize);
     }
 
     public ItemInstance? GetItem(ushort position)

@@ -36,7 +36,7 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task<SortResult> SortBagAsync()
     {
-        if (!CanSortBag || Bag.Sealed || Bag.ItemList.Any(IsHeld))
+        if (!CanSortBag || Bag.Sealed || Bag.AnyBusy || Bag.ItemList.Any(IsHeld))
         {
             this.SendText(Texts.BagSort.Busy);
             return default;
@@ -66,6 +66,11 @@ public partial class PlayerEntity
         }
 
         if (changed.Count == 0) return new SortResult(true, 0);
+        if (!changed.All(c => bag.IsInCell(c.Item)))
+        {
+            this.SendText(Texts.BagSort.Busy); // the cells and the list disagree: something is going on that the marks do not say
+            return default;
+        }
 
         // While it is written the tick goes on: every item of the bag is held (nothing is dropped, sold, used, moved or given) and
         // the bag takes none (a pickup, purchase, reward, trade or unequip finds it full). So the undo below meets the bag as the sort left it.
@@ -77,7 +82,7 @@ public partial class PlayerEntity
             using var unit = BeginCommitUnit();
             try
             {
-                bag.Detach(changed.Select(c => c.Item));
+                bag.Detach(changed.Select(c => c.Item)); // checked above: each is in its cell
                 foreach (var (item, _, _, to) in changed)
                 {
                     item.Position = (uint)to.Position;
@@ -107,9 +112,9 @@ public partial class PlayerEntity
                 {
                     // the client was told nothing yet. Only the items the sort changed go back, in place: what else is in the bag
                     // is as it was (held and sealed), so nothing is rebuilt from the old picture
-                    bag.Detach(changed.Where(c => c.Item.Count > 0).Select(c => c.Item));
+                    var detached = bag.Detach(changed.Where(c => c.Item.Count > 0).Select(c => c.Item));
                     foreach (var (item, from, count, _) in changed) (item.Position, item.Count) = (from, count);
-                    if (!bag.Attach(changed.Select(c => c.Item)))
+                    if (!detached || !bag.Attach(changed.Select(c => c.Item)))
                     {
                         AbortSession("the bag could not be put back after a refused sort"); // never, but memory and database would differ
                     }
