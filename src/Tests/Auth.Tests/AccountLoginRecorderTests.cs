@@ -78,6 +78,26 @@ public sealed class AccountLoginRecorderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Stopping_WithATokenThatIsAlreadyCancelled_StillWritesWhatWaitsAsync()
+    {
+        using var recorder = Recorder();
+        await recorder.StartAsync(CancellationToken.None);
+        for (var i = 0; i < 300; i++) recorder.Record(AccountId, i % 2 == 0);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await recorder.StopAsync(cancelled.Token);
+
+        List<AccountLogin> rows = [];
+        for (var i = 0; i < 100 && rows.Count < 300; i++)
+        {
+            rows = await RowsAsync();
+            if (rows.Count < 300) await Task.Delay(50);
+        }
+
+        rows.Should().HaveCount(300);
+    }
+
+    [Fact]
     public async Task Purge_DeletesByTime_NotOnlyWhenSomebodyLogsInAsync()
     {
         await using (var scope = _services.CreateAsyncScope())

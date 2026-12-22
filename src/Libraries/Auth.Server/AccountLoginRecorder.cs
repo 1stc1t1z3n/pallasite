@@ -30,7 +30,7 @@ public sealed partial class AccountLoginRecorder(IServiceScopeFactory scopes, IL
         var purging = PurgeEveryHourAsync(stoppingToken);
         try
         {
-            while (await _queue.Reader.WaitToReadAsync(stoppingToken)) await WriteAsync(stoppingToken);
+            while (await _queue.Reader.WaitToReadAsync(stoppingToken)) await WriteAsync();
         }
         catch (OperationCanceledException)
         {
@@ -39,27 +39,31 @@ public sealed partial class AccountLoginRecorder(IServiceScopeFactory scopes, IL
         finally
         {
             _queue.Writer.TryComplete();
-            await WriteAsync(CancellationToken.None);
+            while (await WriteAsync()) { } // all of it, a batch at a time
             await purging;
         }
     }
 
-    private async Task WriteAsync(CancellationToken token)
+    /// <summary>Writes what was taken from the queue with a short limit of its own: stopping the process never drops a batch already taken</summary>
+    private async Task<bool> WriteAsync()
     {
         var batch = new List<AccountLogin>();
         while (batch.Count < 200 && _queue.Reader.TryRead(out var login)) batch.Add(login);
-        if (batch.Count == 0) return;
+        if (batch.Count == 0) return false;
         try
         {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             await using var scope = scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
             db.AccountLogins.AddRange(batch);
-            await db.SaveChangesAsync(token);
+            await db.SaveChangesAsync(limit.Token);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e)
         {
             LogNotRecorded(logger, batch.Count, e.GetType().Name);
         }
+
+        return true;
     }
 
     private async Task PurgeEveryHourAsync(CancellationToken token)
