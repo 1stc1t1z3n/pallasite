@@ -80,6 +80,7 @@ public static class ServiceExtensions
         services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
             provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
             provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Channels));
+        services.AddSingleton(provider => new Pallasite.Game.Channels.ChannelState(provider.GetRequiredService<Pallasite.Game.Channels.ChannelInfo>()));
         return services;
     }
 
