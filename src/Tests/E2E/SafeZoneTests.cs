@@ -7,6 +7,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.Game;
 using Pallasite.Game.Services;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -21,7 +22,7 @@ namespace E2E;
 public sealed class SafeZoneTests
 {
     private const int ZoneStartX = TestServer.StartX + 100; // everything east of this is a zone without PvP
-    private const string Notice = "Zona segura: aqui não podes atacar outros jogadores.";
+    private static readonly string Notice = Texts.Combat.SafeZone.Format(Language.Pt);
 
     private sealed class Zone : IMapAttributeProvider
     {

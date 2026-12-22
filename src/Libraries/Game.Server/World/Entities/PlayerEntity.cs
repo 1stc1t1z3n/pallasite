@@ -791,7 +791,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var now = HitClock;
         if (_lastSafeZoneNotice is { } last && now - last < SafeZoneNoticeInterval) return;
         _lastSafeZoneNotice = now;
-        this.SendChatInfo("Zona segura: aqui não podes atacar outros jogadores.");
+        this.SendText(Texts.Combat.SafeZone);
     }
 
     public override int Damage(IEntity attacker, EDamageType damageType, int damage)
@@ -825,7 +825,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!AlignmentRules.IsMurder(killer.Empire == Empire, duel, Alignment)) return;
         if (AlignmentRules.Spared(RollInclusive(1, 100), killer.Alignment))
         {
-            killer.SendChatInfo("Tiveste sorte: a tua graduação não desceu.");
+            killer.SendText(Texts.Combat.RankSpared);
             return;
         }
 

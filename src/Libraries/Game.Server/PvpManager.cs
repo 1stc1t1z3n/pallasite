@@ -95,13 +95,13 @@ public sealed class PvpManager
         Broadcast(duel, state);
         if (started)
         {
-            from.SendChatInfo($"O duelo com {to.Name} começou!");
-            to.SendChatInfo($"O duelo com {from.Name} começou!");
+            from.SendText(Texts.Combat.DuelStarted, to.Name);
+            to.SendText(Texts.Combat.DuelStarted, from.Name);
         }
         else
         {
-            to.SendChatInfo($"{from.Name} desafiou-te para um duelo. Usa /pvp {from.Name} para aceitar.");
-            from.SendChatInfo($"Desafiaste {to.Name} para um duelo.");
+            to.SendText(Texts.Combat.DuelChallenged, from.Name);
+            from.SendText(Texts.Combat.DuelChallenge, to.Name);
         }
     }
 
