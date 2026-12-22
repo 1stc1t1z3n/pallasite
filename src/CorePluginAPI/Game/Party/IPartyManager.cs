@@ -25,7 +25,7 @@ public interface IPartyManager
 
     /// <summary>
     /// The invite's timer: drops <paramref name="invite"/> once it is 10 s old, like the original's
-    /// party_invite_event. Returns <see cref="TimeSpan.Zero"/> when it was dropped now, the time it still has when it
+    /// invite timer. Returns <see cref="TimeSpan.Zero"/> when it was dropped now, the time it still has when it
     /// is younger, or null when it is gone (answered, a player logged out, or replaced by a newer invite).
     /// </summary>
     TimeSpan? ExpireInvite(uint inviteeId, uint leaderId, long invite);

@@ -220,7 +220,7 @@ public class PartyGuildHandlerTests
     [Fact]
     public async Task Invite_UnansweredFor10Seconds_LeaderIsToldItWasDeclinedAsync()
     {
-        // The original's party_invite_event: PartyInviteDeny after 10 s
+        // The original's invite timer: a refusal after 10 s
         const string declined = "<Grupo> p2 recusou o convite para o grupo.";
         var leader = Player(pid: 1, vid: 11);
         var invitee = Player(pid: 2, vid: 12);

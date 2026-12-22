@@ -4,10 +4,10 @@ namespace Pallasite.API.Core.Models;
 
 public class ItemInstance
 {
-    /// <summary>Sockets per item, as the client's ITEM_SOCKET_SLOT_MAX_NUM</summary>
+    /// <summary>Sockets per item, as the client</summary>
     public const int SOCKET_COUNT = 3;
 
-    /// <summary>Bonuses per item, as the client's ITEM_ATTRIBUTE_SLOT_MAX_NUM</summary>
+    /// <summary>Bonuses per item, as the client</summary>
     public const int ATTRIBUTE_COUNT = 7;
 
     public Guid Id { get; set; }

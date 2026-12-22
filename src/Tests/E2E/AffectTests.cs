@@ -30,7 +30,7 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
             accountId = player.Player.AccountId;
             await server.OnTheTickAsync(() =>
             {
-                player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 536870911, 0,
+                player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0,
                     evenIfZero: true);
                 player.AddAffect(buff, EApplyType.ATTACK_SPEED, 10, 0, 600, 0);
             });
@@ -52,14 +52,14 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
         var (again, _) = await server.EnterGameAsync("afeto", "Afeto", ct);
         await using var _ = again;
 
-        var book = await again.WaitForAsync<AffectAdd>(a => a.Type == PlayerSkills.AFFECT_SKILL_BOOK_BONUS,
+        var book = await again.WaitForAsync<AffectAdd>(a => a.Type == PlayerSkills.BookReadBonusAffect,
             HeadlessClient.DefaultTimeout, ct);
         book.Duration.Should().BeGreaterThan(536870000);
         var restored = await again.WaitForAsync<AffectAdd>(a => a.Type == buff, HeadlessClient.DefaultTimeout, ct);
         (restored.PointApplyOn, restored.ApplyValue).Should().Be(((byte)EApplyType.ATTACK_SPEED, 10));
         restored.Duration.Should().BeInRange(1, 600, "the time left at the logout");
         var relogged = (PlayerEntity)server.Player("Afeto");
-        relogged.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        relogged.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
         relogged.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(10);
     }
 
@@ -73,7 +73,7 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
         var player = (PlayerEntity)server.Player("Morte");
         await server.OnTheTickAsync(() =>
         {
-            player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 536870911, 0,
+            player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0,
                 evenIfZero: true);
             player.AddAffect(buff, EApplyType.ATTACK_SPEED, 10, 0, 600, 0);
         });
@@ -81,10 +81,10 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
 
         await server.OnTheTickAsync(player.Die);
 
-        // as the original's ClearAffect at death: the client is told, the book affect (512) stays
+        // as the original at death: the client is told, the book affect (512) stays
         await bot.WaitForAsync<AffectRemove>(r => r.Type == buff, HeadlessClient.DefaultTimeout, ct);
         await bot.WaitForAsync<CharacterDead>(d => d.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
         player.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(0);
 
         // and saved that way: a relog after dying does not bring the buff back
@@ -93,12 +93,12 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
             using var scope = server.Services.CreateScope();
             var saved = await scope.ServiceProvider.GetRequiredService<IDbPlayerRepository>()
                 .GetAffectsAsync(character.Id);
-            return saved.Length == 1 && saved[0].Type == PlayerSkills.AFFECT_SKILL_BOOK_BONUS;
+            return saved.Length == 1 && saved[0].Type == PlayerSkills.BookReadBonusAffect;
         }, "only the book affect is saved after the death", ct);
     }
 
     /// <summary>
-    /// As the original's ComputeAffect: the speed potion makes the player run faster, the player near it sees the
+    /// As the original: the speed potion makes the player run faster, the player near it sees the
     /// new speed (CharacterUpdate), and the movement check takes the longer steps it allows. Without the potion the
     /// same steps are too fast.
     /// </summary>

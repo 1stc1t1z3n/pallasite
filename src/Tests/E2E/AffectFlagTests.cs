@@ -9,7 +9,7 @@ namespace E2E;
 
 /// <summary>
 /// The visual effects of the affects, as the original: who is around sees one start and end
-/// (CharacterUpdate, UpdatePacket), and who comes later sees it already on (CharacterAdd, EncodeInsertPacket)
+/// (CharacterUpdate), and who comes later sees it already on (CharacterAdd)
 /// </summary>
 public sealed class AffectFlagTests(TestServer server) : IClassFixture<TestServer>
 {

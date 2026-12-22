@@ -80,7 +80,7 @@ public sealed class FloodLimitTests
     }
 
     /// <summary>
-    /// SEC-38, as the original: the 10th line in 5 s closes the connection (CHAT_HACK), after 9 went out
+    /// SEC-38, as the original: the 10th line in 5 s closes the connection, after 9 went out
     /// </summary>
     [Fact]
     public async Task ChatFlood_TheTenthLineIn5Seconds_ClosesTheConnectionAsync()
@@ -184,7 +184,7 @@ public sealed class FloodLimitTests
     }
 
     /// <summary>
-    /// The original's chat block (AFFECT_BLOCK_CHAT): no line, shout or whisper goes out, each refused with the
+    /// The original's chat block (ChatBlockAffect): no line, shout or whisper goes out, each refused with the
     /// original's message; the blocked whispers do not count on the PMCounter
     /// </summary>
     [Fact]
@@ -202,11 +202,11 @@ public sealed class FloodLimitTests
         await using var ___ = listener;
         var player = (PlayerEntity)server.Player("Calado");
         player.Player.Level = 15;
-        await server.OnTheTickAsync(() => player.AddAffect(PlayerEntity.AFFECT_BLOCK_CHAT, EApplyType.NONE, 0, 0,
+        await server.OnTheTickAsync(() => player.AddAffect(PlayerEntity.ChatBlockAffect, EApplyType.NONE, 0, 0,
             600, 0, evenIfZero: true));
         var whisper = new WhisperIncoming { NameTo = "Ouve", Message = "psst" };
 
-        // 600 s: "Faltam 10 minutos e 0 segundos" or a second less, as the original's SendBlockChatInfo
+        // 600 s: "Faltam 10 minutos e 0 segundos" or a second less, as the original's chat block message
         Task TimeLeftAsync() => bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.INFO &&
             (m.Message.StartsWith("Faltam 10 minutos e 0 ", StringComparison.Ordinal) ||
              m.Message.StartsWith("Faltam 9 minutos e 59 ", StringComparison.Ordinal)) &&
@@ -230,7 +230,7 @@ public sealed class FloodLimitTests
         Received(listener, ChatMessageType.NORMAL, "Calado:").Should().Be(0);
         Received(listener, ChatMessageType.SHOUT, "Calado:").Should().Be(0);
 
-        await server.OnTheTickAsync(() => player.RemoveAffects(PlayerEntity.AFFECT_BLOCK_CHAT));
+        await server.OnTheTickAsync(() => player.RemoveAffects(PlayerEntity.ChatBlockAffect));
         for (var i = 0; i < new ChatOptions().WhispersPerBurst; i++) await bot.SendAsync(whisper, ct);
         // the blocked ones did not count: the 4 of a burst go out (the bots' sync lines look alike, so no sync here)
         for (var i = 0; i < new ChatOptions().WhispersPerBurst; i++)

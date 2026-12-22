@@ -31,6 +31,7 @@ public class AttackHandler : IGamePacketHandler<Attack>
     {
         var ctx = (Connection: connection, Packet: packet);
         var attacker = ctx.Connection.Player;
+        if (attacker is PlayerEntity { OwnShop: not null }) return; // a shop is open: no fighting
         if (attacker is null)
         {
             logger.LogWarning("Attack without having a player instance");
@@ -45,9 +46,9 @@ public class AttackHandler : IGamePacketHandler<Attack>
             return;
         }
 
-        // S2-04, in the original's order (battle_is_attackable, then the distance): a dead target is not an abuse,
+        // S2-04, in the original's order (whether it can be attacked, then the distance): a dead target is not an abuse,
         // and both stay out of the attack broadcast. Only a normal hit: a skill's (SkillMotion != 0, one packet per
-        // splash victim) goes through the original's ComputeSkill, without the 300. Then the pace (IS_SPEED_HACK),
+        // splash victim) goes through the original's skill range check, without the 300. Then the pace (the attack speed check),
         // which the original checks first: after the distance here, so a hit out of reach counts once, not twice
         var hitter = ctx.Packet.SkillMotion == 0 ? attacker as PlayerEntity : null;
         if (entity.Dead || (hitter is not null && (!hitter.AcceptAttackTarget(entity) || hitter.IsSpeedHack(entity))))

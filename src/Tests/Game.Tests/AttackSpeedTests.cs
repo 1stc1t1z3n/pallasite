@@ -14,7 +14,7 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// S2-04, part 2: the server refuses a normal hit that comes sooner than the original's IS_SPEED_HACK allows after
+/// S2-04, part 2: the server refuses a normal hit that comes sooner than the original's attack speed check allows after
 /// the last one on the same target: the fastest combo step of the race and weapon × 100 / (240 + attack speed),
 /// halved with a dagger. The steps come from motions made up for these tests (<see cref="SyntheticMotions"/>).
 /// </summary>
@@ -24,7 +24,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         ARROW = 8000, SPEAR = 8500;
 
     /// <summary>
-    /// The original's GET_ATTACK_SPEED with the made-up motions: their lowest DirectInputTime × 1000, truncated from
+    /// The original's shortest time between hits with the made-up motions: their lowest DirectInputTime × 1000, truncated from
     /// a float (0.7 is 699); a motion with 0 or none, or a weapon without motions, counts 1000, as bare-handed
     /// </summary>
     [Theory]
@@ -196,7 +196,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
 
     /// <summary>
     /// Too-fast hits count on the movement's abuse counter: Game:Battle:FastAttacksToKick (50, the original's
-    /// SPEEDHACK_LIMIT_COUNT) of them close the connection
+    /// the original's limit) of them close the connection
     /// </summary>
     [Fact]
     public void FiftyTooFastHits_CloseTheConnection()

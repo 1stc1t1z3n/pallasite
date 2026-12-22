@@ -29,10 +29,10 @@ public class GuildInviteResponseHandler : IGamePacketHandler<GuildInviteResponse
         var guild = await _guildManager.GetGuildByIdAsync(guildId, token);
         if (guild is null) return; // the original ignores an answer for a guild it does not find
 
-        // a refusal only ends the invite: the original's InviteDeny tells nobody
+        // a refusal only ends the invite: the original tells nobody of a refusal
         if (ctx.Packet.WantsToJoin)
         {
-            // checked again, as the original's InviteAccept: the guild may be full or the player in one by now
+            // checked again, as the original does on accepting: the guild may be full or the player in one by now
             var penalty = await _guildManager.GetJoinPenaltyAsync(invitee.Player.Id, token);
             if (guild.GetJoinRefusal(invitee, penalty) is { } refusal)
             {

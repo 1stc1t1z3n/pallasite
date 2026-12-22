@@ -11,7 +11,7 @@ namespace Pallasite.Game.PlayerUtils;
 /// </summary>
 internal static class MetinStones
 {
-    /// <summary>What a failed insert leaves in the socket (ITEM_BROKEN_METIN_VNUM)</summary>
+    /// <summary>What a failed insert leaves in the socket (the broken stone)</summary>
     internal const uint BROKEN_STONE = 28960;
 
     internal const int SUCCESS_PERCENT = 30;
@@ -20,7 +20,7 @@ internal static class MetinStones
 
     /// <summary>
     /// Weapons and armour hold stones; the accessories do not (their sockets hold other values, the original skips
-    /// them with IsAccessoryForSocket)
+    /// them too)
     /// </summary>
     public static bool TakesStones(ItemData? proto) => proto is not null &&
         (proto.IsType(EItemType.WEAPON) ||

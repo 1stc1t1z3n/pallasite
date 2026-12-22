@@ -15,7 +15,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// S2-18: the client sends packets of features the server does not have yet (storage, private shops,
+/// S2-18: the client sends packets of features the server does not have yet (storage, the shop search,
 /// fishing, guild bank...). Each one is read, answered with one line or nothing, and the player stays connected:
 /// clicking Storage no longer logs him out.
 /// </summary>
@@ -37,14 +37,14 @@ public sealed class ClientPacketsTests(TestServer server) : IClassFixture<TestSe
         await bot.SendAsync(new SafeboxItemMove { FromWindow = WindowType.INVENTORY, ToWindow = WindowType.INVENTORY, Count = 1 }, ct);
         await bot.SendAsync(new MallCheckout { StoragePosition = 1, Window = WindowType.INVENTORY, Position = 2 }, ct);
 
-        // private shops, the two ends of the search and a shop with items
+        // private shops: a shop whose items are not the player's is refused; the search is not there yet
         await bot.SendAsync(new MyShopBuild
         {
             Sign = "Loja", Days = 1,
             Items = [new MyShopItem { ItemId = TestServer.Sword, Count = 1, Window = WindowType.INVENTORY, Price = 10 }]
         }, ct);
-        await bot.WaitForAsync<ChatOutcoming>(m => IsNotAvailable(m, "private shops", "lojas"), Wait, ct);
         await bot.SendAsync(new PrivateShopSearch { ItemName = "Sword", MaxLevel = 99 }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => IsNotAvailable(m, "shop search", "pesquisa"), Wait, ct);
         await bot.SendAsync(new PrivateShopSearchBuy { Position = 1, ShopPid = 7 }, ct);
         await bot.SendAsync(new PrivateShopSearchClose(), ct);
 

@@ -47,6 +47,11 @@ public enum MoveReason : short
 
     /// <summary>A command every player may use (no permission needed) moved something</summary>
     PlayerCommand = 18,
+
+    // 19 and 20 are taken by the storage of the account (S2-60), 21 by the split of a stack
+
+    /// <summary>Sold in a private shop: the item from the seller to the buyer, and the yang the other way</summary>
+    PrivateShop = 22,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>
