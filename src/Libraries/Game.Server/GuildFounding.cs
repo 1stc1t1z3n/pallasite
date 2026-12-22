@@ -142,6 +142,9 @@ internal static class GuildFounding
             founded = await LeaderIsMemberAsync(scopes, guild.Id, player.Player.Id);
             logger.LogError(e, "Founding a guild for player {PlayerId} may or may not have been written; the leader is a member: {Found}",
                 player.Player.Id, founded);
+            // Nothing is given back in memory, whatever the lookup says: a commit that lands late can overtake the read, and the
+            // yang would be made twice. The queue has ended the session (a discarded or refused write dead-letters the player),
+            // and the next login reads the database, which is the truth.
             return;
         }
         finally
@@ -187,7 +190,7 @@ internal static class GuildFounding
     private const int AbandonAttempts = 3;
 
     /// <summary>Whether the database has the player as a member of the guild; false when it cannot be asked (the empty guild is then left to the clean-up)</summary>
-    private static async Task<bool> LeaderIsMemberAsync(IServiceScopeFactory scopes, uint guildId, uint playerId)
+    internal static async Task<bool> LeaderIsMemberAsync(IServiceScopeFactory scopes, uint guildId, uint playerId)
     {
         try
         {
