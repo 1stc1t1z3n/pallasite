@@ -42,6 +42,7 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Sash.IsValid,
@@ -71,14 +72,13 @@ public static class ServiceExtensions
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
-            // PurchasesPerDay, MaxYangPerDay and FightSeconds are read by market ME4: until then the market cannot be turned on (ME4 removes this line)
-            .Validate(o => !o.Market.Enabled, "Game:Market:Enabled cannot be on until the limits of the market (purchases and yang per day, fights) are built")
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
             provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
             provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Channels));
+        services.AddSingleton(provider => new Pallasite.Game.Channels.ChannelState(provider.GetRequiredService<Pallasite.Game.Channels.ChannelInfo>()));
         return services;
     }
 
@@ -134,6 +134,7 @@ public static class ServiceExtensions
         services.AddHostedService<StaffAccountsPublisher>();
         services.AddSingleton<INpcTranslationManager, NpcTranslationManager>();
         services.AddSingleton<IPartyManager, PartyManager>();
+        services.AddSingleton(PartyFinding.PartyFinderHost.Create);
         services.AddSingleton<GuildWars.GuildWarManager>();
         services.AddSingleton<GuildWars.IGuildWarRules>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
         services.AddSingleton<ILoadable>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
@@ -147,6 +148,8 @@ public static class ServiceExtensions
         services.AddSingleton<GuildSync>();
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
+        services.AddSingleton<Teleporters.TeleporterManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Market.MarketService>();
         services.AddHostedService<Market.MarketEndJob>();

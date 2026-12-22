@@ -75,6 +75,14 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     private PlayerEntity _player = null!;
     private readonly IGameConnection _connection = Substitute.For<IGameConnection>();
     private readonly IItemManager _itemManager = CreateItemManager();
+    private readonly Pallasite.API.ISanctionService _sanctions = NoSanctions();
+
+    private static Pallasite.API.ISanctionService NoSanctions()
+    {
+        var sanctions = Substitute.For<Pallasite.API.ISanctionService>();
+        sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<Guid>>([]));
+        return sanctions;
+    }
     private readonly WriteFailures _writeFailures = new();
     private readonly FlakyRedisStore _serverCache = new(new InMemoryRedisStore());
     private readonly InMemoryRedisStore _sharedCache = new(); // what every core of a test shares
@@ -179,6 +187,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             .AddSingleton<EventSystem>()
             .Replace(new ServiceDescriptor(typeof(IWorld), _ => _world, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _time, ServiceLifetime.Singleton))
+            .AddSingleton<Pallasite.API.ISanctionService>(_sanctions)
             .AddSingleton<IInterceptor>(_writeFailures)
             .AddSingleton<IInterceptor>(_commits)
             .AddSingleton<IInterceptor>(_contexts)

@@ -281,6 +281,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             if (epoch != _epoch) return;
+            if (p.WhyNot(Activity.Storage) is not null) // the reads took time: a market request or a yang unit may have begun
+            {
+                Close(p);
+                return;
+            }
+
             _settings = settings;
             Load(items);
             _state = State.Open;

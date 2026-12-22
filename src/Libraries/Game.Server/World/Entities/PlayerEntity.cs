@@ -404,6 +404,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
         _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
+        _onlyCopied = _scope.ServiceProvider.GetService<IOnlyCopied>();
+        _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
@@ -1154,6 +1156,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (fromX, fromY) = (PositionX, PositionY);
         PositionX = x;
         PositionY = y;
+        _putHere = true; // no portal takes who was pushed on it
         _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
     }
 
@@ -1171,6 +1174,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         PositionX = x;
         PositionY = y;
+        _putHere = true; // no portal takes who did not walk to it
 
         // Reset movement info
         Stop();
@@ -2835,6 +2839,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
+
+    /// <summary>The player does not want to be asked into a party, and no party of the finder takes him; for the session, until the options window (F2-25) keeps it</summary>
+    internal bool RefusesParty { get; set; }
+
+    /// <summary>The flag of a guild war fight is on</summary>
+    internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);
 
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);

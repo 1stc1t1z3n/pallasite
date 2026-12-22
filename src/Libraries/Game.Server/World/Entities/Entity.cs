@@ -295,6 +295,7 @@ public abstract partial class Entity : IEntity
     {
         LastAttacker = attacker;
         LastHitAt = attacker.HitClock;
+        attacker.NoteHitDealt();
         KnockbackPending = true;
     }
 
@@ -733,6 +734,9 @@ public abstract partial class Entity : IEntity
                 $"{attacker}->{this} Ignoring damage inside NoPvP zone -> {damage} (should never happen)");
             return -1;
         }
+
+        (attacker as PlayerEntity)?.NoteFight();
+        (this as PlayerEntity)?.NoteFight();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one

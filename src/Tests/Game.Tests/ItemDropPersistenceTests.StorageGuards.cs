@@ -597,7 +597,8 @@ public partial class ItemDropPersistenceTests
             await unit.CommitAsync();
         };
 
-        await act.Should().ThrowAsync<StorageConflictException>($"{provider} refuses the cell by its index");
+        (await act.Should().ThrowAsync<StorageConflictException>($"{provider} refuses the cell by its index")).Which.Market
+            .Should().BeFalse("a cell of the player's own storage is not a market hold");
         Queue.DeadLettered.Should().Be(dead);
         ClosesOf(_connection).Should().Be(0, "the session goes on");
         (await StoredAsync()).Should().ContainSingle(x => x.Id == other.Id);

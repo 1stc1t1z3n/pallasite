@@ -112,6 +112,18 @@ public class ClientVersionPacketTests
     }
 
     [Fact]
+    public void TheGameServersLoginFailed_IsTheSamePacketAsTheAuths_ByteForByte()
+    {
+        // TPacketGCLoginFailure: header 7, status (9 bytes)
+        var game = _serializer.Serialize(new Pallasite.API.Packets.GameLoginFailed { Status = "FULL" });
+        game.Should().Equal(_serializer.Serialize(new LoginFailed { Status = "FULL" }));
+        game.Should().HaveCount(10);
+        game[0].Should().Be(0x07);
+        Encoding.ASCII.GetString(game, 1, 4).Should().Be("FULL");
+        game[5].Should().Be(0);
+    }
+
+    [Fact]
     public void LoginFailed_AndLoginSuccess_OfTheOriginalProtocol_AreUnchanged()
     {
         // TPacketGCLoginFailure: header, status (9 bytes); "VERSION" fits with its terminator
