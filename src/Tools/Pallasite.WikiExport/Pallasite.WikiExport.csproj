@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>Pallasite.WikiExportTool</RootNamespace>
+        <AssemblyName>pallasite-wiki-export</AssemblyName>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Game.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Libraries\Game.Server\Game.Server.csproj"/>
+    </ItemGroup>
+
+</Project>

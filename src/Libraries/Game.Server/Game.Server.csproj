@@ -24,6 +24,7 @@
         <InternalsVisibleTo Include="Core.Tests"/>
         <InternalsVisibleTo Include="E2E"/>
         <InternalsVisibleTo Include="Game.Benchmarks"/>
+        <InternalsVisibleTo Include="pallasite-wiki-export"/>
     </ItemGroup>
 
     <ItemGroup>

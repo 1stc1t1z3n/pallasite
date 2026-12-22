@@ -39,6 +39,19 @@ public sealed class EconomyDropsTests : IAsyncDisposable
     private readonly List<PlayerEntity> _players = [];
     private uint _vid = 100;
 
+    /// <summary>
+    /// The grades of the spirit stones come from the configuration: with a type the binder leaves empty, the death of every metin in the
+    /// list threw instead of dropping its stone.
+    /// </summary>
+    [Fact]
+    public void TheGradesOfTheSpiritStonesAreReadFromTheConfiguration()
+    {
+        using var services = new ServiceCollection().AddSingleton<IConfiguration>(new ConfigurationBuilder().AddPallasiteDefaults().Build()).AddGameOptions().BuildServiceProvider();
+        var metin = services.GetRequiredService<IOptions<GameOptions>>().Value.Drops.MetinStones.Single(m => m.MonsterProtoId == 8005);
+        metin.RankChance.ToArray().Should().Equal(30, 30, 30, 9, 1);
+        DropProvider.StoneGrade(metin.RankChance, 100).Should().Be(4);
+    }
+
     public EconomyDropsTests()
     {
         System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance); // DropProvider's static reader needs EUC-KR, whatever test runs first
