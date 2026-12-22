@@ -24,8 +24,8 @@ Last review: 23 Dec 2026 (statuses from the merged pull requests; before that, 2
   (PR 6), guild founding (PR 5, PR 15), trades and item upgrading, stacks in the bag (PR 9), experience and drop rules
   (PR 8, 12, 18, 20, 21, 22), dodge and block (PR 23), rankings and personal data in the management API (PR 16) and
   migrations tested on real MySQL and PostgreSQL in CI (PR 13), every message in Portuguese and English (PR 32), the economy
-  counters (PR 34), party roles (PR 45), the bag sort (PR 56) and the design of dungeon instances (PR 63). In review: guild
-  wars (PR 17).
+  counters (PR 34), party roles (PR 45), the bag sort (PR 56), the design of dungeon instances (PR 63), guild wars (PR 17), boxes with prizes (PR 71),
+  login at the first try after a lost connection (PR 62), log rotation (PR 73) and unlimited combat bonuses (PR 72).
 - The main problem: the server is **not ready for real multiplayer** (races between the
   network and the tick, blocking I/O in the tick, unnecessary work per tick). See ADR-001.
 
