@@ -84,7 +84,7 @@ internal sealed class PartyFinder
     {
         public Ask? Open;
         public readonly Queue<long> AskTimes = new();
-        public long ListAfter, GetStart = long.MinValue;
+        public long ListAfter, GetStart = long.MinValue / 2;
         public int Gets;
     }
 
@@ -112,6 +112,10 @@ internal sealed class PartyFinder
     public bool Enabled => _options.Enabled;
 
     public int Listings => _listings.Count;
+
+    /// <summary>How many each table holds (for the tests and the logs of the server)</summary>
+    public (int Listings, int Asks, int Accounts, int Pairs, int Ended, int Tells, int Pages) Sizes =>
+        (_listings.Count, _asks.Count, _accounts.Count, _pairs.Count, _ended.Count, _tells.Count, _pages.Count);
 
     private long Now => (long)(_time.GetUtcNow() - _epoch).TotalMilliseconds;
 
