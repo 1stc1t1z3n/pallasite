@@ -360,7 +360,17 @@ public partial class ItemDropPersistenceTests
         commands.CanUseCommand(Arg.Any<IPlayerEntity>(), "market_review").Returns(call => ReferenceEquals(call.Arg<IPlayerEntity>(), other));
         _world.GetPlayers().Returns([_player, other]);
         var tick = new SimulationThread();
-        await Task.Run(tick.Enter, TestContext.Current.CancellationToken); // the tick is another thread than this one
+        // the tick is another thread than this one, and it stays alive (a finished thread's id can be given to another)
+        using var tickEntered = new ManualResetEventSlim();
+        using var endTick = new ManualResetEventSlim();
+        var tickThread = new Thread(() =>
+        {
+            tick.Enter();
+            tickEntered.Set();
+            endTick.Wait();
+        }) { IsBackground = true };
+        tickThread.Start();
+        tickEntered.Wait(TestContext.Current.CancellationToken);
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time,
             NullLogger<MarketService>.Instance, commands, tick);
         var item = await BagItemAsync(MARKET_OK);
@@ -373,6 +383,7 @@ public partial class ItemDropPersistenceTests
         while (tick.Posted.TryDequeue(out var work)) work();
         SentTo<ChatOutcoming>(other).Should().NotBeEmpty();
         SentTo<ChatOutcoming>(_player).Should().NotContain(x => x.Message.Contains("[Mercado]", StringComparison.Ordinal));
+        endTick.Set();
     }
 
     [Fact]
