@@ -746,6 +746,33 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await check.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.AsNoTracking().AnyAsync(x => x.PlayerId == BEN, ct)).Should().BeTrue();
     }
 
+    /// <summary>
+    /// A declaration from another core arrives before the read at start: the war is in memory already. The read then adds the wars that
+    /// are not in memory (the other one of the database) and not the one that is: each war once.
+    /// </summary>
+    [Fact]
+    public async Task ReadingTheWars_AfterTheMessageOfOne_AddsTheOthers_AndNotThatOneAgainAsync()
+    {
+        var fresh = NewManager();
+        var soon = DateTime.UtcNow.AddMinutes(5);
+        fresh.Apply(new GuildWarManager.Message
+        {
+            OwnerCore = Guid.NewGuid(), Kind = GuildWarManager.MessageKind.Declared, WarId = 77, A = _alpha, B = _bravo, NameA = "Alpha",
+            NameB = "Bravo", DeclaredBy = _alpha, ExpiresAt = soon
+        });
+        fresh.WarCount.Should().Be(1, "the message put the war in memory");
+
+        fresh.ReadWars = _ => Task.FromResult(new[]
+        {
+            new StoredWar(77, _alpha, _bravo, "Alpha", "Bravo", _alpha, 0, GuildWarStatus.Declared, soon, null, null, null, 0, 0),
+            new StoredWar(78, _alpha, _charlie, "Alpha", "Charlie", _alpha, 0, GuildWarStatus.Declared, soon, null, null, null, 0, 0),
+        });
+        await fresh.LoadWarsAsync();
+
+        fresh.WarCount.Should().Be(2, "war 77 once, and war 78 that only the read knew");
+        fresh.Dispose();
+    }
+
     /// <summary>A war message that came before the read at start put the war in memory: the read does not add it a second time</summary>
     [Fact]
     public async Task ReadingTheWars_TwiceOrAfterTheirMessage_KeepsEachWarOnceAsync()

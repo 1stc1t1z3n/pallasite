@@ -325,7 +325,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
     }
 
     /// <summary>What another core did, on the tick</summary>
-    private void Apply(Message m)
+    internal void Apply(Message m)
     {
         if (m.OwnerCore == _id) return;
         var war = _wars.Find(w => w.Id == m.WarId);
