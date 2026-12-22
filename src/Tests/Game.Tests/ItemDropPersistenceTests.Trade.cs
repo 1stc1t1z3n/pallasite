@@ -907,6 +907,36 @@ public partial class ItemDropPersistenceTests
 
     private int _tradesDone;
 
+    // what runs while the answer of a refused trade is still being given (the first connection closed), on another
+    // thread: the overlap of the next step with that answer, which the server's tick never allows
+    private TradeOp[]? _beside;
+
+    [Theory]
+    [InlineData(false)] // the yang and the items both ways
+    [InlineData(true)]
+    public async Task ForcedOverlap_TheNextStepsRunWhileARefusedTradeIsAnswered(bool crash)
+    {
+        _beside = crash ? [new TCrash()] : [new TStart(true), new TOffer(true, 0, 1), new TGold(false, 10), new TFlush()];
+        try
+        {
+            await RunTradesAsync([
+                new TStart(true), new TOffer(true, 2, 0), new TGold(true, 100), new TOffer(false, 0, 0),
+                new TGold(false, 50), new TDatabaseFails(), new TBothAccept(true), new TAwaitAnswer(), new TFlush(),
+            ]);
+        }
+        finally
+        {
+            _beside = null;
+        }
+
+        _overlapped.Should().BeTrue("the steps ran beside the answer");
+    }
+
+    private bool _overlapped;
+    private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed record TAwaitAnswer : TradeOp; // until the refused trade's answer has been held beside the steps
+
     private async Task RunTradesAsync(TradeOp[] ops)
     {
         const uint start = 1_000;
@@ -939,6 +969,28 @@ public partial class ItemDropPersistenceTests
             players[n].PositionY = 100;
         }
 
+        ItemInstance[][]? mine = null;
+        if (_beside is { } beside)
+        {
+            var once = 0;
+            connections[0].When(x => x.Close(Arg.Any<bool>())).Do(_ =>
+            {
+                // the trade's own answer (ObserveAsync: the first session aborted; the second, the marks and the
+                // counters still to come), not the queue's report of the dead letter before it
+                if (!new System.Diagnostics.StackTrace().ToString().Contains("ObserveAsync", StringComparison.Ordinal) ||
+                    Interlocked.Exchange(ref once, 1) != 0) return;
+                var steps = Task.Run(async () =>
+                {
+                    foreach (var op in beside) await ApplyTradeOpAsync(op, players, connections, mine!);
+                });
+                // the answer waits here (on the queue's thread) while the steps run, up to half a second
+#pragma warning disable VSTHRD002 // the point: hold the answer while the steps run
+                _overlapped = !steps.Wait(TimeSpan.FromMilliseconds(500)) || steps.IsCompletedSuccessfully;
+#pragma warning restore VSTHRD002
+                _answered.TrySetResult();
+            });
+        }
+
         var all = new List<ItemInstance>();
         foreach (var player in players)
         {
@@ -950,7 +1002,7 @@ public partial class ItemDropPersistenceTests
 
         await Queue.FlushAsync();
         var failed = Queue.DeadLettered + Queue.StaleRefused;
-        var mine = new[] { all.Take(6).ToArray(), all.Skip(6).ToArray() };
+        mine = new[] { all.Take(6).ToArray(), all.Skip(6).ToArray() };
         try
         {
             for (var step = 0; step < ops.Length; step++)
@@ -1038,6 +1090,9 @@ public partial class ItemDropPersistenceTests
                 await players[1].OnDespawnAsync();
                 break;
             case TDatabaseFails: await FailOnAsync(FAIL_UPDATE); break;
+            case TAwaitAnswer:
+                await _answered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+                break;
             case TFlush:
                 await StopFailingAsync();
                 await Queue.FlushAsync();
