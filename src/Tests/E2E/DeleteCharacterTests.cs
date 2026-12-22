@@ -38,7 +38,7 @@ public sealed class DeleteCharacterTests(TestServer server) : IClassFixture<Test
     {
         var ct = TestContext.Current.CancellationToken;
         var id = await CreateAndLeaveInLoadingAsync("apaga2", "Apaga2", ct);
-        // a login of the account waits for the close of its other connections
+        await server.WaitForTheSessionToEndAsync("apaga2", ct);
         await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "apaga2", TestServer.Password,
             cancellationToken: ct);
 
