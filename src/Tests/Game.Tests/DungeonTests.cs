@@ -1,0 +1,301 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.Game;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+
+namespace Game.Tests;
+
+/// <summary>DG-03b: the file of a dungeon, and what the guard refuses before anything is made</summary>
+public sealed class DungeonTests : IDisposable
+{
+    private const string Good = """
+        { "id": "cave", "map": "test_map",
+          "entry": { "npc": 9000, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
+          "exit": { "map": "test_map", "x": 600, "y": 600 },
+          "timeLimitSeconds": 600 }
+        """;
+
+    private readonly TickWorld _tick = new(0, 0);
+    private uint _nextId = 900;
+
+    public void Dispose() => _tick.Dispose();
+
+    private DungeonManager Manager => _tick.Get<DungeonManager>();
+
+    // the manager of the DI has the world of the container, not the one of the TickWorld: this one has this world, for the way in
+    private DungeonManager? _mine;
+
+    private DungeonManager Mine => _mine ??= new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
+        new Microsoft.Extensions.FileProviders.NullFileProvider(), _tick.World, _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>(),
+        _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
+
+    private (PlayerEntity Player, FakeConnection Connection) NewPlayer(int level = 10)
+    {
+        var data = new PlayerData
+        {
+            Id = _nextId++, Name = $"D{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
+        };
+        var connection = new FakeConnection(_tick.Get<IServerBase>());
+#pragma warning disable CA2000 // the world owns it
+        var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
+#pragma warning restore CA2000
+        connection.Player = player;
+        player.SetPoint(EPoint.LEVEL, (uint)level);
+        _tick.World.SpawnEntity(player);
+        _tick.Tick();
+        return (player, connection);
+    }
+
+    private static string Without(string field, string replacement = "") => Good.Replace(field, replacement);
+
+    [Fact]
+    public void AGoodFile_IsRead()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+
+        file.Id.Should().Be("cave");
+        file.Entry.Should().Be(new DungeonEntry(9000, 5, 50, 1, 4, 500, 500));
+        file.Exit.Should().Be(new DungeonExit("test_map", 600, 600));
+        file.TimeLimitSeconds.Should().Be(600);
+    }
+
+    [Theory]
+    [InlineData("\"id\": \"cave\"", "\"id\": \"Cave 1\"", "id")]
+    [InlineData("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 0", "timeLimitSeconds")]
+    [InlineData("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 99999999", "no copy lives for ever")]
+    [InlineData("\"minLevel\": 5, \"maxLevel\": 50", "\"minLevel\": 60, \"maxLevel\": 50", "minLevel")]
+    [InlineData("\"minPlayers\": 1, \"maxPlayers\": 4", "\"minPlayers\": 1, \"maxPlayers\": 9", "minPlayers")]
+    [InlineData("\"npc\": 9000", "\"npc\": 0", "guard")]
+    [InlineData("\"x\": 500, \"y\": 500", "\"x\": -1, \"y\": 500", "coordinate")]
+    [InlineData("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 600, \"phases\": []", "phases")]
+    [InlineData("\"exit\": { \"map\": \"test_map\", \"x\": 600, \"y\": 600 },", "", "exit")]
+    [InlineData("{ \"id\"", "{ \"id\" ?", "line")]
+    public void AFileThatIsWrong_StopsTheStart_WithTheFileAndTheReason(string find, string replace, string why)
+    {
+        var act = () => DungeonFile.Parse("cave.json", Good.Replace(find, replace));
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave.json").And.Contain(why);
+    }
+
+    [Fact]
+    public void AnEntryThatIsOutsideTheMap_OrOnAnotherProcess_StopsTheStart()
+    {
+        void Check(string json)
+        {
+            Manager.Set([DungeonFile.Parse("cave.json", json)]);
+            Manager.Validate(_tick.World);
+        }
+
+        ((Action)(() => Check(Good.Replace("\"x\": 500, \"y\": 500", "\"x\": 999999, \"y\": 500")))).Should().Throw<FatalLoadException>()
+            .Which.Message.Should().Contain("entry is outside");
+        ((Action)(() => Check(Good.Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"nowhere\""))))
+            .Should().Throw<FatalLoadException>().Which.Message.Should().Contain("not a map of this process");
+        ((Action)(() => Check(Good))).Should().NotThrow();
+    }
+
+    private DungeonManager ManagerOver(Microsoft.Extensions.FileProviders.IFileProvider files) => new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
+        files, _tick.World,
+        _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>(), _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
+
+    [Theory]
+    [InlineData("\"other\"", 9000, "guard 9000")]
+    [InlineData("\"cave\"", 9001, "id cave")]
+    public async Task TwoFilesWithTheSameIdOrTheSameGuard_StopTheStart_AndSaySoAsync(string second, uint npc, string why)
+    {
+        var folder = Directory.CreateTempSubdirectory("qc-dungeons-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), Good, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "b.json"),
+                Good.Replace("\"cave\"", second).Replace("9000", npc.ToString(System.Globalization.CultureInfo.InvariantCulture)), TestContext.Current.CancellationToken);
+
+            using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
+            var act = () => ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
+
+            (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("dungeons/b.json").And.Contain(why);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AFolderOfGoodFiles_IsRead_AndNoFolderMeansNoDungeonAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("qc-dungeons-");
+        try
+        {
+            using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
+            var none = ManagerOver(files);
+            await none.LoadAsync(TestContext.Current.CancellationToken);
+            none.Count.Should().Be(0, "nothing of this exists for a player");
+
+            Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), Good, TestContext.Current.CancellationToken);
+            var one = ManagerOver(files);
+            await one.LoadAsync(TestContext.Current.CancellationToken);
+
+            one.Count.Should().Be(1);
+            one.GetByNpc(9000)!.Id.Should().Be("cave");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 4, 3, "level")]
+    [InlineData(2, 4, 10, "players")]
+    [InlineData(1, 4, 99, "level")]
+    public void TheGuardRefuses_WhatDoesNotFit_AndMakesNothing(int minPlayers, int maxPlayers, int level, string _)
+    {
+        var file = DungeonFile.Parse("cave.json", Good.Replace("\"minPlayers\": 1, \"maxPlayers\": 4", $"\"minPlayers\": {minPlayers}, \"maxPlayers\": {maxPlayers}"));
+        Manager.Set([file]);
+        var (leader, _) = NewPlayer(level);
+
+        Manager.TryEnter(leader, file).Should().BeFalse();
+
+        _tick.World.Copies.Should().BeEmpty();
+        _tick.World.PlaceCount.Should().Be(0);
+        leader.WarpTo.Should().BeNull();
+    }
+
+    [Fact]
+    public void TheGuardMap_IsTheMapOfTheDungeon_UnlessTheEntryNamesAnother()
+    {
+        DungeonFile.Parse("cave.json", Good).GuardMap.Should().Be("test_map");
+        var other = Good.Replace("\"npc\": 9000,", "\"npc\": 9000, \"map\": \"village\",");
+        DungeonFile.Parse("cave.json", other).GuardMap.Should().Be("village");
+        DungeonFile.Parse("cave.json", other).Map.Should().Be("test_map", "what is copied does not change");
+        var empty = Good.Replace("\"npc\": 9000,", "\"npc\": 9000, \"map\": \" \",");
+        var act = () => DungeonFile.Parse("cave.json", empty);
+        act.Should().Throw<FatalLoadException>().WithMessage("*entry.map*");
+    }
+
+    [Fact]
+    public void AMemberInAMarketWindow_StopsTheParty()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, _) = NewPlayer();
+        leader.MarketBusy = true;
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnAccount_CannotHoldMoreCopiesThanTheLimit_WhoeverCameIn()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Dungeons;
+        (options.EntryEverySeconds, options.MaxLivePerAccount) = (0, 1);
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (first, _) = NewPlayer();
+        var (second, secondConnection) = NewPlayer();
+
+        Mine.TryEnter(first, file).Should().BeTrue();
+        var sent = secondConnection.Sent;
+        Mine.TryEnter(second, file).Should().BeFalse("the account has a copy open");
+
+        _tick.World.Copies.Should().ContainSingle();
+        secondConnection.Sent.Should().BeGreaterThan(sent, "it is told why");
+    }
+
+    [Fact]
+    public void ACopyOfADungeon_NobodyIsInAnyMore_ClosesSoon_AndNotAfterTheIdleTimeOfAnyCopy()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        Manager.Set([file]);
+        var (leader, _) = NewPlayer();
+        Mine.TryEnter(leader, file).Should().BeTrue("the warp is refused here, so the place goes and nobody is in the copy");
+        var copy = _tick.World.Copies.Should().ContainSingle().Subject;
+        copy.IdleLimit.Should().Be(TimeSpan.FromSeconds(15));
+
+        for (var i = 0; i < 20; i++) _tick.Tick(1_000);
+
+        _tick.World.Copies.Should().BeEmpty("15 seconds empty, long before the 300 of the other copies");
+    }
+
+    [Fact]
+    public void WhoFights_CannotLeaveByItsOwnWill_UnlessDeadOrTheWaitIsOver()
+    {
+        var (player, connection) = NewPlayer();
+        var copy = _tick.World.MakeCopy("test_map", 9)!;
+        _tick.World.Enter(player.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        player.LeaveByWill(10).Should().BeTrue("there is a copy");
+        connection.Closed.Should().BeTrue("no fight: it goes (the warp is refused here, which ends the session)");
+
+        var (fighter, fightConnection) = NewPlayer();
+        var other = _tick.World.MakeCopy("test_map", 10)!;
+        _tick.World.Enter(fighter.Player.Id, other, (50_000, 50_000), (60_000, 60_000));
+        fighter.MarkFight();
+        var sent = fightConnection.Sent;
+
+        fighter.LeaveByWill(10).Should().BeTrue();
+
+        fightConnection.Closed.Should().BeFalse("it fights: it stays");
+        fightConnection.Sent.Should().BeGreaterThan(sent, "and is told");
+        fighter.InFight(10).Should().BeTrue();
+        fighter.InFight(0).Should().BeFalse("0 turns the wait off");
+        _tick.Tick(11_000);
+        fighter.InFight(10).Should().BeFalse("the wait is over");
+        NewPlayer().Player.LeaveByWill(10).Should().BeFalse("no copy, nothing to leave");
+    }
+
+    [Fact]
+    public void ACharacterThatHasAPlaceInAnotherCopy_IsRefused()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        Manager.Set([file]);
+        var (placed, _) = NewPlayer();
+        var other = _tick.World.MakeCopy("test_map", 5)!;
+        _tick.World.Enter(placed.Player.Id, other, (50_000, 50_000), (60_000, 60_000));
+
+        Manager.TryEnter(placed, file).Should().BeFalse("a place in another copy");
+        _tick.World.Copies.Should().ContainSingle().Which.Should().BeSameAs(other);
+    }
+
+    [Fact]
+    public void OnlyTheLeaderOfAParty_AndOnlyFromTheMapOfTheEntrance_OpensTheWay()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        Manager.Set([file]);
+        var (inCopy, _) = NewPlayer();
+        var copy = _tick.World.MakeCopy("test_map", 6)!;
+        inCopy.SpawnedOn = copy;
+
+        Manager.TryEnter(inCopy, file).Should().BeFalse("the map of the entrance is the map of the world, not a copy of it");
+        _tick.World.Copies.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void ThePlaceThatEndsWhereTheCharacterIsNot_TakesItsCopyPlaceAway_AndOnACopyItStaysUntilTheWarp()
+    {
+        var (away, _) = NewPlayer();
+        var (inside, _) = NewPlayer();
+        var copy = _tick.World.MakeCopy("test_map", 7)!;
+        var other = _tick.World.MakeCopy("test_map", 8)!;
+        _tick.World.Enter(away.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        _tick.World.Enter(inside.Player.Id, other, (50_000, 50_000), (60_000, 60_000));
+        inside.SpawnedOn = other; // as if it had come in
+        away.CopyPlace.Should().NotBeNull();
+
+        _tick.World.RemovePlace(away.Player.Id);
+        _tick.World.RemovePlace(inside.Player.Id);
+
+        away.CopyPlace.Should().BeNull("it is not on that copy: its saves write where it is");
+        inside.CopyPlace.Should().NotBeNull("on the copy it keeps writing the exit until its warp sets the destination");
+    }
+}

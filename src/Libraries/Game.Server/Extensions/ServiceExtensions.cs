@@ -128,6 +128,9 @@ public static class ServiceExtensions
         services.AddSingleton<GuildSync>();
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
+        services.AddSingleton<Pallasite.Game.Dungeons.DungeonManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Market.MarketService>();
         services.AddHostedService<Market.MarketEndJob>();

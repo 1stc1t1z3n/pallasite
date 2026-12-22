@@ -49,6 +49,10 @@ public sealed class HeadlessClient : IAsyncDisposable
     private readonly List<PacketLogEntry> _log = [];
     private readonly TimeSpan _timeout;
     private PacketConnection? _game;
+    private IPEndPoint? _gameEndpoint;
+    private uint _token;
+    private uint[] _xteaKey = [];
+    private byte _slot;
     private CipherClientOptions? _cipherOptions;
     private int _syncs;
     private TimeSpan? _lastAttack;
@@ -180,6 +184,7 @@ public sealed class HeadlessClient : IAsyncDisposable
             token = ((LoginSuccess)reply).Key;
         }
 
+        (_gameEndpoint, _token, _xteaKey) = (gameEndpoint, token, xteaKey);
         _game = await ConnectAsync("game", gameEndpoint, MODE_GAME, cancellationToken);
         await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOGIN, _timeout, cancellationToken);
         await _game.SendAsync(new TokenLogin { Username = Username, Key = token, Xteakeys = xteaKey },
@@ -228,9 +233,36 @@ public sealed class HeadlessClient : IAsyncDisposable
             list[slot] = success.Character;
         }
 
+        _slot = (byte)slot;
         await Game.SendAsync(new SelectCharacter { Slot = (byte)slot }, cancellationToken);
         await Game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOADING, _timeout, cancellationToken);
         return list[slot];
+    }
+
+    /// <summary>
+    /// Waits for the <see cref="Warp"/> and answers it as the client does: it connects to the game server again with the key the login
+    /// gave (the server issued it again before the Warp), takes the same character and enters the game. Returns the Warp.
+    /// </summary>
+    public async Task<Warp> FollowWarpAsync(CancellationToken cancellationToken = default)
+    {
+        var warp = await WaitForAsync<Warp>(null, _timeout, cancellationToken);
+        await ReconnectAsync(cancellationToken);
+        return warp;
+    }
+
+    /// <summary>The game connection is made again, as after a Warp: token login, the same character, the game</summary>
+    public async Task ReconnectAsync(CancellationToken cancellationToken = default)
+    {
+        var endpoint = _gameEndpoint ?? throw new InvalidOperationException("Not logged in");
+        if (_game is not null) await _game.DisposeAsync();
+        _game = await ConnectAsync("game", endpoint, MODE_GAME, cancellationToken);
+        await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOGIN, _timeout, cancellationToken);
+        await _game.SendAsync(new TokenLogin { Username = Username, Key = _token, Xteakeys = _xteaKey }, cancellationToken);
+        await _game.WaitForAsync<Empire>(null, _timeout, cancellationToken);
+        Characters = await _game.WaitForAsync<Characters>(null, _timeout, cancellationToken);
+        await _game.SendAsync(new SelectCharacter { Slot = _slot }, cancellationToken);
+        await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOADING, _timeout, cancellationToken);
+        await EnterGameAsync(cancellationToken);
     }
 
     /// <summary>Sends <see cref="EnterGame"/> and waits until the server is in the game phase</summary>

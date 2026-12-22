@@ -292,6 +292,11 @@ internal sealed class TickWorld : IDisposable
 
     public void Dispose()
     {
+        // what the players' saves queued is written while the database is still there: after it closes, a write only fails
+        // with "no such table", and a real error of the same kind would be lost among those
+#pragma warning disable VSTHRD002 // a fixture that is not async
+        _services.GetService<WriteBehindQueue>()?.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         _server.Dispose();
         _db.Dispose();
         _logs.Dispose();
