@@ -249,7 +249,10 @@ public partial class World : IWorld
         (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
+        (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
     }
+
+    private Matches.MatchManager? _matches;
 
     private PartyFinding.PartyFinder? _finder;
 
