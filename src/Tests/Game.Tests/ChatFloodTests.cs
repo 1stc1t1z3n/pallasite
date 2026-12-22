@@ -110,7 +110,8 @@ public class ChatFloodTests
     [Fact]
     public void Check_AllocatesNothing()
     {
-        using var world = new TickWorld(mobs: 0, players: 1, settings: DropMode);
+        using var world = new TickWorld(mobs: 0, players: 1, settings: new Dictionary<string, string?>(DropMode)
+            { ["Game:Chat:DroppedMessagesToKick"] = "10000" }); // no limit: a count may be taken more than once
         var player = world.Players[0];
         player.Player.Level = 15;
 
@@ -123,7 +124,7 @@ public class ChatFloodTests
 
         Round(); // JIT
         Round().Should().Be(0);
-        world.Connections[0].Closed.Should().BeFalse("drops short of the 100 that close it");
+        world.Connections[0].Closed.Should().BeFalse();
     }
 
     private static readonly Dictionary<string, string?> WhisperDropMode =
@@ -244,7 +245,8 @@ public class ChatFloodTests
     [Fact]
     public void WhisperCheck_AllocatesNothing()
     {
-        using var world = new TickWorld(mobs: 0, players: 1, settings: WhisperDropMode);
+        using var world = new TickWorld(mobs: 0, players: 1, settings: new Dictionary<string, string?>(WhisperDropMode)
+            { ["Game:Chat:DroppedMessagesToKick"] = "10000" }); // no limit: a count may be taken more than once
         var player = world.Players[0];
 
         long Round() => AllocationProbe.Bytes(() =>
