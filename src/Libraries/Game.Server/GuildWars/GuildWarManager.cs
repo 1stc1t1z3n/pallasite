@@ -39,7 +39,7 @@ public interface IGuildWarRules
 /// point, a few points on its screens: the database keeps the scores written by the clock.
 /// </para>
 /// </summary>
-internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheManager cache, IServiceScopeFactory scopes,
+internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, ICacheManager cache, IServiceScopeFactory scopes,
     IOptions<GameOptions> options, IWorld world, SimulationThread? simulation = null, TimeProvider? time = null)
     : IGuildWarRules, ILoadable, IDisposable
 {
@@ -71,6 +71,9 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         /// <summary>The guild that refused, scored or is gone</summary>
         public uint Guild { get; set; }
         public int Points { get; set; }
+
+        /// <summary>1 when the point was the guild's first kill of that victim in the war</summary>
+        public int NewKill { get; set; }
         public int ScoreA { get; set; }
         public int ScoreB { get; set; }
         public uint Winner { get; set; }
@@ -96,6 +99,14 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         public DateTime EndsAt { get; set; } = stored.EndsAt ?? default;
         public int ScoreA { get; set; } = stored.ScoreA;
         public int ScoreB { get; set; } = stored.ScoreB;
+        public int KillsA { get; set; } = stored.KillsA;
+        public int KillsB { get; set; } = stored.KillsB;
+
+        /// <summary>The time is up: out of the running pairs, no hit and no point, only the end write is left</summary>
+        public bool Over { get; set; }
+
+        /// <summary>Per (killer guild, victim): when the guild last scored on that player and how many times in a row within the window</summary>
+        public Dictionary<(uint Guild, uint Victim), (DateTime At, int Times)> Recent { get; } = [];
         public bool Dirty { get; set; }
         public bool Busy { get; set; }
         public int EndMisses { get; set; }
@@ -118,8 +129,8 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
     private readonly Guid _id = Guid.NewGuid();
     private readonly List<War> _wars = []; // the wars that are not ended (tick only)
     private readonly HashSet<uint> _busy = []; // guilds with a declare or an answer in flight (tick only)
-    private readonly Dictionary<(uint, uint), DateTime> _cool = []; // pair -> until (tick only)
-    private (uint A, uint B)[] _running = []; // read by every hit; replaced, never changed
+    private readonly Dictionary<uint, DateTime> _paced = []; // player -> when the next /war or /nowar is allowed (tick only)
+    private (uint A, uint B, long EndsAt)[] _running = []; // read by every hit; replaced, never changed
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
 
@@ -173,9 +184,10 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         var pairs = _running;
         if (pairs.Length == 0) return false;
         if (a.Player.GuildId is not { } ga || b.Player.GuildId is not { } gb || ga == gb) return false;
-        foreach (var (x, y) in pairs)
+        var now = Now.Ticks;
+        foreach (var (x, y, ends) in pairs)
         {
-            if ((x == ga && y == gb) || (x == gb && y == ga)) return true;
+            if (now < ends && ((x == ga && y == gb) || (x == gb && y == ga))) return true; // never after EndsAt
         }
 
         return false;
@@ -186,16 +198,23 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         if (!AreEnemies(killer, victim)) return false;
         var mine = killer.Player.GuildId!.Value;
         var points = victim.Player.Level;
-        var war = _wars.Find(w => w.Status == GuildWarStatus.OnWar && w.Has(mine) && w.Has(victim.Player.GuildId!.Value));
+        var war = _wars.Find(w => w.Status == GuildWarStatus.OnWar && !w.Over && w.Has(mine) && w.Has(victim.Player.GuildId!.Value));
         if (war is null) return false;
 
-        ApplyPoint(war, mine, points);
-        Announce(Of(MessageKind.Point, war, m => (m.Guild, m.Points) = (mine, points)));
+        // a kill of a player the guild killed a moment ago scores less, then nothing (LadderRules.KillPoints)
+        var key = (mine, victim.Player.Id);
+        var known = war.Recent.TryGetValue(key, out var last);
+        var recent = known && Now - last.At <= TimeSpan.FromMinutes(_options.RepeatKillMinutes) ? last.Times : 0;
+        war.Recent[key] = (Now, recent + 1);
+        var scored = LadderRules.KillPoints(points, recent);
+        var fresh = known ? 0 : 1;
+        ApplyPoint(war, mine, scored, fresh);
+        Announce(Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (mine, scored, fresh)));
         return true;
     }
 
     private void PublishRunning() =>
-        _running = _wars.Where(w => w.Status == GuildWarStatus.OnWar).Select(w => (w.A, w.B)).ToArray();
+        _running = _wars.Where(w => w.Status == GuildWarStatus.OnWar && !w.Over).Select(w => (w.A, w.B, w.EndsAt.Ticks)).ToArray();
 
     // ---- who is who -------------------------------------------------------------------------------------------
 
@@ -221,17 +240,16 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
 
     private bool CanFight(GuildData guild) => guild.Members.Length >= _options.WarMinMembers && guild.LadderPoints > 0;
 
-    private static (uint, uint) Pair(uint a, uint b) => a < b ? (a, b) : (b, a);
-
-    private bool Cooling(uint a, uint b, out int minutes)
+    /// <summary>
+    /// Minutes left before the pair can declare again, read from the rows of their last war or declaration that did not
+    /// become one (so a restart and another core agree); 0 when they can
+    /// </summary>
+    private async Task<int> CoolMinutesAsync(uint a, uint b)
     {
-        minutes = 0;
-        if (!_cool.TryGetValue(Pair(a, b), out var until) || until <= Now) return false;
-        minutes = (int)Math.Ceiling((until - Now).TotalMinutes);
-        return true;
+        if (await _store.LastOverAsync(a, b, _stop.Token) is not { } over) return 0;
+        var until = over.AddMinutes(_options.DeclareCooldownMinutes);
+        return until <= Now ? 0 : (int)Math.Ceiling((until - Now).TotalMinutes);
     }
-
-    private void Cool(uint a, uint b) => _cool[Pair(a, b)] = Now.AddMinutes(_options.DeclareCooldownMinutes);
 
     // ---- the other cores ----------------------------------------------------------------------------------------
 
@@ -277,11 +295,9 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
                 _wars.Add(war);
                 NoteDeclared(war);
                 return;
-            case MessageKind.Started when war is null: // this core never heard of it: it starts from the message
-                war = new War(new StoredWar(m.WarId, m.A, m.B, m.NameA, m.NameB, m.DeclaredBy, m.Type, GuildWarStatus.Waiting,
-                    m.ExpiresAt, m.StartsAt, m.EndsAt, null, m.ScoreA, m.ScoreB, m.OwnerA, m.OwnerB));
-                _wars.Add(war);
-                break;
+            case MessageKind.Started: // believed only if the database says the war runs
+                _ = ApplyStartedMessageAsync(m);
+                return;
         }
 
         if (war is null) return;
@@ -291,9 +307,33 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
             case MessageKind.Refused: ApplyRefused(war, m.Guild); break;
             case MessageKind.Expired: ApplyDropped(war, Texts.WarExpired, false); break;
             case MessageKind.Cancelled: ApplyDropped(war, Texts.WarCancelled, false); break;
-            case MessageKind.Started: ApplyStarted(war); break;
-            case MessageKind.Point: ApplyPoint(war, m.Guild, m.Points); break;
+            case MessageKind.Point: ApplyPoint(war, m.Guild, m.Points, m.NewKill); break;
             case MessageKind.Ended: ApplyEnded(war, m); break;
+        }
+    }
+
+    /// <summary>
+    /// A <c>Started</c> from the cache: whoever can publish there could invent a war, so the war starts here only when the
+    /// row says it runs; a war this core never heard of is built from the row, not from the message
+    /// </summary>
+    private async Task ApplyStartedMessageAsync(Message m)
+    {
+        try
+        {
+            var row = await _store.GetAsync(m.WarId, _stop.Token);
+            if (row is not { Status: GuildWarStatus.OnWar }) return;
+            var war = _wars.Find(w => w.Id == m.WarId);
+            if (war is null)
+            {
+                war = new War(row with { Status = GuildWarStatus.Waiting });
+                _wars.Add(war);
+            }
+
+            ApplyStarted(war);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "A started guild war from the cache could not be checked (war {WarId})", m.WarId);
         }
     }
 
@@ -352,7 +392,6 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
     private void ApplyDropped(War war, Text text, bool everyone)
     {
         if (!_wars.Remove(war)) return;
-        Cool(war.A, war.B);
         foreach (var member in MembersOf(war.A, war.B))
         {
             if (everyone || member.Player.Id == war.OwnerOf(member.Player.GuildId!.Value)) member.SendText(text, war.NameA, war.NameB);
@@ -362,7 +401,6 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
     private void ApplyRefused(War war, uint by)
     {
         if (!_wars.Remove(war)) return;
-        Cool(war.A, war.B);
         foreach (var member in MembersOf(war.A, war.B))
         {
             var mine = member.Player.GuildId!.Value;
@@ -391,11 +429,11 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         SendList(world.GetPlayers(), [(war.A, war.B)], end: false);
     }
 
-    private void ApplyPoint(War war, uint guild, int points)
+    private void ApplyPoint(War war, uint guild, int points, int newKill)
     {
-        if (!war.Has(guild)) return;
-        if (guild == war.A) war.ScoreA += points;
-        else war.ScoreB += points;
+        if (!war.Has(guild) || war.Over) return; // no point after the time is up
+        if (guild == war.A) (war.ScoreA, war.KillsA) = (war.ScoreA + points, war.KillsA + newKill);
+        else (war.ScoreB, war.KillsB) = (war.ScoreB + points, war.KillsB + newKill);
         war.Dirty = true;
         var packet = new GuildWarPoint { Gaining = guild, Other = war.Other(guild), Points = war.ScoreOf(guild) };
         foreach (var member in MembersOf(war.A, war.B)) member.Connection.Send(packet);
@@ -406,7 +444,6 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         if (!_wars.Remove(war)) return;
         (war.ScoreA, war.ScoreB) = (end.ScoreA, end.ScoreB);
         PublishRunning();
-        Cool(war.A, war.B);
         foreach (var member in MembersOf(war.A, war.B))
         {
             var mine = member.Player.GuildId!.Value;
@@ -453,7 +490,7 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
     /// <summary>A player who enters the world: the running wars, and the state of the player's own guild's war</summary>
     public void Enter(IPlayerEntity player)
     {
-        SendList([player], _running, end: false);
+        SendList([player], _running.Select(x => (x.A, x.B)), end: false);
         if (player.Player.GuildId is not { } mine) return;
         foreach (var war in _wars.Where(w => w.Open && w.Has(mine)))
         {
@@ -464,254 +501,25 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         }
     }
 
-    // ---- the commands -----------------------------------------------------------------------------------------
-
-    /// <summary><c>/war name [type]</c>: the leader declares a war on a guild</summary>
-    public async Task DeclareAsync(IPlayerEntity leader, string targetName, int type)
-    {
-        if (leader.Player.GuildId is not { } mine)
-        {
-            leader.SendText(Texts.WarNoGuild);
-            return;
-        }
-
-        if (type != 0)
-        {
-            leader.SendText(Texts.WarTypeUnavailable);
-            return;
-        }
-
-        if (!_busy.Add(mine))
-        {
-            leader.SendText(Texts.WarBusyNow);
-            return;
-        }
-
-        try
-        {
-            var own = await GuildAsync(mine);
-            if (own is null)
-            {
-                leader.SendText(Texts.WarNoGuild);
-                return;
-            }
-
-            if (own.OwnerId != leader.Player.Id)
-            {
-                leader.SendText(Texts.WarNotLeader);
-                return;
-            }
-
-            if (IsAtWar(mine) || _wars.Exists(w => w.Status == GuildWarStatus.Declared && w.DeclaredBy == mine))
-            {
-                leader.SendText(Texts.WarOwnBusy);
-                return;
-            }
-
-            GuildData? target;
-            await using (var scope = scopes.CreateAsyncScope())
-            {
-                target = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildByNameAsync(targetName, _stop.Token);
-            }
-
-            if (target is null)
-            {
-                leader.SendText(Texts.WarUnknownGuild, targetName);
-                return;
-            }
-
-            if (target.Id == mine)
-            {
-                leader.SendText(Texts.WarSelf);
-                return;
-            }
-
-            if (IsAtWar(target.Id))
-            {
-                leader.SendText(Texts.WarTargetBusy, target.Name);
-                return;
-            }
-
-            if (_wars.Exists(w => w.Has(mine) && w.Has(target.Id)))
-            {
-                leader.SendText(Texts.WarAlready);
-                return;
-            }
-
-            if (Cooling(mine, target.Id, out var minutes))
-            {
-                leader.SendText(Texts.WarCooldown, minutes, target.Name);
-                return;
-            }
-
-            if (!CanFight(own))
-            {
-                leader.SendText(Texts.WarCannotFightOwn, _options.WarMinMembers);
-                return;
-            }
-
-            if (!CanFight(target))
-            {
-                leader.SendText(Texts.WarCannotFightTheirs, target.Name, _options.WarMinMembers);
-                return;
-            }
-
-            // ponytail: the target's leader must be on this core; a leader on another core reads as offline
-            if (world.GetPlayerByPid(target.OwnerId) is null)
-            {
-                leader.SendText(Texts.WarLeaderOffline, target.Name);
-                return;
-            }
-
-            var now = Now;
-            var expires = now.AddMinutes(_options.DeclarationMinutes);
-            var id = await _store.DeclareAsync(mine, target.Id, mine, (byte)type, now, expires, _stop.Token);
-            if (id == 0)
-            {
-                leader.SendText(Texts.WarAlready);
-                return;
-            }
-
-            var (a, b) = mine < target.Id ? (own, target) : (target, own);
-            var war = new War(new StoredWar(id, a.Id, b.Id, a.Name, b.Name, mine, (byte)type, GuildWarStatus.Declared,
-                expires, null, null, null, 0, 0, a.OwnerId, b.OwnerId));
-            _wars.Add(war);
-            NoteDeclared(war);
-            await AnnounceAsync(Of(MessageKind.Declared, war));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Declaring a guild war failed for guild {GuildId}", mine);
-            leader.SendText(Texts.WarFailed);
-        }
-        finally
-        {
-            _busy.Remove(mine);
-        }
-    }
-
-    /// <summary><c>/war name</c> when the guild was asked: the leader accepts the declaration of the guild called <paramref name="name"/></summary>
-    public async Task AcceptAsync(IPlayerEntity leader, string name)
-    {
-        if (leader.Player.GuildId is not { } mine) return;
-        if (!_busy.Add(mine))
-        {
-            leader.SendText(Texts.WarBusyNow);
-            return;
-        }
-
-        try
-        {
-            var war = FindDeclaration(mine, name);
-            if (war is null)
-            {
-                leader.SendText(Texts.WarNoDeclaration, name);
-                return;
-            }
-
-            var own = await GuildAsync(mine);
-            if (own?.OwnerId != leader.Player.Id)
-            {
-                leader.SendText(Texts.WarNotLeader);
-                return;
-            }
-
-            var other = war.Other(mine);
-            var theirs = await GuildAsync(other);
-            if (Now >= war.ExpiresAt || war.Status != GuildWarStatus.Declared)
-            {
-                await DropAsync(war, MessageKind.Expired, Texts.WarExpired);
-                return;
-            }
-
-            if (theirs is null || IsAtWar(mine) || IsAtWar(other) || !CanFight(own) || !CanFight(theirs))
-            {
-                await DropAsync(war, MessageKind.Cancelled, Texts.WarCancelled);
-                return;
-            }
-
-            var starts = Now.AddSeconds(_options.WarStartSeconds);
-            var ends = starts.AddSeconds(_options.WarSeconds);
-            if (!await _store.AcceptAsync(war.Id, starts, ends, _stop.Token))
-            {
-                _wars.Remove(war);
-                leader.SendText(Texts.WarFailed);
-                return;
-            }
-
-            ApplyAccepted(war, starts, ends);
-            await AnnounceAsync(Of(MessageKind.Accepted, war));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Accepting a guild war failed for guild {GuildId}", mine);
-            leader.SendText(Texts.WarFailed);
-        }
-        finally
-        {
-            _busy.Remove(mine);
-        }
-    }
-
-    private War? FindDeclaration(uint mine, string name) => _wars.Find(w =>
-        w.Status == GuildWarStatus.Declared && w.Target == mine &&
-        string.Equals(w.NameOf(w.Other(mine)), name, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Whether the guild is asked by a declaration that is still there (for the one command that does both)</summary>
-    public bool HasDeclarationFor(IPlayerEntity leader, string name) =>
-        leader.Player.GuildId is { } mine && FindDeclaration(mine, name) is not null;
-
-    /// <summary><c>/nowar name</c>: the leader of the asked guild refuses</summary>
-    public async Task RefuseAsync(IPlayerEntity leader, string name)
-    {
-        if (leader.Player.GuildId is not { } mine) return;
-        var war = FindDeclaration(mine, name);
-        if (war is null)
-        {
-            leader.SendText(Texts.WarNoDeclaration, name);
-            return;
-        }
-
-        if (war.Busy) return;
-        war.Busy = true;
-        try
-        {
-            var own = await GuildAsync(mine);
-            if (own?.OwnerId != leader.Player.Id)
-            {
-                leader.SendText(Texts.WarNotLeader);
-                return;
-            }
-
-            await _store.DeleteAsync(war.Id, _stop.Token);
-            ApplyRefused(war, mine);
-            await AnnounceAsync(Of(MessageKind.Refused, war, m => m.Guild = mine));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(ex, "Refusing a guild war failed for guild {GuildId}", mine);
-            leader.SendText(Texts.WarFailed);
-        }
-        finally
-        {
-            war.Busy = false;
-        }
-    }
-
-    /// <summary>Drops a war that did not happen because of an answer and tells the leaders of both guilds (here and on the other cores)</summary>
-    private async Task DropAsync(War war, MessageKind kind, Text text)
-    {
-        await _store.DeleteAsync(war.Id, _stop.Token);
-        ApplyDropped(war, text, false);
-        await AnnounceAsync(Of(kind, war));
-    }
-
     // ---- the clock --------------------------------------------------------------------------------------------
 
     /// <summary>Once a second on the tick: declarations that ran out, wars that start or end, scores to write</summary>
     internal void Advance()
     {
         var now = Now;
+        foreach (var key in _paced.Where(x => x.Value <= now).Select(x => x.Key).ToArray()) _paced.Remove(key);
+
+        // the time is up: the war leaves the running pairs at once, before anything is written (a slow or refused write,
+        // or a core that lost the race to end it, changes nothing about the hits)
+        var over = false;
+        foreach (var war in _wars)
+        {
+            if (war.Status != GuildWarStatus.OnWar || war.Over || now < war.EndsAt) continue;
+            war.Over = true;
+            over = true;
+        }
+
+        if (over) PublishRunning();
         foreach (var war in _wars.ToArray())
         {
             if (war.Busy) continue;
@@ -723,7 +531,7 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
                 case GuildWarStatus.Waiting when now >= war.StartsAt:
                     Run(war, () => StartAsync(war));
                     break;
-                case GuildWarStatus.OnWar when now >= war.EndsAt:
+                case GuildWarStatus.OnWar when war.Over:
                     Run(war, () => EndAsync(war));
                     break;
                 case GuildWarStatus.OnWar when war.Dirty && now - war.LastFlush >= FlushEvery:
@@ -760,7 +568,7 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
     // each core does what its clock says; the database lets one do the change and the others apply the same result
     private async Task ExpireAsync(War war)
     {
-        await _store.DeleteAsync(war.Id, _stop.Token);
+        await _store.DropAsync(war.Id, Now, _stop.Token);
         ApplyDropped(war, Texts.WarExpired, false);
     }
 
@@ -769,7 +577,7 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
         var (a, b) = (await GuildAsync(war.A), await GuildAsync(war.B));
         if (a is null || b is null || a.Members.Length < _options.WarMinMembers || b.Members.Length < _options.WarMinMembers)
         {
-            await _store.DeleteAsync(war.Id, _stop.Token);
+            await _store.DropAsync(war.Id, Now, _stop.Token);
             ApplyDropped(war, Texts.WarCancelled, true);
             return;
         }
@@ -787,7 +595,7 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
             case GuildWarStatus.OnWar:
                 ApplyStarted(war);
                 break;
-            case null:
+            case null or GuildWarStatus.Dropped:
                 _wars.Remove(war);
                 break;
         }
@@ -797,7 +605,7 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
     {
         try
         {
-            await _store.SaveScoresAsync(war.Id, war.ScoreA, war.ScoreB, _stop.Token);
+            await _store.SaveScoresAsync(war.Id, war.ScoreA, war.ScoreB, war.KillsA, war.KillsB, _stop.Token);
         }
         catch
         {
@@ -808,7 +616,8 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, ICacheMan
 
     private async Task EndAsync(War war)
     {
-        var end = await _store.EndAsync(war.Id, war.ScoreA, war.ScoreB, Now, TimeSpan.FromHours(_options.LadderRepeatHours), _stop.Token);
+        var end = await _store.EndAsync(war.Id, war.ScoreA, war.ScoreB, war.KillsA, war.KillsB, _options.LadderMinKills, Now,
+            TimeSpan.FromHours(_options.LadderRepeatHours), _stop.Token);
         if (end is null)
         {
             // another core ended it and its message is on the way; if it never comes, this core lets the war go quietly

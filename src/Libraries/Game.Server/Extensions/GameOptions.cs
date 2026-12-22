@@ -271,6 +271,18 @@ public class GuildOptions
 
     /// <summary>Hours in which a repeat war of the same two guilds gives the winner half the ladder gain</summary>
     public int LadderRepeatHours { get; set; } = 12;
+
+    /// <summary>Kills of different victims the winning guild needs in a war for the ladder to move (the war is won either way)</summary>
+    public int LadderMinKills { get; set; } = 5;
+
+    /// <summary>Minutes in which a victim killed again by the same guild gives half the points the second time and none after</summary>
+    public int RepeatKillMinutes { get; set; } = 5;
+
+    /// <summary>Guilds that can ask one guild for a war at the same time</summary>
+    public int WarMaxAsked { get; set; } = 3;
+
+    /// <summary>Seconds a player waits between two <c>/war</c> or <c>/nowar</c> commands</summary>
+    public int WarCommandSeconds { get; set; } = 3;
 }
 
 public class DropOptions

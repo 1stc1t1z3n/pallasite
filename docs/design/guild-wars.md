@@ -20,14 +20,17 @@ All of it is decided by the server. The client only sends two chat commands and 
 1. **Declare.** Only the leader of a guild. The client sends the chat command `/war <guild name> <type>` (the window
    of the guild page). Type 0 is the field war, the only one built; any other type is refused with a text that says it
    is not available. The checks, in this order, each refusal a text in the chat and nothing else happens:
-   1. the player is in a guild and is its leader;
+   0. the player's commands are a few seconds apart (`WarCommandSeconds`);
+   1. the player is in a guild and is its leader (checked from the guild the server holds in memory first, then by the
+      database);
    2. the guild is not at war, and has no declaration of its own waiting for an answer;
    3. the target guild exists and is not the player's own, and is not at war;
    4. nothing is declared between the two (in either direction), and the pair is not cooling down (see
       `DeclareCooldownMinutes`);
    5. the declaring guild can fight: at least `WarMinMembers` members and ladder points above zero;
    6. the target guild can fight (the same, said with the target's name);
-   7. the target's leader is online.
+   7. the target's leader is online;
+   8. the target is asked by fewer than `WarMaxAsked` guilds at the moment.
    The declaration is written (state `Declared`, with its end time), the declaring leader gets a war packet with state
    *send declare*, the target's leader gets one with state *receive declare*, and the client opens its question window.
    The target guild's other members are told nothing.
@@ -45,14 +48,18 @@ All of it is decided by the server. The client only sends two chat commands and 
    with the end time at start plus `WarSeconds`, both scores at zero. Every online member of both guilds gets the war
    packet with state *on war* and a text; the name of the enemy guild is sent first so the client can show it.
 5. **Points.** While the war runs, when a member of one guild kills a member of the other, the killer's guild gets as
-   many points as the level of the victim. The killer and the victim must both be in the world on this core and the
+   many points as the level of the victim. A player the same guild killed a moment ago (within `RepeatKillMinutes`)
+   gives half the level the second time and nothing from the third time on; the kill is a war kill all the same. After
+   the end time nothing counts: the war leaves the list of running pairs when the time is up, before the end is written. The killer and the victim must both be in the world on this core and the
    victim must die from that hit. Kills inside a safe zone cannot happen (nobody can hit there). Both guilds get the
    war point packet with the new total of the guild that scored. A death by a monster, a duel or a fall gives nothing.
 6. **End.** At the end time the guild with more points wins; equal points is a draw. Ladder points move (below),
    the win/draw/loss counts of both guilds move, the war is marked ended with its result, and both guilds' online
    members get the war packet with state *end* and a text with the result and the final points. After the end the
    pair can fight again only after `DeclareCooldownMinutes`.
-7. **Ladder.** The winner gains 5 % of the loser's ladder points, the loser loses 7 % of its own (never below zero);
+7. **Ladder.** The ladder moves only for a real fight: the winning guild must have killed at least `LadderMinKills`
+   different players in the war. Below that the war counts as won (the win and loss counts move, the texts say so) and
+   the ladder points stay as they were. Then the winner gains 5 % of the loser's ladder points, the loser loses 7 % of its own (never below zero);
    rounded down. If the same two guilds ended a war between them in the last 12 hours, the winner's gain is halved.
    A draw changes no points and adds one draw to both guilds.
 8. **Players seeing it.** While a war runs every online player receives the pair in the war list packet, so the
@@ -90,14 +97,19 @@ command that deletes a guild still works: it ends the war as a draw with no ladd
 
 ## Persistence
 
-Table `GuildWars`: id, the two guild ids (lower id first), type, state (`Declared`, `Waiting`, `OnWar`, `Ended`),
-`DeclaredAt`, `ExpiresAt` (declaration), `StartsAt`, `EndsAt`, `EndedAt`, the two scores, the result of an ended war
+Table `GuildWars`: id, the two guild ids (lower id first), type, state (`Declared`, `Waiting`, `OnWar`, `Ended`, and
+`Dropped` for a declaration that did not become a war, kept only until the pair's wait is over), `DeclaredAt`,
+`ExpiresAt` (declaration), `StartsAt`, `EndsAt`, `EndedAt`, the two scores, the two counts of kills of different players, the result of an ended war
 (winner id or none), and a foreign key with cascade delete to both guilds. Guild gets `LadderPoints` (new guilds start
 with `LadderStart`), `Wins`, `Draws` and `Losses`.
 
 State changes (declare, accept, refuse, start, end) are one write each, made by an awaited call whose continuation runs
-on the tick; the end is one transaction that marks the war ended and changes both guilds' numbers, so a crash leaves the
-war running or ended, never half. Scores are kept in memory and written every ten seconds while they change, and with
+on the tick; the end is one transaction whose first statement marks the war ended only if it is still running (when no row
+changes, the process writes nothing and reads the result), and then changes both guilds' numbers with relative updates,
+so a crash leaves the war running or ended, never half and two processes never count a result twice. A guild is in one
+war that waits or runs at a time: the accept takes the two guilds' rows first and checks the other wars in the same
+transaction, so the database holds the rule and not only the memory of one process. A message of the shared cache that
+says a war started is believed only when the war's row says it runs. Scores are kept in memory and written every ten seconds while they change, and with
 the end; a crash loses at most ten seconds of points.
 
 The tick reads only memory. At start the server loads every war that is not ended into memory (`GuildWars`).
@@ -138,7 +150,7 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | Server restart while `Waiting` | loaded; if `StartsAt` passed it starts at once with `EndsAt` kept (the end time does not move) |
 | Server restart while `OnWar` | loaded with the scores of the last write; ends at `EndsAt`; if that passed it ends at load |
 | Two core processes | the rows are shared through the database, the disband check is in the database. Telling the other core's players is the guild follow-up work: the war manager tells the other processes itself (a message of the shared cache for each step), so their players see it too. The opponent's leader must be online on the same core to declare |
-| Declare spam | the pair cools down after a refusal, a run-out or an end (`DeclareCooldownMinutes`) |
+| Declare spam | the pair cools down after a refusal, a run-out or an end (`DeclareCooldownMinutes`), read from the rows (the end time of the last ended or dropped war of the pair), so a restart or another process does not forget it; one player's commands are `WarCommandSeconds` apart; a guild is asked by at most `WarMaxAsked` others at once |
 | The same kill scored twice | the point comes from the death event, once per death (the dead cannot be hit again) |
 
 ## Settings (`Game:Guild`)
@@ -152,6 +164,10 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | `DeclareCooldownMinutes` | 10 | wait before the same pair can declare again after a refusal, run-out or end |
 | `LadderStart` | 1000 | ladder points of a new guild (and of the guilds that exist when this ships) |
 | `LadderRepeatHours` | 12 | hours in which a repeat of the same pair gives the winner half the gain |
+| `LadderMinKills` | 5 | kills of different players the winner needs for the ladder to move (the war is won either way) |
+| `RepeatKillMinutes` | 5 | window in which the same victim killed again by the same guild gives half, then nothing |
+| `WarMaxAsked` | 3 | guilds that can ask one guild for a war at the same time |
+| `WarCommandSeconds` | 3 | seconds between two `/war` or `/nowar` commands of one player |
 
 ## Numbers chosen here
 

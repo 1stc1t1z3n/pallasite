@@ -55,7 +55,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
     private readonly FakeTimeProvider _time = new(DateTimeOffset.UtcNow);
     private readonly List<Bot> _online = [];
-    private readonly GameOptions _options = new() { Guild = { WarMinMembers = 1 } };
+    private readonly GameOptions _options = new() { Guild = { WarMinMembers = 1, WarCommandSeconds = 0, LadderMinKills = 1 } };
     private ServiceProvider _services = null!;
     private IWorld _world = null!;
     private GuildWarManager _wars = null!;
@@ -156,6 +156,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         Keep<GuildName>();
         bot.Entity.Connection.Returns(connection);
         bot.Entity.Player.Returns(new PlayerData { Id = id, Name = name, GuildId = guild, Level = level, Empire = EEmpire.SHINSOO });
+        bot.Entity.Guild.Returns(guild is { } g ? new GuildData { Id = g, Name = "", OwnerId = id is ANA or CRIS or EVA ? id : 0 } : null);
         bot.Entity.Name.Returns(name);
         bot.Entity.Empire.Returns(EEmpire.SHINSOO);
         (core ?? _online).Add(bot);
@@ -173,7 +174,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     private async Task<GuildWar[]> RowsAsync()
     {
         await using var scope = _services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildWars.AsNoTracking().ToArrayAsync();
+        return await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildWars.AsNoTracking()
+            .Where(w => w.Status != GuildWarStatus.Dropped).ToArrayAsync(); // dropped ones only keep a pair waiting
     }
 
     private async Task<Guild> GuildRowAsync(uint id)
@@ -397,8 +399,10 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     {
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
 
-        await _wars.RefuseAsync(_ben.Entity, "Alpha"); // not the asked guild
-        _ben.Chat.Should().Contain(Say(Texts.WarNoDeclaration, "Alpha"));
+        await _wars.RefuseAsync(_eva.Entity, "Alpha"); // not the asked guild
+        _eva.Chat.Should().Contain(Say(Texts.WarNoDeclaration, "Alpha"));
+        await _wars.RefuseAsync(_ben.Entity, "Alpha"); // a member: memory says it is not the leader
+        _ben.Chat.Should().Contain(Say(Texts.WarNotLeader));
         await _wars.RefuseAsync(_dora.Entity, "Alpha");
         _dora.Chat.Should().Contain(Say(Texts.WarNotLeader));
         (await RowsAsync()).Should().ContainSingle();
@@ -460,11 +464,11 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         _wars.Killed(_ben.Entity, _dora.Entity).Should().BeTrue();
         _wars.Killed(_dora.Entity, _ben.Entity).Should().BeTrue();
-        _wars.Killed(_ben.Entity, _dora.Entity).Should().BeTrue();
+        _wars.Killed(_ben.Entity, _dora.Entity).Should().BeTrue("the same victim again, a moment later, scores half");
 
-        _ana.Points.Last().Should().BeEquivalentTo(new { Gaining = _alpha, Other = _bravo, Points = 60 });
-        _cris.Points.Last().Should().BeEquivalentTo(new { Gaining = _alpha, Other = _bravo, Points = 60 });
-        _dora.Points.Select(p => (p.Gaining, p.Points)).Should().Contain([(_alpha, 30), (_bravo, 10), (_alpha, 60)]);
+        _ana.Points.Last().Should().BeEquivalentTo(new { Gaining = _alpha, Other = _bravo, Points = 45 });
+        _cris.Points.Last().Should().BeEquivalentTo(new { Gaining = _alpha, Other = _bravo, Points = 45 });
+        _dora.Points.Select(p => (p.Gaining, p.Points)).Should().Contain([(_alpha, 30), (_bravo, 10), (_alpha, 45)]);
         _eva.Points.Should().BeEmpty();
     }
 
@@ -522,9 +526,11 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     {
         await StartWarAsync();
         _wars.Killed(_ben.Entity, _dora.Entity); // 30
-        _wars.Killed(_dora.Entity, _ben.Entity); // 10
-        _wars.Killed(_dora.Entity, _ben.Entity); // 20
-        _wars.Killed(_dora.Entity, _ben.Entity); // 30: a tie
+        for (var i = 0; i < 3; i++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(_options.Guild.RepeatKillMinutes + 1)); // each kill of Ben counts in full again
+            _wars.Killed(_dora.Entity, _ben.Entity); // 10, 20, 30: a tie
+        }
 
         await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
 
@@ -571,8 +577,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
         var id = (await RowsAsync()).Single().Id;
 
-        (await store.EndAsync(id, 30, 0, _time.GetUtcNow().UtcDateTime, TimeSpan.FromHours(12)))!.Winner.Should().Be(_alpha);
-        (await store.EndAsync(id, 30, 0, _time.GetUtcNow().UtcDateTime, TimeSpan.FromHours(12))).Should().BeNull();
+        (await store.EndAsync(id, 30, 0, 1, 0, 1, _time.GetUtcNow().UtcDateTime, TimeSpan.FromHours(12)))!.Winner.Should().Be(_alpha);
+        (await store.EndAsync(id, 30, 0, 1, 0, 1, _time.GetUtcNow().UtcDateTime, TimeSpan.FromHours(12))).Should().BeNull();
 
         (await GuildRowAsync(_alpha)).Wins.Should().Be(1u);
     }
@@ -743,9 +749,9 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
         var now = DateTime.UtcNow;
 
-        (await store.DeclareAsync(_bravo, _alpha, _bravo, 0, now, now.AddMinutes(5))).Should().NotBe(0u);
-        (await store.DeclareAsync(_alpha, _bravo, _alpha, 0, now, now.AddMinutes(5))).Should().Be(0u);
-        (await store.DeclareAsync(_alpha, 9999, _alpha, 0, now, now.AddMinutes(5))).Should().Be(0u, "the guild is gone");
+        (await store.DeclareAsync(_bravo, _alpha, _bravo, 0, now, now.AddMinutes(5), TimeSpan.FromMinutes(10))).Should().NotBe(0u);
+        (await store.DeclareAsync(_alpha, _bravo, _alpha, 0, now, now.AddMinutes(5), TimeSpan.FromMinutes(10))).Should().Be(0u);
+        (await store.DeclareAsync(_alpha, 9999, _alpha, 0, now, now.AddMinutes(5), TimeSpan.FromMinutes(10))).Should().Be(0u, "the guild is gone");
         var row = (await RowsAsync()).Single();
         (row.GuildAId, row.GuildBId).Should().Be((_alpha, _bravo), "the lower id is always first");
     }
@@ -758,23 +764,204 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _ = provider; // InitializeAsync built the database for it
         var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
         var now = DateTime.UtcNow;
-        var id = await store.DeclareAsync(_alpha, _bravo, _alpha, 0, now, now.AddMinutes(5));
+        var id = await store.DeclareAsync(_alpha, _bravo, _alpha, 0, now, now.AddMinutes(5), TimeSpan.FromMinutes(10));
         id.Should().NotBe(0u);
         (await store.StartAsync(id)).Should().BeFalse("only a waiting war starts");
-        (await store.AcceptAsync(id, now.AddMinutes(1), now.AddMinutes(31))).Should().BeTrue();
-        (await store.AcceptAsync(id, now, now)).Should().BeFalse("answered once");
+        (await store.AcceptAsync(id, now.AddMinutes(1), now.AddMinutes(31))).Should().Be(AcceptResult.Done);
+        (await store.AcceptAsync(id, now, now)).Should().Be(AcceptResult.Gone, "answered once");
         (await store.StartAsync(id)).Should().BeTrue();
-        await store.SaveScoresAsync(id, 30, 10);
+        await store.SaveScoresAsync(id, 30, 10, 3, 1);
         (await store.LoadAsync()).Should().ContainSingle(w => w.Status == GuildWarStatus.OnWar && w.ScoreA == 30 && w.NameB == "Bravo");
 
-        var end = await store.EndAsync(id, 30, 10, now.AddMinutes(31), TimeSpan.FromHours(12));
+        var end = await store.EndAsync(id, 30, 10, 3, 1, 1, now.AddMinutes(31), TimeSpan.FromHours(12));
 
         end.Should().BeEquivalentTo(new WarEnd(_alpha, 50, 70, 1050, 930));
         (await store.LoadAsync()).Should().BeEmpty();
         (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050);
         (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
-        await store.DeleteAsync(id);
+        await store.DropAsync(id, now);
         (await RowsAsync()).Should().ContainSingle("an ended war is history: it is not deleted");
+    }
+
+    // ---- the review of the guild wars: time, races, real fights, pace
+
+    [Fact]
+    public async Task Over_AtEndsAt_NoHitAndNoPoint_BeforeAnythingIsWrittenAsync()
+    {
+        await StartWarAsync();
+        _wars.Killed(_ben.Entity, _dora.Entity).Should().BeTrue();
+        _time.Advance(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
+
+        _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse("the time is up, even before the clock ran");
+        _wars.Killed(_dora.Entity, _ben.Entity).Should().BeFalse("no point after the time is up");
+        _wars.Advance(); // the end write is in flight now, nothing is written yet by this thread
+        _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
+        _wars.Killed(_dora.Entity, _ben.Entity).Should().BeFalse();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (_wars.Working) await Task.Delay(5, limit.Token);
+
+        var row = (await RowsAsync()).Single();
+        (row.Status, row.ScoreA, row.ScoreB).Should().Be((GuildWarStatus.Ended, 30, 0), "the point after the end was not counted");
+    }
+
+    private async Task<(GuildWarStore Store, uint Id)> WarOnTheStoreAsync(uint first, uint second, DateTime now)
+    {
+        var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
+        var id = await store.DeclareAsync(first, second, first, 0, now, now.AddMinutes(5), TimeSpan.FromMinutes(10));
+        id.Should().NotBe(0u);
+        return (store, id);
+    }
+
+    /// <summary>Four processes end the same war at the same instant: one writes the result and the counts, the others write nothing</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Store_End_ManyAtOnce_OnlyOneWritesAsync(DatabaseProvider provider)
+    {
+        _ = provider;
+        var now = DateTime.UtcNow;
+        var (store, id) = await WarOnTheStoreAsync(_alpha, _bravo, now);
+        (await store.AcceptAsync(id, now, now.AddMinutes(30))).Should().Be(AcceptResult.Done);
+        (await store.StartAsync(id)).Should().BeTrue();
+
+        var ends = await Task.WhenAll(Enumerable.Range(0, 4)
+            .Select(_ => store.EndAsync(id, 30, 10, 3, 1, 1, now.AddMinutes(30), TimeSpan.FromHours(12))));
+
+        ends.Count(e => e is not null).Should().Be(1);
+        var (alpha, bravo) = (await GuildRowAsync(_alpha), await GuildRowAsync(_bravo));
+        (alpha.LadderPoints, alpha.Wins, alpha.Losses).Should().Be((1050, 1u, 0u));
+        (bravo.LadderPoints, bravo.Wins, bravo.Losses).Should().Be((930, 0u, 1u));
+    }
+
+    /// <summary>Two accepts that name the same guild at the same instant: the database lets one war wait, the other finds the guild busy</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Store_Accept_TwoWarsOfOneGuildAtOnce_OnlyOneWaitsAsync(DatabaseProvider provider)
+    {
+        _ = provider;
+        var now = DateTime.UtcNow;
+        var (store, first) = await WarOnTheStoreAsync(_alpha, _bravo, now);
+        var second = await store.DeclareAsync(_charlie, _alpha, _charlie, 0, now, now.AddMinutes(5), TimeSpan.FromMinutes(10));
+
+        var answers = await Task.WhenAll(store.AcceptAsync(first, now, now.AddMinutes(30)), store.AcceptAsync(second, now, now.AddMinutes(30)));
+
+        answers.Should().BeEquivalentTo([AcceptResult.Done, AcceptResult.GuildBusy]);
+        (await store.LoadAsync()).Count(w => w.Status == GuildWarStatus.Waiting).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task End_BelowTheMinimumOfKills_IsStillWon_ButTheLadderStaysAsync()
+    {
+        _options.Guild.LadderMinKills = 2;
+        await StartWarAsync();
+        _wars.Killed(_ben.Entity, _dora.Entity); // one victim only, however high the score
+
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
+
+        var (alpha, bravo) = (await GuildRowAsync(_alpha), await GuildRowAsync(_bravo));
+        (alpha.LadderPoints, alpha.Wins, bravo.LadderPoints, bravo.Losses).Should().Be((1000, 1u, 1000, 1u));
+        _ben.Chat.Should().Contain(Say(Texts.WarWon, "Bravo", 30, 0)).And.Contain(Say(Texts.WarLadder, 1000));
+    }
+
+    [Fact]
+    public async Task End_WithTheMinimumOfKillsOfDifferentVictims_MovesTheLadderAsync()
+    {
+        _options.Guild.LadderMinKills = 2;
+        await StartWarAsync();
+        _wars.Killed(_ben.Entity, _dora.Entity);
+        _wars.Killed(_ben.Entity, _cris.Entity);
+
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
+
+        (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050);
+        (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
+        (await RowsAsync()).Single().KillsA.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Kill_OfTheSameVictimAgain_ScoresHalfThenNothing_AndInFullAfterTheWindowAsync()
+    {
+        await StartWarAsync();
+
+        _wars.Killed(_ben.Entity, _dora.Entity); // 30
+        _wars.Killed(_ben.Entity, _dora.Entity); // + 15
+        _wars.Killed(_ben.Entity, _dora.Entity).Should().BeTrue("still a war kill, which costs no alignment"); // + 0
+        _time.Advance(TimeSpan.FromMinutes(_options.Guild.RepeatKillMinutes + 1));
+        _wars.Killed(_ben.Entity, _dora.Entity); // + 30 again
+
+        _ana.Points.Where(p => p.Gaining == _alpha).Select(p => p.Points).Should().Equal(30, 45, 45, 75);
+    }
+
+    [Fact]
+    public async Task Commands_OfOnePlayer_GoAFewSecondsApart_AndOnlyTheLeaderGetsInAsync()
+    {
+        _options.Guild.WarCommandSeconds = 3;
+
+        await _wars.DeclareAsync(_ben.Entity, "Bravo", 0); // not the leader: memory says so
+        _ben.Chat.Should().Contain(Say(Texts.WarNotLeader));
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        await _wars.DeclareAsync(_ana.Entity, "Charlie", 0);
+
+        _ana.Chat.Should().Contain(Say(Texts.WarTooFast));
+        (await RowsAsync()).Should().ContainSingle();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        _wars.Advance();
+        await _wars.DeclareAsync(_ana.Entity, "Charlie", 0);
+        _ana.Chat.Should().Contain(Say(Texts.WarOwnBusy), "after the pace the command is judged by its own rules");
+    }
+
+    [Fact]
+    public async Task Declare_OnAGuildThatIsAskedByTooManyAtOnce_IsRefusedAsync()
+    {
+        _options.Guild.WarMaxAsked = 1;
+
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        await _wars.DeclareAsync(_eva.Entity, "Bravo", 0);
+
+        _eva.Chat.Should().Contain(Say(Texts.WarAskedTooMuch, "Bravo"));
+        (await RowsAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Cooldown_OfAPair_SurvivesARestart_ItIsReadFromTheRowsAsync()
+    {
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        await _wars.RefuseAsync(_cris.Entity, "Alpha");
+        _wars.Dispose();
+        _wars = NewManager();
+        await _wars.LoadAsync();
+
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+
+        _ana.Chat.Should().Contain(Say(Texts.WarCooldown, _options.Guild.DeclareCooldownMinutes, "Bravo"));
+        _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclareCooldownMinutes));
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        (await RowsAsync()).Should().ContainSingle(w => w.Status == GuildWarStatus.Declared);
+    }
+
+    [Fact]
+    public async Task StartedFromTheCache_IsBelievedOnlyIfTheRowSaysSoAsync()
+    {
+        var second = new List<Bot>();
+        var (ben2, dora2) = (Online(BEN, "Ben", _alpha, 10, second), Online(DORA, "Dora", _bravo, 30, second));
+        await using var core2 = new Core2(NewManager(WorldOf(second)));
+        await core2.Wars.LoadAsync();
+        await DeclareAndAcceptAsync(); // core 1 only: core 2 hears of both
+        var id = (await RowsAsync()).Single().Id;
+        await SettleAsync(() => core2.Wars.IsAtWar(_alpha));
+        GuildWarManager.Message Forged(uint war) => new()
+        {
+            OwnerCore = Guid.NewGuid(), Kind = GuildWarManager.MessageKind.Started, WarId = war, A = _alpha, B = _bravo,
+            NameA = "Alpha", NameB = "Bravo", StartsAt = _time.GetUtcNow().UtcDateTime, EndsAt = _time.GetUtcNow().UtcDateTime.AddHours(1)
+        };
+
+        await _shared.PublishAsync("guild:war", Forged(id)); // the row is still waiting
+        await _shared.PublishAsync("guild:war", Forged(9999)); // no such war
+        await Task.Delay(300);
+        core2.Wars.AreEnemies(ben2.Entity, dora2.Entity).Should().BeFalse("the row does not say the war runs");
+
+        (await new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>()).StartAsync(id)).Should().BeTrue();
+        await _shared.PublishAsync("guild:war", Forged(id));
+        await SettleAsync(() => core2.Wars.AreEnemies(ben2.Entity, dora2.Entity));
     }
 
     // ---- two core processes on one database and one shared cache

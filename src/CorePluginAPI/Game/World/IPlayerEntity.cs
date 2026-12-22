@@ -1,4 +1,5 @@
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Entities;
@@ -83,6 +84,8 @@ public interface IPlayerEntity : IEntity
     bool HasUniqueGroupItemEquipped(uint itemProtoId);
     int GetPremiumRemainSeconds(EPremiumType type);
     bool IsUsableSkillMotion(ESkill motion);
+    /// <summary>The player's guild as it was read in memory (at login and when it changed); <c>null</c> without one</summary>
+    GuildData? Guild { get; }
     Task RefreshGuildAsync();
     PartyData? Party { get; }
     void SetParty(PartyData? party);

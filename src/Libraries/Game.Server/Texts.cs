@@ -334,6 +334,14 @@ public static class Texts
         "Aguarda: a tua guild está a tratar de outra guerra.",
         "Wait: your guild is handling another war.");
 
+    public static readonly Text WarTooFast = new("war.too-fast",
+        "Aguarda um momento antes do próximo comando de guerra.",
+        "Wait a moment before the next war command.");
+
+    public static readonly Text WarAskedTooMuch = new("war.asked-too-much",
+        "A guild {0} já tem pedidos de guerra a esperar resposta. Tenta mais tarde.",
+        "The guild {0} already has war requests waiting for an answer. Try later.");
+
     public static readonly Text WarInviteAtWar = new("war.invite-at-war",
         "A guild está em guerra e não pode convidar nem receber membros.",
         "The guild is at war and can neither invite nor take in members.");

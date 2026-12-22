@@ -25,6 +25,7 @@ public sealed class GuildWarServer : IAsyncLifetime
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarStartSeconds = 1;
                 o.Guild.WarSeconds = 3;
+                o.Guild.LadderMinKills = 1; // the scenario has one kill
             }
         };
         await Server.InitializeAsync();

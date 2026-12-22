@@ -173,6 +173,10 @@ Section: `Game:Guild`
 |`DeclareCooldownMinutes`|`int`|`10`|`false`|`10`|minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war|
 |`LadderStart`|`int`|`1000`|`false`|`1000`|ladder points of a new guild; a guild with none cannot fight a war|
 |`LadderRepeatHours`|`int`|`12`|`false`|`12`|hours in which a repeat war of the same two guilds gives the winner half the ladder gain|
+|`LadderMinKills`|`int`|`5`|`false`|`5`|kills of different victims the winning guild needs in a war for the ladder to move (the war counts as won either way)|
+|`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
+|`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
+|`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
 
 ## Jobs
 

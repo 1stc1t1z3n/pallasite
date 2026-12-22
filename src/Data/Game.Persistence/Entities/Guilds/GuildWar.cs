@@ -16,7 +16,13 @@ public enum GuildWarStatus : byte
     OnWar = 2,
 
     /// <summary>Finished; kept for the history and the repeat rule of the ladder</summary>
-    Ended = 3
+    Ended = 3,
+
+    /// <summary>
+    /// Never ran (refused, run out or cancelled); kept only so the two guilds wait before declaring again, and
+    /// dropped once that wait is over
+    /// </summary>
+    Dropped = 4
 }
 
 /// <summary>A war between two guilds (docs/design/guild-wars.md). The lower guild id is always <see cref="GuildAId"/></summary>
@@ -41,6 +47,11 @@ public class GuildWar
     public DateTime? EndedAt { get; set; }
     public int ScoreA { get; set; }
     public int ScoreB { get; set; }
+
+    /// <summary>Kills of different victims each guild made in the war (the ladder moves only for a real fight)</summary>
+    public int KillsA { get; set; }
+
+    public int KillsB { get; set; }
 
     /// <summary>The winner of an ended war; <c>null</c> for a draw (or a war that is not ended)</summary>
     public uint? WinnerId { get; set; }

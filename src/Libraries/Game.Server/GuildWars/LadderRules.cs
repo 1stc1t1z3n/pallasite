@@ -18,6 +18,19 @@ public static class LadderRules
         return (gain, (int)(points * 7L / 100));
     }
 
+    /// <summary>
+    /// Whether a won war moves the ladder: the winner made at least <paramref name="minKills"/> kills of different
+    /// victims. A war below that is still won, and the ladder stays as it was.
+    /// </summary>
+    public static bool Moves(int winnerKills, int minKills) => winnerKills >= minKills;
+
+    /// <summary>
+    /// What a kill scores: the victim's level the first time a guild kills that player in a while, half of it the second
+    /// time within <c>RepeatKillMinutes</c> of the last, and nothing from the third on. <paramref name="recentKills"/>
+    /// is how many times the guild killed this player inside that window already.
+    /// </summary>
+    public static int KillPoints(int level, int recentKills) => recentKills switch { <= 0 => level, 1 => level / 2, _ => 0 };
+
     /// <summary>The new ladder points of the loser</summary>
     public static int Lose(int points, int loss) => Math.Max(0, points - loss);
 }

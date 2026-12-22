@@ -32,4 +32,24 @@ public class LadderRulesTests
     [InlineData(50, 70, 0)]
     public void Lose_NeverGoesBelowZero(int points, int loss, int expected) =>
         LadderRules.Lose(points, loss).Should().Be(expected);
+
+    [Theory]
+    [InlineData(30, 0, 30)] // the first kill of a player in a while: the victim's level
+    [InlineData(30, 1, 15)] // the second inside the window: half
+    [InlineData(31, 1, 15)] // rounded down
+    [InlineData(30, 2, 0)] // from the third on: nothing
+    [InlineData(30, 50, 0)]
+    [InlineData(1, 1, 0)]
+    [InlineData(0, 0, 0)]
+    public void KillPoints_FallWithTheKillsOfTheSameVictim(int level, int recent, int expected) =>
+        LadderRules.KillPoints(level, recent).Should().Be(expected);
+
+    [Theory]
+    [InlineData(0, 5, false)]
+    [InlineData(4, 5, false)]
+    [InlineData(5, 5, true)]
+    [InlineData(60, 5, true)]
+    [InlineData(0, 0, true)] // a minimum of 0 never holds the ladder
+    public void Moves_OnlyWhenTheWinnerMadeTheMinimumOfKills(int winnerKills, int minimum, bool expected) =>
+        LadderRules.Moves(winnerKills, minimum).Should().Be(expected);
 }
