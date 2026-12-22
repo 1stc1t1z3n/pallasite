@@ -131,7 +131,10 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
 
         // A full channel lets in who is handed over by another core, who lost the connection a moment ago, and the staff. The refusal frees the token and the
         // account key, as the sanction above: the player logs in again at the auth when there is room
-        if (_channel is { HasRoom: false } full && !token.Warp && !full.KeepsAPlace(token.AccountId) && !await IsStaffAsync(token.AccountId, cancellationToken))
+        // The place is taken here, in one step with the count, and given back by whatever ends the login before the connection counts
+        var exempt = token.Warp || _channel?.KeepsAPlace(token.AccountId) == true || (_channel is { HasRoom: false } && await IsStaffAsync(token.AccountId, cancellationToken));
+        using var seat = _channel?.Take(exempt);
+        if (_channel is { } full && seat is null)
         {
             _logger.LogInformation("The channel is full ({Count} players): the entry of {Username} is refused", full.Count, token.Username);
             await _cacheManager.Server.DelAsync(key);
@@ -174,7 +177,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         if (ctx.Connection is GameConnection game)
         {
             game.ReplacedSession = token.ReplacedSession;
-            if (_channel is not null) game.CountIn(_channel);
+            if (_channel is not null && seat is not null) game.CountIn(_channel, seat);
         }
         (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
 
