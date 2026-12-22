@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Pallasite;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.Core.Networking;
 using Pallasite.Networking;
@@ -112,6 +113,33 @@ public class ConnectionTimeoutTests
         test.Connection.Closing.IsCompleted.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task AHandshakeNotFinished_ClosesAtTheHandshakeTimeoutAsync()
+    {
+        await using var test = await TimedConnection.StartAsync(loggedIn: false, handshake: false);
+        var timeout = new HostingOptions().HandshakeTimeout;
+
+        test.Time.Advance(timeout - TimeSpan.FromMilliseconds(1));
+        test.Connection.Closing.IsCompleted.Should().BeFalse();
+
+        test.Time.Advance(TimeSpan.FromMilliseconds(1));
+        test.Connection.Closing.IsCompleted.Should().BeTrue();
+        test.Connection.Closes.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AHandshakeFinishedJustBefore_StaysOpenAsync()
+    {
+        await using var test = await TimedConnection.StartAsync(loggedIn: false, handshake: false);
+        var timeout = new HostingOptions().HandshakeTimeout;
+
+        test.Time.Advance(timeout - TimeSpan.FromMilliseconds(1));
+        test.Connection.FinishHandshake();
+        test.Time.Advance(TimeSpan.FromSeconds(1));
+
+        test.Connection.Closing.IsCompleted.Should().BeFalse();
+    }
+
     private sealed class TimedConnection : IAsyncDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -126,7 +154,7 @@ public class ConnectionTimeoutTests
             Connection = new TestConnection(new ServerClock(Time), _packets.Reader) { Authenticated = loggedIn };
         }
 
-        public static async Task<TimedConnection> StartAsync(bool loggedIn)
+        public static async Task<TimedConnection> StartAsync(bool loggedIn, bool handshake = true)
         {
             var ct = TestContext.Current.CancellationToken;
             var test = new TimedConnection(loggedIn);
@@ -136,6 +164,7 @@ public class ConnectionTimeoutTests
             await test.Connection.StartAsync(ct);
             // ExecuteAsync runs on its own: the handshake it sends comes after it armed the timeouts
             await test._client.GetStream().ReadExactlyAsync(new byte[1], ct);
+            if (handshake) test.Connection.FinishHandshake(); // the other limits, past the handshake's
             return test;
         }
 
@@ -174,6 +203,10 @@ public class ConnectionTimeoutTests
         protected override bool LoggedIn => Authenticated;
 
         protected override bool IsPong(object packet) => packet is Pong;
+
+        /// <summary>The client's answer, at once: what the server sent comes back with no time in between</summary>
+        public void FinishHandshake() => HandleHandshake(new GcHandshakeData
+            { Handshake = Handshake, Time = GetClock().Elapsed, Delta = TimeSpan.Zero }).Should().BeTrue();
 
         protected override void OnHandshakeFinished()
         {

@@ -509,7 +509,8 @@ public partial class World : IWorld
         if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))
         {
             // another process took the claim of this map: two hold it, and this one takes nobody new until the claim is its own again
-            _logger.LogError("Map {Name} is held by another process of channel {Id}: {Player} is not let in", map.Name, Channel.Id, refusedHere.Name);
+            if (claims.TryLogRefusal(map.Name, TimeProvider.System, out var refused))
+                _logger.LogError("Map {Name} is held by another process of channel {Id}: nobody new is let in ({Count} refused since the last line, the last {Player})", map.Name, Channel.Id, refused, refusedHere.Name);
             refusedHere.LeftTheGame = true;
             refusedHere.Disconnect();
             return;
