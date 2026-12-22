@@ -21,6 +21,13 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Leaving and expelling: `IGuildManager`
+
+- `IGuildManager` gained `TryRemoveMemberAsync(guildId, playerId)`: removes a member of that guild and starts its waiting
+  time, unless the guild has a war that waits to start or runs (checked in the same transaction). A new member on an
+  interface a plugin may implement. `RemoveMemberAsync` is unchanged.
+- The removal now also clears `GuildId` of the player row, as adding a member sets it.
+
 ## Features (ADR-008)
 
 `src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/docs/Guides/features.md`.
