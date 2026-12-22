@@ -39,7 +39,7 @@ an example of what the user's data has to contain.
 
 Items in `docs/plan/BACKLOG.md` (Phase 2): #0 → F2-01 and F2-02; #1 → F2-03; #2 → F2-04; #3 → F2-05 and
 F2-06; #4 → F2-07 and F2-08; #5 → F2-10 and F2-11; #6 → F2-12; #7 → F2-13; #8 → F2-14; #9 → F2-15;
-#10 → F2-16; #11 → F2-09. The findings made in passing are S2-16 and S2-17.
+#10 is not in it; #11 → F2-09. The findings made in passing are S2-16 and S2-17.
 
 ### The order requested and what I change
 
