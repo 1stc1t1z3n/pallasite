@@ -320,6 +320,33 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         drops.CalculateLevelDropItems(Player(playerLevel), mob, 100, 4_000_000).Length.Should().Be(expected);
     }
 
+    // An item number 1 in a table is yang: the ground item carries the amount of the table, and the meter counts it as yang
+    [Fact]
+    public void KillDropping_AnItemOne_IsYangWithItsAmount()
+    {
+        var drops = Substitute.For<IDropProvider>();
+        drops.CalculateDropPercentages(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>()).Returns((100, 100));
+        System.Collections.Immutable.ImmutableArray<ItemInstance> none = [];
+        drops.CalculateCommonDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateDropItemGroupItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateMobDropItemGroupItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateLevelDropItems(Arg.Any<IPlayerEntity>(), Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>()).Returns(none);
+        drops.CalculateEtcDropItems(Arg.Any<MonsterEntity>(), Arg.Any<int>(), Arg.Any<int>())
+            .Returns([new ItemInstance { ItemId = 1, Count = 7 }]);
+        var player = Player(1);
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+        var before = (EconomyMeter.Total(true, true, MoveReason.MobDrop), EconomyMeter.Total(false, true, MoveReason.MobDrop));
+
+        mob.Damage(player, EDamageType.NORMAL, 100);
+
+        var ground = _map.ReceivedCalls().Where(c => c.GetMethodInfo().Name == nameof(IMap.AddGroundItem))
+            .Select(c => c.GetArguments()).Single(a => ((ItemInstance)a[0]!).ItemId == 1);
+        ((uint)ground[3]!).Should().Be(7, "the amount of the drop, not 1");
+        ground[4].Should().BeNull("yang has no owner");
+        (EconomyMeter.Total(true, true, MoveReason.MobDrop) - before.Item1).Should().BeGreaterThanOrEqualTo(7);
+        (EconomyMeter.Total(false, true, MoveReason.MobDrop) - before.Item2).Should().Be(0, "it is not an item");
+    }
+
     // A failing drop must not leave the death half done: the monster is dead and the killer has the experience
     [Fact]
     public void Kill_WhenTheDropsThrow_TheMonsterStillDies()

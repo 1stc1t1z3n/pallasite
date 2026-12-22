@@ -12,6 +12,7 @@ using Pallasite.Core.Event;
 using Pallasite.Core.Networking;
 using Pallasite.Extensions;
 using Pallasite.Game.Extensions;
+using Pallasite.API.Core.Models;
 using Pallasite.Networking;
 
 namespace Pallasite.Game;
@@ -66,6 +67,17 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         _targetElapsedTime = TimeSpan.FromSeconds(1) /
                              (serviceProvider.GetService<IOptions<GameOptions>>()?.Value ?? new GameOptions()).TickRate;
         Meter.CreateObservableGauge("Connections", () => Connections.Length);
+        EconomyMeter.Register(Meter);
+        EconomyMeter.SetOnlineYang(() =>
+        {
+            long sum = 0; // read from the scrape thread: a number that is a moment old is enough for a gauge
+            foreach (var connection in Connections)
+            {
+                if (connection is { Player: { } player }) sum += player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD);
+            }
+
+            return sum;
+        });
         Meter.CreateObservableGauge("Events", () => _events.Count, description: "Currently queued events");
     }
 
