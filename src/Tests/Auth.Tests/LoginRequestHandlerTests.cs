@@ -140,6 +140,18 @@ public class LoginRequestHandlerTests
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(900), "it did not wait");
 
         foreach (var login in waiting) (await login).Should().Be("ALREADY");
+        LoginRequestHandler.IsKept(ip).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WaitingLogins_LeaveNoEntryOfTheirAddressAsync()
+    {
+        await _shared.SetAsync(AccountTokenKey, 1234u); // the wait of this test is 0: answered at once
+        var ip = IPAddress.Parse("192.0.2.201");
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => LoginAsync(Connection(ip))));
+
+        LoginRequestHandler.IsKept(ip).Should().BeFalse("an address that is not waiting keeps no memory");
     }
 
     /// <summary>A wrong password went on to the ALREADY check, and the second one dropped the player in the game</summary>
