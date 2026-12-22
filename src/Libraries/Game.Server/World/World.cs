@@ -135,6 +135,7 @@ public partial class World : IWorld
         }
 
         LoadShops();
+        _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
     }
 
     private void LoadShops()
