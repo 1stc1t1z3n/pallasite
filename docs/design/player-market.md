@@ -152,6 +152,21 @@ near it. We will look at the real distribution after the first weeks and move it
 writes a line to the staff log, with an alert for the game masters, when a listing is far from it (a factor of 20 or more
 either way, with at least 10 sales behind the usual price). It takes no action by itself: a human looks.
 
+**Sellers under a sanction and balances under review (ME4).** A listing whose seller has a ban or a suspension in force is not for sale:
+a buyer is told the item is gone, and the hold is let go; the listing is still the seller's, and it ends or is withdrawn as usual
+once the sanction ends. A game master can hold the balance of one account with `/market_review <account> hold` (and `release`): while
+it is held nothing can be taken from it and the account cannot be erased (the erasure answers "staff" and changes nothing). The
+command has a permission, so the command log of the staff has a line for it with who ran it and on whom; `/market_review <account>`
+without a word shows the balance and the five accounts that traded most with this one since 06:00 (count and yang), read from
+`MarketSales`: that is the reading of pairs for the staff. Collecting is paced too: one collection every 2 s per player, because each
+one waits for the write queue.
+
+**Where the refusals are (ME4).** The question "may this player use the market now" is `MarketService.WhyNot`. The actions that move yang
+elsewhere are refused while a yang unit of the market is in flight (one round trip): `Shop.BuyAsync`, `Shop.SellAsync`,
+`ItemRefinement.Check`, the sash combine, `GuildFounding.CheckAsync`, `PlayerEntity.DropGoldAsync`, `GrantAsync`, `OpenBoxAsync` and
+`CanKeepTrade` (trades and private shops). A conflict on the market hold keeps the session (`StorageConflictException.Market`); a conflict
+on a row of the player's own bag or storage ends it.
+
 The confirmation after 20 seconds for a price of 1,000,000 or more is only a guard against a wrong click, nothing more.
 
 **Open holds in the limits.** A hold that is open counts as a purchase in the daily limits and in the yang moved per day until
