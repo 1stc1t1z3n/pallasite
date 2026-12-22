@@ -29,6 +29,12 @@ against an old version can fail to load or throw `MissingMethodException` at run
 - `GuildData` gained `LadderPoints`, `Wins`, `Draws` and `Losses` (new properties; a plugin that builds a `GuildData`
   keeps compiling, and a new guild starts at the ladder points of `Game:Guild:LadderStart`).
 
+## Yang tables and the yang limit: `IDropProvider`, `YangLimit`, `PartyData`
+
+- `IDropProvider` (`Pallasite.Game.Services`, the server's project) changed: `CalculateDropPercentages` returns `(deltaPercentage, dropRange, yangDelta)` (the third is the kill's chance without the server rate of the items, for an item number 1 in a table, which is yang); `CalculateCommonDropItems`, `CalculateDropItemGroupItems` and `CalculateEtcDropItems` take `(delta, yangDelta, range)`; new `TableYangAmount(uint)` (the amount of a yang entry of a table after the server's yang rate). A plugin that implements or calls them recompiles and passes the new values.
+- A plugin that gives yang to a character (not a refund of what it took) must ask the one rule of the limit, `YangLimit.Refuses(current, final)` (`internal` in the server: a plugin without access checks the same: a character ends below 2,000,000,000 and one at or above it gains nothing more), or the character can pass what the shops, trades and quests refuse.
+- `PartyData` keeps the pace of role changes (one a second per leader) in internal members, `RoleChangeIntervalMs` and `RoleChangedAtMs`: nothing public changed.
+
 ## Storage lock (S2-60): `IRedisStore.SetIfAbsentAsync`
 
 `IRedisStore` gained `ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry)`: it sets the key only if it does not exist, with an expiry, and says whether it did (the storage lock of an account across cores). A plugin that implements `IRedisStore` adds it (`SET key value NX PX` on a real store). The enum `MoveReason` gained `StackSplit = 21`.
