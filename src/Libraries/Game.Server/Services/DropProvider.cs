@@ -303,6 +303,20 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         return (Delta(deltaPercentage, _rates.Item), dropRange);
     }
 
+    /// <summary>
+    /// The delta for a table entry: the one of the kill, but for an item number 1 (yang) without the server rate of the items. The
+    /// yang of a table follows <c>GoldAmount</c> in its amount (<see cref="TableYangAmount"/>); its chance would count the rate
+    /// of the items twice for whoever sets "yang x2" and "items x2". Undone by dividing: with <c>Item</c> at 0 (no item drops) the
+    /// delta is 0 and the yang of the tables does not fall either.
+    /// </summary>
+    internal int DeltaOf(uint itemId, int delta) =>
+        itemId != GOLD_VNUM || _rates.Item is <= 0 or 100
+            ? delta
+            : (int)Math.Clamp(delta * 100L / Math.Min(_rates.Item, RatesOptions.MaxRate), 0, MaxDelta);
+
+    /// <summary>The amount of a drop of item number 1 (yang) in a table, after <c>Game:Rates:GoldAmount</c>, like the piles of a kill</summary>
+    public uint TableYangAmount(uint amount) => (uint)Math.Min(RatesOptions.Scale(amount, _rates.GoldAmount), uint.MaxValue);
+
     /// <summary>What the chances of the tables are multiplied by, in percent, with the server's rate of the items in it</summary>
     internal static int Delta(long percent, int itemRate) => (int)Math.Clamp(RatesOptions.Scale(percent, itemRate), 0, MaxDelta);
 
@@ -465,7 +479,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var commonDrops = this.GetPossibleCommonDropsForPlayer(player, monster.Rank);
         foreach (var drop in commonDrops)
         {
-            var percent = TableChance(drop.Chance, delta);
+            var percent = TableChance(drop.Chance, DeltaOf(drop.ItemProtoId, delta));
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -514,7 +528,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         {
             foreach (var drop in mobItemGroupDrops.Drops)
             {
-                var percent = TableChance(drop.Chance, delta);
+                var percent = TableChance(drop.Chance, DeltaOf(drop.ItemProtoId, delta));
                 var target = _random.Next(1, range + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
@@ -642,7 +656,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var etcDrops = EtcDrops.Where(x => x.ItemProtoId == monster.Proto.DropItemId);
         foreach (var drop in etcDrops)
         {
-            var percent = TableChance(drop.Multiplier, delta);
+            var percent = TableChance(drop.Multiplier, DeltaOf(drop.ItemProtoId, delta));
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))

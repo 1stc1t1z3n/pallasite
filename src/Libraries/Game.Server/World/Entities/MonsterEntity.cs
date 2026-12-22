@@ -440,8 +440,9 @@ public sealed class MonsterEntity : Entity
             // An item number 1 is yang: its amount is the count the table gave (the pickup credits the amount of the ground item)
             // Like the original: the killer owns item drops for a while; monster gold has no owner.
             var isYang = drop.ItemId == 1;
-            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? drop.Count : 1u, isYang ? null : owner.Name);
-            if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, drop.Count); // made here: the ground is in the supply
+            var yang = isYang ? _dropProvider.TableYangAmount(drop.Count) : 0u; // the server's yang rate
+            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owner.Name);
+            if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, yang); // made here: the ground is in the supply
             else EconomyMeter.Items(MoveReason.MobDrop, drop.Count);
         }
 

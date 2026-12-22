@@ -42,4 +42,7 @@ public interface IDropProvider
 
     /// <summary>The gold a kill drops (the original's gold reward): none, or one or more piles</summary>
     ImmutableArray<GoldDrop> CalculateGoldDrops(IPlayerEntity player, MonsterEntity monster);
+
+    /// <summary>The amount of a drop of item number 1 (yang) of an item table, after the server's yang rate (<c>Game:Rates:GoldAmount</c>)</summary>
+    uint TableYangAmount(uint amount);
 }
