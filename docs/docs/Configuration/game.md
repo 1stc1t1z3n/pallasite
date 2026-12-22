@@ -85,6 +85,14 @@ Section: `Game:Rates`
 |---|---|---|---|---|---|
 |`Exp`|`{From, Rate}[]`|empty (x1)|`false`|`[{"From":1,"Rate":250},{"From":70,"Rate":200},{"From":99,"Rate":100}]`|Experience rate in percent by level range: a band applies from its `From` level up to the next band (any order). The rate is the one of the level of the character that gets the experience, also its share of a party's kill. A level below the first band is x1, and so is everything with no list. Applied to the experience of a kill, after the level difference and before it is added; the experience of quests is not multiplied. `From` of 0 or more and `Rate` from 0 to 100000, or the start fails. The launch profile (`appsettings.json` of `Game`) is x2.5 from level 1 to 69, x2 from 70 to 98 and x1 from 99. The rates in force are in the management API's `GET /status`, under `rates`|
 
+### Sash
+
+Section: `Game:Sash`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MaxAbsorption`|`int`|`20`|`false`|`20`, `15`|The most a sash absorbs, in percent (BAL-11), from `1` to `25` (the original's maximum) or the start fails. A combination never gives more, and a sash that already has more (an older one) counts as this where its bonus is read and in the window; the item itself is not changed, so raising the value later gives it back. The value in force is in the management API's `GET /status`, under `sash.maxAbsorption`|
+
 ### Drops
 
 Section: `Game:Drops`

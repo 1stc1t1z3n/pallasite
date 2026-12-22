@@ -101,6 +101,7 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 |---|---|
 | `realm`, `online` | the realm's name and whether the process answers |
 | `playersOnline`, `channels[]` | players now (published by the tick about once a second) and the same by channel (`name`, `online`, `players`) |
+| `sash.maxAbsorption` | the most a sash absorbs, in percent (BAL-11) |
 | `rates.exp[]` | the experience rate in force (BAL-01) by level range: `{from, rate}`, `rate` in percent (250 is x2.5), from `from` up to the next band. Without a configuration: one band, `{from: 0, rate: 100}` |
 
 ### 5. Player account (credential `Site`)

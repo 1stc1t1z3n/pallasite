@@ -239,6 +239,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // S2-10: on the tick only (since #160 the chat and whisper handlers run there, one packet after the other)
     private readonly ChatOptions _chat;
     private readonly RatesOptions _rates;
+    private readonly int _sashCap;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
     private int _chatInWindow;
@@ -350,7 +351,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 #pragma warning restore CA5394
         Connection = connection;
         _itemManager = itemManager;
-        SashWindow = new SashWindow(itemManager);
+        _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
+        SashWindow = new SashWindow(itemManager, _sashCap);
         _jobManager = jobManager;
         _experienceManager = experienceManager;
         _questManager = questManager;
@@ -453,7 +455,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var proto = _itemManager.GetItem(item.ItemId);
             if (Sash.IsSash(proto))
             {
-                Sash.AddBonuses(_itemManager, item, proto!, _equipmentBonus); // its own applies and bonuses differ
+                Sash.AddBonuses(_itemManager, item, proto!, _equipmentBonus, _sashCap); // its own applies and bonuses differ
                 continue;
             }
 

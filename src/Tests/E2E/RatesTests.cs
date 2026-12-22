@@ -5,7 +5,11 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Sash;
+using Pallasite.Game.World.Entities;
 using Pallasite.Game.Extensions;
 using Pallasite.HeadlessClient;
 using Pallasite.Management;
@@ -66,6 +70,43 @@ public sealed class RatesTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer { Configuration = Config };
         await server.InitializeAsync();
-        Bands(await StatusAsync(server, ct)).Should().Equal((0, 100));
+        var status = await StatusAsync(server, ct);
+        Bands(status).Should().Equal((0, 100));
+        status.GetProperty("sash").GetProperty("maxAbsorption").GetInt32().Should().Be(20);
+    }
+
+    /// <summary>BAL-11: with the cap at 12, the combination of two 11 % sashes stops at 12 and the status shows the cap</summary>
+    [Fact]
+    public async Task TheSashCombination_StopsAtTheConfiguredCap_AndTheStatusShowsItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Sash.MaxAbsorption = 12, Configuration = Config };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("faixa", "Faixa", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Faixa");
+        var npc = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == npc.Vid, HeadlessClient.DefaultTimeout, ct);
+        var first = await server.GiveItemAsync(player, TestServer.Sash, s => s.Sockets[0] = 11);
+        var second = await server.GiveItemAsync(player, TestServer.Sash, s => s.Sockets[0] = 11);
+        await server.OnTheTickAsync(() => player.AddPoint(EPoint.GOLD, 600_000));
+        player.RollInclusive = (min, max) => min == 1 ? 1 : max; // success, the highest absorption
+
+        await server.OnTheTickAsync(() => player.SashWindow.Open(player, npc, combination: true));
+        await bot.WaitForAsync<SashReply>(r => r.Event == SashEvent.Open && r.Combination == 1, HeadlessClient.DefaultTimeout, ct);
+        foreach (var (item, slot) in new[] { (first, (byte)0), (second, (byte)1) })
+        {
+            await bot.SendAsync(new SashRequest
+            {
+                Action = SashAction.Add, Slot = slot, ItemWindow = WindowType.INVENTORY, ItemCell = (ushort)item.Position,
+            }, ct);
+        }
+
+        var added = await bot.WaitForAsync<SashReply>(r => r.Event == SashEvent.Added && r.Slot == 1, HeadlessClient.DefaultTimeout, ct);
+        (added.MinAbsorption, added.MaxAbsorption).Should().Be((11u, 12u));
+        await bot.SendAsync(new SashRequest { Action = SashAction.Refine }, ct);
+        await bot.WaitForAsync<SetItem>(i => i.Position == first.Position && i.Sockets[0] == 12, HeadlessClient.DefaultTimeout, ct);
+
+        (await StatusAsync(server, ct)).GetProperty("sash").GetProperty("maxAbsorption").GetInt32().Should().Be(12);
     }
 }

@@ -31,6 +31,8 @@ public class GameOptions
 
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
+    public SashOptions Sash { get; set; } = new SashOptions();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -53,6 +55,23 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>BAL-11: the sash</summary>
+public class SashOptions
+{
+    public const int DefaultMaxAbsorption = 20;
+
+    /// <summary>The original's own maximum</summary>
+    public const int OriginalMaxAbsorption = 25;
+
+    /// <summary>
+    /// The most a sash absorbs, in percent. A combination never gives more, and a sash with more (an older one) counts as this
+    /// where its bonus is read; the item is not changed.
+    /// </summary>
+    public int MaxAbsorption { get; set; } = DefaultMaxAbsorption;
+
+    public bool IsValid => MaxAbsorption is >= 1 and <= OriginalMaxAbsorption;
 }
 
 /// <summary>BAL-01: the server rates, in percent (100 is x1)</summary>
