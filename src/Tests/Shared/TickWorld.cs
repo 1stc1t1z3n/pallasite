@@ -170,6 +170,7 @@ internal sealed class TickWorld : IDisposable
                 var proto = TestMonster();
                 proto.AttackSpeed = mobAttackSpeed;
                 mock.GetMonster(42).Returns(proto);
+                mock.GetMonster(43).Returns(TestMonster(43)); // another kind: a boss that calls the 42
                 return mock;
             }, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _timeProvider, ServiceLifetime.Singleton))
@@ -253,9 +254,9 @@ internal sealed class TickWorld : IDisposable
     /// A whole monster, as the mob_proto has them. With only its type, every hit made it answer with an empty
     /// DamageRange (IndexOutOfRangeException, caught and logged by the map), and the benchmarks measured that.
     /// </summary>
-    private static MonsterData TestMonster() => new()
+    private static MonsterData TestMonster(uint id = 42) => new()
     {
-        Id = 42, Name = "test_mob", TranslatedName = "Test mob", Type = EEntityType.MONSTER,
+        Id = id, Name = "test_mob", TranslatedName = "Test mob", Type = EEntityType.MONSTER,
         BattleType = EBattleType.MELEE, Level = 10, Size = 1, Experience = 100, Hp = 1000, RegenDelay = 3,
         RegenPercentage = 5, Defence = 10, St = 10, Dx = 10, Ht = 10, Iq = 10, DamageRange = [10, 20],
         AttackSpeed = 100, MoveSpeed = 100, AggressiveSight = 2000, AttackRange = 150, Enchantments = new byte[6],

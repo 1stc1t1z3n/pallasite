@@ -525,7 +525,7 @@ public sealed class MonsterEntity : Entity
     {
         // no drops if no killer
         if (LastAttacker is null) return;
-        if (_map is Map { Rules: { } rules } && rules.NoDrops(Proto.Id)) return;
+        if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = DropOwner()!;
 
         var drops = new List<ItemInstance>();

@@ -112,6 +112,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
+            if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
             var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
@@ -130,6 +131,18 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                     }
                 }
 
+                if (loaded is World.World calls && phase.Thresholds is { Count: > 0 } called)
+                {
+                    // what the boss calls comes on top of what the phase put: together they stay inside the limit
+                    var together = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(calls, s)) +
+                                   called.Sum(t => t.Group != 0 ? 1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0) : t.Count);
+                    if (together > DungeonFile.MaxMonstersAtOnce)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    foreach (var t in called.Where(t => t.Group != 0 && calls.GetGroup(t.Group) is { } g && (g.Leader == phase.Until.Vnum || g.Members.Any(m => m.Id == phase.Until.Vnum))))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which has the boss's own kind");
+                }
+
+                if (phase.Waves is { Drops: true }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] has waves that drop: farming them is possible, the time of the copy is the limit", dungeon.Id, i);
                 foreach (var t in phase.Thresholds ?? [])
                 {
                     if (t.Group != 0 && (loaded as World.World)?.GetGroup(t.Group) is null)

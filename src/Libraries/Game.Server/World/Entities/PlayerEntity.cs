@@ -1752,6 +1752,28 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AttackSpeed = LimitPoint(_attackSpeedPoint, PLAYER_ATTACK_SPEED_LIMIT);
     }
 
+    /// <summary>What a player must not keep open when something moves or ends him: the dialog, the sash, the storage, the trade, the shops</summary>
+    private void CloseWindows(TradeEnd trade, Shops.ShopEndReason shop)
+    {
+        CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
+        SashWindow.Close(this);
+        Storage.Close(this);
+        CancelTrade(trade);
+        OwnShop?.Close(shop);
+        Visiting?.Leave(this);
+    }
+
+    /// <summary>
+    /// The server puts the player on another floor of the same copy: what is open closes, as a death closes it, and the player is shown again,
+    /// to itself and to the others, or the client keeps the old place and counts its first step from there
+    /// </summary>
+    internal void PutOnFloor(int x, int y)
+    {
+        CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
+        Move(x, y);
+        ShowAgain();
+    }
+
     public override void Die()
     {
         if (Dead)
@@ -1761,12 +1783,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
-        CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
-        SashWindow.Close(this);
-        Storage.Close(this);
-        CancelTrade(TradeEnd.Died);
-        OwnShop?.Close(Shops.ShopEndReason.Died);
-        Visiting?.Leave(this);
+        CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
         base.Die();
         ClearAffectsOnDeath();
 
@@ -1857,7 +1874,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             Move(coordinates.Value);
         }
 
-        else if (!town && CopyPlace is not null)
+        else if (!town && CopyPlace is not null && Map is Map { Rules: not null })
         {
             Move(standUp.X, standUp.Y); // the start of the floor
         }
@@ -3931,6 +3948,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// with all of both, the rule from before the life was kept. A new character is created with the maximum of its
     /// class at level 1 (PlayerManager).
     /// </summary>
+    /// <summary>The last save had no life: a death that was not undone before the logout</summary>
+    internal bool SavedDead => _savedLife.Health <= 0;
+
     private void RestoreLife()
     {
         var (maxHp, maxSp) = ((long)GetPoint(EPoint.MAX_HP), (long)GetPoint(EPoint.MAX_SP));

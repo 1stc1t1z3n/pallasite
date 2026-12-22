@@ -35,6 +35,12 @@ public partial class World
     {
         if (_places.TryGetValue(player.Player.Id, out var place) && !place.Map.Closing)
         {
+            if (player.SavedDead && place.Map.Rules is { } rules && !rules.MayComeBack(player))
+            {
+                RemovePlace(player.Player.Id); // no deaths left: the row has the exit and that is where he stands
+                return Task.CompletedTask;
+            }
+
             player.PositionX = place.Entry.X;
             player.PositionY = place.Entry.Y;
             player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then

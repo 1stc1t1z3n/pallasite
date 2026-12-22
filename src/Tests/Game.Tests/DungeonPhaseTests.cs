@@ -60,7 +60,7 @@ public sealed class DungeonPhaseTests : IDisposable
         {
             Id = _nextId++, Name = $"F{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
         };
-        var connection = new FakeConnection(_tick.Get<IServerBase>());
+        var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
 #pragma warning disable CA2000 // the world owns it
         var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
 #pragma warning restore CA2000
@@ -285,10 +285,11 @@ public sealed class DungeonPhaseTests : IDisposable
     [Fact]
     public void AMonsterOfNoDrops_LeavesNothing_AndOneOfAnotherVnumDoes()
     {
-        var (run, _) = Make(File("\"timeLimitSeconds\": 600, \"noDrops\": [42]"));
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 600, \"noDrops\": [42]"));
+        var (a, b) = (copy.SpawnMonster(42, 500, 500)!, copy.SpawnMonster(43, 500, 500)!);
 
-        run.NoDrops(42).Should().BeTrue();
-        run.NoDrops(43).Should().BeFalse();
+        run.NoDrops(a).Should().BeTrue();
+        run.NoDrops(b).Should().BeFalse();
     }
 
     [Fact]
@@ -333,6 +334,143 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void AStepWithNothingToDo_AllocatesNothing_WithABossAndWavesOnTheField()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ],
+                          "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 600, "maxAlive": 1 }, "until": { "kills": [1000, 1000] } },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 } } ]
+            """));
+        Player(copy);
+        Step(run);
+        for (var i = 0; i < 50; i++) Step(run); // warm: the jitter and the first calls allocate
+        long allocated = 0;
+
+        for (var i = 0; i < 100; i++)
+        {
+            _tick.Tick(100, ctx =>
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                run.Step(ctx);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+        }
+
+        allocated.Should().Be(0, "the step of a copy where nothing happens costs no garbage");
+    }
+
+    [Fact]
+    public void TheMonstersOfWaves_CarryNothing_UnlessTheFileSaysSo()
+    {
+        foreach (var drops in new[] { false, true })
+        {
+            var (run, copy) = Make(File($$"""
+                "timeLimitSeconds": 600,
+                "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
+                              "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60, "drops": {{(drops ? "true" : "false")}} }, "until": { "kills": [1000, 1000] } } ]
+                """));
+            Player(copy);
+            Step(run);
+            var first = run.AliveMonsters.Single();
+            Step(run, 5_500);
+            var wave = run.AliveMonsters.Single(m => m != first);
+
+            run.NoDrops(first).Should().BeFalse("what the phase put is as every monster");
+            run.NoDrops(wave).Should().Be(!drops);
+        }
+    }
+
+    [Fact]
+    public void AThreshold_AtItsEdge_CallsBelowAndNotAt()
+    {
+        // belowPercent 50: the life in whole percent, rounded down, under 50: 49 calls, 50 does not
+        var (run, _, boss, player) = Boss();
+        boss.Health = boss.Proto.Hp;
+        boss.Damage(player, EDamageType.NORMAL, (int)boss.Proto.Hp * 50 / 100);
+        boss.HealthPercentage.Should().Be(50);
+        Step(run);
+        run.Alive.Should().Be(1 + 1, "50 % is not below 50: only the 75 called");
+
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        boss.HealthPercentage.Should().Be(49);
+        Step(run);
+        run.Alive.Should().Be(1 + 1 + 2, "49 % is below 50");
+    }
+
+    [Fact]
+    public void WhatABossCalls_TogetherWithThePhase_IsInsideTheLimit_AndItNeverCallsItsOwnKind()
+    {
+        var own = () => DungeonFile.Parse("cave.json", File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 42 }, "thresholds": [ { "belowPercent": 50, "monster": 42 } ] } ]
+            """));
+        own.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("own kind");
+
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 }, { "monster": 42, "x": 500, "y": 500, "count": 30 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 75, "monster": 42, "count": 15 }, { "belowPercent": 50, "monster": 42, "count": 15 } ] } ]
+            """))]);
+        ((Action)(() => manager.Validate(_tick.World))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("61");
+        manager.Set([DungeonFile.Parse("cave.json", File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 }, { "monster": 42, "x": 500, "y": 500, "count": 30 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 75, "monster": 42, "count": 14 }, { "belowPercent": 50, "monster": 42, "count": 15 } ] } ]
+            """))]);
+        ((Action)(() => manager.Validate(_tick.World))).Should().NotThrow("1 + 30 + 29 = 60");
+    }
+
+    [Fact]
+    public async Task WhoComesBackDead_WithNoDeathsLeft_GoesToTheExit_AndWithSomeStaysAtTheEntryAsync()
+    {
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 600, \"deaths\": 1"));
+        var player = Player(copy);
+        _tick.World.PlaceOf(player.Player.Id).Should().NotBeNull();
+
+        run.MayComeBack(player).Should().BeTrue("no death yet");
+        run.PlayerDied(player);
+        run.MayComeBack(player).Should().BeFalse("the one death of the file was used");
+        await _tick.World.PutAtTheEntryAsync(player);
+
+        _tick.World.PlaceOf(player.Player.Id).Should().BeNull("the place is gone: the row has the exit and he stands there");
+    }
+
+    [Fact]
+    public void AFloorChange_ShowsThePlayerAgain_AndClosesWhatHadOpen()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        Kill(run, 1);
+        var sent = ((FakeConnection)player.Connection).Packets!.Count;
+
+        Step(run);
+        Step(run);
+
+        ((FakeConnection)player.Connection).Packets!.Skip(sent).OfType<Pallasite.API.Packets.RemoveCharacter>().Should().NotBeEmpty("the client is shown the new place");
+    }
+
+    [Fact]
+    public void AStepToRestartInACopyWithNoRules_DoesNotMoveToTheCorner()
+    {
+        var (_, copy) = Make(File("\"timeLimitSeconds\": 600"));
+        var player = Player(copy);
+        copy.Rules = null;
+        var (x, y) = (player.PositionX, player.PositionY);
+        player.Die();
+
+        player.Respawn(false);
+
+        (player.PositionX, player.PositionY).Should().Be((x, y));
+    }
+
+    [Fact]
     public void WavesWait_WhileTheFieldIsFull_AndComeWhenThereIsRoom()
     {
         var (run, copy) = Make(File($$"""
@@ -365,7 +503,7 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private const string BossFile = """
         "timeLimitSeconds": 600,
-        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": 42 },
+        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
                       "thresholds": [ { "belowPercent": 75, "monster": 42 }, { "belowPercent": 50, "monster": 42, "count": 2 }, { "belowPercent": 25, "monster": 42 } ] } ]
         """;
 

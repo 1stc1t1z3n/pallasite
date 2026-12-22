@@ -44,6 +44,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             {
                 if (t is null || t.BelowPercent is < 1 or > 99 || (t.Group == 0) == (t.Monster == 0) || t.Count is < 1 or > DungeonFile.MaxMonstersAtOnce)
                     return "a threshold needs belowPercent 1 to 99, a monster or a group (one of them) and a count of 1 to 60";
+                if (t.Monster != 0 && t.Monster == Until.Vnum) return "a threshold cannot call the boss's own kind";
             }
         }
 
@@ -59,7 +60,8 @@ internal sealed record DungeonPoint(int X, int Y);
 /// <summary>A monster (<c>monster</c>) or a group of group.txt (<c>group</c>: its leader and members), <c>count</c> times, near (x, y)</summary>
 internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0);
 
-internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive);
+/// <summary>More monsters every <c>everySeconds</c>; <c>drops</c> true lets them leave what they carry (not by default: a wave that never ends is a farm)</summary>
+internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false);
 
 internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null)
 {
