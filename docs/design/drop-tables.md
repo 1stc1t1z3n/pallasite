@@ -154,7 +154,7 @@ A special weapon of level 30, at one metin and one boss per hour: one of any kin
 | **The shops of the villages** | The weapon, armor and general stores are missing from the data, so nobody sells potions, arrows or a first weapon. An archer shoots thousands of arrows per hour: no drop can feed that | game-designer and balance-designer |
 | **Boxes** | Rule of section 2 | gameplay-engineer |
 
-## 6. For Hélder to decide
+## 6. For the owner to decide
 
 1. **Special weapons of level 30.** Only from bosses (1 in 40), metins (1 in 200) and, very rarely, strong knights (1 in 2,000)?
    *Recommendation: yes.* It keeps them a prize that is worth a trade, as in the old days.
