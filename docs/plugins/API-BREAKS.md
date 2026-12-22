@@ -538,3 +538,7 @@ Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsM
 Not breaking: `MoveReason.BoxOpened` (32) is new; it counts in the economy totals (the prizes are made by the box). A plugin that switches on every `MoveReason` should handle it.
 
 Not breaking: `IGuildSync` has a new member `AnnounceExpelledAsync(guildId, playerId, guildName)` with a default body that only refreshes the player, so a class that implements the interface keeps compiling.
+
+## The skills of the monsters
+
+Not breaking: `ISkillManager.GetMonsterSkill(int number)` and `IAnimationManager.GetSpecialBlow(uint monsterId, int slot)` are new members with a default body (null), so a class that implements the interfaces keeps compiling. `SkillData` gained `Number` (the row's number: the same as `Id` for the players' skills, above 255 for the monsters', whose `Id` stays `ESkill.UNKNOWN`). A row of `skilltable.txt` with a number above 255 was refused with a warning before; it now loads and `GetSkill` does not return it.

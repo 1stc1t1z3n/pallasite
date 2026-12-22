@@ -11,6 +11,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     private readonly Dictionary<uint, Dictionary<AnimationType, Dictionary<AnimationSubType, Animation>>>
         _animations = new();
 
+    private readonly Dictionary<(uint Monster, int Slot), TimeSpan> _blows = new();
     private readonly IMonsterManager _monsterManager;
     private readonly ILogger<AnimationManager> _logger;
     private readonly IStructuredFileProvider _structuredFileProvider;
@@ -114,6 +115,12 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
             if (parts.Length != 4) continue;
             if (!parts[0].Equals("general", StringComparison.InvariantCultureIgnoreCase)) continue;
 
+            // the blow of a skill: only for the monsters that have skills (the motion files of the others are not read)
+            if (monster.Skills.Any(skill => skill.Id > 0) && Skills.MotionEvents.SlotOf(parts[1]) is var slot and >= 0)
+            {
+                await LoadSpecialBlowAsync(monster.Id, slot, Path.Join(folder, parts[2]));
+            }
+
             if (parts[1].Equals("run", StringComparison.InvariantCultureIgnoreCase))
             {
                 await LoadAnimationAsync(monster.Id, AnimationType.RUN, AnimationSubType.GENERAL,
@@ -125,6 +132,20 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
                     Path.Join(folder, parts[2]));
             }
         }
+    }
+
+    public TimeSpan? GetSpecialBlow(uint monsterId, int slot) => _blows.TryGetValue((monsterId, slot), out var at) ? at : null;
+
+    private async Task LoadSpecialBlowAsync(uint monster, int slot, string path)
+    {
+        var file = _fileProvider.GetFileInfo(path);
+        if (!file.Exists) return;
+
+        var lines = new List<string>();
+        await using var fs = file.CreateReadStream();
+        using var sr = new StreamReader(fs);
+        while (await sr.ReadLineAsync() is { } line) lines.Add(line);
+        if (Skills.MotionEvents.FirstBlowSeconds(lines) is { } seconds) _blows.TryAdd((monster, slot), TimeSpan.FromSeconds(seconds));
     }
 
     /// <summary>

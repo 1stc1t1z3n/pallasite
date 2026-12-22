@@ -8,6 +8,12 @@ namespace Pallasite.API.Core.Models;
 public class SkillData
 {
     public required ESkill Id { get; set; }
+
+    /// <summary>
+    /// The number of the row in the table. Same as <see cref="Id"/> for the skills of the players (0 to 255); a skill of the monsters has a higher one
+    /// (<see cref="Id"/> is a byte there and stays <see cref="ESkill.UNKNOWN"/>)
+    /// </summary>
+    public int Number { get; set; }
     public string Name { get; set; } = "";
     public ESkillCategoryType Type { get; set; }
     public short LevelStep { get; set; }

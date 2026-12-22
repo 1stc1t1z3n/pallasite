@@ -8,6 +8,7 @@ using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.API.Game.World.AI;
 using Pallasite.API.Packets;
@@ -74,6 +75,9 @@ public sealed class MonsterEntity : Entity
     private DamageTable _damagers; // who hurt it and how much (BAL-05): the experience and the drops follow it
     private readonly INpcTranslationManager? _npcTranslations;
 
+    /// <summary>The skill this monster uses (docs/design/monster-skills.md), or null: the option is off, it is not in our table or its slot has none</summary>
+    internal Pallasite.Game.Skills.MonsterSkillCaster? Skills { get; set; }
+
     // ---- regeneration out of combat (docs/design/monster-regeneration.md)
     private readonly bool _regen, _regenStones;
     private readonly int _regenIdleSeconds;
@@ -114,6 +118,7 @@ public sealed class MonsterEntity : Entity
 
         Health = Proto.Hp;
         EntityClass = id;
+        Skills = BuildSkills(serviceProvider, id);
 
         if (Proto.Type == (byte)EEntityType.MONSTER)
         {
@@ -164,6 +169,8 @@ public sealed class MonsterEntity : Entity
             _behaviour?.Init(this);
             _behaviourInitialized = true;
         }
+
+        Skills?.Tick(ctx);
 
         if (!Dead && !IsStunned)
         {
@@ -226,6 +233,20 @@ public sealed class MonsterEntity : Entity
     public override int GetBonusDamage()
     {
         return 0; // monster don't have bonus damage as players have from their weapon
+    }
+
+    private Pallasite.Game.Skills.MonsterSkillCaster? BuildSkills(IServiceProvider serviceProvider, uint id)
+    {
+        if (serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.MonsterSkills is not { Enabled: true } options ||
+            !options.Monsters.TryGetValue(id, out var row) || Proto.Skills.ElementAtOrDefault(row.Slot) is not { Id: > 0 } slot)
+        {
+            return null;
+        }
+
+        var skills = serviceProvider.GetService<ISkillManager>();
+        var data = slot.Id > byte.MaxValue ? skills?.GetMonsterSkill((int)slot.Id) : skills?.GetSkill((ESkill)slot.Id);
+        return data is null ? null : new Pallasite.Game.Skills.MonsterSkillCaster(this, data, slot.Level, row, options,
+            serviceProvider.GetService<IAnimationManager>()?.GetSpecialBlow(id, row.Slot));
     }
 
     internal override void OnHurt()
