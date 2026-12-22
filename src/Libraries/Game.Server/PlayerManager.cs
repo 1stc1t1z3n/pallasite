@@ -141,8 +141,9 @@ public class PlayerManager : IPlayerManager
             Iq = job.Iq,
             Dx = job.Dx,
             Ht = job.Ht,
-            Health = job.StartHp,
-            Mana = job.StartSp,
+            // full: the first load puts both at the maximum (PlayerEntity.RestoreLife)
+            Health = long.MaxValue,
+            Mana = long.MaxValue,
             Empire = empire,
             Slot = (byte)existingPlayers.Length,
             BodyPart = appearance
