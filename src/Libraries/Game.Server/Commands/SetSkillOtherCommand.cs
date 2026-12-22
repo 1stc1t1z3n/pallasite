@@ -12,7 +12,7 @@ public class SetSkillOtherCommand : ICommandHandler<SetSkillOtherCommandOptions>
         var target = context.Player.Map?.World.GetPlayer(context.Arguments.Target);
         if (target is null)
         {
-            context.Player.SendChatMessage("Target player not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
             return Task.CompletedTask;
         }
 

@@ -20,11 +20,11 @@ public class CommandTeleportHere : ICommandHandler<TeleportHereOptions>
 
         if (target is null)
         {
-            ctx.Player.SendChatInfo("Target not found");
+            ctx.Player.SendText(Texts.Gm.TargetNotFound);
         }
         else
         {
-            ctx.Player.SendChatInfo($"Teleporting {target.Name} to your position");
+            ctx.Player.SendText(Texts.Gm.TeleportingHere, target.Name);
             target.Teleport(ctx.Player.PositionX, ctx.Player.PositionY);
         }
 

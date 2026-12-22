@@ -1,0 +1,178 @@
+using Pallasite.API;
+
+namespace Pallasite.Game;
+
+public static partial class Texts
+{
+    /// <summary>The answers of the GM commands</summary>
+    public static class Gm
+    {
+        public static readonly Text TargetNotFound = new("gm.target-not-found",
+            "Alvo não encontrado.",
+            "Target not found.");
+
+        public static readonly Text NoTarget = new("gm.no-target",
+            "Não indicaste nenhum alvo.",
+            "No target given.");
+
+        public static readonly Text Advanced = new("gm.advanced",
+            "Subiste para o nível {0}.",
+            "You have advanced to level {0}.");
+
+        public static readonly Text UnknownApply = new("gm.unknown-apply",
+            "Tipo de bónus desconhecido: {0}",
+            "Unknown apply type: {0}");
+
+        public static readonly Text AffectAdded = new("gm.affect-added",
+            "{0} dado a {2} durante {1} s.",
+            "Gave {2} {0} for {1} s.");
+
+        public static readonly Text TeleportingHere = new("gm.teleporting-here",
+            "A trazer {0} para a tua posição.",
+            "Teleporting {0} to your position.");
+
+        public static readonly Text DestinationNotFound = new("gm.destination-not-found",
+            "Destino não encontrado.",
+            "Destination not found.");
+
+        public static readonly Text TeleportingTo = new("gm.teleporting-to",
+            "A teleportar para {0}.",
+            "Teleporting to {0}.");
+
+        public static readonly Text NoRoom = new("gm.no-room",
+            "Não há espaço no inventário.",
+            "There is no room in the inventory.");
+
+        public static readonly Text ItemNotFound = new("gm.item-not-found",
+            "Item não encontrado.",
+            "Item not found.");
+
+        public static readonly Text SkillBookNotFound = new("gm.skill-book-not-found",
+            "Livro de habilidade ({0}) não encontrado.",
+            "Skill book ({0}) not found.");
+
+        public static readonly Text MapAmbiguous = new("gm.map-ambiguous",
+            "O nome do mapa é ambíguo:",
+            "The map name is ambiguous:");
+
+        public static readonly Text UnknownMap = new("gm.unknown-map",
+            "Mapa desconhecido.",
+            "Unknown map.");
+
+        public static readonly Text PositionNotPositive = new("gm.position-not-positive",
+            "As posições X e Y têm de ser positivas.",
+            "The X and Y positions must be positive.");
+
+        public static readonly Text NoMonsterGroup = new("gm.no-monster-group",
+            "Não há nenhum grupo de monstros com esse id.",
+            "There is no monster group with that id.");
+
+        public static readonly Text NoMonster = new("gm.no-monster",
+            "Não há nenhum monstro com esse id.",
+            "There is no monster with that id.");
+
+        public static readonly Text MapNotFound = new("gm.map-not-found",
+            "O mapa não foi encontrado (não devia acontecer).",
+            "The map was not found (this should not happen).");
+
+        public static readonly Text MonsterSpawned = new("gm.monster-spawned",
+            "Monstro criado em ({0}|{1}).",
+            "Monster spawned at ({0}|{1}).");
+
+        public static readonly Text GuildId = new("gm.guild-id",
+            "Id da guild: {0}",
+            "Guild id: {0}");
+
+        public static readonly Text GuildOwnerId = new("gm.guild-owner-id",
+            "Id do dono da guild: {0}",
+            "Guild owner id: {0}");
+
+        public static readonly Text NoticeUsage = new("gm.notice-usage",
+            "Uso: /notice <mensagem>",
+            "Usage: /notice <message>");
+
+        public static readonly Text PermissionsReloaded = new("gm.permissions-reloaded",
+            "Permissões recarregadas.",
+            "Permissions reloaded.");
+
+        public static readonly Text SanctionUsage = new("gm.sanction-usage",
+            "Uso: a conta, os minutos (0: até ser levantada) e o motivo entre aspas.",
+            "Usage: the account, the minutes (0: until lifted) and the reason in quotes.");
+
+        public static readonly Text MinutesNegative = new("gm.minutes-negative",
+            "Os minutos não podem ser negativos.",
+            "The minutes cannot be negative.");
+
+        public static readonly Text AccountNotFound = new("gm.account-not-found",
+            "Conta não encontrada.",
+            "Account not found.");
+
+        public static readonly Text Suspended = new("gm.suspended",
+            "Conta {0} suspensa.",
+            "Account {0} suspended.");
+
+        public static readonly Text Banned = new("gm.banned",
+            "Conta {0} banida.",
+            "Account {0} banned.");
+
+        public static readonly Text Muted = new("gm.muted",
+            "Chat da conta {0} bloqueado.",
+            "Account {0} muted.");
+
+        public static readonly Text LiftUsage = new("gm.lift-usage",
+            "Uso: /lift <conta> [\"motivo\"]",
+            "Usage: /lift <account> [\"reason\"]");
+
+        public static readonly Text Lifted = new("gm.lifted",
+            "{0} sanções levantadas da conta {1}.",
+            "{0} sanctions lifted from {1}.");
+
+        public static readonly Text SanctionNoAccount = new("gm.sanction-no-account",
+            "Não tens conta: não podes dar sanções.",
+            "You have no account: you cannot give sanctions.");
+
+        public static readonly Text SanctionOwnAccount = new("gm.sanction-own-account",
+            "Não podes sancionar a tua própria conta.",
+            "You cannot sanction your own account.");
+
+        public static readonly Text SanctionSameRank = new("gm.sanction-same-rank",
+            "Essa conta tem as mesmas permissões que tu, ou mais.",
+            "That account has the same permissions as you, or more.");
+
+        public static readonly Text SetTypeInvalid = new("gm.set-type-invalid",
+            "Tipo inválido. Opções: {0}",
+            "Type not valid. Options: {0}");
+
+        public static readonly Text ValueInvalid = new("gm.value-invalid",
+            "Valor inválido.",
+            "Value not valid.");
+
+        public static readonly Text JobInvalid = new("gm.job-invalid",
+            "Classe inválida.",
+            "Job not valid.");
+
+        public static readonly Text WeaponDamage = new("gm.weapon-damage",
+            "Dano da arma: {0}-{1}",
+            "Weapon damage: {0}-{1}");
+
+        public static readonly Text AttackDamage = new("gm.attack-damage",
+            "Dano de ataque: {0}-{1}",
+            "Attack damage: {0}-{1}");
+
+        public static readonly Text DamageTraceOn = new("gm.damage-trace-on",
+            "Registo de dano ligado.",
+            "Damage trace on.");
+
+        public static readonly Text DamageTraceOff = new("gm.damage-trace-off",
+            "Registo de dano desligado.",
+            "Damage trace off.");
+
+        public static readonly Text WhoPlayers = new("gm.who-players",
+            "Jogadores: {0} ({1} neste servidor)",
+            "Players: {0} ({1} on this server)");
+
+        public static readonly Text WhoEmpires = new("gm.who-empires",
+            "Reinos: {0} / {1} / {2}",
+            "Empires: {0} / {1} / {2}");
+    }
+}

@@ -14,20 +14,20 @@ internal static class SanctionCommandHelper
         var target = ctx.Arguments.Target;
         if (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(ctx.Arguments.Reason))
         {
-            ctx.Player.SendChatInfo("Usage: the account, the minutes (0: until lifted) and the reason in quotes");
+            ctx.Player.SendText(Texts.Gm.SanctionUsage);
             return;
         }
 
         if (minutes < 0)
         {
-            ctx.Player.SendChatInfo("The minutes cannot be negative");
+            ctx.Player.SendText(Texts.Gm.MinutesNegative);
             return;
         }
 
         var account = await sanctions.FindAccountAsync(target);
         if (account is null)
         {
-            ctx.Player.SendChatInfo("Account not found");
+            ctx.Player.SendText(Texts.Gm.AccountNotFound);
             return;
         }
 
@@ -36,11 +36,16 @@ internal static class SanctionCommandHelper
         {
             await sanctions.ApplyAsync(ctx.Player.Connection.AccountId, ctx.Player.Name, account.Value, kind,
                 ctx.Arguments.Reason, endsAt);
-            ctx.Player.SendChatInfo($"{kind} given to {target}");
+            ctx.Player.SendText(kind switch
+            {
+                SanctionKind.BAN => Texts.Gm.Banned,
+                SanctionKind.MUTE => Texts.Gm.Muted,
+                _ => Texts.Gm.Suspended,
+            }, target);
         }
         catch (SanctionNotAllowedException e)
         {
-            ctx.Player.SendChatInfo(e.Message);
+            ctx.Player.SendText(e.Text);
         }
     }
 }
@@ -90,14 +95,14 @@ public sealed class LiftSanctionCommand(RankedSanctions sanctions) : ICommandHan
     {
         if (string.IsNullOrWhiteSpace(ctx.Arguments.Target))
         {
-            ctx.Player.SendChatInfo("Usage: /lift <account> [\"reason\"]");
+            ctx.Player.SendText(Texts.Gm.LiftUsage);
             return;
         }
 
         var account = await sanctions.FindAccountAsync(ctx.Arguments.Target);
         if (account is null)
         {
-            ctx.Player.SendChatInfo("Account not found");
+            ctx.Player.SendText(Texts.Gm.AccountNotFound);
             return;
         }
 
@@ -105,11 +110,11 @@ public sealed class LiftSanctionCommand(RankedSanctions sanctions) : ICommandHan
         {
             var lifted = await sanctions.LiftAllAsync(ctx.Player.Connection.AccountId, ctx.Player.Name, account.Value,
                 ctx.Arguments.Reason);
-            ctx.Player.SendChatInfo($"{lifted} sanctions lifted from {ctx.Arguments.Target}");
+            ctx.Player.SendText(Texts.Gm.Lifted, lifted, ctx.Arguments.Target);
         }
         catch (SanctionNotAllowedException e)
         {
-            ctx.Player.SendChatInfo(e.Message);
+            ctx.Player.SendText(e.Text);
         }
     }
 }

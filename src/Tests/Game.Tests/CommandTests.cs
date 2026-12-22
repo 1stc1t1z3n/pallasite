@@ -382,9 +382,9 @@ public class CommandTests : IAsyncLifetime
         var maxAttack = _player.GetPoint(EPoint.MAX_ATTACK_DAMAGE);
         var sentMessages = (_connection as MockedGameConnection).SentMessages;
 
-        sentMessages.Should().ContainEquivalentOf(new ChatOutcoming { Message = $"Weapon Damage: 10-16" }, Config);
+        sentMessages.Should().ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.WeaponDamage.Format(Language.Pt, 10, 16) }, Config);
         sentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = $"Attack Damage: {minAttack}-{maxAttack}" }, Config);
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.AttackDamage.Format(Language.Pt, minAttack, maxAttack) }, Config);
         return;
 
         EquivalencyOptions<ChatOutcoming> Config(EquivalencyOptions<ChatOutcoming> cfg) =>
@@ -443,7 +443,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/give missing 1 10");
 
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = "Target not found" },
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.TargetNotFound.Format(Language.Pt) },
                 cfg => cfg.Including(x => x.Message));
     }
 
@@ -716,7 +716,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/kick something");
 
         (_connection as MockedGameConnection).SentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = "Target not found" },
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.TargetNotFound.Format(Language.Pt) },
                 cfg => cfg.Including(x => x.Message));
     }
 
@@ -1142,7 +1142,7 @@ public class CommandTests : IAsyncLifetime
         await _player.ReloadPermissionsAsync();
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "Permissions reloaded" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.PermissionsReloaded.Format(Language.Pt) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1219,7 +1219,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.LEVEL).Should().Be(2);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 2" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 2) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1232,7 +1232,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.LEVEL).Should().Be(11);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 11" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 11) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1249,7 +1249,7 @@ public class CommandTests : IAsyncLifetime
         player2.GetPoint(EPoint.LEVEL).Should().Be(5);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 5" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 5) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]

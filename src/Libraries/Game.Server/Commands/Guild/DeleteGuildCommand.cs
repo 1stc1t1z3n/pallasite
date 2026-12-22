@@ -21,7 +21,7 @@ public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
         var guild = await _guildManager.GetGuildByNameAsync(context.Arguments.GuildName);
         if (guild is null)
         {
-            context.Player.SendChatInfo("Guild not found");
+            context.Player.SendText(Texts.Guild.NotFound);
             return;
         }
 

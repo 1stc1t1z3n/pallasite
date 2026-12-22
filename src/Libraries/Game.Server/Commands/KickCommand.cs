@@ -19,7 +19,7 @@ public class KickCommand : ICommandHandler<KickCommandOptions>
     {
         if (context.Arguments.Target is null)
         {
-            context.Player.SendChatMessage("No target given");
+            context.Player.SendText(Texts.Gm.NoTarget);
             return;
         }
 
@@ -31,7 +31,7 @@ public class KickCommand : ICommandHandler<KickCommandOptions>
         }
         else
         {
-            context.Player.SendChatMessage("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
         }
     }
 }
