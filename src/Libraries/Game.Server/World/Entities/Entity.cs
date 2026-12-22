@@ -290,6 +290,11 @@ public abstract partial class Entity : IEntity
         KnockbackPending = true;
     }
 
+    /// <summary>A player took <paramref name="dealt"/> points of health from this entity (the damage split of a monster). Tick only.</summary>
+    internal virtual void OnDamageDealt(PlayerEntity attacker, int dealt)
+    {
+    }
+
     /// <summary>Puts the entity where a client synced it (the original's position sync). Tick only.</summary>
     internal virtual void Sync(int x, int y)
     {
@@ -615,10 +620,11 @@ public abstract partial class Entity : IEntity
     }
 
     /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
-    private void GiveKillExperience(PlayerEntity killer)
+    internal void GiveKillExperience(PlayerEntity killer, int experience = -1)
     {
+        if (experience < 0 && this is MonsterEntity mob && mob.GiveSplitExperience(killer)) return;
         Span<int> shares = stackalloc int[PartyData.MaxMembers];
-        var count = KillShares(killer, shares);
+        var count = KillShares(killer, shares, experience);
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
@@ -632,7 +638,7 @@ public abstract partial class Entity : IEntity
     /// Who shares this kill and how much each gets, before the server rate: the members go to <c>killer.NearBuffer</c>, their
     /// experience to <paramref name="shares"/> (no allocation: rule 5). Returns how many.
     /// </summary>
-    internal int KillShares(PlayerEntity killer, Span<int> shares)
+    internal int KillShares(PlayerEntity killer, Span<int> shares, int experience = -1)
     {
         var members = killer.NearBuffer;
         var count = killer.NearPartyMembers(this, members);
@@ -641,7 +647,7 @@ public abstract partial class Entity : IEntity
         var party = killer.Party;
         var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party);
         var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
-        PartyExperience.Split((int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
+        PartyExperience.Split(experience >= 0 ? experience : (int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
             shares[..count]);
         return count;
     }
@@ -774,6 +780,7 @@ public abstract partial class Entity : IEntity
             {
                 attackerPlayer.Connection.Send(damageInfo);
                 RecordHit(attackerPlayer);
+                OnDamageDealt(attackerPlayer, (int)Math.Min(damage, Health));
             }
         }
 
@@ -794,8 +801,6 @@ public abstract partial class Entity : IEntity
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
                 GiveKillExperience(attackerPlayer);
-                // ponytail: the original rewards by damage dealt; here the killer and, in a party, the members near.
-                // Track damage per attacker when the exp is split by damage (BAL-05, second half).
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));

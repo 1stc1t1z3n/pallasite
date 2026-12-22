@@ -875,6 +875,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return count;
     }
 
+    /// <summary>A player of this world by its character id (null: not online)</summary>
+    internal PlayerEntity? FindOnline(uint playerId) => _world.GetPlayerByPid(playerId) as PlayerEntity;
+
     private PlayerEntity?[]? _nearBuffer;
 
     /// <summary>The members near a kill, reused by every kill of this player (the tick is one thread)</summary>
