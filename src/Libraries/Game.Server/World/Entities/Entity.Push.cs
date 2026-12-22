@@ -19,10 +19,11 @@ public abstract partial class Entity
     /// Pushes this entity <paramref name="units"/> away from (<paramref name="fromX"/>, <paramref name="fromY"/>), as far as the
     /// ground allows: it stops before a wall, the edge of the map, a cell without PvP, and in a copy before the entry of the
     /// player's place (never closer to it than it is). Not a player who trades or has a shop open, and at most one push in a tick.
-    /// With <paramref name="cooldown"/> (and the time of the tick) no push either when the last one was shorter ago than that.
+    /// <paramref name="except"/> is not told (his client moved the victim already). With <paramref name="cooldown"/> (and the time of the tick) no push either when the last one was shorter ago than that.
     /// True when it moved. Tick only.
     /// </summary>
-    internal bool Push(int fromX, int fromY, int units, PlayerEntity? alsoTell = null, TimeSpan? cooldown = null, ServerTimestamp? now = null)
+    internal bool Push(int fromX, int fromY, int units, PlayerEntity? alsoTell = null, TimeSpan? cooldown = null, ServerTimestamp? now = null,
+        PlayerEntity? except = null)
     {
         if (Map is not Map map || units <= 0) return false;
         if (this is PlayerEntity { Trade: not null } or PlayerEntity { OwnShop: not null } or PlayerEntity { Visiting: not null }) return false;
@@ -44,10 +45,10 @@ public abstract partial class Entity
         var nearEntry = entry is { } e0 ? Distance(PositionX - e0.X, PositionY - e0.Y) : 0;
         var terrain = (IMovementTerrain)map;
         int x = PositionX, y = PositionY;
-        var steps = (int)(units / MovementValidator.PathSampleDistance);
+        var steps = (int)Math.Ceiling(units / (double)MovementValidator.PathSampleDistance);
         for (var i = 1; i <= steps; i++)
         {
-            var reach = i * MovementValidator.PathSampleDistance;
+            var reach = Math.Min(i * MovementValidator.PathSampleDistance, units);
             var nextX = PositionX + (int)Math.Round(dx / length * reach);
             var nextY = PositionY + (int)Math.Round(dy / length * reach);
             if (!terrain.IsWalkable(nextX, nextY) || map.IsAttr(new Coordinates((uint)nextX, (uint)nextY), EMapAttributes.NON_PVP))
@@ -77,10 +78,10 @@ public abstract partial class Entity
         var packet = new SyncPositionOut { Data = data };
         foreach (var viewer in NearbyEntities) // the ones who see the victim
         {
-            if (viewer is PlayerEntity player) player.Connection.Send(packet);
+            if (viewer is PlayerEntity player && player != except) player.Connection.Send(packet);
         }
 
-        if (this is PlayerEntity thrown) thrown.Connection.Send(packet);
+        if (this is PlayerEntity thrown && thrown != except) thrown.Connection.Send(packet);
         if (alsoTell is not null && alsoTell != this) alsoTell.Connection.Send(packet);
         return true;
     }
