@@ -5,7 +5,7 @@ namespace Pallasite.Game.World;
 /// <summary>
 /// The right of one character to stand on a map that is not the world's (a copy). It knows nothing of dungeons: a dungeon and an arena both
 /// make one. It holds the character, the map, where the character comes in and where it goes out. While a character has one, every save
-/// writes the exit as its position (<c>PlayerEntity.SyncPosition</c>), so the database never has a position inside a copy and a crash
+/// writes the exit as its position (<c>PlayerEntity.SyncRow</c>), so the database never has a position inside a copy and a crash
 /// needs no repair (docs/design/instances.md section 3). Only on the tick.
 /// </summary>
 internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (int X, int Y) exit)
