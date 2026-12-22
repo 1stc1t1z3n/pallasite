@@ -12,16 +12,16 @@ public class EconomyMeterTests(ITestOutputHelper output)
     public void TheCountOnTheTick_AllocatesNothing()
     {
         EconomyMeter.Items(MoveReason.MobDrop, 1); // the first call loads the type
-        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (var i = 0; i < 100_000; i++)
+        AllocationProbe.Bytes(static () =>
         {
-            EconomyMeter.Items(MoveReason.MobDrop, 1);
-            EconomyMeter.Yang(MoveReason.MobDrop, 250);
-            EconomyMeter.Items(MoveReason.GroundExpired, -1);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            for (var i = 0; i < 100_000; i++)
+            {
+                EconomyMeter.Items(MoveReason.MobDrop, 1);
+                EconomyMeter.Yang(MoveReason.MobDrop, 250);
+                EconomyMeter.Items(MoveReason.GroundExpired, -1);
+            }
+        }).Should().Be(0);
     }
 
     /// <summary>60 pairs, off then on in turn (the order flips each pair): the cost of one kill's counts and what the tick's work around it costs</summary>
