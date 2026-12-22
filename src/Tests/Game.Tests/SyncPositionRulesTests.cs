@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Packets;
@@ -248,5 +249,73 @@ public class SyncPositionRulesTests
         victim.PositionX.Should().Be(x + 2200);
 
         victim.AcceptClientPosition(x + 4200, y).Should().BeFalse("a whole burst more, 2000 units at once: the budget was spent");
+    }
+
+    private static MonsterEntity Struck(TickWorld world, PlayerEntity owner)
+    {
+        var mob = world.Monsters[0];
+        (mob.PositionX, mob.PositionY) = (owner.PositionX + 100, owner.PositionY);
+        mob.RecordHit(owner);
+        return mob;
+    }
+
+    [Fact]
+    public void ATrueClaim_IsKeptAsItIs()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var owner = world.Players[0];
+        var mob = Struck(world, owner);
+        var x = mob.PositionX;
+
+        Sync(world, owner, (mob, x + 300, mob.PositionY));
+
+        mob.PositionX.Should().Be(x + 300);
+    }
+
+    [Fact]
+    public void AClaimThatIsTooLong_EndsAtTheLongestKnockback_AndTheAttackerIsToldTheRealEnd()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var owner = world.Players[0];
+        var mob = Struck(world, owner);
+        var x = mob.PositionX;
+        world.Connections[0].Log = [];
+
+        Sync(world, owner, (mob, x + 2000, mob.PositionY));
+
+        mob.PositionX.Should().Be(x + 1300, "a monster, cut to its longest");
+        world.Connections[0].Log.Should().Contain(typeof(SyncPositionOut), "his client drew 2000");
+    }
+
+    [Fact]
+    public void AClaimOffTheLine_UsesTheLineFromTheAttacker()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var owner = world.Players[0];
+        var mob = Struck(world, owner);
+        var (x, y) = (mob.PositionX, mob.PositionY);
+
+        Sync(world, owner, (mob, x - 100, y + 400)); // behind and to the side, away from nothing
+
+        mob.PositionX.Should().BeGreaterThan(x, "away from the attacker");
+        mob.PositionY.Should().Be(y);
+    }
+
+    [Fact]
+    public void AClaimThroughAWall_OrIntoASafeZone_EndsAtTheLastFreeStep()
+    {
+        foreach (var attr in new[] { EMapAttributes.BLOCK, EMapAttributes.NON_PVP })
+        {
+            var limit = int.MaxValue;
+            using var world = new TickWorld(mobs: 1, players: 1, ground: c => c.X >= limit ? attr : EMapAttributes.NONE);
+            var owner = world.Players[0];
+            var mob = Struck(world, owner);
+            var x = mob.PositionX;
+            limit = x + 200;
+
+            Sync(world, owner, (mob, x + 900, mob.PositionY));
+
+            mob.PositionX.Should().BeInRange(x + 150, x + 199, $"stopped before the {attr}");
+        }
     }
 }

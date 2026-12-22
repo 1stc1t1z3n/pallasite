@@ -227,6 +227,12 @@ public class BattleOptions
     /// </summary>
     public bool MobAttackSpeed { get; set; } = true;
 
+    /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
+    public int MaxKnockbackUnits { get; set; } = 1000;
+
+    /// <summary>The same for a monster as the victim (game units). Read at start</summary>
+    public int MaxKnockbackMonsterUnits { get; set; } = 1300;
+
     /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
     /// have; above it the start logs a warning for the proto (docs/design/client-systems.md, section 1, risks).
