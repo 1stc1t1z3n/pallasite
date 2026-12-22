@@ -1510,7 +1510,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
-        WrongTryResult Result, PlayerSession? Session);
+        WrongTryResult Verdict, PlayerSession? Session);
 
     private sealed class WrongTryResult
     {

@@ -174,8 +174,8 @@ public sealed partial class WriteBehindQueue
             if (tracked is not null)
             {
                 tracked.FailedTries++;
-                attempt.Result.Locked = tracked.FailedTries >= attempt.MaxTries;
-                if (attempt.Result.Locked) (tracked.FailedTries, tracked.LockedUntil) = (0, attempt.LockedUntil);
+                attempt.Verdict.Locked = tracked.FailedTries >= attempt.MaxTries;
+                if (attempt.Verdict.Locked) (tracked.FailedTries, tracked.LockedUntil) = (0, attempt.LockedUntil);
                 continue;
             }
 
@@ -191,14 +191,14 @@ public sealed partial class WriteBehindQueue
                     AccountId = account, Pages = 1, FailedTries = 1, UpdatedAt = now,
                 });
 #pragma warning restore VSTHRD103
-                attempt.Result.Locked = attempt.MaxTries <= 1;
+                attempt.Verdict.Locked = attempt.MaxTries <= 1;
                 continue;
             }
 
             var current = await db.AccountStorages.AsNoTracking().Where(x => x.AccountId == account)
                 .Select(x => x.FailedTries).SingleAsync(token);
-            attempt.Result.Locked = current >= attempt.MaxTries;
-            if (!attempt.Result.Locked) continue;
+            attempt.Verdict.Locked = current >= attempt.MaxTries;
+            if (!attempt.Verdict.Locked) continue;
             var (max, until) = (attempt.MaxTries, (DateTime?)attempt.LockedUntil);
             await db.AccountStorages.Where(x => x.AccountId == account && x.FailedTries >= max).ExecuteUpdateAsync(
                 s => s.SetProperty(x => x.FailedTries, 0).SetProperty(x => x.LockedUntil, until), token);
