@@ -114,7 +114,6 @@ Closed PT beta (50–100 players) → open beta → launch with an opening event
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| **Third-party rights.** The game and its assets belong to others. | Server shutdown | Nothing of the original game's assets or source is in the repository, and the engine stays generic enough to run other data. Keep this rule in every review |
 | MPL-2.0 license | Whoever receives the server binaries must be able to get the source of the MPL-covered files, our changes included. Running a server without distributing it does not ask for this, and a public repository is not required | When binaries or images are distributed, offer the source of that exact version with them; keep the licence notices |
 | Divergence from upstream | Changes have to be ported by hand, because of the rename | Look at upstream once a month and port what matters; propose the core improvements to upstream (S1-07, starting with ADR-001 in issues #385/#399) |
 | A team of one person + agents | Pace and review | Small sprints, everything tested automatically, `code-reviewer` mandatory |

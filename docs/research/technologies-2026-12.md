@@ -1,9 +1,9 @@
-# Technologies for the server and the client — December 2026
+# Technologies for the server — December 2026
 
 Date: 20 Dec 2026 · Author: `tech-scout` · Code read: `main` (`origin/main` on 20 Dec 2026), ADR-003 of PR #39
 and `docs/qa/performance-2026-12-20.md`. Read-only research: I did not run builds or tests.
 
-Scope: what has an impact on **Sprint 1 and Sprint 2** (ADR-001 steps 1 to 5, ADR-003, ADR-002, S0-10).
+Scope: what has an impact on **Sprint 1 and Sprint 2** (ADR-001 steps 1 to 5, ADR-003, ADR-002).
 Dates of the sources: the publication date when the page shows it; otherwise "consulted 20 Dec 2026".
 
 ## Summary
@@ -16,10 +16,6 @@ Dates of the sources: the publication date when the page shows it; otherwise "co
      **Workstation GC**. The baseline ran with **Server GC** (`Pallasite.LoadTest serve` has
      `ServerGarbageCollection`, and `Single` uses the Web SDK). That is, the baseline does not measure the production GC.
   2. The Redis client (`BeetleX.Redis` 1.4.24) has had no releases since May 2024.
-- **Client:** the community already builds the client with CMake and vcpkg, Direct3D 9 and even Python 3 and 64 bits. This
-  reduces the technical risk of option D of ADR-002, but not the legal risk: all those projects derive from the
-  leaked source. For now, what pays off are the Direct3D 8 wrappers (DXVK, dgVoodoo2), which are installed
-  per player and do not touch the binary.
 
 ## What is already in the repo (so as not to propose it again)
 
@@ -227,51 +223,6 @@ For production, the SDK publishes OCI images without a Dockerfile (`dotnet publi
 precisely what AOT does not support: Scrutor's assembly scan in DI, reflection in `PacketManager`
 (until S2-03), plugins and EF Core with three providers.
 
-## Client (ADR-002 option D, S0-10)
-
-What we already know (ADR-002): the source of the reference client is **outside the repo**, it is an old Visual
-Studio solution with Crypto++ and embedded Python 2.7, and nobody has compiled it yet. The original Metin2 renderer
-is Direct3D 8.
-
-What the community does today (consulted 20 Dec 2026; forum and community repository sources, not
-primary):
-
-- **Toolchain:** there are client forks that compile with CMake + vcpkg and optionally Ninja, with a Direct3D 9
-  renderer and the `d3dx9` DLLs coming from vcpkg. One of them has a recent commit
-  "Windows x64 build on the upstream python3 port"
-  ([The Old Metin2 Project, client](https://git.old-metin2.com/metin2/client); the page refused automated
-  access, so the description comes from the search result). There is an old vcpkg guide for the source
-  with Python 2.7.18 ([Metin2Dev #24415](https://metin2.dev/topic/24415-how-to-building-the-source-code-without-the-extern-vcpkg-method/)).
-  There are also "advanced" packages, commercial or closed, that advertise x64, D3D9Ex, CMake and Python 3.12/3.14
-  ([Metin2Zone](https://metin2zone.net/index.php?/topic/32991-the-most-advanced-metin2-project-stable-modern-high-performance/)).
-- **Python 2.7 → 3:** Python 2.7 reached end of life on 1 Jan 2020
-  ([python.org](https://www.python.org/doc/sunset-python-2/)). Migrating touches all of `root`/`uiscript` and the C++
-  modules exposed to Python (bytes/unicode strings, C API). It is L work or bigger, and only makes sense with the
-  client fork.
-- **Direct3D 8 on modern machines, without recompiling:**
-  - [DXVK](https://github.com/doitsujin/dxvk) (zlib license; [v3.2.1](https://github.com/doitsujin/dxvk/releases),
-    8 Dec 2026) includes D8VK (D3D8 → Vulkan) since 2.4, from July 2024
-    ([2.4 notes](https://github.com/doitsujin/dxvk/releases); [d8vk](https://github.com/AlpyneDreams/d8vk)).
-  - dgVoodoo2 (free, closed source) translates D3D8/9 to D3D11/12; there are 2.87.x versions in 2026
-    ([SourceForge](https://sourceforge.net/app/dgvoodoo2/), consulted 20 Dec 2026). I did not confirm the
-    redistribution terms.
-- **Pack tools (`.eix`/`.epk`):** the ones in circulation almost all derive from the leaked source.
-
-What this implies:
-
-- **Option D of ADR-002:** the technical risk "nobody compiled it" is smaller than it looked, because there are people compiling
-  the client with current toolchains. The cost moves to maintenance (a second product with a patcher) and to the
-  legal risk, which does not change: these forks are still derivative works of the leaked source, whether they call themselves
-  "open source" or not. The decision still depends on the three conditions of ADR-002.
-- **S0-10 (`client-engineer`):** first try to compile the reference client source **as it is**, with the current
-  Visual Studio toolset (solution upgrade, without porting to CMake), and record the errors and the missing
-  dependencies. Nothing is ported to Python 3, D3D9 or x64 in this phase. No code is copied, nor
-  patches from community forks, into our repo (rule 9); reading the forks to learn is the owner's decision.
-- **S0-02 and testers: try DXVK and dgVoodoo2** as a solution for those who have graphics or screen problems
-  on Windows 11. They are documented in `docs/client/`, and each player installs the wrapper; we are not the ones
-  distributing it. They do not touch the binary, so they do not increase the legal risk.
-- **64 bits:** no. Only with the client fork, and an old-school client does not need more than 2–4 GB.
-
 ## Top 5 for the next sprint
 
 | # | What | Item | Owner | Effort | Verdict |
@@ -307,8 +258,6 @@ S2-15 (runtime async) and S1-48 (CsCheck, the 5th of the top 5):
 | Garnet in place of Valkey | Nothing to gain at our scale; Valkey is already in Aspire |
 | MessagePack/MemoryPack/protobuf in the protocol | The format is fixed by the client (rule 4) |
 | Verify for packets | Snapshots hide the layout; rule 4 asks for explicit bytes next to the C++ struct |
-| Port the client to Python 3, D3D9/11 or x64 now | L+ work that only makes sense with the option D fork, which is not decided yet, and increases the legal risk |
-| Copy forks, patches or pack tools from the community into the repo | They derive from the leaked source (rule 9) |
 
 ## Topics I skipped and why
 

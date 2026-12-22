@@ -7,10 +7,8 @@ elements, sash, costumes, Dragon stones, offline shops, won, etc. Our server imp
 almost none of them. This document says, system by system, what the player sees, what the client already does and
 expects from the server (packets), the rules of the original server, what we already have, the risks and the effort.
 
-**Sources.** The client source, the original C++ server of this client and the server data are
-outside the repo, read-only (the reference server data, kept outside the repository). By rule 9 of
-`CLAUDE.md`, here there are only descriptions in words, tables of fields and formulas written by us.
-No code, excerpt or asset was copied.
+**Sources.** By rule 9 of `CLAUDE.md`, here there are only descriptions in words, tables of fields and
+formulas written by us. No code, excerpt or asset was copied.
 
 **Packet conventions.** Structures packed to 1 byte (no padding), little-endian. Sizes
 include the header. The client-to-server packets (CG) carry 1 more byte of sequence at the end,
