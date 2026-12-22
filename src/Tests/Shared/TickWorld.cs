@@ -81,7 +81,7 @@ internal sealed class TickWorld : IDisposable
     /// <param name="dice">Every roll of the game, instead of the crypto one</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
-        bool spreadMobs = false, Random? dice = null)
+        bool spreadMobs = false, Random? dice = null, ISpawnGroupProvider? groups = null)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -172,6 +172,7 @@ internal sealed class TickWorld : IDisposable
             .AddSingleton<ILoggerProvider>(_logs); // after AddCoreServices: it clears the providers before it
         if (items is not null) collection.Replace(ServiceDescriptor.Singleton(items));
         if (dice is not null) collection.Replace(ServiceDescriptor.Singleton(dice));
+        if (groups is not null) collection.Replace(ServiceDescriptor.Singleton(groups));
         if (spreadMobs)
         {
             collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun()));

@@ -1,6 +1,9 @@
 ﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
 using Pallasite;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Services;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
@@ -23,7 +26,17 @@ public sealed class DungeonPhaseTests : IDisposable
           "exit": { "map": "test_map", "x": 600, "y": 600 },
         """;
 
-    private readonly TickWorld _tick = new(0, 0);
+    /// <summary>Group 7: a leader and three members, four monsters for each time it is put</summary>
+    private static ISpawnGroupProvider Groups()
+    {
+        var provider = Substitute.For<ISpawnGroupProvider>();
+        provider.GetSpawnGroupsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroup>>(
+            [new SpawnGroup { Id = 7, Leader = 42, Members = [new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }, new SpawnMember { Id = 42 }] }]));
+        provider.GetSpawnGroupCollectionsAsync().Returns(Task.FromResult<IEnumerable<SpawnGroupCollection>>([]));
+        return provider;
+    }
+
+    private readonly TickWorld _tick = new(0, 0, groups: Groups());
     private uint _nextId = 700;
 
     public void Dispose() => _tick.Dispose();
@@ -276,6 +289,47 @@ public sealed class DungeonPhaseTests : IDisposable
 
         run.NoDrops(42).Should().BeTrue();
         run.NoDrops(43).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AGroupCountsAllItsMonsters_AtTheLimitItPasses_OneAboveItStopsTheStart()
+    {
+        DungeonRun.SizeOf(_tick.World, new PhaseSpawn(0, 1, 1, 15, 7)).Should().Be(60, "15 times a leader and three members");
+        DungeonRun.SizeOf(_tick.World, new PhaseSpawn(0, 1, 1, 16, 7)).Should().Be(64);
+        DungeonRun.SizeOf(_tick.World, new PhaseSpawn(42, 1, 1, 5)).Should().Be(5, "a lone monster counts one");
+
+        void Check(int count)
+        {
+            var manager = _tick.Get<DungeonManager>();
+            manager.Set([DungeonFile.Parse("cave.json", File($$"""
+                "timeLimitSeconds": 600,
+                "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "group": 7, "x": 500, "y": 500, "count": {{count}} } ], "until": { "killed": "all" } } ]
+                """))]);
+            manager.Validate(_tick.World);
+        }
+
+        ((Action)(() => Check(15))).Should().NotThrow();
+        ((Action)(() => Check(16))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("64");
+    }
+
+    [Fact]
+    public void AWaveOfAGroup_WaitsForRoomForAllItsMonsters()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(5)}} ],
+                          "waves": { "spawn": [ { "group": 7, "x": 500, "y": 500 } ], "everySeconds": 5, "maxAlive": 8 }, "until": { "kills": [1000, 1000] } } ]
+            """));
+        Player(copy);
+        Step(run);
+        run.Alive.Should().Be(5);
+
+        Step(run, 5_500);
+        run.Alive.Should().Be(5, "5 and a group of 4 are 9, more than 8: the wave waits");
+        Kill(run, 1);
+        Step(run, 100);
+
+        run.Alive.Should().Be(8, "4 left and the group of 4 come");
     }
 
     [Fact]
