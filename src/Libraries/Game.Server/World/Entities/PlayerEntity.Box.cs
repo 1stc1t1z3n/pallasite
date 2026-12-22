@@ -48,7 +48,9 @@ public partial class PlayerEntity
 
         using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
         var granted = await GrantAsync(new Grant(made, (uint)yang, experience, box));
-        if (granted.NoSpace)
+        if (granted.Outcome == GrantOutcome.Unavailable) return BoxResult.Unavailable;
+        if (granted.Outcome == GrantOutcome.TooMuchYang) return BoxResult.TooMuchYang;
+        if (!granted.Done)
         {
             // the worst case fitted, so a roll of it cannot fail: if it does the staging is not monotonic. Nothing was touched, and it is told
             _logger.LogWarning("A box {Box} of {Player} found no room for a roll after the worst case fitted: refused", box.ItemId, Player.Id);

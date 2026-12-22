@@ -285,7 +285,13 @@ public abstract class Quest : IQuest
         // nor shown; the bag, the yang and the experience are taken back by the grant anyway.
         using var move = MoveScope.Begin(MoveReason.Quest);
         var granted = await player.GrantAsync(new PlayerEntity.Grant(items, reward.Gold, reward.Experience, InUnit: () => State.SetName(to))); // State: queued by its own hook, it joins the unit
-        return granted.NoSpace ? QuestRewardResult.NoSpace : QuestRewardResult.Granted;
+        return granted.Outcome switch
+        {
+            PlayerEntity.GrantOutcome.NoSpace => QuestRewardResult.NoSpace,
+            PlayerEntity.GrantOutcome.TooMuchYang => QuestRewardResult.TooMuchGold,
+            PlayerEntity.GrantOutcome.Unavailable => QuestRewardResult.Unavailable,
+            _ => QuestRewardResult.Granted
+        };
     }
 
     protected void Done(bool silent = false)

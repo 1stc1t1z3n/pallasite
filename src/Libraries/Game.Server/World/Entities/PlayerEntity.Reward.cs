@@ -18,11 +18,13 @@ public partial class PlayerEntity
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
         ItemInstance? Spend = null, Action? InUnit = null);
 
-    /// <summary>What a grant did: the stacks and items shown to the client, and whether the client could be told</summary>
-    internal readonly record struct Granted(bool NoSpace, bool Shown, IReadOnlyList<ItemInstance> Placed,
-        IReadOnlyList<ItemInstance> Stacks)
+    /// <summary>Why a grant was not made (nothing was touched), or that it was</summary>
+    internal enum GrantOutcome { Granted, NoSpace, Unavailable, TooMuchYang }
+
+    /// <summary>What a grant did: whether the client could be told (it may have left meanwhile)</summary>
+    internal readonly record struct Granted(GrantOutcome Outcome, bool Shown)
     {
-        public static Granted Refused { get; } = new(true, false, [], []);
+        public bool Done => Outcome == GrantOutcome.Granted;
     }
 
     /// <summary>
@@ -59,9 +61,9 @@ public partial class PlayerEntity
     }
 
     /// <summary>
-    /// The grant, decided and changed in one step with no await: it stages the items, holds what it touches, adds the experience (first:
-    /// it does the most, a level up), the yang and the row of the player, and queues one unit. The caller has already checked that the
-    /// player can receive, that no other reward waits and that the yang fits. If the database refuses (or the queue stopped, or it
+    /// The grant, decided and changed in one step with no await: it checks its own conditions (the player can receive and no other
+    /// reward waits, the spent item is still in its cell, the yang fits), holds the spent item, stages the items, holds what it
+    /// touches, adds the experience (first: it does the most, a level up), the yang and the row of the player, and queues one unit. If the database refuses (or the queue stopped, or it
     /// was left before the commit) every count, the yang and the experience <em>that it added</em> are taken back, by difference, so
     /// what changed meanwhile stays, and the exception goes on; an unknown outcome ends the session (<see cref="WriteWasNotDone"/>).
     /// After the commit the item that was spent goes, and the client is told of the items and the points.
@@ -69,15 +71,30 @@ public partial class PlayerEntity
     internal async Task<Granted> GrantAsync(Grant grant)
     {
         var bag = Bag;
+        var spend = grant.Spend;
+        if (!CanReceiveReward || RewardPending ||
+            (spend is not null && (IsHeld(spend) || spend.Window != WindowType.INVENTORY || spend.Position >= bag.Size ||
+                                   !ReferenceEquals(bag.GetItem((ushort)spend.Position), spend) || spend.Count == 0)))
+        {
+            return new Granted(GrantOutcome.Unavailable, false);
+        }
+
+        if (grant.Gold > 0 && YangLimit.RefusesAdding(Player.Gold, grant.Gold)) return new Granted(GrantOutcome.TooMuchYang, false);
+
+        // the spent item is held and its count read before anything is staged: a prize of its own kind must not join its stack, or a
+        // refusal would put back a count that included it
+        var spendCount = spend?.Count ?? 0;
+        if (spend is not null) bag.Mark(spend);
         var undo = StageItems([.. grant.Items], out var placed, out var joins);
-        if (undo is null) return Granted.Refused;
+        if (undo is null)
+        {
+            if (spend is not null) bag.Unmark(spend);
+            return new Granted(GrantOutcome.NoSpace, false);
+        }
+
         foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
         var stacks = joins.Select(j => j.Stack).Distinct().ToList();
-
-        var spend = grant.Spend;
-        var spendCount = spend?.Count ?? 0;
         var (levelBefore, experienceBefore, experienceAdded) = (GetPoint(EPoint.LEVEL), Player.Experience, 0u);
-        if (spend is not null) bag.Mark(spend);
         foreach (var item in placed) bag.Mark(item);
         foreach (var stack in stacks) bag.Mark(stack);
         RewardPending = true;
@@ -120,7 +137,9 @@ public partial class PlayerEntity
                     // only what this grant added: the yang and the experience may have changed while the write was awaited (a flow
                     // behind it is refused with it and takes back its own)
                     Player.Gold -= Math.Min(Player.Gold, grant.Gold);
-                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience -= Math.Min(Player.Experience, experienceAdded);
+                    // read again here, in case the credit itself threw after adding some; after the commit was asked for it is the one measured
+                    var added = committing ? experienceAdded : Player.Experience > experienceBefore ? Player.Experience - experienceBefore : 0;
+                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience -= Math.Min(Player.Experience, added);
                     else AbortSession("a grant gave a level that the database refused"); // the level up cannot be taken back here
                 }
 
@@ -149,10 +168,10 @@ public partial class PlayerEntity
             }
         }
 
-        if (!CanReceiveReward) return new Granted(false, false, placed, stacks); // left meanwhile: the database has it, the client is gone
+        if (!CanReceiveReward) return new Granted(GrantOutcome.Granted, false); // left meanwhile: the database has it, the client is gone
         foreach (var stack in stacks) this.SendItem(stack);
         foreach (var item in placed) this.SendItem(item);
         this.SendPoints();
-        return new Granted(false, true, placed, stacks);
+        return new Granted(GrantOutcome.Granted, true);
     }
 }

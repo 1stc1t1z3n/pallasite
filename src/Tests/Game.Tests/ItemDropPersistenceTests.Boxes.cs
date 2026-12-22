@@ -201,4 +201,34 @@ public partial class ItemDropPersistenceTests
 
         _player.Player.Gold.Should().Be(1_000u, "both were refused: nothing of either is left, nothing is given back twice or lost");
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Box_WhoseOnlyPrizeIsTheBoxItself_NeverJoinsItsOwnStack_AcceptedOrRefusedAsync(bool refused)
+    {
+        _player.Map = Substitute.For<IMap>();
+        var box = await BoxAsync(2);
+        var group = Group(BoxRule.Special, new BoxEntry(BoxKind.Item, BOX, 1, 1));
+        if (refused) await FailOnAsync("INSERT Items");
+
+        var open = () => _player.OpenBoxAsync(box, group);
+
+        if (refused)
+        {
+            await open.Should().ThrowAsync<DeadLetterException>();
+            box.Count.Should().Be(2, "what a refusal puts back is the count from before, not one with the prize in it");
+            _player.Inventory.Items.Should().ContainSingle().Which.Should().BeSameAs(box);
+            await StopFailingAsync();
+        }
+        else
+        {
+            (await open()).Should().Be(PlayerEntity.BoxResult.Opened);
+            box.Count.Should().Be(1, "one was used up; the prize took a cell of its own");
+            _player.Inventory.Items.Where(i => i.ItemId == BOX).Select(i => (int)i.Count).Should().BeEquivalentTo([1, 1]);
+        }
+
+        _player.IsHeld(box).Should().BeFalse();
+        _player.RewardPending.Should().BeFalse();
+    }
 }
