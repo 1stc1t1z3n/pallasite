@@ -152,7 +152,7 @@ public partial class PlayerEntity
     /// </summary>
     internal bool KnownNotWritten(Exception e, bool committing, string what)
     {
-        if (!committing || e is DeadLetterException or WriteBehindStoppedException) return true;
+        if (!committing || e is DeadLetterException or WriteBehindStoppedException or StorageConflictException) return true; // a conflict wrote nothing of the unit
         _logger.LogError(e, "The outcome of the write of a {What} of {Name} is unknown: the session ends", what, Name);
         CloseConnection();
         return false;

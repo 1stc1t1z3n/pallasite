@@ -286,6 +286,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // read at login, put on at EnterGame (RestoreAffects); until then nothing saves the affects over them
     private AffectData[]? _loadedAffects;
     private long _lastDamagedTick; // Environment.TickCount64 snapshot, 0 = never damaged
+    private long _lastHitDealtTick; // the same, for the last hit this player landed on anybody
     private readonly IItemManager _itemManager;
     private readonly IJobManager _jobManager;
     private readonly IExperienceManager _experienceManager;
@@ -732,6 +733,21 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
     }
+
+    /// <summary>In a duel right now (the market is not used)</summary>
+    internal bool InDuel => _pvp.IsDueling(this);
+
+    /// <summary>Milliseconds since this player last hit or was hit (a very large number when never)</summary>
+    internal long MsSinceLastHit
+    {
+        get
+        {
+            var last = Math.Max(_lastDamagedTick, _lastHitDealtTick);
+            return last == 0 ? long.MaxValue : Environment.TickCount64 - last;
+        }
+    }
+
+    internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
 
     internal static readonly TimeSpan SafeZoneNoticeInterval = TimeSpan.FromSeconds(3);
     private TimeSpan? _lastSafeZoneNotice;
@@ -2566,9 +2582,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private async Task PersistAsync()
     {
+        await YangSettledAsync(); // a yang unit of the market is in flight: its outcome first
         // The logout save is a unit of its own, whatever flow began it (a kick or a close inside a write unit)
         _writeBehind?.DetachUnit();
-        if (_deadLettered)
+        if (_deadLettered || _yangUnknown)
         {
             return; // memory has a change the database refused; the next login reads the database
         }
@@ -2643,11 +2660,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Queues the player row and waits for its commit; throws if it was refused or the player is dead-lettered</summary>
-    internal Task SavePlayerCommittedAsync()
+    internal async Task SavePlayerCommittedAsync()
     {
+        await YangSettledAsync();
         if (_writeBehind is null)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         if (_deadLettered)
@@ -2656,7 +2674,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         SyncPosition();
-        return _writeBehind.SavePlayerCommittedAsync(Player, _session);
+        await _writeBehind.SavePlayerCommittedAsync(Player, _session);
     }
 
     /// <summary>
@@ -2668,22 +2686,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // snapshot in the middle of a unit can be queued before it.
     internal void SavePlayerSnapshot()
     {
-        if (_deadLettered || _handedOver)
+        if (_deadLettered || _handedOver || _yangUnknown)
         {
             return; // see PersistAsync
         }
 
-        SyncPosition();
-        if (PendingYang == 0)
+        if (_yangFlight > 0 && !_assembling)
         {
-            _writeBehind?.SavePlayer(Player, _session);
+            _snapshotDue = true; // a yang unit is in flight: one is written when its outcome is known
             return;
         }
 
-        var memory = Player.Gold; // the snapshot carries the yang of a unit in flight too (see PendingYang)
-        Player.Gold = (uint)Math.Clamp(memory + PendingYang, 0, uint.MaxValue);
+        SyncPosition();
         _writeBehind?.SavePlayer(Player, _session);
-        Player.Gold = memory;
+
     }
 
     private void SyncPosition() => (Player.PositionX, Player.PositionY) = WarpTo ?? (PositionX, PositionY);

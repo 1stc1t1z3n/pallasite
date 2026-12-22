@@ -15,6 +15,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Game.Tests.Extensions;
 using Pallasite.Game;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Market;
 using Pallasite.Game.Persistence;
@@ -604,35 +605,77 @@ public partial class ItemDropPersistenceTests
         (await ListingsAsync()).Should().ContainSingle();
     }
 
+    private async Task SeedBalanceAsync(long yang)
+    {
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang);
+        await Queue.FlushAsync();
+    }
+
     [Fact]
-    public async Task TheSnapshots_CarryTheYangOfAUnitInFlight_AndOnlyUntilItIsKnown()
+    public async Task WhileAYangUnitIsInFlight_NoSnapshotIsWrittenOnItsOwn_OneIsWrittenWhenTheOutcomeIsKnown()
     {
         await MarketSceneAsync();
         var gold = _player.Player.Gold;
 
-        _player.HoldYang(500);
-        _player.SavePlayerSnapshot(); // another flow saves meanwhile
-        (await GoldInDatabaseAsync()).Should().Be(gold + 500);
-        _player.Player.Gold.Should().Be(gold); // memory has not got it yet
-
-        _player.ReleaseYang(500);
+        _player.BeginYang();
+        _player.AddPoint(EPoint.GOLD, 100); // memory changes meanwhile (a drop): its snapshot waits
         _player.SavePlayerSnapshot();
         (await GoldInDatabaseAsync()).Should().Be(gold);
+
+        _player.EndYang();
+        (await GoldInDatabaseAsync()).Should().Be(gold + 100, "the snapshot that was due is written when the outcome is known");
+        _player.YangInFlight.Should().Be(0);
     }
 
     [Fact]
-    public async Task ARefusedPurchase_GivesTheYangBackInMemory_NeverPastTheLimit()
+    public async Task AfterAnUnknownOutcome_NothingOfThePlayerIsWrittenAgain_AndTheLogoutSaveDoesNotWait()
+    {
+        await MarketSceneAsync();
+        var gold = _player.Player.Gold;
+        _player.BeginYang();
+        var logout = _player.YangSettledAsync();
+        logout.IsCompleted.Should().BeFalse("the logout waits for the outcome");
+
+        _player.EndYang(unknown: true);
+
+        logout.IsCompleted.Should().BeTrue();
+        _player.AddPoint(EPoint.GOLD, 100);
+        _player.SavePlayerSnapshot();
+        (await GoldInDatabaseAsync()).Should().Be(gold, "the database may have the unit: memory is not put over it");
+    }
+
+    [Fact]
+    public async Task AUnitThatIsRefused_LeavesNothingInFlight()
+    {
+        await MarketSceneAsync();
+        await SeedBalanceAsync(5_000);
+        var gold = _player.Player.Gold;
+        _writeFailures.When(WriteFailures.Matches("DELETE", "MarketTakes"));
+
+        await _market.CollectAsync(_player);
+
+        _player.YangInFlight.Should().Be(0);
+        _player.Player.Gold.Should().Be(gold);
+    }
+
+    [Fact]
+    public async Task ARefusedPurchase_GivesBackWhatFitsUnderTheLimit_TheSurplusGoesToTheBalance()
     {
         await MarketSceneAsync();
         using var buyer = await BuyerAsync(5_000_000);
         var listing = await ListedAsync(1_000_000);
         var done = false;
+        var updates = 0;
         _writeFailures.When(c =>
         {
-            if (!WriteFailures.Matches("DELETE", "MarketListings")(c)) return false;
-            if (!done) buyer.Player.Gold = (uint)(YangLimit.Max - 1 - 300_000); // yang came in meanwhile: only 300_000 fit
+            if (!WriteFailures.Matches("UPDATE", "MarketListings")(c) || ++updates != 2) return false; // the first is the hold of the purchase, the second the check of its unit
+            buyer.Player.Gold = (uint)(YangLimit.Max - 1 - 300_000); // yang came in meanwhile: only 300_000 fit
             done = true;
-            return true; // and the write is refused
+            using var steal = c.Connection!.CreateCommand(); // and somebody else holds the listing now: the unit is refused, the session goes on
+            steal.Transaction = c.Transaction;
+            steal.CommandText = "UPDATE MarketListings SET HeldBy = NULL";
+            steal.ExecuteNonQuery();
+            return false;
         });
 
         await _market.BuyAsync(buyer, listing.Number, 1_000_000);
@@ -640,7 +683,7 @@ public partial class ItemDropPersistenceTests
         done.Should().BeTrue();
         buyer.Player.Gold.Should().Be((uint)(YangLimit.Max - 1));
         await Queue.FlushAsync();
-        (await BalanceOfAsync(BUYER_ACCOUNT)).Should().Be(0); // the database kept the yang: the refused unit wrote nothing
+        (await BalanceOfAsync(BUYER_ACCOUNT)).Should().Be(700_000, "the surplus that does not fit goes to the balance, as a write of its own");
     }
 
     [Fact]

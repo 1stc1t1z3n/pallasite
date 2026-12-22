@@ -8,21 +8,65 @@ public partial class PlayerEntity
     /// <summary>A market request of this player is waiting for the database: one at a time</summary>
     internal bool MarketBusy { get; set; }
 
-    /// <summary>
-    /// Yang that a unit in flight writes and memory does not have yet: every snapshot of the player in the meantime carries memory plus this,
-    /// so another flow's snapshot cannot overwrite what the unit wrote (a crash after the seal would lose it)
-    /// </summary>
-    internal long PendingYang { get; private set; }
+    // A unit that moves yang (a listing fee, a purchase, a refund, a collection) has an outcome that is not known until its commit answers.
+    // While one is in flight no snapshot of the player is written on its own (it is marked as due): it could put an older gold over what the
+    // unit writes, or write yang that the unit then loses. One is written when the outcome is known, and the logout save waits for the same.
+    private int _yangFlight;
+    private bool _snapshotDue, _assembling, _yangUnknown;
+    private TaskCompletionSource? _yangIdle;
 
-    /// <summary>Starts carrying <paramref name="add"/> yang in the snapshots, and queues one now (inside the unit that writes it)</summary>
-    internal void HoldYang(long add)
+    internal int YangInFlight => _yangFlight;
+
+    /// <summary>A yang unit begins: the snapshots wait until <see cref="EndYang"/></summary>
+    internal void BeginYang()
     {
-        PendingYang += add;
-        SavePlayerSnapshot();
+        if (_yangFlight++ == 0) _yangIdle = new TaskCompletionSource();
     }
 
-    /// <summary>The write is known (done or refused): the snapshots stop carrying the yang; the caller puts it in memory when it was done</summary>
-    internal void ReleaseYang(long add) => PendingYang -= add;
+    /// <summary>
+    /// The outcome is known (done or refused), or it is not (<paramref name="unknown"/>: the database may or may not have the unit, so nothing of
+    /// this player is written again in this session: the logout would put memory over it). Writes the snapshot that was due.
+    /// </summary>
+    internal void EndYang(bool unknown = false)
+    {
+        if (unknown) _yangUnknown = true;
+        if (--_yangFlight > 0) return;
+        var idle = _yangIdle;
+        _yangIdle = null;
+        if (_snapshotDue && !_yangUnknown)
+        {
+            _snapshotDue = false;
+            SavePlayerSnapshot();
+        }
+
+        idle?.TrySetResult(); // the continuation of a waiting logout runs here, on the tick
+    }
+
+    /// <summary>The unit's own snapshot is queued inside this scope (no await in it): it is the one that is written with the unit</summary>
+    internal AssemblyScope AssemblingYang()
+    {
+        _assembling = true;
+        return new AssemblyScope(this);
+    }
+
+    internal readonly struct AssemblyScope(PlayerEntity player) : IDisposable
+    {
+        public void Dispose() => player._assembling = false;
+    }
+
+    /// <summary>Completes when no yang unit of the player is in flight</summary>
+    internal Task YangSettledAsync() => _yangIdle?.Task ?? Task.CompletedTask;
+
+    /// <summary>Queues the row of the player as it will be with <paramref name="add"/> more yang, and leaves memory as it is (inside the unit that writes it)</summary>
+    internal void QueueYangSnapshot(long add)
+    {
+        if (_deadLettered || _handedOver) return;
+        SyncPosition();
+        var memory = Player.Gold;
+        Player.Gold = (uint)Math.Clamp(memory + add, 0, uint.MaxValue);
+        _writeBehind?.SavePlayer(Player, _session);
+        Player.Gold = memory;
+    }
 
     /// <summary>
     /// A scope of its own for one market request: the database context of the player's scope is shared with the handlers of the same
