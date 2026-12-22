@@ -95,6 +95,12 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
 
+    /// <summary>A box (S2-68) whose group (<c>special_item_group.txt</c>) gives a Sword and 777 yang, both for sure</summary>
+    public const uint PrizeBox = 27060;
+
+    /// <summary>The group of <see cref="PrizeBox"/></summary>
+    public const string SpecialItemGroup = "Group PrizeBox\n{\n\tVnum\t27060\n\tType\tpct\n\t1\t10\t1\t100\n\t2\t1\t777\t100\n}\n";
+
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
 
@@ -197,6 +203,7 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDropItems);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
@@ -432,6 +439,11 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData PrizeBoxProto = new()
+        {
+            Id = PrizeBox, Name = "Prize Box", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
+        };
+
         private static readonly ItemData QuickPotionProto = new()
         {
             Id = QuickPotion, Name = "Quick Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 11,
@@ -469,6 +481,7 @@ public sealed class TestServer : IAsyncLifetime
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
+            PrizeBox => PrizeBoxProto,
             _ => items.GetItem(id),
         };
 

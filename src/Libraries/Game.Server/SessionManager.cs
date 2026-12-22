@@ -57,7 +57,10 @@ public sealed class SessionManager : ILoadable, IDisposable
     {
         foreach (var connection in _server.Connections)
         {
-            if (connection.AccountId == accountId) connection.Close();
+            if (connection.AccountId != accountId) continue;
+            // the line leaves with the last packets of the close
+            if (connection.Player is { } player) player.SendText(Texts.Session.EnteredElsewhere);
+            connection.Close();
         }
     }
 
