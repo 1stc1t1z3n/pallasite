@@ -16,11 +16,11 @@ public partial class PartyFinderMine
     [Field(2)] public uint Listing { get; set; }
     [Field(3)] public ushort Target { get; set; }
     [Field(4)] public uint OwnAsk { get; set; }
-    [Field(5)] public FinderMine[] Entries { get; set; } = [];
+    [Field(5)] public FinderMineEntry[] Entries { get; set; } = [];
 }
 
 /// <summary>An entry of <see cref="PartyFinderMine"/>, 32 bytes. <see cref="Kind"/>: 0 leader, 1 member, 2 asks to join, 3 member with the name hidden. The number is the ask's, 0 for a member</summary>
-public class FinderMine
+public class FinderMineEntry
 {
     [Field(0)] public byte Kind { get; set; }
     [Field(1)] public uint Number { get; set; }

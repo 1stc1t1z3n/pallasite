@@ -37,6 +37,12 @@ public class GameConnection : Connection, IGameConnection
     public uint SessionKey { get; set; }
     public bool WarpPending { get; set; }
 
+    /// <summary>The connection sent a packet of the party finder: only then does the server send it one (the original client never does)</summary>
+    internal bool UsesPartyFinder { get; set; }
+
+    /// <summary>A packet that is not valid counts on the abuse counter of the connection, as a dropped packet does (S2-35)</summary>
+    internal void CountInvalidPacket() => OnPacketDropped(null);
+
     /// <summary>The login of this session closed the one that was in the game: the player is told once it entered</summary>
     internal bool ReplacedSession { get; set; }
 

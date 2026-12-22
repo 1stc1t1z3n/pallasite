@@ -180,16 +180,19 @@ public class ClientPacketTests
         ["PartyFinderTargets"] = new(new PartyFinderTargets
         {
             Request = 0x01020304, Part = 1, Parts = 1,
-            Entries = [new FinderTarget
+            Entries = [new FinderTargetEntry
             {
                 Number = 1, Kind = 2, Id = "Map", Monster = 0x0A0B0C0D, Difficulty = 0, MinLevel = 5, MaxLevel = 6, MinPlayers = 1, MaxPlayers = 8,
                 ComesBackMin = 300, ComesBackMax = 600, Parties = 3, DropsVersion = 0, State = 1, MayEnterIn = 0x0102
             }]
         }, "E9 46 00 04 03 02 01 01 01  01 00 02 4D 61 70 z30 0D 0C 0B 0A 00 05 06 01 08 2C 01 00 00 58 02 00 00 03 00 00 00 00 01 02 01", false),
+        // a kind a client does not know (a new category): read like the others
+        ["PartyFinderTargets (unknown kind)"] = new(new PartyFinderTargets { Request = 1, Part = 0, Parts = 1, Entries = [new FinderTargetEntry { Number = 7, Kind = 9, Id = "x" }] },
+            "E9 46 00 01 00 00 00 00 01  07 00 09 78 z32 z4 00 z2 z2 z8 00 z4 00 z2", false),
         ["PartyFinderParties"] = new(new PartyFinderParties
         {
             Request = 0x01020304, Target = 10, Page = 1, Pages = 2,
-            Entries = [new FinderParty
+            Entries = [new FinderPartyEntry
             {
                 Number = 0x01020304, Offline = 2,
                 Members = [new() { Name = "Ana", Class = 3, Level = 40 }, new() { Class = 1, Level = 20 }, new(), new(), new(), new(), new(), new()]
@@ -198,12 +201,12 @@ public class ClientPacketTests
         ["PartyFinderDrops"] = new(new PartyFinderDrops
         {
             Request = 0x01020304, Target = 10, Version = 0, Level = 40, Part = 1, Parts = 1,
-            Rows = [new FinderDrop { Monster = 0x0A0B0C0D, Item = 100, Count = 2, Chance = 10000, Rule = 2, FromLevel = 15 }]
+            Rows = [new FinderDropRow { Monster = 0x0A0B0C0D, Item = 100, Count = 2, Chance = 10000, Rule = 2, FromLevel = 15 }]
         }, "EB 22 00 04 03 02 01 0A 00 00 00 00 00 28 01 01  0D 0C 0B 0A 64 00 00 00 02 00 00 00 10 27 00 00 02 0F", false),
         ["PartyFinderMine"] = new(new PartyFinderMine
         {
             Request = 0x01020304, Listing = 0x05060708, Target = 10, OwnAsk = 0,
-            Entries = [new FinderMine { Kind = 0, Number = 0, Name = "Ana", Class = 3, Level = 40 }, new FinderMine { Kind = 2, Number = 0x0A0B0C0D, Name = "Rui", Class = 1, Level = 20 }]
+            Entries = [new FinderMineEntry { Kind = 0, Number = 0, Name = "Ana", Class = 3, Level = 40 }, new FinderMineEntry { Kind = 2, Number = 0x0A0B0C0D, Name = "Rui", Class = 1, Level = 20 }]
         }, "EC 51 00 04 03 02 01 08 07 06 05 0A 00 00 00 00 00  00 00 00 00 00 41 6E 61 z22 03 28  02 0D 0C 0B 0A 52 75 69 z22 01 14", false),
         ["ShopSoldOut"] = new(new ShopSoldOut(), "26 04 00 06", false),
         ["ShopInvalidPos"] = new(new ShopInvalidPos(), "26 04 00 08", false),

@@ -14,13 +14,14 @@ public partial class PartyFinderTargets
 
     [Field(0)] public ushort Size => (ushort)(9 + 61 * Entries.Length);
     [Field(1)] public uint Request { get; set; }
+    /// <summary>0 to <see cref="Parts"/> - 1</summary>
     [Field(2)] public byte Part { get; set; }
     [Field(3)] public byte Parts { get; set; }
-    [Field(4)] public FinderTarget[] Entries { get; set; } = [];
+    [Field(4)] public FinderTargetEntry[] Entries { get; set; } = [];
 }
 
 /// <summary>An entry of <see cref="PartyFinderTargets"/>, 61 bytes. <see cref="Kind"/>: 1 a dungeon, 2 a boss; a kind a client does not know is shown with the others</summary>
-public class FinderTarget
+public class FinderTargetEntry
 {
     [Field(0)] public ushort Number { get; set; }
     [Field(1)] public byte Kind { get; set; }

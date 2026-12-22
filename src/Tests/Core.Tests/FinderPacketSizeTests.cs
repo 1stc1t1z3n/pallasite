@@ -35,10 +35,10 @@ public class FinderPacketSizeTests
     {
         (byte[] bytes, int expected) = name switch
         {
-            "Targets" => (Wire(new PartyFinderTargets { Entries = Many<FinderTarget>(count) }), 9 + 61 * count),
-            "Parties" => (Wire(new PartyFinderParties { Entries = Many<FinderParty>(count) }), 11 + 221 * count),
-            "Drops" => (Wire(new PartyFinderDrops { Rows = Many<FinderDrop>(count) }), 16 + 18 * count),
-            _ => (Wire(new PartyFinderMine { Entries = Many<FinderMine>(count) }), 17 + 32 * count),
+            "Targets" => (Wire(new PartyFinderTargets { Entries = Many<FinderTargetEntry>(count) }), 9 + 61 * count),
+            "Parties" => (Wire(new PartyFinderParties { Entries = Many<FinderPartyEntry>(count) }), 11 + 221 * count),
+            "Drops" => (Wire(new PartyFinderDrops { Rows = Many<FinderDropRow>(count) }), 16 + 18 * count),
+            _ => (Wire(new PartyFinderMine { Entries = Many<FinderMineEntry>(count) }), 17 + 32 * count),
         };
 
         bytes.Should().HaveCount(expected);
@@ -50,10 +50,10 @@ public class FinderPacketSizeTests
     public void FullWindow_IsTheSizesOfTheDesign()
     {
         // 3,669 + 2,221 + 3,616 (a packet of drops: 200 rows) and 529 on a full party
-        Wire(new PartyFinderTargets { Entries = Many<FinderTarget>(60) }).Length.Should().Be(3669);
-        Wire(new PartyFinderParties { Entries = Many<FinderParty>(10) }).Length.Should().Be(2221);
-        Wire(new PartyFinderDrops { Rows = Many<FinderDrop>(200) }).Length.Should().Be(3616);
-        Wire(new PartyFinderMine { Entries = Many<FinderMine>(16) }).Length.Should().Be(529);
+        Wire(new PartyFinderTargets { Entries = Many<FinderTargetEntry>(60) }).Length.Should().Be(3669);
+        Wire(new PartyFinderParties { Entries = Many<FinderPartyEntry>(10) }).Length.Should().Be(2221);
+        Wire(new PartyFinderDrops { Rows = Many<FinderDropRow>(200) }).Length.Should().Be(3616);
+        Wire(new PartyFinderMine { Entries = Many<FinderMineEntry>(16) }).Length.Should().Be(529);
     }
 
     [Fact]

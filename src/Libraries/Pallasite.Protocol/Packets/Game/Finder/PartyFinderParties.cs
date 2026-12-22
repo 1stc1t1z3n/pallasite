@@ -16,19 +16,20 @@ public partial class PartyFinderParties
     [Field(0)] public ushort Size => (ushort)(11 + 221 * Entries.Length);
     [Field(1)] public uint Request { get; set; }
     [Field(2)] public ushort Target { get; set; }
+    /// <summary>0 to <see cref="Pages"/> - 1</summary>
     [Field(3)] public byte Page { get; set; }
     [Field(4)] public byte Pages { get; set; }
-    [Field(5)] public FinderParty[] Entries { get; set; } = [];
+    [Field(5)] public FinderPartyEntry[] Entries { get; set; } = [];
 }
 
 /// <summary>A listed party, 221 bytes: its number (4), how many are offline (1), and 8 members of 27 bytes, the leader first</summary>
-public class FinderParty
+public class FinderPartyEntry
 {
     [Field(0)] public uint Number { get; set; }
     [Field(1)] public byte Offline { get; set; }
     [Field(2, ArrayLength = 8)] public FinderMember[] Members { get; set; } = new FinderMember[8];
 
-    public FinderParty()
+    public FinderPartyEntry()
     {
         for (var i = 0; i < Members.Length; i++) Members[i] = new FinderMember();
     }

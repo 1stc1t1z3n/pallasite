@@ -18,13 +18,14 @@ public partial class PartyFinderDrops
     [Field(2)] public ushort Target { get; set; }
     [Field(3)] public uint Version { get; set; }
     [Field(4)] public byte Level { get; set; }
+    /// <summary>0 to <see cref="Parts"/> - 1</summary>
     [Field(5)] public byte Part { get; set; }
     [Field(6)] public byte Parts { get; set; }
-    [Field(7)] public FinderDrop[] Rows { get; set; } = [];
+    [Field(7)] public FinderDropRow[] Rows { get; set; } = [];
 }
 
 /// <summary>A row of <see cref="PartyFinderDrops"/>, 18 bytes. <see cref="Chance"/> is in millionths of 1 %</summary>
-public class FinderDrop
+public class FinderDropRow
 {
     /// <summary>0: the prize of a dungeon</summary>
     [Field(0)] public uint Monster { get; set; }

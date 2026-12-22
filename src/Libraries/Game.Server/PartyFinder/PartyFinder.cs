@@ -114,6 +114,9 @@ internal sealed class PartyFinder
 
     public bool Enabled => _options.Enabled;
 
+    /// <summary>The targets a party may look for, in the order of the window</summary>
+    public IReadOnlyList<FinderTarget> Targets => _host.Targets();
+
     public int Listings => _listings.Count;
 
     /// <summary>How many each table holds (for the tests and the logs of the server)</summary>
@@ -340,6 +343,31 @@ internal sealed class PartyFinder
 
     /// <summary>The open ask of an account, or 0</summary>
     public uint AskOf(Guid account) => _accounts.TryGetValue(account, out var limits) && limits.Open is { } ask ? ask.Number : 0;
+
+    /// <summary>
+    /// What this player reads of his party's listing (as leader: with the asks) and of his own open ask. Everybody in his own party sees the names,
+    /// also of who hid it for the list. Not listed: listing 0.
+    /// </summary>
+    public MineView MineOf(uint pid, Guid account)
+    {
+        var ownAsk = _accounts.TryGetValue(account, out var limits) && limits.Open is { } open ? open.Listing.Number : 0;
+        var leader = _parties.GetPartyByMemberId(pid)?.LeaderId ?? pid;
+        if (!_byLeader.TryGetValue(leader, out var listing)) return new MineView(0, 0, ownAsk, []);
+        var lines = new List<MineLine>(PartyData.MaxMembers + MaxAsksPerListing);
+        foreach (var line in listing.Lines)
+        {
+            if (!line.Online) continue;
+            lines.Add(new MineLine(line.Pid == listing.Leader ? (byte)0 : listing.Hidden.Contains(line.Pid) ? (byte)3 : (byte)1, 0, line.Name, line.Class, line.Level));
+        }
+
+        if (leader == pid)
+        {
+            foreach (var ask in listing.Asks)
+                if (_host.Find(ask.Pid) is { } asker) lines.Add(new MineLine(2, ask.Number, asker.Name, asker.Class, asker.Level));
+        }
+
+        return new MineView(listing.Number, listing.Target.Number, ownAsk, lines);
+    }
 
     /// <summary>The window asks at most 60 times a minute for each account</summary>
     public bool AllowGet(Guid account)
