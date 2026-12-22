@@ -8,6 +8,7 @@ using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Packets.Skills;
+using Pallasite.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -45,13 +46,13 @@ public sealed class GrandMasterTests(TestServer server) : IClassFixture<TestServ
         await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("Three Way Cut"), HeadlessClient.DefaultTimeout,
             ct);
         await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct); // the skill
-        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("Train"), HeadlessClient.DefaultTimeout, ct);
-        await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct); // "Train"
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Texts.Quests.SoulStoneTrain.Format(Language.Pt), StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct); // train
         await bot.WaitForAsync<QuestScript>(s => s.Source.EndsWith("[INPUT]", StringComparison.Ordinal),
             HeadlessClient.DefaultTimeout, ct);
         await bot.SendAsync(new QuestInputString { Message = "train" }, ct);
 
-        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("is now grade 2"), HeadlessClient.DefaultTimeout,
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains(Texts.Quests.SoulStoneWorked.Format(Language.Pt, "Three Way Cut", 2), StringComparison.Ordinal), HeadlessClient.DefaultTimeout,
             ct);
         await bot.WaitForAsync<SkillLevels>(l => l.Skills[(int)ESkill.THREE_WAY_CUT].Level ==
                                                  ESkillLevel.GRAND_MASTER_G2, HeadlessClient.DefaultTimeout, ct);
