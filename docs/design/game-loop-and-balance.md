@@ -767,6 +767,8 @@ this item.
 
 ### 5.2 Drop targets per hour (for the new table, BAL-09)
 
+The tables themselves are in `drop-tables.md`, written for the server by `drop_tables.py`. This section has the targets they start from.
+
 Computed for the dedicated profile (~700 to 1,000 kills per hour up to 60, ~600 from 60 to 90). The
 probability per kill is the target per hour divided by the kills per hour. In our formula, with
 delta 100, an entry of x % in the file gives x/400 per kill.
