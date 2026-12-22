@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Pallasite.API.Game.Party;
 using Pallasite.Core.Constants;
 using Pallasite.Game;

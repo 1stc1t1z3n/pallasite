@@ -1,6 +1,7 @@
 ﻿using Pallasite.API;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Core.Utils;
+using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
@@ -616,18 +617,33 @@ public abstract partial class Entity : IEntity
     /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
     private void GiveKillExperience(PlayerEntity killer)
     {
-        var members = killer.NearPartyMembers(this);
-        var levels = new uint[members.Count];
-        for (var i = 0; i < levels.Length; i++) levels[i] = members[i].GetPoint(EPoint.LEVEL);
-        var party = killer.Party;
-        var bonus = members.Count < 2 ? 0 : killer.PartyBonusPercent(members.Count, party);
-        var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
-        var shares = PartyExperience.Split((int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels, bonus, byLevel);
-        for (var i = 0; i < members.Count; i++)
+        Span<int> shares = stackalloc int[PartyData.MaxMembers];
+        var count = KillShares(killer, shares);
+        var members = killer.NearBuffer;
+        for (var i = 0; i < count; i++)
         {
-            members[i].AddPoint(EPoint.EXPERIENCE, members[i].ScaleExperience(shares[i]));
-            members[i].SendPoints();
+            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleExperience(shares[i]));
+            members[i]!.SendPoints();
+            members[i] = null; // the buffer keeps no player
         }
+    }
+
+    /// <summary>
+    /// Who shares this kill and how much each gets, before the server rate: the members go to <c>killer.NearBuffer</c>, their
+    /// experience to <paramref name="shares"/> (no allocation: rule 5). Returns how many.
+    /// </summary>
+    internal int KillShares(PlayerEntity killer, Span<int> shares)
+    {
+        var members = killer.NearBuffer;
+        var count = killer.NearPartyMembers(this, members);
+        Span<uint> levels = stackalloc uint[PartyData.MaxMembers];
+        for (var i = 0; i < count; i++) levels[i] = members[i]!.GetPoint(EPoint.LEVEL);
+        var party = killer.Party;
+        var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party);
+        var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
+        PartyExperience.Split((int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
+            shares[..count]);
+        return count;
     }
 
     /// <summary>

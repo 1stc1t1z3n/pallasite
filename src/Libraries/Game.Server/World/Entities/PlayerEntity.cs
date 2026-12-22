@@ -842,20 +842,27 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// Who shares the experience of a kill by this player: the killer and each online party member alive, on the
     /// same map and within <see cref="PartyExperience.Range"/> of the victim.
     /// </summary>
-    internal List<PlayerEntity> NearPartyMembers(IEntity victim)
+    internal int NearPartyMembers(IEntity victim, PlayerEntity?[] into)
     {
-        var near = new List<PlayerEntity> { this };
-        foreach (var member in Party?.Members ?? [])
+        into[0] = this;
+        var count = 1;
+        var members = Party?.Members;
+        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
         {
-            if (member.Id == Player.Id) continue;
-            if (_world.GetPlayerByPid(member.Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (members[i].Id == Player.Id) continue;
+            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
                 >= PartyExperience.Range) continue;
-            near.Add(other);
+            into[count++] = other;
         }
 
-        return near;
+        return count;
     }
+
+    private PlayerEntity?[]? _nearBuffer;
+
+    /// <summary>The members near a kill, reused by every kill of this player (the tick is one thread)</summary>
+    internal PlayerEntity?[] NearBuffer => _nearBuffer ??= new PlayerEntity?[PartyData.MaxMembers];
 
     public async Task ReloadPermissionsAsync()
     {

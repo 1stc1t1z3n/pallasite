@@ -26,12 +26,13 @@ internal static class PartyExperience
     /// proportion to the levels, then each share takes the level-difference factor of that member against the monster.
     /// With one member and no bonus it is exactly the solo kill.
     /// </summary>
-    public static int[] Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel)
+    public static void Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel,
+        Span<int> shares)
     {
-        var shares = new int[levels.Length];
+        shares.Clear();
         long sum = 0;
         foreach (var level in levels) sum += byLevel ? Math.Max(level, 1u) : 1;
-        if (sum == 0 || monsterExp <= 0) return shares;
+        if (sum == 0 || monsterExp <= 0) return;
 
         for (var i = 0; i < levels.Length; i++)
         {
@@ -40,7 +41,13 @@ internal static class PartyExperience
             var weighted = (long)monsterExp * (100 + Math.Max(bonusPercent, 0)) * weight * factor;
             shares[i] = (int)Math.Min(int.MaxValue, weighted / (100L * sum * 100));
         }
+    }
 
+    /// <summary>The same as an array (for the tests)</summary>
+    public static int[] Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel)
+    {
+        var shares = new int[levels.Length];
+        Split(monsterExp, monsterLevel, levels, bonusPercent, byLevel, shares);
         return shares;
     }
 }
