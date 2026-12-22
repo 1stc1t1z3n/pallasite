@@ -20,6 +20,12 @@ public class PartyData
     public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>
+    /// The members the leader gave the attacker role (BAL-13): at most two, three when the leader's leadership is at P.
+    /// Only <see cref="IPartyManager"/> replaces this list, under its lock, and it is never changed in place.
+    /// </summary>
+    public IReadOnlyList<uint> Attackers { get; set; } = [];
+
+    /// <summary>
     /// Members, online or not. Only <see cref="IPartyManager"/> replaces this list, under its lock, and it is never
     /// changed in place: a reader on any thread always iterates a consistent snapshot.
     /// </summary>
