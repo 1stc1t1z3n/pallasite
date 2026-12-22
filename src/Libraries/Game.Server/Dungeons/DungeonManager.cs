@@ -48,9 +48,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// The base map of a dungeon only exists to be copied: no portal and no NPC takes anybody there, the guard does. A map that is also the
     /// guard's (the party gathers on it) stays open. Read after the files are, which is before the maps enter the world
     /// </summary>
-    public bool IsOnlyCopied(string mapName) =>
-        _byId.Values.Any(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)) &&
-        !_byId.Values.Any(d => string.Equals(d.GuardMap, mapName, StringComparison.OrdinalIgnoreCase));
+    public bool IsOnlyCopied(string mapName) => _onlyCopied.Contains(mapName);
+
+    private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
 
     /// <summary>For tests: the dungeons that were read, instead of the folder</summary>
     internal void Set(IEnumerable<DungeonFile> dungeons)
@@ -64,6 +64,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _byNpc = byNpc;
+        var guards = _byId.Values.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _onlyCopied = _byId.Values.Select(d => d.Map).Where(m => !guards.Contains(m)).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task LoadAsync(CancellationToken token = default)
@@ -75,9 +77,20 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                          .OrderBy(f => f.Name, StringComparer.Ordinal))
             {
-                await using var stream = info.CreateReadStream();
-                using var reader = new StreamReader(stream);
-                var file = DungeonFile.Parse(info.Name, await reader.ReadToEndAsync(token));
+                string text;
+                try
+                {
+                    await using var stream = info.CreateReadStream();
+                    using var reader = new StreamReader(stream);
+                    text = await reader.ReadToEndAsync(token);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // any other error of a Loadable is only logged, and then no map counts as copied only: a file that cannot be read stops the start
+                    throw new FatalLoadException($"dungeons/{info.Name}: the file cannot be read: {e.Message}");
+                }
+
+                var file = DungeonFile.Parse(info.Name, text);
                 if (loaded.Any(d => d.Id == file.Id)) throw new FatalLoadException($"dungeons/{info.Name}: the id {file.Id} is in another file");
                 if (loaded.FirstOrDefault(d => d.Entry.Npc == file.Entry.Npc) is { } same)
                     throw new FatalLoadException($"dungeons/{info.Name}: the guard {file.Entry.Npc} is the guard of {same.Id} already");

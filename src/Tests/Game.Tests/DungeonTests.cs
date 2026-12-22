@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using NSubstitute;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite;
 using Pallasite.API;
@@ -130,6 +131,24 @@ public sealed class DungeonTests : IDisposable
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task AFileThatCannotBeRead_StopsTheStart_WithItsNameAsync()
+    {
+        var info = Substitute.For<Microsoft.Extensions.FileProviders.IFileInfo>();
+        info.Name.Returns("broken.json");
+        info.IsDirectory.Returns(false);
+        info.CreateReadStream().Returns(_ => throw new IOException("the disk said no"));
+        var folder = Substitute.For<Microsoft.Extensions.FileProviders.IDirectoryContents>();
+        folder.Exists.Returns(true);
+        folder.GetEnumerator().Returns(_ => new List<Microsoft.Extensions.FileProviders.IFileInfo> { info }.GetEnumerator());
+        var files = Substitute.For<Microsoft.Extensions.FileProviders.IFileProvider>();
+        files.GetDirectoryContents("dungeons").Returns(folder);
+
+        var act = () => ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("dungeons/broken.json").And.Contain("the disk said no");
     }
 
     [Fact]
