@@ -274,6 +274,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 }
 
                 if (refund > 0 && refundToBox) p.WriteBehind.AddMarketBalance(p.Player.Id, account, refund, p.Session);
+                else if (refund > 0) p.QueueYangSnapshot(refund); // written with the unit, in memory when the write is known
                 committing = true;
                 await unit.CommitAsync();
                 sealedByUs = true;

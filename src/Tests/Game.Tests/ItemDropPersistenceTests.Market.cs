@@ -117,6 +117,21 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task TheRefundOfAWithdrawal_IsWrittenWithTheUnit_AndInMemoryWhenItIsKnown()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000_000); // fee 10_000, given back within the first minute
+        var number = (await ListingsAsync()).Single().Number;
+        var gold = _player.Player.Gold;
+
+        await _market.WithdrawAsync(_player, number);
+
+        _player.Player.Gold.Should().Be(gold + 10_000);
+        (await GoldInDatabaseAsync()).Should().Be(gold + 10_000);
+    }
+
+    [Fact]
     public async Task AListingThatWasNotWritten_DoesNotCountForTheDay()
     {
         await MarketSceneAsync();
