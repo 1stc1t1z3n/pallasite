@@ -76,4 +76,5 @@ a monster's damage multiplier) now truncates.
 A negative value reaches these steps when the attack grade plus the weapon roll is below twice the level (a monster
 with a weak attack, a player without a weapon).
 
-Not in this item: the party attacker bonus of BAL-13 needs the party roles, which do not exist yet.
+Not in this item: the party attacker bonus of BAL-13 needs the party roles, which do not exist yet. Its rule is in
+`game-loop-and-balance.md`, section 4.5.

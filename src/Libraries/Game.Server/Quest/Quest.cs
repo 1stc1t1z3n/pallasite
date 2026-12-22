@@ -56,9 +56,14 @@ public abstract class Quest : IQuest
             Name = name, NpcId = npcId, Callback = callback, Condition = condition
         });
 
+    private const string EndOfDialogue = "[DONE]";
+
     protected void SendScript()
     {
-        Player.Connection.Send(new QuestScript { Skin = (byte)_currentSkin, Source = _questScript });
+        // a page that only ends the dialogue (a silent Done) has nothing to show: the client would open an empty window with an
+        // OK that hides the interface, so it goes with the skin for no window (the original's rule: 0 closes without a window)
+        var skin = _questScript == EndOfDialogue ? QuestSkin.NO_WINDOW : _currentSkin;
+        Player.Connection.Send(new QuestScript { Skin = (byte)skin, Source = _questScript });
 
         _currentSkin = QuestSkin.NORMAL;
         _questScript = "";
