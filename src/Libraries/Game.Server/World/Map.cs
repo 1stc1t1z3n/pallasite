@@ -92,6 +92,15 @@ public class Map : IMap, IMovementTerrain
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
     internal int PlayerCount { get; private set; }
 
+    /// <summary>Places on this copy (<see cref="World.Enter"/>): characters that are in it or on their way</summary>
+    internal int PlaceCount { get; set; }
+
+    /// <summary>Who asked for this copy (a party, for example); 0: nobody. Copies of one owner that wait for their first player are limited</summary>
+    internal uint Owner { get; set; }
+
+    /// <summary>A player has been in this copy at least once</summary>
+    internal bool Entered { get; private set; }
+
     /// <summary>Since when a copy has no player (null: it has one, or it was not looked at yet)</summary>
     internal ServerTimestamp? IdleSince { get; set; }
 
@@ -384,7 +393,11 @@ public class Map : IMap, IMovementTerrain
         }
 
         _entities.Add(entity);
-        if (entity is IPlayerEntity) PlayerCount++;
+        if (entity is IPlayerEntity)
+        {
+            PlayerCount++;
+            Entered = true;
+        }
         if (entity is Entity { StatusActive: true } burning) WatchStatus(burning); // a status put on before it entered
         _entitiesByVid.TryAdd(entity.Vid, entity); // World.GenerateVid never repeats one; if it did, the first stays
         entity.Map = this;

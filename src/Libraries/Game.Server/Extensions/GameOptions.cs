@@ -72,6 +72,21 @@ public class DungeonOptions
 
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
+
+    /// <summary>Seconds a character that is not in the world keeps its place on a copy (a lost connection, the way in)</summary>
+    public int AbsentSeconds { get; set; } = 180;
+
+    /// <summary>Copies of one owner (a party) that no player has entered yet: so one owner cannot take every copy by asking again and again</summary>
+    public int MaxWaitingPerOwner { get; set; } = 1;
+
+    public const int MaxCopiesLimit = 500;
+    public const int MinIdleSeconds = 10;
+    public const int MaxSeconds = 86_400;
+
+    public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
+                           AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10;
+
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10";
 }
 
 /// <summary>BAL-11: the sash</summary>
