@@ -642,7 +642,7 @@ public abstract partial class Entity : IEntity
         var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party);
         var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
         PartyExperience.Split((int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
-            shares[..count], IsBoss);
+            shares[..count]);
         return count;
     }
 

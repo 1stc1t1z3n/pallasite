@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 using Pallasite.Core.Constants;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Xunit;
 
 namespace Game.Tests;
@@ -8,38 +9,32 @@ namespace Game.Tests;
 /// <summary>BAL-04: the experience rules of a kill, by table</summary>
 public class ExpRulesTests
 {
-    // percent by monster level minus player level, -15 or less to +15 or more: what this server gave before the tables were data
-    private static readonly int[] Today =
+    // percent by monster level minus player level, -15 or less to +15 or more: the study's table, -10 gives 50 %
+    private static readonly int[] Study =
     [
-        1, 3, 5, 7, 15, 30, 60, 90, 91, 92, 93, 94, 95, 97, 99, 100,
+        1, 5, 10, 20, 30, 50, 70, 80, 85, 90, 92, 94, 96, 98, 100, 100,
         105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180,
     ];
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheLevelTables_AreTodaysValues_ForNormalAndBossAlike(bool boss)
+    [Fact]
+    public void TheLevelTable_IsTheStudys_ForEveryDifference()
     {
         for (var diff = -20; diff <= 20; diff++)
         {
-            var expected = Today[Math.Clamp(diff, -15, 15) + 15];
-            ExperienceConstants.GetPercent(50, (uint)(50 + diff), boss).Should().Be(expected, "difference {0}", diff);
+            ExperienceConstants.GetPercent(50, (uint)(50 + diff)).Should().Be(Study[Math.Clamp(diff, -15, 15) + 15], "difference {0}", diff);
         }
     }
 
     [Fact]
-    public void TheFloatTable_IsTheSameAsBefore()
-    {
-        ExperienceConstants.GetExperiencePercentageByLevelDifference(50, 40).Should().Be(0.30f);
-        ExperienceConstants.GetExperiencePercentageByLevelDifference(50, 65).Should().Be(1.80f);
-        ExperienceConstants.GetExperiencePercentageByLevelDifference(50, 50).Should().Be(1.00f);
-    }
+    public void TheExperienceTable_IsTheOneOfTheItemDrops() =>
+        DeltaChances.OriginalNormal.Should().Equal(ExperienceConstants.Table);
 
     [Fact]
-    public void ABossKill_UsesTheBossTable()
+    public void TheFloatTable_FollowsIt()
     {
-        // equal today: the switch is there and reads the boss table; same shares both ways until the tables differ
-        PartyExperience.Split(1000, 40, [50u], 0, false, boss: true).Should().Equal(PartyExperience.Split(1000, 40, [50u], 0, false, boss: false));
+        ExperienceConstants.GetExperiencePercentageByLevelDifference(50, 40).Should().Be(0.50f);
+        ExperienceConstants.GetExperiencePercentageByLevelDifference(50, 65).Should().Be(1.80f);
+        ExperienceConstants.GetExperiencePercentageByLevelDifference(50, 50).Should().Be(1.00f);
     }
 
     [Theory]

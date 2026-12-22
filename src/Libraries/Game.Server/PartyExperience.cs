@@ -27,7 +27,7 @@ internal static class PartyExperience
     /// With one member and no bonus it is exactly the solo kill.
     /// </summary>
     public static void Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel,
-        Span<int> shares, bool boss = false)
+        Span<int> shares)
     {
         shares.Clear();
         long sum = 0;
@@ -36,7 +36,7 @@ internal static class PartyExperience
 
         for (var i = 0; i < levels.Length; i++)
         {
-            var factor = ExperienceConstants.GetPercent(levels[i], monsterLevel, boss);
+            var factor = ExperienceConstants.GetPercent(levels[i], monsterLevel);
             var weight = byLevel ? Math.Max(levels[i], 1u) : 1;
             var weighted = (long)monsterExp * (100 + Math.Max(bonusPercent, 0)) * weight * factor;
             shares[i] = (int)Math.Min(int.MaxValue, weighted / (100L * sum * 100));
@@ -54,11 +54,10 @@ internal static class PartyExperience
     public const int CapDivisor = 10;
 
     /// <summary>The same as an array (for the tests)</summary>
-    public static int[] Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel,
-        bool boss = false)
+    public static int[] Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel)
     {
         var shares = new int[levels.Length];
-        Split(monsterExp, monsterLevel, levels, bonusPercent, byLevel, shares, boss);
+        Split(monsterExp, monsterLevel, levels, bonusPercent, byLevel, shares);
         return shares;
     }
 }
