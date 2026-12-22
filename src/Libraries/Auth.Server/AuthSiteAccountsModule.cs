@@ -440,19 +440,26 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (a.DeletionDueAt is not null)
         {
             var db = call.Services.GetRequiredService<AuthDbContext>();
-            if (!await TryCancelAsync(db, a.Id, call.Token)) return Reply("deletion-claimed");
-            Event(db, a.Id, "deletion-cancelled");
-            await db.SaveChangesAsync(call.Token);
+            var result = await TryCancelAsync(db, a.Id, call.Token);
+            if (result == CancelResult.Claimed) return Reply("deletion-claimed");
+            if (result == CancelResult.Cancelled)
+            {
+                Event(db, a.Id, "deletion-cancelled");
+                await db.SaveChangesAsync(call.Token);
+            }
         }
 
         return Reply("cancelled");
     }
 
-    /// <summary>One conditional update: a claim taken after the account was read is not overridden. False when it changed nothing because of a claim</summary>
-    internal static async Task<bool> TryCancelAsync(AuthDbContext db, Guid id, CancellationToken token)
+    internal enum CancelResult { Cancelled, Nothing, Claimed }
+
+    /// <summary>One conditional update: a claim taken after the account was read is not overridden, and a request that is already gone (cancelled by another call) changes nothing and is not written twice</summary>
+    internal static async Task<CancelResult> TryCancelAsync(AuthDbContext db, Guid id, CancellationToken token)
     {
         var changed = await db.Accounts.Where(x => x.Id == id && x.DeletionClaimedUntil == null && x.DeletionDueAt != null)
             .ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionDueAt, (DateTime?)null), token);
-        return changed == 1 || !await db.Accounts.AnyAsync(x => x.Id == id && x.DeletionClaimedUntil != null, token);
+        if (changed == 1) return CancelResult.Cancelled;
+        return await db.Accounts.AnyAsync(x => x.Id == id && x.DeletionClaimedUntil != null, token) ? CancelResult.Claimed : CancelResult.Nothing;
     }
 }

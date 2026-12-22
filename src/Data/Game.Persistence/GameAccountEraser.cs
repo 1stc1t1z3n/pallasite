@@ -13,6 +13,9 @@ public enum GameErasure
 
     /// <summary>A character of the account has permissions: its audit trail names it, so it is not erased and nothing changed</summary>
     Staff,
+
+    /// <summary>The caller's last check said no inside the transaction: nothing changed</summary>
+    Held,
 }
 
 /// <summary>
@@ -31,23 +34,26 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
     /// <summary>Called after each batch of <see cref="ScrubNamesAsync"/>: the caller keeps its claim on the account alive while the step runs</summary>
     public Func<CancellationToken, Task>? Heartbeat { get; set; }
 
+    /// <summary>Asked inside the transaction, before anything changes: false stops the erasure with <see cref="GameErasure.Held"/> (the caller's own checks, such as a sanction that arrived)</summary>
+    public Func<CancellationToken, Task<bool>>? Proceed { get; set; }
+
     private const int NameBatch = 200;
 
     /// <summary>
-    /// The names of erased characters leave the staff logs: the target of a command, and the text of the commands and of the management
-    /// commands. Whole names only (Ana stays in Banana, Gone1 in Gone10), upper and lower case ignored, the same on every database: the
-    /// query only finds candidate rows (lower-cased on both sides) and the replacing is done here. Batches by id, each saved on its own,
-    /// and a row already done is left as it is, so it is safe to repeat after a cut.
+    /// Takes the names of the erased characters out of the staff logs: the target of a command, and the text of the commands and of the
+    /// management commands. The names wait in <see cref="PendingNameScrub"/> (written in the erasure's transaction) and each entry is
+    /// deleted when its name is done, so a cut is finished by the next run. Whole names only (Ana stays in Banana, Gone1 in Gone10),
+    /// upper and lower case ignored: the query only finds candidate rows (lower-cased on both sides, which agrees on the three databases
+    /// for the names the server allows today, ASCII letters and digits; a wider alphabet would need a collation check) and the
+    /// replacing is done here. Batches of rows, each saved on its own; a row already done is left as it is.
     /// </summary>
 #pragma warning disable CA1862 // ToLower() is the form that translates to SQL on the three databases; the StringComparison overloads do not
-    public async Task ScrubNamesAsync(IReadOnlyCollection<string> names, CancellationToken token = default)
+    public async Task ScrubPendingAsync(CancellationToken token = default)
     {
-        ArgumentNullException.ThrowIfNull(names);
-        if (names.Count == 0) return;
-        var whole = new Regex(@"(?<![\p{L}\p{N}_])(?:" + string.Join('|', names.OrderByDescending(x => x.Length).Select(Regex.Escape)) + @")(?![\p{L}\p{N}_])",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-        foreach (var name in names.Select(x => x.ToLowerInvariant()))
+        while (await db.PendingNameScrubs.AsNoTracking().OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(token) is { } entry)
         {
+            var name = entry.Name.ToLowerInvariant();
+            var whole = new Regex(@"(?<![\p{L}\p{N}_])" + Regex.Escape(entry.Name) + @"(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
             await db.GmCommandLog.Where(x => x.Target != null && x.Target.ToLower() == name).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
 
             long last = 0;
@@ -77,9 +83,10 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
 
                 await SaveBatchAsync(token);
             }
+
+            await db.PendingNameScrubs.Where(x => x.Id == entry.Id).ExecuteDeleteAsync(token);
         }
     }
-
 #pragma warning restore CA1862
 
     private async Task SaveBatchAsync(CancellationToken token)
@@ -96,10 +103,10 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         var ids = characters.Select(x => x.Id).ToList();
         if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token)) return GameErasure.Staff;
 
-        // the names first, in steps of their own (the transaction below stays short): a cut here is repeated by the next run, which still finds the characters
-        await ScrubNamesAsync(characters.Select(x => x.Name).ToList(), token);
-
         await using var transaction = await db.Database.BeginTransactionAsync(token);
+        // once more at the start of the transaction, where giving up costs nothing: a character made staff, or a sanction, since the first look
+        if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token)) return GameErasure.Staff;
+        if (Proceed is { } allowed && !await allowed(token)) return GameErasure.Held;
         var now = time.GetUtcNow().UtcDateTime;
         var operation = Guid.NewGuid();
 
@@ -132,8 +139,9 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
             db.ItemMovements.Add(new ItemMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, ItemId = item.Id, Vnum = item.ItemId, Count = item.Count });
         foreach (var character in characters.Where(x => x.Gold != 0))
             db.YangMovements.Add(new YangMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, PlayerId = character.Id, Delta = -(long)character.Gold, BalanceAfter = 0 });
+        foreach (var character in characters)
+            db.PendingNameScrubs.Add(new PendingNameScrub { Id = Guid.NewGuid(), Name = character.Name, CreatedAt = now }); // finished after the commit, from this table
         await db.SaveChangesAsync(token);
-
 
         await db.GuildNews.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
@@ -145,6 +153,9 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         await db.DeletedPlayers.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
         await db.Players.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token); // the rest (shortcuts, affects, quests) goes with them
         await transaction.CommitAsync(token);
+
+        // the names, outside the transaction (it stays short)
+        await ScrubPendingAsync(token);
         return GameErasure.Done;
     }
 }

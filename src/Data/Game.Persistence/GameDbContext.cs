@@ -47,6 +47,7 @@ public abstract class GameDbContext : DbContext
     public DbSet<GuildMember> GuildMembers { get; set; }
     public DbSet<GuildNews> GuildNews { get; set; }
     public DbSet<GuildWar> GuildWars { get; set; } = null!;
+    public DbSet<PendingNameScrub> PendingNameScrubs { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

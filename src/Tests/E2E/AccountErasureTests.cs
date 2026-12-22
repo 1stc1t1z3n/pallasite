@@ -204,22 +204,96 @@ public sealed class AccountErasureTests : IAsyncLifetime
         first.Detail.Should().Be("Banana");
         (await db.GmCommandLog.AsNoTracking().CountAsync(x => x.Arguments == "x (erased) y")).Should().Be(450);
 
-        var eraser = check.ServiceProvider.GetRequiredService<GameAccountEraser>();
-        await eraser.ScrubNamesAsync(["Gone1", "Gone2"]);
+        db.PendingNameScrubs.AddRange(new PendingNameScrub { Id = Guid.NewGuid(), Name = "Gone1", CreatedAt = DateTime.UtcNow }, new PendingNameScrub { Id = Guid.NewGuid(), Name = "Gone2", CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        await check.ServiceProvider.GetRequiredService<GameAccountEraser>().ScrubPendingAsync();
+        (await db.PendingNameScrubs.CountAsync()).Should().Be(0, "an entry goes when its name is done");
         (await db.GmCommandLog.AsNoTracking().OrderBy(x => x.Id).FirstAsync()).Arguments.Should().Be("(erased) and Gone10, (erased).");
     }
 
-    /// <summary>The cancel is one conditional update: a claim taken after the account was read is not overridden</summary>
+    /// <summary>The cancel is one conditional update: a claim taken after the account was read is not overridden, and a second cancel finds nothing to cancel</summary>
     [Fact]
-    public async Task ACancel_NeverOverridesAClaimAsync()
+    public async Task ACancel_NeverOverridesAClaim_AndNeverCancelsTwiceAsync()
+    {
+        var (gone, other) = await SeedAsync();
+        await using var scope = _server.Services.CreateAsyncScope();
+        var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await auth.Accounts.Where(x => x.Id == gone).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, DateTime.UtcNow.AddMinutes(10)));
+
+        (await Pallasite.Auth.AuthSiteAccountsModule.TryCancelAsync(auth, gone, CancellationToken.None)).Should().Be(Pallasite.Auth.AuthSiteAccountsModule.CancelResult.Claimed);
+        (await auth.Accounts.AsNoTracking().SingleAsync(x => x.Id == gone)).DeletionDueAt.Should().NotBeNull("the claim wins");
+
+        await auth.Accounts.Where(x => x.Id == gone).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, (DateTime?)null));
+        (await Pallasite.Auth.AuthSiteAccountsModule.TryCancelAsync(auth, gone, CancellationToken.None)).Should().Be(Pallasite.Auth.AuthSiteAccountsModule.CancelResult.Cancelled);
+        (await Pallasite.Auth.AuthSiteAccountsModule.TryCancelAsync(auth, gone, CancellationToken.None)).Should().Be(Pallasite.Auth.AuthSiteAccountsModule.CancelResult.Nothing, "nothing left to cancel: no second event");
+        _ = other;
+    }
+
+    /// <summary>A sanction that arrives during the work is seen inside the game transaction: nothing is erased, no name is queued</summary>
+    [Fact]
+    public async Task ASanctionThatArrivesDuringTheWork_StopsTheErasureWithNothingChangedAsync()
+    {
+        var (gone, _) = await SeedAsync();
+        await using var scope = _server.Services.CreateAsyncScope();
+        var eraser = scope.ServiceProvider.GetRequiredService<GameAccountEraser>();
+        eraser.Proceed = _ => Task.FromResult(false);
+
+        (await eraser.EraseAsync(gone)).Should().Be(GameErasure.Held);
+
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await db.Players.CountAsync(x => x.AccountId == gone)).Should().Be(2, "nothing was erased");
+        (await db.PendingNameScrubs.CountAsync()).Should().Be(0);
+        (await db.ItemMovements.AnyAsync(x => x.Reason == (short)MoveReason.AccountDeleted)).Should().BeFalse();
+    }
+
+    /// <summary>A cut after the commit and before the names are done: the entries wait in the table and the next run finishes them</summary>
+    [Fact]
+    public async Task ACutWhileTheNamesAreScrubbed_IsFinishedByTheNextRunAsync()
+    {
+        var (gone, _) = await SeedAsync();
+        await using (var seed = _server.Services.CreateAsyncScope())
+        {
+            var game = seed.ServiceProvider.GetRequiredService<GameDbContext>();
+            game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "kick", Arguments = "Gone1 and Gone10", Target = "Gone1" });
+            await game.SaveChangesAsync();
+        }
+
+        await using (var cut = _server.Services.CreateAsyncScope())
+        {
+            var eraser = cut.ServiceProvider.GetRequiredService<GameAccountEraser>();
+            eraser.Heartbeat = _ => throw new InvalidOperationException("cut");
+            await FluentActions.Awaiting(() => eraser.EraseAsync(gone)).Should().ThrowAsync<InvalidOperationException>();
+            var game = cut.ServiceProvider.GetRequiredService<GameDbContext>();
+            (await game.Players.CountAsync(x => x.AccountId == gone)).Should().Be(0, "the transaction committed");
+            (await game.PendingNameScrubs.CountAsync()).Should().BeGreaterThan(0, "the names wait in the table");
+        }
+
+        await using var next = _server.Services.CreateAsyncScope();
+        (await next.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(gone)).Should().Be(GameErasure.Done);
+        var db = next.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await db.PendingNameScrubs.CountAsync()).Should().Be(0);
+        var row = await db.GmCommandLog.AsNoTracking().SingleAsync();
+        row.Arguments.Should().Be("(erased) and Gone10");
+        row.Target.Should().Be("(erased)");
+    }
+
+    /// <summary>A run that keeps failing keeps the claim; after the limit it is let go, the owner can cancel again, and it is written down</summary>
+    [Fact]
+    public async Task AnErasureThatKeepsFailing_LetsGoOfTheClaim_AfterTheLimitAsync()
     {
         var (gone, _) = await SeedAsync();
         await using var scope = _server.Services.CreateAsyncScope();
         var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
         await auth.Accounts.Where(x => x.Id == gone).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, DateTime.UtcNow.AddMinutes(10)));
 
-        (await Pallasite.Auth.AuthSiteAccountsModule.TryCancelAsync(auth, gone, CancellationToken.None)).Should().BeFalse();
-        (await auth.Accounts.AsNoTracking().SingleAsync(x => x.Id == gone)).DeletionDueAt.Should().NotBeNull("the claim wins");
+        for (var i = 1; i < Pallasite.Auth.AccountErasureWorker.MaxFailures; i++) await Worker.GiveUpAfterFailuresAsync(gone, CancellationToken.None);
+        (await auth.Accounts.AsNoTracking().SingleAsync(x => x.Id == gone)).DeletionClaimedUntil.Should().NotBeNull("below the limit the claim stays");
+
+        await Worker.GiveUpAfterFailuresAsync(gone, CancellationToken.None);
+        var row = await auth.Accounts.AsNoTracking().SingleAsync(x => x.Id == gone);
+        row.DeletionClaimedUntil.Should().BeNull();
+        row.DeletionDueAt.Should().BeAfter(DateTime.UtcNow.AddHours(20), "it is looked at again a day later");
+        (await auth.AccountEvents.AnyAsync(x => x.AccountId == gone && x.Kind == "erasure-failed")).Should().BeTrue();
     }
 
     [Fact]
