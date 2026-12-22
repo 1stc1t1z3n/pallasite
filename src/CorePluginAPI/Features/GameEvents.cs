@@ -5,13 +5,15 @@ namespace Pallasite.API.Features;
 // The three kinds of event. The answers do not depend on the order of the listeners, so there are no priorities. All run
 // on the tick and return at once: no awaiting, no I/O, no lock. Slow work is started here and awaited elsewhere.
 
-/// <summary>Hears that something happened. It is too late to change it. One that throws is logged; the others still hear it</summary>
+/// <summary>Hears that something happened. It is too late to change it. One that throws is logged; the others still hear it.
+/// One that throws ten times in a minute is left out of that event until the restart, in all three kinds</summary>
 public interface IOn<T> where T : struct
 {
     void On(in T e);
 }
 
-/// <summary>Is asked before something happens. One refusal is enough, and one that throws refuses</summary>
+/// <summary>Is asked before something happens. One refusal is enough, and one that throws refuses (until it is
+/// left out: what must never be allowed is refused by the core, not by a feature)</summary>
 public interface IAsk<T> where T : struct
 {
     /// <returns>null to allow it, or what the player reads instead (<see cref="Text.None"/> refuses and says nothing)</returns>
@@ -30,7 +32,8 @@ public readonly record struct PlayerEntered(IPlayerEntity Player);
 
 /// <summary>
 /// Fact: the player left this server (logout, lost connection, kick, warp to another); its save has ended, well or badly.
-/// The entity is gone, so this only says who it was
+/// Once for each time it entered, however many ways out ran together. The entity is gone, so this only says who it was.
+/// <see cref="IWorld.DespawnEntity"/> on a player saves nothing and raises nothing: use <see cref="IWorld.DespawnPlayerAsync"/>
 /// </summary>
 public readonly record struct PlayerLeft(uint PlayerId, string Name);
 

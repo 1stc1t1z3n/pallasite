@@ -106,6 +106,13 @@ internal struct DamageTable
         _more = null;
         Count = Math.Min(Count, Inline);
     }
+
+    /// <summary>Forgets every line, the inline ones and the totals too: nobody hurt it</summary>
+    public void Clear()
+    {
+        Release();
+        this = default;
+    }
 }
 
 /// <summary>The grouping and the shares of a monster's attackers: pure, over spans</summary>

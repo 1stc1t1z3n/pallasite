@@ -41,6 +41,7 @@ public static class ServiceExtensions
             .Validate(o => o.Drops.Delta.IsValid,
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
+            .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
@@ -64,6 +65,7 @@ public static class ServiceExtensions
                 "WhisperFloodAction is Disconnect or Drop")
             .Validate(o => o.Chat.WindowSeconds > 0 && o.Chat.DroppedMessagesToKick > 0,
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
+            .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         return services;
@@ -126,6 +128,8 @@ public static class ServiceExtensions
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<Friends.FriendsManager>();
+        services.AddSingleton<Market.MarketService>();
+        services.AddHostedService<Market.MarketEndJob>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
         services.AddSingleton<SimulationThread>();

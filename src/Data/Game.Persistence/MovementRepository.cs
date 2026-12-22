@@ -70,6 +70,14 @@ public class MovementOptions
 
     /// <summary>The server warns (at start and every interval) when a table holds more lines than this and the retention is off; 0 turns the warning off</summary>
     public long WarnRows { get; set; } = 50_000_000;
+
+    /// <summary>Checked at the start: a wrong number here would delete nothing, or without a stop, and nobody would see it</summary>
+    public bool IsValid => RetentionDays is >= 0 and <= MaxRetentionDays && BatchSize > 0 && Pause >= TimeSpan.Zero && Interval > TimeSpan.Zero;
+
+    /// <summary>The same upper limit as the log of the staff (<c>GmCommandLog:RetentionDays</c>): 100 years</summary>
+    public const int MaxRetentionDays = 36500;
+
+    public const string Error = "Movements: RetentionDays must be from 0 to 36500 and Pause cannot be negative, and BatchSize and Interval must be above 0";
 }
 
 /// <summary>Deletes the old lines of the log in batches; off unless <see cref="MovementOptions.RetentionDays"/> is set</summary>
@@ -78,6 +86,8 @@ public sealed class MovementRetentionService(IServiceScopeFactory scopes, IOptio
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (options.Value.RetentionDays > 0) logger.LogInformation("Item and yang movements are kept for {Days} days (Movements:RetentionDays); older ones are deleted for good", options.Value.RetentionDays);
+        else logger.LogInformation("Item and yang movements are kept for ever (Movements:RetentionDays is 0)");
         while (!stoppingToken.IsCancellationRequested)
         {
             try

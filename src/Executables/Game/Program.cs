@@ -5,14 +5,17 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pallasite;
 using Pallasite.API;
+using Pallasite.Features.DailyEvent;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 
 var hostBuilder = PallasiteHost.CreateBuilder(args);
 hostBuilder.AddServiceDefaults();
 hostBuilder.Configuration.AddPallasiteDefaults();
 hostBuilder.Services.AddGameServices();
+hostBuilder.Services.AddFeature<DailyEventFeature>(); // the features this server has; Features:{id}:Enabled turns each on
 hostBuilder.Services.AddHostedService<GameServer>();
 hostBuilder.Services.AddSingleton<IGameServer>(provider =>
     provider.GetServices<IHostedService>().OfType<GameServer>().Single());

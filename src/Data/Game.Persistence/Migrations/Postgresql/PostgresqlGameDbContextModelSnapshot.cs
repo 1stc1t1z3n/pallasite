@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222060100_AddGuildWarKills";
+    public override string LastMigrationId => "20261222183640_AddNameScrubs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -615,6 +615,165 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AuthorId", "Type", "CreatedAt");
 
                 b.ToTable("management_commands");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketBalance", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("bigint");
+
+                b.HasKey("AccountId");
+
+                b.ToTable("MarketBalances");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketListing", b =>
+            {
+                var number = b.Property<long>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(number);
+
+                b.Property<byte>("AttrType0")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType1")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType2")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType3")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType4")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType5")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType6")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue0")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue1")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue2")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue3")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue4")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue5")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue6")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("BoxReason")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("smallint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime?>("HeldUntil")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("ListingFee")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid?>("OwnerAccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("SellerAccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SellerName")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<long>("SellerPlayerId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("Socket0")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Socket1")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Socket2")
+                    .HasColumnType("integer");
+
+                b.Property<byte>("State")
+                    .HasColumnType("smallint");
+
+                b.Property<DateTime>("VisibleAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("Vnum")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Number");
+
+                b.HasIndex("ItemId")
+                    .IsUnique();
+
+                b.HasIndex("OwnerAccountId");
+
+                b.HasIndex("SellerAccountId");
+
+                b.HasIndex("State", "EndsAt");
+
+                b.ToTable("MarketListings");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.HasKey("Id");
+
+                b.ToTable("PendingNameScrubs");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

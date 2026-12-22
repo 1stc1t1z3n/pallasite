@@ -280,6 +280,110 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(3, await db.StorageItems.CountAsync(x => x.AccountId == account, ct));
     }
 
+
+    /// <summary>
+    /// The market tables join a database with data and go away again (the rest is kept), and the number of a listing is never used
+    /// again, even when the newest listing is deleted: on SQLite that needs AUTOINCREMENT, which EF asks for with an annotation.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Market_UpAndDown_KeepsTheRest_AndNumbersAreNeverReusedAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddMarket", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        var now = DateTime.UtcNow;
+        MarketListing NewListing() => new()
+        {
+            ItemId = Guid.NewGuid(), Vnum = 10, Count = 1, Price = 1000, ListingFee = 10, SellerAccountId = Guid.NewGuid(),
+            SellerPlayerId = 1, SellerName = "Seller", VisibleAt = now, EndsAt = now.AddDays(1), CreatedAt = now,
+        };
+
+        var first = NewListing();
+        var second = NewListing();
+        db.MarketListings.AddRange(first, second);
+        await db.SaveChangesAsync(ct);
+        Assert.True(first.Number > 0 && second.Number > first.Number);
+
+        await db.MarketListings.ExecuteDeleteAsync(ct); // the newest row goes too: its number still must not come back
+        var third = NewListing();
+        db.MarketListings.Add(third);
+        await db.SaveChangesAsync(ct);
+        Assert.True(third.Number > second.Number, $"{provider} reused the number {third.Number}");
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.MarketListings.CountAsync(ct));
+    }
+
+    /// <summary>The table of names waiting to leave the staff logs joins a database with data and goes away again, and the rest is kept</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task NameScrubs_UpAndDown_KeepsTheRestAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddNameScrubs", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.PendingNameScrubs.Add(new PendingNameScrub { Id = Guid.NewGuid(), Name = "Gone1", CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(1, await db.PendingNameScrubs.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.PendingNameScrubs.CountAsync(ct));
+    }
+
+    /// <summary>The hold of a market listing on each provider: the database's clock, one winner, and a hold that is not let go opens by itself</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task MarketHold_OneWinner_AndItExpires_OnEveryProviderAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await db.Database.MigrateAsync(ct);
+        var repo = new MarketRepository(db, null!, TimeProvider.System);
+        var now = await repo.NowAsync();
+        Assert.True(Math.Abs((now - DateTime.UtcNow).TotalMinutes) < 5, $"the database clock of {provider} is far from UTC: {now:o}");
+
+        var seller = Guid.NewGuid();
+        var listing = new MarketListing
+        {
+            ItemId = Guid.NewGuid(), Vnum = 10, Count = 1, Price = 1000, ListingFee = 10, SellerAccountId = seller, SellerPlayerId = 1,
+            SellerName = "Seller", VisibleAt = now, EndsAt = now.AddDays(1), CreatedAt = now,
+        };
+        db.MarketListings.Add(listing);
+        await db.SaveChangesAsync(ct);
+
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.NotNull(await repo.TryHoldAsync(listing.Number, a, MarketHoldKind.Withdraw, seller, 1));
+        Assert.Null(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 1));
+        Assert.Null(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, Guid.NewGuid(), 60)); // not the seller
+        await Task.Delay(TimeSpan.FromSeconds(2), ct); // the hold of one second is over, by the clock of the database
+        Assert.NotNull(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 60));
+    }
+
     [Theory]
     [InlineData("Production", 1)]
     [InlineData("Development", 0)]

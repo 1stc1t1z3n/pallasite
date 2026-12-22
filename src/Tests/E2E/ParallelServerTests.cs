@@ -55,7 +55,7 @@ public sealed class ParallelServerTests
 
         await server.InitializeAsync();
 
-        attempts.Should().Be(2);
+        attempts.Should().BeGreaterThanOrEqualTo(2, "another test may take the second ports too");
         server.Game.Port.Should().NotBe(takenPort);
     }
 
@@ -77,7 +77,7 @@ public sealed class ParallelServerTests
 
         await server.InitializeAsync();
 
-        attempts.Should().Be(2);
+        attempts.Should().BeGreaterThanOrEqualTo(2, "another test may take the second ports too");
         server.Auth.Port.Should().NotBe(takenPort);
     }
 

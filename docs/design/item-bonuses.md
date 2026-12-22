@@ -152,9 +152,20 @@ piece never carries the same bonus twice (an apply the item already has is not d
 | `RESIST_FIRE`, `RESIST_ELEC`, `RESIST_WIND` (element, one each) | body, wrist, helmet: 15 % each | **45 %** | No |
 | `RESIST_MAGIC` | body, wrist, helmet: 15 % each (the rare 8 % on the body is lower) | **45 %** | No |
 
+**Where the weapon-type resistances count (normal hits).** The victim's `RESIST_SWORD`, `RESIST_TWO_HAND`, `RESIST_DAGGER`, `RESIST_BELL` or
+`RESIST_FAN` (by the weapon the attacker holds) or `RESIST_BOW` (an arrow) takes its percent from the hit **before the defence** is
+subtracted, in full and with no limit: the same place a skill takes it (`SkillDamage.Mitigate`), and the same formula
+(`damage × (100 − resist) / 100`). Bare hands and monsters have no weapon, so nothing is taken from them. At 100 or more the hit is cut to nothing and then
+the scratch of 1 to 5 of any hit under 3 remains (never a heal). The skills keep taking it on their own path, so no hit takes it twice.
+Before this the sword, two-handed, dagger, bell and fan resistances did nothing on normal hits, and the bow's was taken after the defence.
+
 So **no point that makes a hit miss, or that cuts a class's damage to nothing, reaches 100 from the tables**: block 15 and
 dodge 30 are the two that decide a hit, and the class resistance is 0. The sash cannot change that: it absorbs only from a weapon
 or body armour (20 % of the value), and neither carries block, dodge or a class resistance.
+
+What 100 does: block or dodge at 100 or more always misses (the roll is 1 to 100, at or below the point). A resistance at 100 or
+more (class, or weapon type, bow or magic on a skill) cuts the hit to 0 or under it, and then the rule for any hit under 3 gives a scratch of 1
+to 5: it never stops the hit and never heals (pinned in `AttackBonusTests` and `SkillDamageTests`).
 
 What the tables do **not** cover, and so what could push a sum higher (all data we do not ship):
 - `BLOCK`, `DODGE` and class resistances written into an `item_proto` of a pack (the proto applies of costumes, set pieces,

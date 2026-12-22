@@ -68,6 +68,21 @@ Both go through one piece of code (`GuildMembership`), so they follow the same r
 
 Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `guild.expel.*`, `guild.expelled`.
 
+**Pace.** A player's leave, expel and rank commands go `Game:Guild:MembershipCommandSeconds` (2) apart; one that comes sooner gets
+`guild.too-fast` and does nothing (each one reads and writes the database).
+
+**Expel and rank.** Nobody expels a member of the own rank or above (the rule of the rank change); only the owner expels any rank,
+and only the owner expels a leader. The text is `guild.expel.above`.
+
+**A removal and a war.** A removal (leave, expel, disband) first takes the guild's row in the database, as the accept of a war does
+for both guilds, and only then reads whether the guild is at war. Whoever takes the row first wins: if the accept goes first the removal
+is refused ("at war"); if the removal goes first the member is gone when the war starts. A war accepted on another process in between
+cannot let a member out. Test on MySQL, PostgreSQL and SQLite.
+
+**The expelled on another process.** The expulsion is announced with the guild name (`IGuildSync.AnnounceExpelledAsync`), and the
+process where the player is online sends the text `guild.expelled` and refreshes the window. A war message that came before the read of the wars at start
+does not make the read add the war twice (wars are kept by id).
+
 ## What the guild window can send
 
 | Packet from the client | Status |
@@ -80,7 +95,7 @@ Texts (PT and EN): `guild.left`, `guild.leave.owner`, `guild.leave.at-war`, `gui
 | Experience invested 0x50/4 | handled |
 | News add, delete, refresh 0x50/5, 6, 7 | handled |
 | Make a member a leader 0x50/10 | handled |
-| Change the rank of a member 0x50/8 | missing, small: needs the outgoing packet that tells the others about the new rank, which is not in the protocol yet |
+| Change the rank of a member 0x50/8 | done now: the owner and the leaders; a leader who is not the owner cannot touch a member of their own rank or above, nor give a rank above their own; nobody changes the owner; the guild gets GC 75 sub 11 (member, rank), the member is refreshed, the other processes are told |
 | Guild skills 0x50/9 and the points of the guild 0x50/12 | missing, large: skills, their levels and cooldowns, the guild's points |
 | Money to and from the guild 0x50/13, 14 | missing, medium: a guild account with the same audit as a trade |
 | Symbol 0x70 | missing, large: storing and serving an image, and the client downloads it separately |

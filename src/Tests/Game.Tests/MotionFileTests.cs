@@ -64,11 +64,55 @@ public sealed class MotionFileTests : IDisposable
             .Which.Should().StartWith("2 movement motions");
     }
 
-    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync()
+    /// <summary>The attack motions: their mean length, weighted by the 4th column (the client's pick)</summary>
+    [Fact]
+    public async Task AttackMotions_TheirLengthsWeightedByTheList_AreTheAttackAsync()
+    {
+        Write("monster/dog/motlist.txt",
+            "GENERAL NORMAL_ATTACK a.msa 75\nGENERAL\tNORMAL_ATTACK1\tb.msa\t25\nGENERAL SPECIAL c.msa 100\n");
+        Write("monster/dog/a.msa", "ScriptType MotionData\nMotionDuration 1.0\n");
+        Write("monster/dog/b.msa", "ScriptType MotionData\nMotionDuration\t2.0\n");
+        Write("monster/dog/c.msa", "ScriptType MotionData\nMotionDuration 9.0\n"); // a skill: not the normal hit
+
+        var (animations, log) = await LoadAsync();
+
+        animations.GetAnimation(Dog, AnimationType.ATTACK, AnimationSubType.GENERAL)!.MotionDuration
+            .Should().BeApproximately(1.25f, 1e-6f);
+        log.Messages.Should().NotContain(m => m.Contains("attack motion"));
+    }
+
+    [Fact]
+    public async Task MonstersWithoutAUsableAttackMotion_AreCountedInOneLineAsync()
+    {
+        // no duration, and a weight of 0: the dog has none, and hits every 2 s
+        Write("monster/dog/motlist.txt", "GENERAL NORMAL_ATTACK a.msa 50\nGENERAL NORMAL_ATTACK1 b.msa 0\n");
+        Write("monster/dog/a.msa", "ScriptType MotionData\n");
+        Write("monster/dog/b.msa", "ScriptType MotionData\nMotionDuration 1.0\n");
+
+        var (animations, log) = await LoadAsync();
+
+        animations.GetAnimation(Dog, AnimationType.ATTACK, AnimationSubType.GENERAL).Should().BeNull();
+        log.Messages.Where(m => m.Contains("without a usable attack motion")).Should().ContainSingle()
+            .Which.Should().StartWith("1 monsters");
+    }
+
+    [Fact]
+    public async Task TimesBetweenHitsOutOfBounds_AreCountedInOneLineAsync()
+    {
+        Write("monster/dog/motlist.txt", "GENERAL NORMAL_ATTACK a.msa 100\n");
+        Write("monster/dog/a.msa", "ScriptType MotionData\nMotionDuration 0.1\n"); // 0.1 s at speed 100
+
+        var (_, log) = await LoadAsync(attackSpeed: 100);
+
+        log.Messages.Where(m => m.Contains("time between hits")).Should().ContainSingle()
+            .Which.Should().StartWith("1 monsters");
+    }
+
+    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync(short attackSpeed = 0)
     {
         using var files = new PhysicalFileProvider(_root);
         var monsters = Substitute.For<IMonsterManager>();
-        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog" }]);
+        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog", AttackSpeed = attackSpeed }]);
         var log = new ListLogger<AnimationManager>();
         var animations = new AnimationManager(monsters, log, new StructuredFileProvider(files), files);
         await animations.LoadAsync(TestContext.Current.CancellationToken);

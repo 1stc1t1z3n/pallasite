@@ -1,0 +1,290 @@
+# Arenas: one against one and two against two (AR-01 to AR-08)
+
+Author: `tech-lead`, 22 Dec 2026. State: **approved** (22 Dec 2026). It stands on the copies of maps of [instances.md](instances.md) and on the split of
+the study `docs/plan/features-study.md`: the fight is in the core, the queue and the rankings are a feature ([ADR-008](../plan/ADR-008-features-as-modules.md)).
+
+**Decided by the owner:** one against one and two against two; one queue, from level 50; two rankings, 50 to 74 and 75 to 99; each with
+their own equipment, with nothing evened out; after the guild wars, which are done. The rest is of the tech-lead. The four choices of section 8 are defaults
+until the owner says otherwise.
+
+**In short**
+- A match is **a copy of a map without monsters**, with two teams, and each player has a **place** in it, the same as in a dungeon.
+- The core knows who may hit whom, the rounds and who won. It does not know about queues, levels or points.
+- **Nothing of a match is saved.** The database always has the player where he was called from. After a crash there is nothing to repair.
+- Nothing is charged and nothing is given: no yang, no items, no experience. Only points.
+
+## 1. What a match is
+
+| Piece | What it holds | Where it lives |
+|---|---|---|
+| **Match** | number, copy of the map, two teams, state, round, clock | `MatchManager` (core) |
+| **Place** | character id, the copy, the entry, the exit, absent since when | the places of DG-03, by character id |
+| **Queue, calls** | who waits, since when, for what size; who was called and has not answered | the feature |
+| **Points** | one number for each ranking | table `PlayerScores` (core), section 5 |
+
+All but the points is in memory and belongs to the tick (ADR-001): no lock and no `await`.
+
+```
+created ──> waiting (60 s at most) ──> countdown (10 s) ──> round (1:30 or 2:30) ──> ended (15 s) ──> closing ──> gone
+                 └── a team is missing ──> ended     ^________________________│  one team has not won 2 yet
+```
+
+**What this asks of DG-03, which is not built yet:** the place must not know about dungeons. It is *character, copy, entry, exit*, and the
+dungeon and the match each keep their own things (deaths and prize there; team here). The line in `SyncPosition`, the choice of the character and
+the look once a second are then written once.
+
+**The limit of copies is shared.** `Game:Dungeons:MaxCopies` (30) counts all of them, so 30 duels would shut the dungeons. The feature has its own
+limit below it: `MaxMatches` 10.
+
+## 2. The life of a match
+
+### Called (feature)
+1. A player enters the queue with `/arena 1` or `/arena 2`, from any map of the process. For two against two **a party of exactly two** enters
+   together, by the leader. `/arena leave` takes them out.
+2. Once a second the queue looks for a match (section 4). Those chosen read who they fight and have **20 seconds** for `/arena yes`. Here each
+   one confirms, unlike in the dungeon: they are not standing at a door, they may be far away or in the middle of something.
+3. Who does not answer, or says `/arena no`, leaves the queue and waits 2 minutes to enter again. The others go back to the place they had.
+
+### Made (core)
+With the last yes, `IMatches.TryStart(teams, rules)`, in **one step of the tick**, with no `await`:
+
+1. **Check everybody**: online, alive, with no place in another copy, not leaving, no trade, shop, storage or dialog open, no duel, no hit given or taken in
+   the last 10 seconds.
+2. If anything fails, nothing happens. The answer says who and why; the feature takes that one out and puts the others back.
+3. Make the copy and the places, and warp each one. The **exit is where the player stands**. He comes back to the same point, so the arena takes nobody anywhere.
+
+### Waiting
+The road is the one of every warp: the client connects again. Until all are inside, or 60 seconds have passed, nobody can hit. If a whole team is
+missing the match ends there: the team that came wins, and the other loses points as in any defeat.
+
+### Rounds
+**The first team with two rounds won wins. Three rounds at most.**
+
+| When | What the core does |
+|---|---|
+| Before each round | everybody stands up, is put at the start point of his team (as when changing floor in a dungeon), full life and SP, and what the opponents put on him goes (poison, slow, fire). **Waits of skills go on**, so nobody saves everything for one round. 10 seconds, counted in the chat; hits do not count |
+| A player dies | he lies there until the round ends. Both restarts are refused with a text |
+| A whole team is dead | the other wins the round. Both in the same tick: nobody does |
+| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. Equal: nobody |
+| Three rounds and nobody has two | who has more wins; with the same, a draw |
+
+### Left
+
+| How | What happens |
+|---|---|
+| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**; his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
+| The party ends, or changes | nothing: the teams are by character |
+| The match ends | 15 seconds to read the result, then all are warped to the exit, standing up |
+
+*Why there is no coming back.* A character that enters the game has full life (`PlayerEntity.LoadAsync`): the 3 minutes of the dungeon would be a free
+heal in the middle of a fight, and would let a loser stop the clock.
+
+### Ended
+The result goes out **once**, on the tick where it is known, as the event `MatchEnded` (number, teams, winner or none, rounds, who left). It does not
+wait for the copy to close. The core closes the copy as any other.
+
+If the feature is gone or fails, the match runs to its end and everybody goes home: only the points are missing.
+
+## 3. The fight
+
+`PvpManager.CanAttack` is asked by every hit, melee, ranged, skill and push. A match is **the first thing it looks at**, and its answer is final:
+
+| The two players | May hit |
+|---|---|
+| in the same match, in opposite teams, both standing, in a round | yes, whatever the kingdom, party or guild |
+| in the same match, in any other case | no |
+| one in a match and the other not | no. It cannot happen: they are on different maps |
+| neither in a match | as today: guild war, kingdom, duel |
+
+| Today | Change |
+|---|---|
+| `PlayerEntity.Damage` asks the duel and then the guild war what a death was | asks the match first: no murder, no war point, no alignment |
+| Healing and buffs go to anybody of the same kingdom near (`PlayerEntity.Skills`) | in a match, to the own team only. Without this one heals the opponent by mistake |
+| The two restarts (`RestartHereCommand`, `RestartTownCommand`) | refused in a match |
+| `ItemUseHandler` | potions of life and SP refused, with a text (section 8). Equipment and everything else as today |
+| `/pvp`, trade, shop, storage, market, mount, dropping an item or yang | refused in a match. **Dropping matters:** what is on the ground of a copy goes when it closes |
+| The client only lets one hit a player of his kingdom in a duel | each opponent is announced with the packet of the duel (`Pvp`, mode of the fight) when a round begins, and taken back at the end. Only to those inside |
+
+**"May this player do this now, and if not, why?"** is written once and asked by all: the market has it already in its branch (`MarketService.WhyNot`), and the
+dungeon and the match have the same list. It becomes one question of the core (AR-01).
+
+**The map.** A setting of the feature: a name and two points for each team. It has to be a map that the client has. The start checks that the points are inside, on
+free ground and **out of a safe zone**: there nobody can hit, and the zone is asked before anything else. An error stops the start.
+
+**Own equipment:** no bonus is changed, limited or evened out. The one with better equipment has the advantage, as outside.
+
+## 4. Who fights whom
+
+One queue. The size (one or two) is what the player asked for; the two sizes never mix.
+
+1. The one who waits longest is looked at first. For him, the one with **the closest points of the same ranking**: 50 to 74, or 75 to 99. A pair counts by its highest
+   level and by the average of its points.
+2. The distance accepted starts at 100 points and grows 50 every 10 seconds, with no limit. With few players everybody finds somebody.
+3. After 90 seconds without an opponent of his ranking, one of the other is accepted. **That match moves no points**, and the call says so: the points of
+   two rankings cannot be compared, and a level 50 should not lose any against a 99.
+4. The same two do not meet again within 10 minutes if there is anybody else.
+
+## 5. Points and rankings
+
+**Four lists:** two ranges of level, each with one against one and two against two. Everybody starts at 1000 in each. Who goes from 74 to 75 starts the other list at
+1000 and is no longer shown in the first.
+
+- **How much:** the usual formula of chess (Elo), with 32 as the most a match can move. Between equals, 16. Winning against somebody much better gives more. What one side wins
+  the other loses. In a pair both move the same, by the average of the two. Never below 0 (there the loser loses less than the winner gains).
+- **Draw:** by the same formula, with half a win.
+- **Arranged matches:** nobody chooses the opponent, which is most of the protection. The third match in a day between the same two, and the ones after it, moves no points.
+- **To be listed:** 10 matches in that list. The list has 100 names, is read at most every 30 seconds for everybody, and leaves out the banned and the staff, as `GET /rankings/level` does: `TopAsync` does it in the core, because a feature does not know who is banned.
+- `/arena top` shows the first ten, `/arena me` one's own points.
+
+### Where the points live
+The study proposed to keep them with the player, as the flags of a quest. **That does not work here:** who leaves in the middle has to lose, and by then he is not in
+the game, or is in another process. So they are **never kept in memory**. One table of the core, for any feature:
+
+`PlayerScores`: feature, list, character, value. The key is the first three; an index on feature, list and value (highest first). A real foreign key to the
+character, with cascade, so that deleting a character or an account takes them.
+
+- Read outside the tick, when entering the queue and for the list. The formula uses the points read when entering.
+- Changed only by adding (`Value + x`, not below 0), all the players of a match in **one transaction**, outside the tick. A crash before it: that match gave nothing to anybody.
+- The first change of a character makes his row, from the start value that the change carries (1000 for points, 0 for wins).
+- **A character deleted in the meantime is left out, and the others get theirs.** If not, who leaves a match of two against two and deletes the character would take the points from the winners.
+- They are not worth yang or items, so they need no write unit of the player (ADR-003). A write that fails is tried three times and then goes to the log with the match.
+- This is steps 5 and 6 of the study in one, and smaller than the two.
+
+For each list the feature keeps three: points, wins and defeats. That is all it saves.
+
+## 6. What the contract gets
+
+| In `Pallasite.API.Features` | What it is |
+|---|---|
+| `IMatches.TryStart(teams, rules)` | makes the match, or says who cannot and why |
+| `IMatches.Leave(player)` | for `/arena leave` |
+| `MatchEnded` (`IOn<T>`) | the result, once |
+| `IPlayerCheck.WhyNot(player)` | the question of section 3 |
+| `IScores.AddAsync`, `GetAsync`, `TopAsync` | the table of section 5, only the feature's own rows: the core puts the name, and no call takes one |
+
+A listener that fails is left out of its event until the restart (ADR-008, point 4). If that happens to `MatchEnded`, the queue **closes** instead of making matches that give
+nothing: the feature notes each match it starts, and with three that never ended it stops and says so.
+
+Settings (`Features:arena`): `Map`, `Points` (two for each team), `MinLevel` 50, `UpperFrom` 75, `MaxMatches` 10, `RoundSeconds` 90 for one against one and 150 for two against two, `AnswerSeconds` 20, `RefuseMinutes` 2,
+`OtherRankingAfterSeconds` 90, `MatchesToBeListed` 10.
+
+**One process**, as the dungeons: the queue, the map and the players who enter have to be in the same one. The rankings are of all. The way to more is DG-13.
+
+**Cost.** A copy without monsters is about 85 KB and 0.04 to 0.09 ms to make (measured for the dungeons). Ten matches are 40 players who would fight outside too. The queue is
+looked at once a second.
+
+## 7. The steps
+
+Each is one PR and changes nothing for a player while the feature is off. Numbers for the `producer` to confirm.
+
+| Step | Size, owner | Waits for |
+|---|---|---|
+| AR-01 The question "why not now" | S, gameplay-engineer | the market's branch with it (ME4) in `main` |
+| AR-02 The match: teams, places, who hits whom | M, gameplay-engineer | DG-02 (b), DG-03, AR-01, and the test with the real client below |
+| AR-03 Rounds, deaths, leaving | M, gameplay-engineer | AR-02 |
+| AR-04 `PlayerScores` | M, persistence-engineer | nothing; its migration goes after the ones of the market and of the pending names |
+| AR-05 The contract | S, server-core-engineer | AR-03, AR-04 |
+| AR-06 The queue | M, gameplay-engineer | AR-05, S1-142 (a bot that warps) |
+| AR-07 Points and rankings | S, gameplay-engineer | AR-06 |
+| AR-08 Security review and load | S, security-engineer and qa-performance | AR-07 |
+
+```
+ME4 ──> AR-01 ──┐
+DG-02b -> DG-03 ┴─> AR-02 -> AR-03 ─┬─> AR-05 -> AR-06 -> AR-07 -> AR-08
+                          AR-04 ────┘   S1-142 ──^
+```
+AR-04 can start today. With AR-06 there is something to play, without points.
+
+**First, with the real client** (together with the tests of DG-03): two characters of the same kingdom that get the duel packet from the server, without `/pvp`, can hit each other; and two pairs, the right ones.
+
+### AR-01. The question
+| Test | Expected |
+|---|---|
+| each reason alone: dead, leaving, duel, trade, shop, someone's shop, storage, dialog, a hit 9 seconds ago | that reason |
+| a hit 10 seconds ago | none |
+| the tests of the market | green without changes |
+
+### AR-02. The match
+| Test (E2E, except where said) | Expected |
+|---|---|
+| two bots are put in a match | the same copy; the database has where each one stood |
+| two matches at the same time | no packet of one reaches the other |
+| unit, table: same kingdom, same party, same guild, guilds at war, before the round, after it, one dead | who hits whom as in section 3 |
+| a kill between players of one kingdom | no alignment lost, no war point, no duel |
+| a heal of an area with a partner and an opponent of the same kingdom near | only the partner |
+| each thing refused in section 3 | refused with its text, nothing moved |
+| one of four cannot (each reason) | nobody moves, no copy, the answer has who and why |
+| the server stopped and started in the middle | everybody where he was called from |
+| unit: a point outside, blocked or in a safe zone | the start stops, with which one |
+
+### AR-03. Rounds
+| Test, with a false clock | Expected |
+|---|---|
+| 2 to 0; 2 to 1; 1 to 1 and a draw; three draws | the winner, or none |
+| both die in the same tick | nobody wins the round |
+| the time ends at 40 % against 41 % | the second |
+| a poisoned player when the round ends | clean and full in the next; the wait of a skill goes on |
+| the last one alive dies of poison one tick after the opponent died | the round was already his |
+| leaving before the first round, in the middle, in the 10 seconds, after the result | lost, lost, lost, does not count |
+| a pair loses one; then the other wins the round | the pair can still win |
+| a team never arrives; nobody arrives | the other wins; ended with no winner |
+| the copy closes | zero entities, zero places, everybody at the exit and alive |
+| **property**, 1,000 matches with random deaths, exits and clocks | one result each, no place left |
+
+### AR-04. Scores
+| Test (the three databases) | Expected |
+|---|---|
+| four rows in one call, the database refuses the third | none changed |
+| four players, one of them deleted | the other three get theirs |
+| taking 30 from 20 | 0 |
+| 200 adds at the same moment on two processes | the sum is right |
+| a character deleted; an account erased | no row left |
+| the best 100 of 50,000 | by the index, no scan |
+| a feature asks for another's list | not possible: the name is put by the core |
+
+### AR-05. Contract
+A feature of the tests, outside the assemblies of the server, starts a match and hears the end once. With it throwing on `MatchEnded`: the players go home.
+
+### AR-06. The queue
+| Test (E2E with bots; rules as unit tests with a false clock) | Expected |
+|---|---|
+| two bots enter, are called, say yes, one wins | the match; each one back where he was |
+| one does not answer | out, and 2 minutes to wait; the other is still first |
+| entering twice, with two sizes, below level 50, a party of three, a member who is not the leader | refused with a text |
+| leaving the game while waiting, called, or after saying yes | out of the queue, and the other goes back to it |
+| points 1000, 1040 and 1500 waiting | the first two, at once |
+| 60 and 80 alone in the queue | after 90 seconds, told that it moves no points |
+| the eleventh match | waits, and those in the queue read it |
+| `MatchEnded` left out | after three matches the queue closes |
+
+### AR-07. Points
+| Test | Expected |
+|---|---|
+| table of the formula: equals, 400 apart both ways, draw, a pair | what one side wins, the other loses |
+| who leaves in the middle and enters again before the end | his defeat is in the list |
+| the third match of the day between the same two | no points |
+| from 74 to 75 | in the second list from 1000; not in the first |
+| 9 matches; 10 | not listed; listed. A banned one never |
+| the database refuses | the match ends as usual; the log has it |
+
+### AR-08. Review and load
+Attempts: a packet of each kind from inside a match, commands in bursts, warping in each state, logging in twice, two accounts that try to meet, throwing on purpose from a listener. Load: 10 matches with 40 bots and 200
+more outside, within the targets of the tick; 500 matches opened and closed, with the memory as before.
+
+**Later, only if asked:** a partner found by the queue for who comes alone (healing and buffs only work inside a kingdom, so the pair would have to be of one), watching a match,
+seasons, prizes (they need the operation "spend and give" of the study), several processes, five against five.
+
+## 8. Defaults, and what is left to see
+
+**Defaults, until the owner says otherwise**
+
+| | Default | Why |
+|---|---|---|
+| Potions of life and SP | none in a match. Effects already on when entering (dews, blessings) stay | with them, a fight between equals is of who has more potions |
+| Rounds | the best of three; 1:30 each for one against one, 2:30 for two against two | the window the owner has seen and liked |
+| The other range of level | accepted after 90 seconds, and that match moves no points | with few players nobody waits for ever |
+| To win | the place in the ranking, nothing else | a prize can come later |
+
+**With the real client:** the duel packet between players of one kingdom without `/pvp`; that the names of the opponents show as enemies; that `CloseRestartWindow` closes the window of the dead between rounds.
+
+**By the `art-director`:** which map of the client serves: small, flat, outside a safe zone, with two sides.

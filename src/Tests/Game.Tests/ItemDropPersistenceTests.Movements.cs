@@ -696,4 +696,13 @@ public partial class ItemDropPersistenceTests
         }, iter: 60, threads: 1, writeLine: TestContext.Current.TestOutputHelper!.WriteLine);
     }
 
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(36500, true)]
+    [InlineData(36501, false)]
+    [InlineData(-1, false)]
+    [InlineData(int.MaxValue, false)]
+    public void Movements_RetentionDays_AreFromZeroTo36500(int days, bool valid) =>
+        new MovementOptions { RetentionDays = days }.IsValid.Should().Be(valid);
 }

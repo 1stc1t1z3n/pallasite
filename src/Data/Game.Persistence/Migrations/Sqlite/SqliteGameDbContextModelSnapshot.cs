@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222060100_AddGuildWarKills";
+    public override string LastMigrationId => "20261222183629_AddNameScrubs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -599,6 +599,163 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AuthorId", "Type", "CreatedAt");
 
                 b.ToTable("management_commands");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketBalance", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("AccountId");
+
+                b.ToTable("MarketBalances");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketListing", b =>
+            {
+                b.Property<uint>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType0")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType1")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType2")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType3")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType4")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType5")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType6")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue0")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue1")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue2")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue3")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue4")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue5")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue6")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("BoxReason")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("HeldUntil")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ItemId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("ListingFee")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("OwnerAccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Price")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("SellerAccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("SellerName")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("SellerPlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Socket0")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Socket1")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Socket2")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("State")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("VisibleAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("Vnum")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Number");
+
+                b.HasIndex("ItemId")
+                    .IsUnique();
+
+                b.HasIndex("OwnerAccountId");
+
+                b.HasIndex("SellerAccountId");
+
+                b.HasIndex("State", "EndsAt");
+
+                b.ToTable("MarketListings");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("PendingNameScrubs");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>
