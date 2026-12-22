@@ -44,6 +44,12 @@ public sealed class Text
     private readonly string[] _templates = new string[Languages.Count];
     private readonly string[] _plain = new string[Languages.Count]; // the text without arguments, formatted once
 
+    /// <summary>
+    /// "Nothing to say": a refusal that tells the player nothing (the client already shows why, or the request was
+    /// not one a client sends). <c>SendText</c> sends no line for it.
+    /// </summary>
+    public static readonly Text None = new("none", " ", " ");
+
     public Text(string id, string pt, string en)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);

@@ -16,25 +16,19 @@ namespace Game.Tests;
 /// <summary>The texts players read, in pt and en: every one complete, each player in its own language</summary>
 public class TextsTests
 {
-    public static TheoryData<string> CoreTexts()
-    {
-        var data = new TheoryData<string>();
-        foreach (var text in All(typeof(Texts))) data.Add(text.Id);
-        return data;
-    }
-
+    /// <summary>Every <see cref="Text"/> field of <paramref name="type"/> and of the classes nested in it</summary>
     private static IEnumerable<Text> All(Type type) =>
         type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-            .Where(f => f.FieldType == typeof(Text)).Select(f => (Text)f.GetValue(null)!);
+            .Where(f => f.FieldType == typeof(Text)).Select(f => (Text)f.GetValue(null)!)
+            .Concat(type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(All));
 
-    [Theory]
-    [MemberData(nameof(CoreTexts))]
-    public void EveryCoreText_HasBothLanguages_WithTheSamePlaceholders(string id)
+    [Fact]
+    public void EveryCoreText_HasBothLanguages_WithTheSamePlaceholders()
     {
-        var text = All(typeof(Texts)).Single(t => t.Id == id);
-        text.Problem.Should().BeNull();
-        text.Template(Language.Pt).Should().NotBeNullOrWhiteSpace();
-        text.Template(Language.En).Should().NotBeNullOrWhiteSpace();
+        var texts = All(typeof(Texts)).ToList();
+        texts.Where(t => t.Problem is not null || string.IsNullOrWhiteSpace(t.Template(Language.Pt)) ||
+                         string.IsNullOrWhiteSpace(t.Template(Language.En)))
+            .Select(t => $"{t.Id}: {t.Problem ?? "empty"}").Should().BeEmpty();
     }
 
     [Fact]
@@ -156,7 +150,7 @@ public class TextsTests
 
         connection.Locale.Should().Be("en");
         connection.Packets.OfType<ChatOutcoming>().Select(m => m.Message).Should()
-            .Equal("Language: English.", Texts.LanguageNotSaved.Format(Language.En));
+            .Equal("Language: English.", Texts.Commands.LanguageNotSaved.Format(Language.En));
     }
     private static Task RunAsync(LanguageCommand command, IPlayerEntity player, string language) =>
         command.ExecuteAsync(new CommandContext<LanguageCommandOptions>(player, new LanguageCommandOptions { Language = language }));
