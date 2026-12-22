@@ -744,6 +744,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>In a duel right now (the market is not used)</summary>
     internal bool InDuel => _pvp.IsDueling(this);
 
+    /// <summary>In a match of an arena (any state of it)</summary>
+    internal bool InMatch => _pvp.InMatch(this);
+
     /// <summary>Milliseconds since this player last hit or was hit (a very large number when never)</summary>
     internal long MsSinceLastHit
     {
@@ -782,6 +785,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var dealt = base.Damage(attacker, damageType, damage);
         if (!wasDead && Dead && attacker is IPlayerEntity killer)
         {
+            // a death in a match is no duel death, no war point, no murder and no alignment
+            if (_pvp.InMatch(this)) return dealt;
             // a duel death scores nothing for a war; a war kill is no murder
             var duel = _pvp.Died(this, killer);
             PunishMurder(killer, duel: duel || _pvp.WarKill(killer, this));
@@ -1823,6 +1828,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        if (_pvp.InMatch(this))
+        {
+            this.SendText(Texts.Match.NoRestart); // the dead lie there until the round ends
+            return;
+        }
+
         Shop?.Close(this);
 
         Dead = false;
@@ -2825,6 +2836,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
+
+    /// <summary>The player does not want to be asked into a party, and no party of the finder takes him; for the session, until the options window (F2-25) keeps it</summary>
+    internal bool RefusesParty { get; set; }
+
+    /// <summary>The flag of a guild war fight is on</summary>
+    internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);
 
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);

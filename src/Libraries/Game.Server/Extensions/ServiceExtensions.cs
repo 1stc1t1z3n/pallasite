@@ -135,13 +135,18 @@ public static class ServiceExtensions
         services.AddHostedService<StaffAccountsPublisher>();
         services.AddSingleton<INpcTranslationManager, NpcTranslationManager>();
         services.AddSingleton<IPartyManager, PartyManager>();
+        services.AddSingleton(PartyFinding.PartyFinderHost.Create);
         services.AddSingleton<GuildWars.GuildWarManager>();
         services.AddSingleton<GuildWars.IGuildWarRules>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
         services.AddSingleton<ILoadable>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
+        services.AddSingleton<Pallasite.Game.Matches.MatchRegistry>();
+        services.AddSingleton<Pallasite.Game.Matches.IMatches>(p => p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>());
         services.AddSingleton<PvpManager>();
         services.AddSingleton<GuildSync>();
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
+        services.AddSingleton<Teleporters.TeleporterManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Market.MarketIndex>();
         services.AddSingleton<Market.MarketService>();

@@ -20,6 +20,9 @@ internal enum Activity
 
     /// <summary>Visiting the private shop of another player</summary>
     Visit,
+
+    /// <summary>Listing a party in the party finder, or asking to join one</summary>
+    FindParty,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
