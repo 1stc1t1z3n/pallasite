@@ -58,6 +58,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
             ["Management:Credentials:Command"] = Command,
         };
         if (email) config["Email:Folder"] = _mail;
+        config["Email:Outbox:PollMilliseconds"] = "100"; // the test waits for the worker, it need not wait for its 2 s
         var server = new TestServer
         {
             Configuration = config,
@@ -94,7 +95,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
         for (var i = 0; i < 100; i++)
         {
             var mails = Directory.Exists(_mail)
-                ? Directory.GetFiles(_mail).Order().Select(File.ReadAllText).Where(t => t.StartsWith("To: " + to + "\n", StringComparison.Ordinal)).ToList() : [];
+                ? Directory.GetFiles(_mail, "*.txt").Order(StringComparer.Ordinal).Select(File.ReadAllText).Where(t => t.StartsWith("To: " + to + "\n", StringComparison.Ordinal)).ToList() : [];
             if (mails.Count >= nth) return mails[nth - 1];
             await Task.Delay(100, ct);
         }
@@ -103,7 +104,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
     }
 
     private int Mails(string to) => Directory.Exists(_mail)
-        ? Directory.GetFiles(_mail).Select(File.ReadAllText).Count(t => t.StartsWith("To: " + to + "\n", StringComparison.Ordinal)) : 0;
+        ? Directory.GetFiles(_mail, "*.txt").Select(File.ReadAllText).Count(t => t.StartsWith("To: " + to + "\n", StringComparison.Ordinal)) : 0;
 
     private static string Code(string mail) => CodeRule().Match(mail).Value;
 
@@ -515,7 +516,7 @@ public sealed partial class ManagementAccountsTests : IDisposable
             new { oldPassword = TestServer.Password, newPassword = New, playerAddress = Address() }, ct), ct)).Should().Be("changed");
         (await RegisterAsync(site, "recente", "recente@exemplo.pt", Old, ct)).Should().Be("created");
         (await MailAsync("recente@exemplo.pt", 1, ct)).Should().Contain("To: recente@exemplo.pt");
-        Directory.GetFiles(_mail).Select(File.ReadAllText).Should().NotContain(t => t.Contains("Jo\u00e3o", StringComparison.Ordinal));
+        Directory.GetFiles(_mail, "*.txt").Select(File.ReadAllText).Should().NotContain(t => t.Contains("Jo\u00e3o", StringComparison.Ordinal));
         (await LoginAsync(server, "antigo", New, ct)).Should().Be("OK");
         // a name that is no address is also refused when it is asked in the registration
         (await RegisterAsync(site, "estranho", "Jo\u00e3o <joao@x.pt>", Old, ct)).Should().Be("refused");
