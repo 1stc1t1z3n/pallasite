@@ -42,6 +42,8 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    public RespawnOptions Respawn { get; set; } = new();
+
     /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
     public int YangUnitWaitSeconds { get; set; } = 30;
 
@@ -72,6 +74,43 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>
+/// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
+/// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
+/// </summary>
+public class RespawnOptions
+{
+    /// <summary>On or off for the maps that <see cref="DynamicMaps"/> does not name. Off by default: the times are those of the files</summary>
+    public bool Dynamic { get; set; }
+
+    /// <summary>
+    /// The lowest factor of the respawn time (the time of a point times the share of the map's monsters that stand, never under this).
+    /// 1/3: a map nearly empty brings them back in a third of the time
+    /// </summary>
+    public double MinFactor { get; set; } = 1.0 / 3.0;
+
+    /// <summary>Maps that switch it off or on, or have another lowest factor; the others follow <see cref="Dynamic"/> and <see cref="MinFactor"/></summary>
+    public Dictionary<string, DynamicMapOptions> DynamicMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>No lower: a factor of 0.01 would bring them back a hundred times as fast</summary>
+    public const double LowestFactor = 0.1;
+
+    public bool IsValid => ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
+                                                                         (m.Value.MinFactor is not { } f || ValidFactor(f)));
+
+    private static bool ValidFactor(double f) => f is >= LowestFactor and <= 1;
+
+    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are 0.1 to 1, and DynamicMaps has names of maps";
+}
+
+/// <summary>One map's own say in <see cref="RespawnOptions"/> (a value that is left out follows the general one)</summary>
+public class DynamicMapOptions
+{
+    public bool? Enabled { get; set; }
+
+    public double? MinFactor { get; set; }
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
