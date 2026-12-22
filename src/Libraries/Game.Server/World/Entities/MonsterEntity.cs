@@ -33,7 +33,27 @@ public sealed class MonsterEntity : Entity
     /// <summary>The time between two hits of a monster without a usable attack motion, or with the option off</summary>
     internal static readonly TimeSpan DefaultAttackInterval = TimeSpan.FromSeconds(2);
 
+    /// <summary>The bounds of <see cref="AttackInterval"/>: the realm's monsters go from about 1.0 to 4.2 s</summary>
+    internal static readonly TimeSpan MinAttackInterval = TimeSpan.FromSeconds(0.25),
+        MaxAttackInterval = TimeSpan.FromSeconds(5);
+
     private readonly TimeSpan _attackInterval;
+
+    /// <summary>
+    /// The attack motion played at the attack speed the spawn packet gives (the client plays it at speed / 100),
+    /// kept between <see cref="MinAttackInterval"/> and <see cref="MaxAttackInterval"/> (a bad motion file would hit
+    /// every tick, or never); no motion or no speed: <see cref="DefaultAttackInterval"/>
+    /// </summary>
+    internal static TimeSpan AttackIntervalOf(Animation? attack, short attackSpeed, out bool clamped)
+    {
+        var speed = LimitPoint(attackSpeed, MONSTER_SPEED_LIMIT);
+        clamped = false;
+        if (attack is null || speed == 0) return DefaultAttackInterval;
+        var seconds = attack.MotionDuration * 100d / speed;
+        var bounded = Math.Clamp(seconds, MinAttackInterval.TotalSeconds, MaxAttackInterval.TotalSeconds);
+        clamped = bounded != seconds;
+        return TimeSpan.FromSeconds(bounded);
+    }
 
     /// <summary>
     /// The time between two of its hits: its attack motion played at its attack speed, as the client plays it
@@ -108,12 +128,8 @@ public sealed class MonsterEntity : Entity
         Rotation = rotation;
 
         MovementSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT);
-        // the speed the spawn packet gives the client, which plays the motion at speed / 100
-        var attackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT);
-        _attackInterval = attackSpeed > 0 &&
-                          animationManager.GetAnimation(id, AnimationType.ATTACK, AnimationSubType.GENERAL) is { } attack
-            ? TimeSpan.FromSeconds(attack.MotionDuration * 100d / attackSpeed)
-            : DefaultAttackInterval;
+        _attackInterval = AttackIntervalOf(animationManager.GetAnimation(id, AnimationType.ATTACK,
+            AnimationSubType.GENERAL), Proto.AttackSpeed, out _);
 
         Health = Proto.Hp;
         EntityClass = id;

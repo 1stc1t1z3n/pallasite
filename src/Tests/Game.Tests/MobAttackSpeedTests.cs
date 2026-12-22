@@ -59,6 +59,33 @@ public class MobAttackSpeedTests
     }
 
     [Theory]
+    [InlineData(0.1f, 250, 250)] // 0.04 s: a hit every tick
+    [InlineData(20f, 100, 5000)] // 20 s: next to never
+    public void ATimeOutOfBounds_IsKeptAtTheNearestBound(float motion, short speed, int intervalMs)
+    {
+        var (world, mob, seen) = Fight(new Animation(motion, 0, 0, 0), speed);
+        using var _w = world;
+
+        mob.AttackInterval.Should().Be(TimeSpan.FromMilliseconds(intervalMs));
+        Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds * 1000 / intervalMs + 1);
+    }
+
+    /// <summary>After a stall the countdown owes many hits: one comes, then the pace again</summary>
+    [Fact]
+    public void AfterAStall_OneHit_NotABurst()
+    {
+        var (world, mob, seen) = Fight(new Animation(1, 0, 0, 0), 200); // every 0.5 s
+        using var _w = world;
+        Hits(world, mob, seen, 10).Should().Be(1);
+
+        var before = Count(mob, seen);
+        world.Tick(10_000);
+        (Count(mob, seen) - before).Should().Be(1, "one tick of 10 s: one hit");
+        Hits(world, mob, seen, 490).Should().Be(0, "the next a whole interval later");
+        Hits(world, mob, seen, 10).Should().Be(1);
+    }
+
+    [Theory]
     [InlineData(100)]
     [InlineData(0)] // no speed in the data: the motion would last forever
     public void WithoutAUsableMotion_ItHitsEvery2s(short speed)

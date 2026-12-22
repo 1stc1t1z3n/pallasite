@@ -96,11 +96,23 @@ public sealed class MotionFileTests : IDisposable
             .Which.Should().StartWith("1 monsters");
     }
 
-    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync()
+    [Fact]
+    public async Task TimesBetweenHitsOutOfBounds_AreCountedInOneLineAsync()
+    {
+        Write("monster/dog/motlist.txt", "GENERAL NORMAL_ATTACK a.msa 100\n");
+        Write("monster/dog/a.msa", "ScriptType MotionData\nMotionDuration 0.1\n"); // 0.1 s at speed 100
+
+        var (_, log) = await LoadAsync(attackSpeed: 100);
+
+        log.Messages.Where(m => m.Contains("time between hits")).Should().ContainSingle()
+            .Which.Should().StartWith("1 monsters");
+    }
+
+    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync(short attackSpeed = 0)
     {
         using var files = new PhysicalFileProvider(_root);
         var monsters = Substitute.For<IMonsterManager>();
-        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog" }]);
+        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog", AttackSpeed = attackSpeed }]);
         var log = new ListLogger<AnimationManager>();
         var animations = new AnimationManager(monsters, log, new StructuredFileProvider(files), files);
         await animations.LoadAsync(TestContext.Current.CancellationToken);

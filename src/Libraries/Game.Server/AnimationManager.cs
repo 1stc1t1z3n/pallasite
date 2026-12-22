@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
@@ -18,6 +19,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     private readonly IFileProvider _fileProvider;
     private int _withoutSpeed; // movement motions found but with no usable speed, said once at the end of the load
     private int _withoutAttack; // monsters with no usable attack motion: they hit every 2 s, said once too
+    private int _attackClamped; // monsters whose time between hits was out of bounds, said once too
 
     public AnimationManager(IMonsterManager monsterManager, ILogger<AnimationManager> logger,
         IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider)
@@ -37,6 +39,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
         _logger.LogInformation("Loading animation data");
         _withoutSpeed = 0;
         _withoutAttack = 0;
+        _attackClamped = 0;
 
         // Load character animations first
         var characterClasses = new[]
@@ -105,6 +108,14 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
                 "{Count} monsters came without a usable attack motion (no NORMAL_ATTACK in the motion list, no " +
                 "MotionDuration, or no weight); they hit every 2 s", _withoutAttack);
         }
+
+        if (_attackClamped > 0)
+        {
+            _logger.LogWarning(
+                "{Count} monsters had a time between hits (attack motion x 100 / attack speed) out of {Min} to {Max} s; " +
+                "it was kept at the nearest bound", _attackClamped, MonsterEntity.MinAttackInterval.TotalSeconds,
+                MonsterEntity.MaxAttackInterval.TotalSeconds);
+        }
     }
 
     private async Task LoadMonsterAnimationAsync(MonsterData monster, string folder)
@@ -148,8 +159,10 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
 
         if (attackWeight > 0)
         {
-            PutAnimation(monster.Id, AnimationType.ATTACK, AnimationSubType.GENERAL,
-                new Animation((float)(attackSum / attackWeight), 0, 0, 0));
+            var attack = new Animation((float)(attackSum / attackWeight), 0, 0, 0);
+            PutAnimation(monster.Id, AnimationType.ATTACK, AnimationSubType.GENERAL, attack);
+            MonsterEntity.AttackIntervalOf(attack, monster.AttackSpeed, out var clamped);
+            if (clamped) _attackClamped++;
         }
         else if (monster.Type == EEntityType.MONSTER)
         {

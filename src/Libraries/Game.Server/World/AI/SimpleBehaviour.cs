@@ -310,7 +310,10 @@ public class SimpleBehaviour : IBehaviour
                         if (_attackCooldown <= TimeSpan.Zero)
                         {
                             Attack(Target, ctx);
-                            _attackCooldown += (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
+                            var interval = (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
+                            // a late tick keeps the pace; a stall longer than a whole interval gives one hit, not a burst
+                            _attackCooldown += interval;
+                            if (_attackCooldown <= TimeSpan.Zero) _attackCooldown = interval;
                         }
                     }
                 }
