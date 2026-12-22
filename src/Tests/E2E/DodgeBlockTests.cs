@@ -12,8 +12,8 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// S2-37 in a real fight: a dog shoots at (or bites) a bot whose sword carries 100 % dodge (or block). The bot sees
-/// every hit as a miss: a <see cref="DamageInfo"/> of 0 with the flag, and its HP stay whole. Its own server: the
+/// S2-37 in a real fight: a dog shoots at (or bites) a bot whose sword carries 100 % dodge (or block), read as the
+/// cap of 50 %. Some hits are a miss (a <see cref="DamageInfo"/> of 0 with the flag) and some land. Its own server: the
 /// dog's data changes.
 /// </summary>
 public sealed class DodgeBlockTests(TestServer server) : IClassFixture<TestServer>
@@ -23,7 +23,7 @@ public sealed class DodgeBlockTests(TestServer server) : IClassFixture<TestServe
     [Theory]
     [InlineData(EBattleType.RANGE, EApplyType.DODGE, EDamageFlags.DODGE, "esquiva")]
     [InlineData(EBattleType.MELEE, EApplyType.BLOCK, EDamageFlags.BLOCKED, "bloqueia")]
-    public async Task EveryHit_IsAMiss_WithThePointAtHundredAsync(EBattleType battle, EApplyType point,
+    public async Task Hits_AreMissed_ByHalf_WithThePointAtHundredAsync(EBattleType battle, EApplyType point,
         EDamageFlags flag, string name)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -38,20 +38,25 @@ public sealed class DodgeBlockTests(TestServer server) : IClassFixture<TestServe
             ct);
         await bot.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
         var shown = (int)(point == EApplyType.DODGE ? EPoint.DODGE : EPoint.BLOCK);
-        await bot.WaitForAsync<CharacterPoints>(p => p.Points[shown] == 100, HeadlessClient.DefaultTimeout, ct);
-        var health = player.Health;
+        await bot.WaitForAsync<CharacterPoints>(p => p.Points[shown] == 50, // the point of 100 is read capped at 50 %
+             HeadlessClient.DefaultTimeout, ct);
         var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
 
         await server.OnTheTickAsync(() => dog.Target = player);
-        for (var i = 0; i < 3; i++)
+        bool missed = false, landed = false; // half of the hits miss: both show up within a few dozen (2^-39 otherwise)
+        for (var i = 0; i < 40 && !(missed && landed); i++)
         {
             var hit = await bot.WaitForAsync<DamageInfo>(d => d.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
-            hit.DamageFlags.Should().Be(flag);
-            hit.Damage.Should().Be(0);
+            if (hit.DamageFlags == flag)
+            {
+                hit.Damage.Should().Be(0);
+                missed = true;
+            }
+            else landed = true;
         }
 
         await server.OnTheTickAsync(() => dog.Target = null);
-        player.Health.Should().Be(health);
+        (missed, landed).Should().Be((true, true));
     }
 }
