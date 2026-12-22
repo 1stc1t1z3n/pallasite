@@ -182,6 +182,46 @@ Section: `Game:Guild`
 |`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
 |`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
 
+## Features
+
+Section: `Features`
+
+Optional parts of the server ([how they work](../Guides/features.md)). Each has a section with its name and is off until `Enabled` is `true`. A section with a name no feature has, or a bad value in a feature that is on, stops the start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Features:<name>:Enabled`|`bool`|`false`|`false`|`true`|Turns the feature on. It is read at the start|
+
+### Daily event
+
+Section: `Features:daily-event`
+
+At the hours of the calendar, or when a GM starts it, the monsters drop more items. Every player reads the start and the end in their language. The command is `/event start [minutes]`, `/event stop` or `/event status`; it needs the permission `event`. A GM that stops an event of the calendar stops it until the next one. With several cores, each follows the same calendar, but `/event` acts only on the core the GM is on.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`ItemDropPercent`|`int`|`0`|`true`|`50`, `100`|How much more likely every item drop is, `1` to `500`: `100` doubles it. The drops of all kinds count (metin stones too); the gold does not|
+|`Maps`|`string[]`|empty|`false`|`["metin2_map_a1"]`|Only the monsters of these maps. Empty: all maps|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
+|`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
+|`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
+|`Schedule:N:Minutes`|`int`|`60`|`false`|`90`|How long it takes, `1` to `1440`|
+
+```json
+{
+  "Features": {
+    "daily-event": {
+      "Enabled": true,
+      "ItemDropPercent": 50,
+      "Schedule": [
+        { "Start": "20:00", "Minutes": 60 },
+        { "Days": ["Saturday", "Sunday"], "Start": "15:00", "Minutes": 120 }
+      ]
+    }
+  }
+}
+```
+
 ## Jobs
 
 Section: `job` (array, defaults built in)
