@@ -15,6 +15,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     private readonly ILogger<AnimationManager> _logger;
     private readonly IStructuredFileProvider _structuredFileProvider;
     private readonly IFileProvider _fileProvider;
+    private int _withoutSpeed; // movement motions found but with no usable speed, said once at the end of the load
 
     public AnimationManager(IMonsterManager monsterManager, ILogger<AnimationManager> logger,
         IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider)
@@ -32,6 +33,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     public async Task LoadAsync(CancellationToken token = default)
     {
         _logger.LogInformation("Loading animation data");
+        _withoutSpeed = 0;
 
         // Load character animations first
         var characterClasses = new[]
@@ -84,6 +86,15 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
                     monster.Id, monster.Folder);
             }
         }
+
+        if (_withoutSpeed > 0)
+        {
+            // they move at no speed or jump from place to place: one line, the files are at debug level
+            _logger.LogWarning(
+                "{Count} movement motions came without a usable speed (no MotionDuration, or an Accumulation that is " +
+                "missing, not three numbers or not forward); their monsters and characters move without one",
+                _withoutSpeed);
+        }
     }
 
     private async Task LoadMonsterAnimationAsync(MonsterData monster, string folder)
@@ -99,7 +110,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
         using var sr = new StreamReader(fs);
         while (await sr.ReadLineAsync() is { } line)
         {
-            var parts = line.Split('\t', ' ');
+            var parts = line.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries); // any run of both
             if (parts.Length != 4) continue;
             if (!parts[0].Equals("general", StringComparison.InvariantCultureIgnoreCase)) continue;
 
@@ -164,7 +175,8 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
         var duration = msa.GetFloatValue("MotionDuration");
         if (duration is null)
         {
-            _logger.LogWarning("Missing MotionDuration in msa file {Path}", path);
+            _withoutSpeed++;
+            _logger.LogDebug("Missing MotionDuration in msa file {Path}", path);
             return false;
         }
 
@@ -173,8 +185,18 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
         var accuZ = msa.GetFloatValue("Accumulation", 2);
         if (accuX is null || accuY is null || accuZ is null)
         {
-            _logger.LogWarning("Invalid Accumulation found in msa file {Path}", path);
+            _withoutSpeed++;
+            _logger.LogDebug("Invalid Accumulation found in msa file {Path}", path);
             return false;
+        }
+
+        // the speed is -Y / duration (Entity.Goto): zero, backwards or not a number moves nothing right
+        var speed = -accuY.Value / duration.Value;
+        if (!float.IsFinite(speed) || speed <= 0)
+        {
+            _withoutSpeed++;
+            _logger.LogDebug("No forward speed in msa file {Path} (Accumulation Y {Y}, MotionDuration {Duration})",
+                path, accuY.Value, duration.Value);
         }
 
         var animation = new Animation(duration.Value, accuX.Value, accuY.Value, accuZ.Value);

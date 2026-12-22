@@ -92,7 +92,7 @@ Headers in decimal (hexadecimal in parentheses).
 | 66 (0x42) | CG | `TPacketCGScriptButton` | header; index (4 bytes): with bit 31 on it is a request for the letter's info, without it it is the click on the letter; during a confirmation it is the timeout | **no** |
 | 81 (0x51) | GC | `TPacketGCQuestInfo` (`packet_quest_info`) | header; size (2 bytes); quest index (2 bytes); flags (1 byte) saying which blocks follow, in this order: begin/end (1 byte: 1 creates the letter, 0 deletes it), title (31 bytes, the client treats 28 as the useful maximum), clock name (17 bytes), clock value (4 bytes, seconds), counter name (17 bytes), counter value (4 bytes), icon file (25 bytes). Without the begin/end block it is an update | **no** |
 | 125 (0x7D) | GC | `TPacketGCTargetCreate` (in the client `TPacketGCTargetCreateNew`) | header; target id (4 bytes); name (33 bytes); entity VID (4 bytes); type (1 byte: 1 place, 2 character). Sets the arrow and the marker on the minimap | **no** |
-| 123 (0x7B) | GC | `TPacketGCTargetUpdate` | header; id; x; y (4 bytes each). **The reference client adds a boolean when its private shop search build option is on**: the `client-engineer` confirms it in the build (S0-10) before we implement it | **no** |
+| 123 (0x7B) | GC | `TPacketGCTargetUpdate` | header; id; x; y (4 bytes each). **The reference client adds a boolean when its private shop search build option is on**: the `client-engineer` confirms it in the build before we implement it | **no** |
 | 124 (0x7C) | GC | `TPacketGCTargetDelete` | header; target id (4 bytes) | **no** |
 | 115 (0x73) | GC | `TPacketGCNPCPosition` | header; size; number of entries; and per entry: type (1 byte), name (25 bytes), x, y. The NPCs on the big minimap; it is not only for quests, but it helps find them | **no** |
 | 30 (0x1E) | CG | `TPacketCGQuestInputString` | header; text (65 bytes) | no (not needed yet) |
@@ -120,7 +120,7 @@ detail and the acceptance criteria are in `items-for-the-producer.md`.
 | QM-04 | Engine events: kill (with group), login, logout, levelup, use and equip item, buy in the shop, raise skill, end of duel, join a group | gameplay-engineer | M | — |
 | QM-05 | Quest drops | gameplay-engineer | S | QM-03, QM-04 |
 | QM-06 | Quest letters and window: `QuestInfo` (GC 81) and `ScriptButton` (CG 66) | protocol-engineer (packets) and gameplay-engineer (API) | M | QM-03 |
-| QM-07 | Arrows and places: `TargetCreate/Update/Delete` and the "arrived at the place" event | protocol-engineer and gameplay-engineer | M | client confirmation (S0-10) |
+| QM-07 | Arrows and places: `TargetCreate/Update/Delete` and the "arrived at the place" event | protocol-engineer and gameplay-engineer | M | client confirmation |
 | QM-08 | Timers per player and for the server on the tick; daily quests with a reset at 06:00 Lisbon time | gameplay-engineer | M | S1-60, QM-03 |
 | QM-09 | Server and per-kingdom flags, with a GM command | gameplay-engineer | S | QM-03 |
 | QM-10 | Texts outside the code (one file per quest and per language) and a stable id per quest | gameplay-engineer (tech-lead's decision) | S | — |

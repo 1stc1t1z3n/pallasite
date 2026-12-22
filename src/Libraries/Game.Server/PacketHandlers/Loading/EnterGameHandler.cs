@@ -58,6 +58,12 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
         player.SendInventory();
         player.Skills.Send();
         (player as PlayerEntity)?.RestoreAffects();
+        if (ctx.Connection is GameConnection { ReplacedSession: true } game)
+        {
+            game.ReplacedSession = false; // once: a warp to another map of this core enters again
+            player.SendText(Texts.Session.PreviousClosed);
+        }
+
         return Task.CompletedTask;
     }
 }

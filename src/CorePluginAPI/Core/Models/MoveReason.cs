@@ -79,6 +79,11 @@ public enum MoveReason : short
 
     /// <summary>Collected from the Market Box: the item from the box to the bag</summary>
     MarketCollected = 29,
+
+    // 30 and 31 are the purchase and the collection of yang of the market (a later step)
+
+    /// <summary>A box opened (S2-68): the box leaves, its prizes come, all with the ids, in one operation. Counts in the economy (the prizes are made here)</summary>
+    BoxOpened = 32,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

@@ -11,6 +11,7 @@ using NSubstitute;
 using Pallasite;
 using Pallasite.API;
 using Pallasite.Auth.PacketHandlers;
+using Pallasite.Caching.InMemory;
 using Pallasite.Auth.Packets;
 using Pallasite.Auth.Persistence;
 using Pallasite.Auth.Persistence.Entities;
@@ -33,6 +34,9 @@ public sealed class SanctionTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        // a real cache for the login's keys: an account key is taken in one step now
+        _cache.Shared.Returns(new InMemoryRedisStore());
+        _cache.Server.Returns(new InMemoryRedisStore());
         _services = new ServiceCollection()
             .AddPallasiteTestLogger()
             .AddSingleton<IConfiguration>(_ => new ConfigurationBuilder().Build())
