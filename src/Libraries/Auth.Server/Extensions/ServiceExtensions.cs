@@ -27,6 +27,8 @@ public static class ServiceExtensions
         services.AddHostedService<EmailOutboxWorker>();
         services.AddSingleton<AccountErasureWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<AccountErasureWorker>());
+        services.AddSingleton<AccountLoginRecorder>();
+        services.AddHostedService(provider => provider.GetRequiredService<AccountLoginRecorder>());
         services.AddScoped<CacheStaffAccounts>();
         services.AddSingleton(provider => new DeleteCodeAttempts(provider.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddScoped<IDeleteCodeChecker, DeleteCodeVerifier>();

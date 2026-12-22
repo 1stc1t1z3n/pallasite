@@ -454,11 +454,39 @@ public class GuildTests(TestDatabases databases)
 
         // an orphan older than ten minutes is purged by the next reservation; a guild with a leader is not
         var orphan = await gm.ReserveGuildAsync("Orfa", 1, ct);
+        GuildManager.WaitingFoundings.TryRemove(orphan.Id, out _); // nobody waits for it: a crash left it
         time.Advance(TimeSpan.FromMinutes(11));
         await gm.ReserveGuildAsync("Seguinte", 1, ct);
         (await gm.GetGuildByIdAsync(orphan.Id, ct)).Should().BeNull();
         (await gm.GetGuildByIdAsync(second.Id, ct)).Should().NotBeNull();
         (await gm.GetGuildByIdAsync(existing.Id, ct)).Should().NotBeNull();
+    }
+
+    // A founding still waiting in the queue (a long outage of the database) is never cleaned, however old; the clean-up
+    // that runs at start takes what a crash left, once it is old enough
+    [Fact]
+    public async Task PurgeEmptyGuilds_TakesTheOldOrphans_NeverOneWhoseFoundingWaitsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var time = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var services = await SetupServicesAsync(time);
+        var gm = (GuildManager)services.GetRequiredService<IGuildManager>();
+        var waiting = await gm.ReserveGuildAsync("Espera", 1, ct);
+        var young = await gm.ReserveGuildAsync("Nova2", 1, ct);
+        GuildManager.WaitingFoundings.TryRemove(young.Id, out _);
+        time.Advance(TimeSpan.FromMinutes(5));
+        var crashed = await gm.ReserveGuildAsync("Crash", 1, ct);
+        GuildManager.WaitingFoundings.TryRemove(crashed.Id, out _); // as after a restart: nobody waits for it
+        time.Advance(TimeSpan.FromMinutes(6));
+
+        await gm.PurgeEmptyGuildsAsync(ct);
+
+        (await gm.GetGuildByIdAsync(waiting.Id, ct)).Should().NotBeNull("its founding still waits");
+        (await gm.GetGuildByIdAsync(young.Id, ct)).Should().BeNull("older than ten minutes and nobody waits");
+        (await gm.GetGuildByIdAsync(crashed.Id, ct)).Should().NotBeNull("only six minutes old");
+        GuildManager.WaitingFoundings.TryRemove(waiting.Id, out _);
+        await gm.PurgeEmptyGuildsAsync(ct);
+        (await gm.GetGuildByIdAsync(waiting.Id, ct)).Should().BeNull("decided and old: it goes");
     }
 
     private static async Task<IGuildManager> SetupGuildAsync()

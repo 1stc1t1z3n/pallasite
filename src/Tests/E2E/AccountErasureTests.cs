@@ -83,6 +83,13 @@ public sealed class AccountErasureTests : IAsyncLifetime
     public async Task WhenTheDaysAreOver_TheAccountAndWhatItOwnedAreGone_AndWhatTheAuditNeedsStaysWithNoNameAsync()
     {
         var (gone, other) = await SeedAsync();
+        await using (var seed = _server.Services.CreateAsyncScope())
+        {
+            var auth = seed.ServiceProvider.GetRequiredService<AuthDbContext>();
+            auth.AccountLogins.AddRange(new AccountLogin { Id = Guid.NewGuid(), AccountId = gone, At = DateTime.UtcNow, Succeeded = true },
+                new AccountLogin { Id = Guid.NewGuid(), AccountId = other, At = DateTime.UtcNow, Succeeded = true });
+            await auth.SaveChangesAsync();
+        }
         (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
 
         var row = await RowAsync(gone);
@@ -92,6 +99,8 @@ public sealed class AccountErasureTests : IAsyncLifetime
         row.EmailConfirmed.Should().BeFalse();
         row.DeleteCode.Should().BeEmpty();
         (await RowAsync(other)).DeletedAt.Should().BeNull();
+        await using (var logins = _server.Services.CreateAsyncScope())
+            (await logins.ServiceProvider.GetRequiredService<AuthDbContext>().AccountLogins.AsNoTracking().Select(x => x.AccountId).ToListAsync()).Should().Equal([other]);
 
         await using var scope = _server.Services.CreateAsyncScope();
         var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
@@ -154,6 +163,28 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await check.ServiceProvider.GetRequiredService<GameDbContext>().Players.AnyAsync(x => x.Id == 7101)).Should().BeTrue();
     }
 
+    [Fact]
+    public async Task ASuspensionWithAnEnd_OnlyDelaysTheErasureUntilItEndsAsync()
+    {
+        var id = await AccountAsync("suspensa");
+        var sanction = Guid.NewGuid();
+        await using (var scope = _server.Services.CreateAsyncScope())
+        {
+            var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            auth.AccountSanctions.Add(new AccountSanction { Id = sanction, AccountId = id, Kind = SanctionKind.BAN, Reason = "x", Author = "gm", StartsAt = DateTime.UtcNow.AddDays(-1), EndsAt = DateTime.UtcNow.AddDays(1) });
+            await auth.SaveChangesAsync();
+        }
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(0);
+        (await RowAsync(id)).DeletedAt.Should().BeNull("it is still suspended");
+
+        await using (var scope = _server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<AuthDbContext>().AccountSanctions.Where(x => x.Id == sanction)
+                .ExecuteUpdateAsync(x => x.SetProperty(s => s.EndsAt, DateTime.UtcNow.AddMinutes(-1)));
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+        (await RowAsync(id)).DeletedAt.Should().NotBeNull("the suspension ended: the erasure goes on, it was never cancelled");
+    }
+
     /// <summary>
     /// A new table that points at a character or at an account must be thought through for the erasure: this fails until it is added to
     /// the lists below (and handled by <see cref="GameAccountEraser"/> or the worker, or left on purpose)
@@ -173,7 +204,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
             .Where(t => new[] { "Item", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot" }.Contains(t.ClrType.Name))
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
-        // accounts: the eraser deletes codes (and the outbox by address), keeps sanctions and events without names
-        Dependents(scope.ServiceProvider.GetRequiredService<AuthDbContext>(), typeof(Account)).Should().Equal("AccountCode", "AccountEvent", "AccountSanction");
+        // accounts: the eraser deletes codes (and the outbox by address), deletes logins, keeps sanctions and events without names
+        Dependents(scope.ServiceProvider.GetRequiredService<AuthDbContext>(), typeof(Account)).Should().Equal("AccountCode", "AccountEvent", "AccountLogin", "AccountSanction");
     }
 }

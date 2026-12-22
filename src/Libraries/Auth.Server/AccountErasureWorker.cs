@@ -107,6 +107,7 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
         var password = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), 4); // nobody knows it: no way in
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         await db.AccountCodes.Where(x => x.AccountId == id).ExecuteDeleteAsync(token);
+        await db.AccountLogins.Where(x => x.AccountId == id).ExecuteDeleteAsync(token); // addresses and times of a person
         await db.EmailOutbox.Where(x => x.Recipient == account.Email).ExecuteDeleteAsync(token);
         await db.PasswordResetRequests.Where(x => x.Identifier == account.Username || x.Identifier == account.Email).ExecuteDeleteAsync(token);
         await db.AccountSanctions.Where(x => x.AccountId == id)

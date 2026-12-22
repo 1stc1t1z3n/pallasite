@@ -61,7 +61,7 @@ public enum MoveReason : short
     PrivateShop = 22,
 
     /// <summary>The account was erased (S2-64): what its characters and its storage held is gone</summary>
-    AccountDeleted = 23,
+    AccountDeleted = 26,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

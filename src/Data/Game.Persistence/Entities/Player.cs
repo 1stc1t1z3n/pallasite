@@ -75,6 +75,8 @@ public class Player
 
     internal static void Configure(EntityTypeBuilder<Player> builder, DatabaseFacade database)
     {
+        // the order of the level ranking of the site (management API): the top is read from the index, not sorted
+        builder.HasIndex(x => new { x.Level, x.Experience, x.Id }).IsDescending(true, true, false);
         if (database.IsSqlite() || database.IsNpgsql())
         {
             builder.Property(x => x.CreatedAt).HasDefaultValueSql("current_timestamp");

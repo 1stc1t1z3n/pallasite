@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Auth.Persistence.Migrations.Postgresql;
 
 /// <inheritdoc />
-public partial class _20261222051330_AddAccountErasure : Migration
+public partial class _20261222141941_AddAccountErasure : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

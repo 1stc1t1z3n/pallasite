@@ -97,6 +97,18 @@ public class QuickSlotBar : IQuickSlotBar
         Player.Connection.Send(new QuickBarSwapOut { Position1 = position1, Position2 = position2 });
     }
 
+    /// <summary>The type of a shortcut to an item of the bag (the original's quick slot type 1)</summary>
+    public const byte ItemType = 1;
+
+    /// <summary>The shortcuts to the item that was in this cell of the bag are removed and the client is told</summary>
+    internal void ClearItemAt(ushort cell)
+    {
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (_slots[i] is { Type: ItemType } slot && slot.Position == cell) Remove((byte)i);
+        }
+    }
+
     public void Remove(byte position)
     {
         if (position >= 8)

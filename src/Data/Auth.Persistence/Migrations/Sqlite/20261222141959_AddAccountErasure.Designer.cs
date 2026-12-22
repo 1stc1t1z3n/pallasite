@@ -11,8 +11,8 @@ using Pallasite.Auth.Persistence;
 namespace Pallasite.Auth.Persistence.Migrations.Sqlite;
 
 [DbContext(typeof(SqliteAuthDbContext))]
-[Migration("20261222051412_AddAccountErasure")]
-partial class _20261222051412_AddAccountErasure
+[Migration("20261222141959_AddAccountErasure")]
+partial class _20261222141959_AddAccountErasure
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -156,9 +156,35 @@ partial class _20261222051412_AddAccountErasure
 
                 b.HasKey("Id");
 
+                b.HasIndex("At");
+
                 b.HasIndex("AccountId", "At");
 
                 b.ToTable("account_events");
+            });
+
+        modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountLogin", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Succeeded")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("At");
+
+                b.HasIndex("AccountId", "At");
+
+                b.ToTable("account_logins");
             });
 
         modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountSanction", b =>
@@ -342,6 +368,15 @@ partial class _20261222051412_AddAccountErasure
             });
 
         modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountEvent", b =>
+            {
+                b.HasOne("Pallasite.Auth.Persistence.Entities.Account", null)
+                    .WithMany()
+                    .HasForeignKey("AccountId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountLogin", b =>
             {
                 b.HasOne("Pallasite.Auth.Persistence.Entities.Account", null)
                     .WithMany()

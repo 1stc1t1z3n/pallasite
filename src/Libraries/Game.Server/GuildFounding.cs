@@ -66,6 +66,12 @@ internal static class GuildFounding
         if (player.GuildNameAskedUntil is not { } until || until < player.UtcNow || player.Dead) return;
         player.GuildNameAskedUntil = null;
 
+        if (player.Trade is not null || player.Shop is not null || player.OwnShop is not null)
+        {
+            player.SendText(Texts.GuildFoundBusy);
+            return;
+        }
+
         if (!Names.IsValid(name, NameMinLength, NameMaxLength))
         {
             player.SendText(Texts.GuildFoundNameInvalid, NameMinLength, NameMaxLength);
@@ -78,6 +84,8 @@ internal static class GuildFounding
             return;
         }
 
+        // taken now: a refused write ends the session, which disposes its scope before the clean-up below runs
+        var scopes = player.Services.GetRequiredService<IServiceScopeFactory>();
         var guilds = player.Services.GetRequiredService<IGuildManager>();
         GuildData guild;
         try
@@ -137,11 +145,13 @@ internal static class GuildFounding
         }
         finally
         {
+            GuildManager.WaitingFoundings.TryRemove(guild.Id, out _); // decided: the clean-up may look at it again
             if (!founded)
             {
                 try
                 {
-                    await guilds.AbandonGuildAsync(guild.Id, CancellationToken.None);
+                    using var scope = scopes.CreateScope(); // the player's own scope may be gone already
+                    await scope.ServiceProvider.GetRequiredService<IGuildManager>().AbandonGuildAsync(guild.Id, CancellationToken.None);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -182,6 +192,7 @@ internal static class GuildFounding
         var online = player.Map?.World.GetGuildMembers(guild.Id).OfType<PlayerEntity>().ToList() ?? [];
         if (!online.Contains(player)) online.Add(player);
         await guilds.RemoveGuildAsync(guild.Id, token);
+        await player.Services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
         foreach (var member in online)
         {
             await member.RefreshGuildAsync();

@@ -16,7 +16,7 @@ partial class MySqlAuthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222051234_AddAccountErasure";
+    public override string LastMigrationId => "20261222142032_AddAccountErasure";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -163,9 +163,35 @@ partial class MySqlAuthDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("At");
+
                 b.HasIndex("AccountId", "At");
 
                 b.ToTable("account_events");
+            });
+
+        modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountLogin", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("char(36)");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<bool>("Succeeded")
+                    .HasColumnType("tinyint(1)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("At");
+
+                b.HasIndex("AccountId", "At");
+
+                b.ToTable("account_logins");
             });
 
         modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountSanction", b =>
@@ -351,6 +377,15 @@ partial class MySqlAuthDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountEvent", b =>
+            {
+                b.HasOne("Pallasite.Auth.Persistence.Entities.Account", null)
+                    .WithMany()
+                    .HasForeignKey("AccountId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountLogin", b =>
             {
                 b.HasOne("Pallasite.Auth.Persistence.Entities.Account", null)
                     .WithMany()

@@ -39,6 +39,20 @@ public sealed record PlayerSanctionView(Guid Id, string Kind, string Reason, Dat
 public sealed record OwnAccount(Guid Id, string UserName, string MaskedEmail, bool EmailConfirmed, DateTime CreatedUtc,
     DateTime? DeletionDueUtc, IReadOnlyList<PlayerSanctionView> ActiveSanctions);
 
+/// <summary>A login of the account: when and whether the password was right (<c>ok</c> or <c>wrong-password</c>). No address</summary>
+public sealed record OwnLogin(DateTime AtUtc, string Result);
+
+/// <summary>A thing done to the account through the site (see <c>account_events</c>)</summary>
+public sealed record OwnEvent(string Kind, DateTime AtUtc);
+
+/// <summary>
+/// Everything the server keeps about the account that is the owner's own (ADR-007, personal data): the email in full, because it is the
+/// owner who asks. Never the password hash, the delete code, an address, nor what the staff wrote about the account.
+/// </summary>
+public sealed record OwnPersonalData(Guid Id, string UserName, string Email, bool EmailConfirmed, string? Language, DateTime CreatedUtc,
+    DateTime? LastLoginUtc, DateTime? DeletionDueUtc, IReadOnlyList<PlayerSanctionView> ActiveSanctions, IReadOnlyList<OwnLogin> Logins,
+    IReadOnlyList<OwnEvent> Events);
+
 /// <summary>
 /// The account of the player for the site (ADR-007, scope Site). The credential of the site is not enough to take an account: the login
 /// server asks for the proof itself. A password is changed with the old one (or with a code sent to the owner's email by this server), an
@@ -64,6 +78,8 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         ArgumentNullException.ThrowIfNull(routes);
         routes.Post("/accounts", ManagementScope.Site, RegisterAsync, 2048);
         routes.Get("/accounts/mine/{id:guid}", ManagementScope.Site, OwnAsync);
+        routes.Get("/accounts/mine/{id:guid}/logins", ManagementScope.Site, LoginsAsync);
+        routes.Get("/accounts/mine/{id:guid}/personal-data", ManagementScope.Site, PersonalDataAsync);
         routes.Post("/accounts/mine/{id:guid}/email/send-code", ManagementScope.Site, SendConfirmationAsync, 512);
         routes.Post("/accounts/mine/{id:guid}/email/confirm", ManagementScope.Site, ConfirmEmailAsync, 512);
         routes.Put("/accounts/mine/{id:guid}/password", ManagementScope.Site, ChangePasswordAsync, 1024);
@@ -243,6 +259,44 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
                 s.Reason, DateTime.SpecifyKind(s.StartsAt, DateTimeKind.Utc), s.EndsAt is { } e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : null));
         return Results.Json(new OwnAccount(a.Id, a.Username, AuthManagementModule.Mask(a.Email), a.EmailConfirmed, DateTime.SpecifyKind(a.CreatedAt, DateTimeKind.Utc),
             a.DeletionDueAt is { } d ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null, [.. active]), ManagementJson.Strict);
+    }
+
+    private static DateTime Utc(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Utc);
+
+    /// <summary>The last logins of the account, newest first, at most <c>max</c> (1 to 100, 50 by default)</summary>
+    private async Task<IResult> LoginsAsync(ManagementCall call)
+    {
+        var q = call.Http.Request.Query;
+        if (q.ContainsKey("max") && !int.TryParse(q["max"], out _)) return Results.BadRequest();
+        var max = Math.Clamp(int.TryParse(q["max"], out var n) ? n : 50, 1, 100);
+        var id = Id(call);
+        var db = call.Services.GetRequiredService<AuthDbContext>();
+        if (!await db.Accounts.AnyAsync(x => x.Id == id, call.Token)) return ManagementJson.NotFound("account-not-found");
+        var rows = await db.AccountLogins.AsNoTracking().Where(x => x.AccountId == id).OrderByDescending(x => x.At).Take(max)
+            .Select(x => new { x.At, x.Succeeded }).ToListAsync(call.Token);
+        return Results.Json(rows.Select(r => new OwnLogin(Utc(r.At), r.Succeeded ? "ok" : "wrong-password")), ManagementJson.Strict);
+    }
+
+    private async Task<IResult> PersonalDataAsync(ManagementCall call)
+    {
+        var id = Id(call);
+        var db = call.Services.GetRequiredService<AuthDbContext>();
+        var a = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, call.Token);
+        if (a is null) return ManagementJson.NotFound("account-not-found");
+        var now = _time.GetUtcNow().UtcDateTime;
+        var logins = await db.AccountLogins.AsNoTracking().Where(x => x.AccountId == id).OrderByDescending(x => x.At).Take(100)
+            .Select(x => new { x.At, x.Succeeded }).ToListAsync(call.Token);
+        var lastLogin = await db.AccountLogins.AsNoTracking().Where(x => x.AccountId == id && x.Succeeded).MaxAsync(x => (DateTime?)x.At, call.Token);
+        var events = await db.AccountEvents.AsNoTracking().Where(x => x.AccountId == id).OrderByDescending(x => x.At).Take(100)
+            .Select(x => new { x.Kind, x.At }).ToListAsync(call.Token);
+        var history = await call.Services.GetRequiredService<ISanctionService>().HistoryAsync(id, call.Token);
+        var active = history.Where(s => s.RevokedAt is null && s.StartsAt <= now && (s.EndsAt is null || now < s.EndsAt))
+            .Select(s => new PlayerSanctionView(s.Id, s.Kind switch { SanctionKind.SUSPEND => "suspend", SanctionKind.BAN => "ban", _ => "mute" },
+                s.Reason, Utc(s.StartsAt), s.EndsAt is { } e ? Utc(e) : null));
+        return Results.Json(new OwnPersonalData(a.Id, a.Username, a.Email, a.EmailConfirmed, a.Language, Utc(a.CreatedAt),
+            lastLogin is { } last ? Utc(last) : null, a.DeletionDueAt is { } d ? Utc(d) : null, [.. active],
+            [.. logins.Select(l => new OwnLogin(Utc(l.At), l.Succeeded ? "ok" : "wrong-password"))],
+            [.. events.Select(e => new OwnEvent(e.Kind, Utc(e.At)))]), ManagementJson.Strict);
     }
 
     // ---- the password ----

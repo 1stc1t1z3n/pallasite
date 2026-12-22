@@ -48,12 +48,15 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     private readonly ICacheManager _cacheManager;
     private readonly IOptionsMonitor<HostingOptions> _hosting;
     private readonly ISanctionService _sanctions;
+    private readonly AccountLoginRecorder? _logins;
 
     private const int DROP_CONNECTION_AFTER_ATTEMPTS = 1;
 
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
-        ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions)
+        ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
+        AccountLoginRecorder? logins = null)
     {
+        _logins = logins;
         _accountRepository = accountRepository;
         _logger = logger;
         _cacheManager = cacheManager;
@@ -115,6 +118,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         if (!valid)
         {
             _logger.LogDebug("Wrong password supplied for account {Username}", ctx.Packet.Username);
+            _logins?.Record(account.Id, false); // the answer does not wait for the record
             await FailAsync(ctx, limits, ipKey, accountKey);
             return;
         }
@@ -157,6 +161,8 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
 
             return;
         }
+
+        _logins?.Record(account.Id, true);
 
         // Generate authentication token
         var authToken = CoreRandom.GenerateUInt32();

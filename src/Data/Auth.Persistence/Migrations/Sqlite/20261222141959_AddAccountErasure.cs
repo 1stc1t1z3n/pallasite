@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Pallasite.Auth.Persistence.Migrations.Mysql;
+namespace Pallasite.Auth.Persistence.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261222051234_AddAccountErasure : Migration
+public partial class _20261222141959_AddAccountErasure : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -14,13 +14,13 @@ public partial class _20261222051234_AddAccountErasure : Migration
         migrationBuilder.AddColumn<DateTime>(
             name: "DeletedAt",
             table: "accounts",
-            type: "datetime(6)",
+            type: "TEXT",
             nullable: true);
 
         migrationBuilder.AddColumn<DateTime>(
             name: "DeletionClaimedUntil",
             table: "accounts",
-            type: "datetime(6)",
+            type: "TEXT",
             nullable: true);
 
         migrationBuilder.UpdateData(

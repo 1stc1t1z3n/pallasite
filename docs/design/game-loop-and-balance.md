@@ -17,7 +17,7 @@ formulas below are described in words.
    above level 100: the reference client's 120 is unreachable (more than 100,000 h).
 2. **Our server does not have an economy yet.** Monsters do not give gold (`MinGold`/`MaxGold` are
    in the model but not used). Selling to an NPC pays 5.15 times more than in the original and ignores the
-   stack amount. `GetMobItemRate` returns `100_000_000`, which overflows the `int` in the drop
+   stack amount. `GetMobItemRate` returned `100_000_000` (fixed in S1-68: it is 100 now), which overflowed the `int` in the drop
    calculation. Before opening a beta, this has to be fixed.
 3. **The original's drop data comes empty.** In the extracted package, `common_drop_item`,
    `etc_drop_item` and `drop_item_group` have 0 bytes. Spirit stones only drop from metins of
@@ -325,7 +325,7 @@ level 50, 10 % at 75 and 3 % at 95; whoever revives in the city loses no experie
 
 ### 2.6 The launch curve: `exp.csv`
 
-The file the server ships with is `docs/design/data/exp.csv`, 99 levels, written by `docs/design/experience_curve.py`
+The file the server ships with is `src/Libraries/Game.Server/Data/exp.csv`, 99 levels, written by `docs/design/experience_curve.py`
 (BAL-10). The curve is our own: level 1 needs 300 and each level needs a fixed percentage more than the one before. The
 percentage changes every ten levels, and the numbers are rounded to three digits:
 
@@ -447,10 +447,10 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Gold from monsters | **Does not exist.** `MonsterData.MinGold`/`MaxGold` are loaded and never used |
 | Sale to NPC | `Shop.SellAsync` pays `proto.SellPrice` (the shop price column) once per stack: **5.15 times the original** on single items (+0 weapon of 61–90: 576,000 against 112,000) and **amount ignored** on stacks (200 potions are worth one) |
 | Purchase from NPC | `BuyPrice × count` or the shop price: correct |
-| Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returns **100,000,000** without premium (and 100 with premium, the wrong way round). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
+| Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returned **100,000,000** without premium (fixed in S1-68: it is 100 now). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
 | Metin stones | Implemented like the original; `MetinStones`/`SpiritStones` empty by default |
 | Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
-| XP table | `exp.csv` in the data folder; the maximum level is the number of rows. Ours for launch is `docs/design/data/exp.csv` (section 2.6) |
+| XP table | `exp.csv` in the data folder; the maximum level is the number of rows. Ours for launch is `src/Libraries/Game.Server/Data/exp.csv` (section 2.6) |
 | XP % by level difference | One table for every monster, bosses included, the same as the item drops (BAL-04, `docs/design/exp-rules.md`; 50 % at −10) |
 | XP cap per kill (1/10 of the level) | Done (BAL-04, `docs/design/exp-rules.md`): after the rate, per member's share |
 | XP sharing (damage, party) | Party half: see `docs/design/party-experience.md`; the split by damage between attackers does not exist: the last attacker takes everything |
@@ -655,6 +655,96 @@ To get there, when the systems are implemented:
   −1 % magic damage per 10 magic defense above 100, with a cap of 30 %. Decision for the
   `game-designer`, sheet in BAL-06.
 
+### 4.5 The party's attack bonus (BAL-13)
+
+Written on 22 Dec 2026 from the public wikis of the game: the pages on the leadership skill (English, German, Portuguese,
+French, Spanish and Polish) and the German pages on the attack value and on damage. What they do not say, or do not agree on,
+is marked **our choice**.
+
+**The rule.** The leader of a party gives a member the attacker role. While that member is near the leader, their
+physical hits gain a flat number that depends only on the level of the **leader's** leadership skill:
+
+| Leadership | 0–4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bonus | 0 | 15 | 17 | 18 | 19 | 20 | 20 | 21 | 22 | 24 | 25 | 25 | 27 | 28 | 28 | 30 |
+
+| Leadership | M1 | M2 | M3 | M4 | M5 | M6 | M7 | M8 | M9 | M10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bonus | 35 | 35 | 37 | 38 | 38 | 40 | 41 | 43 | 44 | 46 |
+
+| Leadership | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | G9 | G10 | P |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Bonus | 50 | 52 | 53 | 55 | 56 | 59 | 60 | 62 | 65 | 67 | 72 |
+
+**Where the sources disagree.** English, German and Portuguese give this table, and French the same to within
+1 point. The Spanish page has higher numbers (40 at M1, 59 at G1) and starts at level 10; the text of the Portuguese page says 11, against its own
+table; the Polish one starts at level 1. We take the table the most pages share, from level 5.
+
+**When it holds**, looked at on each hit (or at most one second old, our choice):
+
+| Point | Rule |
+|---|---|
+| Role | The member has the attacker role, given by the leader. A member has one role at most; the leader cannot take one |
+| How many attackers | Two in a party, three when the leader is at P (English and French; German says one below P, Spanish two at P). **Our choice** between them |
+| Distance | Attacker and leader on the same map, less than **5,000 units** apart. The wikis say "as for sharing experience"; the number is **our choice**, the range the server already uses there. At exactly 5,000 it does not count |
+| Leader | Online and alive (**our choice**, as for sharing experience). Away, dead or offline, the bonus stops and the role is kept: it comes back when the leader does |
+| Members near | **They do not count.** No source ties the attack bonus to how many there are; only the experience bonus grows with them. An attacker alone with the leader gets all of it |
+| Leader's level | Only the leadership skill counts, not the character's level, nor the attacker's own leadership |
+| Ends | The leader takes the role away, the member leaves, or the party ends |
+| Against whom | Monsters, metin stones and players alike (**our choice**: no source makes a difference) |
+
+**Not included, on purpose:** the part of the bonus that goes back to the leader, and the two later skills that raise it for the
+member and for the leader. They came with much later versions of the game.
+
+**Where it comes in.** For the normal melee hit, the arrow, and the melee and bow skills that start from them. Magic skills and
+monsters never have it.
+
+1. Attack grade + 2 × the weapon's draw − 2 × level.
+2. Times the hit rate, **truncated toward zero**.
+3. Plus 2 × level, plus 2 × the weapon's upgrade bonus, **plus the party bonus**, added once (not doubled).
+4. The attack bonuses in percent, truncated; then race, class and element.
+5. Minus the victim's defense; and the rest as today.
+
+So the hit rate does not reduce it, and the percentages raise it. It is a whole number and needs no rounding of its own. It must
+not go into the attack grade: there the hit rate would cut it, and the wiki's formula puts it apart. The two places in our code are the
+shared melee base and the arrow; in the arrow, the loss by distance still applies to the final damage, bonus included.
+
+**Worked examples**, for the melee hit, with no race, class or element bonus, and the victim's defense bonus at 0. "Draw" is the weapon's, before
+doubling, and "hit" is the damage after the defense:
+
+| # | Level | DX | Victim's DX | Attack grade | Draw | Upgrade bonus | Attack bonus % | Defense | Leader's skill | Distance | Party bonus | After step 2 | Step 3 | Step 4 | Hit | Hit without the role |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 30 | 40 | 20 | 120 | 45 | 10 | 0 | 50 | 19 | 1,000 | 30 | 103 | 213 | 213 | **163** | 133 |
+| 2 | 30 | 40 | 20 | 120 | 45 | 10 | 0 | 50 | M1 | 1,000 | 35 | 103 | 218 | 218 | **168** | 133 |
+| 3 | 50 | 60 | 40 | 220 | 80 | 15 | 20 | 120 | G1 | 4,999 | 50 | 192 | 372 | 446 | **326** | 266 |
+| 4 | 50 | 60 | 40 | 220 | 80 | 15 | 20 | 120 | G1 | 5,000 | 0 | 192 | 322 | 386 | **266** | 266 |
+| 5 | 75 | 45 | 60 | 330 | 110 | 38 | 0 | 230 | P | 0 | 72 | 252 | 550 | 550 | **320** | 248 |
+| 6 | 75 | 90 | 60 | 290 | 95 | 27 | 35 | 230 | M6 | 3,000 | 40 | 240 | 484 | 653 | **423** | 369 |
+| 7 | 90 | 60 | 90 | 360 | 140 | 50 | 10 | 300 | 5 | 2,500 | 15 | 291 | 586 | 644 | **344** | 328 |
+| 8 | 90 | 60 | 90 | 360 | 140 | 50 | 10 | 300 | 4 | 2,500 | 0 | 291 | 571 | 628 | **328** | 328 |
+
+Example 3 checks that the percentage applies to the bonus (50 becomes 60); 3 and 4, the edge of the distance; 7 and 8, the first
+level that gives anything.
+
+**The approved pace holds.** Alone nothing changes: 1,299 h. With the bonus held from level 1 to 99, which nobody can do, a spread party of
+section 2.4 gets faster by this much (`experience_model.py`):
+
+| Party | Attackers | Bonus | Hours to 99 without | With |
+|---:|---:|---:|---:|---:|
+| 2 | 1 | 35 (M1) | 1,159 | 1,138 (−1.8 %) |
+| 4 | 2 | 35 (M1) | 1,031 | 1,012 (−1.8 %) |
+| 8 | 2 | 35 (M1) | 649 | 643 (−0.9 %) |
+| 8 | 2 | 50 (G1) | 649 | 641 (−1.3 %) |
+| 8 | 3 | 72 (P) | 649 | 632 (−2.7 %) |
+| 2 | 1 | 72 (P) | 1,159 | 1,118 (−3.5 %) |
+
+In PvP it weighs more on whoever hits fast and weak, because it is the same number on every hit. A leader at P takes about 230
+books read well, so it is a goal of many months; if the telemetry of section 5.4 shows group fights ending below the 3 s of section 4.4, this
+is the first place to look.
+
+**To confirm:** which value the client sends for the attacker role, by trying it with the client. The other five roles are not in
+this item.
+
 ---
 
 ## 5. Recommendations
@@ -753,7 +843,7 @@ Provisional ids (BAL-xx). The `producer` assigns the final ones and the sprint.
 | BAL-07 | Economy telemetry (table of section 5.4) in `GameServer.Meter`, without allocations on the tick, and inflation and concentration alerts | devops-sre (with gameplay-engineer) | M | The metrics show up in Prometheus/Aspire; a tick benchmark with the metrics does not regress more than 5 %; test: buying, selling and picking up gold moves the right counters; the alerts are documented |
 | BAL-08 | Extract the missing reference client data to the resources folder (outside the repo): `shop`, `shop_item`, `refine_proto` and `skill_proto` tables from the MySQL dump (part 002) and the server's drop files from the VM, if they are full there | persistence-engineer | S | Files in the reference server data (kept outside the repository)db/` with a note in the resources' `README`; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs |
 | BAL-09 | Own drop table (written by us, not copied): books, soul stone, scrolls, materials per map and metin stones from 75 to 105, with the targets of section 5.2, in the formats `DropProvider` reads. Depends on BAL-01 | balance-designer (with gameplay-engineer) | M | The files load without warnings; a simulation of 100,000 kills per band (script or test) stays within ±10 % of the targets per hour; no line copied from the original |
-| BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `docs/design/data/exp.csv` with 99 rows, generated by `docs/design/experience_curve.py` (section 2.6); the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
+| BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `src/Libraries/Game.Server/Data/exp.csv` with 99 rows, generated by `docs/design/experience_curve.py` (section 2.6); the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
 | BAL-11 | Sash cap in F2-04: maximum absorption of 20 % (owner's decision, 2026-12-20) applied **on the server** (rule 3): on creating grade 4, on combining (no upgrades above 20 %) and on loading the item (a socket with more than 20 % becomes 20 %, with a log warning). The value stays in configuration (`Game:Sash:MaxAbsorption`, 20 by default). It goes into the F2-04 criteria | gameplay-engineer (with game-designer) | S | Tests: the grade 4 created never goes over 20 %; combining a 20 % sash is refused without charging yang; an item with 25 % in the DB loads at 20 %; the client receives the capped value; sash E2E scenario with the combination stopping at 20 % |
 | BAL-12 | Content hole at 70–78 (section 2.2): spiders 2 (mobs of level ~64) are below the player and the Exile caves 1 (~85) still 8 or more levels above; the 71–80 band takes 456 h against 110 h at 61–70. A map or dungeon around level 75 (mobs of 72 to 78), with a `game-designer` spec and `quest-designer` quests | game-designer (with quest-designer and balance-designer) | M | Spec with map or dungeon, mobs and levels; with the proposed spawns, the script's model gives the 71–80 band at most 1.5 times the hours of the 61–70 band (today 4.1 times) |
 

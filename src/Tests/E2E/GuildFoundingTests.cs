@@ -2,10 +2,14 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.API.Packets.PrivateShop;
+using Pallasite.API.Packets.Shop;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
@@ -82,6 +86,20 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
     private static async Task NameAsync(HeadlessClient bot, string name, CancellationToken ct) =>
         await bot.SendAsync(new GuildCreateAnswer { Name = name }, ct);
 
+    /// <summary>After "Continuar" the dialogue ends with a page that has no window: an empty window with an OK would hide the interface</summary>
+    [Fact]
+    public async Task AfterContinue_NoPageWithAWindowComes_OnlyTheNameWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _, npc) = await ArriveAsync("FundaSemJanela", ct);
+        await using var _ = bot;
+
+        await TalkAsync(bot, npc, ct, 0, 0); // Fundar, Continuar
+        var ending = await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[DONE]", StringComparison.Ordinal) && !s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+
+        (ending.Skin, ending.Source).Should().Be((0, "[DONE]"), "no window: it closes the dialogue without showing anything");
+    }
+
     public static TheoryData<string, string, byte, uint, int, int, bool> Conditions => new()
     {
         // case, text, level, yang, withdrawn days, disbanded days, already in a guild
@@ -153,6 +171,79 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await bot.SyncAsync(ct);
         player.Player.GuildId.Should().BeNull();
         player.GetPoint(EPoint.GOLD).Should().Be(500_000);
+    }
+
+    /// <summary>The answer of the name window is refused while the player trades or has a shop open</summary>
+    [Fact]
+    public async Task TheNameAnswer_InAShop_IsRefusedWithATextAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, npc) = await ArriveAsync("Ocupado", ct);
+        await using var _ = bot;
+        await TalkAsync(bot, npc, ct, 0, 0);
+        await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
+        player.Shop = new EmptyShop();
+
+        await NameAsync(bot, "Ocupados", ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundBusy), HeadlessClient.DefaultTimeout, ct);
+        player.Player.GuildId.Should().BeNull();
+        player.GetPoint(EPoint.GOLD).Should().Be(500_000);
+        Texts.GuildFoundBusy.Format(Language.En).Should().Contain("trade");
+        player.Shop = null;
+    }
+
+    /// <summary>The message of another process can be lost: an action of a player whose row says he left is refused, and he is refreshed</summary>
+    [Fact]
+    public async Task AGuildAction_OfAMemberWhoseRowSaysOtherwise_IsRefusedAndRefreshedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, _) = await ArriveAsync("Expulso", ct);
+        await using var _ = bot;
+        player.Player.GuildId = 999_999; // memory still says a guild; the database has none
+
+        await bot.SendAsync(new GuildRankChangePacket { Position = 3, Permission = GuildRankPermissions.ALL }, ct);
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.GuildId is null), "the player was refreshed", ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildNotMember), HeadlessClient.DefaultTimeout, ct);
+    }
+
+    /// <summary>The name answer is refused too while the player has a shop of their own open</summary>
+    [Fact]
+    public async Task TheNameAnswer_WithAPrivateShopOpen_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, npc) = await ArriveAsync("Lojista", ct);
+        await using var _ = bot;
+        await Server.GiveItemAsync(player, TestServer.Sword);
+        var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout, ct);
+        await TalkAsync(bot, npc, ct, 0, 0);
+        await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new MyShopBuild
+        {
+            Sign = "Loja",
+            Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 10 }]
+        }, ct);
+        await bot.WaitForAsync<ShopSign>(s => s.Sign == "Loja", HeadlessClient.DefaultTimeout, ct);
+
+        await NameAsync(bot, "Lojistas", ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundBusy), HeadlessClient.DefaultTimeout, ct);
+        player.Player.GuildId.Should().BeNull();
+        player.GetPoint(EPoint.GOLD).Should().Be(500_000);
+    }
+
+    private sealed class EmptyShop : IShop
+    {
+        public uint Vid { get; set; }
+        public string Name { get; set; } = "";
+        public IReadOnlyList<Pallasite.API.Core.Models.ShopItem> Items => [];
+        public IReadOnlyCollection<IPlayerEntity> Visitors => [];
+        public void AddItem(uint itemId, byte count, uint price) { }
+        public void Open(IPlayerEntity player, uint npcVid) { }
+        public Task BuyAsync(IPlayerEntity player, byte position, byte count) => Task.CompletedTask;
+        public Task SellAsync(IPlayerEntity player, byte position, byte count = 0) => Task.CompletedTask;
+        public void Close(IPlayerEntity player, bool sendClose = false) { }
     }
 
     /// <summary>The whole way: found, be seen, invite, disband, wait before founding again</summary>

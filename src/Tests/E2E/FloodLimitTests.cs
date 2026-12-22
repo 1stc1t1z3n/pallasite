@@ -97,7 +97,7 @@ public sealed class FloodLimitTests
         var (listener, _) = await server.EnterGameAsync("ouvir", "Ouvinte", ct);
         await using var ___ = listener;
 
-        for (var i = 1; i <= 30; i++) await bot.ChatAsync($"linha {i}", ct);
+        await SendUntilClosedAsync(30, i => bot.ChatAsync($"linha {i + 1}", ct));
 
         var closed = () => bot.WaitForAsync<object>(_ => false, Client.DefaultTimeout, ct);
         await closed.Should().ThrowAsync<IOException>();
@@ -172,7 +172,7 @@ public sealed class FloodLimitTests
         await listener.SyncAsync(ct);
         Whispers(listener).Should().Be(chat.WhispersPerBurst);
 
-        for (var i = 0; i < 30; i++) await bot.SendAsync(whisper, ct);
+        await SendUntilClosedAsync(30, _ => bot.SendAsync(whisper, ct));
 
         var closed = () => bot.WaitForAsync<object>(_ => false, Client.DefaultTimeout, ct);
         await closed.Should().ThrowAsync<IOException>();
@@ -239,6 +239,23 @@ public sealed class FloodLimitTests
         }
 
         server.Logs.Should().NotContain(m => m.Contains("whisper flood"));
+    }
+
+    /// <summary>
+    /// Sends <paramref name="count"/> packets to a server that is expected to close the connection on the way: the close may show
+    /// in a send (a broken pipe) and that is the close the test wants, so it ends the loop. The assertion about the close is the
+    /// caller's.
+    /// </summary>
+    private static async Task SendUntilClosedAsync(int count, Func<int, Task> send)
+    {
+        try
+        {
+            for (var i = 0; i < count; i++) await send(i);
+        }
+        catch (IOException)
+        {
+            // closed while still sending
+        }
     }
 
     private static int Whispers(Client bot) =>
