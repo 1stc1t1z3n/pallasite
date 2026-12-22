@@ -468,6 +468,21 @@ public partial class World : IWorld
         return value;
     }
 
+    private IOnlyCopied? _onlyCopied;
+    private bool _onlyCopiedAsked;
+
+    /// <summary>Who knows which maps only exist to be copied, resolved once (every spawn asks)</summary>
+    private IOnlyCopied? OnlyCopied
+    {
+        get
+        {
+            if (_onlyCopiedAsked) return _onlyCopied;
+            _onlyCopied = _serviceProvider.GetService<IOnlyCopied>();
+            _onlyCopiedAsked = true;
+            return _onlyCopied;
+        }
+    }
+
     public void SpawnEntity(IEntity e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -500,7 +515,7 @@ public partial class World : IWorld
         }
 
         if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
-            _serviceProvider.GetService<IOnlyCopied>() is { } copied && copied.IsOnlyCopied(onBase.Name))
+            OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name))
         {
             // saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the
             // exit of the dungeon, else the town of the map. Staff walk where they want
