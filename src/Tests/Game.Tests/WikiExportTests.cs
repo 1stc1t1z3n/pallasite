@@ -142,13 +142,21 @@ public sealed class WikiExportTests : IDisposable
     public async Task YangOfATable_ShowsItsAmountAtTheYangRate_AndItsChanceWithoutTheItemRateAsync()
     {
         Fill();
-        await File.AppendAllTextAsync(Path.Combine(Data, "mob_drop_item.txt"), "Group\ty\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t1\t10\t10\n}\n", TestContext.Current.CancellationToken);
+        var file = Path.Combine(Data, "mob_drop_item.txt");
+        // the yang in the three kinds of group: a drop group, a kill group and a level group
+        var text = (await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))
+            .Replace("\t2\t12\t1\t10\t0\n", "\t2\t1\t5\t10\t0\n", StringComparison.Ordinal)
+            .Replace("\t1\t20\t2\t50\n", "\t1\t1\t3\t50\n", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(file, text + "Group\ty\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t1\t10\t10\n}\n", TestContext.Current.CancellationToken);
 
         var files = await BuildAsync(itemRate: 300, yangRate: 200, yangItem: true);
 
         var rows = files["drops"].Where(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() is 1 or 10)
-            .Select(d => (Item: d.GetProperty("item").GetUInt32(), Count: d.GetProperty("count").GetUInt32(), Chance: d.GetProperty("chance").GetDouble())).ToList();
-        rows.Should().Equal((10u, 1u, 7.5), (1u, 20u, 2.5)); // an item at x3, the yang of the table at x2 in its amount and x1 in its chance
+            .Select(d => (Item: d.GetProperty("item").GetUInt32(), Count: d.GetProperty("count").GetUInt32(), Rule: d.GetProperty("rule").GetString())).ToList();
+        // at x2: 10 -> 20 (drop group), 5 -> 10 (kill group), 3 -> 6 (level group); the item 10 keeps its count
+        rows.Should().BeEquivalentTo([(10u, 1u, "each"), (1u, 20u, "each"), (1u, 10u, "oneOf"), (1u, 6u, "fromLevel")]);
+        files["drops"].Single(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() == 1 && d.GetProperty("rule").GetString() == "each")
+            .GetProperty("chance").GetDouble().Should().Be(2.5, "x1 in its chance: the rate of the items (x3) is not in it");
     }
 
     /// <summary>The grade of a spirit stone for every roll there is</summary>
