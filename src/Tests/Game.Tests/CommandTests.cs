@@ -482,20 +482,87 @@ public class CommandTests : IAsyncLifetime
     [Fact]
     public async Task PickupGold_AboveIntMaxValue_AddsGoldAsync()
     {
-        var map = Substitute.For<IMap>();
-        _player.Map = map;
+        var (map, groundItem) = YangOnTheGround(1_900_000_000u);
         _player.SetPoint(EPoint.GOLD, 10);
-        var groundItem = Substitute.For<IGroundItem>();
-        groundItem.Item.Returns(new ItemInstance { ItemId = 1 });
-        groundItem.Amount.Returns(2_500_000_000u);
-        groundItem.TryClaim().Returns(true);
-        groundItem.PositionX.Returns(_player.PositionX);
-        groundItem.PositionY.Returns(_player.PositionY);
 
         await _player.PickupAsync(groundItem);
 
-        _player.GetPoint(EPoint.GOLD).Should().Be(2_500_000_010u);
+        _player.GetPoint(EPoint.GOLD).Should().Be(1_900_000_010u);
         map.Received(1).DespawnEntity(groundItem);
+    }
+
+    private (IMap Map, IGroundItem Ground) YangOnTheGround(uint amount)
+    {
+        var map = Substitute.For<IMap>();
+        _player.Map = map;
+        var groundItem = Substitute.For<IGroundItem>();
+        groundItem.Item.Returns(new ItemInstance { ItemId = 1 });
+        groundItem.Amount.Returns(amount);
+        groundItem.TryClaim().Returns(true);
+        groundItem.PositionX.Returns(_player.PositionX);
+        groundItem.PositionY.Returns(_player.PositionY);
+        return (map, groundItem);
+    }
+
+    // The limit at the edges (YangLimit): a character ends below 2,000,000,000; the pile stays whole on the ground when it would pass
+    [Theory]
+    [InlineData(1_999_999_000u, 999u, true)] // ends at 1,999,999,999: the most
+    [InlineData(1_999_999_000u, 1_000u, false)] // ends at the limit: refused
+    [InlineData(0u, 1_999_999_999u, true)]
+    [InlineData(0u, 2_000_000_000u, false)]
+    [InlineData(2_000_000_000u, 1u, false)] // at the limit already: nothing more
+    [InlineData(3_000_000_000u, 1u, false)] // above it (an old character): keeps what it has, gains nothing
+    public async Task PickupGold_StopsAtTheLimit_AndLeavesThePileWholeAsync(uint has, uint amount, bool taken)
+    {
+        var (map, groundItem) = YangOnTheGround(amount);
+        _player.SetPoint(EPoint.GOLD, has);
+
+        await _player.PickupAsync(groundItem);
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(taken ? has + amount : has);
+        map.Received(taken ? 1 : 0).DespawnEntity(groundItem);
+        groundItem.Received(taken ? 1 : 0).TryClaim(); // refused before the claim: it is free for anyone
+    }
+
+    [Fact]
+    public async Task PickupGold_AboveTheLimit_GainsAgainOnceBelowItAsync()
+    {
+        var (_, groundItem) = YangOnTheGround(5);
+        _player.SetPoint(EPoint.GOLD, 2_500_000_000u);
+        await _player.PickupAsync(groundItem);
+        _player.GetPoint(EPoint.GOLD).Should().Be(2_500_000_000u);
+
+        _player.SetPoint(EPoint.GOLD, 100);
+        await _player.PickupAsync(groundItem);
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(105);
+    }
+
+    [Theory]
+    [InlineData(1_999_999_990u, 9, 1_999_999_999u)]
+    [InlineData(1_999_999_990u, 10, 1_999_999_990u)]
+    public async Task GoldCommand_FollowsTheSameLimitAsync(uint has, int add, uint expected)
+    {
+        _player.SetPoint(EPoint.GOLD, has);
+
+        await _commandManager.HandleAsync(_connection, $"/gold {add}");
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("1999999999", 1_999_999_999u)]
+    [InlineData("2000000000", 100u)] // not changed
+    public async Task SetCommand_Gold_FollowsTheSameLimitAsync(string value, uint expected)
+    {
+        var world = await PrepareWorldAsync();
+        world.SpawnEntity(_player);
+        world.Update(Tick());
+        _player.SetPoint(EPoint.GOLD, 100);
+
+        await _commandManager.HandleAsync(_connection, $"/set \"{_player.Name}\" gold {value}");
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(expected);
     }
 
     [Fact]

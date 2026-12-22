@@ -1,4 +1,5 @@
-﻿using Pallasite.API.Game.Types.Skills;
+﻿using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Skills;
 
 namespace Pallasite.Game;
 
@@ -31,6 +32,13 @@ internal static class PartyRoles
 
     /// <summary>The flat damage the attacker adds to each physical hit, for the leader's leadership level</summary>
     public static int AttackBonus(ESkillLevel leadership) => (int)leadership < Bonus.Length ? Bonus[(int)leadership] : Bonus[^1];
+
+    /// <summary>The leader changed a role less than <see cref="PartyData.RoleChangeIntervalMs"/> ago: wait</summary>
+    public static bool TooSoon(PartyData party, double nowMs)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        return nowMs - party.RoleChangedAtMs < party.RoleChangeIntervalMs;
+    }
 
     /// <summary>Two attackers in a party, three when the leader's leadership is at P</summary>
     public static int MaxAttackers(ESkillLevel leadership) => leadership >= ESkillLevel.PERFECT_MASTER_P ? 3 : 2;

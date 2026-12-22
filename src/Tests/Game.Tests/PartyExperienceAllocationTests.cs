@@ -18,9 +18,10 @@ public class PartyExperienceAllocationTests
     private static long Measure(Action kill)
     {
         for (var i = 0; i < 100; i++) kill(); // JIT, and the one buffer
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < KILLS; i++) kill();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
+        return AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < KILLS; i++) kill();
+        });
     }
 
     [Fact]

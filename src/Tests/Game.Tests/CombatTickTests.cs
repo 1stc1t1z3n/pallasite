@@ -136,14 +136,12 @@ public class CombatTickTests
         var pending = world.Get<SimulationThread>().Pending;
         var listed = 0;
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < PlayerInbox.Capacity; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
-            while (pending.TryDequeue(out _)) listed++;
-            player.DrainInbox(handlers);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+                for (var i = 0; i < PlayerInbox.Capacity; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
+                while (pending.TryDequeue(out _)) listed++;
+                player.DrainInbox(handlers);
+        });
 
         Round(); // JIT
         var allocated = Round();

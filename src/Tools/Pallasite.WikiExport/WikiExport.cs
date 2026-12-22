@@ -175,9 +175,11 @@ internal static class WikiExport
     {
         var delta = Delta(source);
         foreach (var drop in source.Drops.GetDropItemsGroupForMob(monster.Id)?.Drops ?? [])
-            yield return new(monster.Id, null, drop.ItemProtoId, drop.Amount, Percent(DropProvider.TableChance(drop.Chance, delta)), "each");
+            yield return new(monster.Id, null, drop.ItemProtoId, Amount(source, drop.ItemProtoId, drop.Amount),
+                Percent(DropProvider.TableChance(drop.Chance, TableDelta(source, drop.ItemProtoId))), "each");
         foreach (var drop in source.Drops.EtcDrops.Where(d => d.ItemProtoId == monster.DropItemId))
-            yield return new(monster.Id, null, drop.ItemProtoId, 1, Percent(DropProvider.TableChance(drop.Multiplier, delta)), "each");
+            yield return new(monster.Id, null, drop.ItemProtoId, Amount(source, drop.ItemProtoId, 1),
+                Percent(DropProvider.TableChance(drop.Multiplier, TableDelta(source, drop.ItemProtoId))), "each");
         if (source.Drops.GetMonsterDropsForMob(monster.Id) is { IsEmpty: false } group)
         {
             for (var i = 0; i < group.Drops.Length; i++)
@@ -203,10 +205,18 @@ internal static class WikiExport
     }
 
     private static IEnumerable<Drop> CommonDrops(WikiSource source) => source.Drops.CommonDrops.Select(d =>
-        new Drop(null, (EMonsterLevel)d.Rank, d.ItemProtoId, 1, Percent(DropProvider.TableChance(d.Chance, Delta(source))), "common", d.MinLevel, d.MaxLevel));
+        new Drop(null, (EMonsterLevel)d.Rank, d.ItemProtoId, Amount(source, d.ItemProtoId, 1),
+            Percent(DropProvider.TableChance(d.Chance, TableDelta(source, d.ItemProtoId))), "common", d.MinLevel, d.MaxLevel));
 
     /// <summary>For a player at the level of the monster (100 %) and without bonuses</summary>
     private static int Delta(WikiSource source) => DropProvider.Delta(100, source.Options.Rates.Item);
+
+    /// <summary>The same without the rate of the items, for the yang of a table (item number 1): the server's own choice (<see cref="DropProvider.TableDelta"/>)</summary>
+    private static int TableDelta(WikiSource source, uint item) =>
+        DropProvider.TableDelta(item, Delta(source), DropProvider.Delta(100, 100));
+
+    /// <summary>What a drop gives: the count of an item, and for yang (item number 1) the amount after the server's yang rate</summary>
+    private static uint Amount(WikiSource source, uint item, uint count) => item == 1 ? source.Drops.TableYangAmount(count) : count;
 
     private static double Percent(double chance, int range = DropProvider.DropRange) => Round(Math.Min(100, chance / range * 100));
 

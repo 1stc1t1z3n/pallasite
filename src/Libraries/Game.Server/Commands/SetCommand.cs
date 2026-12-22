@@ -33,6 +33,12 @@ public class SetCommand : ICommandHandler<SetCommandOptions>
         switch (type)
         {
             case SetCommandType.GOLD:
+                if (YangLimit.Refuses(target.GetPoint(EPoint.GOLD), value))
+                {
+                    context.Player.SendText(Texts.Gm.YangTooMuch);
+                    return Task.CompletedTask;
+                }
+
                 target.SetPoint(EPoint.GOLD, (uint)value);
                 break;
             case SetCommandType.EXP:

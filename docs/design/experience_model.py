@@ -90,6 +90,13 @@ class World:
         return out
 
     def spawns(self, folder, group, sets):
+        count = self.counts(folder, group, sets, self.mobs)
+        total = sum(count.values())
+        return [(w / total, *self.mobs[m]) for m, w in count.items()]
+
+    @staticmethod
+    def counts(folder, group, sets, wanted):
+        """How many of each monster of `wanted` stand on the map at once, on average."""
         count = {}
         for name in ("regen.txt", "stone.txt", "boss.txt"):
             path = os.path.join(folder, name)
@@ -108,10 +115,9 @@ class World:
                 else:
                     continue
                 for m, w in got:
-                    if m in self.mobs:
+                    if m in wanted:
                         count[m] = count.get(m, 0) + w
-        total = sum(count.values())
-        return [(w / total, *self.mobs[m]) for m, w in count.items()]
+        return count
 
     def hit(self, lv, dx, ht, df, mob_level, extra=0):
         st, my_dx = min(90, 4 + 2 * lv), min(90, 3 + (lv - 1) // 2)
@@ -120,11 +126,14 @@ class World:
         aim = (mine + 210) / 300 - (his * 2 + 5) / (his + 95) * 0.3
         return max(3.0, (2 * st + avg * 2) * aim + lv * 2 + plus * 2 + extra - (mob_level + ht + df))
 
-    def per_hour(self, lv, table, rates=RATES, party=1, together=False, reach=8, cap=10, kpm=30, aoe=5, extra=0):
-        """Best map's experience per hour for one player. A party either hunts the same pack (together: it dies
+    def per_hour(self, lv, table, **kw):
+        return self.best_map(lv, table, **kw)[0]
+
+    def best_map(self, lv, table, rates=RATES, party=1, together=False, reach=8, cap=10, kpm=30, aoe=5, extra=0):
+        """Best map for one player: experience per hour, its name, kills per hour. A party either hunts the same pack (together: it dies
         faster, the walk is not shared) or spreads over packs in range of each other (each kills as if alone)."""
-        best, low = 0.0, (1e9, 0.0)
-        for spawn in self.maps.values():
+        best, low = (0.0, "", 0.0), (1e9, (0.0, "", 0.0))
+        for name, spawn in self.maps.items():
             if not spawn:
                 continue
             exp = ttk = level = 0.0
@@ -134,11 +143,12 @@ class World:
                 ttk += w * hp / (self.hit(lv, dx, ht, df, mlv, extra) * 1.5 * 1.5)    # hits per second, skills
                 level += w * mlv
             fast = party if together else 1
-            got = exp * min(kpm, 60 / (ttk / aoe / fast + 3)) * 60 * (1 if together else party)
+            kills = min(kpm, 60 / (ttk / aoe / fast + 3)) * 60 * (1 if together else party)
+            got = (exp * kills, name, kills)
             low = min(low, (level, got))
             if level <= lv + reach:
                 best = max(best, got)
-        return best or low[1]
+        return best if best[0] else low[1]
 
     def attacker_hours(self, party, attackers, extra, **kw):
         """Hours to 99 of a spread party in which some members have a flat attack bonus (section 4.5)."""

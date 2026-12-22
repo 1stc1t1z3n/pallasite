@@ -114,14 +114,12 @@ public class ChatFloodTests
         var player = world.Players[0];
         player.Player.Level = 15;
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 20; i++) player.AllowChat();
-            player.CanShout();
-            player.Shouted();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+                for (var i = 0; i < 20; i++) player.AllowChat();
+                player.CanShout();
+                player.Shouted();
+        });
 
         Round(); // JIT
         Round().Should().Be(0);
@@ -249,16 +247,14 @@ public class ChatFloodTests
         using var world = new TickWorld(mobs: 0, players: 1, settings: WhisperDropMode);
         var player = world.Players[0];
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 6; i++)
-            {
-                if (player.AllowWhisper()) player.Whispered();
-            }
+                for (var i = 0; i < 6; i++)
+                {
+                    if (player.AllowWhisper()) player.Whispered();
+                }
 
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+        });
 
         Round(); // JIT
         Round().Should().Be(0);

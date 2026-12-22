@@ -30,10 +30,7 @@ public class ChatTagsTests
     {
         const string text = "uma mensagem sem tags nenhumas, com acentos: ação";
         ChatTags.Scan(text);
-        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        ChatTags.Scan(text);
-
-        GC.GetAllocatedBytesForCurrentThread().Should().Be(before);
+        AllocationProbe.Bytes(() => ChatTags.Scan(text)).Should().Be(0);
     }
 }

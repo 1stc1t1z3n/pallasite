@@ -108,8 +108,9 @@ public class CommandFloodTests
         var player = world.Players[0];
         for (var i = 0; i < Defaults.CommandsPerWindow + 10; i++) player.AllowCommand(); // both paths JIT-ed
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 20; i++) player.AllowCommand();
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 20; i++) player.AllowCommand();
+        }).Should().Be(0);
     }
 }
