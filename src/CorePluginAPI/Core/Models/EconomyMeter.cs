@@ -59,7 +59,8 @@ public static class EconomyMeter
     /// </summary>
     public static bool IsMoveOnly(MoveReason reason) => reason is
         MoveReason.Dropped or MoveReason.PickedUp or MoveReason.YangDropped or MoveReason.YangPickedUp
-        or MoveReason.StackMerged or MoveReason.StackSplit or MoveReason.StorageDeposit or MoveReason.StorageWithdraw;
+        or MoveReason.StackMerged or MoveReason.StackSplit or MoveReason.StorageDeposit or MoveReason.StorageWithdraw
+        or MoveReason.BagSorted;
 
     private static int Slot(MoveReason reason) => (uint)reason < Slots ? (int)reason : 0;
 

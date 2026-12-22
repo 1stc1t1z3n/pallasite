@@ -89,6 +89,23 @@ public sealed class SanctionTests : IAsyncLifetime
         (await LoginAsync("errada")).Should().Be("WRONGPWD", "the sanction is not revealed before the password is right");
     }
 
+    /// <summary>The rankings leave out the banned ones; the check of the open sessions, the suspended ones too</summary>
+    [Fact]
+    public async Task OnlyABanInForce_CountsAsBannedAsync()
+    {
+        Guid[] accounts = [AccountId, Guid.NewGuid()];
+        await _sanctions.ApplyAsync(AccountId, SanctionKind.MUTE, "x", "GM");
+        await _sanctions.ApplyAsync(AccountId, SanctionKind.SUSPEND, "x", "GM", Start.UtcDateTime.AddHours(1));
+        (await _sanctions.BlockedAmongAsync(accounts)).Should().Equal(AccountId);
+        (await _sanctions.BannedAmongAsync(accounts)).Should().BeEmpty();
+
+        await _sanctions.ApplyAsync(AccountId, SanctionKind.BAN, "x", "GM");
+        (await _sanctions.BannedAmongAsync(accounts)).Should().Equal(AccountId);
+        (await _sanctions.BannedAmongAsync([Guid.NewGuid()])).Should().BeEmpty();
+        await _sanctions.LiftAllAsync(AccountId, "GM", kind: SanctionKind.BAN);
+        (await _sanctions.BannedAmongAsync(accounts)).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task AnExpiredSuspension_LetsInAsync()
     {

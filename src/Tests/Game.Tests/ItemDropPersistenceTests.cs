@@ -51,6 +51,7 @@ namespace Game.Tests;
 /// Drop/pickup against a real <see cref="ItemRepository"/> (SQLite) and an in-memory cache. The theories with a
 /// <see cref="DatabaseProvider"/> run on MySQL and PostgreSQL too (<see cref="TestDatabases.CurrentProvider"/>).
 /// </summary>
+[Collection(EconomyMeterCollection.Name)] // its Meter_ tests read the counters of the whole process
 public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncLifetime
 {
     private const uint PLAYER_ID = 1;
@@ -1355,7 +1356,8 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         await FailOnAsync(trigger);
         var waiting = pickup(); // enqueued before its first await
 
-        await Queue.StopAsync(new CancellationToken(canceled: true)); // the shutdown timeout: the queue is killed
+        Queue.StopLimit = TimeSpan.Zero; // the shutdown timeout: the queue is killed
+        await Queue.StopAsync(CancellationToken.None);
 
 #pragma warning disable VSTHRD003 // started above on purpose: it must be waiting when the queue stops
         var awaited = () => waiting;
@@ -1407,7 +1409,8 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         await WithinAsync(holder, "the holder's delete is committed");
         await WithinAsync(retrying.Task, "the drop is committed and the poison waits to be retried");
 
-        await Queue.StopAsync(new CancellationToken(canceled: true)); // the shutdown timeout: the queue is killed
+        Queue.StopLimit = TimeSpan.Zero; // the shutdown timeout: the queue is killed
+        await Queue.StopAsync(CancellationToken.None);
 
 #pragma warning disable VSTHRD003 // started above on purpose: they must be waiting when the queue stops
 #pragma warning disable CA2025 // the drop is waited for, with a limit: the test fails when it does not come

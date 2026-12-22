@@ -65,6 +65,9 @@ public enum MoveReason : short
 
     /// <summary>Only for the economy meter: what stayed on the ground until its time ended, nobody picked it up</summary>
     GroundExpired = 24,
+
+    /// <summary>The bag was sorted (S2-67): the stacks of one item that were joined. Moving items between cells writes no line; one operation for the whole sort</summary>
+    BagSorted = 25,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

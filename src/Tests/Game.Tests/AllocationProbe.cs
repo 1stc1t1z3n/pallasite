@@ -1,5 +1,3 @@
-﻿using System.Runtime;
-
 namespace Game.Tests;
 
 /// <summary>
@@ -12,63 +10,73 @@ internal static class AllocationProbe
 {
     private const long NO_GC_BUDGET = 256 * 1024 * 1024; // what the whole process may allocate while one count runs
 
+    private static readonly object Gate = new();
+
     /// <summary>
     /// Bytes <paramref name="run"/> allocates on this thread, counted inside a no GC region. S1-101: a background GC
     /// running beside the count (the full suite's other tests fill gen2) made GetAllocatedBytesForCurrentThread add
     /// a few KB to the same 2000 mob moves (91-105 KB instead of 80 000 B with background GCs forced beside it;
     /// blocking GCs, even 400 per count, add nothing). Starting the region waits for a background GC in progress,
     /// and none starts inside it. If the other tests allocate past the budget a GC ends the region: counted again.
+    /// When no count kept its region, the lowest one is the answer: a GC only ever adds. So <paramref name="run"/> may run up to
+    /// <paramref name="attempts"/> times, and what it allocates only now and then (a list that grows, a first use) can be missed then: warm it up
+    /// before, and let it do enough work for the rare one to come in every run.
     /// </summary>
-    internal static long Bytes(Action run, int attempts = 5)
+    internal static long Bytes(Action run, int attempts = 10)
     {
         // one region at a time in the process: the test classes run in parallel and starting a second one throws
-        lock (Gate) return Count(run, attempts);
+        lock (Gate)
+        {
+            var lowest = long.MaxValue;
+            for (var attempt = 0; attempt < attempts; attempt++)
+            {
+                var started = StartRegion();
+                bool held;
+                try
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    run();
+                    lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - before);
+                }
+                finally
+                {
+                    // also when run throws: a region left open makes every later start throw
+                    held = EndRegion() && started;
+                }
+
+                if (held) break;
+            }
+
+            return lowest;
+        }
     }
 
-    private static readonly object Gate = new();
-
-    private static long Count(Action run, int attempts)
+    /// <summary>For the test of the probe: a region that is on when the next count begins</summary>
+    internal static void LeaveARegionOpen()
     {
-        for (var attempt = 1;; attempt++)
+        lock (Gate) StartRegion();
+    }
+
+    /// <summary>False when there is no region: no memory for it, or the runtime still holds the last one (seen in CI), which is then ended</summary>
+    private static bool StartRegion()
+    {
+        try
         {
-            var started = GC.TryStartNoGCRegion(NO_GC_BUDGET);
-            long allocated;
-            bool held;
-            try
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                run();
-                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            }
-            finally
-            {
-                // also when run throws: a region left open makes every later TryStartNoGCRegion throw
-                held = EndRegion() && started;
-            }
-
-            if (held)
-            {
-                return allocated;
-            }
-
-            if (attempt == attempts)
-            {
-                throw new InvalidOperationException($"a GC came in all {attempts} counts: no exact count");
-            }
+            return GC.TryStartNoGCRegion(NO_GC_BUDGET);
+        }
+        catch (InvalidOperationException)
+        {
+            EndRegion();
+            return false;
         }
     }
 
     /// <summary>
-    /// Ends the region; false if a GC ended it first. Checking the latency mode before is not enough: a GC.Collect
-    /// of another test or the budget running out can end it between the check and EndNoGCRegion, which then throws.
+    /// Ends the region; false if a GC ended it first. Always asked: whether one is on cannot be known before, since a GC of another
+    /// test or the budget running out can end it at any moment.
     /// </summary>
     private static bool EndRegion()
     {
-        if (GCSettings.LatencyMode != GCLatencyMode.NoGCRegion)
-        {
-            return false;
-        }
-
         try
         {
             GC.EndNoGCRegion();
@@ -76,7 +84,7 @@ internal static class AllocationProbe
         }
         catch (InvalidOperationException)
         {
-            return false; // ended by a GC since the check: lost
+            return false; // ended by a GC, or never started
         }
     }
 }

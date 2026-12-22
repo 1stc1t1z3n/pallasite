@@ -24,7 +24,8 @@ public interface IRedisStore
     ValueTask<long> IncrAsync(string key);
 
     /// <summary>INCR, and the TTL set to <paramref name="expiry"/> again, in one step: a counter never outlives a
-    /// crash between the INCR and the EXPIRE. The new value</summary>
+    /// crash between the INCR and the EXPIRE. The new value. Not a limit per hour or per day by itself: in steady use the
+    /// key never expires (Core's CountWindow is)</summary>
     ValueTask<long> IncrAsync(string key, TimeSpan expiry);
 
     /// <summary>EXPIRE only while the key holds <paramref name="value"/> (compared as SetAsync stores it), in one
