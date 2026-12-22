@@ -83,6 +83,9 @@ internal sealed record TeleporterDestination(string Id, TeleporterName Name, str
 {
     public EEmpire OnlyFor => TeleporterFile.ParseEmpire(Empire);
 
+    /// <summary>Left out at the start: an arrival is on a map that only exists to be copied (a dungeon's base map), as a portal to one stays closed</summary>
+    internal bool Closed { get; set; }
+
     /// <summary>Offered on this map: in <see cref="From"/> when there is one, and not in <see cref="NotFrom"/></summary>
     public bool OfferedOn(string map) =>
         (From is null || From.Contains(map)) && (NotFrom is null || !NotFrom.Contains(map));

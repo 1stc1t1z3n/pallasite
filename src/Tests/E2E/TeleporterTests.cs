@@ -26,7 +26,7 @@ public sealed class TeleporterServer : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Server = new TestServer();
+        Server = new TestServer { GameSettings = o => o.Portals.WarpSeconds = 0 }; // the wait of 5 s in the world before a warp is tested in the portals
         await Server.InitializeAsync();
         Server.Services.GetRequiredService<TeleporterManager>().Set([Guide()]);
     }
@@ -112,6 +112,31 @@ public sealed class TeleporterTests(TeleporterServer fixture) : IClassFixture<Te
         }
     }
 
+    [Fact]
+    public async Task TheWayHome_IsFree_AndTakesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterFile.Parse("g.json", $$"""
+            { "id": "g", "npc": {{TestServer.WildDog}}, "destinations": [
+              { "id": "home", "name": { "pt": "Casa", "en": "Home" }, "map": "{{TestServer.MapName}}", "x": {{TeleporterServer.ArrivalX}}, "y": {{TeleporterServer.ArrivalY}} } ] }
+            """)]);
+        try
+        {
+            var (bot, player, npc) = await ArriveAsync("CasaTele", ct, level: 1, gold: 0);
+            await using var _ = bot;
+            await AskAsync(bot, npc, ct);
+
+            await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+            await bot.WaitForAsync<Warp>(_ => true, HeadlessClient.DefaultTimeout, ct);
+
+            player.Player.Gold.Should().Be(0u);
+        }
+        finally
+        {
+            Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterServer.Guide()]);
+        }
+    }
+
     /// <summary>More destinations than a page: "More" shows the next page and the answer is of the one shown</summary>
     [Fact]
     public async Task ALongList_IsShownInPages_AndTheChoiceIsOfTheShownPageAsync()
@@ -169,6 +194,22 @@ public sealed class TeleporterTests(TeleporterServer fixture) : IClassFixture<Te
 
         await bot.SendAsync(new QuestAnswer { Answer = 1 }, ct); // "Alto", level 50
         await TextAsync(bot, Texts.Teleporter.NoLevel.Format(Language.Pt, 50), ct);
+
+        player.Player.Gold.Should().Be(1000u);
+    }
+
+    [Fact]
+    public async Task AfterAHit_TheJourneyIsRefusedWithTheTime_AndNothingIsTakenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, npc) = await ArriveAsync("GolpeTele", ct);
+        await using var _ = bot;
+        await AskAsync(bot, npc, ct);
+        await Server.OnTheTickAsync(() => ((PlayerEntity)player).NoteFight()); // a hit given or taken, of a monster as well
+
+        await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.INFO && m.Message.StartsWith("Não podes viajar em combate", StringComparison.Ordinal),
+            HeadlessClient.DefaultTimeout, ct);
 
         player.Player.Gold.Should().Be(1000u);
     }

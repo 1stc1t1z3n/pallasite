@@ -11,7 +11,7 @@ namespace Pallasite.Game.Teleporters;
 /// The teleporters of the data folder (<c>teleporters/*.json</c>, docs/design/teleporters.md). With no file nothing of this exists for a player.
 /// The files are read once at the start; what the quest of each player asks is read only.
 /// </summary>
-internal sealed class TeleporterManager(ILogger<TeleporterManager> logger, IFileProvider files) : ILoadable
+internal sealed class TeleporterManager(ILogger<TeleporterManager> logger, IFileProvider files, IOnlyCopied? onlyCopied = null) : ILoadable
 {
     private Dictionary<uint, TeleporterFile> _byNpc = new();
 
@@ -63,6 +63,13 @@ internal sealed class TeleporterManager(ILogger<TeleporterManager> logger, IFile
             {
                 foreach (var point in destination.Points)
                 {
+                    if (onlyCopied?.IsOnlyCopied(point.Map) == true)
+                    {
+                        logger.LogWarning("teleporters/{Teleporter}: {Destination} leads to {Map}, which only exists to be copied: it is left out", teleporter.Id, destination.Id, point.Map);
+                        destination.Closed = true;
+                        continue;
+                    }
+
                     var map = loaded.GetMapByName(point.Map) ??
                               throw new FatalLoadException($"teleporters/{teleporter.Id}: the map {point.Map} of {destination.Id} is not a map of the world");
                     var (x, y) = Point(map, point);

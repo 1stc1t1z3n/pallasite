@@ -44,7 +44,7 @@ internal sealed class TeleporterQuest : Quest
 
     /// <summary>What this player is offered here: his kingdom, this map, below the highest level. A level not reached yet is still shown</summary>
     private static bool Offered(PlayerEntity player, TeleporterDestination d) =>
-        (d.OnlyFor == EEmpire.NEUTRAL || d.OnlyFor == player.Empire) &&
+        !d.Closed && (d.OnlyFor == EEmpire.NEUTRAL || d.OnlyFor == player.Empire) &&
         player.Map is { } map && d.OfferedOn(map.Name) &&
         (d.MaxLevel is not { } max || player.GetPoint(EPoint.LEVEL) <= max);
 
@@ -142,8 +142,11 @@ internal sealed class TeleporterQuest : Quest
 
         if (price > 0)
         {
-            p.AddPoint(EPoint.GOLD, -(int)price);
-            p.SavePlayerSnapshot(); // queued; the warp waits for the queue
+            using (p.BeginPaying()) // no portal or other NPC takes him while the price is written; TryTravel is called after it
+            {
+                p.AddPoint(EPoint.GOLD, -(int)price);
+                p.SavePlayerSnapshot(); // queued; the warp waits for the queue
+            }
         }
 
         if (p.TryTravel(x, y, d.OnlyFor, (byte)d.Lowest, afterFight: true) || price == 0) return;
