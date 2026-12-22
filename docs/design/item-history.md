@@ -35,11 +35,12 @@ property test checks both sums with random changes and with a first attempt refu
 | 1 | `PickedUp` | 10 | `GmCommand` |
 | 2 | `Dropped` | 11 | `Expired` |
 | 3 | `ShopBought` | 12 | `CharacterDeleted` |
-| 4 | `ShopSold` | 13 | `StackMerged` (reserved) |
+| 4 | `ShopSold` | 13 | `StackMerged` (a stack moved over another of its kind) |
 | 5 | `Trade` | 14 | `Destroyed` |
 | 6 | `UpgradeSuccess` (an upgrade, and a refine that succeeds) | 16 | `YangPickedUp` (as totals) |
 | 7 | `UpgradeFailed` (the destroyed item) | 17 | `YangDropped` |
 | 8 | `Used` (as totals; a line with the id if the item has bonuses or sockets, or is a stone, book, polymorph, costume, weapon or armor) | 18 | `PlayerCommand` |
+| 21 | `StackSplit` (part of a stack moved to a free slot) | | |
 
 `Used` as totals only holds for plain consumables: a potion, an arrow. Stones, books and items with bonuses or sockets
 write a line with the id, because they are what an investigation looks for. Reason 0 is always counted
@@ -152,5 +153,8 @@ a signal for security, which finds it by player and date.
   new item (created when someone picks it up) carries `RelatedItemId` with the id of the source. A part nobody picks up
   leaves no line of its own.
 - Alerts on this log (sums by type and day) come later.
-- The reason `StackMerged` is reserved: the client joining stacks does not yet delete the source stack.
+- Joining two stacks by moving one over the other: the source's line (`StackMerged`) is what left it (the whole stack
+  when it is emptied, with its row deleted) and the target's says what it got, with `RelatedItemId` the source. Splitting by
+  moving part to a free slot (`StackSplit`): the source's line is what left, the new stack's line carries `RelatedItemId`
+  with the id of the stack it came from. The sums of the lines of one operation are zero. See `docs/design/stacks.md`.
 - Pending totals are lost if the process dies without stopping (see above).

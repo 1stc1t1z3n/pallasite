@@ -2953,10 +2953,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // written, so the item is still only on the ground: release it. Any other exception (a cache step after the
         // commit) keeps the claim: the row may be stored already.
         using var itemMove = MoveScope.Begin(MoveReason.PickedUp, item.SplitFrom);
-        bool placed;
+        StoreResult result;
         try
         {
-            placed = await Inventory.PlaceItemAsync(item);
+            // like the original: the stacks of its kind first, then a slot; what fits is taken and the rest stays on the ground
+            result = await StoreAsync(item, allOrNothing: false);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -2964,17 +2965,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             throw;
         }
 
-        if (!placed) // TODO
+        if (result.Stored == 0)
         {
             groundItem.ReleaseClaim();
-            this.SendChatInfo("Não tens espaço no inventário.");
+            this.SendText(Texts.BagFull);
             return;
         }
 
-        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? "Desconhecido";
-        this.SendChatInfo($"Apanhaste {groundItem.Amount}x {itemName}.");
+        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? "?";
+        if (item.Count > 0 && !result.Placed)
+        {
+            groundItem.ReleaseClaim(); // some of it joined a stack: the rest waits on the ground
+            this.SendText(Texts.PickedUpPartly, result.Stored, itemName);
+            return;
+        }
 
-        this.SendItem(item);
+        this.SendText(Texts.PickedUp, result.Stored, itemName);
         Map.DespawnEntity(groundItem);
     }
 

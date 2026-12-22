@@ -8,6 +8,7 @@ using Pallasite.API.Packets.Shop;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Packets.General;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using ShopItem = Pallasite.API.Core.Models.ShopItem;
 
@@ -185,19 +186,32 @@ public class Shop : IShop
         try
         {
             using var unit = p.BeginWriteUnit();
+            // the stacks of its kind first, then a slot; all of it or nothing (and then no charge)
+            var wanted = playerItem.Count;
+            PlayerEntity.StoreResult stored = default;
             try
             {
-                placed = await p.Inventory.PlaceItemAsync(playerItem);
+                stored = await p.StoreAsync(playerItem, allOrNothing: true);
             }
-            finally
+            catch (Exception e) when (e is not (DeadLetterException or WriteBehindStoppedException))
             {
-                if (p.Inventory.Items.Contains(playerItem))
+                // a cache step after the write failed: the item is stored (in the unit), so it is paid, as before
+                if (playerItem.Count < wanted || p.Inventory.Items.Contains(playerItem))
                 {
                     p.AddPoint(EPoint.GOLD, -(int)item.Price);
                     p.SendPoints();
-                    p.SendItem(playerItem);
-                    await p.ForgetCachedItemAsync(playerItem); // PlaceItemAsync cached it ahead of the commit
+                    if (p.Inventory.Items.Contains(playerItem)) p.SendItem(playerItem);
                 }
+
+                throw;
+            }
+
+            placed = stored.Stored > 0;
+            if (placed)
+            {
+                p.AddPoint(EPoint.GOLD, -(int)item.Price);
+                p.SendPoints();
+                if (stored.Placed) await p.ForgetCachedItemAsync(playerItem); // PlaceItemAsync cached it ahead of the commit
             }
         }
         finally
@@ -214,7 +228,7 @@ public class Shop : IShop
     /// <summary>Most gold a player can hold (the original's GOLD_MAX); a sale that would reach it is refused</summary>
     internal const long MaxGold = 2_000_000_000;
 
-    private const uint ITEM_FLAG_COUNT_PER_1GOLD = 1 << 3; // the original's ITEM_FLAG_COUNT_PER_1GOLD
+    private const uint SOLD_IN_UNITS_PER_YANG = 1 << 3;
     private const int SELL_PRICE_DIVISOR = 5;
     private const int SELL_TAX_PERCENT = 3;
 
@@ -225,7 +239,7 @@ public class Shop : IShop
     internal static long StackPrice(ItemData proto, byte count)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        return (proto.Flags & ITEM_FLAG_COUNT_PER_1GOLD) != 0
+        return (proto.Flags & SOLD_IN_UNITS_PER_YANG) != 0
             ? (proto.BuyPrice == 0 ? count : Math.Max(1, count / proto.BuyPrice))
             : (long)proto.BuyPrice * count;
     }
@@ -238,7 +252,7 @@ public class Shop : IShop
     internal static long SellPrice(ItemData proto, byte count)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        long price = (proto.Flags & ITEM_FLAG_COUNT_PER_1GOLD) != 0
+        long price = (proto.Flags & SOLD_IN_UNITS_PER_YANG) != 0
             ? (proto.SellPrice == 0 ? count : count / proto.SellPrice)
             : (long)proto.SellPrice * count;
         price /= SELL_PRICE_DIVISOR;
