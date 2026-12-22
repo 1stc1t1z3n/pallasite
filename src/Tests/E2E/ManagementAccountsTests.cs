@@ -174,6 +174,17 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await read.GetAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await read.GetAsync($"/management/v1/accounts/mine/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await site.GetAsync($"/management/v1/accounts/mine/{id}/logins?max=x", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // the staff has its own two routes, and the site cannot use them
+        (await read.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/{id}/logins?max=3", ct)).GetArrayLength().Should().Be(3);
+        var email = data.GetProperty("email").GetString()!;
+        (await read.GetStringAsync($"/management/v1/accounts/{id}/personal-data", ct)).Should().Be("{\"email\":\"" + email + "\"}");
+        (await read.GetStringAsync($"/management/v1/accounts/{id}", ct)).Should().NotContain(email, "who only looks at the account sees it masked");
+        server.Logs.Should().Contain(l => l.Contains($"personal data of account {id}", StringComparison.Ordinal)).And.NotContain(l => l.Contains("was read", StringComparison.Ordinal) && l.Contains(email, StringComparison.Ordinal));
+        (await read.GetAsync($"/management/v1/accounts/{unknown}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await read.GetAsync($"/management/v1/accounts/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        foreach (var route in new[] { "logins", "personal-data" })
+            (await site.GetAsync($"/management/v1/accounts/{id}/{route}", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

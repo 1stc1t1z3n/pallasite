@@ -118,6 +118,9 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
   full**, whether it is confirmed, language, creation date, last login, deletion date if asked, the sanctions in force with their reason (as in
   `GET /accounts/mine/{id}`), the last login that succeeded (whatever came after it), the last 100 logins and the last 100 things done through the site. Never the password hash, the delete code,
   an address, nor the staff's own notes: the owner sees the reason of a sanction in force, nothing else the staff wrote. The characters are the game's (`/accounts/mine/{id}/characters`).
+- For the staff, with the credential `Read` (auth process): `GET /accounts/{id}/logins?max=`, the same lines as the owner's, and `GET /accounts/{id}/personal-data`,
+  `{email}` in full. The second is apart so that whoever only looks at an account never gets the email; the backoffice writes who asks and why **before** it asks, and
+  the auth server writes a line in its log each time, without the email. Whoever steals this credential can read the emails one by one: it stays in the backoffice only.
 
 ### 5. Player account (credential `Site`)
 

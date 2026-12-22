@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.Auth.Persistence;
@@ -27,6 +28,9 @@ public sealed record VerifyPasswordRequest(string UserName, string Password, str
 
 public sealed record VerifyPasswordResponse(string Outcome, Guid? AccountId = null, string? UserName = null, bool? LoginAllowed = null, bool? EmailConfirmed = null);
 
+/// <summary>What the staff may see of the person behind an account, in full</summary>
+public sealed record StaffPersonalData(string Email);
+
 public sealed record FindEmailRequest(string Email);
 
 public sealed record FindEmailResponse(Guid? AccountId);
@@ -43,6 +47,8 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         routes.Post("/accounts/verify", ManagementScope.Site, VerifyAsync, 4096);
         routes.Post("/accounts/find-by-email", ManagementScope.Read, FindByEmailAsync, 1024);
         routes.Get("/accounts/{id:guid}", ManagementScope.Read, AccountAsync);
+        routes.Get("/accounts/{id:guid}/logins", ManagementScope.Read, AuthSiteAccountsModule.LoginsAsync);
+        routes.Get("/accounts/{id:guid}/personal-data", ManagementScope.Read, PersonalDataAsync);
         routes.Get("/accounts/{id:guid}/sanctions", ManagementScope.Read, SanctionsOfAsync);
         routes.Get("/sanctions", ManagementScope.Read, RecentSanctionsAsync);
         routes.Get("/players", ManagementScope.Read, SearchAsync);
@@ -160,6 +166,21 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         if (a is null) return ManagementJson.NotFound("account-not-found");
         return Results.Json(new ManagedAccount(a.Id, a.Username, Mask(a.Email), a.AccountStatus.AllowLogin, Utc(a.CreatedAt)),
             ManagementJson.Strict);
+    }
+
+    /// <summary>
+    /// The email in full, for the staff that has a reason to see it: apart from the account, so that whoever only looks never gets it. The backoffice
+    /// writes who asked and why before it asks; the log here is the second witness, without the email.
+    /// </summary>
+    private static async Task<IResult> PersonalDataAsync(ManagementCall call)
+    {
+        var id = Guid.Parse((string)call.Http.Request.RouteValues["id"]!);
+        var email = await call.Services.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking().Where(x => x.Id == id).Select(x => x.Email)
+            .FirstOrDefaultAsync(call.Token);
+        if (email is null) return ManagementJson.NotFound("account-not-found");
+        call.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pallasite.Auth.Management")
+            .LogInformation("The personal data of account {AccountId} was read with the Read credential", id);
+        return Results.Json(new StaffPersonalData(email), ManagementJson.Strict);
     }
 
     private static async Task<IResult> SanctionsOfAsync(ManagementCall call)
