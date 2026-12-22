@@ -93,11 +93,11 @@ public sealed class PvpManager
         return _matches?.Of(player.Player.Id) is not null;
     }
 
-    /// <summary>In the countdown or the round of a match: what is refused there (restarts, items) is refused only then</summary>
+    /// <summary>From the waiting to the end of the round of a match: what is refused there (restarts, items from the bag) is refused only then</summary>
     public bool InRound(IPlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return _matches?.Of(player.Player.Id) is { State: MatchState.Countdown or MatchState.Round };
+        return _matches?.Of(player.Player.Id) is { State: MatchState.Waiting or MatchState.Countdown or MatchState.Round };
     }
 
     /// <summary>Null if neither is in a match; else whether they are on one team of one</summary>

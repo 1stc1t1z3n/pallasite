@@ -153,4 +153,18 @@ public class MatchRulesTests
         registry.Add(new Match(2, [a1.Player.Id], [999])).Should().BeFalse();
         registry.Of(999).Should().BeNull("nothing of the refused one stays");
     }
+
+    [Theory]
+    [InlineData(MatchState.Waiting, true)]
+    [InlineData(MatchState.Countdown, true)]
+    [InlineData(MatchState.Round, true)]
+    [InlineData(MatchState.Ended, false)]
+    public void ItemsAndRestarts_AreRefusedFromTheWaitingOn_NotInTheResult(MatchState state, bool refused)
+    {
+        var (world, _, match, a1, _, _) = NewMatch();
+        using var _w = world;
+        match.State = state;
+
+        a1.InRound.Should().Be(refused);
+    }
 }

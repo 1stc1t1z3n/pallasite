@@ -745,7 +745,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>In a match of an arena (any state of it)</summary>
     internal bool InMatch => _pvp.InMatch(this);
 
-    /// <summary>In the countdown or the round of a match</summary>
+    /// <summary>In a match from the waiting to the end of the last round</summary>
     internal bool InRound => _pvp.InRound(this);
 
     /// <summary>Milliseconds since this player last hit or was hit (a very large number when never)</summary>

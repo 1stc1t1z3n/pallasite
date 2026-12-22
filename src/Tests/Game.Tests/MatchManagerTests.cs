@@ -12,18 +12,23 @@ public class MatchManagerTests
         public List<MatchResult> Results { get; } = [];
         public List<uint> Released { get; } = [];
         public List<bool> Announced { get; } = [];
-        public int Prepared;
-        public bool ThrowOnEnd, ThrowOnRelease;
+        public int Prepared, PrepareFails;
+        public bool ThrowOnEnd;
+        public int ReleaseFailures; // the first calls of Release that throw
 
         public MatchFighter Fighter(uint id) => Fighters.GetValueOrDefault(id);
-        public void PrepareRound(Match match) => Prepared++;
+        public void PrepareRound(Match match)
+        {
+            if (match.Number == PrepareFails) throw new InvalidOperationException("prepare");
+            Prepared++;
+        }
         public void Announce(Match match, bool on) => Announced.Add(on);
         public void Countdown(Match match, int seconds) { }
 
         public void Release(Match match, uint id)
         {
+            if (ReleaseFailures-- > 0) throw new InvalidOperationException("release");
             Released.Add(id);
-            if (ThrowOnRelease) throw new InvalidOperationException("release");
         }
 
         public void Ended(MatchResult result)
@@ -344,10 +349,11 @@ public class MatchManagerTests
     {
         var r = new Rig();
         r.ToRound();
-        r.Host.ThrowOnEnd = r.Host.ThrowOnRelease = true;
+        r.Host.ThrowOnEnd = true;
+        r.Host.ReleaseFailures = 1;
         r.Manager.Stop();
 
-        r.Host.Released.Should().BeEquivalentTo([1u, 2u]);
+        r.Host.Released.Should().BeEquivalentTo([1u, 2u], "the failed release of the first is tried again at the close");
         r.Registry.Of(1).Should().BeNull();
         r.Manager.Count.Should().Be(0);
     }
@@ -369,5 +375,76 @@ public class MatchManagerTests
         registry.Add(new Match(2, [1], [3])).Should().BeFalse();
         registry.Of(3).Should().BeNull("nothing of the refused one stays");
         registry.Of(99).Should().BeNull();
+    }
+
+    [Fact]
+    public void ARoundAndTheWaiting_AllocateNothingOnATick()
+    {
+        var waiting = new Rig(arrive: false);
+        var round = new Rig();
+        round.ToRound();
+        waiting.Run(2);
+        round.Run(2); // warmed up: the first calls compile and fill the sets
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        waiting.Run(20);
+        round.Run(60);
+        var after = GC.GetAllocatedBytesForCurrentThread();
+
+        waiting.Match.State.Should().Be(MatchState.Waiting);
+        round.Match.State.Should().Be(MatchState.Round);
+        (after - before).Should().Be(0, "a match on a tick allocates nothing (rule 5)");
+    }
+
+    [Fact]
+    public void AReleaseThatFailsOnLeaving_IsTriedAgainAtTheClose_AndLeaveNeverThrows()
+    {
+        var r = new Rig([1, 3], [2]);
+        r.ToRound();
+        r.Host.ReleaseFailures = 1;
+
+        var leave = () => r.Manager.Leave(1, r.Now);
+        leave.Should().NotThrow(); // the logout is not touched
+        r.Host.Released.Should().NotContain(1u);
+        r.Manager.Stop();
+
+        r.Host.Released.Should().BeEquivalentTo([1u, 2u, 3u]);
+    }
+
+    [Fact]
+    public void ADeadPartnerWhoLeaves_DoesNotRaiseThePercentOfHisTeam()
+    {
+        var r = new Rig([1, 3], [2, 4]);
+        r.ToRound();
+        r.Host.Set(1, health: 100);
+        r.Dies(3); // the first pair: 100 of 200, 50 %
+        r.Host.Set(2, health: 60);
+        r.Host.Set(4, health: 60); // the second: 120 of 200, 60 %
+        r.Manager.Leave(3, r.Now); // the dead partner leaves: his maximum stays in the sum
+        r.Host.Fighters[3] = default;
+        r.Run(90);
+
+        r.Match.Wins.Should().Equal(0, 1);
+    }
+
+    [Fact]
+    public void AnErrorInOneMatch_ClosesIt_AndTheOthersGoOnInTheSameTick()
+    {
+        var host = new FakeHost();
+        var registry = new MatchRegistry();
+        var manager = new MatchManager(registry, host);
+        var (bad, good) = (new Match(1, [1], [2]), new Match(2, [3], [4]));
+        foreach (var id in new uint[] { 1, 2, 3, 4 }) host.Set(id);
+        manager.Start(bad, TimeSpan.Zero).Should().BeTrue();
+        manager.Start(good, TimeSpan.Zero).Should().BeTrue();
+        host.Fighters[1] = new MatchFighter(true, true, 100, 100);
+        host.PrepareFails = bad.Number;
+
+        manager.Update(TimeSpan.FromSeconds(1));
+
+        bad.State.Should().Be(MatchState.Closed);
+        good.State.Should().Be(MatchState.Countdown, "the other one went on in the same tick");
+        host.Released.Should().Contain([1u, 2u]);
+        registry.Of(3).Should().NotBeNull();
     }
 }

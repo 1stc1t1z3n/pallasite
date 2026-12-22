@@ -15,7 +15,7 @@ public sealed class Match
         ArgumentNullException.ThrowIfNull(teamB);
         Number = number;
         Teams = [[.. teamA.Distinct()], [.. teamB.Distinct()]];
-        if (Teams[0].Count == 0 || Teams[1].Count == 0) throw new ArgumentException("A team cannot be empty");
+        if (Teams[0].Count is 0 or > 2 || Teams[1].Count is 0 or > 2) throw new ArgumentException("A team has one or two characters");
         if (Teams[0].Intersect(Teams[1]).Any()) throw new ArgumentException("A character cannot be in both teams");
     }
 
@@ -41,12 +41,12 @@ public sealed class Match
     // who has come to the copy, and who is out for good (tick thread only)
     internal HashSet<uint> Arrived { get; } = [];
     internal HashSet<uint> Left { get; } = [];
+    internal HashSet<uint> Released { get; } = []; // the host freed him (a failing Release is tried again at the close)
+    internal long[] RoundMax { get; } = new long[4]; // the maximum life of each member when the round began, [team * 2 + index]: who leaves keeps his
     internal TimeSpan Created, StateSince;
     internal bool ResultSent;
     internal int LastCount, Winner = -1;
 
-    /// <summary>Of the team, those still in the match</summary>
-    internal IEnumerable<uint> Remaining(int team) => Teams[team].Where(id => !Left.Contains(id));
 }
 
 /// <summary>The one question the rest of the core asks about matches: which one is this character in, if any</summary>

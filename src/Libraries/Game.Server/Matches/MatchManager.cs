@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace Pallasite.Game.Matches;
 
 /// <summary>How long each part of a match lasts, and how many rounds it has (docs/design/arenas.md, section 2)</summary>
@@ -45,42 +47,62 @@ public interface IMatchHost
 /// <summary>
 /// The life of the matches (AR-03), on the tick only: waiting, the countdown, the rounds, the result. A match has a longest life
 /// (<see cref="MatchSettings.MaxLife"/>) and one end (<see cref="Close"/>) that runs by every way out: the result is sent, everybody
-/// is freed and the match leaves the registry, even if the host throws.
+/// is freed and the match leaves the registry, even if the host throws. An error in one match closes that one and is logged; the others
+/// go on in the same tick. <see cref="Update"/> allocates nothing while a match is waiting or in a round (rule 5).
 /// </summary>
-public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchSettings? settings = null)
+public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchSettings? settings = null, ILogger<MatchManager>? logger = null)
 {
     private readonly MatchSettings _s = settings ?? new MatchSettings();
     private readonly List<Match> _matches = [];
 
     public int Count => _matches.Count;
 
-    /// <summary>Starts a match: false if a character is in another match already</summary>
-    public bool Start(Match match, TimeSpan now)
+    /// <summary>The clock of the last <see cref="Update"/> (or start)</summary>
+    internal TimeSpan Now { get; private set; }
+
+    /// <summary>
+    /// Starts a match: false if a character is in another match already. <b>Nothing may start a match until the copy of the map exists</b>
+    /// (DG-03): <see cref="IMatchHost.PrepareRound"/> and <see cref="IMatchHost.Release"/> are empty until then, so nobody would be stood up
+    /// between the rounds and a dead player would stay dead. The only caller is <see cref="ArenaService"/>, which refuses to start.
+    /// </summary>
+    internal bool Start(Match match, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(match);
         if (!registry.Add(match)) return false;
-        match.Created = match.StateSince = now;
+        match.Created = match.StateSince = Now = now;
         _matches.Add(match);
         return true;
     }
 
-    /// <summary>A character leaves for good (quit, lost connection, warp, <c>/arena leave</c>): lost, and his place goes</summary>
+    /// <summary>
+    /// A character leaves for good (quit, lost connection, warp, <c>/arena leave</c>): lost, and his place goes. It never throws: the
+    /// logout goes through it, and a match that fails here is closed.
+    /// </summary>
     public void Leave(uint characterId, TimeSpan now)
     {
         if (registry.Of(characterId) is not { } match || match.State == MatchState.Closed) return;
-        Out(match, characterId);
-        Check(match, now);
+        try
+        {
+            Out(match, characterId);
+            Check(match, now);
+        }
+        catch (Exception e)
+        {
+            logger?.LogError(e, "Match {Number}: it failed when {Character} left; it is closed", match.Number, characterId);
+            Close(match, aborted: true);
+        }
     }
 
     /// <summary>The server stops: every match ends, with no winner, and everybody is freed</summary>
     public void Stop()
     {
-        foreach (var match in _matches.ToList()) Close(match, aborted: true);
+        for (var i = _matches.Count - 1; i >= 0; i--) Close(_matches[i], aborted: true);
     }
 
     /// <summary>Once for each tick</summary>
     public void Update(TimeSpan now)
     {
+        Now = now;
         for (var i = _matches.Count - 1; i >= 0; i--)
         {
             if (i >= _matches.Count) continue;
@@ -89,27 +111,30 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
             {
                 Step(match, now);
             }
-            catch
+            catch (Exception e)
             {
-                Close(match, aborted: true); // a failing match is closed, never left for the next tick to fail again
-                throw;
+                logger?.LogError(e, "Match {Number}: it failed in the state {State}; it is closed and the others go on", match.Number, match.State);
+                Close(match, aborted: true); // closed, never left for the next tick to fail again
             }
         }
     }
 
     private void Step(Match m, TimeSpan now)
     {
-        if (now - m.Created >= _s.MaxLife && m.State != MatchState.Ended)
-        {
-            Finish(m, now);
-        }
+        if (now - m.Created >= _s.MaxLife && m.State != MatchState.Ended) Finish(m, now);
 
-        foreach (var id in m.Teams.SelectMany(t => t).ToList())
+        var all = true; // every one who is still in has come
+        for (var t = 0; t < 2; t++)
         {
-            if (m.Left.Contains(id)) continue;
-            var present = host.Fighter(id).Present;
-            if (present) m.Arrived.Add(id);
-            else if (m.State != MatchState.Waiting || m.Arrived.Contains(id)) Out(m, id); // not yet arrived is only waiting
+            var team = m.Teams[t];
+            for (var i = 0; i < team.Count; i++)
+            {
+                var id = team[i];
+                if (m.Left.Contains(id)) continue;
+                if (host.Fighter(id).Present) m.Arrived.Add(id);
+                else if (m.State != MatchState.Waiting || m.Arrived.Contains(id)) Out(m, id); // not yet arrived is only waiting
+                if (!m.Left.Contains(id) && !m.Arrived.Contains(id)) all = false;
+            }
         }
 
         if (Check(m, now)) return;
@@ -118,10 +143,18 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
         switch (m.State)
         {
             case MatchState.Waiting:
-                if (m.Teams.SelectMany(t => t).All(id => m.Left.Contains(id) || m.Arrived.Contains(id)) || inState >= _s.Waiting)
+                if (all || inState >= _s.Waiting)
                 {
                     // the ones who did not come are out; a team with nobody has lost (Check)
-                    foreach (var id in m.Teams.SelectMany(t => t).Where(id => !m.Left.Contains(id) && !m.Arrived.Contains(id)).ToList()) Out(m, id);
+                    for (var t = 0; t < 2; t++)
+                    {
+                        for (var i = 0; i < m.Teams[t].Count; i++)
+                        {
+                            var id = m.Teams[t][i];
+                            if (!m.Left.Contains(id) && !m.Arrived.Contains(id)) Out(m, id);
+                        }
+                    }
+
                     if (!Check(m, now)) BeginCountdown(m, now);
                 }
 
@@ -151,6 +184,16 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
 
     private void BeginRound(Match m, TimeSpan now)
     {
+        // the maximum of each one, from now: who leaves later keeps it in the sum of his team, with no life (the time of the round)
+        for (var t = 0; t < 2; t++)
+        {
+            for (var i = 0; i < m.Teams[t].Count; i++)
+            {
+                var id = m.Teams[t][i];
+                m.RoundMax[t * 2 + i] = m.Left.Contains(id) ? 0 : host.Fighter(id).MaxHealth;
+            }
+        }
+
         m.State = MatchState.Round;
         m.StateSince = now;
         host.Announce(m, true);
@@ -159,43 +202,91 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
     private void Round(Match m, TimeSpan now, TimeSpan inState)
     {
         // both are asked in this tick: both teams dead at once is a round for nobody
-        var alive = new[] { Alive(m, 0), Alive(m, 1) };
-        int? winner = null;
-        if (!alive[0] || !alive[1]) winner = alive[0] ? 0 : alive[1] ? 1 : -1;
-        else if (inState >= _s.Round) winner = Percent(m, 0).CompareTo(Percent(m, 1)) is var c && c != 0 ? (c > 0 ? 0 : 1) : -1;
-        if (winner is not { } w) return;
+        var (a, b) = (Alive(m, 0), Alive(m, 1));
+        int winner;
+        if (!a || !b) winner = a ? 0 : b ? 1 : -1;
+        else if (inState >= _s.Round)
+        {
+            var (pa, pb) = (Percent(m, 0), Percent(m, 1));
+            winner = pa > pb ? 0 : pb > pa ? 1 : -1;
+        }
+        else return;
 
         host.Announce(m, false);
-        if (w >= 0) m.AddWin(w);
+        if (winner >= 0) m.AddWin(winner);
         if (Math.Max(m.Wins[0], m.Wins[1]) >= _s.RoundsToWin || m.Round >= _s.MaxRounds) Finish(m, now);
         else BeginCountdown(m, now);
     }
 
-    private bool Alive(Match m, int team) => m.Remaining(team).Any(id => host.Fighter(id) is { Present: true, Standing: true });
-
-    /// <summary>The life of the team in percent of its maximum, both players added</summary>
-    private double Percent(Match m, int team)
+    private bool Alive(Match m, int team)
     {
-        var present = m.Remaining(team).Select(host.Fighter).Where(f => f.Present).ToList();
-        var max = present.Sum(f => f.MaxHealth); // of the whole team: the dead have no life left
-        return max > 0 ? (double)present.Where(f => f.Standing).Sum(f => f.Health) / max : 0;
+        for (var i = 0; i < m.Teams[team].Count; i++)
+        {
+            var id = m.Teams[team][i];
+            if (!m.Left.Contains(id) && host.Fighter(id) is { Present: true, Standing: true }) return true;
+        }
+
+        return false;
     }
 
-    /// <summary>The character is out for good: lost, and his place goes</summary>
+    /// <summary>
+    /// The life of the team in percent of its maximum, both players added. The maximum is each one's at the start of the round and it stays when he
+    /// leaves (who left has no life): a dead partner who leaves does not raise the percent of his team
+    /// </summary>
+    private double Percent(Match m, int team)
+    {
+        long health = 0, max = 0;
+        for (var i = 0; i < m.Teams[team].Count; i++)
+        {
+            max += m.RoundMax[team * 2 + i];
+            if (m.Left.Contains(m.Teams[team][i])) continue;
+            if (host.Fighter(m.Teams[team][i]) is { Present: true, Standing: true } f) health += f.Health;
+        }
+
+        return max > 0 ? (double)health / max : 0;
+    }
+
+    /// <summary>The character is out for good: lost, and his place goes. A failing release is tried again at the close</summary>
     private void Out(Match m, uint id)
     {
         if (!m.Left.Add(id)) return;
         registry.Remove(m, id);
-        host.Release(m, id);
+        Free(m, id);
+    }
+
+    private void Free(Match m, uint id)
+    {
+        if (m.Released.Contains(id)) return;
+        try
+        {
+            host.Release(m, id);
+            m.Released.Add(id); // only when it worked
+        }
+#pragma warning disable CA1031 // the match goes on, and the close tries again
+        catch (Exception e)
+        {
+            logger?.LogError(e, "Match {Number}: {Character} could not be released; the close tries again", m.Number, id);
+        }
+#pragma warning restore CA1031
     }
 
     /// <summary>A team with nobody left has lost. True if the match ended there</summary>
     private bool Check(Match m, TimeSpan now)
     {
         if (m.State is MatchState.Ended or MatchState.Closed) return false; // nothing more to decide
-        var empty = new[] { !m.Remaining(0).Any(), !m.Remaining(1).Any() };
-        if (!empty[0] && !empty[1]) return false;
-        Finish(m, now, byDeparture: empty[0] ? (empty[1] ? -1 : 1) : 0);
+        var (e0, e1) = (Empty(m, 0), Empty(m, 1));
+        if (!e0 && !e1) return false;
+        Finish(m, now, e0 ? (e1 ? -1 : 1) : 0);
+        return true;
+    }
+
+    private static bool Empty(Match m, int team)
+    {
+        for (var i = 0; i < m.Teams[team].Count; i++)
+        {
+            if (!m.Left.Contains(m.Teams[team][i])) return false;
+        }
+
         return true;
     }
 
@@ -226,14 +317,21 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
         _matches.Remove(m);
         try
         {
-            if (wasRound) Try(() => host.Announce(m, false));
-            Try(() => SendResult(m, aborted));
+            if (wasRound) Try(() => host.Announce(m, false), m);
+            Try(() => SendResult(m, aborted), m);
         }
         finally
         {
-            foreach (var id in m.Teams.SelectMany(t => t).ToList())
+            for (var pass = 0; pass < 2; pass++) // a release that failed is tried once more
             {
-                if (m.Left.Add(id)) Try(() => host.Release(m, id));
+                for (var t = 0; t < 2; t++)
+                {
+                    for (var i = 0; i < m.Teams[t].Count; i++)
+                    {
+                        m.Left.Add(m.Teams[t][i]);
+                        Free(m, m.Teams[t][i]);
+                    }
+                }
             }
 
             registry.Remove(m);
@@ -241,15 +339,16 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
     }
 
     // one host call that fails must not keep the others from running: the match has to be freed
-    private static void Try(Action action)
+    private void Try(Action action, Match m)
     {
         try
         {
             action();
         }
 #pragma warning disable CA1031 // the end of a match always runs to its last line
-        catch (Exception)
+        catch (Exception e)
         {
+            logger?.LogError(e, "Match {Number}: a call of the host failed at the close", m.Number);
         }
 #pragma warning restore CA1031
     }

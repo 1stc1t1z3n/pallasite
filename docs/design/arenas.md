@@ -65,14 +65,14 @@ missing the match ends there: the team that came wins, and the other loses point
 | Before each round | everybody stands up, is put at the start point of his team (as when changing floor in a dungeon), full life and SP, and what the opponents put on him goes (poison, slow, fire). **Waits of skills go on**, so nobody saves everything for one round. 10 seconds, counted in the chat; hits do not count |
 | A player dies | he lies there until the round ends. Both restarts are refused with a text |
 | A whole team is dead | the other wins the round. Both in the same tick: nobody does |
-| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. Equal: nobody |
+| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. The maximum is each one's at the start of the round and it stays in the sum if he leaves (who left has no life): leaving does not raise the percent of the team. Equal: nobody |
 | Three rounds and nobody has two | who has more wins; with the same, a draw |
 
 ### Left
 
 | How | What happens |
 |---|---|
-| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**; his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
+| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**, and **it counts as a loss for the scores** (the one who leaves loses, however the match ended); his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
 | The party ends, or changes | nothing: the teams are by character |
 | The match ends | 15 seconds to read the result, then all are warped to the exit, standing up |
 
