@@ -142,18 +142,27 @@ public sealed partial class WriteBehindQueue
         return found.Count > 0;
     }
 
-    /// <summary>The unique index of the cells of a storage refused a write (any provider: its message names the table)</summary>
-    private static bool IsCellTakenTwice(Exception e)
+    internal const string CellIndex = "IX_StorageItems_AccountId_Position";
+
+    /// <summary>
+    /// The unique index of the cells of a storage (this one only: a repeated primary key of <c>StorageItems</c> stays the error it was)
+    /// refused a write. By the driver's code and the name of the index: MySQL 1062 and PostgreSQL 23505 name it; SQLite (2067) names its
+    /// columns.
+    /// </summary>
+    internal static bool IsCellTakenTwice(Exception e)
     {
-        for (var x = e as Exception; x is not null; x = x.InnerException)
+        for (var x = e; x is not null; x = x.InnerException)
         {
-            var m = x.Message;
-            if (m.Contains("StorageItems", StringComparison.Ordinal) &&
-                (m.Contains("UNIQUE", StringComparison.Ordinal) || m.Contains("Duplicate entry", StringComparison.Ordinal) ||
-                 m.Contains("duplicate key", StringComparison.Ordinal)))
+            var taken = x switch
             {
-                return true;
-            }
+                Microsoft.Data.Sqlite.SqliteException s => s.SqliteExtendedErrorCode == 2067 &&
+                    s.Message.Contains("StorageItems.AccountId", StringComparison.Ordinal) &&
+                    s.Message.Contains("StorageItems.Position", StringComparison.Ordinal),
+                MySqlConnector.MySqlException m => m.Number == 1062 && m.Message.Contains(CellIndex, StringComparison.Ordinal),
+                Npgsql.PostgresException n => n.SqlState == "23505" && n.ConstraintName == CellIndex,
+                _ => false,
+            };
+            if (taken) return true;
         }
 
         return false;

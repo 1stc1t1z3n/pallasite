@@ -87,6 +87,7 @@ public static class SingleHost
         var logger = serviceScope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(SingleHost));
         await gameDb.LogNamesTheMigrationRenamesAsync(logger, cancellationToken);
         await gameDb.Database.MigrateAsync(cancellationToken);
+        await gameDb.LogAsync(logger, cancellationToken);
         await gameDb.RevokeSeedOperatorOutsideDevelopmentAsync(cancellationToken);
         await accountDb.Database.MigrateAsync(cancellationToken);
         await accountDb.LockSeedAccountOutsideDevelopmentAsync(
