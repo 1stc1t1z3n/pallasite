@@ -11,7 +11,8 @@ dotnet run --project src/Tools/Pallasite.WikiExport -- <server-folder> <output-f
   variables count too, as in the server.
 - `<output-folder>` is created. It cannot be the server's folder, inside it, or have it inside: publishing it would take the settings along.
 - `export.json` is deleted first and written last: without it the export is not whole, and an importer must refuse it. The files of an older run
-  are replaced, by their names; nothing else in the folder is touched.
+  are replaced, by their names; nothing else in the folder is touched. **Publish only `export.json` and the files it lists,** not the whole folder: anything else
+  in it is not from the tool.
 - What the loaders complain about goes to the error output. A line the game skips is missing in the wiki too. **Do not publish those messages:** they have
   the paths of the machine and the names of map folders.
 - The exit code is 0 when it is done, 1 when the data cannot be read, 2 for wrong arguments and 78 when the game server would not start with this data.

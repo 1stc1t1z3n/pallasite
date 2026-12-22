@@ -199,14 +199,14 @@ internal sealed class PrivateShop
                 return null;
             }
 
-            if (entry.Price == 0 || entry.Price >= Trade.MaxGold)
+            if (entry.Price == 0 || entry.Price >= YangLimit.Max)
             {
                 owner.SendText(Texts.PrivateShops.BadPrice);
                 return null;
             }
 
             total += entry.Price;
-            if (total + owner.Player.Gold >= Trade.MaxGold)
+            if (YangLimit.RefusesAdding(owner.Player.Gold, total))
             {
                 owner.SendText(Texts.PrivateShops.TooRich);
                 return null;
@@ -345,7 +345,7 @@ internal sealed class PrivateShop
             return;
         }
 
-        if ((long)Owner.Player.Gold + slot.Price >= Trade.MaxGold)
+        if (YangLimit.RefusesAdding(Owner.Player.Gold, slot.Price))
         {
             buyer.SendText(Texts.PrivateShops.CantBuyNow); // the seller could not hold the yang: not said, a shop is not a ledger
             return;

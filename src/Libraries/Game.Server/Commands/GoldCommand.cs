@@ -29,6 +29,12 @@ public class GoldCommand : ICommandHandler<GoldCommandOptions>
             return Task.CompletedTask;
         }
 
+        if (YangLimit.RefusesAdding(target.GetPoint(EPoint.GOLD), context.Arguments.Value))
+        {
+            context.Player.SendText(Texts.Gm.YangTooMuch);
+            return Task.CompletedTask;
+        }
+
         target.AddPoint(EPoint.GOLD, context.Arguments.Value);
         target.SendPoints();
 

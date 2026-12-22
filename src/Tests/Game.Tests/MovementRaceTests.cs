@@ -110,14 +110,14 @@ public class MovementRaceTests
 
         Round(); // JIT
         (await inbox.WaitUntilEmptyAsync()).Should().BeTrue();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
+        AllocationProbe.Bytes(() =>
         {
-            Round();
-            _ = inbox.WaitUntilEmptyAsync(); // empty: a cached completed task
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            for (var i = 0; i < 100; i++)
+            {
+                Round();
+                _ = inbox.WaitUntilEmptyAsync(); // empty: a cached completed task
+            }
+        }).Should().Be(0);
     }
 
     [Fact]

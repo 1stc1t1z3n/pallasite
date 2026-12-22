@@ -265,7 +265,7 @@ public abstract class Quest : IQuest
             return QuestRewardResult.Busy;
         }
 
-        if (reward.Gold > 0 && (long)player.Player.Gold + reward.Gold >= Shop.MaxGold)
+        if (reward.Gold > 0 && YangLimit.RefusesAdding(player.Player.Gold, reward.Gold))
         {
             return QuestRewardResult.TooMuchGold;
         }

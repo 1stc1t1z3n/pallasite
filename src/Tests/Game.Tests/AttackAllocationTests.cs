@@ -42,10 +42,12 @@ public class AttackAllocationTests
 
         for (var i = 0; i < 100; i++) Hit(); // JIT, and the monster's damage map
 
-        var sentBefore = world.Connections[0].Sent;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < HITS; i++) Hit();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var sentBefore = 0;
+        var allocated = AllocationProbe.Bytes(() =>
+        {
+            sentBefore = world.Connections[0].Sent; // taken again if the count is repeated
+            for (var i = 0; i < HITS; i++) Hit();
+        });
 
         (world.Connections[0].Sent - sentBefore).Should().Be(HITS, "the attacker gets only its DamageInfo");
         allocated.Should().Be(HITS * BYTES_PER_HIT, $"{allocated / (double)HITS:F1} B per hit");
