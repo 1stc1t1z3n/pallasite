@@ -29,7 +29,7 @@ public static class GuildExtensions
     /// and, on accepting, to the invitee), with the days it names (0 for the others); <c>null</c> when the player may
     /// join.
     /// </summary>
-    // ponytail: no guild war yet, so no "at war" refusal; add it here with the wars
+    // the "at war" refusal needs the database (IGuildManager.IsAtWarAsync), so the two invite handlers ask it after this
     public static (Text Text, int Days)? GetJoinRefusal(this GuildData guild, IPlayerEntity invitee,
         GuildJoinPenalty penalty)
     {

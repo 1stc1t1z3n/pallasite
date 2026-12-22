@@ -59,6 +59,12 @@ public enum MoveReason : short
 
     /// <summary>Sold in a private shop: the item from the seller to the buyer, and the yang the other way</summary>
     PrivateShop = 22,
+
+    /// <summary>Only for the economy meter (not written in the log): what a monster's death makes, items and yang, on the ground</summary>
+    MobDrop = 23,
+
+    /// <summary>Only for the economy meter: what stayed on the ground until its time ended, nobody picked it up</summary>
+    GroundExpired = 24,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

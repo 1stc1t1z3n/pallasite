@@ -38,7 +38,7 @@ namespace Game.Tests;
 public partial class ItemDropPersistenceTests
 {
     private const uint NO_SHOP = 27020;
-    private readonly GameOptions _shopOptions = new();
+    private readonly GameOptions _shopOptions = new() { PrivateShops = { SafeZoneOnly = false, MinLevel = 0, MinDistance = 0 } }; // where a shop may open: PrivateShopPlaceTests (E2E)
 
     private MyShopHandler Opens => new(Options.Create(_shopOptions));
     private static ShopCloseHandler Closes => new();

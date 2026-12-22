@@ -370,8 +370,12 @@ public sealed class HeadlessClient : IAsyncDisposable
         _ => packet
     };
 
+    /// <summary><see cref="DisposeAsync"/> was called: the test closed this client</summary>
+    public bool IsDisposed { get; private set; }
+
     public async ValueTask DisposeAsync()
     {
+        IsDisposed = true;
         if (_game is not null)
         {
             await _game.DisposeAsync();

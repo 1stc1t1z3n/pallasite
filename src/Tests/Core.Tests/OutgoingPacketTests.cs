@@ -6,6 +6,7 @@ using Core.Tests.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
@@ -590,12 +591,47 @@ public class OutgoingPacketTests
         );
     }
 
-    /// <summary>TPacketGCGuild + pid (4): the size (2) before the subheader, like the other guild packets</summary>
+    /// <summary>TPacketGCGuild + pid (4): the size (2, the whole packet) before the subheader, like the other guild packets</summary>
     [Fact]
     public void GuildMemberAdd()
     {
         _serializer.Serialize(new GuildMemberAddPacket { PlayerId = 0x01020304 }).Should()
-            .Equal(0x4B, 0x00, 0x00, 0x04, 0x04, 0x03, 0x02, 0x01);
+            .Equal(0x4B, 0x08, 0x00, 0x04, 0x04, 0x03, 0x02, 0x01);
+    }
+
+    /// <summary>The guild packet that carries the size of the whole packet (it used to send 0)</summary>
+    [Fact]
+    public void GuildMemberRemove()
+    {
+        _serializer.Serialize(new GuildMemberRemovePacket { PlayerId = 0x01020304 }).Should().Equal(0x4B, 0x08, 0x00, 0x05, 0x04, 0x03, 0x02, 0x01);
+    }
+
+    /// <summary>The guild packet that carries the size of the whole packet (it used to send 0)</summary>
+    [Fact]
+    public void GuildMemberOnline()
+    {
+        _serializer.Serialize(new GuildMemberOnlinePacket { PlayerId = 0x01020304 }).Should().Equal(0x4B, 0x08, 0x00, 0x00, 0x04, 0x03, 0x02, 0x01);
+    }
+
+    /// <summary>The guild packet that carries the size of the whole packet (it used to send 0)</summary>
+    [Fact]
+    public void GuildMemberOffline()
+    {
+        _serializer.Serialize(new GuildMemberOfflinePacket { PlayerId = 0x01020304 }).Should().Equal(0x4B, 0x08, 0x00, 0x01, 0x04, 0x03, 0x02, 0x01);
+    }
+
+    /// <summary>The guild packet that carries the size of the whole packet (it used to send 0)</summary>
+    [Fact]
+    public void GuildMemberLeaderChange()
+    {
+        _serializer.Serialize(new GuildMemberLeaderChangePacket { PlayerId = 0x01020304, IsLeader = true }).Should().Equal(0x4B, 0x09, 0x00, 0x0D, 0x04, 0x03, 0x02, 0x01, 0x01);
+    }
+
+    /// <summary>The guild packet that carries the size of the whole packet (it used to send 0)</summary>
+    [Fact]
+    public void GuildRankPermission()
+    {
+        _serializer.Serialize(new GuildRankPermissionPacket { Position = 3, Permissions = GuildRankPermissions.ADD_MEMBER }).Should().Equal(0x4B, 0x06, 0x00, 0x07, 0x03, 0x01);
     }
 
     /// <summary>S2-17: TPacketGCShop, packed: header, size (2), subheader (1); size = 4</summary>

@@ -6,9 +6,8 @@ password and the token travel in clear) is there and is not repeated. This is op
 modern, authenticated cipher, **optional and negotiated**, for the clients that know it.
 
 **Relation to ADR-002.** This ADR replaces recommendation 3 of ADR-002 (option B mandatory before the open beta) **on the
-condition that the distributed client knows this cipher**; the beta condition becomes "cipher mandatory in production, by this
-route or by option B". If we want to accept a client that does not know it, option B applies again. The three conditions of ADR-002
-for changing the client remain valid and the decision belongs to the project owner.
+condition that the client knows this cipher**; the beta condition becomes "cipher mandatory in production, by this
+route or by option B". If we want to accept a client that does not know it, option B applies again.
 
 ## Decision
 

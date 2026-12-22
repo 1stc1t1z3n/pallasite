@@ -21,6 +21,20 @@ internal static class PartyRules
     // PartyUpdate.PercentHp the original sends for a member who is offline
     private const byte OfflineHp = 255;
 
+    /// <summary>
+    /// The one place a <see cref="PartyUpdate"/> is built: it always carries the member's role (1 the leader, 2 attacker,
+    /// 0 none), so no join, login or map change takes an icon away. The roles are kept while a member is offline.
+    /// </summary>
+    public static PartyUpdate Update(PartyData party, uint pid, byte percentHp)
+    {
+        ArgumentNullException.ThrowIfNull(party);
+        return new PartyUpdate { Pid = pid, State = RoleOf(party, pid), PercentHp = percentHp };
+    }
+
+    /// <summary>The role number the client shows for a member</summary>
+    public static byte RoleOf(PartyData party, uint pid) =>
+        pid == party.LeaderId ? PartyRoles.LeaderState : party.Attackers.Contains(pid) ? PartyRoles.AttackerState : (byte)0;
+
     /// <summary>Checked when the leader invites and again when the guest accepts.</summary>
     public static PartyJoinError CheckJoin(IPlayerEntity leader, IPlayerEntity guest, IPartyManager parties)
     {
@@ -46,15 +60,15 @@ internal static class PartyRules
             var other = world.GetPlayerByPid(member.Id);
             if (other is null)
             {
-                player.Connection.Send(new PartyUpdate { Pid = member.Id, PercentHp = OfflineHp });
+                player.Connection.Send(Update(party, member.Id, OfflineHp));
                 continue;
             }
 
             player.Connection.Send(new PartyLink { Pid = member.Id, Vid = other.Vid });
-            player.Connection.Send(new PartyUpdate { Pid = member.Id, PercentHp = other.HealthPercentage });
+            player.Connection.Send(Update(party, member.Id, other.HealthPercentage));
             other.Connection.Send(new PartyAdd { Pid = me.Id, Name = me.Name });
             other.Connection.Send(new PartyLink { Pid = me.Id, Vid = player.Vid });
-            other.Connection.Send(new PartyUpdate { Pid = me.Id, PercentHp = player.HealthPercentage });
+            other.Connection.Send(Update(party, me.Id, player.HealthPercentage));
         }
 
         player.Connection.Send(new PartyParameterOut { DistributeMode = party.DistributeMode });

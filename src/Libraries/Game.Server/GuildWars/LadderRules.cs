@@ -4,7 +4,7 @@ namespace Pallasite.Game.GuildWars;
 public static class LadderRules
 {
     /// <summary>1 when the first side wins, -1 when the second wins, 0 for a draw</summary>
-    public static int Result(int scoreFirst, int scoreSecond) => scoreFirst.CompareTo(scoreSecond);
+    public static int Outcome(int scoreFirst, int scoreSecond) => scoreFirst.CompareTo(scoreSecond);
 
     /// <summary>
     /// What the winner gains and the loser loses: 5 % and 7 % of the loser's ladder points, rounded down; the gain is

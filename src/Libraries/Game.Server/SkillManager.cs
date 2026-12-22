@@ -14,6 +14,9 @@ public class SkillManager : ISkillManager, ILoadable
     private readonly IParserService _parserService;
     private ImmutableArray<SkillData> _skills = ImmutableArray<SkillData>.Empty;
 
+    /// <summary>All of them, for the tools</summary>
+    internal ImmutableArray<SkillData> Skills => _skills;
+
     public SkillManager(IParserService parserService)
     {
         _parserService = parserService;

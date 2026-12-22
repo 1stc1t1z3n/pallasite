@@ -36,6 +36,7 @@
         <Project Path="Tools/Pallasite.HeadlessClient/Pallasite.HeadlessClient.csproj" />
         <Project Path="Tools/Pallasite.LoadTest/Pallasite.LoadTest.csproj" />
         <Project Path="Tools/Pallasite.Manifest/Pallasite.Manifest.csproj" />
+        <Project Path="Tools/Pallasite.WikiExport/Pallasite.WikiExport.csproj" />
     </Folder>
     <Project Path="Core/Core.csproj" />
     <Project Path="CorePluginAPI/CorePluginAPI.csproj" />
