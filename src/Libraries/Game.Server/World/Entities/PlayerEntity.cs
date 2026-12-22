@@ -849,6 +849,37 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         foreach (var member in near) member.AddAlignment(share);
     }
 
+    /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
+    internal int PartyBonusPercent(int sharing, PartyData? party) =>
+        _rates.PartyBonusFor(sharing) + (party is not null && UtcNow - party.CreatedAt >= PartyExperience.TimeBonusAfter
+            ? PartyExperience.TimeBonusPercent : 0);
+
+    /// <summary>
+    /// Who shares the experience of a kill by this player: the killer and each online party member alive, on the
+    /// same map and within <see cref="PartyExperience.Range"/> of the victim.
+    /// </summary>
+    internal int NearPartyMembers(IEntity victim, PlayerEntity?[] into)
+    {
+        into[0] = this;
+        var count = 1;
+        var members = Party?.Members;
+        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
+        {
+            if (members[i].Id == Player.Id) continue;
+            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
+                >= PartyExperience.Range) continue;
+            into[count++] = other;
+        }
+
+        return count;
+    }
+
+    private PlayerEntity?[]? _nearBuffer;
+
+    /// <summary>The members near a kill, reused by every kill of this player (the tick is one thread)</summary>
+    internal PlayerEntity?[] NearBuffer => _nearBuffer ??= new PlayerEntity?[PartyData.MaxMembers];
+
     public async Task ReloadPermissionsAsync()
     {
         Groups.Clear();
