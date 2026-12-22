@@ -92,6 +92,12 @@ internal sealed class Trade
             return;
         }
 
+        if (other.RefusesTrades)
+        {
+            me.SendText(Texts.Trade.RefusedBy, other.Name);
+            return;
+        }
+
         if (!other.CanStartTrade)
         {
             me.SendText(Texts.Trade.OtherCannotTradeNow, other.Name);
@@ -200,11 +206,11 @@ internal sealed class Trade
         Other(side).Player.Connection.Send(Reply(ExchangeEvent.ItemDel, false, slot));
     }
 
-    /// <summary>The yang offered becomes <paramref name="gold"/> (it replaces the last amount); 0 is ignored, as the original</summary>
+    /// <summary>The yang offered becomes <paramref name="gold"/> (it replaces the last amount); 0 takes the offer back</summary>
     internal void SetGold(PlayerEntity who, uint gold)
     {
         var side = SideOf(who);
-        if (_over || gold == 0)
+        if (_over || (gold == 0 && side.Gold == 0))
         {
             return;
         }
@@ -307,6 +313,25 @@ internal sealed class Trade
         Other(changer).Player.SendText(Texts.Trade.Changed, changer.Player.Name);
     }
 
+    /// <summary>
+    /// The bags could not hold the trade: nothing changed, the window stays open with the acceptances taken back and the
+    /// message, so the players can take something out or make room (the original closed it)
+    /// </summary>
+    private void Reopen(PlayerEntity full)
+    {
+        foreach (var side in (ReadOnlySpan<Side>)[_first, _second])
+        {
+            if (side.Accepted)
+            {
+                side.Accepted = false;
+                side.Player.Connection.Send(Reply(ExchangeEvent.Accept, true, 0));
+                Other(side).Player.Connection.Send(Reply(ExchangeEvent.Accept, false, 0));
+            }
+
+            side.Player.SendText(Texts.Trade.NoSpace, full.Name);
+        }
+    }
+
     private bool Tradable(ItemInstance item, out ItemData proto)
     {
         proto = _items.GetItem(item.ItemId)!;
@@ -387,7 +412,7 @@ internal sealed class Trade
             if (!((Inventory)move.To.Inventory).TryPlaceFirstFree(move.Item))
             {
                 Undo(moves);
-                End(Texts.Trade.CancelledNoRoom.Line(move.To.Name));
+                Reopen(move.To);
                 return;
             }
 
@@ -472,7 +497,12 @@ internal sealed class Trade
     /// <summary>The clients: what left a bag, what came into the other, the yang. Their window closes after (End)</summary>
     private static void Notify(List<Move> moves, Side a, Side b)
     {
-        foreach (var move in moves) move.From.SendRemoveItem(WindowType.INVENTORY, (ushort)move.OldPosition);
+        foreach (var move in moves)
+        {
+            move.From.ClearShortcutsOf((ushort)move.OldPosition); // the item left the bag: the shortcut to it goes
+            move.From.SendRemoveItem(WindowType.INVENTORY, (ushort)move.OldPosition);
+        }
+
         foreach (var move in moves) move.To.SendItem(move.Item);
         if (a.Gold != 0 || b.Gold != 0)
         {

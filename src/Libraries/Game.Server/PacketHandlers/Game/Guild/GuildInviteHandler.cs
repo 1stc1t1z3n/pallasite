@@ -28,6 +28,8 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
             return;
         }
 
+        if (!await inviter.IsStillMemberAsync(_guildManager, token)) return;
+
         if (invitee is null)
         {
             inviter.SendText(Texts.Guild.PlayerNotFound);

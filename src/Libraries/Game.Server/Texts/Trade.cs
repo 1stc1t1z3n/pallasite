@@ -91,12 +91,24 @@ public static partial class Texts
             "A troca foi cancelada: {0} ficaria com demasiado yang.",
             "The trade was cancelled: {0} would have too much yang.");
 
-        public static readonly Text CancelledNoRoom = new("trade.cancelled-no-room",
-            "A troca foi cancelada: {0} não tem espaço no inventário.",
-            "The trade was cancelled: {0} has no room in the inventory.");
-
         public static readonly Text Done = new("trade.done",
             "Troca concluída com {0}.",
             "Trade completed with {0}.");
+
+        public static readonly Text RefusedOn = new("trade.refuse-on",
+            "Recusas trocas: ninguém te pode abrir uma janela de troca.",
+            "You refuse trades: nobody can open a trade window with you.");
+
+        public static readonly Text RefusedOff = new("trade.refuse-off",
+            "Voltas a aceitar trocas.",
+            "You accept trades again.");
+
+        public static readonly Text RefusedBy = new("trade.refused-by",
+            "{0} não aceita trocas.",
+            "{0} does not accept trades.");
+
+        public static readonly Text NoSpace = new("trade.no-space",
+            "A troca continua aberta: {0} não tem espaço no inventário. Tirem itens ou libertem espaço e aceitem de novo.",
+            "The trade stays open: {0} has no room in the inventory. Take items out or make room, and accept again.");
     }
 }

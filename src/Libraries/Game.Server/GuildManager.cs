@@ -71,9 +71,25 @@ public class GuildManager : IGuildManager
 
     public async Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default)
     {
+        await PurgeEmptyGuildsAsync(token);
+        var guild = await AddGuildAsync(name, leaderId, withLeader: false, token);
+        WaitingFoundings.TryAdd(guild.Id, 0);
+        return guild;
+    }
+
+    /// <summary>
+    /// Guilds reserved in this process whose founding has not been decided yet: the clean-up never takes them, however
+    /// long the database takes. A founding of another process is protected only by its age.
+    /// </summary>
+    internal static readonly ConcurrentDictionary<uint, byte> WaitingFoundings = new();
+
+    /// <summary>Deletes the guilds with no member that are older than a founding can take (a crash left them)</summary>
+    public async Task PurgeEmptyGuildsAsync(CancellationToken token = default)
+    {
         var old = Now.AddMinutes(-PendingMinutes);
-        await _db.Guilds.Where(x => x.CreatedAt < old && !x.Members.Any()).ExecuteDeleteAsync(token);
-        return await AddGuildAsync(name, leaderId, withLeader: false, token);
+        var waiting = WaitingFoundings.Keys.ToList();
+        await _db.Guilds.Where(x => x.CreatedAt < old && !x.Members.Any() && !waiting.Contains(x.Id))
+            .ExecuteDeleteAsync(token);
     }
 
     // a reserved guild lives this long while its founder is being charged; seconds, in practice
@@ -153,8 +169,11 @@ public class GuildManager : IGuildManager
         return true;
     }
 
-    public async Task AbandonGuildAsync(uint guildId, CancellationToken token = default) =>
+    public async Task AbandonGuildAsync(uint guildId, CancellationToken token = default)
+    {
+        WaitingFoundings.TryRemove(guildId, out _);
         await _db.Guilds.Where(x => x.Id == guildId && !x.Members.Any()).ExecuteDeleteAsync(token);
+    }
 
     public async Task<uint> CreateNewsAsync(uint guildId, string message, uint playerId,
         CancellationToken token = default)

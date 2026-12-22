@@ -178,5 +178,13 @@ public static partial class Texts
 
         public static readonly Text Disbanded = new("guild.disband.done",
             "[Guilda] A guilda {0} foi dissolvida.", "[Guild] The guild {0} was disbanded.");
+
+        public static readonly Text FoundBusy = new("guild.found.busy",
+            "[Guilda] Não podes fundar uma guilda durante uma troca ou numa loja.",
+            "[Guild] You cannot found a guild during a trade or in a shop.");
+
+        public static readonly Text NoLongerMember = new("guild.no-longer-member",
+            "Já não pertences a essa guilda.",
+            "You are no longer in that guild.");
     }
 }
