@@ -71,12 +71,15 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     // When the changes waiting were queued, without a byte on each of them (the channel holds thousands, and each change is paid by every shot,
     // every pickup): every second, and when the queue goes from empty to busy, a sample (how many changes were queued before, and when). The
     // queue is FIFO, so the oldest waiting change is the next one after Committed; the last sample from before it says when it was queued, to about a second.
-    private const int RING = 128; // two minutes of one-second samples; older backlog reads as the oldest sample
+    private const int RING = 128; // a power of two: the slot is a mask // two minutes of one-second samples; older backlog reads as the oldest sample
     private const int SAMPLE_MS = 1000;
     private readonly long[] _ringBefore = new long[RING];
     private readonly int[] _ringAt = new int[RING];
     private readonly object _ringLock = new();
-    private int _ringWrites;
+    private long _ringWrites; // a long: it never wraps, and the slot is the low bits (a negative int would throw in the tick)
+    // the newest sample that left the ring while it still covered a change waiting: a backlog older than the ring keeps growing
+    private int _anchorAt;
+    private bool _hasAnchor;
     private int _lastSampleAt;
     private bool _lagging; // the lag line was logged and the queue has not caught up since
     private long _committed;
@@ -144,21 +147,31 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             var next = Committed + 1; // the number of the oldest change that waits
             lock (_ringLock)
             {
-                var have = Math.Min(_ringWrites, RING);
+                var have = (int)Math.Min(_ringWrites, RING);
                 for (var k = 1; k <= have; k++)
                 {
-                    var i = (_ringWrites - k) % RING;
-                    // the newest sample taken before that change was queued; none: the backlog is older than the samples, the oldest one is the best we know
-                    if (_ringBefore[i] < next || k == have) return TimeSpan.FromMilliseconds(unchecked(Now() - _ringAt[i]));
+                    var i = (int)((_ringWrites - k) & (RING - 1));
+                    // the newest sample taken before that change was queued
+                    if (_ringBefore[i] < next) return TimeSpan.FromMilliseconds(unchecked(Now() - _ringAt[i]));
                 }
+
+                // none in the ring: the backlog is older than its samples; the one that left it covers it, else the oldest we have
+                if (_hasAnchor) return TimeSpan.FromMilliseconds(unchecked(Now() - _anchorAt));
+                if (have > 0) return TimeSpan.FromMilliseconds(unchecked(Now() - _ringAt[(int)((_ringWrites - have) & (RING - 1))]));
             }
 
             return TimeSpan.Zero;
         }
     }
 
-    /// <summary>Milliseconds of the process clock; a difference of two is right across the wrap (every 24 days)</summary>
-    private static int Now() => Environment.TickCount;
+    /// <summary>Tests start the counter of samples near the limit of an int with this</summary>
+    internal long SamplesWritten { set { lock (_ringLock) _ringWrites = value; } }
+
+    /// <summary>The clock of the samples (the host's <see cref="TimeProvider"/>; tests move it)</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
+    /// <summary>Milliseconds of that clock, wrapping like an int; a difference of two is right across the wrap</summary>
+    private int Now() => unchecked((int)(Time.GetTimestamp() / (Time.TimestampFrequency / 1000)));
 
     /// <summary>Called by whoever queued <paramref name="changes"/> changes, after counting them: takes a sample when the queue was empty or the last is a second old. No allocation</summary>
     private void Sample(long pending, int changes)
@@ -168,7 +181,15 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         lock (_ringLock)
         {
             _lastSampleAt = now;
-            var i = _ringWrites++ % RING;
+            if (pending == changes) _hasAnchor = false; // the queue was empty: an anchor of an earlier backlog says nothing
+            var i = (int)(_ringWrites++ & (RING - 1));
+            if (_ringWrites > RING && _ringBefore[i] < Committed + 1)
+            {
+                // the sample that is leaving still says when the next change to be written was queued
+                _anchorAt = _ringAt[i];
+                _hasAnchor = true;
+            }
+
             _ringBefore[i] = Committed + pending - changes;
             _ringAt[i] = now;
         }

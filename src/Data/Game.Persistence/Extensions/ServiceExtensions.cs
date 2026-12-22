@@ -76,6 +76,7 @@ public static class ServiceExtensions
             provider.GetRequiredService<ILogger<WriteBehindQueue>>())
         {
             StopLimit = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WriteBehindOptions>>().Value.StopSeconds),
+            Time = provider.GetService<TimeProvider>() ?? TimeProvider.System,
             LagLimit = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WriteBehindOptions>>().Value.LagWarningSeconds)
         });
         // the queue stops last: the host's own time must hold its limit and what stops before it
