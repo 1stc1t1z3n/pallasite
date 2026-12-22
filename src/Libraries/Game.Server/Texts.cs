@@ -20,6 +20,22 @@ public static class Texts
         "Não foi possível confirmar a melhoria: ela pode ter sido gravada. Vais ser desligado; ao entrares vês o resultado.",
         "The upgrade could not be confirmed: it may have been saved. You will be disconnected; log in again to see the result.");
 
+    public static readonly Text TradesRefusedOn = new("trade.refuse-on",
+        "Recusas trocas: ninguém te pode abrir uma janela de troca.",
+        "You refuse trades: nobody can open a trade window with you.");
+
+    public static readonly Text TradesRefusedOff = new("trade.refuse-off",
+        "Voltas a aceitar trocas.",
+        "You accept trades again.");
+
+    public static readonly Text TradeRefusedBy = new("trade.refused-by",
+        "{0} não aceita trocas.",
+        "{0} does not accept trades.");
+
+    public static readonly Text TradeNoSpace = new("trade.no-space",
+        "A troca continua aberta: {0} não tem espaço no inventário. Tirem itens ou libertem espaço e aceitem de novo.",
+        "The trade stays open: {0} has no room in the bag. Take items out or make room, and accept again.");
+
     public static readonly Text BagFull = new("bag.full",
         "Não tens espaço no inventário.",
         "You have no room in your bag.");
