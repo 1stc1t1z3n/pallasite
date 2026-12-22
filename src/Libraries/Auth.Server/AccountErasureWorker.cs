@@ -130,7 +130,7 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
         var outcome = await eraser.EraseAsync(id, token);
         if (outcome != GameErasure.Done)
         {
-            await ReleaseAsync(db, id, token);
+            await ReleaseAsync(db, id, token); // Waiting: a held market row ends by time, the next run asks again
             if (outcome == GameErasure.Staff) LogStaff(logger, id);
             return false;
         }

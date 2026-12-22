@@ -18,4 +18,8 @@
         <ProjectReference Include="..\..\Data\Core.Caching\Core.Caching.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="Auth.Tests"/>
+    </ItemGroup>
+
 </Project>

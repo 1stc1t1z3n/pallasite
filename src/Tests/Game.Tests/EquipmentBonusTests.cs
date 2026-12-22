@@ -323,4 +323,41 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
             AllPoints().Should().Equal(baseline);
         }, iter: 200, threads: 1); // one player for all the samples
     }
+
+    /// <summary>BAL-14: the penetration resistance passive is the same point as the items' resistance, read on normal hits</summary>
+    [Fact]
+    public void PenetrationResistancePassive_IsThePointTheNormalHitReads()
+    {
+        this[EPoint.RESIST_PENETRATE].Should().Be(0u);
+        _player.AddAffect(0, EApplyType.ANTI_PENETRATE_PCT, 12, 0, -1, 0, isPassive: true);
+        this[EPoint.RESIST_PENETRATE].Should().Be(12u);
+        Wear(Piece(WEAPON, (EApplyType.ANTI_PENETRATE_PCT, 5)));
+
+        this[EPoint.RESIST_PENETRATE].Should().Be(17u, "the passive and the items add up");
+    }
+
+    // ---- the owner's decision (F2-03): no limit on any bonus of the equipment, whoever has the better equipment wins
+
+    [Theory]
+    [InlineData(EApplyType.ATTACK_BONUS_HUMAN, EPoint.ATTACK_BONUS_HUMAN, 50u)]
+    [InlineData(EApplyType.ATTACK_BONUS_SURA, EPoint.ATTACK_BONUS_SURA, 50u)]
+    [InlineData(EApplyType.RESIST_WARRIOR, EPoint.RESIST_WARRIOR, 50u)]
+    [InlineData(EApplyType.BLOCK, EPoint.BLOCK, 80u)]
+    [InlineData(EApplyType.DODGE, EPoint.DODGE, 80u)]
+    public void NoBonusOfTheEquipment_IsLimited_TwoPiecesCountInFull(EApplyType apply, EPoint point, uint expected)
+    {
+        Wear(Piece(WEAPON, (apply, (short)(expected / 2))));
+        Wear(Piece(ARMOR, (apply, (short)(expected / 2))));
+
+        this[point].Should().Be(expected, "the sum counts in full, above 30 % against humans and classes and above 50 % on block and dodge");
+    }
+
+    [Fact]
+    public void BonusAgainstHumans_ThatAddsPastThirtyPercent_GivesTheFullDamage()
+    {
+        Wear(Piece(WEAPON, (EApplyType.ATTACK_BONUS_HUMAN, 20)));
+        Wear(Piece(ARMOR, (EApplyType.ATTACK_BONUS_HUMAN, 20)));
+
+        _player.CalculateAttackBonus(_player, 1000).Should().Be(1400); // the victim is a player too: the human branch
+    }
 }

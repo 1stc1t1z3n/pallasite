@@ -10,8 +10,10 @@ using Pallasite.Auth.Extensions;
 using Pallasite.Auth.Persistence;
 using Pallasite.Caching;
 using Pallasite.Caching.InMemory;
+using Pallasite.Features.DailyEvent;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 
 namespace Pallasite.Single;
@@ -31,6 +33,7 @@ public static class SingleHost
         var hostBuilder = PallasiteHost.CreateBuilder(args);
         hostBuilder.Configuration.AddPallasiteDefaults();
         hostBuilder.Services.AddGameServices();
+        hostBuilder.Services.AddFeature<DailyEventFeature>(); // as in the Game executable
         hostBuilder.Services.AddAuthServices();
         hostBuilder.Services.AddHostedService<GameServer>();
         hostBuilder.Services.AddHostedService<AuthServer>();

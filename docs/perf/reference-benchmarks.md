@@ -84,6 +84,28 @@ S1-148 (branch `perf/regen-e-ritmo`, 2026-12-21, same machine, `--job short`, on
 
 The cost is that of visiting every event on each tick (~1,7 ns each); the ones that run add little. 20 000 is the worst case of every monster group on every map dead at the same time.
 
+### GameEventsBenchmark and KillBenchmark
+
+ADR-008 (branch `feat/features`, 2026-12-22, same machine, .NET SDK 11.0.101, `--job short --iterationTime 250 --iterationCount 12`). One event of the features, with listeners that do almost nothing:
+
+| Listeners | Fact | Modifier | Allocated |
+|--: |--:|--:|--:|
+| 0 | 3.7 ns | 3.2 ns | - |
+| 1 | 62 ns | 63 ns | - |
+| 5 | 181 ns | 168 ns | - |
+
+Almost all of it is the clock, read once more than there are listeners.
+
+A hit raises no event, and a kill by one player raises three: about 10 ns, 0.15 % of a kill. `KillBenchmark` cannot show so little, and what it shows is not settled. All with nobody listening, tiered compilation off, and other work on the machine:
+
+| Comparison | Change (median of the pairs) | 95 % interval |
+|---|--:|--:|
+| `main` to the branch, 60 alternated pairs | +5.7 % | -0.4 % to +14.4 % |
+| `main` to the branch, 42 rounds, process on two threads at high priority | +3.2 % | -5.9 % to +14.6 % |
+| `main` to **a copy of itself**, the same 42 rounds | -4.1 % | -10.8 % to +2.5 % |
+
+Two copies of the same code differ as much as the two versions, so this neither shows a loss nor rules out one under 5 %. The allocation is the same (1.74 to 1.77 KB). Repeat it on a machine with nothing else running before reading more into it.
+
 ## Notes
 
 - **`World_Tick` allocations (S1-82).** Before S1-82, the up to 87 B per tick came almost all from the NSubstitute substitutes, which record every call received. They were `IServerBase.Clock`, read on each mob move, and the `Send` of each connection. With 1000 mobs and 10 players, it was ~70 of ~71 B per tick.

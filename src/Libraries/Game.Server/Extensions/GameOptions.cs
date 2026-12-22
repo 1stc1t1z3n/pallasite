@@ -32,9 +32,13 @@ public class GameOptions
 
     public PrivateShopOptions PrivateShops { get; set; } = new();
 
+    public MarketOptions Market { get; set; } = new();
+
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
     public SashOptions Sash { get; set; } = new SashOptions();
+
+    public DungeonOptions Dungeons { get; set; } = new();
 
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
@@ -58,6 +62,16 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
+public class DungeonOptions
+{
+    /// <summary>Copies that may exist at once in this process (the target of DG-09 is 30). 0: none can be made</summary>
+    public int MaxCopies { get; set; } = 30;
+
+    /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
+    public int IdleSeconds { get; set; } = 300;
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -322,6 +336,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two <c>/war</c> or <c>/nowar</c> commands</summary>
     public int WarCommandSeconds { get; set; } = 3;
+
+    /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
+    public int MembershipCommandSeconds { get; set; } = 2;
 }
 
 public class DropOptions
@@ -536,4 +553,43 @@ public class PrivateShopOptions
 
     /// <summary>Distance a shop keeps from the NPCs and the other shops (0: none): it must not hide the way to a merchant</summary>
     public int MinDistance { get; set; } = 200;
+}
+
+/// <summary>
+/// The player market (docs/design/player-market.md): off until it is finished. <b>Do not turn <see cref="Enabled"/> on before ME3 has the
+/// collection of yang</b>: until then a refund that the character cannot hold goes to a balance nobody can collect.
+/// </summary>
+public class MarketOptions
+{
+    public bool Enabled { get; set; }
+    public byte MinLevel { get; set; } = 20;
+    public int MaxListings { get; set; } = 20;
+    public int MaxListingsPerDay { get; set; } = 40;
+
+    /// <summary>Listings and box rows of an account together</summary>
+    public int MaxTogether { get; set; } = 40;
+
+    /// <summary>The durations a listing may have, in hours (a configured list replaces these, see <c>BindOptions</c>)</summary>
+    public IReadOnlyList<int> AllowedHours { get; set; } = [24, 72];
+
+    /// <summary>For this long only the seller sees a listing, and withdrawing it gives the fee back</summary>
+    public int HiddenSeconds { get; set; } = 60;
+
+    public int ListingFeePercent { get; set; } = 1;
+    public int SaleFeePercent { get; set; } = 4;
+    public int HoldSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// A hold lasts from <see cref="MinHoldSeconds"/> to <see cref="MaxHoldSeconds"/>: a long one lets a row stay held for long (the
+    /// erasure of an account waits for it), a short one leaves no time to pay and seal
+    /// </summary>
+    public bool HoldSecondsIsValid => HoldSeconds is >= MinHoldSeconds and <= MaxHoldSeconds;
+
+    public const int MinHoldSeconds = 10;
+    public const int MaxHoldSeconds = 300;
+    public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
+    public int PurchasesPerDay { get; set; } = 30;
+    public int FightSeconds { get; set; } = 10;
+    public long MinPrice { get; set; } = 100;
+    public long MaxPrice { get; set; } = 1_999_999_999;
 }

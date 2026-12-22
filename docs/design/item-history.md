@@ -114,7 +114,7 @@ is **about 200 to 250 lines per player and hour** (peaks of 600). With 70 bytes 
 
 `Movements:RetentionDays` (**0 by default, off**: nothing is deleted). With a value, the `MovementRetentionService` task
 deletes the oldest lines in batches of `Movements:BatchSize` (2000) every hour (`Movements:Interval`), never in a single
-statement. All the options are in `docs/docs/Configuration/game.md`.
+statement, with a pause of `Movements:Pause` (0.1 s) between two. All the options are in `docs/docs/Configuration/game.md`.
 
 Indexes for the two questions: by item `(ItemId, Id)`; by player and date `(FromPlayerId, At)` and `(ToPlayerId, At)` on
 items, `(PlayerId, At)` on yang; `OperationId` to join an operation. There is no index on the date: the retention reads
@@ -124,6 +124,31 @@ indexes fewer per line written. The migration is `AddMovementLog` on the three p
 `IMovementRepository` (`GetItemTrailAsync`, `GetPlayerItemMovementsAsync`, `GetYangMovementsAsync`,
 `GetOperationAsync`), read only, for the future management API. The tables of sanctions and of the GM command log of
 another item are separate, in the auth database.
+
+### Turning it on with a year of lines behind
+
+**What goes:** every line older than the days set, from the first run, at the start of the server. It cannot be undone: only a backup has them. The items and the yang do not change, only
+the history of how they moved.
+
+**How fast** (22 Dec 2026, MySQL 9.7.2 in a local container with 256 MB of buffer, 2 million lines, loaded machine, the same statements by hand): a batch of 2000 takes 0.24 to 0.3 s,
+so with the pause about **5000 lines a second**. An insert of the game went from 6 ms on average to 12 ms while it ran, and the slowest from 59 to 320 ms; those writes are not in the
+tick. The batches touch only the oldest lines, which the game never writes. A line takes about **415 bytes** with its indexes, more than the 250 estimated above.
+
+| Average of a year | Lines in a year | Disk | To leave 90 days | Every day after |
+|---|---|---|---|---|
+| 50 players, 6 hours a day | 27 million | 11 GB | 20 million, about 1 hour | 75 thousand, seconds |
+| 500 players, 6 hours a day | 270 million | 110 GB | 205 million, about 11 hours | 750 thousand, 3 minutes |
+
+It can be stopped at any point and goes on at the next run. MySQL uses the space again but does not give it back to the disk without an `OPTIMIZE TABLE`, which needs a stop.
+
+### How long (proposal, waiting for the owner)
+
+| | Proposal | Why |
+|---|---|---|
+| Item and yang movements | **90 days** | A theft or a scam is reported in days, and a copy of items shows in weeks. It is also what the logins and the commands of the backoffice are kept for, so the three tell the same story. 180 days would double the disk for cases that are rare. A case still open near the end is exported before it goes |
+| Staff commands (`GmCommandLog:RetentionDays`) | **365 days** | An abuse of the staff is often found late, the table is tiny, and it is about the staff more than about the players |
+
+The defaults stay at 0 (nothing is deleted) until the owner decides: **"May the server delete, for good, item and yang movements after 90 days and staff commands after a year?"**
 
 ## Performance
 

@@ -11,11 +11,13 @@ using Pallasite.API.PluginTypes;
 namespace Pallasite.Game.PacketHandlers.Game;
 
 // S2-18: the client sends these packets for features the server does not have yet. Each is read (the connection
-// stays) and answered with one text, or with nothing. A feature that arrives removes its packets from here and gets
-// its own handler: the packet manager takes the last handler it finds, so two handlers for one packet would be a
-// silent choice, and docs/design/client-packets.md says where each feature goes.
+// stays) and answered with one text, or with nothing. A system of the core that arrives removes its packets from here
+// and gets its own handler: the packet manager takes the last handler it finds, so two handlers for one packet would be
+// a silent choice. A feature (ADR-008) leaves them: these are placeholders, and its handler takes over while it is on.
+// docs/design/client-packets.md says where each feature goes.
 
 /// <summary>The item shop storage (the mall, S2-60): one line to the player. The safebox has its own handlers (<see cref="StorageHandlers"/>).</summary>
+[PlaceholderHandler]
 public class MallNotAvailableHandler :
     IGamePacketHandler<MallCheckout>
 {
@@ -30,6 +32,7 @@ public class MallNotAvailableHandler :
 }
 
 /// <summary>The search of the private shops (a later step of S2-62): one line to the player, nothing for closing the search</summary>
+[PlaceholderHandler]
 public class PrivateShopNotAvailableHandler :
     IGamePacketHandler<PrivateShopSearch>,
     IGamePacketHandler<PrivateShopSearchBuy>,
@@ -52,6 +55,7 @@ public class PrivateShopNotAvailableHandler :
 }
 
 /// <summary>Packets of features the server has not got (fishing, guild bank, name change...): read, nothing answered</summary>
+[PlaceholderHandler]
 public class IgnoredClientPacketsHandler :
     IGamePacketHandler<ItemDropMoney>,
     IGamePacketHandler<WarpRequest>,
@@ -61,8 +65,6 @@ public class IgnoredClientPacketsHandler :
     IGamePacketHandler<QuestConfirmAnswer>,
     IGamePacketHandler<ScriptSelectItem>,
     IGamePacketHandler<PartyUseSkill>,
-    IGamePacketHandler<GuildRemoveMemberRequest>,
-    IGamePacketHandler<GuildChangeMemberGrade>,
     IGamePacketHandler<GuildUseSkill>,
     IGamePacketHandler<GuildChargeGsp>,
     IGamePacketHandler<GuildDepositMoney>,
@@ -78,8 +80,6 @@ public class IgnoredClientPacketsHandler :
     public Task ExecuteAsync(GamePacketContext<QuestConfirmAnswer> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<ScriptSelectItem> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<PartyUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<GuildRemoveMemberRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<GuildChangeMemberGrade> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildChargeGsp> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildDepositMoney> ctx, CancellationToken token = default) => Task.CompletedTask;

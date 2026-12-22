@@ -586,6 +586,37 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await GuildRowAsync(_alpha)).Wins.Should().Be(1u);
     }
 
+    [Fact]
+    public async Task StartWithoutTheDatabase_RefusesDeclarations_AndReadsAgainUntilItWorksAsync()
+    {
+        var store = new GuildWarStore(_services.GetRequiredService<IServiceScopeFactory>());
+        var reads = 0;
+        _wars.Dispose();
+        _wars = NewManager();
+        _wars.ReadWars = async token =>
+        {
+            if (++reads <= 2) throw new InvalidOperationException("the database is down");
+            return await store.LoadAsync(token);
+        };
+
+        await _wars.LoadAsync(); // the first read fails
+        reads.Should().Be(1);
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        _ana.Chat.Should().Contain(Say(Texts.War.NotReady));
+        (await RowsAsync()).Should().BeEmpty("nothing was declared while the wars were not read");
+
+        for (var i = 0; i < 30 && reads < 3; i++) // the loop tries again every few seconds
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        reads.Should().Be(3, "two failed reads, then the one that works");
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        (await RowsAsync()).Should().ContainSingle();
+    }
+
     // ---- a restart
 
     [Fact]
@@ -623,6 +654,136 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await AdvanceAsync(TimeSpan.FromMinutes(40));
         (await RowsAsync()).Single().Status.Should().Be(GuildWarStatus.Ended, "and a due end too, with its end time kept");
         (await GuildRowAsync(_alpha)).Draws.Should().Be(1u);
+    }
+
+    // ---- members leaving and being expelled
+
+    [Fact]
+    public async Task TryRemoveMember_RemovesTheMemberAndStartsTheWaitingTime_OnlyOfThatGuildAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await guilds.TryRemoveMemberAsync(_bravo, BEN)).Should().BeFalse("Ben is a member of Alpha, not of Bravo");
+        (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().Be(0);
+
+        (await guilds.TryRemoveMemberAsync(_alpha, BEN)).Should().BeTrue();
+        (await db.GuildMembers.AsNoTracking().AnyAsync(x => x.PlayerId == BEN)).Should().BeFalse();
+        (await db.Players.AsNoTracking().FirstAsync(x => x.Id == BEN)).GuildId.Should().BeNull();
+        (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task TryRemoveMember_IsRefusedWhileTheGuildWaitsToFightOrFights_AndNothingChangesAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+
+        await _wars.AcceptAsync(_cris.Entity, "Alpha");
+        (await guilds.TryRemoveMemberAsync(_alpha, BEN)).Should().BeFalse("waiting to start");
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
+        (await guilds.TryRemoveMemberAsync(_alpha, BEN)).Should().BeFalse("running");
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.AsNoTracking().AnyAsync(x => x.PlayerId == BEN)).Should().BeTrue();
+        (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().Be(0, "a refused removal starts no waiting time");
+    }
+
+    [Fact]
+    public async Task SetMemberRank_GivesRanksTwoToFifteen_OnlyToMembersOfThatGuild_AndNeverToTheOwnerAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await guilds.SetMemberRankAsync(_alpha, BEN, 6)).Should().BeTrue();
+        (await db.GuildMembers.AsNoTracking().SingleAsync(x => x.PlayerId == BEN)).RankPosition.Should().Be(6);
+        (await guilds.SetMemberRankAsync(_alpha, BEN, 1)).Should().BeFalse("rank 1 is the owner's");
+        (await guilds.SetMemberRankAsync(_alpha, BEN, 16)).Should().BeFalse("there are 15 ranks");
+        (await guilds.SetMemberRankAsync(_bravo, BEN, 5)).Should().BeFalse("Ben is not in Bravo");
+        (await guilds.SetMemberRankAsync(_alpha, ANA, 5)).Should().BeFalse("the owner keeps rank 1");
+        (await db.GuildMembers.AsNoTracking().SingleAsync(x => x.PlayerId == ANA)).RankPosition.Should().Be(1);
+    }
+
+    /// <summary>
+    /// A removal and the accept of a war on the same guild: the accept is half done (its transaction holds the guild's row, the war is
+    /// Waiting but not committed) when the removal starts. The removal waits for it and then sees the war: the war wins, nobody leaves.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+#pragma warning disable xUnit1026 // the provider picks the database (TestDatabases.CurrentProvider), not the body
+    public Task MemberRemovalRacingTheAccept_WaitsForIt_AndIsRefusedAsync(DatabaseProvider provider) => RemovalRacingTheAcceptAsync(false);
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public Task DisbandRacingTheAccept_WaitsForIt_AndIsRefusedAsync(DatabaseProvider provider) => RemovalRacingTheAcceptAsync(true);
+#pragma warning restore xUnit1026
+
+    private async Task RemovalRacingTheAcceptAsync(bool disband)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        var war = (await RowsAsync()).Single();
+        await using var acceptScope = _services.CreateAsyncScope();
+        var acceptDb = acceptScope.ServiceProvider.GetRequiredService<GameDbContext>();
+        await using var accepting = await acceptDb.Database.BeginTransactionAsync(ct);
+        await acceptDb.Guilds.Where(x => x.Id == _alpha).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), ct);
+
+        await acceptDb.GuildWars.Where(x => x.Id == war.Id).ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, GuildWarStatus.Waiting)
+            .SetProperty(w => w.StartsAt, DateTime.UtcNow).SetProperty(w => w.EndsAt, DateTime.UtcNow.AddMinutes(5)), ct);
+
+        var removal = Task.Run(async () =>
+        {
+            await using var scope = _services.CreateAsyncScope();
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            return disband ? await guilds.TryDisbandGuildAsync(_alpha) : await guilds.TryRemoveMemberAsync(_alpha, BEN);
+        }, ct);
+        await Task.Delay(300, ct);
+        removal.IsCompleted.Should().BeFalse("the removal waits for the row of the guild");
+
+        await accepting.CommitAsync(ct);
+
+        (await removal).Should().BeFalse("the war was accepted first");
+        await using var check = _services.CreateAsyncScope();
+        (await check.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.AsNoTracking().AnyAsync(x => x.PlayerId == BEN, ct)).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// A declaration from another core arrives before the read at start: the war is in memory already. The read then adds the wars that
+    /// are not in memory (the other one of the database) and not the one that is: each war once.
+    /// </summary>
+    [Fact]
+    public async Task ReadingTheWars_AfterTheMessageOfOne_AddsTheOthers_AndNotThatOneAgainAsync()
+    {
+        var fresh = NewManager();
+        var soon = DateTime.UtcNow.AddMinutes(5);
+        fresh.Apply(new GuildWarManager.Message
+        {
+            OwnerCore = Guid.NewGuid(), Kind = GuildWarManager.MessageKind.Declared, WarId = 77, A = _alpha, B = _bravo, NameA = "Alpha",
+            NameB = "Bravo", DeclaredBy = _alpha, ExpiresAt = soon
+        });
+        fresh.WarCount.Should().Be(1, "the message put the war in memory");
+
+        fresh.ReadWars = _ => Task.FromResult(new[]
+        {
+            new StoredWar(77, _alpha, _bravo, "Alpha", "Bravo", _alpha, 0, GuildWarStatus.Declared, soon, null, null, null, 0, 0),
+            new StoredWar(78, _alpha, _charlie, "Alpha", "Charlie", _alpha, 0, GuildWarStatus.Declared, soon, null, null, null, 0, 0),
+        });
+        await fresh.LoadWarsAsync();
+
+        fresh.WarCount.Should().Be(2, "war 77 once, and war 78 that only the read knew");
+        fresh.Dispose();
+    }
+
+    /// <summary>A war message that came before the read at start put the war in memory: the read does not add it a second time</summary>
+    [Fact]
+    public async Task ReadingTheWars_TwiceOrAfterTheirMessage_KeepsEachWarOnceAsync()
+    {
+        await StartWarAsync();
+        _wars.WarCount.Should().Be(1);
+        var fresh = NewManager();
+        await fresh.LoadWarsAsync();
+        await fresh.LoadWarsAsync(); // the read again (the retry of the start, or a message that came first)
+        fresh.WarCount.Should().Be(1);
+        fresh.Dispose();
     }
 
     // ---- disbanding and deleting

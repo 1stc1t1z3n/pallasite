@@ -55,10 +55,21 @@ public interface IGuildManager
     /// last slot at once never both get in</summary>
     /// <returns><c>false</c> if the guild is full or gone (nothing changed)</returns>
     Task<bool> AddMemberAsync(uint guildId, uint inviteeId, byte rank, CancellationToken token = default);
+    /// <summary>
+    /// Removes a member of that guild (it leaves or is expelled) and starts its withdraw penalty, unless the guild has a guild war
+    /// that waits to start or runs: checked in the same transaction as the removal
+    /// </summary>
+    /// <returns><c>false</c> if the guild is at war or the player is not one of its members (nothing changed)</returns>
+    Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default);
+
     /// <summary>Removes the member and starts its withdraw penalty</summary>
     Task RemoveMemberAsync(uint playerId, CancellationToken token = default);
     Task<GuildJoinPenalty> GetJoinPenaltyAsync(uint playerId, CancellationToken token = default);
     /// <returns><c>false</c> if the player is not a member of the guild (nothing changed)</returns>
+    /// <summary>Gives a member of that guild a rank (2 to 15; 1 is the owner's)</summary>
+    /// <returns><c>false</c> if the player is not a member of that guild or the rank is not one that can be given</returns>
+    Task<bool> SetMemberRankAsync(uint guildId, uint playerId, byte rank, CancellationToken token = default);
+
     Task<bool> SetLeaderAsync(uint guildId, uint playerId, bool toggle, CancellationToken token = default);
 
     /// <summary>

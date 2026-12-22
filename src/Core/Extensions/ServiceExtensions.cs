@@ -44,7 +44,9 @@ public static class ServiceExtensions
                     x.IsAssignableTo(typeof(IPacketHandler)) &&
                     x is { IsClass: true, IsAbstract: false, IsInterface: false })
                 .OrderBy(x => x.FullName)
-                .ToArray();
+                .ToArray<Type>();
+            // last, so they win over the placeholders of the core: the packet manager takes the last handler
+            handlerTypes = [.. handlerTypes, .. packetLocationProvider.GetFeatureHandlers()];
             var logger = provider.GetRequiredService<ILogger<IPacketHandler>>();
             if (logger.IsEnabled(LogLevel.Debug))
             {
@@ -69,6 +71,7 @@ public static class ServiceExtensions
     public static IServiceCollection AddCoreServices(this IServiceCollection services,
         IConfiguration configuration)
     {
+        ArgumentNullException.ThrowIfNull(configuration);
         services.AddCustomLogging(configuration);
         services.AddSingleton(_ => TimeProvider.System);
         services.AddSingleton<ServerClock>();
@@ -109,20 +112,22 @@ public static class ServiceExtensions
         // sink to console
         config.WriteTo.Console(outputTemplate: MESSAGE_TEMPLATE);
 
-        // sink to rolling file
-        config.WriteTo.File($"{Directory.GetCurrentDirectory()}/logs/api.log",
-            fileSizeLimitBytes: 10 * 1024 * 1024,
-            buffered: true,
-            outputTemplate: MESSAGE_TEMPLATE);
+        // sink to files
+        var files = configuration.GetSection(LogFileOptions.Section).Get<LogFileOptions>() ?? new();
+        if (files.KeepDays > 0) LogFiles.AddTo(config, Path.GetFullPath(files.Folder), files, MESSAGE_TEMPLATE);
 
         config.ReadFrom.Configuration(configuration);
 
         // finally, create the logger
+        var logger = config.CreateLogger();
+        if (files.KeepDays > 0) logger.Information("Log files are in {Folder} and kept for {Days} days (LogFiles:KeepDays)", Path.GetFullPath(files.Folder), files.KeepDays);
+        else logger.Warning("There are no log files, only the console: LogFiles:KeepDays is {Days}", files.KeepDays);
         services.AddLogging(x =>
         {
             x.ClearProviders();
-            x.AddSerilog(config.CreateLogger());
+            x.AddSerilog(logger, dispose: true); // the last lines are still in memory when the host stops
         });
         return services;
     }
+
 }

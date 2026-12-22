@@ -1,0 +1,261 @@
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite;
+using Pallasite.API;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types.Guild;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Guild;
+using Pallasite.Game;
+using Pallasite.Game.Persistence;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>A server where a war starts at once, and which remembers what the guild handlers told the other processes</summary>
+public sealed class GuildMembersServer : IAsyncLifetime
+{
+    public TestServer Server { get; private set; } = null!;
+    public System.Collections.ObjectModel.Collection<(uint Guild, uint Player)> Announced { get; } = [];
+
+    public async ValueTask InitializeAsync()
+    {
+        Server = new TestServer
+        {
+            GameSettings = o =>
+            {
+                o.Guild.WarMinMembers = 1;
+                o.Guild.WarStartSeconds = 1;
+                o.Guild.WarSeconds = 300;
+                o.Guild.MembershipCommandSeconds = 0; // the scenarios send several commands in a row; one test sets it
+            },
+            ReplaceServices = services => services.AddSingleton<IGuildSync>(new Recorder(Announced))
+        };
+        await Server.InitializeAsync();
+    }
+
+    public async ValueTask DisposeAsync() => await Server.DisposeAsync();
+
+    private sealed class Recorder(System.Collections.ObjectModel.Collection<(uint Guild, uint Player)> announced) : IGuildSync
+    {
+        public Task AnnounceRemovedAsync(uint guildId) => AnnounceChangedAsync(guildId, 0);
+
+        public Task AnnounceChangedAsync(uint guildId, uint playerId)
+        {
+            lock (announced) announced.Add((guildId, playerId));
+            return Task.CompletedTask;
+        }
+    }
+}
+
+/// <summary>Expelling and leaving: who may, who cannot be, the waiting time, a guild at war, and the other processes told</summary>
+public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixture<GuildMembersServer>
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+    private TestServer Server => fixture.Server;
+
+    private static string Pt(Text text, params object[] args) => args.Length switch
+    {
+        0 => text.Format(Language.Pt),
+        1 => text.Format(Language.Pt, args[0]),
+        _ => text.Format(Language.Pt, args[0], args[1]),
+    };
+
+    /// <summary>A guild led by <paramref name="leader"/> with these members (rank 2 may expel, rank 3 may not)</summary>
+    private async Task<uint> FoundAsync(string leader, string name, params (string Member, byte Rank)[] members)
+    {
+        uint id;
+        using (var scope = Server.Services.CreateScope())
+        {
+            var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+            id = (await guilds.CreateGuildAsync(name, Server.Player(leader).Player.Id)).Id;
+            await guilds.ChangePermissionAsync(id, 2, GuildRankPermissions.REMOVE_MEMBER);
+            foreach (var (member, rank) in members) await guilds.AddMemberAsync(id, Server.Player(member).Player.Id, rank);
+        }
+
+        foreach (var name_ in members.Select(m => m.Member).Prepend(leader))
+        {
+            var player = Server.Player(name_);
+            await Server.OnTheTickAsync(async () => await player.RefreshGuildAsync());
+        }
+
+        return id;
+    }
+
+    private async Task<HeadlessClient> EnterAsync(string name, CancellationToken ct) => (await Server.EnterGameAsync(name.ToLowerInvariant(), name, ct)).Item1;
+
+    private async Task<(bool Member, bool Penalty)> StateAsync(string name)
+    {
+        using var scope = Server.Services.CreateScope();
+        var id = Server.Player(name).Player.Id;
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var penalty = await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(id);
+        return (await db.GuildMembers.AnyAsync(x => x.PlayerId == id), penalty.WithdrawDays > 0);
+    }
+
+    [Fact]
+    public async Task Expel_AndLeave_FollowTheRulesAndTellTheOtherProcessesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ana = await EnterAsync("Membros1", ct);
+        await using var ben = await EnterAsync("Membros2", ct);
+        await using var cris = await EnterAsync("Membros3", ct);
+        await using var dan = await EnterAsync("Membros4", ct);
+        await using var eva = await EnterAsync("Membros5", ct);
+        _ = eva;
+        var guild = await FoundAsync("Membros1", "MembrosA", ("Membros2", 2), ("Membros3", 3), ("Membros4", 3), ("Membros5", 3));
+        uint Id(string n) => Server.Player(n).Player.Id;
+
+        // a rank without the right to expel is refused, and nothing changes
+        await cris.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros4") }, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNoRight), Timeout, ct);
+        (await StateAsync("Membros4")).Should().Be((true, false));
+
+        // the owner is never expelled, nobody expels themself, and a stranger is not a member
+        await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros1") }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelOwner), Timeout, ct);
+        await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros1") }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelSelf), Timeout, ct);
+        await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = 424_242 }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNotMember), Timeout, ct);
+
+        // a rank with the right expels: the member is told, the row is gone, the waiting time runs, the others are told
+        await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros3") }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Membros3"), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Expelled, "MembrosA", 1), Timeout, ct);
+        Server.Player("Membros3").Player.GuildId.Should().BeNull();
+        (await StateAsync("Membros3")).Should().Be((false, true));
+        lock (fixture.Announced) fixture.Announced.Should().Contain((guild, 0u));
+
+        // leaving: the same waiting time; the owner cannot
+        await dan.ChatAsync("/guild_leave", ct);
+        await dan.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Left, "MembrosA", 1), Timeout, ct);
+        (await StateAsync("Membros4")).Should().Be((false, true));
+        await ana.ChatAsync("/guild_leave", ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.LeaveOwner), Timeout, ct);
+        (await StateAsync("Membros1")).Member.Should().BeTrue();
+
+        (await StateAsync("Membros5")).Member.Should().BeTrue(); // nobody else was touched
+    }
+
+    [Fact]
+    public async Task AGuildAtWar_KeepsItsMembers_WhoLeaveOrAreExpelledAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ana = await EnterAsync("Guerreiro1", ct);
+        await using var ben = await EnterAsync("Guerreiro2", ct);
+        await using var cris = await EnterAsync("Guerreiro3", ct);
+        await FoundAsync("Guerreiro1", "GuerreiroA", ("Guerreiro2", 3));
+        await FoundAsync("Guerreiro3", "GuerreiroB");
+
+        await ana.ChatAsync("/war GuerreiroB 0", ct);
+        await cris.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.ReceiveDeclare, Timeout, ct);
+        await cris.ChatAsync("/war GuerreiroA", ct);
+        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
+
+        await ben.ChatAsync("/guild_leave", ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.LeaveAtWar), Timeout, ct);
+        await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Guerreiro2").Player.Id }, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelAtWar), Timeout, ct);
+        (await StateAsync("Guerreiro2")).Should().Be((true, false));
+    }
+
+    private async Task<byte> RankAsync(string name)
+    {
+        using var scope = Server.Services.CreateScope();
+        var id = Server.Player(name).Player.Id;
+        return await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.AsNoTracking().Where(x => x.PlayerId == id).Select(x => x.RankPosition).SingleAsync();
+    }
+
+    [Fact]
+    public async Task ChangeRank_FollowsTheRules_TellsTheGuildAndTheOtherProcessesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ana = await EnterAsync("Cargo1", ct); // owner
+        await using var ben = await EnterAsync("Cargo2", ct); // leader, rank 4
+        await using var cris = await EnterAsync("Cargo3", ct); // rank 4, no leader flag
+        await using var dan = await EnterAsync("Cargo4", ct); // rank 8
+        var guild = await FoundAsync("Cargo1", "CargoA", ("Cargo2", 4), ("Cargo3", 4), ("Cargo4", 8));
+        using (var scope = Server.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().SetLeaderAsync(guild, Server.Player("Cargo2").Player.Id, true, ct);
+        uint Id(string n) => Server.Player(n).Player.Id;
+        async Task AskAsync(HeadlessClient who, string target, byte grade) => await who.SendAsync(new GuildChangeMemberGrade { PlayerId = Id(target), Grade = grade }, ct);
+
+        // a member who is not a leader cannot
+        await AskAsync(cris, "Cargo4", 9);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeNoRight), Timeout, ct);
+        // a leader who is not the owner: not the owner, not a peer, not above their own rank
+        await AskAsync(ben, "Cargo1", 5);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeOwner), Timeout, ct);
+        await AskAsync(ben, "Cargo3", 9);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeAbove), Timeout, ct);
+        await AskAsync(ben, "Cargo4", 2);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeAbove), Timeout, ct);
+        (await RankAsync("Cargo4")).Should().Be(8);
+
+        // below their own rank it works: the guild is told, the rank is in the database, the other processes are told
+        await AskAsync(ben, "Cargo4", 9);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo4", 9), Timeout, ct);
+        var told = await cris.WaitForAsync<GuildMemberGradePacket>(p => p.PlayerId == Id("Cargo4"), Timeout, ct);
+        told.Grade.Should().Be(9);
+        (await RankAsync("Cargo4")).Should().Be(9);
+        lock (fixture.Announced) fixture.Announced.Should().Contain((guild, Id("Cargo4")));
+
+        // the owner may give any rank from 2 down; rank 1 is the owner's
+        await AskAsync(ana, "Cargo3", 2);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.GradeDone, "Cargo3", 2), Timeout, ct);
+        await AskAsync(ana, "Cargo3", 1);
+        await ana.SyncAsync(ct);
+        (await RankAsync("Cargo3")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Expel_OfTheOwnRankOrAbove_IsRefused_BelowIsAllowedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ana = await EnterAsync("Rango1", ct); // owner
+        await using var ben = await EnterAsync("Rango2", ct); // rank 2: may expel
+        await using var cris = await EnterAsync("Rango3", ct); // rank 2: a peer
+        await using var dan = await EnterAsync("Rango4", ct); // rank 3
+        _ = (cris, dan);
+        await FoundAsync("Rango1", "RangoA", ("Rango2", 2), ("Rango3", 2), ("Rango4", 3));
+        uint Id(string n) => Server.Player(n).Player.Id;
+
+        await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Rango3") }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelAbove), Timeout, ct);
+        (await StateAsync("Rango3")).Member.Should().BeTrue("a peer is not expelled");
+
+        await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Rango4") }, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Rango4"), Timeout, ct);
+
+        await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Rango3") }, ct); // the owner expels any rank
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Rango3"), Timeout, ct);
+    }
+
+    [Fact]
+    public async Task TheGuildCommands_OfOnePlayer_GoAFewSecondsApartAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = Server.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Guild;
+        await using var ana = await EnterAsync("Ritmo1", ct);
+        await using var ben = await EnterAsync("Ritmo2", ct);
+        await using var cris = await EnterAsync("Ritmo3", ct);
+        _ = (ben, cris);
+        await FoundAsync("Ritmo1", "RitmoA", ("Ritmo2", 3), ("Ritmo3", 3));
+        options.MembershipCommandSeconds = 30;
+        try
+        {
+            await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Ritmo2").Player.Id }, ct);
+            await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Ritmo2"), Timeout, ct);
+            await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Ritmo3").Player.Id }, ct);
+            await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.TooFast), Timeout, ct);
+            (await StateAsync("Ritmo3")).Member.Should().BeTrue("the second command did nothing");
+        }
+        finally
+        {
+            options.MembershipCommandSeconds = 0;
+        }
+    }
+}
