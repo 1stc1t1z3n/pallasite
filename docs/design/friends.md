@@ -38,7 +38,11 @@ alone (size 4). Sub header 3 of the original (an invitation) and 4 (mobile) are 
    `MessengerLogout` for a friend who is offline), which is how a client adds a name to its list. On `n` the asker is
    told it was refused. A request that is not answered in `RequestSeconds` ends with "did not answer" for the asker.
 4. Remove: the client removes the name from its own list when it sends 0x43/2; the server removes the friend from
-   that player's stored list and tells nothing back. The other side keeps its row, as in the original.
+   that player's stored list. The other side keeps its row, as in the original, but from then on sees the remover
+   offline, hears no login or logout of it and gets no online state at login: presence is shown only while both
+   lists have each other. If the remover asks the other player again and that one still lists the remover, the missing
+   row is written at once, no question is asked, both are told and presence works again. If the other one asks the
+   remover, it is a normal request.
 5. While the player is in the game, every login and logout of one of the friends sends `MessengerLogin` or
    `MessengerLogout`, also when the friend is on another core.
 6. `/setblockmode N` keeps the mask with the character and echoes it. Only the friend-request bit (16) acts here.
@@ -47,6 +51,13 @@ alone (size 4). Sub header 3 of the original (an invitation) and 4 (mobile) are 
 
 - The name is at most 24 characters; it must be a player online (this core or another). Not oneself, not a player
   already on the list, not while the list is full (`Game:Friends:MaxFriends`).
+- A request lives in the shared cache while it waits (`friends:req:<asker>:<target>`): an answer consumes it, so one that
+  comes after the request expired, or was withdrawn because the asker left, changes nothing.
+- The pace of requests per minute is counted by character in the shared cache, not by session or core.
+- A character that exists but is offline gets the same answers as an online one that does not reply ("request sent",
+  later "did not answer"); only a name that belongs to no character is said so.
+- An asker who was not answered cannot reach the same player again for `RepeatSeconds` (shown as sent, delivered to
+  nobody); an answer lifts it. A few accounts cannot keep one player's waiting places full.
 - One pending request per pair: a second one to the same player while the first waits is refused with a text.
 - `RequestsPerMinute` limits every request a player sends, whatever follows; `MaxPendingPerTarget` limits how many
   wait on one player. A request that goes over is dropped without a word to the other player.

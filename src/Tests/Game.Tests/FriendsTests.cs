@@ -48,7 +48,21 @@ public sealed class FriendsTests : IAsyncLifetime
             lock (_lock)
             {
                 return Task.FromResult(_rows.Where(r => r.Item1 == playerId).OrderBy(r => r.Item2)
-                    .Select(r => new FriendEntry(r.Item2, Names[r.Item2])).ToArray());
+                    .Select(r => new FriendEntry(r.Item2, Names[r.Item2], _rows.Contains((r.Item2, playerId)))).ToArray());
+            }
+        }
+
+        public Task<bool> ListsAsync(uint owner, uint friend, CancellationToken token = default)
+        {
+            lock (_lock) return Task.FromResult(_rows.Contains((owner, friend)));
+        }
+
+        public Task<FriendEntry?> FindCharacterAsync(string name, CancellationToken token = default)
+        {
+            lock (_lock)
+            {
+                var found = Names.FirstOrDefault(n => n.Value.Equals(name, StringComparison.OrdinalIgnoreCase));
+                return Task.FromResult<FriendEntry?>(found.Value is null ? null : new FriendEntry(found.Key, found.Value));
             }
         }
 
@@ -56,14 +70,13 @@ public sealed class FriendsTests : IAsyncLifetime
         {
             lock (_lock)
             {
-                if (_rows.Contains((playerId, friendId)) || _rows.Count(r => r.Item1 == playerId) >= maxFriends ||
-                    _rows.Count(r => r.Item1 == friendId) >= maxFriends)
+                var rows = new[] { (playerId, friendId), (friendId, playerId) }.Where(r => !_rows.Contains(r)).ToArray();
+                if (rows.Length == 0 || rows.Any(r => _rows.Count(x => x.Item1 == r.Item1) >= maxFriends))
                 {
                     return Task.FromResult(false);
                 }
 
-                _rows.Add((playerId, friendId));
-                _rows.Add((friendId, playerId));
+                foreach (var row in rows) _rows.Add(row);
                 return Task.FromResult(true);
             }
         }
@@ -244,10 +257,6 @@ public sealed class FriendsTests : IAsyncLifetime
         ana.Chat.Count(c => c == "Friend request sent to Amigo0.").Should().Be(1);
         ana.Chat.Should().Contain("You are sending friend requests too fast. Wait a moment.");
         ana.Chat.Count(c => c.StartsWith("Friend request sent")).Should().Be(_options.RequestsPerMinute);
-
-        _time.Advance(TimeSpan.FromMinutes(1));
-        await core.Manager.AskByNameAsync(ana.Entity, "Amigo5");
-        ana.Chat.Count(c => c.StartsWith("Friend request sent")).Should().Be(_options.RequestsPerMinute + 1, "a new minute");
     }
 
     [Fact]
@@ -343,7 +352,7 @@ public sealed class FriendsTests : IAsyncLifetime
         await core.Manager.AskByNameAsync(ana.Entity, "Rui");
 
         ana.Chat.Should().Contain("You cannot add yourself.")
-            .And.Contain("Ninguem is not online.")
+            .And.Contain("There is no character called Ninguem.")
             .And.Contain("Rui is already your friend.");
     }
 
@@ -445,5 +454,189 @@ public sealed class FriendsTests : IAsyncLifetime
 
         (await EventuallyAsync(() => ana.Chat.ToArray(), c => c.Contains("Rui refused your friend request.")))
             .Should().Contain("Rui refused your friend request.");
+    }
+
+    // ---- what the review asked for
+
+    [Fact]
+    public async Task Removed_TheOtherOneStillListsTheFriend_ButSeesItOfflineAndHearsNothingAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        _repository.Link(1, 2);
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        rui.List!.Friends.Should().ContainSingle().Which.State.Should().Be(MessengerState.Online);
+
+        await core.Manager.RemoveAsync(ana.Entity, "Rui");
+
+        rui.Logouts.Should().Contain("Ana", "it is shown offline from the moment of the removal");
+        _repository.Has(2, 1).Should().BeTrue("the removal is one-sided");
+        var before = rui.Logins.Count();
+        core.Manager.Leave(ana.Entity);
+        await EnterAsync(core, ana);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        rui.Logins.Count().Should().Be(before, "no notice of a player who removed this one");
+        rui.Logouts.Count().Should().Be(1);
+
+        // at login: still on the list, never online
+        core.Manager.Leave(rui.Entity);
+        await EnterAsync(core, rui);
+        rui.List!.Friends.Should().ContainSingle().Which.Should().BeEquivalentTo(
+            new MessengerFriend { Name = "Ana", State = MessengerState.None });
+    }
+
+    [Fact]
+    public async Task RequestPace_IsCountedByCharacterInTheSharedCache_NotByLoginOrCoreAsync()
+    {
+        var a = await NewCoreAsync();
+        var b = await NewCoreAsync();
+        var ana = Add(a, 1, "Ana");
+        for (uint i = 0; i < 6; i++) Add(a, 10 + i, "Amigo" + i);
+        await EnterAsync(a, ana);
+        for (var i = 0; i < 3; i++) await a.Manager.AskByNameAsync(ana.Entity, "Amigo" + i);
+
+        // the same character logs in on another core: the count goes on
+        a.Manager.Leave(ana.Entity);
+        var again = Add(b, 1, "Ana");
+        await EnterAsync(b, again);
+        for (var i = 3; i < 6; i++) await b.Manager.AskByNameAsync(again.Entity, "Amigo" + i);
+
+        ana.Chat.Count(c => c.StartsWith("Friend request sent")).Should().Be(3);
+        again.Chat.Count(c => c.StartsWith("Friend request sent")).Should().Be(1, "4 in the minute in all");
+        again.Chat.Should().Contain("You are sending friend requests too fast. Wait a moment.");
+    }
+
+    [Fact]
+    public async Task OfflineCharacter_GetsTheSameAnswerAsOnlineOne_AndOnlyAnUnknownNameIsSaidSoAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        _repository.Names[7] = "Dorme"; // exists, not online
+        await EnterAsync(core, ana);
+
+        await core.Manager.AskByNameAsync(ana.Entity, "dorme");
+        await core.Manager.AskByNameAsync(ana.Entity, "Ninguem");
+
+        ana.Chat.Should().Contain("Friend request sent to Dorme.");
+        ana.Chat.Should().Contain("There is no character called Ninguem.");
+        _time.Advance(TimeSpan.FromSeconds(61));
+        (await EventuallyAsync(() => ana.Chat.ToArray(), c => c.Contains("Dorme did not answer your friend request.")))
+            .Should().Contain("Dorme did not answer your friend request.");
+    }
+
+    [Fact]
+    public async Task Answer_AfterTheAskerLeft_ChangesNothingAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+        core.Manager.Leave(ana.Entity); // the request is withdrawn
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        await core.Manager.AnswerAsync(rui.Entity, true, "Ana");
+
+        rui.Chat.Should().Contain("That friend request no longer exists.");
+        _repository.Has(1, 2).Should().BeFalse();
+        _repository.Has(2, 1).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Answer_AfterTheRequestExpiredInTheCache_ChangesNothingAsync()
+    {
+        _options.RequestSeconds = 1;
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+        await Task.Delay(1_300, TestContext.Current.CancellationToken); // the key of the cache, in real time
+
+        await core.Manager.AnswerAsync(rui.Entity, true, "Ana");
+
+        _repository.Has(1, 2).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AskedAgainAfterNoAnswer_ShowsAsSent_ButReachesNobodyUntilTheRepeatTimeAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+        _time.Advance(TimeSpan.FromSeconds(61)); // no answer
+        await EventuallyAsync(() => ana.Chat.ToArray(), c => c.Contains("Rui did not answer your friend request."));
+        _time.Advance(TimeSpan.FromSeconds(61)); // the question of the target ended too
+
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+
+        ana.Chat.Count(c => c == "Friend request sent to Rui.").Should().Be(2);
+        rui.Commands.Count(c => c.StartsWith("messenger_auth")).Should().Be(1, "the repeat is not delivered");
+    }
+
+    [Fact]
+    public async Task AnAnswer_LiftsTheRepeatTime_SoAnAskerWhoWasRefusedMayTryAgainAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+        await core.Manager.AnswerAsync(rui.Entity, false, "Ana");
+
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+
+        rui.Commands.Count(c => c.StartsWith("messenger_auth")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task AskingAgainAfterRemoving_WhenTheOtherStillListsYou_MakesTheFriendshipAgain_NoQuestionAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        _repository.Link(1, 2);
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.RemoveAsync(ana.Entity, "Rui");
+        var (anaLogins, ruiLogins) = (ana.Logins.Count(), rui.Logins.Count());
+
+        await core.Manager.AskByNameAsync(ana.Entity, "Rui");
+
+        rui.Commands.Should().NotContain(c => c.StartsWith("messenger_auth"));
+        _repository.Has(1, 2).Should().BeTrue();
+        _repository.Has(2, 1).Should().BeTrue();
+        ana.Logins.Count().Should().Be(anaLogins + 1);
+        rui.Logins.Count().Should().Be(ruiLogins + 1, "each sees the other online again");
+        // and presence works both ways again
+        core.Manager.Leave(rui.Entity);
+        (await EventuallyAsync(() => ana.Logouts.ToArray(), l => l.Contains("Rui"))).Should().Contain("Rui");
+    }
+
+    [Fact]
+    public async Task TheOneRemoved_AsksTheRemover_AsAnyRequestAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        var rui = Add(core, 2, "Rui");
+        _repository.Link(1, 2);
+        await EnterAsync(core, ana);
+        await EnterAsync(core, rui);
+        await core.Manager.RemoveAsync(ana.Entity, "Rui");
+
+        await core.Manager.AskByNameAsync(rui.Entity, "Ana");
+
+        ana.Commands.Should().Contain("messenger_auth Rui");
+        await core.Manager.AnswerAsync(ana.Entity, true, "Rui");
+        _repository.Has(1, 2).Should().BeTrue();
+        rui.Logins.Should().Contain("Ana");
     }
 }

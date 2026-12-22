@@ -34,9 +34,9 @@ public static class Texts
         "A tua lista de amigos está cheia ({0}).",
         "Your friends list is full ({0}).");
 
-    public static readonly Text FriendsNotOnline = new("friends.not-online",
-        "{0} não está online.",
-        "{0} is not online.");
+    public static readonly Text FriendsUnknown = new("friends.unknown",
+        "Não existe nenhum personagem com o nome {0}.",
+        "There is no character called {0}.");
 
     public static readonly Text FriendsRequestSent = new("friends.request-sent",
         "Pedido de amizade enviado a {0}.",

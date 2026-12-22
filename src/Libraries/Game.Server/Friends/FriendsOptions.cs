@@ -15,6 +15,13 @@ public class FriendsOptions
     /// <summary>Requests that may wait for one player's answer at once; the next ones are dropped without a word</summary>
     public int MaxPendingPerTarget { get; set; } = 3;
 
+    /// <summary>
+    /// Seconds before a player may ask the same player again after a request that was not answered; an answer (yes or
+    /// no) lifts it. The repeat is shown as sent and delivered to nobody, so a few accounts cannot keep another
+    /// player's waiting places full
+    /// </summary>
+    public int RepeatSeconds { get; set; } = 300;
+
     /// <summary>Seconds a player counts as online in the shared cache without being renewed (renewed every third of it)</summary>
     public int PresenceSeconds { get; set; } = 60;
 }

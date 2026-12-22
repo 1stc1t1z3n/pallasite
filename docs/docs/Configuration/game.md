@@ -125,6 +125,7 @@ Section: `Game:Friends`
 |`RequestSeconds`|`int`|`60`|`false`|`60`|seconds a request waits for an answer. After it the asker reads that nobody answered, and a late answer is refused|
 |`RequestsPerMinute`|`int`|`6`|`false`|`6`|requests one player may send in a minute, to anyone, whatever the answers: a player cannot flood another with questions|
 |`MaxPendingPerTarget`|`int`|`3`|`false`|`3`|requests that wait for one player's answer at once; the next ones are dropped with no word to either, so nobody can fill another player's screen with questions|
+|`RepeatSeconds`|`int`|`300`|`false`|`300`|seconds before a player may ask the same player again after a request that was not answered. The repeat is shown as sent and reaches nobody, so a few accounts cannot keep one player's waiting places full. An answer (yes or no) lifts it|
 |`PresenceSeconds`|`int`|`60`|`false`|`60`|how long a player counts as online in the shared cache without being renewed; each core renews its players every third of it, and a core that dies leaves its players offline after this|
 
 ## Jobs

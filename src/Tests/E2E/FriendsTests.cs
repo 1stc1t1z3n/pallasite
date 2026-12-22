@@ -53,8 +53,11 @@ public sealed class FriendsTests(TestServer server) : IClassFixture<TestServer>
         // remove takes it off one side only
         await again.SendAsync(new MessengerRemove { Name = "Amiga1" }, ct);
         await again.SyncAsync(ct);
+        await ana.WaitForAsync<MessengerLogout>(m => m.Name == "Amigo2", Timeout, ct);
+
+        // asking the one who removed you is a request like any other
         await ana.SendAsync(new MessengerAddByName { Name = "Amigo2" }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == "Amigo2 já é teu amigo.", Timeout, ct);
+        await again.WaitForAsync<ChatOutcoming>(m => m.Message == "messenger_auth Amiga1", Timeout, ct);
     }
 
     [Fact]
@@ -116,5 +119,37 @@ public sealed class FriendsTests(TestServer server) : IClassFixture<TestServer>
         await db.Players.Where(x => x.Id == rui).ExecuteDeleteAsync(ct);
         (await repository.GetAsync(ana, ct)).Should().BeEmpty("the character is gone, with its side and the other one");
         (await repository.GetAsync(rui, ct)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TwoAnswersAtOnce_NeverPassTheLimit_OfAnyListAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        uint[] ids;
+        {
+            var bots = new List<HeadlessClient>();
+            for (var i = 0; i < 3; i++)
+            {
+                var (bot, _) = await server.EnterGameAsync($"limite{i}", $"Limite{i}", ct);
+                bots.Add(bot);
+            }
+
+            ids = [.. Enumerable.Range(0, 3).Select(i => server.Player($"Limite{i}").Player.Id)];
+            foreach (var bot in bots) await bot.DisposeAsync();
+        }
+
+        using var scope = server.Services.CreateScope();
+        var scopes = Enumerable.Range(0, 2).Select(_ => server.Services.CreateScope()).ToArray();
+        (await scope.ServiceProvider.GetRequiredService<IFriendRepository>().AddAsync(ids[0], ids[1], 2, ct)).Should().BeTrue();
+
+        // Limite0 has 1 friend of 2 allowed: two answers at the same moment make the 2nd and the 3rd
+        var results = await Task.WhenAll(
+            scopes[0].ServiceProvider.GetRequiredService<IFriendRepository>().AddAsync(ids[0], ids[2], 2, ct),
+            scopes[1].ServiceProvider.GetRequiredService<IFriendRepository>().AddAsync(ids[0], ids[2], 2, ct));
+
+        (await scope.ServiceProvider.GetRequiredService<IFriendRepository>().GetAsync(ids[0], ct)).Length
+            .Should().BeLessThanOrEqualTo(2);
+        results.Count(r => r).Should().BeLessThanOrEqualTo(1);
+        foreach (var s in scopes) s.Dispose();
     }
 }
