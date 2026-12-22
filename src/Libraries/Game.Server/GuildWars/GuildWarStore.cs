@@ -196,7 +196,7 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         if (changed != 1) return null; // the transaction is never committed: nothing was written
 
         var war = await db.GuildWars.AsNoTracking().FirstAsync(x => x.Id == id, token);
-        var result = LadderRules.Result(scoreA, scoreB);
+        var result = LadderRules.Outcome(scoreA, scoreB);
         uint? winner = result == 0 ? null : result > 0 ? war.GuildAId : war.GuildBId;
         var (gain, loss) = (0, 0);
         if (winner is { } won)

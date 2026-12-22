@@ -138,7 +138,16 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         var subscriber = cache.Shared.Subscribe();
         subscriber.Register<Message>(Channel, message => OnTheTick(() => Apply(message)));
         subscriber.Listen();
-        await LoadWarsAsync(token);
+        try
+        {
+            await LoadWarsAsync(token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // the server cannot run without its database anyway: what needs it fails there, loudly; the wars start empty
+            logger.LogError(e, "The guild wars could not be read at start; none is running until the next restart");
+        }
+
         _ = TickLoopAsync(_stop.Token);
     }
 

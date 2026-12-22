@@ -12,7 +12,7 @@ public class LadderRulesTests
     [InlineData(0, 0, 0)]
     [InlineData(7, 7, 0)]
     public void Result_IsTheSignOfTheDifference(int first, int second, int expected) =>
-        LadderRules.Result(first, second).Should().Be(expected);
+        LadderRules.Outcome(first, second).Should().Be(expected);
 
     [Theory]
     [InlineData(1000, false, 50, 70)] // 5 % to the winner, 7 % off the loser
