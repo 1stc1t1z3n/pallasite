@@ -8,7 +8,10 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
+using Pallasite.API.Game.Types;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -45,6 +48,7 @@ public sealed class DungeonTests : IDisposable
         {
             Id = _nextId++, Name = $"D{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
         };
+        AddRow(data);
         var connection = new FakeConnection(_tick.Get<IServerBase>());
 #pragma warning disable CA2000 // the world owns it
         var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
@@ -54,6 +58,22 @@ public sealed class DungeonTests : IDisposable
         _tick.World.SpawnEntity(player);
         _tick.Tick();
         return (player, connection);
+    }
+
+    // without its row the write-behind refuses the first save ("selected again"), the player is closed by it, and a test that expects it open
+    // loses a race with the background writer (WhoFights_CannotLeaveByItsOwnWill failed in CI for this)
+    private void AddRow(PlayerData data)
+    {
+        using var scope = _tick.Get<IServiceProvider>().CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.Players.Add(new Player
+        {
+            Id = data.Id, AccountId = Guid.NewGuid(), Name = data.Name, Empire = EEmpire.CHUNJO, CreatedAt = default,
+            UpdatedAt = default, PlayerClass = (byte)data.PlayerClass, SkillGroup = 0, PlayTime = 0, Level = 1, Experience = 0,
+            Gold = 0, St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = data.PositionX, PositionY = data.PositionY, Health = 1, Mana = 1,
+            Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0
+        });
+        db.SaveChanges();
     }
 
     private static string Without(string field, string replacement = "") => Good.Replace(field, replacement);
