@@ -56,6 +56,9 @@ public class Map : IMap, IMovementTerrain
     private readonly QuadTree _quadTree;
     private readonly List<SpawnPoint> _spawnPoints = new();
 
+    /// <summary>What the spawn files of the map put in it (the party finder lists its bosses)</summary>
+    internal IReadOnlyList<SpawnPoint> SpawnPoints => _spawnPoints;
+
     /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
     private int _spawnFailures;
     private bool _populating;

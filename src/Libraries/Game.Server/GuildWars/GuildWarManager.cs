@@ -224,6 +224,21 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
 
     // ---- the hit rule ---------------------------------------------------------------------------------------
 
+    /// <summary>The guilds this one fights a running war with (the party finder hides the listings of a boss from them)</summary>
+    internal IReadOnlyList<uint> EnemiesOf(uint guild)
+    {
+        var pairs = _running;
+        if (pairs.Length == 0) return [];
+        var now = Now.Ticks;
+        List<uint>? enemies = null;
+        foreach (var (x, y, ends) in pairs)
+        {
+            if (now < ends && (x == guild || y == guild)) (enemies ??= []).Add(x == guild ? y : x);
+        }
+
+        return enemies ?? [];
+    }
+
     public bool AreEnemies(IPlayerEntity a, IPlayerEntity b)
     {
         var pairs = _running;
