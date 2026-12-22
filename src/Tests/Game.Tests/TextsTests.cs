@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -32,6 +33,59 @@ public class TextsTests
         texts.Where(t => t.Problem is not null || string.IsNullOrWhiteSpace(t.Template(Language.Pt)) ||
                          string.IsNullOrWhiteSpace(t.Template(Language.En)))
             .Select(t => $"{t.Id}: {t.Problem ?? "empty"}").Should().BeEmpty();
+        texts.Should().HaveCountGreaterThan(100);
+    }
+
+    /// <summary>A chat line, or a page or choice of a quest written in code, given as a string literal</summary>
+    private static readonly Regex LiteralChat =
+        new(@"\.(SendChat(Info|Message)?|SendText)\(\s*\$?@?""", RegexOptions.Compiled);
+
+    private static readonly Regex LiteralQuestPage =
+        new(@"(?<![\w.])(Text\(|ChoiceAsync\(\s*\w+\s*,)\s*\$?@?""", RegexOptions.Compiled);
+
+    /// <summary>The literals that stay, and why: none of them is in a language</summary>
+    private static readonly (string File, string Snippet, string Why)[] Exceptions =
+    [
+        ("CommandManager.cs", "$\"- /{handler.Key}\"", "a command's name in /help's list"),
+        ("GotoCommand.cs", "$\"- {map.Name}\"", "a map's name in /goto's list"),
+        ("StateCommand.cs", "", "the original's /state dump, in its codes (LEV, HP, ATT, RESISTANCES...)"),
+        ("TestQuest.cs", "", "an example of the quest API, not registered"),
+    ];
+
+    /// <summary>
+    /// Every message a player reads comes from a <see cref="Text"/>: a chat line sent as a literal (or interpolated)
+    /// string, or a quest page written in code, is a text left out of Texts
+    /// </summary>
+    [Fact]
+    public void NoChatLine_IsWrittenOutsideTheTexts()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Pallasite.slnx"))) root = Path.GetDirectoryName(root)!;
+        var obj = $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}";
+        var quest = $"{Path.DirectorySeparatorChar}Quest{Path.DirectorySeparatorChar}";
+        var found = new List<string>();
+        foreach (var dir in new[] { "Libraries", "CorePluginAPI", "Core" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Contains(obj, StringComparison.Ordinal)) continue;
+                var name = Path.GetFileName(file);
+                var source = File.ReadAllText(file);
+                var matches = LiteralChat.Matches(source).AsEnumerable();
+                if (file.Contains(quest, StringComparison.Ordinal))
+                    matches = matches.Concat(LiteralQuestPage.Matches(source));
+                foreach (var match in matches)
+                {
+                    var end = source.IndexOf('\n', match.Index);
+                    var line = source[match.Index..(end < 0 ? source.Length : end)].Trim();
+                    if (Exceptions.Any(e => e.File == name && line.Contains(e.Snippet, StringComparison.Ordinal)))
+                        continue;
+                    found.Add($"{name}:{source.AsSpan(0, match.Index).Count('\n') + 1}: {line}");
+                }
+            }
+        }
+
+        string.Join(Environment.NewLine, found).Should().BeEmpty();
     }
 
     [Fact]
