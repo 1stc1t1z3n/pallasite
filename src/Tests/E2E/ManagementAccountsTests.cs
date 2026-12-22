@@ -198,6 +198,39 @@ public sealed partial class ManagementAccountsTests : IDisposable
         server.Logs.Should().Contain(l => l.StartsWith("Warning", StringComparison.Ordinal) && l.Contains("over its limit of personal data", StringComparison.Ordinal) && l.Contains(id.ToString(), StringComparison.Ordinal));
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+        public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 12, 22, 10, 0, 0, TimeSpan.Zero) + Ahead;
+    }
+
+    /// <summary>The caps of an hour end with the hour: a home that asks a few times each hour is never locked out, and a burst waits for the next one.</summary>
+    [Fact]
+    public async Task TheCapsOfAnHour_LetSteadyUseThrough_AndRefuseABurstUntilTheNextHourAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(replace: s => s.AddSingleton<TimeProvider>(clock));
+        using var site = Http(Site);
+        async Task<string> ForgotAsync() => await ResultAsync(await site.PostAsJsonAsync("/management/v1/accounts/forgot-password",
+            new { identifier = "ninguem", playerAddress = "198.51.100.9" }, ct), ct);
+        for (var hour = 0; hour < 48; hour++)
+        {
+            clock.Ahead = TimeSpan.FromHours(hour);
+            for (var i = 0; i < 5; i++)
+            {
+                clock.Ahead += TimeSpan.FromMinutes(10);
+                (await ForgotAsync()).Should().Be("accepted", $"hour {hour}");
+            }
+        }
+
+        clock.Ahead = TimeSpan.FromHours(48);
+        for (var i = 0; i < 10; i++) (await ForgotAsync()).Should().Be("accepted");
+        for (var i = 0; i < 20; i++) (await ForgotAsync()).Should().Be("too-many-attempts");
+        clock.Ahead = TimeSpan.FromHours(49);
+        (await ForgotAsync()).Should().Be("accepted");
+    }
+
     [Fact]
     public async Task ANewAccount_ConfirmsItsEmailWithACodeSentByTheLoginServer_AndOnlyThenEntersTheGameAsync()
     {

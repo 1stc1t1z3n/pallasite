@@ -259,6 +259,22 @@ public sealed class FriendsTests : IAsyncLifetime
         ana.Chat.Count(c => c.StartsWith("Friend request sent")).Should().Be(_options.RequestsPerMinute);
     }
 
+    /// <summary>Three a minute with four allowed, for ten minutes: the pace is per minute and starts over, however long the player goes on</summary>
+    [Fact]
+    public async Task Requests_BelowThePace_AreNeverTooFastAsync()
+    {
+        var core = await NewCoreAsync();
+        var ana = Add(core, 1, "Ana");
+        await EnterAsync(core, ana);
+        for (var i = 0; i < 30; i++)
+        {
+            await core.Manager.AskByNameAsync(ana.Entity, "Ninguem" + i);
+            _time.Advance(TimeSpan.FromSeconds(20));
+        }
+
+        ana.Chat.Should().NotContain("You are sending friend requests too fast. Wait a moment.");
+    }
+
     [Fact]
     public async Task ManyAskers_OfOnePlayer_OnlyTheFirstFewAreQuestionedAsync()
     {
