@@ -14,4 +14,4 @@ is ambiguous, you ask the `game-designer` before inventing rules.
 - Each delivered feature has a headless scenario (e.g. "two bots form a party, one dies,
   the other receives the shared XP") written with `qa-automation`.
 - Keep compatibility with the original client; if you need a new packet, talk to the
-  `protocol-engineer` and the `client-engineer`.
+  `protocol-engineer`.

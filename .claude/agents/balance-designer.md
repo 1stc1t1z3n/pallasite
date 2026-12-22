@@ -23,7 +23,7 @@ How you work:
 - **Numbers and simple simulations.** You can write analysis scripts in `tools/analysis/`
   (standard-library Python or C# script), without heavy dependencies.
 - **Original data is read-only:** `item_proto`, `mob_proto`, `exp` and skill tables in
-  `D:\Repositories\quantum-core-x-recursos\ulthar-sf-v2\extracted\server_game` and `server_src`.
+  the reference data folder, kept outside the repository (its path is in `CLAUDE.local.md`).
   The scripts in `tools/analysis/` receive the data path as an argument (no `D:\...` in the
   code) and never copy the files.
 - **Rule 9:** you never copy files or whole tables from the original into the repo. You summarize in
