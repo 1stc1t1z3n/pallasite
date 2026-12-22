@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -153,6 +154,39 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await bot.SyncAsync(ct);
         player.Player.GuildId.Should().BeNull();
         player.GetPoint(EPoint.GOLD).Should().Be(500_000);
+    }
+
+    /// <summary>The answer of the name window is refused while the player trades or has a shop open</summary>
+    [Fact]
+    public async Task TheNameAnswer_InAShop_IsRefusedWithATextAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, npc) = await ArriveAsync("Ocupado", ct);
+        await using var _ = bot;
+        await TalkAsync(bot, npc, ct, 0, 0);
+        await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
+        player.Shop = new EmptyShop();
+
+        await NameAsync(bot, "Ocupados", ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundBusy), HeadlessClient.DefaultTimeout, ct);
+        player.Player.GuildId.Should().BeNull();
+        player.GetPoint(EPoint.GOLD).Should().Be(500_000);
+        Texts.GuildFoundBusy.Format(Language.En).Should().Contain("trade");
+        player.Shop = null;
+    }
+
+    private sealed class EmptyShop : IShop
+    {
+        public uint Vid { get; set; }
+        public string Name { get; set; } = "";
+        public IReadOnlyList<ShopItem> Items => [];
+        public IReadOnlyCollection<IPlayerEntity> Visitors => [];
+        public void AddItem(uint itemId, byte count, uint price) { }
+        public void Open(IPlayerEntity player, uint npcVid) { }
+        public Task BuyAsync(IPlayerEntity player, byte position, byte count) => Task.CompletedTask;
+        public Task SellAsync(IPlayerEntity player, byte position, byte count = 0) => Task.CompletedTask;
+        public void Close(IPlayerEntity player, bool sendClose = false) { }
     }
 
     /// <summary>The whole way: found, be seen, invite, disband, wait before founding again</summary>

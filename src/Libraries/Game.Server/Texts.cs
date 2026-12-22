@@ -78,6 +78,10 @@ public static class Texts
         "[Guild] Não foi possível fundar a guild. Não pagaste nada.",
         "[Guild] The guild could not be founded. You paid nothing.");
 
+    public static readonly Text GuildFoundBusy = new("guild.found.busy",
+        "[Guild] Não podes fundar uma guild durante uma troca ou numa loja.",
+        "[Guild] You cannot found a guild during a trade or in a shop.");
+
     public static readonly Text GuildFounded = new("guild.found.done",
         "[Guild] A guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
 
