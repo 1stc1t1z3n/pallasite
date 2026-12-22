@@ -34,6 +34,7 @@ public class MapTests
     private readonly ServerClock _clock;
     private readonly Map _map;
     private readonly Map _otherMap;
+    private readonly Func<TownCoordinates, Map> _mapWithTown;
     private readonly IWorld _world;
     private readonly GameServer _gameServer;
     private readonly EventSystem _events;
@@ -142,6 +143,9 @@ public class MapTests
         _world = provider.GetRequiredService<IWorld>();
         _map = NewMap("Test");
         _otherMap = NewMap("Other");
+        _mapWithTown = town => new Map(monsterManager, animationManager, cacheManager, _world, _logger,
+            spawnPointProvider, attributeProvider, dropProvider, server,
+            "Town", new Coordinates(), 4096, 4096, town, provider);
 
         Map NewMap(string name) => new(monsterManager, animationManager, cacheManager, _world, _logger,
             spawnPointProvider, attributeProvider, dropProvider, server,
@@ -597,6 +601,44 @@ public class MapTests
         _events.Update(ctx);
         _world.Update(ctx);
         await Task.CompletedTask;
+    }
+
+    private static TownCoordinates Town(uint common, uint shinsoo, uint chunjo, uint jinno) => new()
+    {
+        Common = new Coordinates(common, 10), Shinsoo = new Coordinates(shinsoo, 10), Chunjo = new Coordinates(chunjo, 10),
+        Jinno = new Coordinates(jinno, 10)
+    };
+
+    [Fact]
+    public async Task ATownPointOnBlockedGround_TakesTheNearestOneThatServes_AndIsNamedWithItsMapAsync()
+    {
+        _ground = c => c.X is >= 5000 and < 6000 ? EMapAttributes.BLOCK : EMapAttributes.NONE; // inside the rock
+        var map = _mapWithTown(Town(10, 20, 55, 58)); // in file units, times 100 in the world: Chunjo and Jinno are in the rock, Shinsoo is nearer to them than common
+        await map.InitializeAsync();
+
+        map.TownCoordinates!.Chunjo.X.Should().Be(2000u);
+        map.TownCoordinates.Jinno.X.Should().Be(2000u);
+        map.TownCoordinates.Common.X.Should().Be(1000u);
+        Warnings().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ATownPointOutsideTheMap_IsReplacedAsync()
+    {
+        var map = _mapWithTown(Town(10, 10, 10, 9_000_000));
+        await map.InitializeAsync();
+
+        map.TownCoordinates!.Jinno.X.Should().Be(1000u);
+    }
+
+    [Fact]
+    public async Task WithNoTownPointOnWalkableGround_TheMapHasNoneAsync()
+    {
+        _ground = _ => EMapAttributes.BLOCK;
+        var map = _mapWithTown(Town(10, 20, 30, 40));
+        await map.InitializeAsync();
+
+        map.TownCoordinates.Should().BeNull();
     }
 
     private static SpawnPoint WideGroupPoint() =>

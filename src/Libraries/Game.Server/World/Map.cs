@@ -227,6 +227,7 @@ public class Map : IMap, IMovementTerrain
 
         _attributes = await loadAttributesTask;
         _spawnPoints.AddRange(await loadSpawnPointsTask);
+        CheckTownPoints();
 
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
 
@@ -244,6 +245,49 @@ public class Map : IMap, IMovementTerrain
         {
             _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
         }
+    }
+
+    /// <summary>
+    /// A town point on blocked ground or outside the map is named once, with its map, and takes the nearest one that serves;
+    /// with none that serves the map has no town point and a player restarts where he died
+    /// </summary>
+    internal void CheckTownPoints()
+    {
+        if (TownCoordinates is not { } town) return;
+        var points = new (string Name, Coordinates At)[]
+        {
+            ("Common", town.Common), ("Shinsoo", town.Shinsoo), ("Chunjo", town.Chunjo), ("Jinno", town.Jinno)
+        };
+        bool Serves(Coordinates c) => IsPositionInside((int)c.X, (int)c.Y) && !IsAttr(c, EMapAttributes.BLOCK | EMapAttributes.OBJECT);
+        var good = points.Where(p => Serves(p.At)).Select(p => p.At).ToArray();
+        if (good.Length == points.Length) return;
+
+        if (good.Length == 0)
+        {
+            _logger.LogError("Map {Map}: no town point is on walkable ground; a player restarts where he died", Name);
+            TownCoordinates = null;
+            return;
+        }
+
+        Coordinates Nearest(Coordinates c) => good.MinBy(g =>
+        {
+            var dx = (long)g.X - c.X;
+            var dy = (long)g.Y - c.Y;
+            return dx * dx + dy * dy;
+        });
+
+        foreach (var (name, _) in points.Where(p => !Serves(p.At)))
+        {
+            _logger.LogWarning("Map {Map}: the {Empire} town point is on blocked ground or outside the map; it takes the nearest one that serves", Name, name);
+        }
+
+        TownCoordinates = new TownCoordinates
+        {
+            Common = Serves(town.Common) ? town.Common : Nearest(town.Common),
+            Shinsoo = Serves(town.Shinsoo) ? town.Shinsoo : Nearest(town.Shinsoo),
+            Chunjo = Serves(town.Chunjo) ? town.Chunjo : Nearest(town.Chunjo),
+            Jinno = Serves(town.Jinno) ? town.Jinno : Nearest(town.Jinno)
+        };
     }
 
     public void Update(TickContext ctx)
