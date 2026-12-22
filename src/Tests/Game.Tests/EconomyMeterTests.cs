@@ -6,6 +6,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>What the economy meter costs on the tick (rule 5: nothing allocated)</summary>
+[Collection(EconomyMeterCollection.Name)]
 public class EconomyMeterTests(ITestOutputHelper output)
 {
     [Fact]

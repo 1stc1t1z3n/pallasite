@@ -51,6 +51,7 @@ namespace Game.Tests;
 /// Drop/pickup against a real <see cref="ItemRepository"/> (SQLite) and an in-memory cache. The theories with a
 /// <see cref="DatabaseProvider"/> run on MySQL and PostgreSQL too (<see cref="TestDatabases.CurrentProvider"/>).
 /// </summary>
+[Collection(EconomyMeterCollection.Name)] // its Meter_ tests read the counters of the whole process
 public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncLifetime
 {
     private const uint PLAYER_ID = 1;
