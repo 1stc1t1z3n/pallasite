@@ -1,64 +1,64 @@
 using System;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace Pallasite.Game.Persistence.Migrations.Mysql;
+namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 /// <inheritdoc />
-public partial class _20261222050000_AddGuildWars : Migration
+public partial class _20261222060000_AddGuildWars : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.AddColumn<uint>(
+        migrationBuilder.AddColumn<long>(
             name: "Draws",
             table: "Guilds",
-            type: "int unsigned",
+            type: "bigint",
             nullable: false,
-            defaultValue: 0u);
+            defaultValue: 0L);
 
         migrationBuilder.AddColumn<int>(
             name: "LadderPoints",
             table: "Guilds",
-            type: "int",
+            type: "integer",
             nullable: false,
             defaultValue: 1000);
 
-        migrationBuilder.AddColumn<uint>(
+        migrationBuilder.AddColumn<long>(
             name: "Losses",
             table: "Guilds",
-            type: "int unsigned",
+            type: "bigint",
             nullable: false,
-            defaultValue: 0u);
+            defaultValue: 0L);
 
-        migrationBuilder.AddColumn<uint>(
+        migrationBuilder.AddColumn<long>(
             name: "Wins",
             table: "Guilds",
-            type: "int unsigned",
+            type: "bigint",
             nullable: false,
-            defaultValue: 0u);
+            defaultValue: 0L);
 
         migrationBuilder.CreateTable(
             name: "GuildWars",
             columns: table => new
             {
-                Id = table.Column<uint>(type: "int unsigned", nullable: false)
-                    .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
-                GuildAId = table.Column<uint>(type: "int unsigned", nullable: false),
-                GuildBId = table.Column<uint>(type: "int unsigned", nullable: false),
-                DeclaredBy = table.Column<uint>(type: "int unsigned", nullable: false),
-                Type = table.Column<byte>(type: "tinyint unsigned", nullable: false),
-                Status = table.Column<byte>(type: "tinyint unsigned", nullable: false),
-                DeclaredAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                ExpiresAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                StartsAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
-                EndsAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
-                EndedAt = table.Column<DateTime>(type: "datetime(6)", nullable: true),
-                ScoreA = table.Column<int>(type: "int", nullable: false),
-                ScoreB = table.Column<int>(type: "int", nullable: false),
-                WinnerId = table.Column<uint>(type: "int unsigned", nullable: true)
+                Id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                GuildAId = table.Column<long>(type: "bigint", nullable: false),
+                GuildBId = table.Column<long>(type: "bigint", nullable: false),
+                DeclaredBy = table.Column<long>(type: "bigint", nullable: false),
+                Type = table.Column<byte>(type: "smallint", nullable: false),
+                Status = table.Column<byte>(type: "smallint", nullable: false),
+                DeclaredAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                ExpiresAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                StartsAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                EndsAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                EndedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                ScoreA = table.Column<int>(type: "integer", nullable: false),
+                ScoreB = table.Column<int>(type: "integer", nullable: false),
+                WinnerId = table.Column<long>(type: "bigint", nullable: true)
             },
             constraints: table =>
             {
@@ -75,8 +75,7 @@ public partial class _20261222050000_AddGuildWars : Migration
                     principalTable: "Guilds",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
-            })
-            .Annotation("MySql:CharSet", "utf8mb4");
+            });
 
         migrationBuilder.CreateIndex(
             name: "IX_GuildWars_GuildAId_GuildBId",

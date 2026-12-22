@@ -1,4 +1,5 @@
-﻿using Core.Persistence;
+﻿using Pallasite.API.Extensions;
+using Core.Persistence;
 using Core.Persistence.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -30,7 +31,7 @@ public static class ServiceExtensions
             };
         });
         services.AddScoped<IDbPlayerRepository, DbPlayerRepository>();
-        services.AddOptions<GmCommandLogOptions>().BindConfiguration(GmCommandLogOptions.CONFIG_SECTION)
+        services.AddOptions<GmCommandLogOptions>().BindOptions(GmCommandLogOptions.CONFIG_SECTION)
             .ValidateDataAnnotations();
         services.TryAddSingleton(TimeProvider.System);
         if (!services.Any(x => x.ServiceType == typeof(GmCommandLog)))
@@ -47,7 +48,7 @@ public static class ServiceExtensions
         services.AddScoped<IFriendRepository, FriendRepository>();
         services.AddScoped<IStorageRepository, StorageRepository>();
         services.AddScoped<IMovementRepository, MovementRepository>();
-        services.AddOptions<MovementOptions>().BindConfiguration("Movements");
+        services.AddOptions<MovementOptions>().BindOptions("Movements");
         services.AddHostedService<MovementRetentionService>();
         services.AddScoped<PlayerSession>(); // the character of the scope that a player entity creates
         // Hosted so the host drains it on shutdown; registered before the servers, so it stops after them

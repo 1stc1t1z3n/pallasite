@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 /// <inheritdoc />
-public partial class _20261222050100_AddGuildWarKills : Migration
+public partial class _20261222060100_AddGuildWarKills : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

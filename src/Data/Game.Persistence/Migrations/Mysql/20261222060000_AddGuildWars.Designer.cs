@@ -2,8 +2,8 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Pallasite.Game.Persistence;
 
@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 [DbContext(typeof(MySqlGameDbContext))]
-[Migration("20261222050100_AddGuildWarKills")]
-partial class _20261222050100_AddGuildWarKills
+[Migration("20261222060000_AddGuildWars")]
+partial class _20261222060000_AddGuildWars
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -356,12 +356,6 @@ partial class _20261222050100_AddGuildWarKills
 
                 b.Property<uint>("GuildBId")
                     .HasColumnType("int unsigned");
-
-                b.Property<int>("KillsA")
-                    .HasColumnType("int");
-
-                b.Property<int>("KillsB")
-                    .HasColumnType("int");
 
                 b.Property<int>("ScoreA")
                     .HasColumnType("int");
@@ -1075,7 +1069,8 @@ partial class _20261222050100_AddGuildWarKills
 
                 b.HasKey("Id");
 
-                b.HasIndex("AccountId", "Position");
+                b.HasIndex("AccountId", "Position")
+                    .IsUnique();
 
                 b.ToTable("StorageItems");
             });

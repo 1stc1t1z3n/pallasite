@@ -69,8 +69,9 @@ public class StorageItem
     internal static void Configure(EntityTypeBuilder<StorageItem> builder, DatabaseFacade database)
     {
         builder.HasKey(x => x.Id);
-        // Not unique: a batch that moves two items into each other's cells would meet the unique index half way.
-        // The server keeps the cells apart; reading moves a doubled cell to a free one instead of hiding an item.
-        builder.HasIndex(x => new { x.AccountId, x.Position });
+        // Unique: one item per top cell, whatever the cache lock did. A write that would put two there is refused by the database and
+        // becomes a StorageConflictException for the player (a unit never passes through a double cell: moves are one UPDATE, and the
+        // cells a unit takes are checked free before it is written).
+        builder.HasIndex(x => new { x.AccountId, x.Position }).IsUnique();
     }
 }

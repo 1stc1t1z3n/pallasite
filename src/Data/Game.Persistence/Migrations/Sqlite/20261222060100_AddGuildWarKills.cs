@@ -2,10 +2,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Pallasite.Game.Persistence.Migrations.Mysql;
+namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261222050100_AddGuildWarKills : Migration
+public partial class _20261222060100_AddGuildWarKills : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -13,14 +13,14 @@ public partial class _20261222050100_AddGuildWarKills : Migration
         migrationBuilder.AddColumn<int>(
             name: "KillsA",
             table: "GuildWars",
-            type: "int",
+            type: "INTEGER",
             nullable: false,
             defaultValue: 0);
 
         migrationBuilder.AddColumn<int>(
             name: "KillsB",
             table: "GuildWars",
-            type: "int",
+            type: "INTEGER",
             nullable: false,
             defaultValue: 0);
     }

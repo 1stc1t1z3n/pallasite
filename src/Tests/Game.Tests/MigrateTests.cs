@@ -229,6 +229,57 @@ public class MigrateTests(TestDatabases databases)
         Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
     }
 
+    /// <summary>
+    /// The cells of a storage become unique. A database that already has two items in one cell is not refused: the older keeps the cell, the
+    /// other is parked outside the grid (nothing is deleted), on each provider. The index then refuses a double cell, and the migration
+    /// goes down and up again.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task StorageCellIndex_ParksDuplicates_ThenRefusesNewOnes_UpAndDownAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddStorageCellIndex", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+
+        var account = Guid.NewGuid();
+        var (oldest, newer, alone) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var q = provider == DatabaseProvider.MYSQL ? '`' : '"';
+        async Task InsertAsync(Guid id, uint position, int minute) => await db.Database.ExecuteSqlRawAsync(
+            ("INSERT INTO 'StorageItems' ('Id', 'AccountId', 'Position', 'ItemId', 'Count', 'Socket0', 'Socket1', 'Socket2', " +
+             "'AttrType0', 'AttrValue0', 'AttrType1', 'AttrValue1', 'AttrType2', 'AttrValue2', 'AttrType3', 'AttrValue3', " +
+             "'AttrType4', 'AttrValue4', 'AttrType5', 'AttrValue5', 'AttrType6', 'AttrValue6', 'CreatedAt', 'UpdatedAt') VALUES " +
+             "({0}, {1}, {2}, 10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, {3}, {3})").Replace('\'', q),
+            [id, account, position, new DateTime(2026, 1, 1, 0, minute, 0, DateTimeKind.Utc)], ct);
+        await InsertAsync(newer, 5, 2);
+        await InsertAsync(oldest, 5, 1);
+        await InsertAsync(alone, 6, 3);
+
+        await migrator.MigrateAsync(null, ct);
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+        var rows = await db.StorageItems.AsNoTracking().Where(x => x.AccountId == account).ToDictionaryAsync(x => x.Id, x => x.Position, ct);
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(5u, rows[oldest]);
+        Assert.Equal(6u, rows[alone]);
+        Assert.True(rows[newer] > 135, "the duplicate is parked outside the grid");
+
+        db.StorageItems.Add(new StorageItem
+        {
+            Id = Guid.NewGuid(), AccountId = account, Position = 5, ItemId = 10, Count = 1, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        });
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(before, ct);
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(3, await db.StorageItems.CountAsync(x => x.AccountId == account, ct));
+    }
+
     [Theory]
     [InlineData("Production", 1)]
     [InlineData("Development", 0)]
