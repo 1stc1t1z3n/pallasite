@@ -29,6 +29,8 @@ public class GameOptions
 
     public Pallasite.Game.Friends.FriendsOptions Friends { get; set; } = new();
 
+    public PrivateShopOptions PrivateShops { get; set; } = new();
+
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
     public SashOptions Sash { get; set; } = new SashOptions();
@@ -445,4 +447,17 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The private shops (S2-62)</summary>
+public class PrivateShopOptions
+{
+    /// <summary>Item (vnum) a player must carry to open a shop; it is not used up. 0: none, as the original</summary>
+    public uint RequiredItem { get; set; }
+
+    /// <summary>Shops one player may open in a minute (opening and closing both count)</summary>
+    public int OpensPerMinute { get; set; } = 6;
+
+    /// <summary>Shop windows one player may ask for in a minute</summary>
+    public int VisitsPerMinute { get; set; } = 30;
 }

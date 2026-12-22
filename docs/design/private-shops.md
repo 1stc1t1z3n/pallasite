@@ -1,9 +1,9 @@
 # Private shops on the wire (S2-62)
 
 The shop a player opens to sell his items (and, with the cheque system, the offline days and the search window).
-The packets exist and have byte tests (`ClientPacketTests`); until the feature is built the client packets of it
-get one "not available yet" text (`PrivateShopNotAvailableHandler`, nothing for closing the search). Take them out
-of that class when you add the real handler.
+The packets exist and have byte tests (`ClientPacketTests`). Opening, looking into, buying from and closing a shop are
+built (`MyShopHandler`, `PrivateShop`); the offline days (`Days` must be 0), the cheque and the search packets get a
+text that says they are not available (`PrivateShopNotAvailableHandler`).
 
 ## Packets
 
@@ -16,7 +16,7 @@ Client to server (with the trailing sequence byte):
 | 0x32/0 | `ShopClose` (existing) | - | a visitor closes the shop window; the owner closes his shop |
 | 0xD8 | `PrivateShopSearch` | job, mask type, mask sub, refine min/max, level min/max, yang min/max (ints), item name (25), cheque min/max (ints) | search the open shops |
 | 0xD9 | `PrivateShopSearchClose` | - | close the search window |
-| 0xDA | `PrivateShopSearchBuy` | slot (u8), shop pid (u32) | buy that item from that shop, from the search window |
+| 0xDA | `PrivateShopSearchBuy` | slot (u8), shop pid (u32) | not used: a buy always happens at the shop (the search only shows where a shop is); refused with a text |
 
 `MyShopItem` is 17 bytes: item id (u32), count (u8), window (u8), cell (u16) of the item in the seller's inventory,
 price (u32), cheque (u32), display position (u8, the slot in the shop window, 0 to 39).
@@ -57,27 +57,33 @@ used by private shops.
    and answers `ShopOk` or the error packet. Then `ShopUpdateItem` to everyone who has the shop open and
    `ShopUpdatePrice` to the owner.
 4. **Close.** The visitor sends `ShopClose`; the server answers `ShopEnd`. The owner closes his shop with the same
-   packet and the chat command `/close_shop <vid>`; the server sends `ShopEnd` to every visitor and an empty
-   `ShopSign` to everyone in view, and returns the unsold items (they never left his inventory in a shop that does
-   not run offline).
+   packet (there is no chat command), or by sending a new `MyShopBuild` while his shop is open; the server sends
+   `ShopEnd` to every visitor and an empty `ShopSign` to everyone in view. Nothing is given back: the items never left
+   his bag, they were only held, so the unsold ones are simply free again. Closing is never limited by the pace of
+   opening (`OpensPerMinute` counts openings only).
 5. **Offline days.** `days` is 0 for a shop that closes when the owner leaves. A non-zero value asks for an offline
    shop (the client supports it); the server decides the allowed values (a setting) and clamps the rest.
-6. **Search.** The server opens the window with `PrivateShopSearchOpen`. The player sends `PrivateShopSearch`; the
-   server answers one `PrivateShopSearchResult`. `PrivateShopSearchBuy` buys one entry (the slot and the shop pid
-   of the entry) and the server answers as in step 3 (`ShopOk` or an error, and a new result). The player closes the
-   window with `PrivateShopSearchClose`.
+6. **Search** (a later step). The server opens the window with `PrivateShopSearchOpen`. The player sends
+   `PrivateShopSearch`; the server answers one `PrivateShopSearchResult`. The search only shows where a shop is: it
+   never buys. A buy always happens at the shop, with its window open (step 3); `PrivateShopSearchBuy` is refused. The player closes the window with `PrivateShopSearchClose`.
+7. **The opening.** Each time a shop opens it gets its own number on the server, and a visitor's window belongs to
+   that opening. If the shop closed meanwhile (and opened again, maybe with other prices), a `ShopBuy` from the old
+   window is refused with a text and nothing moves, so a buyer never pays a price they did not see: the packet of a
+   buy carries no price. Prices never change inside one opening.
 
 ## Limits the server must enforce
 
-- The sign: 32 characters at most (the packet has 33 bytes, the last is zero), printable text only, passed through
-  the same filter as chat.
+- The sign: 32 characters at most (the packet has 33 bytes, the last is zero), printable text only: it passes the
+  same cleaning as chat (`PlayerText.Clean`) and may not hold `|` (colour and link codes). Chat has no word filter
+  today; if one is added, the sign must go through it too.
 - `count` at most 40 (`MyShopBuild.MaxItems`; the client's own note says 39, its window has 40 slots). The reader accepts up to 240 and cuts the connection beyond that; the
   handler refuses 41 to 240. No empty shops.
 - Every item: the cell holds an item of the player, in the inventory window, not equipped, not already in the shop,
   not bound or untradeable (the same rules as trade, `docs/design/trades.md`); the **item id and count in the packet
   are never trusted** (use the ones at the cell; the count is at most the stack). The display position is below 40
   and unique. A price of 0 is refused, both yang and cheque at most their caps (one shop cannot make yang appear).
-- The seller cannot trade, fight, move or open a storage while his shop is open; he cannot open a shop while dead,
+- The seller cannot trade, fight, move, or use items while his shop is open (opening a storage is refused too once
+  the storage window checks `OwnShop`, which is part of the storage work, not of this one); he cannot open a shop while dead,
   riding or in another shop window.
 - A buyer needs the owner's vid in view; the slot must exist; the price is the server's, never the client's. The
   yang and the cheques are checked together; the owner's cap on yang is checked too.

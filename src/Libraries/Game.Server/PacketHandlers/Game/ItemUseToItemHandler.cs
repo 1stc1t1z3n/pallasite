@@ -37,6 +37,8 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
             return;
         }
 
+        if (player.OwnShop is not null) return; // a shop is open: no items are used
+
         var packet = ctx.Packet;
         if (packet.SourceWindow != WindowType.INVENTORY || packet.TargetWindow != WindowType.INVENTORY ||
             player.GetItem(packet.SourceWindow, packet.SourcePosition) is not { } source ||

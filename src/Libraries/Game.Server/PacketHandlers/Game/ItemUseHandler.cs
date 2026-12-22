@@ -62,6 +62,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return;
         }
 
+        if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: no items are used
+
         if (player is PlayerEntity timed && timed.IsHeld(item))
         {
             return; // expired (F2-05) or in the sash window (F2-04)

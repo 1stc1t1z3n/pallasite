@@ -12,5 +12,6 @@ public enum EAntiFlags
     DROP = (1 << 7),
     SELL = (1 << 8),
     GIVE = (1 << 13), // not tradable between players
+    MYSHOP = (1 << 16), // not sold in a private shop
     SAFEBOX = (1 << 17),
 }

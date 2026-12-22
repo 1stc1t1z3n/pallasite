@@ -53,6 +53,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The trade this player is in, with the other one (docs/design/trades.md). On the tick</summary>
     internal Trade? Trade { get; set; }
+
+    /// <summary>The private shop this player has open (S2-62): he cannot move, fight, trade or use items meanwhile. On the tick</summary>
+    internal Shops.PrivateShop? OwnShop { get; set; }
+
+    /// <summary>The private shop whose window this player has open. On the tick</summary>
+    internal Shops.PrivateShop? Visiting { get; set; }
+
+    /// <summary>The number of the last private shop whose window was closed by the shop, until the next window or buy</summary>
+    internal long ClosedShop { get; set; }
+
+    internal Shops.ShopPace OpenPace { get; } = new();
+    internal Shops.ShopPace VisitPace { get; } = new();
+    internal TimeProvider Time => _time;
+
+    /// <summary>Can open a private shop: <see cref="CanStartTrade"/> (which also says no shop and no trade is open)</summary>
+    internal bool CanOpenShop => CanStartTrade;
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
     public IQuest? CurrentQuest { get; set; }
@@ -1680,6 +1696,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
         SashWindow.Close(this);
         CancelTrade(TradeEnd.Died);
+        OwnShop?.Close(Shops.ShopEndReason.Died);
+        Visiting?.Leave(this);
         base.Die();
         ClearAffectsOnDeath();
 
@@ -2056,11 +2074,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// Expired (<see cref="IsExpired"/>), in the sash window, in the trade window or with a write in flight (<see cref="Inventory.Mark"/>):
-    /// it stays where it is
+    /// Expired (<see cref="IsExpired"/>), in the sash window, in the trade window, in the open private shop or with a write in
+    /// flight (<see cref="Inventory.Mark"/>): it stays where it is.
+    /// <para>
+    /// Every way out of a cell asks it. Move in the bag, move onto the equipment, drop and destroy ask
+    /// <see cref="CanUnequip"/>, which ends here (one place for those four); use, use on an item, give, sell to an NPC,
+    /// add to a trade, add to the sash window, refine, a quest taking it, clearing the bag and the shop's own sale ask
+    /// <c>IsHeld</c> where they start. A new way out of a cell asks it too;
+    /// <c>ItemDropPersistenceTests.HeldItems</c> tries each hold against the four.
+    /// </para>
     /// </summary>
     internal bool IsHeld(ItemInstance item) =>
-        IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true ||
+        IsExpired(item) || SashWindow.Holds(item) || Trade?.Holds(this, item) == true || OwnShop?.Holds(item) == true ||
         (Inventory is Inventory bag && bag.IsBusy(item));
 
     internal Inventory Bag => (Inventory)Inventory;
@@ -2708,7 +2733,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>Can start a trade: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade =>
-        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen;
+        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null;
 
     /// <summary>Trades done in memory whose write the database has not decided yet: nothing the trade gave is spent meanwhile</summary>
     internal int PendingTrades { get; set; }
@@ -3079,6 +3104,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
+        OwnShop?.Close(Shops.ShopEndReason.Left); // the items never left the bag: nothing to give back
+        Visiting?.Leave(this);
         CancelTrade(TradeEnd.Left);
         _pvp.Leave(this);
     }
@@ -3086,6 +3113,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public async Task OnDespawnAsync()
     {
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
+        OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
     }
 
@@ -3498,6 +3526,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         SendGuildInfo();
         this.SendCharacter(connection);
         this.SendCharacterAdditional(connection);
+        OwnShop?.SendSign(connection); // whoever comes into view sees the sign
     }
 
     public override void HideEntity(IConnection connection)
