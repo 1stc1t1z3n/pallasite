@@ -838,10 +838,8 @@ public abstract partial class Entity : IEntity
         Health -= damage;
         (attacker as MonsterEntity)?.NoteFight();
         if (damage > 0) OnHurt();
-        if (victimPlayer is not null)
-        {
-            victimPlayer.SendPoints();
-        }
+        // only the life moved: its own packet, not all the points (1 KB on each hit)
+        victimPlayer?.SendPointChange(EPoint.HP, -damage);
 
         foreach (var playerEntity in TargetedBy)
         {
