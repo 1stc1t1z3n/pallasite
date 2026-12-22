@@ -260,6 +260,26 @@ public sealed class PlacesTests : IDisposable
     }
 
     [Fact]
+    public void ARefusedSpawnOnAClosingCopy_LeavesNothingRegistered_AndTheNextLoginComesIn()
+    {
+        var copy = Copy();
+        var (first, _) = NewPlayer();
+        World.Enter(first.Player.Id, copy, (ENTRY_X, ENTRY_Y), (EXIT_X, EXIT_Y));
+        copy.Closing = true;
+
+        World.SpawnEntity(first);
+
+        World.GetPlayer(first.Name).Should().BeNull("the name is not taken by a player that never came in");
+        World.GetPlayerByPid(first.Player.Id).Should().BeNull();
+        _tick.Tick(); // the copy ends its places
+        var (again, _) = NewPlayer(first.Player);
+        World.SpawnEntity(again);
+        _tick.Tick();
+        World.GetPlayer(first.Name).Should().BeSameAs(again, "the next login is not refused as a second entry");
+        again.SpawnedOn.Should().BeSameAs(World.GetMapByName("test_map"));
+    }
+
+    [Fact]
     public void WhatFallsInAClosingCopy_IsNotKept()
     {
         var copy = Copy();

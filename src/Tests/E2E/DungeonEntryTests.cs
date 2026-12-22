@@ -1,8 +1,10 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
+using Pallasite.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
@@ -133,6 +135,72 @@ public sealed class DungeonEntryTests
             (saved.PositionX, saved.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
         }
     }
+
+    [Fact]
+    public async Task ACopyHasALongestLife_IsToldOnEntering_WarnsBeforeItEnds_SendsEverybodyOut_AndTheSameAccountWaitsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File.Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 10") },
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnMonster(101, TestServer.StartX + 6000, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("masmorra5", "Masmorra5", ct);
+        await using var _a = a;
+        await WaitForTheGuardAsync(server, "Masmorra5", guard, ct);
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("masmorra5", a, "Masmorra5", ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.GroundLost.Format(Language.Pt), Timeout, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Esta cópia fecha em", StringComparison.Ordinal), Timeout, ct);
+        await server.FollowWarpAsync("masmorra5", a, "Masmorra5", ct); // the end of its life
+        var player = (PlayerEntity)server.Player("Masmorra5");
+        (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y));
+
+        // the same account again, too soon: nothing is made
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Espera ", StringComparison.Ordinal), Timeout, ct);
+        player.SpawnedOn!.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName));
+    }
+
+    [Fact]
+    public async Task AStaffWarpOutOfACopy_EndsThePlace_AndTheRowHasWhereItWentAsync()
+    {
+        const int x = TestServer.StartX + 3000, y = TestServer.StartY + 2000;
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnMonster(101, TestServer.StartX + 6000, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("masmorra6", "Masmorra6", ct);
+        await using var _a = a;
+        await WaitForTheGuardAsync(server, "Masmorra6", guard, ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("masmorra6", a, "Masmorra6", ct);
+        var player = (PlayerEntity)server.Player("Masmorra6");
+        var world = (Pallasite.Game.World.World)server.World;
+        player.CopyPlace.Should().NotBeNull();
+
+        await server.OnTheTickAsync(() => player.Teleport(x, y));
+        await server.FollowWarpAsync("masmorra6", a, "Masmorra6", ct);
+
+        player = (PlayerEntity)server.Player("Masmorra6");
+        (player.PositionX, player.PositionY).Should().Be((x, y));
+        player.CopyPlace.Should().BeNull();
+        var places = -1;
+        await server.OnTheTickAsync(() => places = world.PlaceCount);
+        places.Should().Be(0, "any warp that is not the way in ends the place");
+        var row = await RowAsync(server, player, ct);
+        (row.PositionX, row.PositionY).Should().Be((x, y));
+    }
+
+    private static async Task WaitForTheGuardAsync(TestServer server, string player, MonsterEntity guard, CancellationToken ct) =>
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player(player).Map?.GetEntity(guard.Vid) is not null);
+            return seen;
+        }, "the guard on the map", ct);
 
     private static async Task<Pallasite.Game.Persistence.Entities.Player> RowAsync(TestServer server, PlayerEntity player, CancellationToken ct)
     {
