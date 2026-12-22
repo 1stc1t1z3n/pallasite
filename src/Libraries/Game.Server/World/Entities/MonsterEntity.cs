@@ -95,6 +95,9 @@ public sealed class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
+    /// <summary>It is one of the monsters that the map counts as standing for its respawn times (<see cref="Map.Join"/>)</summary>
+    internal bool CountsForRespawn { get; set; }
+
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
     private ServerTimestamp? _diedAt;
@@ -590,6 +593,12 @@ public sealed class MonsterEntity : Entity
     public override void OnDespawn()
     {
         _damagers.Release();
+        if (CountsForRespawn)
+        {
+            CountsForRespawn = false;
+            (Map as Map)?.Left(); // before the group's respawn is set: the share is of those that stand now
+        }
+
         if (Group is not null)
         {
             Group.Monsters.Remove(this);

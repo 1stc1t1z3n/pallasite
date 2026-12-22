@@ -42,6 +42,8 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    public RespawnOptions Respawn { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -64,6 +66,40 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>
+/// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
+/// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
+/// </summary>
+public class RespawnOptions
+{
+    /// <summary>On or off for the maps that <see cref="DynamicMaps"/> does not name. Off by default: the times are those of the files</summary>
+    public bool Dynamic { get; set; }
+
+    /// <summary>
+    /// The lowest factor of the respawn time (the time of a point times the share of the map's monsters that stand, never under this).
+    /// 1/3: a map nearly empty brings them back in a third of the time
+    /// </summary>
+    public double MinFactor { get; set; } = 1.0 / 3.0;
+
+    /// <summary>Maps that switch it off or on, or have another lowest factor; the others follow <see cref="Dynamic"/> and <see cref="MinFactor"/></summary>
+    public Dictionary<string, DynamicMapOptions> DynamicMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsValid => ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
+                                                                         (m.Value.MinFactor is not { } f || ValidFactor(f)));
+
+    private static bool ValidFactor(double f) => f is > 0 and <= 1;
+
+    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are above 0 and at most 1, and DynamicMaps has names of maps";
+}
+
+/// <summary>One map's own say in <see cref="RespawnOptions"/> (a value that is left out follows the general one)</summary>
+public class DynamicMapOptions
+{
+    public bool? Enabled { get; set; }
+
+    public double? MinFactor { get; set; }
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
