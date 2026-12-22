@@ -142,6 +142,16 @@ internal static class GuildFounding
             founded = await LeaderIsMemberAsync(scopes, guild.Id, player.Player.Id);
             logger.LogError(e, "Founding a guild for player {PlayerId} may or may not have been written; the leader is a member: {Found}",
                 player.Player.Id, founded);
+            if (!founded)
+            {
+                // the charge was in the same unit and did not land either: the fee is gone only from memory. The queue has
+                // dead-lettered the player (the session ends and the next login reads the database); if it is still here,
+                // the fee comes back in memory so that nothing saved later takes it.
+                player.AddPoint(EPoint.GOLD, (int)options.CreateFee);
+                player.SendPoints();
+                player.SendText(Texts.Guild.FoundFailed);
+            }
+
             return;
         }
         finally

@@ -66,6 +66,20 @@ public sealed class GmCommandLogTests : IAsyncLifetime
         (await provider.GetRequiredService<GameDbContext>().GmCommandLog.SingleAsync()).Command.Should().Be("kick");
     }
 
+    /// <summary>It stops after the write-behind queue: the host's time may be used up by then, and the last lines are written all the same</summary>
+    [Fact]
+    public async Task Stop_WithTheHostsTokenAlreadyCancelled_StillWritesTheLastLinesAsync()
+    {
+        var provider = await BuildAsync(_file);
+        var log = provider.GetRequiredService<GmCommandLog>();
+        await log.StartAsync(default);
+        for (var i = 0; i < 300; i++) log.Record(Line(_time.GetUtcNow().UtcDateTime));
+
+        await log.StopAsync(new CancellationToken(canceled: true));
+
+        (await provider.GetRequiredService<GameDbContext>().GmCommandLog.CountAsync()).Should().Be(300);
+    }
+
     [Fact]
     public async Task ADatabaseThatRefuses_StopsNothing_AndTheLinesAreCountedAsLostAsync()
     {

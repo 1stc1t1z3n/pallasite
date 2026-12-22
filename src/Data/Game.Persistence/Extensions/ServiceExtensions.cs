@@ -53,7 +53,7 @@ public static class ServiceExtensions
         services.AddHostedService<MovementRetentionService>();
         services.AddScoped<PlayerSession>(); // the character of the scope that a player entity creates
         // Hosted so the host drains it on shutdown; registered before the servers, so it stops after them
-        services.AddOptions<WriteBehindOptions>().BindOptions("WriteBehind");
+        services.AddOptions<WriteBehindOptions>().BindOptions("WriteBehind").ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton(provider => new WriteBehindQueue(provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<ILogger<WriteBehindQueue>>())
         {
