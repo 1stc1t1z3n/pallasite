@@ -1,0 +1,87 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.World;
+
+/// <summary>
+/// Where a portal (CT-09, docs/design/portals.md) takes who steps on it. A <c>WARP</c> goes to a point of the world, with the
+/// reconnection of every warp; a <c>GOTO</c> to a point of its own map, as a move. Read once, when the portal comes on its map; one whose
+/// destination is no good has none and does nothing
+/// </summary>
+internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Empire, int Radius)
+{
+    private const int NameUnit = 100;
+
+    public bool Contains(int portalX, int portalY, int x, int y)
+    {
+        long dx = portalX - x, dy = portalY - y;
+        return dx * dx + dy * dy <= (long)Radius * Radius;
+    }
+
+    /// <summary>
+    /// The destination in the internal name of a portal (<see cref="MonsterData.Name"/>, not the translated one): its last two whole
+    /// numbers, x and y, in units of 100. What comes before is a label in any encoding, and is not looked at
+    /// </summary>
+    public static bool TryParse(string? name, out int x, out int y)
+    {
+        (x, y) = (0, 0);
+        var match = Destination().Match(name ?? "");
+        return match.Success && IsPoint(match.Groups[1].ValueSpan, out x) && IsPoint(match.Groups[2].ValueSpan, out y);
+
+        static bool IsPoint(ReadOnlySpan<char> digits, out int point) =>
+            int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out point) && point <= int.MaxValue / NameUnit &&
+            (point *= NameUnit) >= 0;
+    }
+
+    [GeneratedRegex(@"(?<![-0-9])([0-9]+)\s+([0-9]+)\s*$")]
+    private static partial Regex Destination();
+
+    /// <summary>The portal of <paramref name="entity"/>, which stands on <paramref name="map"/>; null, with a line in the log, when it stays closed</summary>
+    public static Portal? Open(MonsterEntity entity, Map map, IServiceProvider services, ILogger logger)
+    {
+        // ponytail: the level of the row is not a limit (the data has the same one on every WARP): Game:Portals:MinLevel is
+        var proto = entity.Proto;
+        if (proto.Type is not (EEntityType.WARP or EEntityType.GOTO)) return null;
+
+        string problem;
+        if (!TryParse(proto.Name, out var x, out var y))
+        {
+            problem = "its name does not end in two whole numbers";
+        }
+        else
+        {
+            // a WARP counts from the corner of the world, a GOTO from the corner of its map
+            long worldX = x, worldY = y;
+            if (proto.Type == EEntityType.GOTO) (worldX, worldY) = (worldX + map.Position.X, worldY + map.Position.Y);
+            var target = proto.Type == EEntityType.GOTO ? map : map.World.GetMapAt((uint)worldX, (uint)worldY);
+            if (worldX > int.MaxValue || worldY > int.MaxValue || target is null || !target.IsPositionInside((int)worldX, (int)worldY))
+            {
+                problem = $"no map is at its destination {worldX}|{worldY}";
+            }
+            else if (target is Map here && here.IsAttr(new Coordinates((uint)worldX, (uint)worldY), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
+            {
+                problem = $"its destination {worldX}|{worldY} on {here.Name} is blocked ground";
+            }
+            else
+            {
+                // the ground of a map of another process is not known here: the player arrives, as with every warp
+                var options = services.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+                return new Portal(proto.Type, (int)worldX, (int)worldY, proto.Empire, options.Radius);
+            }
+        }
+
+        logger.LogWarning("The portal {Id} ({Name}) on {Map} at {X}|{Y} is closed: {Problem}", proto.Id, proto.Name, map.Name,
+            entity.PositionX, entity.PositionY, problem);
+        return null;
+    }
+}
