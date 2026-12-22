@@ -25,7 +25,7 @@ public class GuildFoundingRecheckTests
         p.Player.Level = 10;
         p.SetPoint(EPoint.GOLD, 5000);
         p.GuildNameAskedUntil = p.UtcNow.AddMinutes(1);
-        guilds.ReserveGuildAsync(Arg.Any<string>(), Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        guilds.ReserveGuildAsync(Arg.Any<string>(), Arg.Any<uint>(), Arg.Any<Pallasite.API.Language>(), Arg.Any<CancellationToken>()).Returns(async _ =>
         {
             await Task.Yield();
             duringTheReservation(p);

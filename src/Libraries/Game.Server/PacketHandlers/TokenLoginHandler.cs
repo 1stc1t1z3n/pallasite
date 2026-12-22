@@ -26,11 +26,16 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     private readonly IOptionsMonitor<HostingOptions> _hosting;
     private readonly ISanctionService? _sanctions;
     private readonly Language _defaultLanguage;
+    private readonly Channels.ChannelState? _channel;
+    private readonly IStaffAccounts? _staff;
 
     public TokenLoginHandler(ILogger<TokenLoginHandler> logger, ICacheManager cacheManager, IWorld world,
         IPlayerManager playerManager, IGuildManager guildManager, IOptionsMonitor<HostingOptions> hosting,
-        ISanctionService? sanctions = null, IOptions<GameOptions>? game = null)
+        ISanctionService? sanctions = null, IOptions<GameOptions>? game = null, Channels.ChannelState? channel = null,
+        IStaffAccounts? staff = null)
     {
+        _channel = channel;
+        _staff = staff;
         _defaultLanguage = Languages.Parse(game?.Value.DefaultLanguage) ?? Language.Pt;
         _logger = logger;
         _cacheManager = cacheManager;
@@ -124,6 +129,21 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             }
         }
 
+        // A full channel lets in who is handed over by another core, who lost the connection a moment ago, and the staff. The refusal frees the token and the
+        // account key, as the sanction above: the player logs in again at the auth when there is room
+        // The place is taken here, in one step with the count, and given back by whatever ends the login before the connection counts
+        var exempt = token.Warp || _channel?.KeepsAPlace(token.AccountId) == true || (_channel is { HasRoom: false } && await IsStaffAsync(token.AccountId, cancellationToken));
+        using var seat = _channel?.Take(exempt);
+        if (_channel is { } full && seat is null)
+        {
+            _logger.LogInformation("The channel is full ({Count} players): the entry of {Username} is refused", full.Count, token.Username);
+            await _cacheManager.Server.DelAsync(key);
+            await _cacheManager.Shared.DelIfEqualsAsync(accountTokenKey, ctx.Packet.Key); // the account key does not outlive the refusal: it logs in again at once
+            ctx.Connection.Send(new GameLoginFailed { Status = "FULL" }); // the original's own answer: the client says the server is full and stays at the login
+            ctx.Connection.Close();
+            return;
+        }
+
         // The token is single use: whoever deletes it owns the session, so a replay or a second connection
         // with the same key finds nothing. GameConnection.OnCloseAsync issues it again only for a warp.
         if (await _cacheManager.Server.DelAsync(key) == 0)
@@ -154,7 +174,11 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         ctx.Connection.AccountId = token.AccountId;
         ctx.Connection.SessionKey = ctx.Packet.Key;
         ctx.Connection.Locale = Languages.Code(Languages.Parse(token.Language) ?? _defaultLanguage);
-        if (ctx.Connection is GameConnection game) game.ReplacedSession = token.ReplacedSession;
+        if (ctx.Connection is GameConnection game)
+        {
+            game.ReplacedSession = token.ReplacedSession;
+            if (_channel is not null && seat is not null) game.CountIn(_channel, seat);
+        }
         (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
 
         _logger.LogDebug("Logged in user {UserName} ({AccountId})", token.Username, token.AccountId);
@@ -200,6 +224,19 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         ctx.Connection.Send(new Empire { EmpireId = empire });
         ctx.Connection.SetPhase(EPhase.SELECT);
         ctx.Connection.Send(characters);
+    }
+
+    private async Task<bool> IsStaffAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return _staff is not null && await _staff.IsStaffAsync(accountId, cancellationToken) == true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Could not tell if {AccountId} is staff: not let in a full channel", accountId);
+            return false;
+        }
     }
 
     private static async Task<bool> CloseOtherConnectionsOfAccountAsync(IGameConnection self, Guid accountId)

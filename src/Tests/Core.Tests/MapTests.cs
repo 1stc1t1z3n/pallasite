@@ -22,6 +22,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Teleporters;
 using Pallasite.Networking;
 using Xunit;
 

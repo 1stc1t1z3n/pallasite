@@ -312,6 +312,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private static async Task DrinkAsync(PlayerEntity player, ItemInstance item, ItemData proto)
     {
         if (player.Dead) return;
+        if (player.InMatch)
+        {
+            player.SendText(Texts.Match.NoPotion);
+            return;
+        }
 
         var v = proto.Values;
         var bonus = player.GetBonus(EApplyType.POTION_BONUS);

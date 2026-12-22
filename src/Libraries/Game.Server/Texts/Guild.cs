@@ -191,9 +191,14 @@ public static partial class Texts
             "[Guilda] Saíste da guilda {0}. Aguarda {1} dia(s) antes de entrares noutra ou fundares uma.",
             "[Guild] You left the guild {0}. Wait {1} day(s) before joining another or founding one.");
 
+        /// <summary>The names of the ranks of a new guild, in the language of its founder (the packet takes 8 characters)</summary>
+        public static readonly Text RankLeader = new("guild.rank.leader", "Líder", "Leader");
+
+        public static readonly Text RankMember = new("guild.rank.member", "Membro", "Member");
+
         public static readonly Text LeaveOwner = new("guild.leave.owner",
-            "[Guilda] O dono da guilda não pode sair: dissolve a guilda ou passa a liderança.",
-            "[Guild] The owner of the guild cannot leave: disband the guild or hand over the leadership.");
+            "[Guilda] O dono da guilda não pode sair: dissolve a guilda.",
+            "[Guild] The owner of the guild cannot leave: disband the guild.");
 
         public static readonly Text LeaveAtWar = new("guild.leave.at-war",
             "[Guilda] Não podes sair da guilda enquanto ela está em guerra.",
