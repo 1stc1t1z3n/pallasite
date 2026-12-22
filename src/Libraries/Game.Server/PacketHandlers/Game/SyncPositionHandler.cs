@@ -17,12 +17,12 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
 {
     private const int ElementSize = 12; // VID (4), x (4), y (4)
     private const int MaxElements = 16;
-    private const int HackLimit = 20; // g_iSyncHackLimitCount
-    private const double MaxOwnerDistance = 2500 + 1000; // in hundreds of units, fLimitDistWithSyncOwner
+    private const int HackLimit = 20; // the original's limit of bad syncs
+    private const double MaxOwnerDistance = 2500 + 1000; // in hundreds of units, the farthest a synced entity may be from its owner
     private const double MaxSyncDistance = 25; // in hundreds of units
-    private const int MaxOwnerTakeDistance = 250; // SetSyncOwner
-    private static readonly TimeSpan MinSyncInterval = TimeSpan.FromMilliseconds(50); // g_lValidSyncInterval
-    private static readonly TimeSpan OwnerKept = TimeSpan.FromSeconds(3); // IsSyncOwner
+    private const int MaxOwnerTakeDistance = 250; // the farthest a client may take over a sync from
+    private static readonly TimeSpan MinSyncInterval = TimeSpan.FromMilliseconds(50); // the original's shortest time between two syncs
+    private static readonly TimeSpan OwnerKept = TimeSpan.FromSeconds(3); // how long a client keeps a sync it took
 
     /// <summary>How long after a hit its knockback may be synced (not in the original, see <see cref="PushedBy"/>)</summary>
     internal static readonly TimeSpan KnockbackWindow = TimeSpan.FromSeconds(1);
@@ -126,7 +126,7 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
         return victim is not PlayerEntity player || pvp.CanAttack(owner, player);
     }
 
-    /// <summary>The original's SetSyncOwner: false if another client syncs the victim, or it cannot be moved</summary>
+    /// <summary>As the original: false if another client syncs the victim, or it cannot be moved</summary>
     private static bool TakeSync(Entity victim, PlayerEntity owner, TimeSpan now)
     {
         if (ReferenceEquals(victim, owner)) return false;
@@ -176,7 +176,7 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
         TickPacketHandlers.Close(owner.Connection);
     }
 
-    /// <summary>DISTANCE_SQRT(dx / 100, dy / 100) of the original: integer hundreds of units</summary>
+    /// <summary>The exact distance of (dx / 100, dy / 100), as the original: integer hundreds of units</summary>
     private static double Distance100(int dx, int dy)
     {
         double hx = dx / 100, hy = dy / 100;

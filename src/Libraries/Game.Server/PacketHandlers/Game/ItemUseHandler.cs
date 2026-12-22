@@ -22,9 +22,9 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 {
-    private const byte USE_ABILITY_UP = 7, USE_AFFECT = 8; // the original's EUseSubTypes
-    private const uint AFFECT_MOV_SPEED = 200, AFFECT_ATT_SPEED = 201; // the original's EAffectTypes
-    private const uint GIVE_STAT_RESET_COUNT = 70014; // the original's ITEM_GIVE_STAT_RESET_COUNT_VNUM
+    private const byte USE_ABILITY_UP = 7, USE_AFFECT = 8; // the item_proto use subtypes
+    private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
+    private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
 
     private readonly IItemManager _itemManager;
     private readonly ILogger<ItemUseHandler> _logger;
@@ -61,6 +61,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             _logger.LogDebug("Cannot find item proto {ItemId}", item.ItemId);
             return;
         }
+
+        if (player is PlayerEntity { OwnShop: not null }) return; // a shop is open: no items are used
 
         if (player is PlayerEntity timed && timed.IsHeld(item))
         {
@@ -224,7 +226,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             foreach (var type in usedUp) entity.RemoveAffects(type); // already saved without them, with the book
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_AFFECT && player is PlayerEntity user &&
-                 (uint)itemProto.Values[0] is PlayerSkills.AFFECT_SKILL_BOOK_BONUS or PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY)
+                 (uint)itemProto.Values[0] is PlayerSkills.BookReadBonusAffect or PlayerSkills.NoBookDelayAffect)
         {
             // The original's USE_AFFECT: values are the affect type, its apply, value and duration (the
             // book affects: 512 or 513, none, 0, 536870911 s). Only the book affects for now: the others (510 mall
@@ -252,8 +254,8 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // ponytail: the speed potions only; the stat and grade ones (STR, DEX, ...) when their affects count
             var applyOn = (EApplyType)itemProto.Values[0];
             var (type, flag) = applyOn == EApplyType.MOV_SPEED
-                ? (AFFECT_MOV_SPEED, EAffectFlags.MOVEMENT_SPEED_POTION)
-                : (AFFECT_ATT_SPEED, EAffectFlags.ATTACK_SPEED_POTION);
+                ? (MovementSpeedPotionAffect, EAffectFlags.MOVEMENT_SPEED_POTION)
+                : (AttackSpeedPotionAffect, EAffectFlags.ATTACK_SPEED_POTION);
             var (duration, value) = (itemProto.Values[1], itemProto.Values[2]);
             await drinker.UseOneAsync(item,
             [

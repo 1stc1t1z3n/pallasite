@@ -27,7 +27,7 @@ public sealed class PvpManager
     /// <summary>Challenges one player can have waiting for an answer at once</summary>
     public const int MaxWaiting = 3;
 
-    // PVP_MODE_* of the original
+    // the original's PvP modes, by number
     internal const byte MODE_NONE = 0;
     internal const byte MODE_AGREE = 1;
     internal const byte MODE_FIGHT = 2;

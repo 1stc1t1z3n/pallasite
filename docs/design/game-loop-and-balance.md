@@ -282,7 +282,7 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Purchase from NPC | `BuyPrice × count` or the shop price: correct |
 | Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returns **100,000,000** without premium (and 100 with premium, the wrong way round). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
 | Metin stones | Implemented like the original; `MetinStones`/`SpiritStones` empty by default |
-| Server rates (XP, gold, items) | Do not exist (`// todo: implement server rates`) |
+| Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
 | XP table | `exp.csv` outside the repo; the maximum level is the number of rows |
 | XP % by level difference | `ExperienceConstants` uses **the boss table** for all mobs (from −5 to −15 it gives less than the original for normal mobs, for example 30 % instead of 50 % at −10) |
 | XP cap per kill (1/10 of the level) | Does not exist |
@@ -296,12 +296,12 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 
 ### 4.1 Formulas of the original (in words)
 
-**Base attack (ATT_GRADE):** 2 × level + the class's stat bonus. The warrior and the sura add 2 × ST,
+**Base attack (attack grade):** 2 × level + the class's stat bonus. The warrior and the sura add 2 × ST,
 the ninja (4 × ST + 2 × DX) / 3 and the shaman (4 × ST + 2 × IQ) / 3. Mounted, the stat bonus never falls
-below 2 × ST and the attack goes up with the horse's level. The ATT_GRADE bonuses (affects,
+below 2 × ST and the attack goes up with the horse's level. The attack grade bonuses (affects,
 sash) are added.
 
-**Defense (DEF_GRADE):** level + HT / 1.25 + sum of the armors (body, helmet, boots and shield: base
+**Defense (defence grade):** level + HT / 1.25 + sum of the armors (body, helmet, boots and shield: base
 value + 2 × refine) + bonuses. **Magic defense:** level + (3 × IQ + HT) / 3 + half of the armor.
 
 **Hit rate (AR):** the attacker's is (min(90, (4 × DX + 2 × level) / 6) + 210) / 300, from 0.7 to
@@ -309,25 +309,25 @@ value + 2 × refine) + bonuses. **Magic defense:** level + (3 × IQ + HT) / 3 + 
 original: the level used in the victim's part is the attacker's.** AR = the attacker's minus the victim's.
 
 **Normal hit:** weapon damage = random between the weapon's min and max, × 2. Attack =
-(ATT_GRADE + weapon damage − 2 × level) × AR + 2 × level + 2 × the weapon's refine bonus. Then:
-× (100 + ATT_BONUS + magic/melee bonus %) / 100, race/element/class bonus (against mobs
+(attack grade + weapon damage − 2 × level) × AR + 2 × level + 2 × the weapon's refine bonus. Then:
+× (100 + attack bonus % + magic/melee bonus %) / 100, race/element/class bonus (against mobs
 there is an "else" chain, see `client-systems.md` §1), the victim's resistance to the attacker's
-class, and −DEF_GRADE × (100 + DEF_BONUS) / 100. Below 3 it becomes a value from 1 to 5.
+class, and −defence grade × (100 + defence bonus %) / 100. Below 3 it becomes a value from 1 to 5.
 
 **Skills:** each skill's formula uses `atk` (the normal hit against the victim **without** the defense),
 `mwep` (the weapon's magic attack + the refine), `ar`, the stats, `lv` and `k` = the power of the skill's
 level / 100. Then:
-- **Melee:** − weapon resistance, **− DEF_GRADE**.
+- **Melee:** − weapon resistance, **− the defence grade**.
 - **Bow:** − bow resistance, **no defense**.
 - **Magic:** race/class bonus, − RESIST_MAGIC, **no defense**.
 - Finally × (100 + SKILL_DAMAGE_BONUS) % × (100 − SKILL_DEFEND_BONUS, max 99) %; on normal hits the
-  equivalent pair is NORMAL_HIT_DAMAGE / NORMAL_HIT_DEFEND.
+  equivalent pair is NORMAL_HIT_DAMAGE_BONUS / NORMAL_HIT_DEFEND_BONUS.
 
 **Critical:** damage × 2. On **skills** the percentage goes through a soft cap (below 10 it is
 halved; from 10 up, 5 + (x − 10) / 4: 50 gives 15 %). On **normal hits** the raw percentage is used.
 In both cases the victim's critical resistance is subtracted.
 
-**Penetration:** adds the victim's defense to the damage (DEF_GRADE × (100 + DEF_BONUS) / 100), that is, it cancels
+**Penetration:** adds the victim's defense to the damage (defence grade × (100 + defence bonus %) / 100), that is, it cancels
 the defense. Soft cap equal to the critical's on skills and raw percentage on normal hits;
 the victim's resistance passive (skill) and penetration resistance are subtracted.
 
@@ -438,7 +438,7 @@ To get there, when the systems are implemented:
   Absorbed bonuses count in PvP, but the absorbed bonus against class is limited to the same cap
   as items (below).
 - **Bonus against class and against human:** summed cap of 30 % on attack and 30 % resistance to
-  each class. The cap applies when the point is read, like S2-05's `GetLimitPoint`.
+  each class. The cap applies when the point is read, like S2-05's limits on points.
 - **Critical and penetration:** soft cap also on normal hits (the same as skills). This is the
   only point where I deliberately depart from the original: it cuts the peak of the hit builds without
   touching skills.

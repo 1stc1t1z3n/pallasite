@@ -7,8 +7,8 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The login screen asks each channel for its state like the original client (CServerStateChecker): a plain
-/// connection, the 0xCE byte, and it reads <c>int nSize</c> statuses of the 0xD2 answer.
+/// The login screen asks each channel for its state like the original client: a plain
+/// connection, the 0xCE byte, and it reads as many statuses as the count of the 0xD2 answer.
 /// </summary>
 public sealed class ServerStatusTests(TestServer server) : IClassFixture<TestServer>
 {

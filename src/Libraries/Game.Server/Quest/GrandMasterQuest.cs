@@ -12,10 +12,10 @@ namespace Pallasite.Game.Quest;
 #pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a fixed one in tests (S1-81)
 
 /// <summary>
-/// The soul stone (50513), as the original's quest training_grandmaster_skill: the player picks one of the group's
+/// The soul stone (50513), as the original's grand master training quest: the player picks one of the group's
 /// skills at grand master, confirms, and reads it (<see cref="PlayerSkills.ReadGrandMaster"/>). The stone is used
 /// up whether the read works or not; one wait of 8 to 12 hours for every skill, skipped once by
-/// AFFECT_SKILL_NO_BOOK_DELAY (the exorcism scroll), which the read then uses up.
+/// NoBookDelayAffect (the exorcism scroll), which the read then uses up.
 /// </summary>
 [Quest]
 public class GrandMasterQuest : Quest
@@ -47,7 +47,7 @@ public class GrandMasterQuest : Quest
             return;
         }
 
-        if (Waiting(player) && !player.HasAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY))
+        if (Waiting(player) && !player.HasAffect(PlayerSkills.NoBookDelayAffect))
         {
             Text("Your mind is not ready yet. Wait before training with a soul stone again.");
             Done();
@@ -107,7 +107,7 @@ public class GrandMasterQuest : Quest
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var waiting = Waiting(player, now);
         if (!Usable(player, stone) || skills[skillId]?.Level != level || !skills.GrandMasterSkills().Contains(skillId) ||
-            (waiting && !player.HasAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY)) ||
+            (waiting && !player.HasAffect(PlayerSkills.NoBookDelayAffect)) ||
             Alignment.Cost(player, level) != cost)
         {
             Text("You cannot train with this soul stone now.");
@@ -119,8 +119,8 @@ public class GrandMasterQuest : Quest
         // all or none, and if the database refuses (dead letter) the stone and the affects stay and nothing is read
         uint[] usedUp =
         [
-            .. waiting ? [PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY] : Array.Empty<uint>(),
-            .. player.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS) ? [PlayerSkills.AFFECT_SKILL_BOOK_BONUS] : Array.Empty<uint>(),
+            .. waiting ? [PlayerSkills.NoBookDelayAffect] : Array.Empty<uint>(),
+            .. player.HasAffect(PlayerSkills.BookReadBonusAffect) ? [PlayerSkills.BookReadBonusAffect] : Array.Empty<uint>(),
         ];
         var skill = (Skill)skills[skillId]!;
         var before = (skill.Level, skill.MasterType, skill.ReadsRequired, skill.NextReadTime, skill.GrandMasterReads,
@@ -180,8 +180,8 @@ public class GrandMasterQuest : Quest
         skillId.ToString().Split('_').Select(w => w[0] + w[1..].ToLowerInvariant()));
 
     /// <summary>
-    /// The original's alignment cost and refusal (training_grandmaster_skill.quest), in the quest's units: the
-    /// player's internal alignment / 10 (pc.get_real_alignment), charged × 10 (pc.change_alignment). With
+    /// The original's alignment cost and refusal (its grand master training quest), in the quest's units: the
+    /// player's internal alignment / 10, charged × 10. With
     /// need = 1000 + 500 × (level − 30):
     /// <list type="bullet">
     /// <item>refused when alignment &lt; −19000 + need; need doubled when the alignment is negative;</item>

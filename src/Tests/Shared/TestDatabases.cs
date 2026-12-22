@@ -16,7 +16,9 @@ namespace Pallasite.Tests;
 /// The three database providers for tests that must behave the same on all of them (types, precision, transactions).
 /// One MySQL and one PostgreSQL container per test assembly, started on first use, on 127.0.0.1 only
 /// (<see cref="LoopbackContainers"/>); each <see cref="CreateAsync"/> is a new empty database. Without Docker, the
-/// MySQL and PostgreSQL cases are skipped with the reason, not failed (CI has Docker).
+/// MySQL and PostgreSQL cases are skipped with the reason, not failed. CI sets <c>PALLASITE_REQUIRE_DOCKER=1</c>: there
+/// a missing Docker fails them, so a green run always means the real databases ran. <c>PALLASITE_DB_PROVIDER</c>
+/// (<c>mysql</c> or <c>postgresql</c>) limits a run to that one server, for the job of that provider.
 /// </summary>
 public sealed class TestDatabases : IAsyncDisposable
 {
@@ -45,6 +47,12 @@ public sealed class TestDatabases : IAsyncDisposable
         if (provider == DatabaseProvider.SQLITE)
         {
             return $"Data Source={Guid.NewGuid():N}.testdb;";
+        }
+
+        var only = Environment.GetEnvironmentVariable("PALLASITE_DB_PROVIDER");
+        if (!string.IsNullOrEmpty(only) && !string.Equals(only, provider.ToString(), StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.Skip($"This run is for {only} only");
         }
 
         string server;
@@ -85,6 +93,7 @@ public sealed class TestDatabases : IAsyncDisposable
         catch (DockerUnavailableException e)
         {
             if (container is not null) await container.DisposeAsync();
+            if (Environment.GetEnvironmentVariable("PALLASITE_REQUIRE_DOCKER") == "1") throw;
             Assert.Skip($"Docker is not available, so this provider is not tested here: {e.Message}");
             throw; // unreachable: Assert.Skip throws
         }

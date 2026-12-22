@@ -70,7 +70,10 @@ jobs:
 
       - name: Test
         working-directory: src
+        env:
+          PALLASITE_REQUIRE_DOCKER: '1' # no Docker here would skip the MySQL and PostgreSQL tests: fail instead
         run: dotnet test --no-build Pallasite.slnx
+
   publish_single:
     needs:
       - test

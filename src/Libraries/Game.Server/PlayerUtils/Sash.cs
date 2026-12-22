@@ -2,6 +2,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.PlayerUtils;
 
@@ -11,8 +12,11 @@ namespace Pallasite.Game.PlayerUtils;
 /// </summary>
 internal static class Sash
 {
-    /// <summary>Our cap (the original goes to 25): an item above it, from the database or a bug, counts as this</summary>
-    internal const int MAX_ABSORPTION = 20;
+    /// <summary>
+    /// Our cap (the original goes to 25), <c>Game:Sash:MaxAbsorption</c> (BAL-11): an item above it, from the database or a
+    /// bug, counts as this when read; the item itself is not changed
+    /// </summary>
+    internal const int MAX_ABSORPTION = SashOptions.DefaultMaxAbsorption;
 
     internal const int ABSORPTION_SOCKET = 0, ABSORBED_SOCKET = 1;
 
@@ -38,23 +42,25 @@ internal static class Sash
     /// The absorption a combination gives, as the original's (min, max): grade 1 gives 5, 2 gives 10, 3 draws 12 to
     /// 19 and 4 draws its current + 1 up to + 5. Never above our cap; the draw is min + 1 to max when they differ.
     /// </summary>
-    public static (int Min, int Max) CombineAbsorption(int grade, int current) => grade switch
+    public static (int Min, int Max) CombineAbsorption(int grade, int current, int cap) => Capped(grade switch
     {
         1 => (5, 5),
         2 => (10, 10),
         3 => (11, 19),
-        _ => (current, Math.Min(current + 5, MAX_ABSORPTION)),
-    };
+        _ => (current, current + 5),
+    }, cap);
+
+    private static (int Min, int Max) Capped((int Min, int Max) range, int cap) => (Math.Min(range.Min, cap), Math.Min(range.Max, cap));
 
     /// <summary>
     /// The absorption %, capped. A sash still without one (socket 0 at 0, the original sets it when the item gets an
     /// owner) counts as its grade's (VALUE0): 1, 5, 10, and 11 for grade 4, the lowest of its 11-19 draw.
     /// </summary>
-    public static int Absorption(ItemInstance sash, ItemData proto)
+    public static int Absorption(ItemInstance sash, ItemData proto, int cap)
     {
         var socket = sash.Sockets[ABSORPTION_SOCKET];
-        if (socket > 0) return Math.Min(socket, MAX_ABSORPTION);
-        return proto.Values.ElementAtOrDefault(0) switch { 2 => 5, 3 => 10, 4 => 11, _ => 1 };
+        if (socket > 0) return Math.Min(socket, cap);
+        return Math.Min(proto.Values.ElementAtOrDefault(0) switch { 2 => 5, 3 => 10, 4 => 11, _ => 1 }, cap);
     }
 
     /// <summary>
@@ -62,9 +68,9 @@ internal static class Sash
     /// a weapon, defence and magic defence of a body armour) and of its positive proto applies, and of the sash's
     /// own bonuses (copied from the absorbed item). The sash's own proto applies do not count.
     /// </summary>
-    public static void AddBonuses(IItemManager itemManager, ItemInstance sash, ItemData proto, int[] bonus)
+    public static void AddBonuses(IItemManager itemManager, ItemInstance sash, ItemData proto, int[] bonus, int cap)
     {
-        var percent = Absorption(sash, proto);
+        var percent = Absorption(sash, proto, cap);
         if (itemManager.GetItem((uint)sash.Sockets[ABSORBED_SOCKET]) is { } absorbed)
         {
             var v = absorbed.Values;

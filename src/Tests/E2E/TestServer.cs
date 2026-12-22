@@ -76,7 +76,7 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The prism (Vidro da Perspicácia) an item link in the chat uses up, not in the seed</summary>
     public const uint Prism = 71113;
 
-    /// <summary>Leather shoes (ARMOR_FOOTS), not in the seed either: the movement speed tests give them a bonus</summary>
+    /// <summary>Leather shoes, not in the seed either: the movement speed tests give them a bonus</summary>
     public const uint Boots = 15000;
 
     /// <summary>The sash cleaning scroll (USE_DETACHMENT, VALUE0 7), not in the seed either (F2-24)</summary>
@@ -90,6 +90,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011;
+
+    /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
+    public const uint StackPotion = 27030;
 
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
@@ -418,6 +421,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData StackPotionProto = new()
+        {
+            Id = StackPotion, Name = "Stack Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [300, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData QuickPotionProto = new()
         {
             Id = QuickPotion, Name = "Quick Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 11,
@@ -454,7 +463,7 @@ public sealed class TestServer : IAsyncLifetime
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
-            SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto,
+            SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             _ => items.GetItem(id),
         };
 

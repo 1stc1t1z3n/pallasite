@@ -19,7 +19,7 @@ internal sealed class ComboSpeeds : ILoadable
     /// </summary>
     internal const int Unloaded = 400;
 
-    private const int Races = 8; // EPlayerClassGendered, in the original's MAIN_RACE order
+    private const int Races = 8; // EPlayerClassGendered, in the original's race order
     private const int Weapons = 6; // SWORD, DAGGER, BOW, TWO_HANDED, BELL, FAN: the motions the original loads
 
     private static readonly string[] RaceFolders =
@@ -81,7 +81,7 @@ internal sealed class ComboSpeeds : ILoadable
     }
 
     /// <summary>
-    /// The original's ani_attack_speed: a two-handed sword counts as a sword (the original's own rule), and a race
+    /// As the original's attack speed by motion: a two-handed sword counts as a sword (the original's own rule), and a race
     /// or weapon without motions (arrow, mount spear) is 1000
     /// </summary>
     public int Fastest(EPlayerClassGendered race, EWeaponType weapon)
