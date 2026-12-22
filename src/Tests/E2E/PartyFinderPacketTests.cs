@@ -223,8 +223,11 @@ public sealed class PartyFinderPacketTests : IAsyncLifetime
         (await ActAsync(bot, (FinderActKind)99, 0, 0, ct)).Code.Should().Be((ushort)FinderCode.BadRequest);
         (await ActAsync(bot, FinderActKind.List, 0, 7, ct)).Code.Should().Be((ushort)FinderCode.NoTarget);
         var request = Next();
-        await bot.SendAsync(new PartyFinderGet { Request = request, Kind = FinderGetKind.Parties, Target = 0, Page = 5 }, ct);
+        await bot.SendAsync(new PartyFinderGet { Request = request, Kind = FinderGetKind.Parties, Target = 0, Page = 200 }, ct); // no list could have such a page
         (await bot.WaitForAsync<PartyFinderReply>(r => r.Request == request, Timeout, ct)).Code.Should().Be((ushort)FinderCode.BadRequest);
+        request = Next();
+        await bot.SendAsync(new PartyFinderGet { Request = request, Kind = FinderGetKind.Parties, Target = 0, Page = 5 }, ct); // a list that got shorter
+        (await bot.WaitForAsync<PartyFinderReply>(r => r.Request == request, Timeout, ct)).Code.Should().Be((ushort)FinderCode.Gone);
         (await MineAsync(bot, ct)).Listing.Should().Be(0);
     }
 
@@ -276,6 +279,41 @@ public sealed class PartyFinderPacketTests : IAsyncLifetime
         last.Code.Should().Be((ushort)FinderCode.Gone);
         await guest.SyncAsync(ct);
         _server.Logs.Should().NotContain(l => l.Contains("Closing the connection of FinderQ"));
+    }
+
+    /// <summary>A packet before the game is ignored; a dead player and one with a window of the market open are refused with one code and nothing is listed</summary>
+    [Fact]
+    public async Task EveryState_ThatRefuses_ListsNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var finder = _server.Services.GetRequiredService<PartyFinder>();
+
+        // the loading of the character: the dispatcher drops it, the connection stays
+        await _server.CreateAccountAsync("finderloading");
+        await using (var loading = await HeadlessClient.ConnectAsync(_server.Auth, _server.Game, "finderloading", TestServer.Password, cancellationToken: ct))
+        {
+            await loading.CreateOrSelectCharacterAsync("FinderLoading", Pallasite.API.Game.Types.Players.EPlayerClassGendered.SURA_MALE, ct);
+            await loading.SendAsync(new PartyFinderAct { Request = Next(), Kind = FinderActKind.List, Target = 0 }, ct);
+            await loading.SendAsync(new PartyFinderGet { Request = Next(), Kind = FinderGetKind.Open }, ct);
+            await loading.EnterGameAsync(ct);
+            await loading.WaitForAsync<Pallasite.API.Packets.Skills.SkillLevels>(null, Timeout, ct);
+            await loading.SyncAsync(ct);
+            Saw(loading).Should().BeFalse();
+        }
+
+        finder.Listings.Should().Be(0);
+
+        var (dead, deadPlayer) = await BotAsync("FinderDead", ct);
+        await using var _ = dead;
+        await _server.OnTheTickAsync(() => ((Pallasite.Game.World.Entities.PlayerEntity)deadPlayer).Die());
+        (await ActAsync(dead, FinderActKind.List, 0, 0, ct)).Code.Should().Be((ushort)FinderCode.Busy);
+
+        var (busy, busyPlayer) = await BotAsync("FinderBusy", ct);
+        await using var __ = busy;
+        await _server.OnTheTickAsync(() => ((Pallasite.Game.World.Entities.PlayerEntity)busyPlayer).MarketBusy = true);
+        (await ActAsync(busy, FinderActKind.List, 0, 0, ct)).Code.Should().Be((ushort)FinderCode.Busy);
+
+        finder.Listings.Should().Be(0);
     }
 
     /// <summary>The drops tab: each bot reads the chance of its own level, in one packet for the part</summary>

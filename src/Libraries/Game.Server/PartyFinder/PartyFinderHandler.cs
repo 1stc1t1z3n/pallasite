@@ -40,7 +40,12 @@ internal sealed class PartyFinderHandler(PartyFinder finder) : IGamePacketHandle
                 FinderPackets.SendMine(player, finder, me, request);
                 break;
             case FinderGetKind.Parties when ctx.Packet.Target < finder.Targets.Count:
-                if (!FinderPackets.SendParties(player, finder, me, request, ctx.Packet.Target, ctx.Packet.Page)) Invalid(player, request, FinderCode.BadRequest);
+                if (!FinderPackets.SendParties(player, finder, me, request, ctx.Packet.Target, ctx.Packet.Page))
+                {
+                    // a list that got shorter since the window read it: gone, no abuse; a page no list could ever have is invalid
+                    if (ctx.Packet.Page < PartyFinder.MaxListings / PartyFinderParties.PerPage) FinderPackets.Send(player, Reply(request, new FinderResult(FinderCode.Gone)));
+                    else Invalid(player, request, FinderCode.BadRequest);
+                }
                 break;
             case FinderGetKind.Drops:
                 FinderPackets.SendDrops(player, finder, request, ctx.Packet.Target, me);

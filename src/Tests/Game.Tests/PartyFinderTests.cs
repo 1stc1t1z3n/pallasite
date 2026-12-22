@@ -343,9 +343,9 @@ public sealed class PartyFinderTests
         Change(2, p => p with { Level = 40, Busy = Reason.Dialog }); // WhyNot is not asked again: joining moves no items
         _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.Ok);
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
-        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.NotFound);
+        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.Gone); // a second click on what was just accepted: gone, no abuse
         _finder.Accept(Me(1), other.Number).Code.Should().Be(FinderCode.Ok);
-        _finder.Accept(Me(3), other.Number).Code.Should().Be(FinderCode.NotListed); // not his listing
+        _finder.Accept(Me(3), other.Number).Code.Should().Be(FinderCode.Gone); // not his listing, and the ask just ended: a late click
     }
 
     [Fact]
@@ -662,7 +662,7 @@ public sealed class PartyFinderTests
         var asked = 0;
         var host = new FinderHost
         {
-            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; },
+            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; }, Drops = (_, _) => [], Item = _ => null,
         };
         var finder = new PartyFinder(_time, _parties, host, _options, numbers: () => 1);
         finder.Load();
@@ -873,5 +873,152 @@ public sealed class PartyFinderTests
             while (_finder.InRound);
             return n;
         }
+    }
+
+    // ---- PF-06: attempts that need only the code of the server ------------------------------------------------
+
+    /// <summary>Another character of the same account</summary>
+    private void Same(uint pid, uint like) => _players[pid] = Me(like) with { Pid = pid, Name = "P" + pid };
+
+    private PartyFinder RealNumbers()
+    {
+        var host = new FinderHost
+        {
+            Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss, Dungeon],
+            Tell = (_, _) => { }, Drops = (_, _) => [], Item = _ => null,
+        };
+        var finder = new PartyFinder(_time, _parties, host, _options); // the generator of the server
+        finder.Load();
+        return finder;
+    }
+
+    [Fact]
+    public void EveryStateThatRefuses_RefusesListingAndAsking_AndNothingIsKept()
+    {
+        Add(1);
+        Add(2);
+        var number = List(1);
+        Add(3);
+        foreach (var reason in Enum.GetValues<Reason>().Where(r => r != Reason.Gone))
+        {
+            Change(3, p => p with { Busy = reason });
+            _finder.List(Me(3), 0).Code.Should().Be(FinderCode.Busy, reason.ToString());
+            _finder.AskToJoin(Me(3), number).Code.Should().Be(FinderCode.Busy, reason.ToString());
+        }
+
+        _finder.Sizes.Listings.Should().Be(1);
+        _finder.Sizes.Asks.Should().Be(0);
+    }
+
+    [Fact]
+    public void ANewLoginOrAnotherCharacter_KeepsTheListWait_TheOpenAsk_AndTheWaitBetweenTwoAccounts_UntilTheirTimeIsOver()
+    {
+        Add(1);
+        Same(2, 1);
+        Add(3);
+        Add(10);
+        Same(11, 10);
+        List(1);
+        _finder.Stop(1);
+        _finder.List(Me(2), 0).Code.Should().Be(FinderCode.ListWait); // the wait is the account's, not the character's
+        Seconds(31);
+        var two = List(2);
+        var three = List(3);
+        var open = _finder.AskToJoin(Me(10), three);
+        open.Code.Should().Be(FinderCode.Ok);
+        _finder.AskToJoin(Me(11), two).Code.Should().Be(FinderCode.AskOpen); // one open ask for each account
+        _finder.Refuse(3, open.Number);
+        _finder.AskToJoin(Me(11), three).Code.Should().Be(FinderCode.PairWait); // the pair of accounts, whatever the characters
+        Seconds(301);
+        _finder.AskToJoin(Me(11), three).Code.Should().Be(FinderCode.Ok);
+    }
+
+    [Fact]
+    public void WhenTheTableOfAccountsIsFull_TheAnswerIsNo_AndAfterTheirTimeThereIsRoom()
+    {
+        Guid Account(int i) => new(i + 1, 0, 0, new byte[8]);
+        for (var i = 0; i < PartyFinder.MaxAccounts; i++) _finder.AllowGet(Account(i)).Should().BeTrue();
+        _finder.AllowGet(Account(PartyFinder.MaxAccounts)).Should().BeFalse();
+        _finder.Sizes.Accounts.Should().Be(PartyFinder.MaxAccounts);
+        _time.Advance(TimeSpan.FromMinutes(2));
+        _finder.AllowGet(Account(PartyFinder.MaxAccounts)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ThousandNumbersOfTheRealGenerator_AreNeverRepeated_AndHaveNoOrder_InTwoKingdoms()
+    {
+        var finder = RealNumbers();
+        var numbers = new List<uint>();
+        for (uint i = 1; i <= PartyFinder.MaxListings; i++)
+        {
+            Add(i, empire: i % 2 == 0 ? EEmpire.SHINSOO : EEmpire.CHUNJO);
+            var made = finder.List(Me(i), 0);
+            made.Code.Should().Be(FinderCode.Ok);
+            numbers.Add(made.Number);
+        }
+
+        numbers.Should().OnlyHaveUniqueItems().And.NotContain(0u);
+        numbers.Should().NotBeInAscendingOrder().And.NotBeInDescendingOrder();
+        numbers.Order().Zip(numbers.Order().Skip(1), (a, b) => b - a).Count(gap => gap == 1).Should().BeLessThan(5); // no count to read from them
+    }
+
+    [Fact]
+    public void AListingOnAndOffForTenMinutes_TellsEachMemberAtMostTenTimes()
+    {
+        Add(1);
+        Add(2);
+        Join(1, List(1), 2);
+        _finder.Stop(1);
+        _told.Clear();
+        for (var seconds = 0; seconds < 600; seconds += 32)
+        {
+            Seconds(31);
+            List(1);
+            Seconds(1);
+            _finder.Stop(1);
+        }
+
+        _told.Count(t => t.Pid == 2).Should().BeLessThanOrEqualTo(10);
+        _told.Count(t => t.Pid == 1).Should().BeLessThanOrEqualTo(10);
+    }
+
+    [Fact]
+    public void ThePageAskedByTwoHundredWindowsWithoutAChange_IsBuiltOnce_AndMakesNoAllocation()
+    {
+        Add(1);
+        List(1);
+        for (uint v = 100; v < 300; v++) Add(v);
+        var page = _finder.Parties(Me(100), 0);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var same = 0;
+        for (uint v = 101; v < 300; v++)
+            if (ReferenceEquals(_finder.Parties(Me(v), 0), page)) same++;
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        same.Should().Be(199);
+        bytes.Should().BeLessThan(1_000);
+    }
+
+    [Fact]
+    public void ALateClickOnAnAskThatEnded_IsGoneForAMinute_ForAcceptRefuseAndWithdraw_AndNeverAbuse()
+    {
+        Add(1);
+        Add(2);
+        var number = List(1);
+        var ask = _finder.AskToJoin(Me(2), number);
+        _finder.Withdraw(Me(2).Account).Ok.Should().BeTrue();
+
+        foreach (var late in new[] { _finder.Accept(Me(1), ask.Number), _finder.Refuse(1, ask.Number), _finder.Withdraw(Me(2).Account) })
+        {
+            late.Code.Should().Be(FinderCode.Gone);
+            late.CountsAsAbuse.Should().BeFalse();
+        }
+
+        _finder.Stop(1);
+        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.Gone); // the listing ended too: still the ask that was asked about
+        Seconds(61);
+        _finder.Refuse(1, ask.Number).CountsAsAbuse.Should().BeFalse(); // no listing: not listed
+        List(1);
+        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.NotFound); // after a minute the number is one that never was
+        _finder.Withdraw(Me(2).Account).Code.Should().Be(FinderCode.NotFound);
     }
 }

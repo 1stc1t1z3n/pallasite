@@ -40,7 +40,7 @@ internal sealed class PartyFinder
     private readonly Dictionary<uint, Listing> _listings = [];
     private readonly Dictionary<uint, Listing> _byLeader = [];
     private readonly Dictionary<Guid, uint> _byAccount = [];
-    private readonly Dictionary<(EEmpire, ushort), int> _perTarget = [];
+    private readonly Dictionary<int, int> _perTarget = [];
     private readonly Dictionary<uint, Ask> _asks = [];
     private readonly Dictionary<Guid, Limits> _accounts = [];
     private readonly Dictionary<(Guid Asker, Guid Leader), long> _pairs = [];
@@ -48,7 +48,7 @@ internal sealed class PartyFinder
     private readonly Dictionary<uint, Tell> _tells = [];
 
     /// <summary>The ready lists, one for each kingdom and target that has a listing: they go with the listings, so they are never more than those</summary>
-    private readonly Dictionary<(EEmpire, ushort), List<PartyView>> _pages = [];
+    private readonly Dictionary<int, List<PartyView>> _pages = [];
 
     private readonly long _start;
     private IReadOnlyList<FinderTarget> _targets = [];
@@ -88,7 +88,7 @@ internal sealed class PartyFinder
     {
         public Ask? Open;
         public readonly Queue<long> AskTimes = new();
-        public long ListAfter, GetStart = long.MinValue / 2;
+        public long ListAfter, GetStart = long.MinValue / 2, AskEnded = long.MinValue / 2;
         public int Gets;
     }
 
@@ -202,7 +202,7 @@ internal sealed class PartyFinder
         _listings.Add(listing.Number, listing);
         _byLeader.Add(me.Pid, listing);
         _byAccount.Add(me.Account, listing.Number);
-        _perTarget[(me.Empire, wanted.Number)] = _perTarget.GetValueOrDefault((me.Empire, wanted.Number)) + 1;
+        _perTarget[Key(me.Empire, wanted.Number)] = _perTarget.GetValueOrDefault(Key(me.Empire, wanted.Number)) + 1;
         Look(listing, me, first: true);
         if (_log?.IsEnabled(LogLevel.Information) == true) _log.LogInformation("Party finder: listing {Number} for target {Target} by player {Leader}", listing.Number, target, me.Pid);
         foreach (var line in listing.Lines)
@@ -278,7 +278,9 @@ internal sealed class PartyFinder
     public FinderResult Withdraw(Guid account)
     {
         if (!Enabled) return new(FinderCode.Closed);
-        if (!_accounts.TryGetValue(account, out var limits) || limits.Open is not { } ask) return new(FinderCode.NotFound);
+        if (!_accounts.TryGetValue(account, out var limits)) return new(FinderCode.NotFound);
+        // his ask ended a moment ago (an answer, a time-out): an honest late click, which is no abuse
+        if (limits.Open is not { } ask) return new(Now - limits.AskEnded < Ms(GoneFor) ? FinderCode.Gone : FinderCode.NotFound);
         Remove(ask, null, pair: false);
         return new(FinderCode.Ok, ask.Number);
     }
@@ -288,8 +290,8 @@ internal sealed class PartyFinder
     {
         if (!Enabled) return new(FinderCode.Closed);
         var now = Now;
-        if (!_byLeader.TryGetValue(leader.Pid, out var listing)) return new(FinderCode.NotListed);
-        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return new(FinderCode.NotFound);
+        if (!_byLeader.TryGetValue(leader.Pid, out var listing)) return Late(askNumber, now, FinderCode.NotListed);
+        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return Missing(askNumber, now);
         // what is the leader's own is told to him; whatever keeps the asker out is one answer, without his state
         var target = listing.Target;
         if (leader.InPlace) return new(FinderCode.InPlace);
@@ -320,8 +322,9 @@ internal sealed class PartyFinder
     public FinderResult Refuse(uint leader, uint askNumber)
     {
         if (!Enabled) return new(FinderCode.Closed);
-        if (!_byLeader.TryGetValue(leader, out var listing)) return new(FinderCode.NotListed);
-        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return new(FinderCode.NotFound);
+        var now = Now;
+        if (!_byLeader.TryGetValue(leader, out var listing)) return Late(askNumber, now, FinderCode.NotListed);
+        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return Missing(askNumber, now);
         Remove(ask, FinderCode.Refused, pair: true);
         return new(FinderCode.Ok, askNumber);
     }
@@ -380,6 +383,10 @@ internal sealed class PartyFinder
         return ++limits.Gets <= GetsPerWindow;
     }
 
+    /// <summary>A click on an ask that ended less than a minute ago is gone, not abuse; else the answer the caller has</summary>
+    private FinderResult Late(uint number, long now, FinderCode otherwise) =>
+        new(_ended.TryGetValue(number, out var at) && now - at < Ms(GoneFor) ? FinderCode.Gone : otherwise);
+
     private FinderResult Missing(uint number, long now) =>
         new(_ended.TryGetValue(number, out var at) && now - at < Ms(GoneFor) ? FinderCode.Gone : FinderCode.NotFound);
 
@@ -413,11 +420,15 @@ internal sealed class PartyFinder
     public IReadOnlyList<PartyView> Parties(FinderPlayer viewer, ushort target)
     {
         if (!Enabled || target >= _targets.Count) return [];
-        if (!_perTarget.ContainsKey((viewer.Empire, target))) return []; // nothing is built, nothing is kept, for a target that has no listing
-        if (!_pages.TryGetValue((viewer.Empire, target), out var page)) _pages[(viewer.Empire, target)] = page = Build(viewer.Empire, target);
+        if (!_perTarget.ContainsKey(Key(viewer.Empire, target))) return []; // nothing is built, nothing is kept, for a target that has no listing
+        if (!_pages.TryGetValue(Key(viewer.Empire, target), out var page)) _pages[Key(viewer.Empire, target)] = page = Build(viewer.Empire, target);
         if (viewer.Guild is not { } guild || _targets[target].Kind != TargetKind.Boss || _host.EnemiesOf(guild).Count == 0) return page;
-        return [.. page.Where(v => _listings.TryGetValue(v.Number, out var l) && Seen(l, viewer))];
+        return AtWar(page, viewer);
     }
+
+    /// <summary>Apart, so that the closure is made only when a war is on: the usual call allocates nothing</summary>
+    private List<PartyView> AtWar(List<PartyView> page, FinderPlayer viewer) =>
+        [.. page.Where(v => _listings.TryGetValue(v.Number, out var l) && Seen(l, viewer))];
 
     private List<PartyView> Build(EEmpire empire, ushort target)
     {
@@ -467,7 +478,10 @@ internal sealed class PartyFinder
         return (FinderCode.Ok, drops);
     }
 
-    private void Changed(Listing listing) => _pages.Remove((listing.Empire, listing.Target.Number));
+    /// <summary>One number for a kingdom and a target: a key that is boxed or hashed by nobody</summary>
+    private static int Key(EEmpire empire, ushort target) => ((int)empire << 16) | target;
+
+    private void Changed(Listing listing) => _pages.Remove(Key(listing.Empire, listing.Target.Number));
 
     // Buffers of Look: it runs for every listing every second, on the tick, so it makes no list, sort or array of its own
     private readonly List<MemberLine> _lines = new(PartyData.MaxMembers);
@@ -575,7 +589,7 @@ internal sealed class PartyFinder
         _listings.Remove(listing.Number);
         _byLeader.Remove(listing.Leader);
         _byAccount.Remove(listing.Account);
-        var key = (listing.Empire, listing.Target.Number);
+        var key = Key(listing.Empire, listing.Target.Number);
         if (_perTarget.GetValueOrDefault(key) <= 1) _perTarget.Remove(key);
         else _perTarget[key]--;
         Changed(listing);
@@ -600,7 +614,14 @@ internal sealed class PartyFinder
     {
         _asks.Remove(ask.Number);
         ask.Listing.Asks.Remove(ask);
-        if (_accounts.TryGetValue(ask.Account, out var limits) && limits.Open == ask) limits.Open = null;
+        var ended = Now;
+        if (_ended.Count < MaxEnded) _ended[ask.Number] = ended; // a late click on it is gone, for a minute, as for a listing
+        if (_accounts.TryGetValue(ask.Account, out var limits) && limits.Open == ask)
+        {
+            limits.Open = null;
+            limits.AskEnded = ended;
+        }
+
         if (pair && _pairs.Count < MaxPairs && ask.Listing.Account != ask.Account) _pairs[(ask.Account, ask.Listing.Account)] = Now + Ms(PairWait);
         if (tell is { } code) _host.AskEnded?.Invoke(ask.Pid, code);
     }
