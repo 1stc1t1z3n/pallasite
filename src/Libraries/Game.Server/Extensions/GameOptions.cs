@@ -34,6 +34,8 @@ public class GameOptions
 
     public PrivateShopOptions PrivateShops { get; set; } = new();
 
+    public MarketOptions Market { get; set; } = new();
+
     public RatesOptions Rates { get; set; } = new RatesOptions();
 
     public SashOptions Sash { get; set; } = new SashOptions();
@@ -72,6 +74,21 @@ public class DungeonOptions
 
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
+
+    /// <summary>Seconds a character that is not in the world keeps its place on a copy (a lost connection, the way in)</summary>
+    public int AbsentSeconds { get; set; } = 180;
+
+    /// <summary>Copies of one owner (a party) that no player has entered yet: so one owner cannot take every copy by asking again and again</summary>
+    public int MaxWaitingPerOwner { get; set; } = 1;
+
+    public const int MaxCopiesLimit = 500;
+    public const int MinIdleSeconds = 10;
+    public const int MaxSeconds = 86_400;
+
+    public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
+                           AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10;
+
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -194,6 +211,13 @@ public class BattleOptions
     /// (<see cref="BattleSettings"/>).
     /// </summary>
     public int MobDamageRate { get; set; } = 100;
+
+    /// <summary>
+    /// A monster hits at the pace of its own attack motion: the motion's length × 100 / its mob_proto attack speed,
+    /// the time the client takes to play it. False: every monster hits every 2 s, as before. Monsters without a usable
+    /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
+    /// </summary>
+    public bool MobAttackSpeed { get; set; } = true;
 
     /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
@@ -613,4 +637,43 @@ public class MonsterSkillRow
 
     /// <summary>Seconds the main target is stunned (the skill of a player stuns); 0: not at all, as a stun every few seconds takes the game out of the player's hands</summary>
     public double StunSeconds { get; set; }
+}
+
+/// <summary>
+/// The player market (docs/design/player-market.md): off until it is finished. <b>Do not turn <see cref="Enabled"/> on before ME3 has the
+/// collection of yang</b>: until then a refund that the character cannot hold goes to a balance nobody can collect.
+/// </summary>
+public class MarketOptions
+{
+    public bool Enabled { get; set; }
+    public byte MinLevel { get; set; } = 20;
+    public int MaxListings { get; set; } = 20;
+    public int MaxListingsPerDay { get; set; } = 40;
+
+    /// <summary>Listings and box rows of an account together</summary>
+    public int MaxTogether { get; set; } = 40;
+
+    /// <summary>The durations a listing may have, in hours (a configured list replaces these, see <c>BindOptions</c>)</summary>
+    public IReadOnlyList<int> AllowedHours { get; set; } = [24, 72];
+
+    /// <summary>For this long only the seller sees a listing, and withdrawing it gives the fee back</summary>
+    public int HiddenSeconds { get; set; } = 60;
+
+    public int ListingFeePercent { get; set; } = 1;
+    public int SaleFeePercent { get; set; } = 4;
+    public int HoldSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// A hold lasts from <see cref="MinHoldSeconds"/> to <see cref="MaxHoldSeconds"/>: a long one lets a row stay held for long (the
+    /// erasure of an account waits for it), a short one leaves no time to pay and seal
+    /// </summary>
+    public bool HoldSecondsIsValid => HoldSeconds is >= MinHoldSeconds and <= MaxHoldSeconds;
+
+    public const int MinHoldSeconds = 10;
+    public const int MaxHoldSeconds = 300;
+    public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
+    public int PurchasesPerDay { get; set; } = 30;
+    public int FightSeconds { get; set; } = 10;
+    public long MinPrice { get; set; } = 100;
+    public long MaxPrice { get; set; } = 1_999_999_999;
 }

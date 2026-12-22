@@ -181,6 +181,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _time, ServiceLifetime.Singleton))
             .AddSingleton<IInterceptor>(_writeFailures)
             .AddSingleton<IInterceptor>(_commits)
+            .AddSingleton<IInterceptor>(_contexts)
             .BuildServiceProvider();
     }
 

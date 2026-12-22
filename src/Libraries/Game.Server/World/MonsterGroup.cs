@@ -13,6 +13,12 @@ public class MonsterGroup
     /// <summary>A monster of it could not enter the map: its next respawn waits a while, whatever the spawn point says</summary>
     internal bool EntryFailed { get; set; }
 
+    /// <summary>Members of its group that found no ground, tried again later (null: none). Allocated only when one is missing</summary>
+    internal List<uint>? MissingMembers { get; set; }
+
+    /// <summary>The event that tries the missing members again, 0 when none is pending</summary>
+    internal long MembersEventId { get; set; }
+
     public void TriggerAll(IEntity attacker, MonsterEntity except)
     {
         foreach (var monster in Monsters)

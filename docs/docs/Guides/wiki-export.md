@@ -52,8 +52,9 @@ without changing `format`; a field that changes its meaning does change it.
 
 - **Spawn points.** Only the part of the map goes out, and for a monster with a single place, a boss, only the map and the time. With the exact points a bot needs no
   eyes. `--include-spots` is for who prefers a wiki with the places drawn on the map: it adds the spawn areas,
-  grown to whole cells of a fiftieth of the map and with the ones on the same cells added up, so the points cannot be read back. A monster with a single place stays
-  in, and so does what appears with it: the guards would give a boss away. It is the choice of who runs the server, and what is published cannot be taken back.
+  grown to whole cells of a fiftieth of the map and with the ones on the same cells added up, so the points cannot be read back. A monster with a single
+  place is left out of the spots, and so is every area where it appears with others: the guards would give a boss away. Here a single place is the same cells
+  every time; in `places` it is a single point. It is the choice of who runs the server, and what is published cannot be taken back.
 - **Items and skills no player can get,** by the exported data: an item that no exported monster drops, no shop sells and no possible upgrade gives; a skill that is
   not of a class, takes no points and has no book that can be had. The tool says how many. What refers to them goes too: an item whose upgrade stays in says it has none.
 - **Monsters that no exported map has,** with their drops, and shops whose keeper is nowhere: content still to come, or leftovers.

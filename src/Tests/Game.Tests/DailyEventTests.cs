@@ -1,9 +1,10 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 using AwesomeAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -25,6 +26,26 @@ public class DailyEventTests
     private readonly IGameTimers _timers = Substitute.For<IGameTimers>();
     private readonly List<IPlayerEntity> _players = [];
     private Action _check = null!;
+    private readonly List<string> _warnings = [];
+
+    private sealed class Warnings(List<string> lines) : ILogger<DailyEvent>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning) lines.Add(formatter(state, exception));
+        }
+    }
+
+    public DailyEventTests()
+    {
+        var map = Substitute.For<IMap>();
+        map.Name.Returns("a1");
+        _world.FindMapsByName(Arg.Any<string>()).Returns(ImmutableArray.Create(map)); // it finds by a part of the name
+    }
 
     private DailyEvent Event(params (string Key, string Value)[] settings)
     {
@@ -34,7 +55,7 @@ public class DailyEventTests
         configuration.Bind(options);
         _world.GetPlayers().Returns(_players);
         _timers.Every(TimeSpan.FromSeconds(1), Arg.Do<Action>(x => _check = x));
-        return new DailyEvent(Options.Create(options), _timers, _world, _time, NullLogger<DailyEvent>.Instance);
+        return new DailyEvent(Options.Create(options), _timers, _world, _time, new Warnings(_warnings));
     }
 
     private static DateTimeOffset Utc(string time) => DateTimeOffset.Parse(time + "Z", CultureInfo.InvariantCulture);
@@ -143,6 +164,84 @@ public class DailyEventTests
         daily.EndsAt.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(-120)]
+    [InlineData(120)]
+    public void StartedByAGm_ItLastsItsMinutes_WhateverTheHourOfTheMachineDoes(int jump)
+    {
+        var clock = new MovedClock(_time);
+        _world.GetPlayers().Returns(_players);
+        _timers.Every(TimeSpan.FromSeconds(1), Arg.Do<Action>(x => _check = x));
+        var daily = new DailyEvent(Options.Create(new DailyEventOptions { ItemDropPercent = 100 }), _timers, _world, clock, new Warnings(_warnings));
+        daily.Start(30).Should().BeTrue();
+
+        clock.Moved = TimeSpan.FromMinutes(jump);
+        _time.Advance(TimeSpan.FromMinutes(30) - TimeSpan.FromSeconds(1));
+        _check();
+        Percent(daily).Should().Be(100);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _check();
+
+        daily.EndsAt.Should().BeNull();
+    }
+
+    private sealed class MovedClock(FakeTimeProvider time) : TimeProvider
+    {
+        public TimeSpan Moved;
+        public override DateTimeOffset GetUtcNow() => time.GetUtcNow() + Moved;
+        public override long GetTimestamp() => time.GetTimestamp();
+        public override long TimestampFrequency => time.TimestampFrequency;
+    }
+
+    [Fact]
+    public void TheStaff_HasAnAmountOfMinutesADay_AndTheCalendarDoesNotCount()
+    {
+        var daily = Event(("StaffMinutesPerDay", "60"), ("Schedule:0:Start", "20:00"));
+        At("2026-12-22T12:00:00");
+        daily.Start(61).Should().BeFalse();
+        daily.EndsAt.Should().BeNull();
+
+        daily.Start(50).Should().BeTrue();
+        At("2026-12-22T12:20:30");
+        daily.Stop();
+        daily.StaffMinutesLeft.Should().Be(39, "20 and a half were used");
+        daily.Start(40).Should().BeFalse();
+        daily.Start(39).Should().BeTrue();
+        At("2026-12-22T14:00:00");
+        daily.EndsAt.Should().BeNull();
+        daily.StaffMinutesLeft.Should().Be(0);
+
+        At("2026-12-22T20:00:00");
+        daily.EndsAt.Should().NotBeNull("the calendar is of the operator");
+        At("2026-12-22T21:00:00");
+        daily.Start(1).Should().BeFalse();
+
+        At("2026-12-23T00:00:00"); // the day of the players
+        daily.Start(60).Should().BeTrue();
+    }
+
+    [Fact]
+    public void StartingAndStoppingInALoop_UsesTheDay()
+    {
+        var daily = Event(("StaffMinutesPerDay", "3"));
+        for (var i = 0; i < 3; i++)
+        {
+            daily.Start(1).Should().BeTrue();
+            _time.Advance(TimeSpan.FromSeconds(1));
+            daily.Stop().Should().BeTrue();
+        }
+
+        daily.Start(1).Should().BeFalse();
+    }
+
+    [Fact]
+    public void AMapThatTheServerDoesNotHave_IsWarned()
+    {
+        Event(("Maps:0", "A1"), ("Maps:1", "a"));
+
+        _warnings.Should().ContainSingle().Which.Should().Contain("Features:daily-event:Maps has a,");
+    }
+
     [Fact]
     public void WithMaps_OnlyTheirMonstersDropMore()
     {
@@ -159,6 +258,7 @@ public class DailyEventTests
     [InlineData("ItemDropPercent", "501", "ItemDropPercent goes from 1 to 500")]
     [InlineData("Schedule:0:Minutes", "1441", "Minutes goes from 1 to 1440")]
     [InlineData("TimeZone", "Europe/Lisboa", "tzdata")]
+    [InlineData("StaffMinutesPerDay", "1441", "StaffMinutesPerDay goes from 0")]
     public void ABadSetting_StopsTheStart(string key, string value, string problem)
     {
         var settings = new Dictionary<string, string?>

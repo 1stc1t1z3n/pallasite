@@ -29,7 +29,7 @@ public static class Program
           <output-folder>  is created; the files of an older export are replaced and nothing else is touched.
                            It cannot be the server's folder, inside it, or have it inside
           --include-unobtainable  also the items and skills no player can get by the data: not to be published
-          --include-spots  also where monsters appear, in cells of a fiftieth of the map, for a wiki that draws them. Bosses stay in
+          --include-spots  also where monsters appear, in cells of a fiftieth of the map, for a wiki that draws them. Bosses are left out
         """;
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

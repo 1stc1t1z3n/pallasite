@@ -1,11 +1,11 @@
 # Arenas: one against one and two against two (AR-01 to AR-08)
 
-Author: `tech-lead`, 22 Dec 2026. State: **proposal**. It stands on the copies of maps of [instances.md](instances.md) and on the split of
+Author: `tech-lead`, 22 Dec 2026. State: **approved** (22 Dec 2026). It stands on the copies of maps of [instances.md](instances.md) and on the split of
 the study `docs/plan/features-study.md`: the fight is in the core, the queue and the rankings are a feature ([ADR-008](../plan/ADR-008-features-as-modules.md)).
 
 **Decided by the owner:** one against one and two against two; one queue, from level 50; two rankings, 50 to 74 and 75 to 99; each with
-their own equipment, with nothing evened out; after the guild wars, which are done. Everything else here is proposed, and section 8 has what
-is left to answer.
+their own equipment, with nothing evened out; after the guild wars, which are done. The rest is of the tech-lead. The four choices of section 8 are defaults
+until the owner says otherwise.
 
 **In short**
 - A match is **a copy of a map without monsters**, with two teams, and each player has a **place** in it, the same as in a dungeon.
@@ -25,7 +25,7 @@ is left to answer.
 All but the points is in memory and belongs to the tick (ADR-001): no lock and no `await`.
 
 ```
-created ──> waiting (60 s at most) ──> countdown (10 s) ──> round (180 s at most) ──> ended (15 s) ──> closing ──> gone
+created ──> waiting (60 s at most) ──> countdown (10 s) ──> round (1:30 or 2:30) ──> ended (15 s) ──> closing ──> gone
                  └── a team is missing ──> ended     ^________________________│  one team has not won 2 yet
 ```
 
@@ -65,7 +65,7 @@ missing the match ends there: the team that came wins, and the other loses point
 | Before each round | everybody stands up, is put at the start point of his team (as when changing floor in a dungeon), full life and SP, and what the opponents put on him goes (poison, slow, fire). **Waits of skills go on**, so nobody saves everything for one round. 10 seconds, counted in the chat; hits do not count |
 | A player dies | he lies there until the round ends. Both restarts are refused with a text |
 | A whole team is dead | the other wins the round. Both in the same tick: nobody does |
-| 180 seconds pass | the team with more life wins, in percent of its maximum, both players added. Equal: nobody |
+| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. Equal: nobody |
 | Three rounds and nobody has two | who has more wins; with the same, a draw |
 
 ### Left
@@ -101,7 +101,7 @@ If the feature is gone or fails, the match runs to its end and everybody goes ho
 | `PlayerEntity.Damage` asks the duel and then the guild war what a death was | asks the match first: no murder, no war point, no alignment |
 | Healing and buffs go to anybody of the same kingdom near (`PlayerEntity.Skills`) | in a match, to the own team only. Without this one heals the opponent by mistake |
 | The two restarts (`RestartHereCommand`, `RestartTownCommand`) | refused in a match |
-| `ItemUseHandler` | potions of life and SP refused (section 8, question 1). Equipment and everything else as today |
+| `ItemUseHandler` | potions of life and SP refused, with a text (section 8). Equipment and everything else as today |
 | `/pvp`, trade, shop, storage, market, mount, dropping an item or yang | refused in a match. **Dropping matters:** what is on the ground of a copy goes when it closes |
 | The client only lets one hit a player of his kingdom in a duel | each opponent is announced with the packet of the duel (`Pvp`, mode of the fight) when a round begins, and taken back at the end. Only to those inside |
 
@@ -145,6 +145,8 @@ character, with cascade, so that deleting a character or an account takes them.
 
 - Read outside the tick, when entering the queue and for the list. The formula uses the points read when entering.
 - Changed only by adding (`Value + x`, not below 0), all the players of a match in **one transaction**, outside the tick. A crash before it: that match gave nothing to anybody.
+- The first change of a character makes his row, from the start value that the change carries (1000 for points, 0 for wins).
+- **A character deleted in the meantime is left out, and the others get theirs.** If not, who leaves a match of two against two and deletes the character would take the points from the winners.
 - They are not worth yang or items, so they need no write unit of the player (ADR-003). A write that fails is tried three times and then goes to the log with the match.
 - This is steps 5 and 6 of the study in one, and smaller than the two.
 
@@ -158,12 +160,12 @@ For each list the feature keeps three: points, wins and defeats. That is all it 
 | `IMatches.Leave(player)` | for `/arena leave` |
 | `MatchEnded` (`IOn<T>`) | the result, once |
 | `IPlayerCheck.WhyNot(player)` | the question of section 3 |
-| `IScores.AddAsync`, `GetAsync`, `TopAsync` | the table of section 5, only the feature's own rows |
+| `IScores.AddAsync`, `GetAsync`, `TopAsync` | the table of section 5, only the feature's own rows: the core puts the name, and no call takes one |
 
 A listener that fails is left out of its event until the restart (ADR-008, point 4). If that happens to `MatchEnded`, the queue **closes** instead of making matches that give
 nothing: the feature notes each match it starts, and with three that never ended it stops and says so.
 
-Settings (`Features:arena`): `Map`, `Points` (two for each team), `MinLevel` 50, `UpperFrom` 75, `MaxMatches` 10, `RoundSeconds` 180, `AnswerSeconds` 20, `RefuseMinutes` 2,
+Settings (`Features:arena`): `Map`, `Points` (two for each team), `MinLevel` 50, `UpperFrom` 75, `MaxMatches` 10, `RoundSeconds` 90 for one against one and 150 for two against two, `AnswerSeconds` 20, `RefuseMinutes` 2,
 `OtherRankingAfterSeconds` 90, `MatchesToBeListed` 10.
 
 **One process**, as the dungeons: the queue, the map and the players who enter have to be in the same one. The rankings are of all. The way to more is DG-13.
@@ -180,7 +182,7 @@ Each is one PR and changes nothing for a player while the feature is off. Number
 | AR-01 The question "why not now" | S, gameplay-engineer | the market's branch with it (ME4) in `main` |
 | AR-02 The match: teams, places, who hits whom | M, gameplay-engineer | DG-02 (b), DG-03, AR-01, and the test with the real client below |
 | AR-03 Rounds, deaths, leaving | M, gameplay-engineer | AR-02 |
-| AR-04 `PlayerScores` | M, persistence-engineer | nothing |
+| AR-04 `PlayerScores` | M, persistence-engineer | nothing; its migration goes after the ones of the market and of the pending names |
 | AR-05 The contract | S, server-core-engineer | AR-03, AR-04 |
 | AR-06 The queue | M, gameplay-engineer | AR-05, S1-142 (a bot that warps) |
 | AR-07 Points and rankings | S, gameplay-engineer | AR-06 |
@@ -232,7 +234,8 @@ AR-04 can start today. With AR-06 there is something to play, without points.
 ### AR-04. Scores
 | Test (the three databases) | Expected |
 |---|---|
-| four rows in one call, the third refused | none changed |
+| four rows in one call, the database refuses the third | none changed |
+| four players, one of them deleted | the other three get theirs |
 | taking 30 from 20 | 0 |
 | 200 adds at the same moment on two processes | the sum is right |
 | a character deleted; an account erased | no row left |
@@ -271,13 +274,16 @@ more outside, within the targets of the tick; 500 matches opened and closed, wit
 **Later, only if asked:** a partner found by the queue for who comes alone (healing and buffs only work inside a kingdom, so the pair would have to be of one), watching a match,
 seasons, prizes (they need the operation "spend and give" of the study), several processes, five against five.
 
-## 8. To answer
+## 8. Defaults, and what is left to see
 
-**By the owner**
-1. **Potions of life and SP in a match?** Proposed: no. With them a fight between equals is decided by who has more potions, and does not end in 3 minutes. Effects already on when entering (dews, blessings) stay.
-2. **Three rounds, of up to 3 minutes?** Or a single one, faster.
-3. **A match between the two ranges of level moves no points.** Is it better than waiting for ever when there are few players?
-4. **Nothing to win but the place in the ranking**, at first. A prize every week can come later.
+**Defaults, until the owner says otherwise**
+
+| | Default | Why |
+|---|---|---|
+| Potions of life and SP | none in a match. Effects already on when entering (dews, blessings) stay | with them, a fight between equals is of who has more potions |
+| Rounds | the best of three; 1:30 each for one against one, 2:30 for two against two | the window the owner has seen and liked |
+| The other range of level | accepted after 90 seconds, and that match moves no points | with few players nobody waits for ever |
+| To win | the place in the ranking, nothing else | a prize can come later |
 
 **With the real client:** the duel packet between players of one kingdom without `/pvp`; that the names of the opponents show as enemies; that `CloseRestartWindow` closes the window of the dead between rounds.
 

@@ -1,8 +1,10 @@
-﻿using Microsoft.Extensions.FileProviders;
+﻿using System.Globalization;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
@@ -17,6 +19,8 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     private readonly IStructuredFileProvider _structuredFileProvider;
     private readonly IFileProvider _fileProvider;
     private int _withoutSpeed; // movement motions found but with no usable speed, said once at the end of the load
+    private int _withoutAttack; // monsters with no usable attack motion: they hit every 2 s, said once too
+    private int _attackClamped; // monsters whose time between hits was out of bounds, said once too
 
     public AnimationManager(IMonsterManager monsterManager, ILogger<AnimationManager> logger,
         IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider)
@@ -35,6 +39,8 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     {
         _logger.LogInformation("Loading animation data");
         _withoutSpeed = 0;
+        _withoutAttack = 0;
+        _attackClamped = 0;
 
         // Load character animations first
         var characterClasses = new[]
@@ -96,6 +102,21 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
                 "missing, not three numbers or not forward); their monsters and characters move without one",
                 _withoutSpeed);
         }
+
+        if (_withoutAttack > 0)
+        {
+            _logger.LogWarning(
+                "{Count} monsters came without a usable attack motion (no NORMAL_ATTACK in the motion list, no " +
+                "MotionDuration, or no weight); they hit every 2 s", _withoutAttack);
+        }
+
+        if (_attackClamped > 0)
+        {
+            _logger.LogWarning(
+                "{Count} monsters had a time between hits (attack motion x 100 / attack speed) out of {Min} to {Max} s; " +
+                "it was kept at the nearest bound", _attackClamped, MonsterEntity.MinAttackInterval.TotalSeconds,
+                MonsterEntity.MaxAttackInterval.TotalSeconds);
+        }
     }
 
     private async Task LoadMonsterAnimationAsync(MonsterData monster, string folder)
@@ -109,6 +130,9 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
 
         await using var fs = file.CreateReadStream();
         using var sr = new StreamReader(fs);
+        // the attack motions (NORMAL_ATTACK, NORMAL_ATTACK1, ...): the client plays one of them, picked by the weight of
+        // the 4th column, at the attack speed; the server hits at their weighted mean length
+        double attackSum = 0, attackWeight = 0;
         while (await sr.ReadLineAsync() is { } line)
         {
             var parts = line.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries); // any run of both
@@ -131,7 +155,34 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
                 await LoadAnimationAsync(monster.Id, AnimationType.WALK, AnimationSubType.GENERAL,
                     Path.Join(folder, parts[2]));
             }
+            else if (parts[1].StartsWith("normal_attack", StringComparison.InvariantCultureIgnoreCase) &&
+                     float.TryParse(parts[3], CultureInfo.InvariantCulture, out var weight) && weight > 0 &&
+                     await ReadDurationAsync(Path.Join(folder, parts[2])) is { } duration)
+            {
+                attackSum += duration * weight;
+                attackWeight += weight;
+            }
         }
+
+        if (attackWeight > 0)
+        {
+            var attack = new Animation((float)(attackSum / attackWeight), 0, 0, 0);
+            PutAnimation(monster.Id, AnimationType.ATTACK, AnimationSubType.GENERAL, attack);
+            MonsterEntity.AttackIntervalOf(attack, monster.AttackSpeed, out var clamped);
+            if (clamped) _attackClamped++;
+        }
+        else if (monster.Type == EEntityType.MONSTER)
+        {
+            _withoutAttack++;
+        }
+    }
+
+    /// <summary>The MotionDuration of a motion file, if it is there and above zero</summary>
+    private async Task<float?> ReadDurationAsync(string path)
+    {
+        if (!_fileProvider.GetFileInfo(path).Exists) return null;
+        var duration = (await _structuredFileProvider.GetAsync(path)).GetFloatValue("MotionDuration");
+        return duration is > 0 && float.IsFinite(duration.Value) ? duration : null;
     }
 
     public TimeSpan? GetSpecialBlow(uint monsterId, int slot) => _blows.TryGetValue((monsterId, slot), out var at) ? at : null;
