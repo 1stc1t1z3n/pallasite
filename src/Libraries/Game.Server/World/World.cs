@@ -147,6 +147,7 @@ public partial class World : IWorld
         }
 
         LoadShops();
+        _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
         var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         foreach (var name in portals.MinLevel.Keys)
         {
@@ -247,6 +248,7 @@ public partial class World : IWorld
             map.Update(ctx);
         }
 
+        (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
@@ -265,6 +267,11 @@ public partial class World : IWorld
             return _dungeonManager = _serviceProvider.GetService<DungeonManager>();
         }
     }
+
+    private PartyFinding.PartyFinder? _finder;
+
+    /// <summary>The maps of this process</summary>
+    internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
 
     private readonly List<Map> _copies = new(); // tick thread only
     private int _copyNumber;

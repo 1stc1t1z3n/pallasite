@@ -1,0 +1,93 @@
+using System.Collections.Concurrent;
+using Pallasite.API.Game.World;
+
+namespace Pallasite.Game.Matches;
+
+/// <summary>Where a match is (docs/design/arenas.md, section 2). Only <see cref="Round"/> lets the opponents hit</summary>
+public enum MatchState { Waiting, Countdown, Round, Ended }
+
+/// <summary>A match: two teams of characters and where it is. The copy, the places and the rounds join it later (AR-02 with a warp, AR-03)</summary>
+public sealed class Match(int number, IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB)
+{
+    public int Number { get; } = number;
+    public MatchState State { get; set; } = MatchState.Waiting;
+
+    /// <summary>The characters of each team: the teams are by character, not by party</summary>
+    public IReadOnlyList<IReadOnlyList<uint>> Teams { get; } = [teamA, teamB];
+
+    /// <summary>0 or 1, or -1 for a character that is not in this match</summary>
+    public int TeamOf(uint characterId) => teamA.Contains(characterId) ? 0 : teamB.Contains(characterId) ? 1 : -1;
+}
+
+/// <summary>The one question the rest of the core asks about matches: which one is this character in, if any</summary>
+public interface IMatches
+{
+    Match? Of(uint characterId);
+}
+
+/// <summary>The matches that run, by character. Read by any thread that asks a hit; changed on the tick</summary>
+public sealed class MatchRegistry : IMatches
+{
+    private readonly ConcurrentDictionary<uint, Match> _byCharacter = new();
+
+    public Match? Of(uint characterId) => _byCharacter.GetValueOrDefault(characterId);
+
+    /// <summary>False, and nothing changes, when a character of the match is in another already</summary>
+    public bool Add(Match match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        var all = match.Teams.SelectMany(t => t).ToList();
+        if (all.Any(id => _byCharacter.ContainsKey(id))) return false;
+        foreach (var id in all) _byCharacter[id] = match;
+        return true;
+    }
+
+    public void Remove(Match match)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        foreach (var id in match.Teams.SelectMany(t => t)) _byCharacter.TryRemove(new KeyValuePair<uint, Match>(id, match));
+    }
+}
+
+/// <summary>Who may hit whom, and who may help whom, in a match (section 3). The answer is final: no kingdom, party, guild or war counts</summary>
+internal static class MatchRules
+{
+    /// <summary>Null: neither is in a match, the other rules ask. Else yes only for opposite teams of one match, in a round, both standing</summary>
+    public static bool? MayHit(IMatches? matches, IPlayerEntity attacker, IPlayerEntity victim)
+    {
+        if (matches is null) return null;
+        var (a, v) = (matches.Of(attacker.Player.Id), matches.Of(victim.Player.Id));
+        if (a is null && v is null) return null;
+        if (a is null || !ReferenceEquals(a, v)) return false;
+        return a.State == MatchState.Round && a.TeamOf(attacker.Player.Id) != a.TeamOf(victim.Player.Id) && !attacker.Dead && !victim.Dead;
+    }
+
+    /// <summary>Null: neither is in a match. Else whether they are in the same team of the same one</summary>
+    public static bool? Teammates(IMatches? matches, IPlayerEntity a, IPlayerEntity b)
+    {
+        if (matches is null) return null;
+        var (ma, mb) = (matches.Of(a.Player.Id), matches.Of(b.Player.Id));
+        if (ma is null && mb is null) return null;
+        return ma is not null && ReferenceEquals(ma, mb) && ma.TeamOf(a.Player.Id) == ma.TeamOf(b.Player.Id);
+    }
+
+    /// <summary>
+    /// The client only lets a player hit one of his kingdom in a duel: each opponent is announced with the packet of the duel when a round
+    /// begins (<paramref name="on"/>), and taken back at its end. Only to the players inside
+    /// </summary>
+    public static void AnnounceOpponents(Match match, IWorld world, bool on)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        ArgumentNullException.ThrowIfNull(world);
+        foreach (var idA in match.Teams[0])
+        {
+            foreach (var idB in match.Teams[1])
+            {
+                if (world.GetPlayerByPid(idA) is not { } a || world.GetPlayerByPid(idB) is not { } b) continue;
+                var packet = new Pallasite.API.Packets.Pvp { VidSrc = a.Vid, VidDst = b.Vid, Mode = on ? PvpManager.MODE_FIGHT : PvpManager.MODE_NONE };
+                a.Connection.Send(packet);
+                b.Connection.Send(packet);
+            }
+        }
+    }
+}

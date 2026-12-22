@@ -44,6 +44,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>The party finder (docs/design/party-finder.md)</summary>
+    public PartyFinderOptions PartyFinder { get; set; } = new();
+
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
@@ -848,9 +851,40 @@ public class MarketOptions
     /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
     public int MaxHoldsOpen { get; set; } = 3;
 
+    /// <summary>Seconds between two purchases of one account</summary>
+    public int PurchaseWaitSeconds { get; set; } = 2;
+
+    /// <summary>
+    /// Milliseconds between two attempts (listing, withdrawing, buying, collecting) of one player, counted in memory before any database call:
+    /// an attempt that fails still reads and waits for the write queue
+    /// </summary>
+    public int AttemptWaitMilliseconds { get; set; } = 1000;
+
+    /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
+    public int SanctionWaitSeconds { get; set; } = 5;
+
+    /// <summary>Seconds between two collections of one player (items or yang)</summary>
+    public int CollectWaitSeconds { get; set; } = 2;
+
+    /// <summary>How long the sales table is kept, in days (our choice)</summary>
+    public int SalesKeptDays { get; set; } = 400;
+
+    /// <summary>Sales between the same two accounts in a day that make a warning for the staff (our choice)</summary>
+    public int RepeatedSalesWarning { get; set; } = 5;
+
+    /// <summary>A sale this many times above or below the usual price makes a warning for the staff (our choice); it needs 10 sales to know the usual price</summary>
+    public int UsualPriceFactor { get; set; } = 20;
+
     /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
     public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;
+}
+
+/// <summary>The only setting of the party finder</summary>
+public class PartyFinderOptions
+{
+    /// <summary>Off by default: the packets, once they exist, answer "closed"</summary>
+    public bool Enabled { get; set; }
 }

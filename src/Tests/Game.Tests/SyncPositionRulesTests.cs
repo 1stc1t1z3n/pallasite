@@ -318,4 +318,17 @@ public class SyncPositionRulesTests
             mob.PositionX.Should().BeInRange(x + 150, x + 199, $"stopped before the {attr}");
         }
     }
+
+    [Fact]
+    public void TwoClaimsOfTheSameVictimInOnePacket_MoveItOnce()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var owner = world.Players[0];
+        var mob = Struck(world, owner);
+        var x = mob.PositionX;
+
+        Sync(world, owner, (mob, x + 300, mob.PositionY), (mob, x + 600, mob.PositionY));
+
+        mob.PositionX.Should().Be(x + 300, "one hit, one push");
+    }
 }

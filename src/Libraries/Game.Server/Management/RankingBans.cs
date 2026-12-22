@@ -4,6 +4,9 @@ using Pallasite.API;
 
 namespace Pallasite.Game.Management;
 
+/// <summary>A ranking was asked before the sanctions service answered once: showing it could list banned characters</summary>
+internal sealed class RankingNotReadyException(Exception inner) : InvalidOperationException("The ranking is not ready: the bans are not known yet", inner);
+
 /// <summary>Who a public ranking leaves out</summary>
 internal static class RankingBans
 {
@@ -12,9 +15,11 @@ internal static class RankingBans
 
     /// <summary>
     /// Of these accounts, the banned ones. The sanctions belong to the auth server, so they are asked for apart, once per read of a ranking. Without
-    /// an answer the ranking goes out all the same, with the ones known from the last time: the log says so.
+    /// an answer the ranking goes out all the same, with the ones known from the last time: the log says so. Before the first answer there
+    /// is nothing known (<paramref name="last"/> null): a ranking then would show banned characters, so it is not ready
+    /// (<see cref="RankingNotReadyException"/>).
     /// </summary>
-    public static async Task<HashSet<Guid>> AmongAsync(IServiceProvider services, string ranking, IEnumerable<Guid> accounts, HashSet<Guid> last,
+    public static async Task<HashSet<Guid>> AmongAsync(IServiceProvider services, string ranking, IEnumerable<Guid> accounts, HashSet<Guid>? last,
         ILogger? logger, CancellationToken token)
     {
         try
@@ -27,6 +32,12 @@ internal static class RankingBans
         }
         catch (Exception e) when (!token.IsCancellationRequested)
         {
+            if (last is null)
+            {
+                logger?.LogWarning(e, "Ranking {Ranking}: the bans could not be read and none is known yet; the ranking is not ready", ranking);
+                throw new RankingNotReadyException(e);
+            }
+
             logger?.LogWarning(e, "Ranking {Ranking}: the bans could not be read; it is served leaving out only the {Count} banned accounts known from the last time", ranking, last.Count);
             return last;
         }
