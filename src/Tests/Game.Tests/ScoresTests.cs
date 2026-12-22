@@ -96,6 +96,20 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
 
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ACallWithTooManyChanges_Throws_AndChangesNothingAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var many = Enumerable.Range(0, ScoreChange.MaxChanges + 1).Select(_ => Points(_players[0], 1)).ToArray();
+
+        var act = () => Mine.AddAsync(many, ct);
+
+        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        (await OfAsync(0)).Should().BeEmpty();
+        (await Mine.AddAsync(many.Take(ScoreChange.MaxChanges).ToArray(), ct)).Should().BeTrue();
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task Adding_StartsFromTheStart_AndStaysInTheLimitsAsync(DatabaseProvider provider)
     {
         var ct = TestContext.Current.CancellationToken;

@@ -14,7 +14,7 @@ public interface IScores
 {
     /// <summary>
     /// All of the changes or none, in one transaction. A character that does not exist any more is left out, and the others get theirs.
-    /// Does not throw for the database: after three tries the log has the changes and the answer is false. A commit with no answer is
+    /// At most <see cref="ScoreChange.MaxChanges"/> of them, else it throws. Does not throw for the database: after three tries the log has the changes and the answer is false. A commit with no answer is
     /// not tried again, so nothing counts twice
     /// </summary>
     Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default);
@@ -34,6 +34,9 @@ public interface IScores
 public readonly record struct ScoreChange(string List, uint PlayerId, int Add, int Start = 0)
 {
     public const int MaxValue = 1_000_000_000;
+
+    /// <summary>The most changes in one <see cref="IScores.AddAsync"/> (a match has 4 players and a few lists)</summary>
+    public const int MaxChanges = 64;
 }
 
 /// <param name="List">The list to order by</param>
