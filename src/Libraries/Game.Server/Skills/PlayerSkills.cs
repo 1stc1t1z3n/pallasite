@@ -718,9 +718,10 @@ public partial class PlayerSkills : IPlayerSkills
 
     private static void GiveBack(PlayerEntity recipient, bool hp, int amount)
     {
+        var before = hp ? recipient.Health : recipient.Mana;
         if (hp) recipient.Health = Math.Min(recipient.GetPoint(EPoint.MAX_HP), recipient.Health + amount);
         else recipient.Mana = Math.Min(recipient.GetPoint(EPoint.MAX_SP), recipient.Mana + amount);
-        recipient.SendPoints();
+        recipient.SendPointChange(hp ? EPoint.HP : EPoint.SP, (hp ? recipient.Health : recipient.Mana) - before);
     }
 
     /// <summary>

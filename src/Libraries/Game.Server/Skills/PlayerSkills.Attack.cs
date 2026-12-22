@@ -512,15 +512,17 @@ public partial class PlayerSkills
         var share = SkillDamage.AbsorbShare(dealt, (int)percent);
         if ((flags & ESkillFlags.HP_ABSORB) != 0)
         {
+            var before = _player.Health;
             _player.Health = Math.Min(_player.GetPoint(EPoint.MAX_HP), _player.Health + share);
+            _player.SendPointChange(EPoint.HP, _player.Health - before);
         }
 
         if ((flags & ESkillFlags.SP_ABSORB) != 0)
         {
+            var before = _player.Mana;
             _player.Mana = Math.Min(_player.GetPoint(EPoint.MAX_SP), _player.Mana + share);
+            _player.SendPointChange(EPoint.SP, _player.Mana - before);
         }
-
-        _player.SendPoints();
     }
 
     /// <summary>What the skill leaves on a victim that survived: stun, slow, fire, poison, the stun of a blow that throws</summary>
