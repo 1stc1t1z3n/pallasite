@@ -342,7 +342,7 @@ original client changes). Design only, nothing is built:
    warns the staff at the factor of the setting.
 5. **Counts and limits.** `MarketStatus` is sent when the window opens and after every change: listings, things (listings plus box,
    the "9/40"), the limits (20, 40, purchases and yang left today, the wait between purchases) and the yang waiting in the box.
-6. **Search and pages.** `MarketSearch { request, filters, page }` is answered by `MarketPage { request, page, pages, entries }` of at most
+6. **Search and pages.** `MarketSearch { request, filters, page }` (the filters are class, item type, item subtype, level, price and the beginning of the name; a subtype without its type is a bad request) is answered by `MarketPage { request, page, pages, entries }` of at most
    25 entries; each entry is the number of the listing, the item, the count, the price, the price per unit, the usual price, the name of
    the seller and the time left. Pages are cut from the same immutable copy of ME5, ordered by price per unit, and an old page is
    only a list of numbers: the hold decides.
@@ -350,7 +350,7 @@ original client changes). Design only, nothing is built:
    buying are `MarketAct { request, kind, number, price }`.
 8. **Limits of the packets.** Each opcode has its place in the packet limits (one search every 2 seconds, as in the table), is refused before
    login phase, and every field is checked as for any packet (price and number in range, strings short).
-9. **Compatibility.** The commands of the chat (`/market_*`) stay and answer in chat; the original client is untouched.
+9. **Compatibility.** The headers 0xE0 to 0xEF are not used by the original client in either direction.  The commands of the chat (`/market_*`) stay and answer in chat; the original client is untouched.
 10. **Byte tests.** Every new packet has a serialization test, as the rules ask, even without a C++ struct to compare with: the
     layout is written in the document of the protocol.
 
