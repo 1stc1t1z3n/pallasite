@@ -61,6 +61,8 @@ public class GameOptions
     public static string YangUnitWaitError => $"Game:YangUnitWaitSeconds must be between {MinYangUnitWaitSeconds} and {MaxYangUnitWaitSeconds}";
     public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
 
+    public PortalOptions Portals { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -646,6 +648,34 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The portals between and inside the maps (CT-09)</summary>
+public class PortalOptions
+{
+    /// <summary>How near a player has to walk to go through. Many arrivals of the usual data are 400 units from the portal back: more than 300 makes them start inside it</summary>
+    public int Radius { get; set; } = 300;
+
+    /// <summary>Seconds after the last hit given or taken, of a player or a monster, in which no NPC takes him to another place (0: no wait). The portals do not ask it</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Seconds a player has to be in the world before he may travel to another map, by a portal or an NPC (0: no wait). Every warp is a save, a
+    /// session key and a new connection, and the arrival is a step from the way back
+    /// </summary>
+    public int WarpSeconds { get; set; } = 5;
+
+    /// <summary>Seconds between two portals inside one map (0: no wait)</summary>
+    public int GotoSeconds { get; set; } = 1;
+
+    /// <summary>The lowest level that may travel to a map (by a portal or an NPC), by the name of that map; a map that is not here takes any</summary>
+    public Dictionary<string, byte> MinLevel { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal byte MinLevelOf(string map) => MinLevel.GetValueOrDefault(map);
+
+    internal const int MaxRadius = 1000;
+    internal bool IsValid => Radius is >= 1 and <= MaxRadius && FightSeconds is >= 0 and <= 600 &&
+                             WarpSeconds is >= 0 and <= 600 && GotoSeconds is >= 0 and <= 600;
 }
 
 /// <summary>The private shops (S2-62)</summary>

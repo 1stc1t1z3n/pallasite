@@ -365,7 +365,7 @@ internal sealed class FakeServer(ServerClock clock) : IServerBase
     public ServerClock Clock { get; } = clock;
     public IPAddress IpAddress => IPAddress.Loopback;
     public IPAddress AdvertisedIpAddress => IPAddress.Loopback;
-    public ushort Port => 0;
+    public ushort Port { get; set; } // 0: a warp finds nobody to serve its destination
     public Task Listening => Task.CompletedTask;
     public void RemoveConnection(IConnection connection) { }
     public Task CallListenerAsync(IConnection connection, IPacketSerializable packet) => Task.CompletedTask;
