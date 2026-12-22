@@ -114,7 +114,10 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 - `GET /accounts/mine/{id}/logins?max=` (auth process): the last logins of the account, newest first, `{atUtc, result}` with `result`
   `ok` or `wrong-password`. The table `account_logins` keeps the time and the result only, **no address**, for 90 days; the row is written after
   the login has answered (a known name takes no longer than an unknown one), and rows older than that are deleted by time, every hour. A login that the password cleared but a lock, a suspension or an unconfirmed email stopped is not written.
-- `GET /accounts/mine/{id}/personal-data` (auth process): what the server keeps that belongs to the owner: user name, **the email in
+- `POST /accounts/mine/{id}/personal-data` with `{password, playerAddress}` (auth process), because the credential of the site alone must not read an email: the password
+  is checked here, with the counters of the login and at most 10 times an hour per account. A wrong one answers `{"result": "wrong-password"}`; the right one
+  `{"result": "ok", "data": ...}`, and leaves `personal-data-read` among the events the owner sees. The code of the second step lives in the site, which asks for it
+  before; this server does not know it. In `data`: what the server keeps that belongs to the owner: user name, **the email in
   full**, whether it is confirmed, language, creation date, last login, deletion date if asked, the sanctions in force with their reason (as in
   `GET /accounts/mine/{id}`), the last login that succeeded (whatever came after it), the last 100 logins and the last 100 things done through the site. Never the password hash, the delete code,
   an address, nor the staff's own notes: the owner sees the reason of a sanction in force, nothing else the staff wrote. The characters are the game's (`/accounts/mine/{id}/characters`).
