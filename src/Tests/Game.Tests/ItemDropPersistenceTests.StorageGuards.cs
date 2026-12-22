@@ -564,4 +564,39 @@ public partial class ItemDropPersistenceTests
         _other.Visiting.Should().BeNull();
         SentTo<ChatOutcoming>(_other).Should().Contain(x => x.Message == Told(_other, Texts.ShopStorageOpen));
     }
+
+    /// <summary>
+    /// The lock of the account ran out and two processes put an item in the same cell: the pre-check cannot see the other one,
+    /// the unique index does. The loser gets the storage conflict, not a dead letter, and its bag is as it was.
+    /// </summary>
+    [Fact]
+    public async Task ACellTakenTwice_IsRefusedByTheIndex_AsAConflict_NotADeadLetter()
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        var other = new StorageItem
+        {
+            Id = Guid.NewGuid(), AccountId = STORAGE_ACCOUNT, Position = 5, ItemId = VNUM, Count = 1,
+            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        };
+        _db.StorageItems.Add(other);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var dead = Queue.DeadLettered;
+
+        var act = async () =>
+        {
+            using var unit = Queue.BeginCommitUnit();
+            // the check that would have caught it is the one a lost lock lets through: no free cells are asked for
+            Queue.ExpectStorage(STORAGE_ACCOUNT, PLAYER_ID, [], [new StoredRow(item.Id, item.Position, item.Count)], [],
+                _player.Session);
+            Queue.DeleteItem(item.Id, PLAYER_ID, _player.Session);
+            Queue.SaveStorageItem(STORAGE_ACCOUNT, item, 5, PLAYER_ID, _player.Session);
+            await unit.CommitAsync();
+        };
+
+        await act.Should().ThrowAsync<StorageConflictException>();
+        Queue.DeadLettered.Should().Be(dead);
+        (await StoredAsync()).Should().ContainSingle(x => x.Id == other.Id);
+        (await BagRowsAsync()).Should().ContainSingle(x => x.Id == item.Id);
+    }
 }

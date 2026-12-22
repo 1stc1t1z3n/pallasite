@@ -135,6 +135,30 @@ public sealed partial class WriteBehindQueue
         return true;
     }
 
+    private static bool HasStorageExpectations(in Op op)
+    {
+        var found = new List<StorageExpectOp>();
+        CollectExpects(op, found);
+        return found.Count > 0;
+    }
+
+    /// <summary>The unique index of the cells of a storage refused a write (any provider: its message names the table)</summary>
+    private static bool IsCellTakenTwice(Exception e)
+    {
+        for (var x = e as Exception; x is not null; x = x.InnerException)
+        {
+            var m = x.Message;
+            if (m.Contains("StorageItems", StringComparison.Ordinal) &&
+                (m.Contains("UNIQUE", StringComparison.Ordinal) || m.Contains("Duplicate entry", StringComparison.Ordinal) ||
+                 m.Contains("duplicate key", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Tells the callers of the refused units, once the batch is over: nothing of theirs was written</summary>
     private void FinishConflicts()
     {
