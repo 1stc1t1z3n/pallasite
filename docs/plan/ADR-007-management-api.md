@@ -104,6 +104,20 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 | `sash.maxAbsorption` | the most a sash absorbs, in percent (BAL-11) |
 | `rates.exp[]` | the experience rate in force (BAL-01) by level range: `{from, rate}`, `rate` in percent (250 is x2.5), from `from` up to the next band. Without a configuration: one band, `{from: 0, rate: 100}` |
 
+### Rankings, accesses and personal data (credential `Site`)
+
+- `GET /rankings/level` and `GET /rankings/guilds` (game process): lines `{rank, name, level, class, kingdom, guild}` and
+  `{rank, name, level, members, leader}`, by level then experience then who came first. `max` (1 to 100, 50 by default) and `offset`
+  (0 to 1000); the rows are kept 30 seconds. No id and no account in a line; characters with any permission group and guilds with no
+  member are not listed.
+- `GET /accounts/mine/{id}/logins?max=` (auth process): the last logins of the account, newest first, `{atUtc, result}` with `result`
+  `ok` or `wrong-password`. The table `account_logins` keeps the time and the result only, **no address**, for 90 days (older rows go when
+  a new one is written). A login that the password cleared but a lock, a suspension or an unconfirmed email stopped is not written.
+- `GET /accounts/mine/{id}/personal-data` (auth process): what the server keeps that belongs to the owner: user name, **the email in
+  full**, whether it is confirmed, language, creation date, last login, deletion date if asked, the sanctions in force (as in
+  `GET /accounts/mine/{id}`), the last 100 logins and the last 100 things done through the site. Never the password hash, the delete code,
+  an address, nor what the staff wrote. The characters are the game's (`/accounts/mine/{id}/characters`).
+
 ### 5. Player account (credential `Site`)
 
 Principle: whoever holds the site process must not be able to take over accounts. The Site credential alone can neither set a password,
@@ -161,7 +175,8 @@ only slow things down. The routes (all under `/management/v1`, answers are `{"re
    `/accounts/verify`.
 2. **Commands:** signature, receipts, queue, the four types, limits.
 3. **Player account** (this one, on top of 2): register, email, password, forgotten password, delete, characters of an account.
-4. **Later:** accesses, personal data, rankings, item movements (S2-48).
+4. **Rankings, accesses, personal data** (S2-63, above).
+5. **Later:** item movements (S2-48).
 
 ## Alternatives
 

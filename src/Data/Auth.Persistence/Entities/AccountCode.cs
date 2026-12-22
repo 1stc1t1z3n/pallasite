@@ -69,6 +69,27 @@ public class AccountEvent
 }
 
 /// <summary>
+/// A login of an account, for its owner to see (ADR-007, accesses): when, and whether the password was right. No address: nothing
+/// that identifies where from is kept or shown. Rows older than <see cref="KeepDays"/> go when a new one is written.
+/// </summary>
+[Table("account_logins")]
+public class AccountLogin
+{
+    public const int KeepDays = 90;
+
+    public Guid Id { get; init; }
+    public Guid AccountId { get; init; }
+    public DateTime At { get; init; }
+    public bool Succeeded { get; init; }
+
+    internal static void Configure(EntityTypeBuilder<AccountLogin> builder, DatabaseFacade database)
+    {
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.AccountId, x.At });
+    }
+}
+
+/// <summary>
 /// A request for a forgotten password, as the site made it: only the identifier it was given. What follows (finding the account, the caps, the
 /// code, the email) happens after the answer, in the worker, so the answer and the work of the request are the same for any name.
 /// </summary>

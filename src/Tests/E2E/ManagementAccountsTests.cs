@@ -125,6 +125,38 @@ public sealed partial class ManagementAccountsTests : IDisposable
     }
 
     [Fact]
+    public async Task TheOwner_SeesTheLoginsAndThePersonalDataOfTheAccount_AndNobodyWithoutTheSiteCredentialAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        await server.CreateAccountAsync("acessos");
+        var id = await AccountIdAsync(server, "acessos");
+        (await LoginAsync(server, "acessos", "errada-1", ct)).Should().NotBe("OK");
+        (await LoginAsync(server, "acessos", TestServer.Password, ct)).Should().Be("OK");
+        using var site = Http(Site);
+        using var read = Http(Read);
+
+        var logins = (await site.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/mine/{id}/logins", ct)).EnumerateArray().ToList();
+        logins.Select(l => l.GetProperty("result").GetString()).Should().Equal("ok", "wrong-password"); // newest first
+        (await site.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/mine/{id}/logins?max=1", ct)).GetArrayLength().Should().Be(1);
+
+        var text = await site.GetStringAsync($"/management/v1/accounts/mine/{id}/personal-data", ct);
+        var data = JsonDocument.Parse(text).RootElement;
+        data.GetProperty("userName").GetString().Should().Be("acessos");
+        data.GetProperty("email").GetString().Should().Contain("@").And.NotContain("*"); // the owner's own email, whole
+        data.GetProperty("lastLoginUtc").GetDateTime().Should().BeAfter(DateTime.UtcNow.AddMinutes(-5));
+        data.GetProperty("logins").GetArrayLength().Should().Be(2);
+        text.Should().NotContainEquivalentOf("\"password\":").And.NotContainEquivalentOf("deleteCode").And.NotContain("$2").And.NotContainEquivalentOf("address");
+
+        var unknown = Guid.NewGuid();
+        (await site.GetAsync($"/management/v1/accounts/mine/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await site.GetAsync($"/management/v1/accounts/mine/{unknown}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await read.GetAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await read.GetAsync($"/management/v1/accounts/mine/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await site.GetAsync($"/management/v1/accounts/mine/{id}/logins?max=x", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task ANewAccount_ConfirmsItsEmailWithACodeSentByTheLoginServer_AndOnlyThenEntersTheGameAsync()
     {
         var ct = TestContext.Current.CancellationToken;
