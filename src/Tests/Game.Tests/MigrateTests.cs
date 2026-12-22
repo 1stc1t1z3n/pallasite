@@ -42,6 +42,43 @@ public class MigrateTests(TestDatabases databases)
     }
 
     /// <summary>
+    /// S2-56: a database of the previous release (0.1.0, the last migration it had) with a played character and an item
+    /// gets every migration since, on each provider, and keeps its data. The model of the code must also match the
+    /// migrations of the provider (a migration forgotten for one provider shows here, with the provider named).
+    /// Rollback plan: the Down of each migration is tested with its own test; a failed upgrade is undone by restoring
+    /// the backup taken before it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task FromThePreviousRelease_WithData_EveryMigrationAppliesAndKeepsItAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var release = migrations.Single(x => x.EndsWith("_AlterPlayerQuickSlotValueByte", StringComparison.Ordinal));
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(release, ct);
+
+        var q = provider == DatabaseProvider.MYSQL ? '`' : '"';
+        var id = Guid.NewGuid();
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 777u), ct);
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO 'Items' ('Id', 'PlayerId', 'ItemId', 'Window', 'Position', 'Count') VALUES ({0}, 1, 10, 1, 3, 1)"
+                .Replace('\'', q), [id], ct);
+
+        await migrator.MigrateAsync(null, ct); // a failing migration names itself in the exception and the log
+
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+        Assert.Equal(777u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        var item = await db.Items.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.ItemId, x.Position, x.Count })
+            .SingleAsync(ct);
+        Assert.Equal((10u, 3u, (byte)1), (item.ItemId, item.Position, item.Count));
+    }
+
+    /// <summary>
     /// F2-01: adding the socket and bonus columns keeps the items there were (with no bonuses), and going back
     /// down and up again keeps them too.
     /// </summary>
@@ -172,6 +209,7 @@ public class MigrateTests(TestDatabases databases)
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         await db.Database.MigrateAsync();
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
     }
 
     private static ServiceProvider BuildServices(DatabaseProvider provider, string connectionString,

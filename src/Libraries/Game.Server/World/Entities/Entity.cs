@@ -1,6 +1,7 @@
 ﻿using Pallasite.API;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Core.Utils;
+using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
@@ -287,6 +288,11 @@ public abstract partial class Entity : IEntity
         LastAttacker = attacker;
         LastHitAt = attacker.HitClock;
         KnockbackPending = true;
+    }
+
+    /// <summary>A player took <paramref name="dealt"/> points of health from this entity (the damage split of a monster). Tick only.</summary>
+    internal virtual void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal)
+    {
     }
 
     /// <summary>Puts the entity where a client synced it (the original's position sync). Tick only.</summary>
@@ -606,14 +612,52 @@ public abstract partial class Entity : IEntity
         return (int)Math.Max(0, value);
     }
 
-    private int CalculateExperience(uint playerLevel)
+    /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
+    internal void GiveKillExperience(PlayerEntity killer)
     {
-        var baseExp = GetPoint(EPoint.EXPERIENCE);
-        var entityLevel = GetPoint(EPoint.LEVEL);
+        if (this is MonsterEntity mob && mob.GiveSplitExperience(killer)) return;
+        GiveShare(killer, (int)GetPoint(EPoint.EXPERIENCE), alone: false);
+    }
 
-        var percentage = ExperienceConstants.GetExperiencePercentageByLevelDifference(playerLevel, entityLevel);
+    /// <summary>
+    /// Gives <paramref name="experience"/> (the part of this kill that is due) to <paramref name="killer"/> and, unless
+    /// <paramref name="alone"/>, to the members of his party near it (<see cref="KillShares"/>).
+    /// </summary>
+    internal void GiveShare(PlayerEntity killer, int experience, bool alone)
+    {
+        Span<int> shares = stackalloc int[PartyData.MaxMembers];
+        var count = KillShares(killer, shares, experience, alone);
+        var members = killer.NearBuffer;
+        for (var i = 0; i < count; i++)
+        {
+            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i]));
+            members[i]!.SendPoints();
+            members[i] = null; // the buffer keeps no player
+        }
+    }
 
-        return (int)(baseExp * percentage);
+    /// <summary>
+    /// Who shares this kill and how much each gets, before the server rate: the members go to <c>killer.NearBuffer</c>, their
+    /// experience to <paramref name="shares"/> (no allocation: rule 5). Returns how many.
+    /// </summary>
+    internal int KillShares(PlayerEntity killer, Span<int> shares) =>
+        KillShares(killer, shares, (int)GetPoint(EPoint.EXPERIENCE), alone: false);
+
+    /// <summary>The same for a part of the monster's experience; <paramref name="alone"/>: the killer shares with nobody</summary>
+    internal int KillShares(PlayerEntity killer, Span<int> shares, int experience, bool alone)
+    {
+        var members = killer.NearBuffer;
+        var count = 1;
+        if (alone) members[0] = killer;
+        else count = killer.NearPartyMembers(this, members);
+        Span<uint> levels = stackalloc uint[PartyData.MaxMembers];
+        for (var i = 0; i < count; i++) levels[i] = members[i]!.GetPoint(EPoint.LEVEL);
+        var party = alone ? null : killer.Party;
+        var bonus = count < 2 ? 0 : killer.PartyBonusPercent(count, party);
+        var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
+        PartyExperience.Split(experience, GetPoint(EPoint.LEVEL), levels[..count], bonus, byLevel,
+            shares[..count]);
+        return count;
     }
 
     /// <summary>
@@ -745,7 +789,12 @@ public abstract partial class Entity : IEntity
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
         SendDamageInfo(attackerPlayer, damage, damageFlags);
-        if (attackerPlayer is not null) RecordHit(attackerPlayer);
+        if (attackerPlayer is not null)
+        {
+            RecordHit(attackerPlayer);
+            OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
+        }
+
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
         if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
@@ -765,11 +814,7 @@ public abstract partial class Entity : IEntity
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
-                var exp = attackerPlayer.ScaleExperience(CalculateExperience(attackerPlayer.GetPoint(EPoint.LEVEL)));
-                attackerPlayer.AddPoint(EPoint.EXPERIENCE, exp);
-                attackerPlayer.SendPoints();
-                // ponytail: the original rewards the one who dealt the most damage; here the killer,
-                // who also gets the experience. Track damage per attacker when the exp is split like the original.
+                GiveKillExperience(attackerPlayer);
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));

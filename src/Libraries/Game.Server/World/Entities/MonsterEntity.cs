@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -67,6 +68,7 @@ public sealed class MonsterEntity : Entity
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
+    private DamageTable _damagers; // who hurt it and how much (BAL-05): the experience and the drops follow it
     private readonly INpcTranslationManager? _npcTranslations;
 
     public MonsterEntity(IMonsterManager monsterManager, IDropProvider dropProvider,
@@ -208,6 +210,90 @@ public sealed class MonsterEntity : Entity
         return 0; // monster don't have bonus damage as players have from their weapon
     }
 
+    internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>
+        _damagers.Add(attacker.Player.Id, attacker.Party?.Id ?? 0, dealt, lethal);
+
+    [InlineArray(DamageTable.MaxLines)]
+    private struct Lines<T>
+    {
+        private T _first;
+    }
+
+    /// <summary>
+    /// Who is rewarded for this kill and how much of the damage each line did (docs/design/damage-split.md): fills the arrays and
+    /// returns how many lines there are; <paramref name="owner"/> is the line of the owner of the drops (-1: none). A line is
+    /// in its party's group only if the player is still in the party he hit in; the others stand alone.
+    /// </summary>
+    private int Resolve(PlayerEntity killer, Span<PlayerEntity?> players, Span<long> damage, Span<int> leader,
+        Span<long> groupDamage, out int owner, out long rewarded)
+    {
+        var n = _damagers.Count;
+        Lines<object?> parties = default;
+        Span<object?> party = parties;
+        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
+        for (var i = 0; i < n; i++)
+        {
+            var line = _damagers[i];
+            var p = line.PlayerId == killer.Player.Id ? killer : killer.FindOnline(line.PlayerId);
+            // the killer is always rewarded; the others only if they are still here: online, alive, on this map and near
+            eligible[i] = p is not null && (ReferenceEquals(p, killer) || (!p.Dead && ReferenceEquals(p.Map, Map) &&
+                MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range));
+            players[i] = eligible[i] ? p : null;
+            party[i] = line.PartyId != 0 && players[i]?.Party is { } current && current.Id == line.PartyId ? current : null;
+            damage[i] = line.Damage;
+        }
+
+        owner = DamageSplit.Group(damage[..n], party[..n], eligible[..n], leader, groupDamage, out rewarded);
+        return n;
+    }
+
+    /// <summary>
+    /// The kill's experience split by the damage each attacker did, a party counting as one that then shares its part as
+    /// <see cref="Entity.KillShares"/> does. Returns false when no damage was recorded: then the killer takes it all, as
+    /// before.
+    /// </summary>
+    internal bool GiveSplitExperience(PlayerEntity killer)
+    {
+        if (_damagers.Total <= 0) return false;
+        Lines<PlayerEntity?> found = default;
+        Span<PlayerEntity?> players = found;
+        Span<long> damage = stackalloc long[DamageTable.MaxLines];
+        Span<int> leader = stackalloc int[DamageTable.MaxLines];
+        Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
+        var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded);
+        var experience = (int)GetPoint(EPoint.EXPERIENCE);
+        for (var l = 0; l < n; l++)
+        {
+            if (leader[l] != l) continue;
+            var best = l; // whoever of the group did the most speaks for it: the share is worked out around it
+            for (var i = l; i < n; i++)
+            {
+                if (leader[i] != l) continue;
+                if (damage[i] > damage[best]) best = i;
+            }
+
+            // a line alone shares with nobody, whatever party the player is in now
+            var alone = _damagers[best].PartyId == 0 || players[best]!.Party?.Id != _damagers[best].PartyId;
+            GiveShare(players[best]!, DamageSplit.Experience(experience, groupDamage[l], rewarded), alone);
+        }
+
+        _damagers.Release();
+        return true;
+    }
+
+    /// <summary>The player the drops belong to: the top of the damage split, or the one who landed the last hit</summary>
+    internal PlayerEntity? DropOwner()
+    {
+        if (LastAttacker is null || _damagers.Total <= 0) return LastAttacker;
+        Lines<PlayerEntity?> found = default;
+        Span<PlayerEntity?> players = found;
+        Span<long> damage = stackalloc long[DamageTable.MaxLines];
+        Span<int> leader = stackalloc int[DamageTable.MaxLines];
+        Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
+        Resolve(LastAttacker, players, damage, leader, groupDamage, out var owner, out _);
+        return owner >= 0 ? players[owner] : LastAttacker;
+    }
+
     public override int Damage(IEntity attacker, EDamageType damageType, int damage)
     {
         damage = base.Damage(attacker, damageType, damage);
@@ -316,22 +402,23 @@ public sealed class MonsterEntity : Entity
     {
         // no drops if no killer
         if (LastAttacker is null) return;
+        var owner = DropOwner()!;
 
         var drops = new List<ItemInstance>();
 
-        var (delta, range) = _dropProvider.CalculateDropPercentages(LastAttacker, this);
+        var (delta, range) = _dropProvider.CalculateDropPercentages(owner, this);
 
         // Common drops (common_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateCommonDropItems(LastAttacker, this, delta, range));
+        drops.AddRange(_dropProvider.CalculateCommonDropItems(owner, this, delta, range));
 
         // Drop Item Group (mob_drop_item.txt)
         drops.AddRange(_dropProvider.CalculateDropItemGroupItems(this, delta, range));
 
         // Mob Drop Item Group (mob_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(LastAttacker, this, delta, range));
+        drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(owner, this, delta, range));
 
         // Level drops (mob_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateLevelDropItems(LastAttacker, this, delta, range));
+        drops.AddRange(_dropProvider.CalculateLevelDropItems(owner, this, delta, range));
 
         // Etc item drops (etc_drop_item.txt)
         drops.AddRange(_dropProvider.CalculateEtcDropItems(this, delta, range));
@@ -352,11 +439,11 @@ public sealed class MonsterEntity : Entity
         {
             // todo: if drop is yang, adjust the amount in function below instead of '1'
             // Like the original: the killer owns item drops for a while; monster gold has no owner.
-            _map.AddGroundItem(drop, PositionX, PositionY, 1, drop.ItemId == 1 ? null : LastAttacker.Name);
+            _map.AddGroundItem(drop, PositionX, PositionY, 1, drop.ItemId == 1 ? null : owner.Name);
         }
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original
-        var gold = _dropProvider.CalculateGoldDrops(LastAttacker, this);
+        var gold = _dropProvider.CalculateGoldDrops(owner, this);
         foreach (var pile in gold.IsDefault ? [] : gold)
         {
             _map.AddGroundItem(pile.Item, PositionX + pile.OffsetX, PositionY + pile.OffsetY, pile.Amount);
@@ -377,6 +464,7 @@ public sealed class MonsterEntity : Entity
 
     public override void OnDespawn()
     {
+        _damagers.Release();
         if (Group is not null)
         {
             Group.Monsters.Remove(this);
