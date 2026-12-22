@@ -517,13 +517,13 @@ public sealed partial class ManagementAccountsTests : IDisposable
         async Task<List<string>> ProbeAsync()
         {
             var answers = new List<string>();
-            foreach (var path in new[] { "", "/logins", "/personal-data" })
+            foreach (var path in new[] { "", "/logins" })
                 answers.Add($"GET mine{path}: {(int)(await site.GetAsync($"/management/v1/accounts/mine/{id}{path}", ct)).StatusCode}");
             foreach (var path in new[] { "", "/sanctions" })
                 answers.Add($"GET {path}: {(int)(await read.GetAsync($"/management/v1/accounts/{id}{path}", ct)).StatusCode}");
             var proof = new { password = TestServer.Password, playerAddress = Address() };
             foreach (var (path, body) in new (string, object)[] { ("email/send-code", new { }), ("email/confirm", new { code = "12345678", playerAddress = Address() }),
-                         ("deletion", proof), ("deletion/cancel", proof) })
+                         ("personal-data", proof), ("deletion", proof), ("deletion/cancel", proof) })
                 answers.Add($"POST {path}: {(int)(await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/{path}", body, ct)).StatusCode}");
             answers.Add($"PUT password: {(int)(await site.PutAsJsonAsync($"/management/v1/accounts/mine/{id}/password",
                 new { oldPassword = TestServer.Password, newPassword = New, playerAddress = Address() }, ct)).StatusCode}");

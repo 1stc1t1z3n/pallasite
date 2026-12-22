@@ -158,6 +158,15 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Dungeons
+
+Section: `Game:Dungeons`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player in it lives before it closes by itself|
+
 ### Guild
 
 Section: `Game:Guild`
@@ -209,5 +218,7 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 |`Movements:Pause`|`TimeSpan`|`00:00:00.1`|`false`|`00:00:00.5`|Between two of those statements, for the writes of the game. With the defaults about 5000 lines a second go; see `docs/design/item-history.md` before turning the retention on with a year of lines behind|
 |`Movements:Interval`|`TimeSpan`|`01:00:00`|`false`|`00:30:00`|Time between two runs of the purge and of the size check|
 |`Movements:WarnRows`|`long`|`50000000`|`false`|`10000000`|The server logs a warning, at start and at every interval, when the item or yang table holds more lines than this (counted as the span of the ids, never with a `COUNT`). `0` turns the warning off. It does not delete anything|
+
+The server does not start with a negative `RetentionDays` or `Pause`, or with `BatchSize` or `Interval` at 0. At the start the log says for how long the lines are kept.
 
 The totals of consumables and of yang picked up (one line per player and minute) are always on; their window is not a setting.

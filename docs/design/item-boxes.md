@@ -20,11 +20,11 @@ Group PrizeBox
 | Part | Meaning |
 |---|---|
 | `Vnum` | the box item (it must exist in `item_proto`) |
-| `Type special` | one line is chosen; the chances are weights (1 to 1,000,000) |
-| `Type pct` | every line is rolled on its own; the chance is a percent (1 to 100) |
+| `Type special` | one line is chosen; the chances are weights (1 to 1,000,000; decimals allowed) |
+| `Type pct` | every line is rolled on its own; the chance is a percent (1 to 100; decimals allowed: `1.67` is one in sixty) |
 | line `index item count chance` | the item is a number, `1` for yang or the word `exp`; the count is the amount of yang or experience |
 
-A line that cannot work is left out with a warning: an item that does not exist, a count above one stack (200; 1 if the item does not stack), a chance out of range. A group with no good line, a `Vnum` that does not exist, or a `Type` that is neither, is left out. Yang is cut below the limit of 2,000,000,000.
+A chance is a whole number or a decimal written with a point and up to four decimals; it is kept as whole parts of 1/10,000, so it is exact. A decimal comma (`1,67`), more than four decimals or an exponent leave the line out with a warning. A line that cannot work is left out with a warning: an item that does not exist, a count above one stack (200; 1 if the item does not stack), a chance out of range. A group with no good line, a `Vnum` that does not exist, or a `Type` that is neither, is left out. Yang is cut below the limit of 2,000,000,000.
 
 ## What opening does
 

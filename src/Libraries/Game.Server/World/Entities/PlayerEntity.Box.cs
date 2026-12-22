@@ -55,7 +55,7 @@ public partial class PlayerEntity
         foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
 
         var boxCount = box.Count;
-        var (goldBefore, experienceBefore, levelBefore) = (Player.Gold, Player.Experience, GetPoint(EPoint.LEVEL));
+        var levelBefore = GetPoint(EPoint.LEVEL);
         using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
         bag.Mark(box);
         foreach (var item in placed) bag.Mark(item);
@@ -88,8 +88,10 @@ public partial class PlayerEntity
                 {
                     undo();
                     box.Count = boxCount;
-                    Player.Gold = goldBefore;
-                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience = experienceBefore;
+                    // only what this opening added: the yang may have changed while the write was awaited (a flow behind it is refused
+                    // with it and takes back its own)
+                    Player.Gold -= Math.Min(Player.Gold, (uint)yang);
+                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience = AddedExperience(Player.Experience, -(int)Math.Min(experience, int.MaxValue)); // as the yang: what it added
                     else AbortSession("a box gave a level that the database refused"); // the level up cannot be taken back here
                 }
 
