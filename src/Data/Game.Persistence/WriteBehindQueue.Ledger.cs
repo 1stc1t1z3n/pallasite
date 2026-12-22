@@ -69,12 +69,55 @@ public sealed partial class WriteBehindQueue
         _unspecified = 0;
     }
 
+    // What the batch makes and destroys, added to the economy meter only when the batch is committed (a retried batch counts once)
+    private readonly long[] _econ = new long[4 * 64]; // yang made, yang destroyed, items made, items destroyed
+    private readonly Dictionary<Guid, (MoveReason Reason, long Net)> _econNet = new(); // what passes between players, by operation
+    private bool _econPending;
+
+    private void Economy(int kind, MoveReason reason, long amount)
+    {
+        if (amount <= 0 || EconomyMeter.IsMoveOnly(reason)) return;
+        _econ[kind * 64 + ((uint)reason < 64 ? (int)reason : 0)] += amount;
+        _econPending = true;
+    }
+
+    private void EconomyNet(Guid operation, MoveReason reason, long delta)
+    {
+        _econNet.TryGetValue(operation, out var seen);
+        _econNet[operation] = (reason, seen.Net + delta);
+        _econPending = true;
+    }
+
+    /// <summary>The batch is committed: its counts go to the meter</summary>
+    private void FlushEconomy()
+    {
+        if (!_econPending) return;
+        foreach (var (reason, net) in _econNet.Values) Economy(net > 0 ? 0 : 1, reason, Math.Abs(net));
+        for (var i = 0; i < 64; i++)
+        {
+            EconomyMeter.Yang((MoveReason)i, _econ[i]);
+            EconomyMeter.Yang((MoveReason)i, -_econ[64 + i]);
+            EconomyMeter.Items((MoveReason)i, _econ[128 + i]);
+            EconomyMeter.Items((MoveReason)i, -_econ[192 + i]);
+        }
+
+        ClearEconomy();
+    }
+
+    private void ClearEconomy()
+    {
+        Array.Clear(_econ);
+        _econNet.Clear();
+        _econPending = false;
+    }
+
     private readonly List<ItemMovement> _itemLines = [];
     private readonly List<YangMovement> _yangLines = [];
 
     private void LogItemMovements(GameDbContext db, DateTime now)
     {
         _aggAdds.Clear();
+        ClearEconomy();
         _itemLines.Clear();
         _yangLines.Clear();
         if (_changes.ItemSeq.Count == 0) return;
@@ -93,6 +136,7 @@ public sealed partial class WriteBehindQueue
             void Line(uint? from, uint? to, int count, uint? previousVnum = null)
             {
                 wrote = true;
+                if (from is null != to is null) Economy(from is null ? 2 : 3, reason, count); // made or destroyed; a transfer is neither
                 if (op.Tag is { Aggregated: true } && to is null && from is { } owner)
                 {
                     _aggAdds.Add((new AggKey(true, owner, (short)reason, vnum, true), count, 0));
@@ -165,6 +209,10 @@ public sealed partial class WriteBehindQueue
             {
                 NoteUnspecified($"yang of player {data.Id}");
             }
+
+            var change = (long)data.Gold - previous;
+            if (EconomyMeter.IsTransfer(reason)) EconomyNet(tag!.OperationId, reason, change);
+            else Economy(change > 0 ? 0 : 1, reason, Math.Abs(change));
 
             if (tag is { Aggregated: true })
             {

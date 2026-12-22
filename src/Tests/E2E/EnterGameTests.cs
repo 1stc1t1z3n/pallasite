@@ -119,6 +119,7 @@ public sealed class EnterGameTests
             return there;
         }, "the neighbour is on the map", ct);
 
+        await server.WaitForTheSessionToEndAsync("entrada", ct);
         await using (var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "entrada",
                          TestServer.Password, cancellationToken: ct))
         {
@@ -157,7 +158,6 @@ public sealed class EnterGameTests
         await server.InitializeAsync();
         await server.CreateAccountAsync("semmapa");
         uint id;
-        Guid account;
         await using (var first = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "semmapa",
                          TestServer.Password, cancellationToken: ct))
         {
@@ -171,13 +171,9 @@ public sealed class EnterGameTests
                 .SetProperty(p => p.PositionX, 1).SetProperty(p => p.PositionY, 1), ct);
             db.PlayerAffects.Add(new PlayerAffect { PlayerId = id, Type = 1, ApplyOn = 1, Value = 5, Duration = 600 });
             await db.SaveChangesAsync(ct);
-            account = await db.Players.Where(x => x.Id == id).Select(x => x.AccountId).SingleAsync(ct);
         }
 
-        // the server ends the first session on its own time (half a second when this test runs first): before that the
-        // login answers ALREADY
-        await TestServer.WaitUntilAsync(async () => await server.Services.GetRequiredService<ICacheManager>().Shared
-            .ExistsAsync($"account:token:{account}") == 0, "the first session ended", ct);
+        await server.WaitForTheSessionToEndAsync("semmapa", ct);
 
         await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "semmapa",
             TestServer.Password, cancellationToken: ct);

@@ -487,3 +487,7 @@ total, but with one line per change and the item id) and `ItemInstance.SplitFrom
 ## Guild in memory on the player (S2-32)
 
 `IPlayerEntity` gained `GuildData? Guild`, the guild as read at login and refreshed when it changes. A class that implements `IPlayerEntity` outside the server must add it; nothing else changes.
+
+## Party roles (BAL-13)
+
+`IPartyManager` gained `SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)` (a class that implements the interface must add it), with the new enum `PartyRoleResult` (`Pallasite.API.Game.Party`). `PartyData` gained `Attackers` (the members the leader gave the attacker role; replaced under the manager's lock, never changed in place).
