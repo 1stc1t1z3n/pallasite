@@ -10,18 +10,21 @@ All of it is decided by the server. The client only sends two chat commands and 
 ## Words
 
 - **Declaring guild** and **target guild**: the guild whose leader declared, and the one that was asked.
-- **Open war**: a war that is declared, waiting to start, or running. A guild is in at most one open war.
-- **At war**: a running war (state `OnWar`). Waiting to start also blocks invites and disbanding, see the cases.
+- **Open war**: a war that waits to start (`Waiting`) or runs (`OnWar`). A guild is in at most one open war.
+- **At war**: a guild with an open war. It cannot invite or take in members, and its leader cannot disband it.
+- **A declaration** (`Declared`) holds nothing: a guild may have any number of declarations waiting for its answer, but
+  only one of its own that waits for an answer. The guild is "at war" only when one is accepted.
 
 ## The flow
 
 1. **Declare.** Only the leader of a guild. The client sends the chat command `/war <guild name> <type>` (the window
    of the guild page). Type 0 is the field war, the only one built; any other type is refused with a text that says it
    is not available. The checks, in this order, each refusal a text in the chat and nothing else happens:
-   1. the player is the leader of a guild;
-   2. the guild is not in an open war already;
-   3. the target guild exists and is not the player's own;
-   4. no open war between the two, and the pair is not cooling down (see `DeclareCooldownMinutes`);
+   1. the player is in a guild and is its leader;
+   2. the guild is not at war, and has no declaration of its own waiting for an answer;
+   3. the target guild exists and is not the player's own, and is not at war;
+   4. nothing is declared between the two (in either direction), and the pair is not cooling down (see
+      `DeclareCooldownMinutes`);
    5. the declaring guild can fight: at least `WarMinMembers` members and ladder points above zero;
    6. the target guild can fight (the same, said with the target's name);
    7. the target's leader is online.
@@ -52,7 +55,7 @@ All of it is decided by the server. The client only sends two chat commands and 
 7. **Ladder.** The winner gains 5 % of the loser's ladder points, the loser loses 7 % of its own (never below zero);
    rounded down. If the same two guilds ended a war between them in the last 12 hours, the winner's gain is halved.
    A draw changes no points and adds one draw to both guilds.
-8. **Players seeing it.** While a war is open every online player receives the pair in the war list packet, so the
+8. **Players seeing it.** While a war runs every online player receives the pair in the war list packet, so the
    names of the two guilds show as enemies; at the end the pair goes out in the end list. A player who logs in gets the
    list of running wars, and the members of a guild at war get the state, the enemy's name and both scores.
 
@@ -79,7 +82,9 @@ rule for a death in a guild war).
 
 ## Disbanding
 
-The leader's disband at the guild manager is refused while the guild is in an open war, with a text. The check is in the
+The leader's disband at the guild manager is refused while the guild is at war (waiting or running), with a text; a
+guild that only has declarations can be disbanded, and its declarations go with it (the rows cascade, and the server
+forgets them). The check is in the
 database transaction that removes the guild (`TryDisbandGuildAsync`), so a second core cannot slip past it. The staff
 command that deletes a guild still works: it ends the war as a draw with no ladder change and tells the other guild.
 
@@ -119,7 +124,8 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 |---|---|
 | A member logs out in a war | nothing for the war; the score stays; at login the player gets the war state and scores |
 | A member warps to another map | the war goes on; the enemy rule works wherever hitting is allowed; safe zones still protect |
-| The leader disbands during `Declared`, `Waiting` or `OnWar` | refused with a text. The staff delete ends the war as a draw, no ladder change |
+| The leader disbands during `Waiting` or `OnWar` | refused with a text. The staff delete removes the war with the guild: no result, no ladder change, and the other guild is told |
+| The leader disbands with only a declaration | allowed; the declaration goes with the guild |
 | The leader changes (transfer) during a war | the war goes on; the new leader answers the commands; a `Declared` war keeps its two guilds |
 | A guild falls under `WarMinMembers` during a war | the war goes on; the check is at declare, accept and start only (as in the original) |
 | A guild falls under `WarMinMembers` while `Waiting` | the start check cancels the war |
@@ -164,6 +170,8 @@ and refusing the disband during a war (the original lets it go).
 - Bets from spectators and the observer mode.
 - The ranking window of the ladder.
 - Declaring to a guild whose leader is on another core, and telling players on other cores (the guild follow-up).
+- Hunting during a field war: in the original, monsters drop nothing for the members while their guild is in a field
+  war. It is not built here: the drop rules would need to know the war, and it hurts a guild that fights for the ladder.
 
 ## What only the real client can confirm
 

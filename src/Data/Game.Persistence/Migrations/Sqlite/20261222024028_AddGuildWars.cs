@@ -98,20 +98,11 @@ public partial class _20261222024028_AddGuildWars : Migration
         migrationBuilder.DropTable(
             name: "GuildWars");
 
-        migrationBuilder.DropColumn(
-            name: "Draws",
-            table: "Guilds");
-
-        migrationBuilder.DropColumn(
-            name: "LadderPoints",
-            table: "Guilds");
-
-        migrationBuilder.DropColumn(
-            name: "Losses",
-            table: "Guilds");
-
-        migrationBuilder.DropColumn(
-            name: "Wins",
-            table: "Guilds");
+        // SQLite's own DROP COLUMN: EF's DropColumn rebuilds the table, and the rebuild loses the lower(Name) index
+        // that is SQL, not in the model (UniqueNamesIgnoreCase)
+        foreach (var column in new[] { "Draws", "LadderPoints", "Losses", "Wins" })
+        {
+            migrationBuilder.Sql($"ALTER TABLE \"Guilds\" DROP COLUMN \"{column}\"");
+        }
     }
 }
