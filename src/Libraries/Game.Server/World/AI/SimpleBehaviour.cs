@@ -310,7 +310,7 @@ public class SimpleBehaviour : IBehaviour
                         if (_attackCooldown <= TimeSpan.Zero)
                         {
                             Attack(Target, ctx);
-                            _attackCooldown += TimeSpan.FromSeconds(2); // todo use attack speed
+                            _attackCooldown += (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
                         }
                     }
                 }

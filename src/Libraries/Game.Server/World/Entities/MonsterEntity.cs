@@ -29,6 +29,17 @@ public sealed class MonsterEntity : Entity
     public override bool IsBoss => Rank >= EMonsterLevel.BOSS;
     public override ERaceFlags? MonsterRace => (ERaceFlags)Proto.RaceFlag;
     public override int GetMobDamageRate() => _battle?.MobDamageRate ?? 100;
+
+    /// <summary>The time between two hits of a monster without a usable attack motion, or with the option off</summary>
+    internal static readonly TimeSpan DefaultAttackInterval = TimeSpan.FromSeconds(2);
+
+    private readonly TimeSpan _attackInterval;
+
+    /// <summary>
+    /// The time between two of its hits: its attack motion played at its attack speed, as the client plays it
+    /// (<see cref="BattleOptions.MobAttackSpeed"/>)
+    /// </summary>
+    internal TimeSpan AttackInterval => _battle is { MobAttackSpeed: false } ? DefaultAttackInterval : _attackInterval;
     public EMonsterLevel Rank => (EMonsterLevel)Proto.Rank;
 
     public override IEntity? Target
@@ -83,6 +94,7 @@ public sealed class MonsterEntity : Entity
 #pragma warning restore CA1062
     {
         ArgumentNullException.ThrowIfNull(monsterManager);
+        ArgumentNullException.ThrowIfNull(animationManager);
         Random = serviceProvider.GetService<Random>() ?? SecureRandom.Instance;
         _battle = serviceProvider.GetService<BattleSettings>();
         Proto = monsterManager.GetMonster(id)
@@ -96,6 +108,12 @@ public sealed class MonsterEntity : Entity
         Rotation = rotation;
 
         MovementSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT);
+        // the speed the spawn packet gives the client, which plays the motion at speed / 100
+        var attackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT);
+        _attackInterval = attackSpeed > 0 &&
+                          animationManager.GetAnimation(id, AnimationType.ATTACK, AnimationSubType.GENERAL) is { } attack
+            ? TimeSpan.FromSeconds(attack.MotionDuration * 100d / attackSpeed)
+            : DefaultAttackInterval;
 
         Health = Proto.Hp;
         EntityClass = id;
