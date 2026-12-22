@@ -35,11 +35,11 @@ public static class ServiceExtensions
         services.AddOptions<GmCommandLogOptions>().BindOptions(GmCommandLogOptions.CONFIG_SECTION)
             .ValidateDataAnnotations();
         services.TryAddSingleton(TimeProvider.System);
-        if (!services.Any(x => x.ServiceType == typeof(GmCommandLog)))
+        var addGmLog = !services.Any(x => x.ServiceType == typeof(GmCommandLog));
+        if (addGmLog)
         {
             services.AddSingleton<GmCommandLog>();
             services.AddSingleton<IGmCommandLog>(provider => provider.GetRequiredService<GmCommandLog>());
-            services.AddHostedService(provider => provider.GetRequiredService<GmCommandLog>());
         }
 
         services.AddScoped<IDbPlayerSkillsRepository, DbPlayerSkillsRepository>();
@@ -50,7 +50,6 @@ public static class ServiceExtensions
         services.AddScoped<IStorageRepository, StorageRepository>();
         services.AddScoped<IMovementRepository, MovementRepository>();
         services.AddOptions<MovementOptions>().BindOptions("Movements");
-        services.AddHostedService<MovementRetentionService>();
         services.AddScoped<PlayerSession>(); // the character of the scope that a player entity creates
         // Hosted so the host drains it on shutdown; registered before the servers, so it stops after them
         services.AddOptions<WriteBehindOptions>().BindOptions("WriteBehind").ValidateDataAnnotations().ValidateOnStart();
@@ -66,6 +65,10 @@ public static class ServiceExtensions
             if (host.ShutdownTimeout < needed) host.ShutdownTimeout = needed;
         });
         services.AddHostedService(provider => provider.GetRequiredService<WriteBehindQueue>());
+        // Registered after the queue, so they stop BEFORE it: what they write at their stop still has the queue's time (they
+        // would otherwise run after it, outside the time the operators were told). Hosted services stop in reverse order.
+        if (addGmLog) services.AddHostedService(provider => provider.GetRequiredService<GmCommandLog>());
+        services.AddHostedService<MovementRetentionService>();
 
         return services;
     }
