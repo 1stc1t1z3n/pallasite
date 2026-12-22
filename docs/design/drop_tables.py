@@ -7,15 +7,16 @@ in this repository: nothing of that data is written here (CLAUDE.md, rule 9). Th
 a change is made in the document and the script is run again. Standard library only, a few seconds.
 
     python -I docs/design/drop_tables.py                                            # self-check of the document's tables
-    python -I docs/design/drop_tables.py --share <server>/share --refine <data>/refine_proto.txt [--out <data folder>]
+    python -I docs/design/drop_tables.py --data <server>/data [--out <folder>] [--yang]
+    python -I docs/design/drop_tables.py --data <server>/data --counts <file>       # what fell in the server's own code
 
-<server>/share is the folder with conf/mob_proto.txt, conf/item_proto.txt and locale/, as experience_model.py takes it.
+<server>/data is the folder the game server reads. --out can be the same one.
 """
 import argparse
-import csv
 import math
 import os
 import shutil
+import struct
 import sys
 from collections import Counter, defaultdict
 
@@ -23,16 +24,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import experience_model as model  # noqa: E402
+import server_data  # noqa: E402
 
 HEADER = "# Written by docs/design/drop_tables.py from docs/design/drop-tables.md. Do not edit: change the document and run it."
 DOC = os.path.join(HERE, "drop-tables.md")
 EXP = os.path.join(HERE, "..", "..", "src", "Libraries", "Game.Server", "Data", "exp.csv")
 SOURCES = {"PAWN": "Pawn", "S_PAWN": "Strong pawn", "KNIGHT": "Knight", "S_KNIGHT": "Strong knight", "BOSS": "Boss", "KING": "Boss"}
+RANKS = list(SOURCES)
+TYPES = {1: "WEAPON", 2: "ARMOR", 3: "USE", 17: "SKILLBOOK", 28: "COSTUME"}
+SUBTYPES = {"WEAPON": dict(enumerate(["SWORD", "DAGGER", "BOW", "TWO_HANDED", "BELL", "FAN", "ARROW"])),
+            "ARMOR": dict(enumerate(["BODY", "HEAD", "SHIELD", "WRIST", "FOOTS", "NECK", "EAR"])), "USE": {0: "POTION", 2: "TUNING", 18: "CHANGE", 19: "ADD"}, "COSTUME": {2: "SASH"}}
 ONE_IN = 4_000_000                                                     # the sides of the server's dice
 FILE, MARK = "mob_drop_item.txt", "drop_tables_"                      # the names of our groups begin with the mark
-CLASSES = {"warrior": "ANTI_MUSA", "ninja": "ANTI_ASSASSIN", "sura": "ANTI_SURA", "shaman": "ANTI_MUDANG"}
+CLASSES = {"warrior": 4, "ninja": 8, "sura": 16, "shaman": 32}         # the bit that forbids an item to each
 PLAYERS = {"warrior": ("warrior", ["SWORD", "TWO_HANDED"]), "dagger ninja": ("ninja", ["DAGGER"]), "archer": ("ninja", ["BOW"]),
            "sura": ("sura", ["SWORD"]), "shaman": ("shaman", ["FAN", "BELL"])}
+MAX_LEVEL = 99
+# part of the kills of a rank that give yang, and what the lucky piles add (the server's rules); a metin is of the last rank
+YANG_CHANCE, YANG_LUCK = {"PAWN": .2, "S_PAWN": .2, "KNIGHT": .25, "S_KNIGHT": .3, "BOSS": .5, "KING": 1}, 1.09
+STONES = range(28030, 28044)                                          # the spirit stones at +0; each grade is 100 more
+SHOP_KINDS = {"weapon": ("SWORD", "TWO_HANDED", "DAGGER", "BOW", "FAN", "BELL"), "armor": tuple(f"BODY {c}" for c in CLASSES),
+              "helmet": tuple(f"HEAD {c}" for c in CLASSES), "shield": ("SHIELD",), "shoes": ("FOOTS",), "bracelet": ("WRIST",),
+              "necklace": ("NECK",), "earrings": ("EAR",)}
 COMMON = ["SHIELD", "WRIST", "FOOTS", "NECK", "EAR"]
 BRANCHES = [range(1, 6), range(16, 21), range(31, 36), range(46, 51), range(61, 67), range(76, 82), range(91, 97), range(106, 112)]
 
@@ -76,25 +89,34 @@ def span(cell):
 # ---------------------------------------------------------------- the operator's data
 
 class Data:
-    def __init__(self, share, refine):
-        self.sets = {int(c[0]): c for c in (x.split("#")[0].split() for x in model.lines(refine)) if c}
-        self.world = model.World(share, EXP)
-        conf, loc = os.path.join(share, "conf"), os.path.join(share, "locale", "english")
-        self.mobs = {}
-        for r in csv.DictReader(model.lines(os.path.join(conf, "mob_proto.txt")), delimiter="\t", quoting=csv.QUOTE_NONE):
-            if r["VNUM"].strip().isdigit() and r["TYPE"] in ("MONSTER", "STONE"):
-                self.mobs[int(r["VNUM"])] = dict(
-                    level=int(r["LEVEL"] or 0), rank=r["RANK"], stone=r["TYPE"] == "STONE", creature=r["FOLDER"],
-                    own=int(r["DROP_ITEM"] or 0), hp=int(r["MAX_HP"] or 0), gold=(int(r["GOLD_MIN"] or 0) + int(r["GOLD_MAX"] or 0)) / 2)
-        group, sets = (model.World.groups(os.path.join(loc, f)) for f in ("group.txt", "group_group.txt"))
-        self.standing = {m: model.World.counts(os.path.join(loc, "map", m), group, sets, self.mobs) for m in model.MAPS}
+    """The data folder of a server, read as the server reads it (server_data.py)."""
+
+    def __init__(self, folder):
+        path = lambda *names: os.path.join(folder, *names)
+        self.sets = {int(c[0]): c for c in (x.split("#")[0].split() for x in model.lines(path("refine_proto.txt"))) if c}
+        self.rows = server_data.read(path("mob_proto"))[1]
+        self.mobs, self.keepers = {}, set()
+        for m in server_data.monsters(self.rows):
+            if m["type"] in (0, 2):
+                m.update(stone=m["type"] == 2, rank=RANKS[m["rank"]], yang=(m["min_yang"] + m["max_yang"]) / 2)
+                self.mobs[m["id"]] = m
+            elif m["type"] == 1:
+                self.keepers.add(m["id"])
         self.items = {}
-        for line in model.lines(os.path.join(conf, "item_proto.txt"))[1:]:
-            c = line.split("\t")
-            if len(c) > 29 and c[0].isdigit():
-                self.items[int(c[0])] = dict(type=c[2][5:], sub=c[3], anti=c[5], price=int(c[10] or 0), next=int(c[11] or 0),
-                                             set=int(c[12] or 0), level=int(c[15] or 0) if c[14] == "LEVEL" else 0,
-                                             values=[int(x or 0) for x in c[24:30]])
+        for i in server_data.items(server_data.read(path("item_proto"))[1]):
+            i["type"], i["sub"] = TYPES.get(i["type"], ""), SUBTYPES.get(TYPES.get(i["type"]), {}).get(i["sub"], "")
+            self.items[i["id"]] = i
+        group, sets = (model.World.groups(path(f)) for f in ("group.txt", "group_group.txt"))
+        maps = [m for m in sorted(os.listdir(path("maps"))) if os.path.isdir(path("maps", m))]
+        self.standing = {m: model.World.counts(path("maps", m), group, sets, self.mobs) for m in maps}
+        self.world = w = model.World.__new__(model.World)            # the hunting model, on the maps it hunts on
+        w.need = [0] + [int(x) for x in model.lines(EXP) if x.strip()]
+        w.mobs = {m: [b["level"], b["hp"], b["exp"], b["dx"], b["ht"], b["defence"]] for m, b in self.mobs.items()
+                  if not b["stone"] and b["rank"] not in ("BOSS", "KING")}
+        w.weapon = w.best_weapons([(i["level"], (i["values"][3] + i["values"][4]) / 2, i["values"][5], (i["values"][1] + i["values"][2]) / 4)
+                                   for v, i in self.items.items()
+                                   if i["type"] == "WEAPON" and i["sub"] in ("SWORD", "TWO_HANDED") and not i["anti"] & 4 and v % 10 == 5])
+        w.maps = {m: w.spawns(path("maps", m), group, sets) for m in model.MAPS if m in self.standing}
         self.families()
 
     def families(self):
@@ -104,12 +126,12 @@ class Data:
         for v, i in self.items.items():
             if v % 10 or i["type"] not in ("WEAPON", "ARMOR") or not i["set"] or any(v + n not in self.items for n in range(10)):
                 continue
-            slot = i["sub"].split("_", 1)[1]
+            slot = i["sub"]
             if i["type"] == "WEAPON":
-                if slot in ("SWORD", "TWO_HANDED", "DAGGER", "BOW", "FAN", "BELL"):
+                if slot and slot != "ARROW":
                     kinds[slot].append((i["level"], v))
             elif slot in ("BODY", "HEAD"):
-                able = [c for c, flag in CLASSES.items() if flag not in i["anti"]]
+                able = [c for c, flag in CLASSES.items() if not flag & i["anti"]]
                 if len(able) == 1:
                     kinds[f"{slot} {able[0]}"].append((i["level"], v))
             elif slot in COMMON:
@@ -119,11 +141,11 @@ class Data:
             rows.sort()
             keep = {}
             for level, v in rows:
-                if any(level < l <= level + 10 and self.items[u]["price"] * 2 < self.items[v]["price"] for l, u in rows):
+                if any(level < l <= level + 10 and self.items[u]["sell"] * 2 < self.items[v]["sell"] for l, u in rows):
                     self.special[level].append(v)
                 else:
                     keep.setdefault(level, v)
-            self.kinds[kind] = sorted(keep.items())
+            self.kinds[kind] = sorted((level, v) for level, v in keep.items() if level <= MAX_LEVEL)
 
     def best(self, kind, level, back=0):
         """The best ordinary family of the kind at this level (or the one `back` places before it), or None."""
@@ -140,7 +162,7 @@ class Data:
                         out[item] = min(n + 1, out.get(item, 9))
         return out
 
-    def of(self, type_, sub="0", test=lambda i: True):
+    def of(self, type_, sub="", test=lambda i: True):
         return sorted(v for v, i in self.items.items() if (i["type"], i["sub"]) == (type_, sub) and test(i))
 
 
@@ -165,7 +187,9 @@ class Drops:
         self.favour, self.older = own["times a favourite kind is likelier"], own["older family, share of a favourite kind"]
         self.top = top
         owned = {data.mobs[m]["own"] for m in placed}
-        self.orphans = sorted(i for i in data.materials(top) if i in data.items and i not in owned)
+        self.orphans = {level: sorted(i for i in data.materials(level) if i in data.items and i not in owned)
+                        for level in range(1, top + 1)}
+        self.grades = {int(k[1:]): number(v) for k, v in doc["spirit stones"][0].items() if k != "line" and number(v)}
         self.kinds = self.deal(sorted(data.kinds), int(own["creatures that favour each kind of equipment"]))
         self.books = self.deal(list(range(len(BRANCHES))), int(own["creatures that give the books of each branch"]))
         for m in self.monsters:
@@ -203,6 +227,10 @@ class Drops:
                 self.equip(m, mob, chance, source)
                 self.small(m, before, row, source)
                 continue
+            if row["Item"] == "spirit stone":
+                self.pieces[m] += [(v + 100 * g, 1, chance * p / len(STONES)) for v in STONES for g, p in self.grades.items()]
+                self.small(m, before, row, source)
+                continue
             found = self.look(row["Item"], m, mob)
             times = math.ceil(chance / len(found)) if found else 0
             for item in found * times:
@@ -218,21 +246,28 @@ class Drops:
     def look(self, item, m, mob):
         d = self.data
         if item == "own material":
-            return [mob["own"]] if mob["own"] in d.items else []
+            if mob["own"]:
+                return [mob["own"]] if mob["own"] in d.items else []
+            family = [o for o in d.mobs.values() if o["own"] in d.items and o["creature"] == mob["creature"]]
+            return [min(family, key=lambda o: (abs(o["level"] - mob["level"]), o["id"]))["own"]] if family and mob["creature"] else []
         if item == "skill book":
             mine = self.books.get((self.band(m), mob["creature"]), range(len(BRANCHES)))      # a rare one gives any
             skills = {s for b in mine for s in BRANCHES[b]}
             return d.of("SKILLBOOK", test=lambda i: i["values"][0] in skills)
         if item == "blessing scroll":
-            return d.of("USE", "USE_TUNING", lambda i: not i["values"][0] and i["price"])[:1]
+            return d.of("USE", "TUNING", lambda i: not i["values"][0] and i["sell"])[:1]
         if item in ("red potion", "blue potion"):
-            at = item == "blue potion"
-            steps = d.of("USE", "USE_POTION", lambda i: i["values"][at] and not i["values"][not at] and i["price"])
-            return [steps[self.potions[mob["level"]] - 1]]
+            return [self.potion_steps(item)[self.potions[mob["level"]] - 1]]
         if item in ("green change", "green add"):            # the two of the server for items up to level 40
             return [{"green change": 71151, "green add": 71152}[item]]
         if item == "material without a monster":
-            return self.orphans
+            return self.orphans[mob["level"]]
+        if item in ("change", "add"):                        # the ordinary ones are the last before the green ones
+            return [v for v in d.of("USE", item.upper()) if v < 71151][-1:]
+        if item == "soul stone":
+            return [50513]
+        if item == "first grade sash":
+            return d.of("COSTUME", "SASH", lambda i: i["values"][0] == 1)
         if item.startswith("special weapon of level "):      # those of level 0 are for events and fall from nothing
             return sorted(v for v in d.special[int(item.split()[-1])] if d.items[v]["type"] == "WEAPON")
         raise SystemExit(f"{DOC}: unknown item {item!r}")
@@ -265,6 +300,69 @@ class Drops:
             yield from ((v, w / total / n) for v, w in rows)
         yield from ((v, count * p) for v, count, p in self.pieces[m])
 
+    def yang(self, m):
+        """The average yang of a pile: the data's, or the document's where the data has none."""
+        mob = self.data.mobs[m]
+        if mob["max_yang"]:
+            return mob["yang"]
+        points = [(int(r["Monster of level"]), number(r["Yang"])) for r in self.doc["yang"]]
+        low = max((p for p in points if p[0] <= mob["level"]), default=points[0])
+        high = min((p for p in points if p[0] >= mob["level"]), default=points[-1])
+        part = (mob["level"] - low[0]) / (high[0] - low[0]) if high[0] > low[0] else 0
+        times = self.doc["yang by rank"][0]["Metin" if mob["stone"] else SOURCES[mob["rank"]]]
+        return (low[1] + (high[1] - low[1]) * part) * float(times)
+
+    def write_yang(self, folder):
+        """The monster table again, with the document's yang in the monsters that have none."""
+        rows, changed = bytearray(self.data.rows), 0
+        for m, mob in self.data.mobs.items():
+            if not mob["max_yang"] and mob["level"]:
+                average = self.yang(m)
+                struct.pack_into("<2I", rows, mob["at"] + server_data.MIN_YANG, round(average * .8), round(average * 1.2))
+                changed += 1
+        if not changed:
+            return 0
+        path = os.path.join(folder, "mob_proto")
+        if os.path.exists(path) and not os.path.exists(path + ".before-yang"):
+            os.replace(path, path + ".before-yang")
+        server_data.write_monsters(path, bytes(rows))
+        return changed
+
+    def shops(self):
+        """{keeper: [(item, count)]}"""
+        out, d = defaultdict(list), self.data
+        for row in self.doc["shops"]:
+            wanted = {n for part in row["Of level"].split(",") for n in span(part.strip())}
+            for count in (int(c) for c in row["Count"].split(",")):
+                if row["Item"] in ("red potion", "blue potion"):
+                    found = [v for n, v in enumerate(self.potion_steps(row["Item"]), 1) if n in wanted]
+                elif row["Item"] == "arrow":
+                    found = d.of("WEAPON", "ARROW", lambda i: i["level"] in wanted and i["buy"] and i["limited"])
+                else:
+                    found = [v for kind in SHOP_KINDS[row["Item"]] for level, v in d.kinds[kind] if level in wanted]
+                out[int(row["Keeper"])] += [(v, count) for v in found]
+        return out
+
+    def potion_steps(self, item):
+        at = item == "blue potion"
+        return self.data.of("USE", "POTION", lambda i: i["values"][at] and not i["values"][not at] and i["sell"])
+
+    def write_shops(self, folder, old):
+        """Our shops, and the ones of other keepers that the data folder already had."""
+        shops = self.shops()
+        lists = {"shops.tsv": ["vnum\tname\tnpc_vnum"], "shop_items.tsv": ["shop_vnum\titem_vnum\tcount"]}
+        if all(os.path.exists(os.path.join(old, f)) for f in lists):
+            kept = [x.split("\t") for x in model.lines(os.path.join(old, "shops.tsv"))[1:] if x.strip()]
+            kept = {c[0]: c for c in kept if int(c[2]) not in shops and int(c[0]) not in shops}
+            lists["shops.tsv"] += ["\t".join(c) for c in kept.values()]
+            lists["shop_items.tsv"] += [x for x in model.lines(os.path.join(old, "shop_items.tsv"))[1:] if x.split("\t")[0] in kept]
+        for keeper, things in shops.items():
+            lists["shops.tsv"].append(f"{keeper}\tshop_{keeper}\t{keeper}")
+            lists["shop_items.tsv"] += [f"{keeper}\t{v}\t{count}" for v, count in things]
+        for name, rows in lists.items():
+            with open(os.path.join(folder, name), "w", encoding="latin-1", newline="\n") as f:
+                f.write("\n".join(rows) + "\n")
+
     def groups(self):
         """The text of our groups."""
         out = [HEADER]
@@ -278,15 +376,16 @@ class Drops:
                 out += [f"\t{i}\t{v}\t{count}\t{p * 400:.6f}" for i, (v, count, p) in enumerate(self.pieces[m], 1)] + ["}", ""]
         return out
 
-    def write(self, folder):
+    def write(self, folder, data):
         """Puts our groups in the file and leaves what is not ours as it was. Returns how many groups of others were kept
         and replaced, and how many of ours were there from an earlier run."""
         os.makedirs(folder, exist_ok=True)
         path, old = os.path.join(folder, FILE), ""
-        if os.path.exists(path):
-            with open(path, encoding="latin-1", newline="") as f:     # latin-1 keeps every byte, whatever the names are in
+        there = next((p for p in (path, os.path.join(data, FILE)) if os.path.exists(p)), None)
+        if there:
+            with open(there, encoding="latin-1", newline="") as f:     # latin-1 keeps every byte, whatever the names are in
                 old = f.read()
-            if not os.path.exists(path + ".before-drop-tables"):
+            if there == path and not os.path.exists(path + ".before-drop-tables"):
                 shutil.copyfile(path, path + ".before-drop-tables")
         rest, count = merge(old, set(self.monsters))
         end = "\r\n" if "\r\n" in old else "\n"
@@ -344,7 +443,7 @@ class Hunt:
             for m, c in here.items():
                 mob = self.data.mobs[m]
                 rate = kills * c / total * model.percent(model.STUDY, lv, mob["level"]) / 100
-                gold += rate * mob["gold"] * {"PAWN": .2, "S_PAWN": .2, "KNIGHT": .25, "S_KNIGHT": .3}[mob["rank"]] * 1.09
+                gold += rate * drops.yang(m) * YANG_CHANCE[mob["rank"]] * YANG_LUCK
                 for item, p in drops.per_kill(m):
                     found[item] += rate * p
             self.rows[lv] = dict(hours=self.data.world.need[lv] / exp, kills=kills, found=found, gold=gold)
@@ -376,6 +475,17 @@ class Hunt:
         return None, hours
 
 
+def fits(sizes):
+    """Whether these pieces fit in a shop window of 5 by 8, put in as the server does: the first free place, row by row."""
+    used = set()
+    for size in sizes:
+        place = next(((x, y) for y in range(9 - size) for x in range(5) if not any((x, y + n) in used for n in range(size))), None)
+        if place is None:
+            return False
+        used |= {(place[0], place[1] + n) for n in range(size)}
+    return True
+
+
 def check(drops):
     data, doc, bad = drops.data, drops.doc, []
 
@@ -395,17 +505,25 @@ def check(drops):
     expect(all(p <= 1 for m in drops.monsters for _, _, p in drops.pieces[m]), "no chance above one")
     expect(not drops.never, "every chance is one the server can draw" + "".join(f"\n     {where}: {why}" for where, why in drops.never.items()))
 
+    zero = sum(not m["max_yang"] for m in data.mobs.values())
+    if zero:
+        print(f"WARN {zero} of {len(data.mobs)} monsters give no yang in the data"
+              + (": THE SERVER HAS NO YANG FROM MONSTERS" if zero == len(data.mobs) else "") + "; --yang writes the document's")
+    for keeper, things in drops.shops().items():
+        expect(keeper in data.keepers, f"the keeper {keeper} is in the data")
+        expect(fits([data.items[v]["size"] for v, _ in things]), f"the {len(things)} things of {keeper} fit in the shop window")
+
     hunts = {name: Hunt(drops, kw) for name, kw in (("dedicated", {}), ("casual", dict(kpm=10, aoe=2)))}
     hunt = hunts["dedicated"]
     print("\nper hour, dedicated: level, kills, pieces of equipment, own materials, books, scrolls, red potions, yang, yang of the pieces at the NPC")
     own = {data.mobs[m]["own"] for m in drops.monsters}
-    books, scroll = set(data.of("SKILLBOOK")), set(data.of("USE", "USE_TUNING"))
-    red = set(data.of("USE", "USE_POTION", lambda i: i["values"][0]))
-    for lv in (5, 10, 15, 20, 25, 30, 35, 40):
+    books, scroll = set(data.of("SKILLBOOK")), set(data.of("USE", "TUNING"))
+    red = set(data.of("USE", "POTION", lambda i: i["values"][0]))
+    for lv in (5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95):
         r, f = hunt.rows[lv], hunt.rows[lv]["found"]
         equip = {v: n for v, n in f.items() if data.items[v]["type"] in ("WEAPON", "ARMOR")}
         print(f"{lv:>3} {r['kills']:6.0f} {sum(equip.values()):6.1f} " + " ".join(f"{sum(n for v, n in f.items() if v in s):6.2f}" for s in (own, books, scroll, red))
-              + f" {r['gold']:8,.0f} {sum(n * data.items[v]['price'] / 5 * .97 for v, n in equip.items()):8,.0f}")
+              + f" {r['gold']:8,.0f} {sum(n * data.items[v]['sell'] / 5 * .97 for v, n in equip.items()):8,.0f}")
     print("\nfull set of eight: the level at which half the players have it just by levelling up; hours of hunting only at its level")
     for row in doc["set targets"]:
         level, most = int(row["Set of level"]), int(row["Half have it by level"])
@@ -415,13 +533,13 @@ def check(drops):
             expect(lv is not None and lv <= most, f"level {level} {who}: at level {lv}, {hours:.1f} h after {level}; only there {a:.0f} h, casual {b:.0f} h")
     given = {v for _, v in entries}
     needs = {i: n for i, n in data.materials(drops.top).items() if i not in given}
-    print(f"\nmaterials for equipment up to level {drops.top}: {len(data.materials(drops.top))}, of which {len(drops.orphans)} no monster gives (metins do);"
+    print(f"\nmaterials for equipment up to level {drops.top}: {len(data.materials(drops.top))}, of which {len(drops.orphans[drops.top])} no monster gives (metins do);"
           f" still from monsters above {drops.top}: {len(needs)}, first asked for " + ", ".join(f"+{p}: {n}" for p, n in sorted(Counter(needs.values()).items())))
-    for lv in (10, 20, 30, 40):
+    for lv in (10, 20, 30, 40, 50, 60, 75, 87):
         f, best = hunt.rows[lv]["found"], data.best("SWORD", lv)[1]
         chance = [int(data.sets[data.items[best + n]["set"]][2]) for n in range(7)]
         swords, takes = sum(f[best + n] for n in range(10)), model.smith(chance)[0]
-        print(f"best sword at level {lv}: {swords:.2f} per hour, dedicated; a +7 takes {takes:.1f} of them at the blacksmith, {takes / swords:.0f} h alone")
+        print(f"best sword at level {lv}: {swords:.2f} per hour, dedicated; a +7 takes {takes:.1f} of them at the blacksmith, {takes / swords:.0f} h alone" if swords else f"best sword at level {lv}: none on the map of that level")
     special = [v for vs in data.special.values() for v in vs]
     print("special weapons per hour from strong knights at 30, 35 and 40: "
           + ", ".join(f"{sum(n for v, n in hunt.rows[lv]['found'].items() if v - v % 10 in special):.4f}" for lv in (30, 35, 40)))
@@ -433,6 +551,43 @@ def check(drops):
             for v, p in drops.per_kill(m):
                 f["piece" if data.items[v]["type"] in ("WEAPON", "ARMOR") else "book" if v in books else "scroll" if v in scroll else "other"] += p
             print(f"  {'metin' if mob['stone'] else 'boss'} of level {mob['level']}: " + ", ".join(f"{k} {n:.2f}" for k, n in f.items()))
+    return bad
+
+
+def compare(drops, path):
+    """The count of DropTablesSimulationTests, by the server's own code, against the document: by ten levels and by kind of thing."""
+    data, kinds, bad = drops.data, {}, 0
+    for v, i in data.items.items():
+        kinds[v] = "equipment" if i["type"] in ("WEAPON", "ARMOR") else "skill book" if i["type"] == "SKILLBOOK" else "potion" if i["sub"] == "POTION" else \
+            "scroll" if i["sub"] == "TUNING" else "other"
+    kinds.update({v + 100 * g: "spirit stone" for v in STONES for g in range(5)})
+    kinds.update({m["own"]: "material" for m in data.mobs.values() if m["own"]})
+    killed, fell, due, spread = {}, Counter(), Counter(), Counter()
+    for monster, times, item, count in (map(int, x.split("\t")) for x in model.lines(path)[1:]):
+        killed[monster] = times
+        fell[data.mobs[monster]["level"] // 10, "yang" if item == 1 else kinds[item]] += count
+    ours = set(drops.monsters)
+    for monster, times in killed.items():
+        if monster not in ours:
+            continue
+        mob = data.mobs[monster]
+        each = drops.yang(monster) * YANG_LUCK
+        due[mob["level"] // 10, "yang"] += times * YANG_CHANCE[mob["rank"]] * each
+        spread[mob["level"] // 10, "yang"] += times * YANG_CHANCE[mob["rank"]] * each ** 2 * 2.2
+        for item, p in drops.per_kill(monster):
+            key = data.mobs[monster]["level"] // 10, kinds[item]
+            due[key] += times * p
+            spread[key] += times * p * 2                     # two at a time at most: the variance is no more than this
+    kills = Counter()
+    for monster, times in killed.items():
+        kills[data.mobs[monster]["level"] // 10] += times
+    print("\ncount of the server's own code against the document: levels, kills, thing, fell, expected")
+    for key in sorted(due):
+        far = abs(fell[key] - due[key])
+        stones = key[1] == "spirit stone" and key[0] < 8     # the server gives those of the lower metins by its own configuration
+        ok = stones or far <= max(.1 * due[key], 4 * math.sqrt(spread[key]))
+        bad += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {key[0] * 10}-{key[0] * 10 + 9} {kills[key[0]]:>7} {key[1]:<13} {fell[key]:>12,} {due[key]:>14,.1f} {fell[key] / due[key] * 100 - 100:+.1f} %")
     return bad
 
 
@@ -456,19 +611,25 @@ def selfcheck():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--share")
+    ap.add_argument("--data")
     ap.add_argument("--out")
-    ap.add_argument("--refine")
+    ap.add_argument("--yang", action="store_true", help="also write mob_proto with yang where the data has none")
+    ap.add_argument("--counts", help="the file written by DropTablesSimulationTests, to compare with the document")
     a = ap.parse_args()
     doc = selfcheck()
-    if not a.share or not a.refine:
+    if not a.data:
         return 0
-    drops = Drops(Data(a.share, a.refine), doc)
+    drops = Drops(Data(a.data), doc)
+    if a.counts:
+        return 1 if compare(drops, a.counts) else 0
     bad = check(drops)
     if a.out and not bad:
-        n = drops.write(a.out)
-        print(f"\nwritten: {os.path.join(a.out, FILE)}; of the groups that were there, {n['kept']} kept, {n['replaced']} replaced"
-              f" and {n['ours']} of an earlier run written again")
+        n = drops.write(a.out, a.data)
+        drops.write_shops(a.out, a.data)
+        print(f"\nwritten in {a.out}: {FILE}, shops.tsv, shop_items.tsv; of the groups of drops that were there, {n['kept']} kept,"
+              f" {n['replaced']} replaced and {n['ours']} of an earlier run written again")
+        if a.yang:
+            print(f"and mob_proto, with yang in {drops.write_yang(a.out)} monsters that had none (0: not written; an old one there stays as mob_proto.before-yang)")
     return 1 if bad else 0
 
 
