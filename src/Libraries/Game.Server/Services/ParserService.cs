@@ -87,7 +87,10 @@ public partial class ParserService : IParserService
 
             try
             {
-                if (!Enum.TryParse<ESkill>(split[0], true, out var id))
+                // a number above 255 is a skill of the monsters: no ESkill (a byte) for it, the row keeps its Number
+                var monsterSkill = int.TryParse(split[0], out var number) && number > byte.MaxValue;
+                var id = ESkill.UNKNOWN;
+                if (!monsterSkill && !Enum.TryParse(split[0], true, out id))
                 {
                     _logger.LogWarning("Failed to parse Skill with Id({Id}) from line: {Line}", split[0], line);
                     continue;
@@ -96,6 +99,7 @@ public partial class ParserService : IParserService
                 var data = new SkillData
                 {
                     Id = id,
+                    Number = monsterSkill ? number : (int)id,
                     Name = split[1],
                     Type = (ESkillCategoryType)short.Parse(split[2]),
                     LevelStep = short.Parse(split[3]),

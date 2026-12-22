@@ -488,13 +488,13 @@ public partial class PlayerSkills
                         _ => (EPoint?)null
                     }
                     : null;
-                return SkillDamage.Mitigate(damage, ESkillType.MELEE, resist is { } point ? (int)victim.GetPoint(point) : 0,
+                return SkillDamage.Mitigate(damage, ESkillType.MELEE, resist is { } point ? Entity.Resist(victim, point) : 0,
                     (int)victim.GetPoint(EPoint.DEFENCE_GRADE), ignoreDefence);
             case ESkillType.RANGE:
-                return SkillDamage.Mitigate(damage, ESkillType.RANGE, (int)victim.GetPoint(EPoint.RESIST_BOW), 0, true);
+                return SkillDamage.Mitigate(damage, ESkillType.RANGE, Entity.Resist(victim, EPoint.RESIST_BOW), 0, true);
             case ESkillType.MAGIC:
                 return SkillDamage.Mitigate(_player.CalculateAttackBonus(victim, damage), ESkillType.MAGIC,
-                    (int)victim.GetPoint(EPoint.RESIST_MAGIC), 0, true);
+                    Entity.Resist(victim, EPoint.RESIST_MAGIC), 0, true);
             default:
                 return damage;
         }

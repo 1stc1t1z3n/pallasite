@@ -26,6 +26,8 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public MonsterSkillsOptions MonsterSkills { get; set; } = new();
+
     public ChatOptions Chat { get; set; } = new ChatOptions();
 
     public Pallasite.Game.Friends.FriendsOptions Friends { get; set; } = new();
@@ -593,6 +595,70 @@ public class PrivateShopOptions
 
     /// <summary>Distance a shop keeps from the NPCs and the other shops (0: none): it must not hide the way to a merchant</summary>
     public int MinDistance { get; set; } = 200;
+}
+
+
+/// <summary>
+/// The skills of the monsters (docs/design/monster-skills.md): off by default. The bosses it applies to are the keys of <see cref="Monsters"/>, one row
+/// each; which skill and at which level comes from the monster's own slots in the mob_proto and the rest of the skill from
+/// <c>skilltable.txt</c>, so nothing of a boss is fixed in the code. Read at start.
+/// </summary>
+public class MonsterSkillsOptions
+{
+    /// <summary>Off: no monster uses a skill (nothing changes)</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Seconds from the blow's motion to the damage when a row has none and the motion file has no time: the warning
+    /// a player sees before an area hit
+    /// </summary>
+    public double FallbackWarningSeconds { get; set; } = 0.6;
+
+    /// <summary>Cooldown in seconds when the skill's row has no formula for it</summary>
+    public double FallbackCooldownSeconds { get; set; } = 4;
+
+    /// <summary>The monsters that use their skills, by the monster's id</summary>
+    public Dictionary<uint, MonsterSkillRow> Monsters { get; set; } = new();
+
+    public const string Error = "Game:MonsterSkills: FallbackWarningSeconds is 0.1 to 10, FallbackCooldownSeconds 1 to 600; in a row Slot is 0 to 4, " +
+                                "FirstUseMinSeconds is 0 to 60 and not above FirstUseMaxSeconds (up to 60), ChancePercent 0 to 100, WarningSeconds 0 to 10, " +
+                                "StunSeconds 0 to 10";
+
+    /// <summary>The bounds of what the options say (the data of the skills is clamped to the same bounds where it is read)</summary>
+    public bool IsValid => FallbackWarningSeconds is >= MinWarningSeconds and <= MaxWarningSeconds &&
+                           FallbackCooldownSeconds is >= MinCooldownSeconds and <= MaxCooldownSeconds &&
+                           Monsters.Values.All(row => row is not null && row.IsValid);
+
+    public const double MinWarningSeconds = 0.1, MaxWarningSeconds = 10, MinCooldownSeconds = 1, MaxCooldownSeconds = 600;
+
+    /// <summary>A time in seconds from a formula or a file: the value if it is a number inside the bounds (to the nearest one), else the fallback</summary>
+    internal static double Bounded(double? seconds, double min, double max, double fallback) =>
+        seconds is { } s && double.IsFinite(s) ? Math.Clamp(s, min, max) : fallback;
+}
+
+/// <summary>What our table says about one monster's skill that the data does not (see <see cref="MonsterSkillsOptions"/>)</summary>
+public class MonsterSkillRow
+{
+    /// <summary>The slot of the monster's 5 (0 to 4) that holds the skill</summary>
+    public int Slot { get; set; }
+
+    /// <summary>The first use comes this many seconds (at random between the two) after the fight begins</summary>
+    public double FirstUseMinSeconds { get; set; } = 2;
+
+    public double FirstUseMaxSeconds { get; set; } = 4;
+
+    /// <summary>Chance in percent each time it is ready and has a victim</summary>
+    public int ChancePercent { get; set; } = 100;
+
+    /// <summary>Seconds between the motion and the damage; 0: from the motion file if it has it, else <see cref="MonsterSkillsOptions.FallbackWarningSeconds"/></summary>
+    public double WarningSeconds { get; set; }
+
+    /// <summary>Seconds the main target is stunned (the skill of a player stuns); 0: not at all, as a stun every few seconds takes the game out of the player's hands</summary>
+    public double StunSeconds { get; set; }
+
+    public bool IsValid => Slot is >= 0 and <= 4 && FirstUseMinSeconds is >= 0 and <= 60 && FirstUseMaxSeconds is >= 0 and <= 60 &&
+                           FirstUseMinSeconds <= FirstUseMaxSeconds && ChancePercent is >= 0 and <= 100 &&
+                           WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10;
 }
 
 /// <summary>
