@@ -66,11 +66,26 @@ public sealed class TeleporterFileTests
     [InlineData("\"chunjo\"", "\"nobody\"", "byKingdom")]
     [InlineData("\"from\": [\"map_b\"]", "\"from\": []", "from")]
     [InlineData("\"id\": \"field\"", "\"id\": \"home\"", "twice")]
+    [InlineData("\"from\": [\"map_b\"]", "\"notFrom\": []", "notFrom")]
     public void AWrongFile_StopsTheStart_NamingTheFile(string find, string replace, string reason)
     {
         var act = () => TeleporterFile.Parse("guide.json", Good.Replace(find, replace));
 
         act.Should().Throw<FatalLoadException>().Where(e => e.Message.StartsWith("teleporters/guide.json") && e.Message.Contains(reason));
+    }
+
+    [Fact]
+    public void ADestinationIsOfferedWhereItSaysAndNotWhereItDoesNot()
+    {
+        var file = TeleporterFile.Parse("g.json", """
+            { "id": "g", "npc": 1, "destinations": [
+              { "id": "a", "name": { "pt": "A", "en": "A" }, "map": "m", "x": 1, "y": 1, "from": ["m1", "m2"] },
+              { "id": "b", "name": { "pt": "B", "en": "B" }, "map": "m", "x": 1, "y": 1, "notFrom": ["m1"] },
+              { "id": "c", "name": { "pt": "C", "en": "C" }, "map": "m", "x": 1, "y": 1 } ] }
+            """);
+
+        file.Destinations.Select(d => d.OfferedOn("m1")).Should().Equal(true, false, true);
+        file.Destinations.Select(d => d.OfferedOn("m3")).Should().Equal(false, true, true);
     }
 
     [Fact]

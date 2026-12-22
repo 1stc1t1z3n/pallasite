@@ -74,14 +74,18 @@ internal sealed record TeleporterFile(string Id, uint Npc, string? Empire, List<
 }
 
 /// <summary>
-/// One place the NPC takes a player to. <see cref="From"/>: the maps where the NPC offers it (none: wherever he stands). <see cref="ByKingdom"/>:
+/// One place the NPC takes a player to. <see cref="From"/>: the maps where the NPC offers it (none: wherever he stands), <see cref="NotFrom"/> the maps where he does not. <see cref="ByKingdom"/>:
 /// another arrival for the players of a kingdom. <see cref="PriceByLevel"/> is bands: the price of the last one that starts at or below the level
 /// of the traveller; a price of 0 is a free way.
 /// </summary>
 internal sealed record TeleporterDestination(string Id, TeleporterName Name, string Map, int X, int Y, int? MinLevel, int? MaxLevel,
-    string? Empire, uint Price, List<TeleporterPriceBand>? PriceByLevel, List<string>? From, Dictionary<string, TeleporterPoint>? ByKingdom)
+    string? Empire, uint Price, List<TeleporterPriceBand>? PriceByLevel, List<string>? From, Dictionary<string, TeleporterPoint>? ByKingdom, List<string>? NotFrom = null)
 {
     public EEmpire OnlyFor => TeleporterFile.ParseEmpire(Empire);
+
+    /// <summary>Offered on this map: in <see cref="From"/> when there is one, and not in <see cref="NotFrom"/></summary>
+    public bool OfferedOn(string map) =>
+        (From is null || From.Contains(map)) && (NotFrom is null || !NotFrom.Contains(map));
 
     public int Lowest => MinLevel ?? 0;
 
@@ -128,7 +132,9 @@ internal sealed record TeleporterDestination(string Id, TeleporterName Name, str
         if (MinLevel is < 1 or > 250) fail($"{at}: minLevel is 1 to 250, or left out");
         if (MaxLevel is { } max && (max < Lowest || max is < 1 or > 250)) fail($"{at}: maxLevel is 1 to 250, not below minLevel, or left out");
         if (!(Empire is null || TeleporterFile.ParseEmpire(Empire) != EEmpire.NEUTRAL)) fail($"{at}: empire is shinsoo, chunjo or jinno, or left out");
+        if (NotFrom is not null && (NotFrom.Count == 0 || NotFrom.Any(string.IsNullOrWhiteSpace))) fail($"{at}: notFrom is a list of maps, or left out");
         if (From is not null && (From.Count == 0 || From.Any(string.IsNullOrWhiteSpace))) fail($"{at}: from is a list of maps, or left out");
+        if (NotFrom is not null && (NotFrom.Count == 0 || NotFrom.Any(string.IsNullOrWhiteSpace))) fail($"{at}: notFrom is a list of maps, or left out");
         if (ByKingdom is not null)
         {
             foreach (var (name, point) in ByKingdom)

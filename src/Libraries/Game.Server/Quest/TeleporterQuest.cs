@@ -18,11 +18,13 @@ namespace Pallasite.Game.Quest;
 /// else that takes yang.
 /// </summary>
 [Quest]
-public class TeleporterQuest : Quest
+internal sealed class TeleporterQuest : Quest
 {
+    private const int PageSize = 8;
+
     private readonly TeleporterManager _teleporters;
 
-    internal TeleporterQuest(QuestState state, IPlayerEntity player, TeleporterManager teleporters) : base(state, player)
+    public TeleporterQuest(QuestState state, IPlayerEntity player, TeleporterManager teleporters) : base(state, player)
     {
         ArgumentNullException.ThrowIfNull(teleporters);
         _teleporters = teleporters;
@@ -43,7 +45,7 @@ public class TeleporterQuest : Quest
     /// <summary>What this player is offered here: his kingdom, this map, below the highest level. A level not reached yet is still shown</summary>
     private static bool Offered(PlayerEntity player, TeleporterDestination d) =>
         (d.OnlyFor == EEmpire.NEUTRAL || d.OnlyFor == player.Empire) &&
-        (d.From is null || (player.Map is { } map && d.From.Contains(map.Name))) &&
+        player.Map is { } map && d.OfferedOn(map.Name) &&
         (d.MaxLevel is not { } max || player.GetPoint(EPoint.LEVEL) <= max);
 
     private string Label(PlayerEntity player, TeleporterDestination d)
@@ -73,10 +75,31 @@ public class TeleporterQuest : Quest
             return;
         }
 
-        Text(Texts.Teleporter.Hello);
-        var choice = await ChoiceAsync(false, [.. offered.Select(d => Label(p, d)), Say(Texts.Teleporter.Close)]);
+        // a long list is shown in pages: the client's menu is not known to carry more
+        var page = 0;
+        byte choice;
+        while (true)
+        {
+            var shown = offered.Skip(page * PageSize).Take(PageSize).ToList();
+            var more = offered.Count > PageSize;
+            Text(Texts.Teleporter.Hello);
+            var options = shown.Select(d => Label(p, d)).ToList();
+            if (more) options.Add(Say(Texts.Teleporter.More));
+            options.Add(Say(Texts.Teleporter.Close));
+            choice = await ChoiceAsync(false, [.. options]);
+            if (more && choice == shown.Count)
+            {
+                page = (page + 1) % ((offered.Count + PageSize - 1) / PageSize);
+                continue;
+            }
+
+            if (choice < shown.Count) choice = (byte)(page * PageSize + choice);
+            else choice = byte.MaxValue; // Close
+            break;
+        }
+
         Done(true); // the dialogue ends here: an open one counts as a window and refuses the journey
-        if (choice < offered.Count) Go(p, vid, file, offered[choice]);
+        if (choice != byte.MaxValue) Go(p, vid, file, offered[choice]);
     }
 
     /// <summary>Everything is asked again, for the answer took time and comes from the client. On the tick, with no await</summary>

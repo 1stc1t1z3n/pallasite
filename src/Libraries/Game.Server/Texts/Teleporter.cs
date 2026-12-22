@@ -23,7 +23,9 @@ public static partial class Texts
 
         public static readonly Text ChoiceLevel = new("teleporter.choice-level", "{0} (nível {1})", "{0} (level {1})");
 
-        public static readonly Text ChoiceFree = new("teleporter.choice-free", "{0}", "{0}");
+        public static readonly Text ChoiceFree = new("teleporter.choice-free", "{0} (grátis)", "{0} (free)");
+
+        public static readonly Text More = new("teleporter.more", "Mais...", "More...");
 
         public static readonly Text Close = new("teleporter.close", "Fica para outra vez", "Not now");
 

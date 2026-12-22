@@ -8,8 +8,10 @@ An NPC who takes a player to another map. Everything the realm decides (which NP
 A click on the NPC opens a menu, in the quest dialogue that exists (no new packet), in PT or EN by the player's language:
 
 - the destinations of his kingdom, offered on the map he stands on, up to the highest level they allow;
-- the price on each line (nothing is written for a free one);
+- the price on each line, or "(grátis)" / "(free)" for a way that costs nothing;
 - a destination whose lowest level he has not reached shows `Name (level N)`: he sees it and what is missing, and cannot take it.
+
+More than 8 destinations are shown in pages of 8, with "Mais..." / "More..." to go to the next one (and back to the first after the last).
 
 A choice is a request. The server asks everything again when it arrives (the dialogue took time and the answer is the client's): near the NPC,
 the kingdom of the NPC and of the destination, the level, the yang, and every refusal of a journey (dead, leaving or already warping, a trade,
@@ -67,6 +69,7 @@ it was.
 | `map`, `x`, `y` | the arrival; `x` and `y` as `/goto`, units of 100 from the corner of the map |
 | `byKingdom` | another arrival (`map`, `x`, `y`) for the players of a kingdom; the others use `map`, `x`, `y` |
 | `from` | the maps where the NPC offers it (the same NPC can have one list at home and another outside). Left out: wherever he stands |
+| `notFrom` | the maps where he does not offer it: "everywhere except these", so a way home needs one destination and not one for each map |
 | `minLevel` | the lowest level; none is allowed, and so a guide that only needs a level and no price is one destination with `minLevel` |
 | `maxLevel` | the highest level, if any; above it the destination is not offered |
 | `empire` (destination) | only that kingdom is offered it |
