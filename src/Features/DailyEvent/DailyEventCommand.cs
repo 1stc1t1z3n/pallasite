@@ -14,7 +14,9 @@ internal sealed class DailyEventCommand(DailyEvent daily) : ICommandHandler<Dail
         switch (arguments.Action?.ToLowerInvariant())
         {
             case "start" when arguments.Minutes is >= 1 and <= 1440:
-                if (!daily.Start(arguments.Minutes)) ShowStatus(); // everybody hears the start, the GM too
+                if (daily.Start(arguments.Minutes)) break; // everybody hears the start, the GM too
+                if (daily.EndsAt is null) player.SendText(DailyEventTexts.NoMinutesLeft, daily.StaffMinutesLeft);
+                else ShowStatus();
                 break;
             case "stop":
                 if (!daily.Stop()) ShowStatus();

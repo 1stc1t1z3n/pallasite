@@ -206,12 +206,13 @@ Optional parts of the server ([how they work](../Guides/features.md)). Each has 
 
 Section: `Features:daily-event`
 
-At the hours of the calendar, or when a GM starts it, the monsters drop more items. Every player reads the start and the end in their language. The command is `/event start [minutes]`, `/event stop` or `/event status`; it needs the permission `event`. A GM that stops an event of the calendar stops it until the next one. With several cores, each follows the same calendar, but `/event` acts only on the core the GM is on.
+At the hours of the calendar, or when a GM starts it, the monsters drop more items. Every player reads the start and the end in their language. The command is `/event start [minutes]`, `/event stop` or `/event status`; it needs the permission `event`. A GM that stops an event of the calendar stops it until the next one. With several cores, each follows the same calendar by the clock of its machine, so **keep the clocks synchronised (NTP)**: if not, the event starts and ends at different times on each. `/event` acts only on the core the GM is on, and an event started by it does not survive a restart.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`ItemDropPercent`|`int`|`0`|`true`|`50`, `100`|How much more likely every item drop is, `1` to `500`: `100` doubles it. The drops of all kinds count (metin stones too); the gold does not|
-|`Maps`|`string[]`|empty|`false`|`["metin2_map_a1"]`|Only the monsters of these maps. Empty: all maps|
+|`Maps`|`string[]`|empty|`false`|`["metin2_map_a1"]`|Only the monsters of these maps, and of their copies: a dungeon made from one of them has the event too. Empty: all maps. A name that no map has gives a warning at the start|
+|`StaffMinutesPerDay`|`int`|`240`|`false`|`0`, `1440`|How many minutes a day `/event start` may use, on each core, counted by the time the event is on. The calendar does not count. `0`: it cannot be started. A restart begins the count again|
 |`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
 |`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
 |`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
