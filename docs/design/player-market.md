@@ -158,6 +158,9 @@ The confirmation after 20 seconds for a price of 1,000,000 or more is only a gua
 it ends, so holds cannot be used to start many purchases that have not been counted yet. The sums of yang are read and added as
 64-bit numbers.
 
+**Refused attempts count too.** The daily counters (purchases, holds) count the attempts that took a hold, also when the purchase was then
+refused or abandoned: a hold that did not end in a purchase is still one of the day. Only the listings of the day count what was written.
+
 **Repeated sales between two accounts.** In ME4 a warning goes to the staff when the same two accounts trade with each other
 more than a set number of times in a day (default 5), whatever the prices are: the usual-price warning needs ten sales to know
 what is usual, and this one needs none. It is a warning only, and nothing is stopped.

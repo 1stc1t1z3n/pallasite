@@ -8,5 +8,9 @@ public partial class PlayerEntity
     /// <summary>A market request of this player is waiting for the database: one at a time</summary>
     internal bool MarketBusy { get; set; }
 
-    internal IMarketRepository? MarketRepository => _scope.ServiceProvider.GetService<IMarketRepository>();
+    /// <summary>
+    /// A scope of its own for one market request: the database context of the player's scope is shared with the handlers of the same
+    /// player (storage, guild), and a context takes one operation at a time
+    /// </summary>
+    internal IServiceScope CreateMarketScope() => _scopeFactory.CreateScope();
 }

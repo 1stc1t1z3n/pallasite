@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
@@ -18,6 +19,8 @@ namespace Pallasite.Game.Market;
 /// The player market, listing and taking back (docs/design/player-market.md, ME2). Every flow checks on the tick, waits for the database
 /// with <c>BeginCommitUnit</c> and changes memory and client only after the database has answered. A listing is claimed with a hold (one
 /// conditional update, off the tick, outside the write queue) before anything is changed.
+/// ponytail: a committed unit waits for the batch of the whole write queue, not only for its own rows; one request waits as long as the
+/// queue is long. Fine while the queue is short; a commit of its own for the market is the upgrade if the market's requests wait too long.
 /// </summary>
 internal sealed class MarketService(IOptions<GameOptions> options, IItemManager items, TimeProvider time,
     ILogger<MarketService> logger)
@@ -27,11 +30,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// <summary>Most box rows one <c>/market_collect</c> takes: each is a unit of its own</summary>
     internal const int CollectBatch = 20;
 
-    private bool Gate(PlayerEntity p, out IMarketRepository repo, out Guid account)
+    /// <summary>On true, <paramref name="scope"/> belongs to the caller (one scope per request, see <c>CreateMarketScope</c>)</summary>
+    private bool Gate(PlayerEntity p, out IMarketRepository repo, out Guid account, out IServiceScope? scope)
     {
-        (repo, account) = (null!, default);
+        (repo, account, scope) = (null!, default, null);
         var o = Settings;
-        if (!o.Enabled || p.WriteBehind is null || p.MarketRepository is not { } found || p.Connection.AccountId is not { } id)
+        if (!o.Enabled || p.WriteBehind is null || p.Connection.AccountId is not { } id)
         {
             p.SendText(Texts.Market.Closed);
             return false;
@@ -47,7 +51,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
         else
         {
-            (repo, account) = (found, id);
+            scope = p.CreateMarketScope();
+            (repo, account) = (scope.ServiceProvider.GetRequiredService<IMarketRepository>(), id);
             return true;
         }
 
@@ -63,7 +68,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
     public async Task SellAsync(PlayerEntity p, int cell, long price, int days)
     {
-        if (!Gate(p, out var repo, out var account)) return;
+        if (!Gate(p, out var repo, out var account, out var scope)) return;
+        using var _ = scope;
         var o = Settings;
         var hours = days switch { 1 => 24, 3 => 72, _ => 0 };
         if (hours == 0 || !o.AllowedHours.Contains(hours))
@@ -144,6 +150,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             var name = NameOf(item.ItemId);
             p.SendText(Texts.Market.Listed, name, price, hours);
             p.SendText(Texts.Market.Fee, fee, price - FeeOf(price, o.SaleFeePercent));
+            await CountListingAsync(p, account); // only a listing that was written counts for the day
             await p.ForgetCachedItemAsync(item);
         }
         finally
@@ -188,9 +195,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         // a day starts at 06:00; the counter is kept in the cache shared by the cores, and starts again if the cache is lost
         if (p.SharedCache is { } cache)
         {
-            var day = (time.GetLocalNow() - TimeSpan.FromHours(6)).Date.ToString("yyyyMMdd");
-            var today = await cache.IncrAsync($"market:listed:{account:N}:{day}", TimeSpan.FromHours(30));
-            if (today > o.MaxListingsPerDay)
+            var today = await cache.GetAsync<long>(DayKey(account));
+            if (today >= o.MaxListingsPerDay)
             {
                 p.SendText(Texts.Market.Day);
                 return false;
@@ -200,11 +206,28 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         return true;
     }
 
+    private async Task CountListingAsync(PlayerEntity p, Guid account)
+    {
+        if (p.SharedCache is not { } cache) return;
+        try
+        {
+            await cache.IncrAsync(DayKey(account), TimeSpan.FromHours(30));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The listings of the day of account {Account} were not counted", account);
+        }
+    }
+
+    private string DayKey(Guid account) =>
+        $"market:listed:{account:N}:{(time.GetLocalNow() - TimeSpan.FromHours(6)).Date:yyyyMMdd}";
+
     // ---- withdrawing
 
     public async Task WithdrawAsync(PlayerEntity p, uint number)
     {
-        if (!Gate(p, out var repo, out var account)) return;
+        if (!Gate(p, out var repo, out var account, out var scope)) return;
+        using var _ = scope;
         var o = Settings;
         p.MarketBusy = true;
         var holder = Guid.NewGuid();
@@ -251,10 +274,11 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 }
 
                 if (refund > 0 && refundToBox) p.WriteBehind.AddMarketBalance(p.Player.Id, account, refund, p.Session);
-                else if (refund > 0) p.AddPoint(EPoint.GOLD, (int)refund);
                 committing = true;
                 await unit.CommitAsync();
                 sealedByUs = true;
+                // the yang comes only when the write is known: nothing was spent against it, and nothing is taken back on a refusal
+                if (refund > 0 && !refundToBox) p.AddPoint(EPoint.GOLD, (int)refund);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -263,7 +287,6 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 if (p.KnownNotWritten(e, committing, "market withdrawal"))
                 {
                     if (placed) p.Inventory.RemoveItem(item);
-                    if (refund > 0 && !refundToBox) p.Player.Gold -= (uint)refund;
                     p.SendPoints();
                     p.SendText(e is StorageConflictException ? Texts.Market.NotYours : Texts.Market.Closed);
                     if (e is StorageConflictException) sealedByUs = true; // somebody else holds it: not ours to release
@@ -304,7 +327,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
     public async Task SalesAsync(PlayerEntity p)
     {
-        if (!Gate(p, out var repo, out var account)) return;
+        if (!Gate(p, out var repo, out var account, out var scope)) return;
+        using var _ = scope;
         p.MarketBusy = true;
         try
         {
@@ -325,7 +349,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
     public async Task BoxAsync(PlayerEntity p)
     {
-        if (!Gate(p, out var repo, out var account)) return;
+        if (!Gate(p, out var repo, out var account, out var scope)) return;
+        using var _ = scope;
         p.MarketBusy = true;
         try
         {
@@ -343,7 +368,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
     public async Task CollectAsync(PlayerEntity p)
     {
-        if (!Gate(p, out var repo, out var account)) return;
+        if (!Gate(p, out var repo, out var account, out var scope)) return;
+        using var _ = scope;
         var o = Settings;
         p.MarketBusy = true;
         try

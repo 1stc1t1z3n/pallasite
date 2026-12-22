@@ -1,5 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using System.Data.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -43,6 +45,116 @@ public partial class ItemDropPersistenceTests
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _time,
             NullLogger<MarketService>.Instance);
+    }
+
+    private readonly ContextSpy _contexts = new();
+
+    /// <summary>The database contexts that ran a command on the market's table</summary>
+    private sealed class ContextSpy : DbCommandInterceptor
+    {
+        private readonly List<object> _seen = [];
+
+        public int Distinct { get { lock (_seen) return _seen.Distinct().Count(); } }
+
+        public void Clear() { lock (_seen) _seen.Clear(); }
+
+        private void Note(DbCommand command, CommandEventData data)
+        {
+            if (data.Context is { } context && command.CommandText.Contains("MarketListings", StringComparison.Ordinal))
+                lock (_seen) _seen.Add(context);
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Note(command, eventData);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Note(command, eventData);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task EachMarketRequest_HasADatabaseContextOfItsOwn()
+    {
+        await MarketSceneAsync();
+        _contexts.Clear();
+
+        await _market.SalesAsync(_player);
+        await _market.SalesAsync(_player);
+        await _market.BoxAsync(_player);
+
+        _contexts.Distinct.Should().Be(3); // the player's scope is shared with the storage and guild handlers: never the market's
+    }
+
+    [Fact]
+    public async Task TheYangSpentWhileTheWithdrawalWaits_IsNotTakenFromAgainWhenItIsRefused()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000_000); // fee 10_000, given back within the first minute
+        var number = (await ListingsAsync()).Single().Number;
+        _player.Player.Gold = 2_000;
+        var spent = false;
+        _writeFailures.When(c =>
+        {
+            if (!WriteFailures.Matches("DELETE", "MarketListings")(c)) return false;
+            if (!spent) _player.Player.Gold = 500; // the yang is spent while the database decides
+            spent = true;
+            return true;
+        });
+
+        await _market.WithdrawAsync(_player, number);
+
+        spent.Should().BeTrue();
+        _player.Player.Gold.Should().Be(500); // not 500 - 10_000 wrapped
+        (await ListingsAsync()).Should().ContainSingle().Which.State.Should().Be(MarketState.Open);
+    }
+
+    [Fact]
+    public async Task AListingThatWasNotWritten_DoesNotCountForTheDay()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        _writeFailures.On("INSERT", "MarketListings");
+
+        await SellAsync(item, 1_000);
+
+        _writeFailures.Stop();
+        (await _sharedCache.KeysAsync("market:listed:*")).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheEndOfTimeTexts_AreNotSentFromTheThreadOfTheJob()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000);
+        _world.GetPlayerByPid(PLAYER_ID).Returns(_player);
+        _world.ClearReceivedCalls();
+        var simulation = new SimulationThread();
+        var tick = new Thread(simulation.Enter); // another thread is the tick
+        tick.Start();
+        tick.Join();
+        using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new GameOptions { Market = { Enabled = true } }), _world, _itemManager, _time,
+            NullLogger<MarketEndJob>.Instance, simulation);
+        _time.Advance(TimeSpan.FromHours(25));
+        var before = SentTo<ChatOutcoming>(_player).Length;
+
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+
+        _world.DidNotReceive().GetPlayerByPid(Arg.Any<uint>()); // the world is asked on the tick, not here
+        SentTo<ChatOutcoming>(_player).Length.Should().Be(before);
+        simulation.Posted.Should().ContainSingle();
+        simulation.Posted.TryDequeue(out var post).Should().BeTrue();
+        post!();
+        SentTo<ChatOutcoming>(_player).Length.Should().Be(before + 1);
     }
 
     private Task SellAsync(ItemInstance item, long price, int days = 1, PlayerEntity? who = null) =>

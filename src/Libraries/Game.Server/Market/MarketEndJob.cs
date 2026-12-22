@@ -16,7 +16,7 @@ namespace Pallasite.Game.Market;
 /// this process has him (the other characters learn it from the box).
 /// </summary>
 internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOptions> options, IWorld world, IItemManager items,
-    TimeProvider time, ILogger<MarketEndJob> logger) : BackgroundService
+    TimeProvider time, ILogger<MarketEndJob> logger, SimulationThread? simulation = null) : BackgroundService
 {
     internal const int Batch = 50;
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
@@ -38,6 +38,24 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
         }
     }
 
+    /// <summary>The world and the connections belong to the tick (ADR-001): the texts are posted to it, not sent from here</summary>
+    private void OnTheTick(Action work)
+    {
+        if (simulation is { IsRunning: true, IsCurrent: false }) simulation.Posted.Enqueue(work);
+        else work();
+    }
+
+    private void Tell(IReadOnlyList<MarketEnded> ended)
+    {
+        foreach (var row in ended)
+        {
+            if (world.GetPlayerByPid(row.PlayerId) is { } player)
+            {
+                player.SendText(Texts.Market.Ended, items.GetItem(row.Vnum)?.TranslatedName ?? "?");
+            }
+        }
+    }
+
     /// <summary>One pass: up to a few batches, so a long backlog does not hold the database</summary>
     internal async Task<int> RunOnceAsync(CancellationToken token)
     {
@@ -46,13 +64,7 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
         {
             await using var scope = scopes.CreateAsyncScope();
             var ended = await scope.ServiceProvider.GetRequiredService<IMarketRepository>().EndExpiredAsync(Batch);
-            foreach (var row in ended)
-            {
-                if (world.GetPlayerByPid(row.PlayerId) is { } player)
-                {
-                    player.SendText(Texts.Market.Ended, items.GetItem(row.Vnum)?.TranslatedName ?? "?");
-                }
-            }
+            if (ended.Count > 0) OnTheTick(() => Tell(ended));
 
             total += ended.Count;
             if (ended.Count < Batch) break;
