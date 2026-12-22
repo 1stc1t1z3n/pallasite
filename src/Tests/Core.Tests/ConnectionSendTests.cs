@@ -113,7 +113,7 @@ public class ConnectionSendTests
     [Fact]
     public async Task CloseOfAClientThatDoesNotRead_EndsTheSocketAfterTheTimeoutAsync()
     {
-        await using var test = await Pair.StartAsync(maxQueued: 256 * 1024 * 1024, lastSend: TimeSpan.FromMilliseconds(200));
+        await using var test = await Pair.StartAsync(maxQueued: 256 * 1024 * 1024, lastSend: TimeSpan.FromSeconds(3)); // far longer than the check below needs, whatever the speed of the machine
         test.Connection.Ticking = true;
         var packet = new CharacterMoveOut();
         var stop = DateTime.UtcNow + Limit;
@@ -127,8 +127,7 @@ public class ConnectionSendTests
         }
 
         test.Connection.Close();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
-        test.Connection.SocketClosed.Should().BeFalse("the last packets may still leave");
+        test.Connection.SocketClosed.Should().BeFalse("the last packets may still leave: the timeout runs from the Close");
         while (!test.Connection.SocketClosed && DateTime.UtcNow < stop)
             await Task.Delay(20, TestContext.Current.CancellationToken);
 

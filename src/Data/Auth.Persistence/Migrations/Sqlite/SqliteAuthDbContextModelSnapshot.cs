@@ -15,7 +15,7 @@ partial class SqliteAuthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222042035_AddAccountLogins";
+    public override string LastMigrationId => "20261222141959_AddAccountErasure";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -36,6 +36,12 @@ partial class SqliteAuthDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("DeleteCode")
                     .IsRequired()
                     .HasMaxLength(7)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("DeletedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("DeletionClaimedUntil")
                     .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("DeletionDueAt")
@@ -75,6 +81,8 @@ partial class SqliteAuthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("DeletionDueAt");
 
                 b.HasIndex("Status");
 

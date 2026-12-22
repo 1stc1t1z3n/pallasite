@@ -59,7 +59,7 @@ public class MigrateTests(TestDatabases databases)
         // The rollback plan of AddAccountSanctions: down to the first migration (the tables go, the accounts stay), and up again
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(db.Database.GetMigrations().First());
-        (await db.Accounts.CountAsync(TestContext.Current.CancellationToken)).Should().BeGreaterThan(0);
+        (await db.Accounts.IgnoreQueryFilters().CountAsync(TestContext.Current.CancellationToken)).Should().BeGreaterThan(0); // the old schema has no DeletedAt column for the filter
         var gone = () => db.AccountSanctions.CountAsync(TestContext.Current.CancellationToken);
         await gone.Should().ThrowAsync<Exception>();
         await db.Database.MigrateAsync(TestContext.Current.CancellationToken);

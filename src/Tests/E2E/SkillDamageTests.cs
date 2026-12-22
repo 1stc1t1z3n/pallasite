@@ -118,8 +118,16 @@ public sealed class SkillDamageTests(TestServer server) : IClassFixture<TestServ
         started.Should().BeTrue();
         again.Should().BeFalse("one poison at a time");
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(!dog.IsPoisoned), "the poison to end", ct);
-        dog.Health.Should().Be(hp - 15, "3 hits of 5");
+        // read on the tick: the last hit counts down the poison before its damage, so a read from the test's thread
+        // between the two saw the poison over with only 2 hits landed
+        var health = 0L;
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var over = false;
+            await server.OnTheTickAsync(() => (over, health) = (!dog.IsPoisoned, dog.Health));
+            return over;
+        }, "the poison to end", ct);
+        health.Should().Be(hp - 15, "3 hits of 5");
     }
 
     [Fact]

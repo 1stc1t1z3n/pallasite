@@ -60,6 +60,9 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
 
     private static readonly ConcurrentDictionary<IPAddress, int> Waiting = new();
 
+    /// <summary>Whether <paramref name="ip"/> has an entry: only while one of its logins waits</summary>
+    internal static bool IsKept(IPAddress ip) => Waiting.ContainsKey(ip);
+
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
         AccountLoginRecorder? logins = null)
@@ -292,7 +295,11 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
 
     private static void Leave(IPAddress ip)
     {
-        // ponytail: the entry of an address stays at 0 once used; a sweep if the addresses ever weigh in the memory
-        Waiting.AddOrUpdate(ip, 0, static (_, n) => n - 1);
+        // the last one takes the entry out, only if it is still 1: a login of that address that came in the same
+        // moment made it 2, and then this one counts down instead
+        while (Waiting.TryGetValue(ip, out var n))
+        {
+            if (n <= 1 ? Waiting.TryRemove(KeyValuePair.Create(ip, n)) : Waiting.TryUpdate(ip, n - 1, n)) return;
+        }
     }
 }

@@ -258,6 +258,8 @@ on startup and before publishing. The pipeline only runs with changes in `src/**
 - gain per hour above the band's ceiling;
 - level above 99;
 - item that nobody gives, monster that does not spawn, text that nobody uses;
+- **after adding item data, stones or skills, check the highest sum of block, dodge and the resistances** (`docs/design/item-bonuses.md`,
+  "Highest sums with no caps"): there is no cap, and at 100 nothing hits;
 - bonuses above the ceilings: element 20 (`Game:Battle:ElementApplyCap`), sash 20 % (there is no ceiling on the bonuses against class and human, or on block and dodge: owner's decision).
 
 The report also shows the **real probability**. In a `Drop` group, "100" in the file is 25 % per kill at the same

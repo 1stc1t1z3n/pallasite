@@ -68,11 +68,16 @@ class World:
                     and "ANTI_MUSA" not in c[5] and int(c[0]) % 10 == 5):
                 v = [int(x) for x in c[24:30]]
                 weapons.append((int(c[15]) if c[14] == "LEVEL" else 0, (v[3] + v[4]) / 2, v[5], (v[1] + v[2]) / 4))
-        self.weapon = [max((w for w in weapons if w[0] <= lv), key=lambda w: w[1] + w[2] + w[3], default=(0, 0, 0, 0))
-                       for lv in range(100)]
+        self.weapon = self.best_weapons(weapons)
         loc = os.path.join(share, "locale", "english")
         group, sets = self.groups(os.path.join(loc, "group.txt")), self.groups(os.path.join(loc, "group_group.txt"))
         self.maps = {m: self.spawns(os.path.join(loc, "map", m), group, sets) for m in MAPS}
+
+    @staticmethod
+    def best_weapons(weapons):
+        """For each level, the best of [(level, average damage, upgrade bonus, magic damage / 2)]."""
+        return [max((w for w in weapons if w[0] <= lv), key=lambda w: w[1] + w[2] + w[3], default=(0, 0, 0, 0))
+                for lv in range(100)]
 
     @staticmethod
     def groups(path):
