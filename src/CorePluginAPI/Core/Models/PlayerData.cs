@@ -40,6 +40,9 @@ public sealed class PlayerData
 
     /// <summary>How many times <c>/stat-</c> can still take a point back (S2-06, the original's stat_reset_count)</summary>
     public uint StatResetCount { get; set; }
+
+    /// <summary>What the player refuses (bit mask), see <c>BlockMode</c> in the game server</summary>
+    public byte BlockMode { get; set; }
     public uint MinWeaponDamage { get; set; }
     public uint MaxWeaponDamage { get; set; }
     public uint MinAttackDamage { get; set; }

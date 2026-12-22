@@ -38,27 +38,49 @@ public sealed class SmtpEmailSender(IConfiguration configuration) : IEmailSender
     }
 }
 
-/// <summary>Writes each email as a text file in <c>Email:Folder</c>: for development and tests, where nothing must leave the machine</summary>
+/// <summary>
+/// Writes each email as a text file in <c>Email:Folder</c>: for development and tests, where nothing must leave the machine.
+/// The file is written whole under a temporary name and then renamed, so a reader that lists <c>*.txt</c> never sees a file
+/// half written; the name is a number that grows with every email (also across senders in one process), so sorting the
+/// names is sorting the emails in the order they were sent.
+/// </summary>
 public sealed class FolderEmailSender(IConfiguration configuration) : IEmailSender
 {
+    private static long _last = DateTime.UtcNow.Ticks;
+
+    private static long Next()
+    {
+        while (true)
+        {
+            var last = Interlocked.Read(ref _last);
+            var next = Math.Max(last + 1, DateTime.UtcNow.Ticks);
+            if (Interlocked.CompareExchange(ref _last, next, last) == last) return next;
+        }
+    }
+
     public async Task SendAsync(EmailMessage message, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(message);
         var folder = configuration["Email:Folder"]!;
         Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}.txt"),
-            $"To: {message.To}\nSubject: {message.Subject}\n\n{message.Body}", token);
+        var name = Next().ToString("D19", System.Globalization.CultureInfo.InvariantCulture);
+        var temporary = Path.Combine(folder, name + ".tmp");
+        await File.WriteAllTextAsync(temporary, $"To: {message.To}\nSubject: {message.Subject}\n\n{message.Body}", token);
+        File.Move(temporary, Path.Combine(folder, name + ".txt"));
     }
 }
 
 /// <summary>Sends what is waiting in the outbox, again later when it fails, and erases the content of what was sent (the codes are in it)</summary>
-public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmailSender sender, ILogger<EmailOutboxWorker> logger, TimeProvider? time = null) : BackgroundService
+public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmailSender sender, IConfiguration configuration,
+    ILogger<EmailOutboxWorker> logger, TimeProvider? time = null) : BackgroundService
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2), _time);
+        // Email:Outbox:PollMilliseconds (2000 by default): how often it looks; tests ask for less
+        var poll = int.TryParse(configuration["Email:Outbox:PollMilliseconds"], out var ms) && ms > 0 ? ms : 2000;
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(poll), _time);
         do
         {
             try
@@ -87,7 +109,8 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
             GiveUp(dead);
         await db.SaveChangesAsync(token);
 
-        foreach (var row in await db.EmailOutbox.Where(x => x.SentAt == null && x.NextAttemptAt <= now && x.Attempts < MaxAttempts).Take(20).ToListAsync(token))
+        foreach (var row in await db.EmailOutbox.Where(x => x.SentAt == null && x.NextAttemptAt <= now && x.Attempts < MaxAttempts)
+                       .OrderBy(x => x.CreatedAt).Take(20).ToListAsync(token))
         {
             try
             {

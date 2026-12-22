@@ -46,6 +46,7 @@ public static class QueryExtensions
             RandomSp = x.RandomSp,
             Alignment = x.Alignment,
             StatResetCount = x.StatResetCount,
+            BlockMode = x.BlockMode,
             Empire = x.Empire,
             GuildId = x.GuildId
         });

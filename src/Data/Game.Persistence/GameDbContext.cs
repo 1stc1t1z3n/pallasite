@@ -28,6 +28,7 @@ public abstract class GameDbContext : DbContext
     public DbSet<PlayerSkill> PlayerSkills { get; set; } = null!;
     public DbSet<PlayerQuickSlot> PlayerQuickSlots { get; set; } = null!;
     public DbSet<PlayerAffect> PlayerAffects { get; set; } = null!;
+    public DbSet<PlayerFriend> PlayerFriends { get; set; } = null!;
     public DbSet<PlayerQuest> PlayerQuests { get; set; } = null!;
     public DbSet<PlayerQuestFlag> PlayerQuestFlags { get; set; } = null!;
     public DbSet<DeletedPlayer> DeletedPlayers { get; set; } = null!;
@@ -53,6 +54,7 @@ public abstract class GameDbContext : DbContext
         PlayerSkill.Configure(modelBuilder.Entity<PlayerSkill>(), Database);
         PlayerQuickSlot.Configure(modelBuilder.Entity<PlayerQuickSlot>(), Database);
         PlayerAffect.Configure(modelBuilder.Entity<PlayerAffect>(), Database);
+        PlayerFriend.Configure(modelBuilder.Entity<PlayerFriend>(), Database);
         PlayerQuest.Configure(modelBuilder.Entity<PlayerQuest>(), Database);
         PlayerQuestFlag.Configure(modelBuilder.Entity<PlayerQuestFlag>(), Database);
         Item.Configure(modelBuilder.Entity<Item>(), Database);

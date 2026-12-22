@@ -1,6 +1,5 @@
 using Pallasite.API;
 using Pallasite.API.Packets;
-using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.PrivateShop;
@@ -15,28 +14,6 @@ namespace Pallasite.Game.PacketHandlers.Game;
 // stays) and answered with one text, or with nothing. A feature that arrives removes its packets from here and gets
 // its own handler: the packet manager takes the last handler it finds, so two handlers for one packet would be a
 // silent choice, and docs/design/client-packets.md says where each feature goes.
-
-/// <summary>The friends list (S2-61): one line to the player</summary>
-public class FriendsNotAvailableHandler :
-    IGamePacketHandler<MessengerAddByVid>,
-    IGamePacketHandler<MessengerAddByName>,
-    IGamePacketHandler<MessengerRemove>
-{
-    public Task ExecuteAsync(GamePacketContext<MessengerAddByVid> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
-    public Task ExecuteAsync(GamePacketContext<MessengerAddByName> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
-    public Task ExecuteAsync(GamePacketContext<MessengerRemove> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
-    private static Task SayAsync(IGameConnection connection)
-    {
-        connection.Player?.SendText(Texts.FriendsNotAvailable);
-        return Task.CompletedTask;
-    }
-}
 
 /// <summary>The safebox and the item shop storage (S2-60): one line to the player</summary>
 public class StorageNotAvailableHandler :

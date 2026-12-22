@@ -113,6 +113,8 @@ public static class ServiceExtensions
         services.AddSingleton<PvpManager>();
         services.AddSingleton<GuildSync>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
+        services.AddSingleton<Friends.FriendsManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
         services.AddSingleton<SimulationThread>();
         services.AddSingleton<TickPacketHandlers>();
