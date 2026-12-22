@@ -137,6 +137,35 @@ at the maximum level of that piece.
 
    The "% of the total" values of the recent rare ones became fixed values.
 
+## Highest sums with no caps (from our tables)
+
+With no cap on the bonuses of the equipment (owner's decision), what a character can reach **from the draw tables of this
+folder** (`data/item_attr.txt`, `data/item_attr_rare.txt`) is the best level of each bonus on every piece that can carry it. One
+piece never carries the same bonus twice (an apply the item already has is not drawn), so the sum is one value per piece.
+
+| Point | Pieces that can carry it (level 5 values) | Highest sum from the tables | Reaches 100? |
+|---|---|---|---|
+| `BLOCK` | shield: 15 % (not in the rare table) | **15 %** | No |
+| `DODGE` | shoes 15 % + helmet 15 % (not in the rare table) | **30 %** | No |
+| `RESIST_WARRIOR`, `RESIST_ASSASSIN`, `RESIST_SURA`, `RESIST_SHAMAN` (class) | none: no class resistance is drawn (decision 4) | **0 %** | No |
+| `RESIST_SWORD`, `RESIST_TWO_HAND`, `RESIST_DAGGER`, `RESIST_BELL`, `RESIST_FAN`, `RESIST_BOW` (weapon type, one each) | body, shoes, neck and ear: 15 % each | **60 %** | No |
+| `RESIST_FIRE`, `RESIST_ELEC`, `RESIST_WIND` (element, one each) | body, wrist, helmet: 15 % each | **45 %** | No |
+| `RESIST_MAGIC` | body, wrist, helmet: 15 % each (the rare 8 % on the body is lower) | **45 %** | No |
+
+So **no point that makes a hit miss, or that cuts a class's damage to nothing, reaches 100 from the tables**: block 15 and
+dodge 30 are the two that decide a hit, and the class resistance is 0. The sash cannot change that: it absorbs only from a weapon
+or body armour (20 % of the value), and neither carries block, dodge or a class resistance.
+
+What the tables do **not** cover, and so what could push a sum higher (all data we do not ship):
+- `BLOCK`, `DODGE` and class resistances written into an `item_proto` of a pack (the proto applies of costumes, set pieces,
+  rings and special items);
+- the item bonus of a metin stone put in a socket;
+- passive and buff skills that add to the point (the ninja's dodge skills, for one).
+
+The server counts all of these in the same point without a limit, so the only way to know the highest real value of a server is to read
+its own `item_proto`, stones and skill data. The `/state` command shows the sum of a character. A report that lists the sum of the
+three points over the protos of a pack is a small tool to write when a pack is chosen.
+
 ## Sources
 
 - Official Metin2 wiki (Gameforge), page "Bonuses", consulted on 20 Dec 2026:

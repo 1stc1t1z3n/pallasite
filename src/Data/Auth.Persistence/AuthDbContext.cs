@@ -57,12 +57,16 @@ public abstract class AuthDbContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
         optionsBuilder.UseLoggerFactory(_loggerFactory);
+        // the dependents (codes, logins, sanctions) are not filtered: they are deleted or anonymised with the account
+        optionsBuilder.ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         Account.Configure(modelBuilder.Entity<Account>(), Database);
+        // an erased account (S2-64) does not exist for any route, query or login: only the erasure itself looks at the tombstone
+        modelBuilder.Entity<Account>().HasQueryFilter(a => a.DeletedAt == null);
         Entities.AccountStatus.Configure(modelBuilder.Entity<AccountStatus>(), Database);
         AccountSanction.Configure(modelBuilder.Entity<AccountSanction>(), Database);
         AccountCode.Configure(modelBuilder.Entity<AccountCode>(), Database);

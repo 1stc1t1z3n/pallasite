@@ -215,8 +215,6 @@ public class Map : IMap, IMovementTerrain
 
     public void Update(TickContext ctx)
     {
-        // HookManager.Instance.CallHook<IHookMapUpdate>(this, ctx);
-
         while (_pendingSpawns.TryDequeue(out var entity))
         {
             try

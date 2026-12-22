@@ -11,6 +11,7 @@ using Pallasite.API.Game.Party;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Features;
 using Pallasite.Game.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.Game.PacketHandlers.Game;
@@ -60,6 +61,7 @@ public class World : IWorld
     private readonly IServiceProvider _serviceProvider;
     private readonly Random _random;
     private readonly IPartyManager _parties;
+    private readonly GameEvents _events;
 
     public World(ILogger<World> logger, IItemManager itemManager,
         ICacheManager cacheManager, ISpawnGroupProvider spawnGroupProvider,
@@ -73,6 +75,7 @@ public class World : IWorld
         _serviceProvider = serviceProvider;
         _random = serviceProvider.GetService<Random>() ?? SecureRandom.Instance;
         _simulation = serviceProvider.GetService<SimulationThread>();
+        _events = serviceProvider.GetService<GameEvents>() ?? new GameEvents();
         _shopProvider = shopProvider;
         _vid = 0;
     }
@@ -213,8 +216,6 @@ public class World : IWorld
 
     public void Update(TickContext ctx)
     {
-        // HookManager.Instance.CallHook<IHookWorldUpdate>(ctx);
-
         DrainPlayerInboxes();
 
         foreach (var map in _maps.Values)
@@ -468,6 +469,8 @@ public class World : IWorld
             NotifyParty(player, login: true);
             NotifyFriends(player, login: true);
             NotifyGuildWars(player);
+            // the features last: the party, the friends and the wars of the core do not wait for them
+            _events.PlayerEntered.Raise(new(player));
         }
     }
 
@@ -480,8 +483,10 @@ public class World : IWorld
         entity.Map?.DespawnEntity(entity);
         if (removed)
         {
-            NotifyParty((IPlayerEntity)entity, login: false);
-            NotifyFriends((IPlayerEntity)entity, login: false);
+            var left = (IPlayerEntity)entity;
+            NotifyParty(left, login: false);
+            NotifyFriends(left, login: false);
+            _events.PlayerLeft.Raise(new(left.Player.Id, left.Name));
         }
     }
 
@@ -564,6 +569,7 @@ public class World : IWorld
                 : GetMapAt((uint)player.PositionX, (uint)player.PositionY)))?.DespawnEntity(player);
             NotifyParty(player, login: false);
             NotifyFriends(player, login: false);
+            _events.PlayerLeft.Raise(new(player.Player.Id, player.Name));
         }
     }
 

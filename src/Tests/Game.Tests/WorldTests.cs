@@ -401,6 +401,49 @@ public class WorldTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ClosingACopy_WithABurningMonster_LeavesNoEntityAndNoEventAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var events = _services.GetRequiredService<EventSystem>();
+        _world.Update(Tick(0.2));
+        var eventsBefore = events.Count;
+        var copy = _world.MakeCopy("test_map")!;
+        var monster = MonsterOn(copy);
+        copy.SpawnEntity(monster);
+        _world.Update(Tick(0.2));
+        monster.StartDamageOverTime(Pallasite.API.Game.Types.Combat.EDamageType.FIRE, monster, 1, 100, TimeSpan.FromSeconds(1)).Should().BeTrue();
+        monster.IsBurning.Should().BeTrue();
+
+        copy.Closing = true;
+        _world.Update(Tick(0.2));
+
+        copy.Entities.Should().BeEmpty();
+        _world.Copies.Should().BeEmpty();
+        events.Count.Should().Be(eventsBefore);
+    }
+
+    [Fact]
+    public async Task ClosingACopy_AskedDuringItsOwnUpdate_RaisesNothing_AndIsGoneAtTheEndOfTheTickAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var copy = _world.MakeCopy("test_map")!;
+        var asker = Substitute.For<IEntity>();
+        asker.Vid.Returns(777u);
+        asker.Type.Returns(EEntityType.MONSTER);
+        asker.PositionX.Returns(5);
+        asker.PositionY.Returns(5);
+        asker.When(e => e.Update(Arg.Any<TickContext>())).Do(_ => copy.Closing = true);
+        copy.SpawnEntity(asker);
+        copy.SpawnEntity(MonsterOn(copy));
+
+        var tick = () => _world.Update(Tick(0.2)); // the asker enters in this one, and asks in its update
+        tick.Should().NotThrow();
+
+        copy.Entities.Should().BeEmpty();
+        _world.Copies.Should().BeEmpty("gone at the end of the tick");
+    }
+
+    [Fact]
     public async Task ACopyWithNobody_EndsByItself_AfterTheIdleTime_AndTheLimitHoldsAsync()
     {
         await _world.LoadAsync(TestContext.Current.CancellationToken);
