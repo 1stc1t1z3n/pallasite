@@ -26,6 +26,7 @@ against an old version can fail to load or throw `MissingMethodException` at run
 - `IGuildManager` gained `TryRemoveMemberAsync(guildId, playerId)`: removes a member of that guild and starts its waiting
   time, unless the guild has a war that waits to start or runs (checked in the same transaction). A new member on an
   interface a plugin may implement. `RemoveMemberAsync` is unchanged.
+- `IGuildManager` also gained `SetMemberRankAsync(guildId, playerId, rank)` (rank 2 to 15, never the owner's).
 - The removal now also clears `GuildId` of the player row, as adding a member sets it.
 
 ## Guild wars: `IGuildManager` and `GuildData`

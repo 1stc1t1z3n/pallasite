@@ -401,4 +401,17 @@ public static class Texts
     public static readonly Text GuildExpelled = new("guild.expelled",
         "Foste expulso da guild {0}. Aguarda {1} dia(s) antes de entrar noutra ou fundar uma.",
         "You were expelled from the guild {0}. Wait {1} day(s) before joining another or founding one.");
+
+    public static readonly Text GuildGradeNoRight = new("guild.grade.no-right",
+        "Só o dono e os líderes da guild mudam o cargo dos membros.", "Only the owner and the leaders of the guild change the rank of members.");
+
+    public static readonly Text GuildGradeAbove = new("guild.grade.above",
+        "Não podes mudar o cargo de quem tem o teu cargo ou acima, nem dar um cargo acima do teu.",
+        "You cannot change the rank of someone at your rank or above, nor give a rank above your own.");
+
+    public static readonly Text GuildGradeOwner = new("guild.grade.owner",
+        "O cargo do dono da guild não muda.", "The rank of the owner of the guild does not change.");
+
+    public static readonly Text GuildGradeDone = new("guild.grade.done",
+        "{0} passou a ter o cargo {1}.", "{0} now has rank {1}.");
 }

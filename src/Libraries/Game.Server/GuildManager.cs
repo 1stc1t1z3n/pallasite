@@ -343,6 +343,13 @@ public class GuildManager : IGuildManager
             times?.GuildDisbandedAt > now.AddDays(-_options.DisbandDelayDays) ? _options.DisbandDelayDays : 0);
     }
 
+    public async Task<bool> SetMemberRankAsync(uint guildId, uint playerId, byte rank, CancellationToken token = default)
+    {
+        if (rank is < 2 or > GuildConstants.RANKS_LENGTH) return false;
+        return await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId && x.RankPosition != 1)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.RankPosition, rank), token) == 1;
+    }
+
     public async Task<bool> SetLeaderAsync(uint guildId, uint playerId, bool toggle,
         CancellationToken token = default)
     {

@@ -654,6 +654,21 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().Be(0, "a refused removal starts no waiting time");
     }
 
+    [Fact]
+    public async Task SetMemberRank_GivesRanksTwoToFifteen_OnlyToMembersOfThatGuild_AndNeverToTheOwnerAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await guilds.SetMemberRankAsync(_alpha, BEN, 6)).Should().BeTrue();
+        (await db.GuildMembers.AsNoTracking().SingleAsync(x => x.PlayerId == BEN)).RankPosition.Should().Be(6);
+        (await guilds.SetMemberRankAsync(_alpha, BEN, 1)).Should().BeFalse("rank 1 is the owner's");
+        (await guilds.SetMemberRankAsync(_alpha, BEN, 16)).Should().BeFalse("there are 15 ranks");
+        (await guilds.SetMemberRankAsync(_bravo, BEN, 5)).Should().BeFalse("Ben is not in Bravo");
+        (await guilds.SetMemberRankAsync(_alpha, ANA, 5)).Should().BeFalse("the owner keeps rank 1");
+        (await db.GuildMembers.AsNoTracking().SingleAsync(x => x.PlayerId == ANA)).RankPosition.Should().Be(1);
+    }
+
     // ---- disbanding and deleting
 
     [Fact]

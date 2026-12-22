@@ -85,6 +85,47 @@ internal static class GuildMembership
         }
     }
 
+    /// <summary>
+    /// The owner, or a member flagged as leader, gives a member another rank. A leader who is not the owner cannot touch a member
+    /// of their own rank or above, nor give a rank above their own; nobody changes the owner.
+    /// </summary>
+    public static async Task ChangeGradeAsync(PlayerEntity actor, uint targetId, byte grade, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var guilds = actor.Services.GetRequiredService<IGuildManager>();
+        if (actor.Player.GuildId is null)
+        {
+            actor.SendText(Texts.GuildDisbandNoGuild);
+            return;
+        }
+
+        if (!await actor.IsStillMemberAsync(guilds, token)) return;
+        var guild = await guilds.GetGuildByIdAsync(actor.Player.GuildId.Value, token);
+        if (guild is null) return;
+        var me = guild.Members.FirstOrDefault(x => x.Id == actor.Player.Id);
+        var target = guild.Members.FirstOrDefault(x => x.Id == targetId);
+        var owner = guild.OwnerId == actor.Player.Id;
+        if (me is null || !owner && !me.IsLeader) actor.SendText(Texts.GuildGradeNoRight);
+        else if (target is null) actor.SendText(Texts.GuildExpelNotMember);
+        else if (targetId == guild.OwnerId) actor.SendText(Texts.GuildGradeOwner);
+        else if (!owner && (targetId == me.Id || target.Rank <= me.Rank || grade < me.Rank)) actor.SendText(Texts.GuildGradeAbove);
+        else if (!await guilds.SetMemberRankAsync(guild.Id, targetId, grade, token)) await actor.RefreshGuildAsync();
+        else
+        {
+            if (actor.Map?.World is { } world)
+            {
+                foreach (var member in world.GetGuildMembers(guild.Id))
+                {
+                    member.Connection.Send(new GuildMemberGradePacket { PlayerId = targetId, Grade = grade });
+                    if (member.Player.Id == targetId) await member.RefreshGuildAsync(); // its own rank and rights
+                }
+            }
+
+            actor.SendText(Texts.GuildGradeDone, target.Name, grade);
+            await actor.Services.GetRequiredService<IGuildSync>().AnnounceChangedAsync(guild.Id, targetId);
+        }
+    }
+
     private static int Days(PlayerEntity player) =>
         player.Services.GetRequiredService<IOptions<GameOptions>>().Value.Guild.WithdrawDelayDays;
 

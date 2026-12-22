@@ -160,4 +160,53 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelAtWar), Timeout, ct);
         (await StateAsync("Guerreiro2")).Should().Be((true, false));
     }
+
+    private async Task<byte> RankAsync(string name)
+    {
+        using var scope = Server.Services.CreateScope();
+        var id = Server.Player(name).Player.Id;
+        return await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.AsNoTracking().Where(x => x.PlayerId == id).Select(x => x.RankPosition).SingleAsync();
+    }
+
+    [Fact]
+    public async Task ChangeRank_FollowsTheRules_TellsTheGuildAndTheOtherProcessesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var ana = await EnterAsync("Cargo1", ct); // owner
+        await using var ben = await EnterAsync("Cargo2", ct); // leader, rank 4
+        await using var cris = await EnterAsync("Cargo3", ct); // rank 4, no leader flag
+        await using var dan = await EnterAsync("Cargo4", ct); // rank 8
+        var guild = await FoundAsync("Cargo1", "CargoA", ("Cargo2", 4), ("Cargo3", 4), ("Cargo4", 8));
+        using (var scope = Server.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().SetLeaderAsync(guild, Server.Player("Cargo2").Player.Id, true, ct);
+        uint Id(string n) => Server.Player(n).Player.Id;
+        async Task AskAsync(HeadlessClient who, string target, byte grade) => await who.SendAsync(new GuildChangeMemberGrade { PlayerId = Id(target), Grade = grade }, ct);
+
+        // a member who is not a leader cannot
+        await AskAsync(cris, "Cargo4", 9);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeNoRight), Timeout, ct);
+        // a leader who is not the owner: not the owner, not a peer, not above their own rank
+        await AskAsync(ben, "Cargo1", 5);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeOwner), Timeout, ct);
+        await AskAsync(ben, "Cargo3", 9);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeAbove), Timeout, ct);
+        await AskAsync(ben, "Cargo4", 2);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeAbove), Timeout, ct);
+        (await RankAsync("Cargo4")).Should().Be(8);
+
+        // below their own rank it works: the guild is told, the rank is in the database, the other processes are told
+        await AskAsync(ben, "Cargo4", 9);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeDone, "Cargo4", 9), Timeout, ct);
+        var told = await cris.WaitForAsync<GuildMemberGradePacket>(p => p.PlayerId == Id("Cargo4"), Timeout, ct);
+        told.Grade.Should().Be(9);
+        (await RankAsync("Cargo4")).Should().Be(9);
+        lock (fixture.Announced) fixture.Announced.Should().Contain((guild, Id("Cargo4")));
+
+        // the owner may give any rank from 2 down; rank 1 is the owner's
+        await AskAsync(ana, "Cargo3", 2);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildGradeDone, "Cargo3", 2), Timeout, ct);
+        await AskAsync(ana, "Cargo3", 1);
+        await ana.SyncAsync(ct);
+        (await RankAsync("Cargo3")).Should().Be(2);
+    }
 }
