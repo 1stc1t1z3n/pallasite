@@ -1,0 +1,36 @@
+# Changes to the management API
+
+What a website or a backoffice has to change when it updates the server, newest first. The API itself is in
+[ADR-007](https://github.com/1stc1t1z3n/pallasite/blob/main/docs/plan/ADR-007-management-api.md). Only what stops an existing client from working is here: new
+routes and new fields are not, so a client should ignore the fields it does not know.
+
+**A PR that breaks a route adds its own entry at the top:** the route, what a client must send or expect now, and the PR.
+
+## The owner's personal data asks for the password (PR 76)
+
+| | |
+|---|---|
+| Route | `/accounts/mine/{id}/personal-data`, credential `Site`, auth process |
+| Before | `GET`, and the data was the answer |
+| Now | `POST` with `{"password": "...", "playerAddress": "..."}`. The data is in `data` of `{"result": "ok", "data": {...}}` |
+| Also expect | `{"result": "wrong-password"}` and `{"result": "too-many-attempts"}` (10 an hour for an account), both with status 200; 404 `account-not-found`; 429 when too many passwords are being checked |
+
+The credential of the site alone no longer reads an email. If the site has a second step at the sign-in, it asks for that code itself before the call.
+
+## The staff's reading of an email says who and why (PR 55)
+
+| | |
+|---|---|
+| Route | `/accounts/{id}/personal-data`, credential `Read`, auth process |
+| Before | `GET` without a body, in the first version of the PR; it was never in a release |
+| Now | `POST` with `{"staff": "...", "reason": "..."}`, both required, cut to 64 and 200 characters and written to the server's log. The answer is still `{"email": "..."}` |
+| Also expect | 400 without a name or a reason; 429 above 60 an hour or 300 a day for the whole credential, or 10 an hour for an account |
+
+## A guild of the ranking may come without a leader (PR 51)
+
+| | |
+|---|---|
+| Route | `GET /rankings/guilds`, credential `Site`, game process |
+| Now | `leader` is `null` when the account of the leader is banned. Before, it was always a name |
+
+Characters of banned accounts are no longer in `GET /rankings/level`.
