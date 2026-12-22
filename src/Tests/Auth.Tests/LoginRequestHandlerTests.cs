@@ -28,14 +28,15 @@ public class LoginRequestHandlerTests
 
     private readonly InMemoryRedisStore _shared = new();
     private readonly ICacheManager _cache = Substitute.For<ICacheManager>();
-    private readonly HostingOptions _limits = new();
+    private readonly HostingOptions _limits = new() { LoginTakeOverWait = TimeSpan.Zero }; // the waits: their own tests
+    private readonly InMemoryRedisStore _server = new();
     private readonly TextLogger _log = new();
     private readonly LoginRequestHandler _handler;
 
     public LoginRequestHandlerTests()
     {
         _cache.Shared.Returns(_shared);
-        _cache.Server.Returns(new InMemoryRedisStore());
+        _cache.Server.Returns(_server);
         var accounts = Substitute.For<IAccountRepository>();
         accounts.FindByNameAsync(USERNAME).Returns(new AccountData
         {
@@ -53,22 +54,92 @@ public class LoginRequestHandlerTests
         return hosting;
     }
 
-    // A second login drops the session in the game, but its core deletes the account key only after the logout
-    // save. The auth deleted the key itself and let the new login in at once: it loaded the database before that
-    // save, or while the old session was still in the game on another core (a rollback or a dupe).
+    // The first right password drops the session in the game (it took two tries), but its core deletes the account
+    // key only after the logout save. The auth deleted the key itself and let the new login in at once: it loaded the
+    // database before that save, or while the old session was still in the game on another core (a rollback or a dupe).
     [Fact]
-    public async Task AlreadyLoggedIn_TheDropKeepsRefusing_UntilTheOldSessionEndsAsync()
+    public async Task AlreadyLoggedIn_TheFirstLoginDrops_AndRefusesUntilTheOldSessionEndsAsync()
     {
         await _shared.SetAsync(AccountTokenKey, 1234u); // the session in the game
 
-        (await LoginAsync()).Should().Be("ALREADY");
-        (await LoginAsync()).Should().Be("ALREADY", "the old session has not saved and ended yet");
+        (await LoginAsync()).Should().Be("ALREADY", "nothing waits here: the old session has not saved yet");
         await _cache.Received(1).PublishAsync("account:drop-connection", AccountId);
+        (await LoginAsync()).Should().Be("ALREADY", "the old session has not saved and ended yet");
+        await _cache.Received(1).PublishAsync("account:drop-connection", AccountId); // once: it is closing already
         (await _shared.ExistsAsync(AccountTokenKey)).Should().Be(1);
+        _log.Lines.Should().ContainSingle(l => l.Contains("closing its session in the game"));
 
         await _shared.DelAsync(AccountTokenKey); // GameConnection.EndSessionAsync, after the logout save
 
         (await LoginAsync()).Should().BeNull("the next login gets in");
+    }
+
+    // The login waits for the close it asked for, off the tick, and gets in at the first try once the save is done
+    [Fact]
+    public async Task AlreadyLoggedIn_TheLoginWaitsForTheSave_AndGetsInAtTheFirstTryAsync()
+    {
+        _limits.LoginTakeOverWait = TimeSpan.FromSeconds(5);
+        await _shared.SetAsync(AccountTokenKey, 1234u);
+#pragma warning disable CA2012 // NSubstitute's setup, not a use of the ValueTask
+        _cache.PublishAsync("account:drop-connection", AccountId).Returns(call =>
+        {
+            _ = FreeLaterAsync(); // the core closes the session: its logout save, then the account key
+            return ValueTask.FromResult(1L);
+        });
+#pragma warning restore CA2012
+
+        (await LoginAsync()).Should().BeNull();
+
+        (await _shared.ExistsAsync(AccountTokenKey)).Should().Be(1, "the new session's key");
+        var token = (await _server.KeysAsync("token:*")).Should().ContainSingle().Subject;
+        (await _server.GetAsync<Pallasite.Cache.Token>(token)).ReplacedSession.Should().BeTrue("the game tells the player");
+    }
+
+    private async Task FreeLaterAsync()
+    {
+        await Task.Delay(200);
+        await _shared.DelAsync(AccountTokenKey);
+    }
+
+    [Fact]
+    public async Task AlreadyLoggedIn_ASaveLongerThanTheWait_IsAlreadyAsync()
+    {
+        _limits.LoginTakeOverWait = TimeSpan.FromMilliseconds(300);
+        await _shared.SetAsync(AccountTokenKey, 1234u); // nobody frees it
+
+        (await LoginAsync()).Should().Be("ALREADY");
+        (await _shared.GetAsync<uint>(AccountTokenKey)).Should().Be(1234u, "the old session is untouched");
+    }
+
+    // Two people with the same account taking turns: one close in TakeOverEvery, so the database is loaded at most once
+    // in it; the other is refused meanwhile
+    [Fact]
+    public async Task TakingTurns_ClosesTheSessionOnceInTheWindowAsync()
+    {
+        await _shared.SetAsync(AccountTokenKey, 1234u);
+        (await LoginAsync(Connection(Victim))).Should().Be("ALREADY"); // closes the first
+        await _shared.DelAsync(AccountTokenKey);
+        (await LoginAsync(Connection(Victim))).Should().BeNull(); // in, a new session
+
+        (await LoginAsync(Connection(Attacker))).Should().Be("ALREADY", "the other one, back at once");
+        await _cache.Received(1).PublishAsync("account:drop-connection", AccountId);
+        (await _shared.ExistsAsync(AccountTokenKey)).Should().Be(1, "the session that got in stays");
+    }
+
+    // The waits of one address are capped: one more is answered at once, the limit of tries stays in front of it
+    [Fact]
+    public async Task WaitingLogins_OfOneAddress_AreCappedAsync()
+    {
+        _limits.LoginTakeOverWait = TimeSpan.FromSeconds(1);
+        await _shared.SetAsync(AccountTokenKey, 1234u); // a session that does not end
+        var ip = IPAddress.Parse("192.0.2.200"); // its own: the count of the waits is the process's
+
+        var waiting = Enumerable.Range(0, _limits.MaxWaitingLoginsPerIp).Select(_ => LoginAsync(Connection(ip))).ToList();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        (await LoginAsync(Connection(ip))).Should().Be("ALREADY");
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(900), "it did not wait");
+
+        foreach (var login in waiting) (await login).Should().Be("ALREADY");
     }
 
     /// <summary>A wrong password went on to the ALREADY check, and the second one dropped the player in the game</summary>
