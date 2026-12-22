@@ -20,15 +20,16 @@ namespace Pallasite.WikiExportTool;
 
 public static class Program
 {
-    private const string IncludeUnobtainable = "--include-unobtainable";
+    private const string IncludeUnobtainable = "--include-unobtainable", IncludeSpots = "--include-spots";
 
     private const string Usage = """
-        pallasite-wiki-export <server-folder> <output-folder> [--include-unobtainable]
+        pallasite-wiki-export <server-folder> <output-folder> [--include-unobtainable] [--include-spots]
 
           <server-folder>  has the appsettings.json of the game server and its data folder
           <output-folder>  is created; the files of an older export are replaced and nothing else is touched.
                            It cannot be the server's folder, inside it, or have it inside
           --include-unobtainable  also the items and skills no player can get by the data: not to be published
+          --include-spots  also the rectangles where monsters appear, for a wiki that draws them on a map. A bot can read them too
         """;
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -47,7 +48,8 @@ public static class Program
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
         var includeUnobtainable = args.Contains(IncludeUnobtainable);
-        args = [.. args.Where(a => a != IncludeUnobtainable)];
+        var includeSpots = args.Contains(IncludeSpots);
+        args = [.. args.Where(a => a is not (IncludeUnobtainable or IncludeSpots))];
         if (args.Length != 2 || !Directory.Exists(Path.Combine(args[0], "data")))
         {
             await error.WriteLineAsync(Usage);
@@ -64,12 +66,13 @@ public static class Program
             }
 
             var (source, unnumbered) = await LoadAsync(Path.GetFullPath(args[0]), error);
-            var (files, leftOutItems, leftOutSkills) = WikiExport.Build(source, includeUnobtainable);
+            var (files, leftOutItems, leftOutSkills) = WikiExport.Build(source, includeUnobtainable, includeSpots);
             var folder = Directory.CreateDirectory(args[1]).FullName;
             // export.json says that the export is whole: it goes away first and comes back last. Of the folder, only our own names are touched.
             var last = Path.Combine(folder, "export.json");
             File.Delete(last);
             foreach (var (file, _) in files) File.Delete(Path.Combine(folder, file + ".json"));
+            File.Delete(Path.Combine(folder, WikiExport.SpotsFile + ".json")); // of an older run that had them
             foreach (var (file, rows) in files)
             {
                 // one row per line: comparing two exports shows what changed

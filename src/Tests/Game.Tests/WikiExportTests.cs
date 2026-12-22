@@ -55,7 +55,7 @@ public sealed class WikiExportTests : IDisposable
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
-    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false)
+    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false, bool spots = false)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
@@ -82,7 +82,7 @@ public sealed class WikiExportTests : IDisposable
             [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP)], skills, drops, refine, bonuses, shops, experience,
             [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
             (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options);
-        var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all);
+        var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all, spots);
         (_items, _skills) = (_leftOutItems, _leftOutSkills);
         return built.ToDictionary(f => f.File, f => f.Rows.Select(r => JsonSerializer.SerializeToElement(r, r.GetType(), Program.Json)).ToList());
     }
@@ -251,6 +251,21 @@ public sealed class WikiExportTests : IDisposable
         places[9001].Areas.Should().Be(1);
     }
 
+    /// <summary>The rectangles only go out when asked for, inside the map, without the single place of a metin or a boss and without the marks.</summary>
+    [Fact]
+    public async Task SpotsAreTheRectanglesOfTheSpawnFilesAsync()
+    {
+        Fill();
+        (await BuildAsync()).Should().NotContainKey("spots");
+        (await BuildAsync(spots: true))["spots"].Select(s => s.ToString()).Should().Equal(
+            """{"map":7,"left":500,"top":600,"width":1000,"height":1000,"respawn":30,"monsters":[{"monster":101,"count":1.5}]}""",
+            """{"map":7,"left":37900,"top":38000,"width":1000,"height":1000,"respawn":90,"monsters":[{"monster":101,"count":1}]}""",
+            """{"map":7,"left":70200,"top":1300,"width":0,"height":0,"respawn":0,"monsters":[{"monster":9001,"count":1}]}""");
+        Write("maps/secret_folder/regen.txt", "m\t3\t767\t5\t9\t0\t0\t30s\t100\t1\t101\nm\t3\t900\t5\t9\t0\t0\t30s\t100\t1\t101\n");
+        (await BuildAsync(spots: true))["spots"].Take(2).Select(s => (s.GetProperty("left").GetInt32(), s.GetProperty("width").GetInt32(), s.GetProperty("top").GetInt32(), s.GetProperty("height").GetInt32()))
+            .Should().Equal((0, 800, 75800, 1000), (0, 800, 76800, 0));
+    }
+
     /// <summary>The chances of the export are the ones the game draws: a draw of the group for every number there is.</summary>
     [Fact]
     public void TheShareOfAnItemIsTheOneOfTheDraws()
@@ -340,6 +355,11 @@ public sealed class WikiExportTests : IDisposable
         first["notes"].Should().Be("mine");
         (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
         Read().Where(f => f.Key != "export").Should().BeEquivalentTo(first.Where(f => f.Key != "export"));
+        (await Program.RunAsync([_server, target, "--include-spots"], TextWriter.Null, TextWriter.Null)).Should().Be(0);
+        Read()["export"].Should().Contain("\"spots\":");
+        // without them again, the file of that run goes away
+        (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
+        Read().Should().NotContainKey("spots");
         first["export"].Should().Contain("\"format\":1").And.Contain("\"monsters\":1").And.Contain("\"includesUnobtainable\":false");
         string.Concat(first.Values).Should().NotContainAny("secret_folder", "other_folder", "hidden", Environment.UserName, "wiki-export-");
 

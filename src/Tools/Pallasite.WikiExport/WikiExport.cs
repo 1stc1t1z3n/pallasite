@@ -35,7 +35,10 @@ internal static class WikiExport
 {
     public const int Format = 1;
 
-    private const int CellsPerSquare = 256; // Map.MAP_UNIT is 25600 units, and a cell of the spawn files is 100
+    /// <summary>The only file that is not always there</summary>
+    public const string SpotsFile = "spots";
+
+    private const int CellsPerSquare = 256, UnitsPerCell = 100; // Map.MAP_UNIT is 25600 units, and a cell of the spawn files is 100
 
     private static readonly string[] Areas = ["northwest", "north", "northeast", "west", "centre", "east", "southwest", "south", "southeast"];
 
@@ -47,8 +50,10 @@ internal static class WikiExport
 
     /// <param name="source">What the loaders read</param>
     /// <param name="includeUnobtainable">Also what no player can get or learn by the data: for a realm being prepared, never to publish</param>
+    /// <param name="includeSpots">Also the rectangles where monsters appear, for a wiki that draws them on a map</param>
     /// <returns>The files, and how many items and skills were left out</returns>
-    public static (IReadOnlyList<(string File, IReadOnlyList<object> Rows)> Files, int LeftOutItems, int LeftOutSkills) Build(WikiSource source, bool includeUnobtainable = false)
+    public static (IReadOnlyList<(string File, IReadOnlyList<object> Rows)> Files, int LeftOutItems, int LeftOutSkills) Build(
+        WikiSource source, bool includeUnobtainable = false, bool includeSpots = false)
     {
         ArgumentNullException.ThrowIfNull(source);
         var places = source.Maps.SelectMany(m => Places(source, m)).OrderBy(p => p.Map).ThenBy(p => p.Monster).ToList();
@@ -89,7 +94,8 @@ internal static class WikiExport
                 OnFailure = Refine.Decide(s.Value.Kind, success: false, hasLowerLevel: true)
             })]),
             ("bonuses", [.. Bonuses(source.Bonuses.Normal, rare: false), .. Bonuses(source.Bonuses.Rare, rare: true)]),
-            ("rules", [Rules(source)])
+            ("rules", [Rules(source)]),
+            .. includeSpots ? [(SpotsFile, [.. source.Maps.OrderBy(m => m.Id).SelectMany(m => Spots(source, m, known))])] : Array.Empty<(string, IReadOnlyList<object>)>()
         ];
         return (files, source.Items.Count - items.Count, source.Skills.Count - skills.Count);
     }
@@ -143,24 +149,56 @@ internal static class WikiExport
         {
             var column = (int)Math.Clamp(spawn.X * 3L / Math.Max(1, map.Width * CellsPerSquare), 0, 2);
             var row = (int)Math.Clamp(spawn.Y * 3L / Math.Max(1, map.Height * CellsPerSquare), 0, 2);
-            // as Map.SpawnGroup: a collection gives one of its groups, all with the same chance; the other kinds spawn nothing
-            uint[][] options = spawn.Type switch
-            {
-                ESpawnPointType.MONSTER => [[spawn.Monster]],
-                ESpawnPointType.GROUP => [Members(source, spawn.Monster)],
-                ESpawnPointType.GROUP_COLLECTION when source.Choices.TryGetValue(spawn.Monster, out var choice) => [.. choice.Groups.Select(g => Members(source, g.Id))],
-                _ => []
-            };
-            foreach (var (monster, times) in options.SelectMany(o => o).CountBy(m => m))
+            foreach (var (monster, count) in Spawned(source, spawn))
             {
                 var (areas, points, min, max) = found.GetValueOrDefault(monster, (new double[Areas.Length], 0, spawn.RespawnTime, spawn.RespawnTime));
-                areas[row * 3 + column] += (double)times / options.Length;
+                areas[row * 3 + column] += count;
                 found[monster] = (areas, points + 1, Math.Min(min, spawn.RespawnTime), Math.Max(max, spawn.RespawnTime));
             }
         }
 
         return found.Select(f => new Place(map.Id, f.Key, Math.Round(f.Value.Areas.Sum(), 2), f.Value.Min, f.Value.Max,
             f.Value.Points == 1 && !people.Contains(f.Key) ? [] : [.. f.Value.Areas.Index().Where(a => a.Item > 0).OrderByDescending(a => a.Item).Take(3).Select(a => Areas[a.Index])]));
+    }
+
+    /// <summary>What a spawn point puts in the map, on average</summary>
+    private static IEnumerable<(uint Monster, double Count)> Spawned(WikiSource source, SpawnPoint spawn)
+    {
+        // as Map.SpawnGroup: a collection gives one of its groups, all with the same chance; the other kinds spawn nothing
+        uint[][] options = spawn.Type switch
+        {
+            ESpawnPointType.MONSTER => [[spawn.Monster]],
+            ESpawnPointType.GROUP => [Members(source, spawn.Monster)],
+            ESpawnPointType.GROUP_COLLECTION when source.Choices.TryGetValue(spawn.Monster, out var choice) => [.. choice.Groups.Select(g => Members(source, g.Id))],
+            _ => []
+        };
+        return options.SelectMany(o => o).CountBy(m => m).Select(m => (m.Key, (double)m.Value / options.Length));
+    }
+
+    /// <summary>A rectangle of the map, in game units from its north-west corner, and what appears in it</summary>
+    /// <param name="Respawn">Seconds</param>
+    internal sealed record Spot(uint Map, int Left, int Top, int Width, int Height, int Respawn, IReadOnlyList<SpotMonster> Monsters);
+
+    internal sealed record SpotMonster(uint Monster, double Count);
+
+    /// <summary>
+    /// The rectangles of the spawn files, one for each point, in the order of the files. As in <see cref="Places"/>, a monster with a single point is left out
+    /// unless it is a person: where a boss waits is for the players to find.
+    /// </summary>
+    private static IEnumerable<Spot> Spots(WikiSource source, WikiMap map, HashSet<uint> known)
+    {
+        var people = source.Monsters.Where(m => m.Type == EEntityType.NPC).Select(m => m.Id).ToHashSet();
+        var points = map.Spawns.SelectMany(s => Spawned(source, s)).CountBy(m => m.Monster).ToDictionary();
+        var (right, bottom) = ((int)map.Width * CellsPerSquare, (int)map.Height * CellsPerSquare);
+        foreach (var spawn in map.Spawns)
+        {
+            SpotMonster[] monsters = [.. Spawned(source, spawn).Where(m => known.Contains(m.Monster) && (points[m.Monster] > 1 || people.Contains(m.Monster)))
+                .Select(m => new SpotMonster(m.Monster, Math.Round(m.Count, 2)))];
+            if (monsters.Length == 0) continue;
+            var (left, top) = (Math.Clamp(spawn.X - spawn.RangeX, 0, right), Math.Clamp(spawn.Y - spawn.RangeY, 0, bottom));
+            yield return new(map.Id, left * UnitsPerCell, top * UnitsPerCell, (Math.Clamp(spawn.X + spawn.RangeX, left, right) - left) * UnitsPerCell,
+                (Math.Clamp(spawn.Y + spawn.RangeY, top, bottom) - top) * UnitsPerCell, spawn.RespawnTime, monsters);
+        }
     }
 
     private static uint[] Members(WikiSource source, uint group) =>
