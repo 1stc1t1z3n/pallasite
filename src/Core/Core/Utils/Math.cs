@@ -4,8 +4,9 @@ public static class MathUtils
 {
     public static double Distance(int x1, int y1, int x2, int y2)
     {
-        var a = x1 - x2;
-        var b = y1 - y2;
+        // double: the squares of a whole map do not fit an int, and NaN is neither near nor far
+        var a = (double)x1 - x2;
+        var b = (double)y1 - y2;
 
         return Math.Sqrt(a * a + b * b);
     }
