@@ -1,0 +1,632 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets.Friends;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+
+namespace Pallasite.Game.Friends;
+
+/// <summary>
+/// The friends list (S2-61), one per core: who is online, the requests that wait for an answer and the notices of
+/// friends coming and going. Everything of a player is changed on the tick; what comes from another core (a message of
+/// the shared cache) is posted to the tick first, and the database is only reached off it (the awaits come back to the
+/// tick). Who is online is a key of the shared cache (<c>friends:online:{name}</c>, renewed while the player plays) and
+/// the messages of the channel <c>friends</c>; no query of the tick asks for either.
+/// <para>
+/// A request is one asking, one answering: the one who asks is told it was sent whatever follows; the other one gets
+/// the client's question, unless the player blocks friend requests, the list is full, too many wait already, the
+/// asker asked that player not long ago and was not answered, or the character is not online. In those cases nothing
+/// comes back, and the one who asked reads the same "no answer" as for a request nobody answered. Only a name that
+/// belongs to no character is said so.
+/// </para>
+/// <para>
+/// A request lives in the shared cache too (<c>friends:req:{asker}:{target}</c>, with the time the request lasts): the
+/// answer consumes it, so an answer that comes after the request expired, or was withdrawn because the asker left,
+/// changes nothing. The pace of a player's requests is counted there as well, by character, so a new login or another
+/// core does not start it again.
+/// </para>
+/// <para>
+/// Presence is shown only while both players list each other. Removing is one-sided, as in the original: the one who
+/// was removed still has the other on the list, but sees it offline from then on and hears nothing of it.
+/// </para>
+/// </summary>
+internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManager cache, IServiceScopeFactory scopes,
+    IOptions<GameOptions> options, IWorld? world = null, SimulationThread? simulation = null, TimeProvider? time = null)
+    : ILoadable, IDisposable
+{
+    private const string Channel = "friends";
+    private const string OnlinePrefix = "friends:online:";
+
+    /// <summary>What goes between cores. A class with properties: the shared cache turns it into text and back.</summary>
+    public sealed class Message
+    {
+        public Guid OwnerCore { get; set; }
+        public MessageKind Kind { get; set; }
+        public uint FromId { get; set; }
+        public string FromName { get; set; } = "";
+        public uint ToId { get; set; }
+        public string ToName { get; set; } = "";
+    }
+
+    public enum MessageKind
+    {
+        /// <summary>FromId (FromName) came online</summary>
+        Online,
+
+        /// <summary>FromId (FromName) went offline</summary>
+        Offline,
+
+        /// <summary>FromId asks ToId for friendship</summary>
+        Request,
+
+        /// <summary>ToId accepted the request of FromId: the friendship is saved</summary>
+        Accepted,
+
+        /// <summary>ToId refused the request of FromId</summary>
+        Refused,
+
+        /// <summary>FromId removed ToId from the list: ToId stops seeing FromId online</summary>
+        Removed
+    }
+
+    private sealed class Member(IPlayerEntity player)
+    {
+        public IPlayerEntity Player { get; } = player;
+        public List<FriendEntry> Friends { get; set; } = [];
+        public string PresenceKey { get; set; } = "";
+
+        /// <summary>The ids of the players who asked this one and wait for the answer, and until when</summary>
+        public Dictionary<uint, (string Name, DateTimeOffset Until)> Incoming { get; } = new();
+
+        /// <summary>The ids this one asked and waits for, and until when</summary>
+        public Dictionary<uint, (string Name, DateTimeOffset Until)> Outgoing { get; } = new();
+    }
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly FriendsOptions _options = options.Value.Friends;
+    private readonly Guid _id = Guid.NewGuid();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<uint, Member> _members = new(); // the players of this core, by character id (tick only)
+    private readonly Dictionary<uint, List<Member>> _watchers = new(); // friend id -> who listens for it (tick only)
+    private Task _renew = Task.CompletedTask;
+
+    /// <summary>Where the players of this core are looked up</summary>
+    private IWorld? World { get; } = world;
+
+    public Task LoadAsync(CancellationToken token = default)
+    {
+        var subscriber = cache.Shared.Subscribe();
+        subscriber.Register<Message>(Channel, OnMessage);
+        subscriber.Listen();
+        _renew = RenewLoopAsync(_stop.Token);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+
+    private static string KeyOf(string name) => OnlinePrefix + name.ToLowerInvariant();
+
+    private static string RequestKey(uint asker, uint target) => $"friends:req:{asker}:{target}";
+
+    private static string CooldownKey(uint asker, uint target) => $"friends:cool:{asker}:{target}";
+
+    private static string PaceKey(uint asker) => $"friends:pace:{asker}";
+
+    private string PresenceValue(uint id) => $"{_id:N}:{id}";
+
+    private void OnTheTick(Action work)
+    {
+        if (simulation is { } sim && !sim.IsCurrent) sim.Posted.Enqueue(work);
+        else work();
+    }
+
+    // ---- entering and leaving -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The player entered the world of this core: the list goes to the client with who is online, the player starts
+    /// to hear about the friends and the friends about the player. Tick; the work after the awaits comes back to it.
+    /// </summary>
+    public async Task EnterAsync(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var me = player.Player;
+        var member = new Member(player) { PresenceKey = KeyOf(me.Name) };
+        FriendEntry[] friends;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            friends = await scope.ServiceProvider.GetRequiredService<IFriendRepository>().GetAsync(me.Id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The friends of {Player} could not be loaded: an empty list", me.Name);
+            friends = [];
+        }
+
+        var states = new MessengerFriend[friends.Length];
+        for (var i = 0; i < friends.Length; i++)
+        {
+            // only a friend who lists this player back is shown online
+            var online = friends[i].Mutual && (World?.GetPlayerById(friends[i].Id) is not null ||
+                                               await cache.Shared.ExistsAsync(KeyOf(friends[i].Name)) > 0);
+            states[i] = new MessengerFriend { Name = friends[i].Name, State = online ? MessengerState.Online : MessengerState.None };
+        }
+
+        // back on the tick: the player may have left meanwhile
+        if (_members.TryGetValue(me.Id, out var other) && other.Player != player) Forget(other); // a second entry replaces it
+        if (player is Pallasite.Game.World.Entities.PlayerEntity { LeftTheGame: true }) return;
+
+        member.Friends = [.. friends];
+        _members[me.Id] = member;
+        foreach (var friend in friends)
+        {
+            if (friend.Mutual) Watch(friend.Id, member);
+        }
+
+        player.Connection.Send(new MessengerList { Friends = states });
+        if (me.BlockMode != 0) player.SendChatCommand("setblockmode " + me.BlockMode); // the options window shows it
+
+        await cache.Shared.SetAsync(member.PresenceKey, PresenceValue(me.Id), TimeSpan.FromSeconds(_options.PresenceSeconds));
+        await AnnounceAsync(MessageKind.Online, me.Id, me.Name);
+    }
+
+    /// <summary>The player left this core (a logout, a lost connection or a warp to another core). Tick.</summary>
+    public void Leave(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var me = player.Player;
+        if (!_members.TryGetValue(me.Id, out var member) || member.Player != player) return;
+        Forget(member);
+        _ = LeftAsync(member, me.Id, me.Name, [.. member.Outgoing.Keys]);
+    }
+
+    private void Forget(Member member)
+    {
+        _members.Remove(member.Player.Player.Id);
+        foreach (var friend in member.Friends) Unwatch(friend.Id, member);
+    }
+
+    private async Task LeftAsync(Member member, uint id, string name, uint[] asked)
+    {
+        try
+        {
+            // the requests that wait for an answer are withdrawn: an answer that comes later changes nothing
+            foreach (var target in asked) await cache.Shared.DelAsync(RequestKey(id, target));
+
+            // only while the key is this core's: a warp to another core may have set its own already
+            await cache.Shared.DelIfEqualsAsync(member.PresenceKey, PresenceValue(id));
+            await AnnounceAsync(MessageKind.Offline, id, name);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The logout of {Player} could not be announced to the friends", name);
+        }
+    }
+
+    private void Watch(uint friendId, Member member)
+    {
+        if (!_watchers.TryGetValue(friendId, out var list)) _watchers[friendId] = list = [];
+        if (!list.Contains(member)) list.Add(member);
+    }
+
+    private void Unwatch(uint friendId, Member member)
+    {
+        if (!_watchers.TryGetValue(friendId, out var list)) return;
+        list.Remove(member);
+        if (list.Count == 0) _watchers.Remove(friendId);
+    }
+
+    /// <summary>Tells this core's players at once, and the other cores through the channel</summary>
+    private async Task SendAsync(Message message)
+    {
+        message.OwnerCore = _id;
+        OnTheTick(() => Apply(message));
+        await cache.Shared.PublishAsync(Channel, message);
+    }
+
+    private Task AnnounceAsync(MessageKind kind, uint id, string name) =>
+        SendAsync(new Message { Kind = kind, FromId = id, FromName = name });
+
+    private async Task RenewLoopAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(1, _options.PresenceSeconds / 3.0)), _time);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                (string Key, string Value)[] mine = [];
+                var done = new TaskCompletionSource();
+                OnTheTick(() =>
+                {
+                    mine = [.. _members.Values.Select(m => (m.PresenceKey, PresenceValue(m.Player.Player.Id)))];
+                    done.SetResult();
+                });
+                await done.Task;
+                foreach (var (key, value) in mine)
+                {
+                    await cache.Shared.ExpireIfEqualsAsync(key, value, TimeSpan.FromSeconds(_options.PresenceSeconds));
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // stopping
+        }
+    }
+
+    // ---- messages from the other cores ----------------------------------------------------------------------
+
+    private void OnMessage(Message message)
+    {
+        if (message.OwnerCore == _id) return; // this core did it already
+        OnTheTick(() => Apply(message));
+    }
+
+    /// <summary>Tick. What a message does here: only the players of this core it concerns are touched</summary>
+    private void Apply(Message message)
+    {
+        switch (message.Kind)
+        {
+            case MessageKind.Online or MessageKind.Offline:
+                // the watchers are the players who list the friend and are listed back
+                if (!_watchers.TryGetValue(message.FromId, out var watchers)) return;
+                foreach (var watcher in watchers.ToArray())
+                {
+                    if (message.Kind == MessageKind.Online) watcher.Player.Connection.Send(new MessengerLogin { Name = message.FromName });
+                    else if (message.OwnerCore == _id) watcher.Player.Connection.Send(new MessengerLogout { Name = message.FromName });
+                    else _ = LogoutIfGoneAsync(watcher, message.FromName);
+                }
+
+                break;
+            case MessageKind.Request:
+                if (_members.TryGetValue(message.ToId, out var target)) Ask(target, message.FromId, message.FromName);
+                break;
+            case MessageKind.Accepted:
+                if (_members.TryGetValue(message.FromId, out var asker)) Befriended(asker, message.ToId, message.ToName);
+                break;
+            case MessageKind.Refused:
+                if (_members.TryGetValue(message.FromId, out var refused) && refused.Outgoing.Remove(message.ToId))
+                {
+                    refused.Player.SendText(Texts.FriendsRefused, message.ToName);
+                }
+
+                break;
+            case MessageKind.Removed:
+                if (_members.TryGetValue(message.ToId, out var removed)) NoLongerListed(removed, message.FromId, message.FromName);
+                break;
+        }
+    }
+
+    /// <summary>The friend took this player off its list: it stays on this one, shown offline, with no notices from now on</summary>
+    private void NoLongerListed(Member member, uint friendId, string friendName)
+    {
+        var at = member.Friends.FindIndex(f => f.Id == friendId);
+        if (at < 0 || !member.Friends[at].Mutual) return;
+        member.Friends[at] = member.Friends[at] with { Mutual = false };
+        Unwatch(friendId, member);
+        member.Player.Connection.Send(new MessengerLogout { Name = friendName });
+    }
+
+    /// <summary>An offline notice from another core counts only if the friend did not come back meanwhile (a warp between cores)</summary>
+    private async Task LogoutIfGoneAsync(Member watcher, string name)
+    {
+        if (await cache.Shared.ExistsAsync(KeyOf(name)) > 0) return;
+        OnTheTick(() => watcher.Player.Connection.Send(new MessengerLogout { Name = name }));
+    }
+
+    // ---- asking, answering, removing ------------------------------------------------------------------------
+
+    /// <summary>The player asks a player in view (the client's "add friend" on a character)</summary>
+    public Task AskByVidAsync(IPlayerEntity from, uint vid)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        foreach (var entity in from.NearbyEntities)
+        {
+            if (entity is IPlayerEntity { } other && other.Vid == vid) return AskByNameAsync(from, other.Name);
+        }
+
+        return Task.CompletedTask; // not in view: a packet that names a vid nobody sees does nothing
+    }
+
+    public async Task AskByNameAsync(IPlayerEntity from, string name)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        if (!_members.TryGetValue(from.Player.Id, out var asker) || string.IsNullOrWhiteSpace(name)) return;
+        name = name.Trim();
+        if (name.Equals(from.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            from.SendText(Texts.FriendsSelf);
+            return;
+        }
+
+        // the pace is the asker's, by character and in the shared cache: every ask counts, whatever follows, and a new
+        // login or another core does not start it again
+        if (await cache.Shared.IncrAsync(PaceKey(from.Player.Id), TimeSpan.FromMinutes(1)) > _options.RequestsPerMinute)
+        {
+            from.SendText(Texts.FriendsTooFast);
+            return;
+        }
+
+        if (asker.Friends.Count >= _options.MaxFriends)
+        {
+            from.SendText(Texts.FriendsFull, _options.MaxFriends);
+            return;
+        }
+
+        // who the name is, and whether that player is online (here, or on another core)
+        var found = World?.GetPlayer(name);
+        uint targetId;
+        string targetName;
+        var online = true;
+        if (found is not null)
+        {
+            (targetId, targetName) = (found.Player.Id, found.Name);
+        }
+        else
+        {
+            var value = await cache.Shared.GetAsync<string>(KeyOf(name));
+            var colon = value?.LastIndexOf(':') ?? -1;
+            if (value is not null && colon >= 0 && uint.TryParse(value.AsSpan(colon + 1), out targetId))
+            {
+                targetName = name;
+            }
+            else
+            {
+                online = false;
+                FriendEntry? character = null;
+                try
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    character = await scope.ServiceProvider.GetRequiredService<IFriendRepository>().FindCharacterAsync(name);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    logger.LogWarning(e, "The character {Name} could not be looked up", name);
+                }
+
+                if (character is not { } known)
+                {
+                    from.SendText(Texts.FriendsUnknown, name); // the only thing said: no character has this name
+                    return;
+                }
+
+                (targetId, targetName) = (known.Id, known.Name);
+            }
+        }
+
+        // back on the tick: the asker may have left meanwhile
+        if (!_members.TryGetValue(from.Player.Id, out var current) || current != asker) return;
+        var now = _time.GetUtcNow();
+        if (targetId == from.Player.Id) return;
+        if (asker.Friends.Any(f => f.Id == targetId && f.Mutual))
+        {
+            from.SendText(Texts.FriendsAlready, targetName);
+            return;
+        }
+
+        if (asker.Outgoing.TryGetValue(targetId, out var pending) && pending.Until > now)
+        {
+            from.SendText(Texts.FriendsRequestPending, targetName);
+            return;
+        }
+
+        // the other player still lists this one (this one removed it): the friendship is made again, no question
+        if (await ListedByAsync(targetId, from.Player.Id))
+        {
+            await RestoreAsync(from, asker, targetId, targetName, online);
+            return;
+        }
+
+        var until = now.AddSeconds(_options.RequestSeconds);
+        asker.Outgoing[targetId] = (targetName, until);
+        from.SendText(Texts.FriendsRequestSent, targetName); // the same whatever the other one does with it
+        _ = ExpireAsync(asker, targetId, until);
+
+        // delivered only to a player who is online and was not asked by this one a moment ago without an answer
+        var cooldown = CooldownKey(from.Player.Id, targetId);
+        if (!online || await cache.Shared.ExistsAsync(cooldown) > 0) return;
+        await cache.Shared.SetAsync(cooldown, "1", TimeSpan.FromSeconds(_options.RepeatSeconds));
+        await cache.Shared.SetAsync(RequestKey(from.Player.Id, targetId), "1", TimeSpan.FromSeconds(_options.RequestSeconds));
+
+        var message = new Message
+        {
+            OwnerCore = _id, Kind = MessageKind.Request, FromId = from.Player.Id, FromName = from.Name, ToId = targetId,
+            ToName = targetName
+        };
+        OnTheTick(() =>
+        {
+            if (_members.TryGetValue(targetId, out var local)) Ask(local, from.Player.Id, from.Name);
+        });
+        await cache.Shared.PublishAsync(Channel, message);
+    }
+
+    private async Task<bool> ListedByAsync(uint owner, uint friend)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<IFriendRepository>().ListsAsync(owner, friend);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "A friendship of {Player} could not be read", owner);
+            return false;
+        }
+    }
+
+    /// <summary>The asked player already lists the asker: the missing row is written and both are told, with presence between them again</summary>
+    private async Task RestoreAsync(IPlayerEntity from, Member asker, uint targetId, string targetName, bool online)
+    {
+        bool saved;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            saved = await scope.ServiceProvider.GetRequiredService<IFriendRepository>()
+                .AddAsync(from.Player.Id, targetId, _options.MaxFriends);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "A friendship of {Player} could not be saved", from.Name);
+            saved = false;
+        }
+
+        if (!saved)
+        {
+            from.SendText(Texts.FriendsNotSaved);
+            return;
+        }
+
+        if (!_members.TryGetValue(from.Player.Id, out var current) || current != asker) return;
+        Befriended(asker, targetId, targetName, online);
+        await TellAsync(MessageKind.Accepted, targetId, targetName, from);
+    }
+
+    /// <summary>Tick. The request reaches its player: the client's question, or nothing</summary>
+    private void Ask(Member target, uint fromId, string fromName)
+    {
+        var now = _time.GetUtcNow();
+        foreach (var gone in target.Incoming.Where(x => x.Value.Until <= now).Select(x => x.Key).ToArray())
+        {
+            target.Incoming.Remove(gone);
+        }
+
+        var blocked = ((BlockMode)target.Player.Player.BlockMode & BlockMode.FriendInvite) != 0;
+        if (blocked || target.Friends.Count >= _options.MaxFriends || target.Friends.Any(f => f.Id == fromId && f.Mutual) ||
+            target.Incoming.ContainsKey(fromId) || target.Incoming.Count >= _options.MaxPendingPerTarget)
+        {
+            return;
+        }
+
+        target.Incoming[fromId] = (fromName, now.AddSeconds(_options.RequestSeconds));
+        target.Player.SendChatCommand("messenger_auth " + fromName);
+    }
+
+    private async Task ExpireAsync(Member asker, uint targetId, DateTimeOffset until)
+    {
+        await Task.Delay(until - _time.GetUtcNow(), _time, _stop.Token).ConfigureAwait(false);
+        OnTheTick(() =>
+        {
+            // still the same request (an answer takes it out, a new one has another end)
+            if (!asker.Outgoing.TryGetValue(targetId, out var pending) || pending.Until != until) return;
+            asker.Outgoing.Remove(targetId);
+            if (_members.TryGetValue(asker.Player.Player.Id, out var m) && m == asker) asker.Player.SendText(Texts.FriendsNoAnswer, pending.Name);
+        });
+    }
+
+    /// <summary>The answer of the player who was asked (the client's chat command)</summary>
+    public async Task AnswerAsync(IPlayerEntity target, bool accept, string askerName)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (!_members.TryGetValue(target.Player.Id, out var member)) return;
+        var now = _time.GetUtcNow();
+        var entry = member.Incoming.FirstOrDefault(x => x.Value.Name.Equals(askerName, StringComparison.OrdinalIgnoreCase));
+        if (entry.Value.Name is null || entry.Value.Until <= now)
+        {
+            if (entry.Value.Name is not null) member.Incoming.Remove(entry.Key);
+            target.SendText(Texts.FriendsNoRequest);
+            return;
+        }
+
+        var askerId = entry.Key;
+        var name = entry.Value.Name;
+        member.Incoming.Remove(askerId); // one answer for one request
+
+        // the request has to be there still: one that expired, or that the asker withdrew by leaving, is not answered.
+        // Deleting it is the answer's turn: two answers (two windows) make one friendship
+        if (await cache.Shared.DelAsync(RequestKey(askerId, target.Player.Id)) == 0)
+        {
+            target.SendText(Texts.FriendsNoRequest);
+            return;
+        }
+
+        await cache.Shared.DelAsync(CooldownKey(askerId, target.Player.Id)); // answered: asking again is allowed
+        if (!accept)
+        {
+            await TellAsync(MessageKind.Refused, askerId, name, target);
+            return;
+        }
+
+        bool saved;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            saved = await scope.ServiceProvider.GetRequiredService<IFriendRepository>()
+                .AddAsync(target.Player.Id, askerId, _options.MaxFriends);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "A friendship of {Player} could not be saved", target.Name);
+            target.SendText(Texts.FriendsNotSaved);
+            return;
+        }
+
+        if (!saved)
+        {
+            target.SendText(Texts.FriendsNotSaved);
+            return;
+        }
+
+        var online = World?.GetPlayerById(askerId) is not null || await cache.Shared.ExistsAsync(KeyOf(name)) > 0;
+        if (!_members.TryGetValue(target.Player.Id, out var again) || again != member) return; // left meanwhile
+        Befriended(member, askerId, name, online);
+        await TellAsync(MessageKind.Accepted, askerId, name, target);
+    }
+
+    /// <summary>The answer goes to the one who asked: at once if it is in this core, else through the channel</summary>
+    private async Task TellAsync(MessageKind kind, uint askerId, string askerName, IPlayerEntity answerer)
+    {
+        var message = new Message
+        {
+            OwnerCore = _id, Kind = kind, FromId = askerId, FromName = askerName, ToId = answerer.Player.Id,
+            ToName = answerer.Name
+        };
+        OnTheTick(() =>
+        {
+            if (_members.ContainsKey(askerId)) Apply(message);
+        });
+        await cache.Shared.PublishAsync(Channel, message);
+    }
+
+    /// <summary>Tick. The friend is on the list of this player, listed back: told to the client, and heard from now on</summary>
+    private void Befriended(Member member, uint friendId, string friendName, bool online = true)
+    {
+        member.Outgoing.Remove(friendId);
+        var at = member.Friends.FindIndex(f => f.Id == friendId);
+        if (at >= 0 && member.Friends[at].Mutual) return;
+        if (at >= 0) member.Friends[at] = new FriendEntry(friendId, friendName, true);
+        else member.Friends.Add(new FriendEntry(friendId, friendName, true));
+        Watch(friendId, member);
+        if (online) member.Player.Connection.Send(new MessengerLogin { Name = friendName });
+        else member.Player.Connection.Send(new MessengerLogout { Name = friendName });
+        member.Player.SendText(Texts.FriendsAdded, friendName);
+    }
+
+    /// <summary>The player removed a friend: from this list only, as in the original. The friend is told nothing but stops seeing this player online</summary>
+    public async Task RemoveAsync(IPlayerEntity player, string name)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (!_members.TryGetValue(player.Player.Id, out var member)) return;
+        var friend = member.Friends.FirstOrDefault(f => f.Name.Equals(name?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (friend.Name is null) return;
+        member.Friends.Remove(friend);
+        Unwatch(friend.Id, member);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<IFriendRepository>().RemoveAsync(player.Player.Id, friend.Id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "A friend of {Player} could not be removed", player.Name);
+        }
+
+        await SendAsync(new Message { Kind = MessageKind.Removed, FromId = player.Player.Id, FromName = player.Name, ToId = friend.Id });
+    }
+}

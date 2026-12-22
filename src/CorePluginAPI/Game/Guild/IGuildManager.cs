@@ -14,6 +14,19 @@ public interface IGuildManager
     Task<GuildData?> GetGuildForPlayerAsync(uint playerId, CancellationToken token = default);
     /// <exception cref="NameInUseException">Another guild has this name, ignoring case (a create that raced this one)</exception>
     Task<GuildData> CreateGuildAsync(string name, uint leaderId, CancellationToken token = default);
+    /// <summary>
+    /// First step of founding a guild with a fee: writes the guild (name, ranks) with no member, so the name is decided
+    /// before anything is charged and nobody sees a guild yet. The founder is added, with the charge, by the write
+    /// unit (<c>WriteBehindQueue.SaveGuildFounding</c>), or by <see cref="CompleteFoundingAsync"/> without a queue.
+    /// A guild that stays without members (a crash in between) is deleted after ten minutes, at the next reservation.
+    /// </summary>
+    /// <exception cref="NameInUseException">Another guild has this name, ignoring case</exception>
+    Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default);
+    /// <summary>Gives a reserved guild its leader and puts the guild on the leader's row, in one transaction</summary>
+    /// <returns><c>false</c> if the guild is gone or the player is in a guild already (nothing changed)</returns>
+    Task<bool> CompleteFoundingAsync(uint guildId, uint leaderId, CancellationToken token = default);
+    /// <summary>Deletes a reserved guild that did not get its leader; a guild with members is left alone</summary>
+    Task AbandonGuildAsync(uint guildId, CancellationToken token = default);
     Task<uint> CreateNewsAsync(uint guildId, string message, uint playerId, CancellationToken token = default);
     Task<bool> HasPermissionAsync(uint playerId, GuildRankPermissions perm, CancellationToken token = default);
     Task<ImmutableArray<GuildNewsData>> GetGuildNewsAsync(uint guildId, CancellationToken token = default);
