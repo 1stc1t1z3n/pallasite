@@ -1123,6 +1123,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Another client's sync (knockback) also moves the start of this client's movement check</summary>
     internal override void Sync(int x, int y) => Place(x, y);
 
+    /// <summary>A push of the server: the movement check goes on from the new place, with the budget it had (see <see cref="MovementValidator.Pushed"/>)</summary>
+    internal override void PushTo(int x, int y)
+    {
+        _simulation?.AssertTick();
+        Stop();
+        var (fromX, fromY) = (PositionX, PositionY);
+        PositionX = x;
+        PositionY = y;
+        _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+    }
+
     /// <summary>S2-08: refused syncs forgiven so far (as the original, never reset). Tick only.</summary>
     internal int SyncHackCount { get; set; }
 
