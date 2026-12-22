@@ -109,7 +109,8 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
             GiveUp(dead);
         await db.SaveChangesAsync(token);
 
-        foreach (var row in await db.EmailOutbox.Where(x => x.SentAt == null && x.NextAttemptAt <= now && x.Attempts < MaxAttempts)
+        foreach (var row in await db.EmailOutbox.Where(x => x.SentAt == null && x.NextAttemptAt <= now && x.Attempts < MaxAttempts
+                                                   && (x.ExpiresAt == null || x.ExpiresAt > now)) // a row that expired after the clean-up above is not sent either
                        .OrderBy(x => x.CreatedAt).Take(20).ToListAsync(token))
         {
             try
