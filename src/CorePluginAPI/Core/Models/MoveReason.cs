@@ -33,7 +33,7 @@ public enum MoveReason : short
     Expired = 11,
     CharacterDeleted = 12,
 
-    /// <summary>Two stacks joined</summary>
+    /// <summary>Two stacks joined (a stack moved over another of its kind, up to the maximum)</summary>
     StackMerged = 13,
 
     /// <summary>The player destroyed the item</summary>
@@ -48,7 +48,10 @@ public enum MoveReason : short
     /// <summary>A command every player may use (no permission needed) moved something</summary>
     PlayerCommand = 18,
 
-    // 19 and 20 are taken by the storage of the account (S2-60), 21 by the split of a stack
+    // 19 and 20 are taken by the storage of the account (S2-60)
+
+    /// <summary>Part of a stack moved to its own slot: the new stack points to the one it came from</summary>
+    StackSplit = 21,
 
     /// <summary>Sold in a private shop: the item from the seller to the buyer, and the yang the other way</summary>
     PrivateShop = 22,

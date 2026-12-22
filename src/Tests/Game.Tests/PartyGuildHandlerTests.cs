@@ -602,9 +602,7 @@ public class PartyGuildHandlerTests
     }
 
     // S2-07: the original's guild invite (invite and accept): conditions in its order, 10 s to answer
-    private static GuildSync NoSync() =>
-        new(Substitute.For<Pallasite.API.ICacheManager>(), Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<GuildSync>.Instance);
+    private static IGuildSync NoSync() => Substitute.For<IGuildSync>();
 
     private static GuildData Guild(int members, ushort max = 32) => new()
     {

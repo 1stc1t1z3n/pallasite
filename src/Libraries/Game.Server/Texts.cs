@@ -16,6 +16,18 @@ public static class Texts
         "Idioma: português.",
         "Language: English.");
 
+    public static readonly Text BagFull = new("bag.full",
+        "Não tens espaço no inventário.",
+        "You have no room in your bag.");
+
+    public static readonly Text PickedUp = new("bag.picked-up",
+        "Apanhaste {0}x {1}.",
+        "You picked up {0}x {1}.");
+
+    public static readonly Text PickedUpPartly = new("bag.picked-up-partly",
+        "Apanhaste {0}x {1}; o resto ficou no chão porque não cabe no inventário.",
+        "You picked up {0}x {1}; the rest stays on the ground because it does not fit in your bag.");
+
     public static readonly Text LanguageNotSaved = new("language.not-saved",
         "Não foi possível guardar o idioma: só fica até saíres. Tenta outra vez mais tarde.",
         "The language could not be saved: it lasts until you log out. Try again later.");
@@ -211,6 +223,9 @@ public static class Texts
 
     public static readonly Text GuildDisbandNotLeader = new("guild.disband.not-leader",
         "Só o líder pode dissolver a guild.", "Only the leader can disband the guild.");
+
+    public static readonly Text GuildNotMember = new("guild.not-member",
+        "Já não pertences a essa guild.", "You are no longer in that guild.");
 
     public static readonly Text GuildDisbandNoGuild = new("guild.disband.no-guild",
         "Não pertences a nenhuma guild.", "You are not in a guild.");

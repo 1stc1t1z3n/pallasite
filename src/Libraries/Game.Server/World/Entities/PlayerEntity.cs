@@ -298,6 +298,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal EventSystem Events => _events;
     private readonly ILogger<PlayerEntity> _logger;
     private readonly IServiceScope _scope;
+    private readonly IServiceScopeFactory _scopeFactory; // taken at the start: the scope above may be gone when it is needed
     private readonly IItemRepository _itemRepository;
     private readonly MovementValidator _movement;
 
@@ -379,6 +380,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _time = time;
         _pvp = pvp;
         _scope = serviceProvider.CreateScope();
+        _scopeFactory = serviceProvider.GetRequiredService<IServiceScopeFactory>();
         _session = _scope.ServiceProvider.GetService<PlayerSession>();
         _session?.Bind(player.Id, sessionNumber); // before anything of this scope can write
         _itemRepository = _scope.ServiceProvider.GetRequiredService<IItemRepository>();
@@ -591,7 +593,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         uint charged = 0;
         try
         {
-            using var unit = BeginWriteUnit();
+            using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
             (target.Sockets, target.Attributes) = (sockets, attributes);
             if (vnum != 0) target.ItemId = vnum;
             await _itemRepository.SaveItemToDatabaseAsync(target);
@@ -645,8 +647,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <param name="affects">the affects as they will be once the item did its work (an affect added or used up),
     /// written in the same unit: a crash never keeps the item's use without its affect, nor the other way</param>
     /// <param name="effect">what the item does to the player (a skill read, a stat reset), in memory: run inside the
-    /// unit, and the player row goes in it too, so the database gets the use and its effect together or neither. It
-    /// must not throw: the unit's Dispose would still queue what is in it while the counts are put back</param>
+    /// unit, and the player row goes in it too, so the database gets the use and its effect together or neither. If it
+    /// throws, the unit is dropped (nothing is written) and the counts and <paramref name="undo"/> put memory back</param>
     /// <param name="undo">puts back what <paramref name="effect"/> changed, when the unit is refused</param>
     internal Task UseOneAsync(ItemInstance used, AffectData[]? affects = null, Action? effect = null,
         Action? undo = null) => UseAsync([(used, 1)], affects, effect, undo);
@@ -695,7 +697,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var effected = false;
         try
         {
-            using var unit = BeginWriteUnit();
+            using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
             foreach (var (item, use) in uses)
             {
                 if (item.Count == use)
@@ -774,8 +776,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // after the flush above: what the last session saved (the logout or the warp) is committed
         var players = _scope.ServiceProvider.GetService<IDbPlayerRepository>();
         _loadedAffects = players is null ? [] : await players.GetAffectsAsync(Player.Id) ?? [];
-        var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
-        Guild = await guildManager.GetGuildForPlayerAsync(Player.Id);
+        // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
+        using var own = _scopeFactory.CreateScope();
+        Guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
         Player.GuildId = Guild?.Id;
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
@@ -850,6 +853,37 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var share = AlignmentRules.PartyShare(near.Count);
         foreach (var member in near) member.AddAlignment(share);
     }
+
+    /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
+    internal int PartyBonusPercent(int sharing, PartyData? party) =>
+        _rates.PartyBonusFor(sharing) + (party is not null && UtcNow - party.CreatedAt >= PartyExperience.TimeBonusAfter
+            ? PartyExperience.TimeBonusPercent : 0);
+
+    /// <summary>
+    /// Who shares the experience of a kill by this player: the killer and each online party member alive, on the
+    /// same map and within <see cref="PartyExperience.Range"/> of the victim.
+    /// </summary>
+    internal int NearPartyMembers(IEntity victim, PlayerEntity?[] into)
+    {
+        into[0] = this;
+        var count = 1;
+        var members = Party?.Members;
+        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
+        {
+            if (members[i].Id == Player.Id) continue;
+            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
+                >= PartyExperience.Range) continue;
+            into[count++] = other;
+        }
+
+        return count;
+    }
+
+    private PlayerEntity?[]? _nearBuffer;
+
+    /// <summary>The members near a kill, reused by every kill of this player (the tick is one thread)</summary>
+    internal PlayerEntity?[] NearBuffer => _nearBuffer ??= new PlayerEntity?[PartyData.MaxMembers];
 
     public async Task ReloadPermissionsAsync()
     {
@@ -2781,6 +2815,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
 
+    /// <summary>
+    /// A write unit that is dropped, none of its rows written, when it is left without <c>CommitAsync</c> or <c>Release</c>: for the
+    /// flows that put their memory back on an exception (<see cref="BeginWriteUnit"/> queues at Dispose either way)
+    /// </summary>
+    internal WriteBehindQueue.UnitScope BeginCommitUnit() => _writeBehind?.BeginCommitUnit() ?? default;
+
     protected override void OnNewNearbyEntity(IEntity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -3006,10 +3046,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // written, so the item is still only on the ground: release it. Any other exception (a cache step after the
         // commit) keeps the claim: the row may be stored already.
         using var itemMove = MoveScope.Begin(MoveReason.PickedUp, item.SplitFrom);
-        bool placed;
+        StoreResult result;
         try
         {
-            placed = await Inventory.PlaceItemAsync(item);
+            // like the original: the stacks of its kind first, then a slot; what fits is taken and the rest stays on the ground
+            result = await StoreAsync(item, allOrNothing: false);
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
@@ -3017,17 +3058,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             throw;
         }
 
-        if (!placed) // TODO
+        if (result.Stored == 0)
         {
             groundItem.ReleaseClaim();
-            this.SendChatInfo("Não tens espaço no inventário.");
+            this.SendText(Texts.BagFull);
             return;
         }
 
-        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? "Desconhecido";
-        this.SendChatInfo($"Apanhaste {groundItem.Amount}x {itemName}.");
+        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? "?";
+        if (item.Count > 0 && !result.Placed)
+        {
+            groundItem.ReleaseClaim(); // some of it joined a stack: the rest waits on the ground
+            this.SendText(Texts.PickedUpPartly, result.Stored, itemName);
+            return;
+        }
 
-        this.SendItem(item);
+        this.SendText(Texts.PickedUp, result.Stored, itemName);
         Map.DespawnEntity(groundItem);
     }
 
