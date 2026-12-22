@@ -622,6 +622,38 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await GuildRowAsync(_alpha)).Draws.Should().Be(1u);
     }
 
+    // ---- members leaving and being expelled
+
+    [Fact]
+    public async Task TryRemoveMember_RemovesTheMemberAndStartsTheWaitingTime_OnlyOfThatGuildAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await guilds.TryRemoveMemberAsync(_bravo, BEN)).Should().BeFalse("Ben is a member of Alpha, not of Bravo");
+        (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().Be(0);
+
+        (await guilds.TryRemoveMemberAsync(_alpha, BEN)).Should().BeTrue();
+        (await db.GuildMembers.AsNoTracking().AnyAsync(x => x.PlayerId == BEN)).Should().BeFalse();
+        (await db.Players.AsNoTracking().FirstAsync(x => x.Id == BEN)).GuildId.Should().BeNull();
+        (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task TryRemoveMember_IsRefusedWhileTheGuildWaitsToFightOrFights_AndNothingChangesAsync()
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+
+        await _wars.AcceptAsync(_cris.Entity, "Alpha");
+        (await guilds.TryRemoveMemberAsync(_alpha, BEN)).Should().BeFalse("waiting to start");
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
+        (await guilds.TryRemoveMemberAsync(_alpha, BEN)).Should().BeFalse("running");
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().GuildMembers.AsNoTracking().AnyAsync(x => x.PlayerId == BEN)).Should().BeTrue();
+        (await guilds.GetJoinPenaltyAsync(BEN)).WithdrawDays.Should().Be(0, "a refused removal starts no waiting time");
+    }
+
     // ---- disbanding and deleting
 
     [Fact]

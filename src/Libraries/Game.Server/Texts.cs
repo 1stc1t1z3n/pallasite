@@ -368,4 +368,37 @@ public static class Texts
     public static readonly Text WarDisbandAtWar = new("war.disband-at-war",
         "Não podes dissolver a guild enquanto ela está em guerra.",
         "You cannot disband the guild while it is at war.");
+
+    public static readonly Text GuildLeft = new("guild.left",
+        "Saíste da guild {0}. Aguarda {1} dia(s) antes de entrar noutra ou fundar uma.",
+        "You left the guild {0}. Wait {1} day(s) before joining another or founding one.");
+
+    public static readonly Text GuildLeaveOwner = new("guild.leave.owner",
+        "O dono da guild não pode sair: dissolve a guild ou passa a liderança.",
+        "The owner of the guild cannot leave: disband the guild or hand over the leadership.");
+
+    public static readonly Text GuildLeaveAtWar = new("guild.leave.at-war",
+        "Não podes sair da guild enquanto ela está em guerra.", "You cannot leave the guild while it is at war.");
+
+    public static readonly Text GuildExpelNoRight = new("guild.expel.no-right",
+        "O teu cargo não pode expulsar membros.", "Your rank cannot expel members.");
+
+    public static readonly Text GuildExpelNotMember = new("guild.expel.not-member",
+        "Esse jogador não é membro da tua guild.", "That player is not a member of your guild.");
+
+    public static readonly Text GuildExpelOwner = new("guild.expel.owner",
+        "O dono da guild não pode ser expulso.", "The owner of the guild cannot be expelled.");
+
+    public static readonly Text GuildExpelSelf = new("guild.expel.self",
+        "Para saíres da guild usa o comando de sair.", "To leave the guild use the leave command.");
+
+    public static readonly Text GuildExpelAtWar = new("guild.expel.at-war",
+        "Não podes expulsar membros enquanto a guild está em guerra.", "You cannot expel members while the guild is at war.");
+
+    public static readonly Text GuildExpelDone = new("guild.expel.done",
+        "{0} foi expulso da guild.", "{0} was expelled from the guild.");
+
+    public static readonly Text GuildExpelled = new("guild.expelled",
+        "Foste expulso da guild {0}. Aguarda {1} dia(s) antes de entrar noutra ou fundar uma.",
+        "You were expelled from the guild {0}. Wait {1} day(s) before joining another or founding one.");
 }

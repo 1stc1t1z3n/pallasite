@@ -300,6 +300,19 @@ public class GuildManager : IGuildManager
         _db.GuildMembers.Add(new GuildMember { PlayerId = inviteeId, GuildId = guildId, RankPosition = rank });
 #pragma warning restore VSTHRD103
         await _db.SaveChangesAsync(token);
+        await _db.Players.Where(x => x.Id == inviteeId).ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, guildId), token);
+        await transaction.CommitAsync(token);
+        return true;
+    }
+
+    public async Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        if (await IsAtWarAsync(guildId, token)) return false;
+        if (await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId).ExecuteDeleteAsync(token) == 0) return false;
+        var now = Now;
+        await _db.Players.Where(x => x.Id == playerId)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now).SetProperty(p => p.GuildId, (uint?)null), token);
         await transaction.CommitAsync(token);
         return true;
     }

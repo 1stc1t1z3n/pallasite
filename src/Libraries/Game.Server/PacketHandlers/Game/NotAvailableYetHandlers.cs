@@ -74,7 +74,6 @@ public class IgnoredClientPacketsHandler :
     IGamePacketHandler<ScriptSelectItem>,
     IGamePacketHandler<PartySetState>,
     IGamePacketHandler<PartyUseSkill>,
-    IGamePacketHandler<GuildRemoveMemberRequest>,
     IGamePacketHandler<GuildChangeMemberGrade>,
     IGamePacketHandler<GuildUseSkill>,
     IGamePacketHandler<GuildChargeGsp>,
@@ -92,7 +91,6 @@ public class IgnoredClientPacketsHandler :
     public Task ExecuteAsync(GamePacketContext<ScriptSelectItem> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<PartySetState> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<PartyUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<GuildRemoveMemberRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildChangeMemberGrade> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildChargeGsp> ctx, CancellationToken token = default) => Task.CompletedTask;
