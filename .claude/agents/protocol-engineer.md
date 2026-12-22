@@ -10,7 +10,7 @@ by `src/Libraries/Pallasite.Protocol.Generators`.
 - Each packet documents the equivalent C++ struct (name and fields) in a comment.
 - Each change has a test in `Tests/Core.Tests` that compares exact bytes.
 - Sizes and dynamic headers (`wSize`) are checked against the real client in
-  `Ultharsfv2` whenever possible (the `client-engineer` helps capture traffic).
+  whenever possible.
 - The server validates sizes and limits of all incoming packets before queueing them:
   strings with a maximum length, arrays with a limit, defined enums.
 - You are responsible for the `src/Tools/Pallasite.HeadlessClient` project (see

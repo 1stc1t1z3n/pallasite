@@ -23,3 +23,6 @@ src/.idea/
 
 # BenchmarkDotNet output (the reference results live in docs/perf/)
 BenchmarkDotNet.Artifacts/
+
+# paths and notes of one machine
+CLAUDE.local.md

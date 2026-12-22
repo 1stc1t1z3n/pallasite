@@ -44,7 +44,7 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
 8. **Logs:** no `JsonSerializer.Serialize` or expensive formatting in logs without
    `logger.IsEnabled(...)`. Never log passwords, tokens or keys.
 9. **License:** the code is MPL-2.0. Modified MPL files stay MPL. Do not copy
-   code from the leaked C++ Metin2 source or client assets into the repo.
+   code from the original's C++ source or client assets into the repo.
 
 ## Workflow
 
@@ -88,7 +88,6 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
 | `protocol-engineer` | Packets, client compatibility, headless client library |
 | `gameplay-engineer` | Combat, skills, items, quests, NPCs, dungeons, PvP |
 | `persistence-engineer` | EF Core, MySQL, Redis/Valkey, migrations, write-behind |
-| `client-engineer` | Client (private workspace `quantum-core-x-client`): C++/Python code, build, integration |
 | `security-engineer` | Server-side anti-cheat, validation, exploits, rate limiting |
 | `qa-automation` | Headless bots, E2E scenarios, regression, bug reports |
 | `qa-performance` | Load tests, benchmarks, profiling, performance targets |
@@ -96,7 +95,6 @@ If `dotnet test --solution` is not accepted by the SDK version, use `dotnet test
 | `code-reviewer` | PR review against these rules (read-only) |
 | `tech-scout` | Researches technologies for the server and the client and recommends (research only; reports in `docs/research/`) |
 | `balance-designer` | Game loop, XP curve, economy, PvP/PvE balance in numbers and simulations (`docs/design/`, `tools/analysis/`) |
-| `art-director` | Client graphic work: UI/UX, 3D models, animations, textures, effects, packs (only in the client's private workspace) |
 | `quest-designer` | Quest chains, PT-PT dialogues, daily/weekly quests, events (specs in `docs/design/quests/`) |
 
 The `tech-lead` coordinates: receives the request, consults the `producer`/`game-designer` when it is a

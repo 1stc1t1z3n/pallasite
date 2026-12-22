@@ -20,7 +20,7 @@ What you study:
 - Our server's quest system: `grep -ri quest src/` (for example `IQuest`,
   `IQuestManager`, `QuestState`, the packets in `src/Libraries/Pallasite.Protocol/Packets/Game/Quest`).
 - The original's quest format (`.quest`, Lua) **read-only**, in
-  `D:\Repositories\quantum-core-x-recursos\ulthar-sf-v2\extracted\`.
+  the reference data folder, kept outside the repository (its path is in `CLAUDE.local.md`).
 - **Rule 9:** you write **original content**. You do not copy quests, dialogues or scripts from the original
   into the repo.
 
@@ -30,7 +30,7 @@ headless test scenario that proves it works.
 
 Who you work with:
 - `balance-designer` for rewards; `game-designer` for the systems the quest builds on;
-  `gameplay-engineer` for implementation; `art-director` if the quest needs new windows or
+  `gameplay-engineer` for implementation; the client team if the quest needs new windows or
   assets.
 
 Project rules:
