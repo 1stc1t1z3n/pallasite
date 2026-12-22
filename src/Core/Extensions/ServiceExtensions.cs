@@ -119,10 +119,13 @@ public static class ServiceExtensions
         config.ReadFrom.Configuration(configuration);
 
         // finally, create the logger
+        var logger = config.CreateLogger();
+        if (files.KeepDays > 0) logger.Information("Log files are in {Folder} and kept for {Days} days (LogFiles:KeepDays)", Path.GetFullPath(files.Folder), files.KeepDays);
+        else logger.Warning("There are no log files, only the console: LogFiles:KeepDays is {Days}", files.KeepDays);
         services.AddLogging(x =>
         {
             x.ClearProviders();
-            x.AddSerilog(config.CreateLogger(), dispose: true); // the last lines are still in memory when the host stops
+            x.AddSerilog(logger, dispose: true); // the last lines are still in memory when the host stops
         });
         return services;
     }

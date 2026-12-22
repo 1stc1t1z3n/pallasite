@@ -149,7 +149,7 @@ fills up. Files are deleted at the start and when a new one begins.
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`LogFiles:Folder`|`string`|`logs`|`false`|`/var/log/pallasite`|From the working directory of the process, if it is not a full path. Servers can share it: the second that starts writes `api2-...`, the third `api3-...`, and a small `.lock` file says which names are taken|
-|`LogFiles:KeepDays`|`int`|`30`|`false`|`30`, `0`|A file older than this is deleted. Lines can have addresses of players (refused connections, too many wrong logins), so whoever runs a realm should say this number in its privacy text. `0` writes no files, only the console|
+|`LogFiles:KeepDays`|`int`|`30`|`false`|`30`, `0`|A file older than this is deleted. Lines can have addresses of players (refused connections, too many wrong logins), so whoever runs a realm should say this number in its privacy text. `0` or less writes no files, only the console, and a warning at the start says so|
 |`LogFiles:MaxFileMegabytes`|`int`|`50`|`false`|`50`|A file that gets to this size goes on in another one|
 |`LogFiles:MaxFiles`|`int`|`200`|`false`|`200`|The most files of one server, whatever their age (10 GB with the defaults). A flood of lines deletes the oldest ones and does not fill the disk|
 

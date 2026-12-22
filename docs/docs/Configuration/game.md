@@ -210,4 +210,6 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 |`Movements:Interval`|`TimeSpan`|`01:00:00`|`false`|`00:30:00`|Time between two runs of the purge and of the size check|
 |`Movements:WarnRows`|`long`|`50000000`|`false`|`10000000`|The server logs a warning, at start and at every interval, when the item or yang table holds more lines than this (counted as the span of the ids, never with a `COUNT`). `0` turns the warning off. It does not delete anything|
 
+The server does not start with a negative `RetentionDays` or `Pause`, or with `BatchSize` or `Interval` at 0. At the start the log says for how long the lines are kept.
+
 The totals of consumables and of yang picked up (one line per player and minute) are always on; their window is not a setting.

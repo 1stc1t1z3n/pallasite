@@ -77,6 +77,17 @@ public sealed class LogFilesTests : IDisposable
         Lines("api3").Should().HaveCount(1000).And.OnlyContain(l => l.StartsWith("from third "));
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    public async Task WithoutDays_NoFileIsWrittenAsync(string days)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create("LogFiles:Folder", (string?)_folder), KeyValuePair.Create("LogFiles:KeepDays", (string?)days)]).Build();
+        await using (var services = new ServiceCollection().AddCoreServices(configuration).BuildServiceProvider())
+            services.GetRequiredService<ILogger<LogFilesTests>>().LogError("only on the console");
+        Directory.GetFileSystemEntries(_folder).Should().BeEmpty();
+    }
+
     [Fact]
     public void AFlood_DeletesTheOldestFiles_AndDoesNotFillTheDisk()
     {
@@ -93,6 +104,7 @@ public sealed class LogFilesTests : IDisposable
         var configuration = new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create("LogFiles:Folder", (string?)_folder)]).Build();
         await using (var services = new ServiceCollection().AddCoreServices(configuration).BuildServiceProvider())
             services.GetRequiredService<ILogger<LogFilesTests>>().LogError("the reason it stopped");
-        (await File.ReadAllTextAsync(Path.Combine(_folder, Files.Should().ContainSingle().Subject), TestContext.Current.CancellationToken)).Should().Contain("the reason it stopped");
+        (await File.ReadAllTextAsync(Path.Combine(_folder, Files.Should().ContainSingle().Subject), TestContext.Current.CancellationToken)).Should().Contain("the reason it stopped")
+            .And.Contain("kept for 30 days"); // and at the start it says for how long
     }
 }
