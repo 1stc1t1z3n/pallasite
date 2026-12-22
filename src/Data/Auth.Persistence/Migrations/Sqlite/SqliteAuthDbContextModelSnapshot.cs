@@ -15,7 +15,7 @@ partial class SqliteAuthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222034036_AddAccountLogins";
+    public override string LastMigrationId => "20261222042035_AddAccountLogins";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -150,6 +150,8 @@ partial class SqliteAuthDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("At");
+
                 b.HasIndex("AccountId", "At");
 
                 b.ToTable("account_events");
@@ -171,6 +173,8 @@ partial class SqliteAuthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
+
+                b.HasIndex("At");
 
                 b.HasIndex("AccountId", "At");
 

@@ -286,6 +286,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         var now = _time.GetUtcNow().UtcDateTime;
         var logins = await db.AccountLogins.AsNoTracking().Where(x => x.AccountId == id).OrderByDescending(x => x.At).Take(100)
             .Select(x => new { x.At, x.Succeeded }).ToListAsync(call.Token);
+        var lastLogin = await db.AccountLogins.AsNoTracking().Where(x => x.AccountId == id && x.Succeeded).MaxAsync(x => (DateTime?)x.At, call.Token);
         var events = await db.AccountEvents.AsNoTracking().Where(x => x.AccountId == id).OrderByDescending(x => x.At).Take(100)
             .Select(x => new { x.Kind, x.At }).ToListAsync(call.Token);
         var history = await call.Services.GetRequiredService<ISanctionService>().HistoryAsync(id, call.Token);
@@ -293,7 +294,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
             .Select(s => new PlayerSanctionView(s.Id, s.Kind switch { SanctionKind.SUSPEND => "suspend", SanctionKind.BAN => "ban", _ => "mute" },
                 s.Reason, Utc(s.StartsAt), s.EndsAt is { } e ? Utc(e) : null));
         return Results.Json(new OwnPersonalData(a.Id, a.Username, a.Email, a.EmailConfirmed, a.Language, Utc(a.CreatedAt),
-            logins.FirstOrDefault(l => l.Succeeded) is { } last ? Utc(last.At) : null, a.DeletionDueAt is { } d ? Utc(d) : null, [.. active],
+            lastLogin is { } last ? Utc(last) : null, a.DeletionDueAt is { } d ? Utc(d) : null, [.. active],
             [.. logins.Select(l => new OwnLogin(Utc(l.At), l.Succeeded ? "ok" : "wrong-password"))],
             [.. events.Select(e => new OwnEvent(e.Kind, Utc(e.At)))]), ManagementJson.Strict);
     }

@@ -108,15 +108,15 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 
 - `GET /rankings/level` and `GET /rankings/guilds` (game process): lines `{rank, name, level, class, kingdom, guild}` and
   `{rank, name, level, members, leader}`, by level then experience then who came first. `max` (1 to 100, 50 by default) and `offset`
-  (0 to 1000); the rows are kept 30 seconds. No id and no account in a line; characters with any permission group and guilds with no
+  (0 to 1000). The pages are cut from one list of the first 1,100 lines, read once for everybody and kept 30 seconds, from an index with the order of the ranking. No id and no account in a line; characters with any permission group and guilds with no
   member are not listed.
 - `GET /accounts/mine/{id}/logins?max=` (auth process): the last logins of the account, newest first, `{atUtc, result}` with `result`
-  `ok` or `wrong-password`. The table `account_logins` keeps the time and the result only, **no address**, for 90 days (older rows go when
-  a new one is written). A login that the password cleared but a lock, a suspension or an unconfirmed email stopped is not written.
+  `ok` or `wrong-password`. The table `account_logins` keeps the time and the result only, **no address**, for 90 days; the row is written after
+  the login has answered (a known name takes no longer than an unknown one), and rows older than that are deleted by time, every hour. A login that the password cleared but a lock, a suspension or an unconfirmed email stopped is not written.
 - `GET /accounts/mine/{id}/personal-data` (auth process): what the server keeps that belongs to the owner: user name, **the email in
-  full**, whether it is confirmed, language, creation date, last login, deletion date if asked, the sanctions in force (as in
-  `GET /accounts/mine/{id}`), the last 100 logins and the last 100 things done through the site. Never the password hash, the delete code,
-  an address, nor what the staff wrote. The characters are the game's (`/accounts/mine/{id}/characters`).
+  full**, whether it is confirmed, language, creation date, last login, deletion date if asked, the sanctions in force with their reason (as in
+  `GET /accounts/mine/{id}`), the last login that succeeded (whatever came after it), the last 100 logins and the last 100 things done through the site. Never the password hash, the delete code,
+  an address, nor the staff's own notes: the owner sees the reason of a sanction in force, nothing else the staff wrote. The characters are the game's (`/accounts/mine/{id}/characters`).
 
 ### 5. Player account (credential `Site`)
 

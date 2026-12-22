@@ -5,9 +5,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.PluginTypes;
 using Pallasite.Auth.Packets;
-using Microsoft.EntityFrameworkCore;
 using Pallasite.Auth.Persistence;
-using Pallasite.Auth.Persistence.Entities;
 using Pallasite.Cache;
 using Pallasite.Caching;
 using Pallasite.Core.Networking;
@@ -50,15 +48,15 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     private readonly ICacheManager _cacheManager;
     private readonly IOptionsMonitor<HostingOptions> _hosting;
     private readonly ISanctionService _sanctions;
-    private readonly AuthDbContext? _db;
+    private readonly AccountLoginRecorder? _logins;
 
     private const int DROP_CONNECTION_AFTER_ATTEMPTS = 1;
 
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
-        AuthDbContext? db = null)
+        AccountLoginRecorder? logins = null)
     {
-        _db = db;
+        _logins = logins;
         _accountRepository = accountRepository;
         _logger = logger;
         _cacheManager = cacheManager;
@@ -120,7 +118,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         if (!valid)
         {
             _logger.LogDebug("Wrong password supplied for account {Username}", ctx.Packet.Username);
-            await RecordLoginAsync(account.Id, false, token);
+            _logins?.Record(account.Id, false); // the answer does not wait for the record
             await FailAsync(ctx, limits, ipKey, accountKey);
             return;
         }
@@ -164,7 +162,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             return;
         }
 
-        await RecordLoginAsync(account.Id, true, token);
+        _logins?.Record(account.Id, true);
 
         // Generate authentication token
         var authToken = CoreRandom.GenerateUInt32();
@@ -183,29 +181,6 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         // Send the auth token to the client and let it connect to our game server
         ctx.Connection.Send(new LoginSuccess { Key = authToken, Result = 1 });
         (ctx.Connection as Pallasite.Core.Networking.Connection)?.NoteLogin(); // the interface is the API of the plugins: not changed for this
-    }
-
-    /// <summary>
-    /// What the owner sees as "accesses" (ADR-007): when, and whether the password was right. Never stops a login: a database that
-    /// does not answer here is a warning. Rows older than 90 days go at the same time.
-    /// </summary>
-    private async Task RecordLoginAsync(Guid accountId, bool succeeded, CancellationToken token)
-    {
-        if (_db is null) return;
-        try
-        {
-            var now = DateTime.UtcNow;
-            var old = now.AddDays(-AccountLogin.KeepDays);
-            await _db.AccountLogins.Where(x => x.AccountId == accountId && x.At < old).ExecuteDeleteAsync(token);
-#pragma warning disable VSTHRD103 // use async overload - no because efcore
-            _db.AccountLogins.Add(new AccountLogin { Id = Guid.NewGuid(), AccountId = accountId, At = now, Succeeded = succeeded });
-#pragma warning restore VSTHRD103
-            await _db.SaveChangesAsync(token);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            _logger.LogWarning(e, "A login of an account was not recorded");
-        }
     }
 
     /// <summary>S2-09: a wrong password or an unknown account, counted on the IP, the account and the connection</summary>

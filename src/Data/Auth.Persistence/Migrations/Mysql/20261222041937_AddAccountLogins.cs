@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Auth.Persistence.Migrations.Mysql;
 
 /// <inheritdoc />
-public partial class _20261222034144_AddAccountLogins : Migration
+public partial class _20261222041937_AddAccountLogins : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -33,9 +33,19 @@ public partial class _20261222034144_AddAccountLogins : Migration
             .Annotation("MySql:CharSet", "utf8mb4");
 
         migrationBuilder.CreateIndex(
+            name: "IX_account_events_At",
+            table: "account_events",
+            column: "At");
+
+        migrationBuilder.CreateIndex(
             name: "IX_account_logins_AccountId_At",
             table: "account_logins",
             columns: new[] { "AccountId", "At" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_account_logins_At",
+            table: "account_logins",
+            column: "At");
     }
 
     /// <inheritdoc />
@@ -43,5 +53,9 @@ public partial class _20261222034144_AddAccountLogins : Migration
     {
         migrationBuilder.DropTable(
             name: "account_logins");
+
+        migrationBuilder.DropIndex(
+            name: "IX_account_events_At",
+            table: "account_events");
     }
 }

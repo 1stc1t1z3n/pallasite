@@ -90,6 +90,15 @@ public sealed class ManagementReadsTests
         text.Should().NotContainEquivalentOf("accountId").And.NotContainEquivalentOf("\"id\"").And.NotContainEquivalentOf("yang")
             .And.NotContainEquivalentOf("gold");
 
+        // the pages are cut from one list read once: a character that appears now is not in it for 30 seconds
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.Add(NewPlayer(105, "Nova", 99, 0));
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().SaveChangesAsync(ct);
+        }
+
+        (await site.GetStringAsync("/management/v1/rankings/level", ct)).Should().Be(text);
+
         // a page: the second line on, one line; ranks keep counting
         var page = JsonDocument.Parse(await site.GetStringAsync("/management/v1/rankings/level?max=1&offset=1", ct)).RootElement.EnumerateArray().ToList();
         page.Should().ContainSingle().Which.GetProperty("rank").GetInt32().Should().Be(2);

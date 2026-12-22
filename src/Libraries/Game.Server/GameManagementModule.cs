@@ -74,8 +74,8 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         routes.Get("/accounts/{id:guid}/characters", ManagementScope.Read, call => CharactersOfAsync(call, owner: false));
         routes.Get("/accounts/mine/{id:guid}/characters", ManagementScope.Site, call => CharactersOfAsync(call, owner: true));
         routes.Get("/gm-commands", ManagementScope.Read, GmCommandsAsync);
-        routes.Get("/rankings/level", ManagementScope.Site, call => RankingAsync(call, "level", LevelRankingAsync));
-        routes.Get("/rankings/guilds", ManagementScope.Site, call => RankingAsync(call, "guilds", GuildRankingAsync));
+        routes.Get("/rankings/level", ManagementScope.Site, LevelRankingAsync);
+        routes.Get("/rankings/guilds", ManagementScope.Site, GuildRankingAsync);
         if (!commands.Enabled) return; // without a public key there is no command route
         routes.Post("/commands", ManagementScope.Command, SendCommandAsync, ManagementOptions.MaxBodyBytes);
         routes.Get("/commands/{id:guid}", ManagementScope.Read, async call =>
@@ -211,46 +211,74 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     private const int RankingCacheSeconds = 30;
     private const int RankingMaxPage = 100;
     private const int RankingMaxOffset = 1000;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Rows)> _rankings = new();
+    private const int RankingTop = RankingMaxOffset + RankingMaxPage;
+    private readonly Top<RankedCharacter> _levelTop = new();
+    private readonly Top<RankedGuild> _guildTop = new();
 
     /// <summary>
-    /// Pages of a ranking, <c>max</c> (1 to 100, 50 by default) from <c>offset</c> (0 to 1000). The rows are kept 30 s, so a
-    /// site that asks often does not become load on the database.
+    /// The first 1,100 lines of one ranking, read once for everybody and kept 30 s: the pages are cut from this list, so a site
+    /// that asks often (or with any offset) never becomes more than one indexed query per half minute. The read has a scope and a
+    /// time limit of its own: it does not belong to the call that happened to start it.
     /// </summary>
-    private async Task<IResult> RankingAsync(ManagementCall call, string kind, Func<GameDbContext, int, int, CancellationToken, Task<object>> read)
+    private sealed class Top<T>
+    {
+        private readonly object _lock = new();
+        private (DateTime At, Task<List<T>> Rows)? _hit;
+
+#pragma warning disable VSTHRD003 // the shared task is started with a scope and a limit of its own
+        public Task<List<T>> GetAsync(DateTime now, Func<Task<List<T>>> read)
+        {
+            lock (_lock)
+            {
+                if (_hit is { } h && h.At.AddSeconds(RankingCacheSeconds) > now && !h.Rows.IsFaulted && !h.Rows.IsCanceled) return h.Rows;
+                var rows = read();
+                _hit = (now, rows);
+                return rows;
+            }
+        }
+#pragma warning restore VSTHRD003
+    }
+
+    private async Task<IResult> PageAsync<T>(ManagementCall call, Top<T> top, Func<GameDbContext, CancellationToken, Task<List<T>>> read,
+        Func<T, int, T> rank)
     {
         var q = call.Http.Request.Query;
         if (q.ContainsKey("max") && !int.TryParse(q["max"], out _) || q.ContainsKey("offset") && !int.TryParse(q["offset"], out _)) return Results.BadRequest();
         var max = Math.Clamp(int.TryParse(q["max"], out var n) ? n : 50, 1, RankingMaxPage);
         var offset = Math.Clamp(int.TryParse(q["offset"], out var o) ? o : 0, 0, RankingMaxOffset);
-        var key = $"{kind}:{offset}:{max}";
-        var now = _time.GetUtcNow().UtcDateTime;
-        if (!_rankings.TryGetValue(key, out var hit) || hit.At.AddSeconds(RankingCacheSeconds) <= now)
+        var scopes = call.Services.GetRequiredService<IServiceScopeFactory>();
+#pragma warning disable VSTHRD003 // the shared read is started with a scope and a limit of its own, never with this call's
+        var rows = await top.GetAsync(_time.GetUtcNow().UtcDateTime, async () =>
         {
-            hit = (now, await read(call.Services.GetRequiredService<GameDbContext>(), offset, max, call.Token));
-            _rankings[key] = hit;
-        }
-
-        return Results.Json(hit.Rows, ManagementJson.Strict);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var scope = scopes.CreateScope();
+            return await read(scope.ServiceProvider.GetRequiredService<GameDbContext>(), limit.Token);
+        }).WaitAsync(call.Token);
+#pragma warning restore VSTHRD003
+        return Results.Json(rows.Skip(offset).Take(max).Select((r, i) => rank(r, offset + i + 1)).ToList(), ManagementJson.Strict);
     }
 
-    /// <summary>By level, then experience, then who came first. Staff characters (any permission group) are not in it</summary>
-    private static async Task<object> LevelRankingAsync(GameDbContext db, int offset, int max, CancellationToken token)
+    private Task<IResult> LevelRankingAsync(ManagementCall call) => PageAsync(call, _levelTop, ReadLevelTopAsync, (r, rank) => r with { Rank = rank });
+
+    private Task<IResult> GuildRankingAsync(ManagementCall call) => PageAsync(call, _guildTop, ReadGuildTopAsync, (r, rank) => r with { Rank = rank });
+
+    /// <summary>By level, then experience, then who came first (the index of the table has this order). Staff characters (any permission group) are not in it</summary>
+    private static async Task<List<RankedCharacter>> ReadLevelTopAsync(GameDbContext db, CancellationToken token)
     {
         var rows = await db.Players.AsNoTracking().Where(x => !db.PermissionUsers.Any(u => u.PlayerId == x.Id))
-            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Skip(offset).Take(max)
+            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingTop)
             .Select(x => new { x.Name, x.Level, x.PlayerClass, x.Empire, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(token);
-        return rows.Select((r, i) => new RankedCharacter(offset + i + 1, r.Name, r.Level,
+        return [.. rows.Select(r => new RankedCharacter(0, r.Name, r.Level,
             Enum.IsDefined((EPlayerClass)r.PlayerClass) ? ((EPlayerClass)r.PlayerClass).ToString().ToLowerInvariant() : "?",
-            r.Empire.ToString().ToLowerInvariant(), r.Guild)).ToList();
+            r.Empire.ToString().ToLowerInvariant(), r.Guild))];
     }
 
     /// <summary>By level, then experience, then the older guild. Guilds with no member (a founding still waiting) are not in it</summary>
-    private static async Task<object> GuildRankingAsync(GameDbContext db, int offset, int max, CancellationToken token)
+    private static async Task<List<RankedGuild>> ReadGuildTopAsync(GameDbContext db, CancellationToken token)
     {
         var rows = await db.Guilds.AsNoTracking().Where(x => x.Members.Any())
-            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Skip(offset).Take(max)
+            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingTop)
             .Select(x => new { x.Name, x.Level, Members = x.Members.Count, Leader = x.Leader.Name }).ToListAsync(token);
-        return rows.Select((r, i) => new RankedGuild(offset + i + 1, r.Name, r.Level, r.Members, r.Leader)).ToList();
+        return [.. rows.Select(r => new RankedGuild(0, r.Name, r.Level, r.Members, r.Leader))];
     }
 }

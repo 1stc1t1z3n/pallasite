@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Pallasite.Auth.Persistence.Migrations.Postgresql;
+namespace Pallasite.Auth.Persistence.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261222034047_AddAccountLogins : Migration
+public partial class _20261222042035_AddAccountLogins : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -15,10 +15,10 @@ public partial class _20261222034047_AddAccountLogins : Migration
             name: "account_logins",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                AccountId = table.Column<Guid>(type: "uuid", nullable: false),
-                At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                Succeeded = table.Column<bool>(type: "boolean", nullable: false)
+                Id = table.Column<Guid>(type: "TEXT", nullable: false),
+                AccountId = table.Column<Guid>(type: "TEXT", nullable: false),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Succeeded = table.Column<bool>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
             {
@@ -32,9 +32,19 @@ public partial class _20261222034047_AddAccountLogins : Migration
             });
 
         migrationBuilder.CreateIndex(
+            name: "IX_account_events_At",
+            table: "account_events",
+            column: "At");
+
+        migrationBuilder.CreateIndex(
             name: "IX_account_logins_AccountId_At",
             table: "account_logins",
             columns: new[] { "AccountId", "At" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_account_logins_At",
+            table: "account_logins",
+            column: "At");
     }
 
     /// <inheritdoc />
@@ -42,5 +52,9 @@ public partial class _20261222034047_AddAccountLogins : Migration
     {
         migrationBuilder.DropTable(
             name: "account_logins");
+
+        migrationBuilder.DropIndex(
+            name: "IX_account_events_At",
+            table: "account_events");
     }
 }

@@ -2,80 +2,75 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Pallasite.Auth.Persistence;
 
 #nullable disable
 
-namespace Pallasite.Auth.Persistence.Migrations.Mysql;
+namespace Pallasite.Auth.Persistence.Migrations.Sqlite;
 
-[DbContext(typeof(MySqlAuthDbContext))]
-[Migration("20261222034144_AddAccountLogins")]
-partial class _20261222034144_AddAccountLogins
+[DbContext(typeof(SqliteAuthDbContext))]
+[Migration("20261222042035_AddAccountLogins")]
+partial class _20261222042035_AddAccountLogins
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.1")
-            .HasAnnotation("Relational:MaxIdentifierLength", 64);
-
-        MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.Account", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<string>("DeleteCode")
                     .IsRequired()
                     .HasMaxLength(7)
-                    .HasColumnType("varchar(7)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("DeletionDueAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Email")
                     .IsRequired()
                     .HasMaxLength(100)
-                    .HasColumnType("varchar(100)");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("EmailConfirmed")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Language")
                     .HasMaxLength(2)
-                    .HasColumnType("varchar(2)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("LastLogin")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Password")
                     .IsRequired()
                     .HasMaxLength(60)
-                    .HasColumnType("varchar(60)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("Status")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime>("UpdatedAt")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+                    .HasColumnType("TEXT")
+                    .HasDefaultValueSql("current_timestamp");
 
                 b.Property<string>("Username")
                     .IsRequired()
                     .HasMaxLength(30)
-                    .HasColumnType("varchar(30)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -102,30 +97,30 @@ partial class _20261222034144_AddAccountLogins
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("Attempts")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("CodeHash")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("ExpiresAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("Purpose")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("UsedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -138,20 +133,22 @@ partial class _20261222034144_AddAccountLogins
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Kind")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("varchar(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("At");
 
                 b.HasIndex("AccountId", "At");
 
@@ -162,18 +159,20 @@ partial class _20261222034144_AddAccountLogins
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("At")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<bool>("Succeeded")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
+
+                b.HasIndex("At");
 
                 b.HasIndex("AccountId", "At");
 
@@ -184,46 +183,46 @@ partial class _20261222034144_AddAccountLogins
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("AccountId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Author")
                     .IsRequired()
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("CommandId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("EndsAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("Kind")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Reason")
                     .IsRequired()
                     .HasMaxLength(255)
-                    .HasColumnType("varchar(255)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("RevokeCommandId")
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("RevokeReason")
                     .HasMaxLength(255)
-                    .HasColumnType("varchar(255)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("RevokedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("RevokedBy")
                     .HasMaxLength(64)
-                    .HasColumnType("varchar(64)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("StartsAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -240,24 +239,22 @@ partial class _20261222034144_AddAccountLogins
 
         modelBuilder.Entity("Pallasite.Auth.Persistence.Entities.AccountStatus", b =>
             {
-                var id = b.Property<short>("Id")
+                b.Property<short>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("smallint");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+                    .HasColumnType("INTEGER");
 
                 b.Property<bool>("AllowLogin")
-                    .HasColumnType("tinyint(1)");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("ClientStatus")
                     .IsRequired()
                     .HasMaxLength(8)
-                    .HasColumnType("varchar(8)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Description")
                     .IsRequired()
                     .HasMaxLength(255)
-                    .HasColumnType("varchar(255)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -277,37 +274,37 @@ partial class _20261222034144_AddAccountLogins
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<short>("Attempts")
-                    .HasColumnType("smallint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Body")
                     .IsRequired()
                     .HasMaxLength(4000)
-                    .HasColumnType("varchar(4000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("ExpiresAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("NextAttemptAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Recipient")
                     .IsRequired()
                     .HasMaxLength(100)
-                    .HasColumnType("varchar(100)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime?>("SentAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Subject")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("varchar(200)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -320,20 +317,20 @@ partial class _20261222034144_AddAccountLogins
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("char(36)");
+                    .HasColumnType("TEXT");
 
                 b.Property<DateTime>("CreatedAt")
-                    .HasColumnType("datetime(6)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Identifier")
                     .IsRequired()
                     .HasMaxLength(100)
-                    .HasColumnType("varchar(100)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Language")
                     .IsRequired()
                     .HasMaxLength(2)
-                    .HasColumnType("varchar(2)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 

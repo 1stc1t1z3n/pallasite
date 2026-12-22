@@ -136,7 +136,14 @@ public sealed partial class ManagementAccountsTests : IDisposable
         using var site = Http(Site);
         using var read = Http(Read);
 
-        var logins = (await site.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/mine/{id}/logins", ct)).EnumerateArray().ToList();
+        // the login answered first; the rows follow from the recorder
+        List<JsonElement> logins = [];
+        for (var i = 0; i < 100 && logins.Count < 2; i++)
+        {
+            logins = (await site.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/mine/{id}/logins", ct)).EnumerateArray().ToList();
+            if (logins.Count < 2) await Task.Delay(100, ct);
+        }
+
         logins.Select(l => l.GetProperty("result").GetString()).Should().Equal("ok", "wrong-password"); // newest first
         (await site.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/mine/{id}/logins?max=1", ct)).GetArrayLength().Should().Be(1);
 
@@ -147,6 +154,19 @@ public sealed partial class ManagementAccountsTests : IDisposable
         data.GetProperty("lastLoginUtc").GetDateTime().Should().BeAfter(DateTime.UtcNow.AddMinutes(-5));
         data.GetProperty("logins").GetArrayLength().Should().Be(2);
         text.Should().NotContainEquivalentOf("\"password\":").And.NotContainEquivalentOf("deleteCode").And.NotContain("$2").And.NotContainEquivalentOf("address");
+
+        // the last login does not depend on how many wrong ones came after it: 120 newer wrong passwords do not hide it
+        await using (var scope = server.Services.CreateAsyncScope())
+        {
+            var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            auth.AccountLogins.AddRange(Enumerable.Range(1, 120).Select(i => new AccountLogin
+                { Id = Guid.NewGuid(), AccountId = id, At = DateTime.UtcNow.AddMinutes(i), Succeeded = false }));
+            await auth.SaveChangesAsync(ct);
+        }
+
+        var later = JsonDocument.Parse(await site.GetStringAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).RootElement;
+        later.GetProperty("logins").GetArrayLength().Should().Be(100);
+        later.GetProperty("lastLoginUtc").GetDateTime().Should().BeBefore(DateTime.UtcNow.AddMinutes(1));
 
         var unknown = Guid.NewGuid();
         (await site.GetAsync($"/management/v1/accounts/mine/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);

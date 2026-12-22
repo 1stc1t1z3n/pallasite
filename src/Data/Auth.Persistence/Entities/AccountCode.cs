@@ -65,12 +65,13 @@ public class AccountEvent
     {
         builder.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => new { x.AccountId, x.At });
+        builder.HasIndex(x => x.At); // the purge by time
     }
 }
 
 /// <summary>
 /// A login of an account, for its owner to see (ADR-007, accesses): when, and whether the password was right. No address: nothing
-/// that identifies where from is kept or shown. Rows older than <see cref="KeepDays"/> go when a new one is written.
+/// that identifies where from is kept or shown. Rows older than <see cref="KeepDays"/> are deleted by time.
 /// </summary>
 [Table("account_logins")]
 public class AccountLogin
@@ -86,6 +87,7 @@ public class AccountLogin
     {
         builder.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => new { x.AccountId, x.At });
+        builder.HasIndex(x => x.At); // the purge by time
     }
 }
 
