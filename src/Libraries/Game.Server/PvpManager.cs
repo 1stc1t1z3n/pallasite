@@ -93,7 +93,7 @@ public sealed class PvpManager
         // Asking and answering both need the other in view: the original lets anybody in the game be challenged
         if (!InReach(from, to))
         {
-            from.SendText(Texts.PvpTooFar, to.Name);
+            from.SendText(Texts.Duels.TooFar, to.Name);
             return;
         }
 
@@ -110,7 +110,7 @@ public sealed class PvpManager
                 // Joining a party after asking does not get round it: the answer is checked like the challenge
                 if (!wasFight && from.Party is not null && from.Party == to.Party)
                 {
-                    from.SendText(Texts.PvpSameParty, to.Name);
+                    from.SendText(Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
@@ -118,7 +118,7 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (asked) from.SendText(Texts.PvpAlreadyAsked, to.Name);
+                    if (asked) from.SendText(Texts.Duels.AlreadyAsked, to.Name);
                     return;
                 }
 
@@ -134,33 +134,33 @@ public sealed class PvpManager
                 // The original starts such a duel and then lets neither hit the other (a party never fights itself)
                 if (from.Party is not null && from.Party == to.Party)
                 {
-                    from.SendText(Texts.PvpSameParty, to.Name);
+                    from.SendText(Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
                 if (_blocked.Contains(toPid))
                 {
-                    from.SendText(Texts.PvpBlocked, to.Name);
+                    from.SendText(Texts.Duels.Blocked, to.Name);
                     return;
                 }
 
                 var now = _time.GetTimestamp();
                 if (Waiting(fromPid) >= MaxWaiting)
                 {
-                    from.SendText(Texts.PvpTooMany, MaxWaiting);
+                    from.SendText(Texts.Duels.TooMany, MaxWaiting);
                     return;
                 }
 
                 if (_lastAsk.TryGetValue(fromPid, out var lastAsk) && _time.GetElapsedTime(lastAsk, now) < AskerWait)
                 {
-                    from.SendText(Texts.PvpAskerBusy);
+                    from.SendText(Texts.Duels.AskerBusy);
                     return;
                 }
 
                 if (_lastPair.TryGetValue((fromPid, toPid), out var lastPair) &&
                     _time.GetElapsedTime(lastPair, now) < PairWait)
                 {
-                    from.SendText(Texts.PvpTargetBusy, to.Name);
+                    from.SendText(Texts.Duels.TargetBusy, to.Name);
                     return;
                 }
 
@@ -184,13 +184,13 @@ public sealed class PvpManager
         Broadcast(duel, state);
         if (started)
         {
-            from.SendText(Texts.PvpStarted, to.Name);
-            to.SendText(Texts.PvpStarted, from.Name);
+            from.SendText(Texts.Duels.Started, to.Name);
+            to.SendText(Texts.Duels.Started, from.Name);
         }
         else
         {
-            to.SendText(Texts.PvpChallenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
-            from.SendText(Texts.PvpChallengeSent, to.Name);
+            to.SendText(Texts.Duels.Challenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
+            from.SendText(Texts.Duels.ChallengeSent, to.Name);
         }
     }
 
@@ -208,7 +208,7 @@ public sealed class PvpManager
         {
             if (!_duels.TryGetValue(Key(from.Player.Id, other.Player.Id), out var found) || found.IsFight)
             {
-                from.SendText(Texts.PvpNothingToRefuse, other.Name);
+                from.SendText(Texts.Duels.NothingToRefuse, other.Name);
                 return;
             }
 
@@ -218,8 +218,8 @@ public sealed class PvpManager
         }
 
         Broadcast(duel, Ended);
-        from.SendText(withdrawn ? Texts.PvpWithdrawnYou : Texts.PvpRefusedYou, other.Name);
-        other.SendText(withdrawn ? Texts.PvpWithdrawn : Texts.PvpRefused, from.Name);
+        from.SendText(withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
+        other.SendText(withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
     }
 
     /// <summary>Same map and inside the view distance, the range in which players see each other</summary>
@@ -393,8 +393,8 @@ public sealed class PvpManager
         Broadcast(duel, Ended);
         var (high, low) = (_world.GetPlayerByPid(duel.High), _world.GetPlayerByPid(duel.Low));
         if (high is null || low is null) return TimeSpan.Zero;
-        high.SendText(Texts.PvpExpired, low.Name);
-        low.SendText(Texts.PvpExpired, high.Name);
+        high.SendText(Texts.Duels.Expired, low.Name);
+        low.SendText(Texts.Duels.Expired, high.Name);
         return TimeSpan.Zero;
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -137,7 +138,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         _offer = null;
         if (Check(player, item, scroll, npc, out var offer) is { } refusal)
         {
-            if (refusal.Length > 0) player.SendChatInfo(refusal);
+            player.SendText(refusal);
             return;
         }
 
@@ -174,19 +175,19 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         _offer = null; // before anything awaits
         if (cell != shown.Cell || type != shown.Type)
         {
-            player.SendChatInfo("O pedido não corresponde à melhoria que foi mostrada.");
+            player.SendText(Texts.Upgrade.Mismatch);
             return;
         }
 
         if (Check(player, shown.Item, shown.Scroll, shown.Npc, out var now) is { } refusal)
         {
-            if (refusal.Length > 0) player.SendChatInfo(refusal);
+            player.SendText(refusal);
             return;
         }
 
         if (!shown.Same(now!))
         {
-            player.SendChatInfo("Os valores da melhoria mudaram. Mostra o item outra vez.");
+            player.SendText(Texts.Upgrade.ValuesChanged);
             return;
         }
 
@@ -195,13 +196,13 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         var cost = now!.Row.Cost;
         if (player.GetPoint(EPoint.GOLD) < cost)
         {
-            player.SendChatInfo($"Não tens yang suficiente: a melhoria custa {cost}.");
+            player.SendText(Texts.Upgrade.NotEnoughYangFor, cost);
             return;
         }
 
         if (Plan(player, item, shown.Scroll, now.Row, out var uses) is { } missing)
         {
-            player.SendChatInfo(missing);
+            player.SendText(Texts.Upgrade.MissingMaterials, missing.Count, missing.Name);
             return;
         }
 
@@ -223,98 +224,98 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
         }
         catch (Exception e) when (e is DeadLetterException or WriteBehindStoppedException)
         {
-            player.SendChatInfo("Não foi possível gravar a melhoria. Nada foi cobrado.");
+            player.SendText(Texts.Upgrade.NotSaved);
             throw;
         }
         catch (WriteOutcomeUnknownException)
         {
             // it may have been written: nothing is given back and the session ends; the next login shows what the database has
-            player.SendText(Texts.RefineOutcomeUnknown);
+            player.SendText(Texts.Upgrade.OutcomeUnknown);
             throw;
         }
 
         // decided and written: now the player sees it
         var name = Name(vnum != 0 && items.GetItem(vnum) is { } result ? result : proto);
-        player.SendChatInfo(outcome switch
+        player.SendText(outcome switch
         {
-            RefineOutcome.Upgraded => $"A melhoria correu bem: {name}.",
-            RefineOutcome.Destroyed => "A melhoria falhou e o item foi destruído.",
-            RefineOutcome.Downgraded => $"A melhoria falhou e o item desceu um nível: {name}.",
-            _ => "A melhoria falhou. O item ficou como estava.",
-        });
+            RefineOutcome.Upgraded => Texts.Upgrade.Succeeded,
+            RefineOutcome.Destroyed => Texts.Upgrade.Destroyed,
+            RefineOutcome.Downgraded => Texts.Upgrade.Downgraded,
+            _ => Texts.Upgrade.Failed,
+        }, name);
         player.SendChatCommand(success ? "RefineSuceeded" : "RefineFailed");
     }
 
-    /// <summary>Why the offer can't be made or kept (null: it can, <paramref name="offer"/> is it; "": say nothing)</summary>
-    private string? Check(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc, out Offer? offer)
+    /// <summary>Why the offer can't be made or kept (null: it can, <paramref name="offer"/> is it; Text.None: say nothing)</summary>
+    private Text? Check(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc, out Offer? offer)
     {
         offer = null;
         if (player.Dead || player.CurrentQuest is not null)
         {
-            return "";
+            return Text.None;
         }
 
         if (tables.Rows.Count == 0)
         {
-            return "A melhoria de itens está desligada neste servidor.";
+            return Texts.Upgrade.Disabled;
         }
 
         if (player.Trade is not null || player.SashWindow.IsOpen || player.WarpTo is not null)
         {
-            return "Não podes melhorar itens durante uma troca, com a janela da faixa aberta ou a mudar de mapa.";
+            return Texts.Upgrade.Busy;
         }
 
         if (player.PendingTrades > 0)
         {
-            return "A troca ainda está a ser guardada. Tenta outra vez daqui a pouco.";
+            return Texts.Trade.StillSaving;
         }
 
         if (npc is not null && (npc.Map != player.Map || player.DistanceTo(npc) > MAX_DISTANCE))
         {
-            return "O ferreiro está longe demais.";
+            return Texts.Upgrade.BlacksmithTooFar;
         }
 
         if (!InBag(player, item) || (scroll is not null && (!InBag(player, scroll) || ReferenceEquals(item, scroll))))
         {
-            return "O item mudou de sítio. Mostra-o outra vez.";
+            return Texts.Upgrade.ItemMoved;
         }
 
         if (player.IsHeld(item) || (scroll is not null && player.IsHeld(scroll)))
         {
-            return "Este item não está disponível agora (em troca, na janela da faixa, expirado ou a ser gravado).";
+            return Texts.Upgrade.ItemUnavailable;
         }
 
         if (item.Count != 1)
         {
-            return "Só podes melhorar um item de cada vez. Separa a pilha primeiro.";
+            return Texts.Upgrade.OneAtATime;
         }
 
         if (items.GetItem(item.ItemId) is not { } proto)
         {
-            return "";
+            return Text.None;
         }
 
         // another size would not match the cells the item holds in the bag
         if (proto.UpgradeId == 0 || items.GetItem(proto.UpgradeId) is not { } next || next.Size != proto.Size)
         {
-            return "Este item já está no nível máximo ou não pode ser melhorado.";
+            return Texts.Upgrade.MaxLevel;
         }
 
         if (scroll is not null && !tables.Scrolls.ContainsKey(scroll.ItemId))
         {
-            return "";
+            return Text.None;
         }
 
         if (Refine.Row(proto, tables) is not { } row)
         {
-            return "Este item não pode ser melhorado aqui.";
+            return Texts.Upgrade.NotHere;
         }
 
         var rule = scroll is null ? null : tables.Scrolls[scroll.ItemId];
         var level = Refine.Level(proto);
         if (!Refine.Allows(rule, level))
         {
-            return "Este pergaminho não funciona neste nível de melhoria.";
+            return Texts.Upgrade.ScrollWrongLevel;
         }
 
         offer = new Offer(item, scroll, npc, Refine.ClientType(rule), (byte)item.Position, proto.UpgradeId, row,
@@ -326,14 +327,14 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
     /// The scroll and the materials to take (stack by stack, in the order of the bag), or what is missing. Every item
     /// is counted once: a stack never gives more than it holds.
     /// </summary>
-    private string? Plan(PlayerEntity player, ItemInstance item, ItemInstance? scroll, RefineRow row,
+    private (uint Count, string Name)? Plan(PlayerEntity player, ItemInstance item, ItemInstance? scroll, RefineRow row,
         out List<(ItemInstance Item, byte Uses)> uses)
     {
         var taken = new Dictionary<ItemInstance, byte>(ReferenceEqualityComparer.Instance);
         if (scroll is not null) taken[scroll] = 1;
         var stacks = player.Inventory.Items.Where(x => InBag(player, x) && !ReferenceEquals(x, item) && !player.IsHeld(x))
             .OrderBy(x => x.Position).ToList();
-        string? missing = null;
+        (uint Count, string Name)? missing = null;
         foreach (var (vnum, count) in row.Materials)
         {
             var left = count;
@@ -350,7 +351,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             if (left > 0)
             {
                 var proto = items.GetItem(vnum);
-                missing ??= $"Faltam materiais: {left}x {(proto is null ? vnum.ToString() : Name(proto))}.";
+                missing ??= (left, proto is null ? vnum.ToString(CultureInfo.InvariantCulture) : Name(proto));
             }
         }
 

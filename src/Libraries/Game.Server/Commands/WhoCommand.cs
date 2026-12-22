@@ -23,8 +23,8 @@ public class WhoCommand : ICommandHandler
         var empire3Count = players.Count(x => x.Empire == EEmpire.JINNO);
         var thisServer = _server.Connections.Length;
 
-        context.Player.SendChatInfo(
-            $"Total [{allPlayers}] {empire1Count} / {empire2Count} / {empire3Count} (this server {thisServer})");
+        context.Player.SendText(Texts.Gm.WhoPlayers, allPlayers, thisServer);
+        context.Player.SendText(Texts.Gm.WhoEmpires, empire1Count, empire2Count, empire3Count);
 
         return Task.CompletedTask;
     }

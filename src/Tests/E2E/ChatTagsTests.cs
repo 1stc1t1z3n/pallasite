@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
+using Pallasite.Game;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -14,7 +15,7 @@ namespace E2E;
 /// </summary>
 public sealed class ChatTagsTests(TestServer server) : IClassFixture<TestServer>
 {
-    private const string Needed = "Precisas de Vidro da Perspicácia.";
+    private static readonly string Needed = Texts.Chat.Needed.Format(Language.Pt, "Vidro da Perspicácia");
     private const string Link = "|cfff1e6c0|Hitem:10:0:0:0:0|h[Espada]|h|r";
 
     [Fact]

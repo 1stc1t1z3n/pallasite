@@ -1,0 +1,74 @@
+using Pallasite.API;
+
+namespace Pallasite.Game;
+
+public static partial class Texts
+{
+    /// <summary>Parties; {0} is a player's name</summary>
+    public static class Party
+    {
+        public static readonly Text NotFound = new("party.not-found",
+            "<Grupo> Jogador não encontrado.",
+            "<Party> Player not found.");
+
+        public static readonly Text LeaderInvitesOnly = new("party.leader-invites-only",
+            "<Grupo> Só o líder pode convidar membros para o grupo.",
+            "<Party> Only the leader can invite members to the party.");
+
+        public static readonly Text DifferentEmpire = new("party.different-empire",
+            "<Grupo> Não podes formar um grupo com jogadores de outro reino.",
+            "<Party> You cannot form a party with players of another empire.");
+
+        public static readonly Text LevelGap = new("party.level-gap",
+            "<Grupo> Só podes convidar jogadores até 30 níveis acima ou abaixo do teu.",
+            "<Party> You can only invite players up to 30 levels above or below yours.");
+
+        public static readonly Text AlreadyInParty = new("party.already-in-party",
+            "<Grupo> {0} já está num grupo.",
+            "<Party> {0} is already in a party.");
+
+        public static readonly Text Full = new("party.full",
+            "<Grupo> Não podes convidar mais membros para o grupo.",
+            "<Party> You cannot invite more members to the party.");
+
+        public static readonly Text Disbanded = new("party.disbanded",
+            "<Grupo> O grupo foi desfeito.",
+            "<Party> The party was disbanded.");
+
+        public static readonly Text Declined = new("party.declined",
+            "<Grupo> {0} recusou o convite para o grupo.",
+            "<Party> {0} declined the party invitation.");
+
+        public static readonly Text InviterGone = new("party.inviter-gone",
+            "<Grupo> Não foi possível encontrar quem te convidou.",
+            "<Party> The player who invited you could not be found.");
+
+        public static readonly Text FullCannotJoin = new("party.full-cannot-join",
+            "<Grupo> O grupo está cheio, não te podes juntar.",
+            "<Party> The party is full, you cannot join.");
+
+        public static readonly Text CannotAccept = new("party.cannot-accept",
+            "<Grupo> Não podes aceitar o convite para o grupo.",
+            "<Party> You cannot accept the party invitation.");
+
+        public static readonly Text Joined = new("party.joined",
+            "<Grupo> {0} entrou no grupo.",
+            "<Party> {0} joined the party.");
+
+        public static readonly Text YouJoined = new("party.you-joined",
+            "<Grupo> Entraste no grupo de {0}.",
+            "<Party> You joined {0}'s party.");
+
+        public static readonly Text LeaderKicksOnly = new("party.leader-kicks-only",
+            "<Grupo> Só o líder pode expulsar membros do grupo.",
+            "<Party> Only the leader can kick members from the party.");
+
+        public static readonly Text YouLeft = new("party.you-left",
+            "<Grupo> Saíste do grupo.",
+            "<Party> You left the party.");
+
+        public static readonly Text YouWereKicked = new("party.you-were-kicked",
+            "<Grupo> Foste expulso do grupo.",
+            "<Party> You were kicked from the party.");
+    }
+}

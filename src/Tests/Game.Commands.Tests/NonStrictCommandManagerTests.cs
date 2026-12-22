@@ -47,6 +47,6 @@ public class NonStrictCommandManagerTests
         _commandManager.Register(typeof(SetJobCommand).Namespace!, typeof(SetJobCommand).Assembly);
         await _commandManager.HandleAsync(_connection, "/setjob b");
 
-        _chatInfos.Should().BeEquivalentTo(["Command validation failed:", "  value pos. 0    Required."]);
+        _chatInfos.Should().BeEquivalentTo([CommandTexts.InvalidArguments.Format(Language.Pt), "  value pos. 0    Required."]);
     }
 }

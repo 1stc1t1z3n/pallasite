@@ -26,13 +26,13 @@ public class AffectAddCommand : ICommandHandler<AffectAddCommandOptions>
 
         if (target is not PlayerEntity player)
         {
-            context.Player.SendChatMessage("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
             return Task.CompletedTask;
         }
 
         if (!Enum.TryParse<EApplyType>(context.Arguments.ApplyType, ignoreCase: true, out var applyType))
         {
-            context.Player.SendChatMessage($"Unknown apply type: {context.Arguments.ApplyType}");
+            context.Player.SendText(Texts.Gm.UnknownApply, context.Arguments.ApplyType);
             return Task.CompletedTask;
         }
 
@@ -41,8 +41,8 @@ public class AffectAddCommand : ICommandHandler<AffectAddCommandOptions>
         player.AddAffect(affectType, applyType, context.Arguments.Value, 0,
             context.Arguments.Duration, 0);
 
-        context.Player.SendChatMessage(
-            $"Added affect {applyType} +{context.Arguments.Value} for {context.Arguments.Duration}s on {player.Name}");
+        context.Player.SendText(Texts.Gm.AffectAdded, $"{applyType} +{context.Arguments.Value}",
+            context.Arguments.Duration, player.Name);
 
         return Task.CompletedTask;
     }

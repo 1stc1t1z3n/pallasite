@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -16,31 +17,81 @@ namespace Game.Tests;
 /// <summary>The texts players read, in pt and en: every one complete, each player in its own language</summary>
 public class TextsTests
 {
-    public static TheoryData<string> CoreTexts()
-    {
-        var data = new TheoryData<string>();
-        foreach (var text in All(typeof(Texts))) data.Add(text.Id);
-        return data;
-    }
-
+    /// <summary>Every <see cref="Text"/> field of <paramref name="type"/> and of the classes nested in it</summary>
     private static IEnumerable<Text> All(Type type) =>
         type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-            .Where(f => f.FieldType == typeof(Text)).Select(f => (Text)f.GetValue(null)!);
+            .Where(f => f.FieldType == typeof(Text)).Select(f => (Text)f.GetValue(null)!)
+            .Concat(type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).SelectMany(All));
 
-    [Theory]
-    [MemberData(nameof(CoreTexts))]
-    public void EveryCoreText_HasBothLanguages_WithTheSamePlaceholders(string id)
+    /// <summary>The server's texts: <see cref="Texts"/>, and the command manager's, a library below it</summary>
+    private static IEnumerable<Text> Core() => All(typeof(Texts)).Concat(All(typeof(CommandTexts)));
+
+    [Fact]
+    public void EveryCoreText_HasBothLanguages_WithTheSamePlaceholders()
     {
-        var text = All(typeof(Texts)).Single(t => t.Id == id);
-        text.Problem.Should().BeNull();
-        text.Template(Language.Pt).Should().NotBeNullOrWhiteSpace();
-        text.Template(Language.En).Should().NotBeNullOrWhiteSpace();
+        var texts = Core().ToList();
+        texts.Where(t => t.Problem is not null || string.IsNullOrWhiteSpace(t.Template(Language.Pt)) ||
+                         string.IsNullOrWhiteSpace(t.Template(Language.En)))
+            .Select(t => $"{t.Id}: {t.Problem ?? "empty"}").Should().BeEmpty();
+        texts.Should().HaveCountGreaterThan(100);
+    }
+
+    /// <summary>A chat line, or a page or choice of a quest written in code, given as a string literal</summary>
+    private static readonly Regex LiteralChat =
+        new(@"\.(SendChat(Info|Message)?|SendText)\(\s*\$?@?""", RegexOptions.Compiled);
+
+    private static readonly Regex LiteralQuestPage =
+        new(@"(?<![\w.])(Text\(|ChoiceAsync\(\s*\w+\s*,)\s*\$?@?""", RegexOptions.Compiled);
+
+    /// <summary>The literals that stay, and why: none of them is in a language</summary>
+    private static readonly (string File, string Snippet, string Why)[] Exceptions =
+    [
+        ("CommandManager.cs", "$\"- /{handler.Key}\"", "a command's name in /help's list"),
+        ("GotoCommand.cs", "$\"- {map.Name}\"", "a map's name in /goto's list"),
+        ("StateCommand.cs", "", "the original's /state dump, in its codes (LEV, HP, ATT, RESISTANCES...)"),
+        ("TestQuest.cs", "", "an example of the quest API, not registered"),
+    ];
+
+    /// <summary>
+    /// Every message a player reads comes from a <see cref="Text"/>: a chat line sent as a literal (or interpolated)
+    /// string, or a quest page written in code, is a text left out of Texts
+    /// </summary>
+    [Fact]
+    public void NoChatLine_IsWrittenOutsideTheTexts()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "Pallasite.slnx"))) root = Path.GetDirectoryName(root)!;
+        var obj = $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}";
+        var quest = $"{Path.DirectorySeparatorChar}Quest{Path.DirectorySeparatorChar}";
+        var found = new List<string>();
+        foreach (var dir in new[] { "Libraries", "CorePluginAPI", "Core" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, dir), "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Contains(obj, StringComparison.Ordinal)) continue;
+                var name = Path.GetFileName(file);
+                var source = File.ReadAllText(file);
+                var matches = LiteralChat.Matches(source).AsEnumerable();
+                if (file.Contains(quest, StringComparison.Ordinal))
+                    matches = matches.Concat(LiteralQuestPage.Matches(source));
+                foreach (var match in matches)
+                {
+                    var end = source.IndexOf('\n', match.Index);
+                    var line = source[match.Index..(end < 0 ? source.Length : end)].Trim();
+                    if (Exceptions.Any(e => e.File == name && line.Contains(e.Snippet, StringComparison.Ordinal)))
+                        continue;
+                    found.Add($"{name}:{source.AsSpan(0, match.Index).Count('\n') + 1}: {line}");
+                }
+            }
+        }
+
+        string.Join(Environment.NewLine, found).Should().BeEmpty();
     }
 
     [Fact]
     public void TheKeys_AreUnique()
     {
-        var ids = All(typeof(Texts)).Select(t => t.Id).ToList();
+        var ids = Core().Select(t => t.Id).ToList();
         ids.Should().OnlyHaveUniqueItems();
     }
 
@@ -156,7 +207,7 @@ public class TextsTests
 
         connection.Locale.Should().Be("en");
         connection.Packets.OfType<ChatOutcoming>().Select(m => m.Message).Should()
-            .Equal("Language: English.", Texts.LanguageNotSaved.Format(Language.En));
+            .Equal("Language: English.", Texts.Commands.LanguageNotSaved.Format(Language.En));
     }
     private static Task RunAsync(LanguageCommand command, IPlayerEntity player, string language) =>
         command.ExecuteAsync(new CommandContext<LanguageCommandOptions>(player, new LanguageCommandOptions { Language = language }));

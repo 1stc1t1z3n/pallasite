@@ -37,7 +37,7 @@ public class ReloadPermissionsCommand : ICommandHandler<ReloadPermissionsCommand
             await Task.WhenAll(players.Select(x => x.ReloadPermissionsAsync()));
         }
 
-        context.Player.SendChatInfo("Permissions reloaded");
+        context.Player.SendText(Texts.Gm.PermissionsReloaded);
     }
 }
 

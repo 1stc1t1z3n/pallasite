@@ -45,7 +45,7 @@ public sealed class PvpRulesTests(TestServer server) : IClassFixture<TestServer>
 
         await red.ChatAsync("/pvp Pb1", ct);
 
-        await WaitToldAsync(red, redPlayer, Texts.PvpTooFar, "Pb1", ct);
+        await WaitToldAsync(red, redPlayer, Texts.Duels.TooFar, "Pb1", ct);
         await blue.SyncAsync(ct);
         blue.PacketLog.Select(p => p.Packet).OfType<Pvp>().Should().BeEmpty();
     }
@@ -64,14 +64,14 @@ public sealed class PvpRulesTests(TestServer server) : IClassFixture<TestServer>
         await blue.ChatAsync("/pvp_refuse Pr2", ct);
 
         await red.WaitForAsync<Pvp>(p => p.Mode == 0, HeadlessClient.DefaultTimeout, ct);
-        await WaitToldAsync(red, redPlayer, Texts.PvpRefused, "Pb2", ct);
+        await WaitToldAsync(red, redPlayer, Texts.Duels.Refused, "Pb2", ct);
         await red.SendAsync(new Attack { Vid = bluePlayer.Vid }, ct);
         await red.SyncAsync(ct);
         bluePlayer.Health.Should().Be(health);
 
         // asked again at once: the pause of the asker holds
         await red.ChatAsync("/pvp Pb2", ct);
-        await WaitToldAsync(red, redPlayer, Texts.PvpAskerBusy, "", ct);
+        await WaitToldAsync(red, redPlayer, Texts.Duels.AskerBusy, "", ct);
     }
 
     [Fact]
@@ -83,12 +83,12 @@ public sealed class PvpRulesTests(TestServer server) : IClassFixture<TestServer>
         await using var __ = blue;
 
         await blue.ChatAsync("/pvp_block on", ct);
-        await WaitToldAsync(blue, bluePlayer, Texts.PvpBlockOn, "", ct);
+        await WaitToldAsync(blue, bluePlayer, Texts.Duels.BlockOn, "", ct);
         await red.ChatAsync("/pvp Pb7", ct);
 
-        await WaitToldAsync(red, redPlayer, Texts.PvpBlocked, "Pb7", ct);
+        await WaitToldAsync(red, redPlayer, Texts.Duels.Blocked, "Pb7", ct);
         await blue.ChatAsync("/pvp_block off", ct);
-        await WaitToldAsync(blue, bluePlayer, Texts.PvpBlockOff, "", ct);
+        await WaitToldAsync(blue, bluePlayer, Texts.Duels.BlockOff, "", ct);
     }
 
     [Fact]

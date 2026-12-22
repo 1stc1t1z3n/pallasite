@@ -11,7 +11,7 @@ public class KillCommand : ICommandHandler<KillCommandOptions>
         var target = context.Player.Map?.World.GetPlayer(context.Arguments.Player);
         if (target is null)
         {
-            context.Player.SendChatInfo("Target player does not exist.");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
         }
         else
         {

@@ -37,7 +37,7 @@ public class SpawnMapRandomCommand : ICommandHandler<SpawnMapRandomCommandOption
         var proto = _monsterManager.GetMonster(context.Arguments.MonsterId);
         if (proto is null)
         {
-            context.Player.SendChatInfo("No monster found with the specified id");
+            context.Player.SendText(Texts.Gm.NoMonster);
             return Task.CompletedTask;
         }
 
@@ -54,7 +54,7 @@ public class SpawnMapRandomCommand : ICommandHandler<SpawnMapRandomCommandOption
 
         var localX = (uint)((x - map.Position.X) / (float)Map.SPAWN_POSITION_MULTIPLIER);
         var localY = (uint)((y - map.Position.Y) / (float)Map.SPAWN_POSITION_MULTIPLIER);
-        context.Player.SendChatInfo($"Monster spawned at ({localX}|{localY})");
+        context.Player.SendText(Texts.Gm.MonsterSpawned, localX, localY);
 
         return Task.CompletedTask;
     }

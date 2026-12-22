@@ -34,7 +34,7 @@ public sealed class LanguageCommand(IAccountLanguageWriter writer, TimeProvider 
         var player = context.Player;
         if (Languages.Parse(context.Arguments.Language) is not { } language)
         {
-            player.SendText(Texts.LanguageUsage);
+            player.SendText(Texts.Commands.LanguageUsage);
             return;
         }
 
@@ -42,7 +42,7 @@ public sealed class LanguageCommand(IAccountLanguageWriter writer, TimeProvider 
         // before the change: what the connection has is what the account has (or the default it would get)
         var state = States.GetValue(connection, static c => new Saving { Saved = Languages.Of(c) });
         connection.Locale = Languages.Code(language);
-        player.SendText(Texts.LanguageChanged);
+        player.SendText(Texts.Commands.LanguageChanged);
         if (state.Busy || connection.AccountId is not { } accountId) return; // a save in progress takes the last choice
 
         state.Busy = true;
@@ -66,7 +66,7 @@ public sealed class LanguageCommand(IAccountLanguageWriter writer, TimeProvider 
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     logger.LogWarning(e, "The language of {Player} could not be saved", player.Name);
-                    player.SendText(Texts.LanguageNotSaved);
+                    player.SendText(Texts.Commands.LanguageNotSaved);
                     return; // the next /language tries again
                 }
             }

@@ -69,13 +69,13 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (player.Connection.AccountId is not { } account || player.WriteBehind is null ||
             player.StorageRepository is null || player.SharedCache is null)
         {
-            player.SendText(Texts.StorageNotAvailable);
+            player.SendText(Texts.Storage.NotAvailable);
             return;
         }
 
         if (!CanStart(player) || !Near(player, npc))
         {
-            player.SendText(Texts.StorageNotNow);
+            player.SendText(Texts.Storage.NotNow);
             return;
         }
 
@@ -119,7 +119,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
         if (!got)
         {
-            p.SendText(Texts.StorageOpenElsewhere);
+            p.SendText(Texts.Storage.OpenElsewhere);
             Close(p, notify: false);
             return;
         }
@@ -153,7 +153,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 if (epoch != _epoch) return;
                 if (renewed == 0)
                 {
-                    p.SendText(Texts.StorageOpenElsewhere);
+                    p.SendText(Texts.Storage.OpenElsewhere);
                     Close(p);
                     return;
                 }
@@ -233,7 +233,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 logger.LogError(e, "Reading the storage of an account failed");
                 if (epoch == _epoch)
                 {
-                    p.SendText(Texts.StorageFailed);
+                    p.SendText(Texts.Storage.Failed);
                     Close(p);
                 }
 
@@ -245,7 +245,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             if (settings.LockedUntil is { } until && until > now)
             {
                 p.Connection.Send(new SafeboxWrongPassword());
-                p.SendText(Texts.StorageLocked, Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes)));
+                p.SendText(Texts.Storage.Locked, Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes)));
                 Close(p);
                 return;
             }
@@ -274,7 +274,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 logger.LogError(e, "Reading the storage of an account failed");
                 if (epoch == _epoch)
                 {
-                    p.SendText(Texts.StorageFailed);
+                    p.SendText(Texts.Storage.Failed);
                     Close(p);
                 }
 
@@ -313,8 +313,8 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
         if (epoch != _epoch) return;
         p.Connection.Send(new SafeboxWrongPassword());
-        if (!saved) p.SendText(Texts.StorageFailed);
-        else if (locked) p.SendText(Texts.StorageLocked, (int)LockTime.TotalMinutes);
+        if (!saved) p.SendText(Texts.Storage.Failed);
+        else if (locked) p.SendText(Texts.Storage.Locked, (int)LockTime.TotalMinutes);
         Close(p);
     }
 
@@ -330,7 +330,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         {
             if (closeOnFailure && epoch == _epoch)
             {
-                p.SendText(Texts.StorageFailed);
+                p.SendText(Texts.Storage.Failed);
                 Close(p);
             }
 
@@ -344,7 +344,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (!Ready(p) || _checking) return;
         if (!StoragePassword.IsValid(newPassword))
         {
-            p.SendText(Texts.StorageBadPassword, StoragePassword.MaxLength);
+            p.SendText(Texts.Storage.BadPassword, StoragePassword.MaxLength);
             return;
         }
 
@@ -369,7 +369,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             if (!await SaveSettingsAsync(p, next, epoch)) return;
             if (epoch != _epoch) return;
             _settings = next;
-            p.SendText(Texts.StoragePasswordChanged);
+            p.SendText(Texts.Storage.PasswordChanged);
         }
         finally
         {
@@ -498,16 +498,16 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         switch (outcome)
         {
             case Outcome.Failed:
-                p.SendText(Texts.StorageFailed);
+                p.SendText(Texts.Storage.Failed);
                 break;
             case Outcome.Conflict:
                 logger.LogWarning("A storage move was refused: the rows were not as they were read");
-                p.SendText(Texts.StorageConflict);
+                p.SendText(Texts.Storage.Conflict);
                 if (epoch == _epoch) Close(p);
                 break;
             case Outcome.Unknown:
                 logger.LogError("A storage move may or may not have been written: the window is closed");
-                p.SendText(Texts.StorageFailed);
+                p.SendText(Texts.Storage.Failed);
                 // the bag in memory may say the opposite of the database: nothing is put back and the session ends (KnownNotWritten)
                 if (endsSession is not null) p.KnownNotWritten(new WriteOutcomeUnknownException(endsSession), true, endsSession);
                 if (epoch == _epoch) Close(p);
@@ -566,7 +566,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (items.GetItem(item.ItemId) is not { } proto) return;
         if ((proto.AntiFlags & (uint)EAntiFlags.SAFEBOX) != 0)
         {
-            p.SendText(Texts.StorageCannotStore);
+            p.SendText(Texts.Storage.CannotStore);
             return;
         }
 
@@ -635,7 +635,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         {
             if (item.Position != position) p.Inventory.RemoveItem(item); // took another cell: the cell asked for was not free
             (item.PlayerId, item.Position) = (0, slot);
-            p.SendText(Texts.StorageBagFull);
+            p.SendText(Texts.Storage.BagFull);
             return;
         }
 
@@ -855,7 +855,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
                 if (words.Length == 3) await ChangePasswordAsync(p, words[1], words[2]);
                 return true;
             case "/mall_password":
-                p.SendText(Texts.MallNotAvailable);
+                p.SendText(Texts.Storage.MallNotAvailable);
                 return true;
             case "/mall_close":
                 return true;

@@ -21,7 +21,7 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
     {
         if (ctx.Connection.Player!.Player.GuildId is null)
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+            ctx.Connection.Player.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
@@ -29,12 +29,12 @@ public class GuildRankChangeHandler : IGamePacketHandler<GuildRankChangePacket>
 
         if (!await _guildManager.IsLeaderAsync(ctx.Connection.Player!.Player.Id, token))
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não tens permissão para alterar um cargo.");
+            ctx.Connection.Player.SendText(Texts.Guild.NoRankPermission);
             return;
         }
         else if (ctx.Packet.Position == GuildConstants.LEADER_RANK_POSITION)
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não podes alterar as permissões do líder da guild.");
+            ctx.Connection.Player.SendText(Texts.Guild.LeaderRankLocked);
             return;
         }
 

@@ -183,11 +183,11 @@ public class PvpManagerTests
 
         _pvp.Request(a, b);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpTooFar, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.TooFar, b.Name));
         watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
         b.Connection.DidNotReceive().Send(Arg.Any<ChatOutcoming>());
         _pvp.Refuse(b, a);
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpNothingToRefuse, a.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.NothingToRefuse, a.Name));
     }
 
     [Theory]
@@ -214,7 +214,7 @@ public class PvpManagerTests
         _pvp.Request(b, a);
 
         _pvp.IsFight(1, 2).Should().BeFalse();
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpTooFar, a.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.TooFar, a.Name));
     }
 
     [Fact]
@@ -228,8 +228,8 @@ public class PvpManagerTests
         _pvp.Request(a, b);
         _pvp.Request(b, a);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpSameParty, b.Name));
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpSameParty, a.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.SameParty, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.SameParty, a.Name));
         watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
         _pvp.CanAttack(a, b).Should().BeFalse();
     }
@@ -255,8 +255,8 @@ public class PvpManagerTests
 
         _pvp.Refuse(b, a);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpRefused, b.Name));
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpRefusedYou, a.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Refused, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.RefusedYou, a.Name));
         ShouldHaveSeen(a, b, a, 0);
         watcher.Connection.DidNotReceive().Send(Arg.Is<Pvp>(p => p.Mode == 0));
         _pvp.Request(b, a); // starts a new challenge, not the fight
@@ -271,8 +271,8 @@ public class PvpManagerTests
 
         _pvp.Refuse(a, b);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpWithdrawnYou, b.Name));
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpWithdrawn, a.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.WithdrawnYou, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.Withdrawn, a.Name));
         _pvp.Request(b, a);
         _pvp.IsFight(1, 2).Should().BeFalse();
     }
@@ -287,8 +287,8 @@ public class PvpManagerTests
         _pvp.Refuse(a, c);
 
         _pvp.IsFight(1, 2).Should().BeTrue();
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpNothingToRefuse, a.Name));
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpNothingToRefuse, c.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.NothingToRefuse, a.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.NothingToRefuse, c.Name));
     }
 
     [Fact]
@@ -298,12 +298,12 @@ public class PvpManagerTests
         _pvp.Request(a, b);
 
         Wait(PvpManager.ChallengeExpiry - TimeSpan.FromSeconds(1));
-        ShouldNotHaveBeenTold(a, Say(a, Texts.PvpExpired, b.Name));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.Expired, b.Name));
         Wait(TimeSpan.FromSeconds(1));
 
         ShouldHaveSeen(b, b, a, 0);
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpExpired, b.Name));
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpExpired, a.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Expired, b.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.Expired, a.Name));
         _pvp.Request(b, a); // too late to accept: it is a new challenge
         _pvp.IsFight(1, 2).Should().BeFalse();
     }
@@ -339,12 +339,12 @@ public class PvpManagerTests
 
         _pvp.Request(a, c);
 
-        ShouldHaveBeenTold(a, Say0(a, Texts.PvpAskerBusy));
-        ShouldNotHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, c.Name));
+        ShouldHaveBeenTold(a, Say0(a, Texts.Duels.AskerBusy));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, c.Name));
 
         Wait(PvpManager.AskerWait);
         _pvp.Request(a, c);
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, c.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, c.Name));
     }
 
     [Fact]
@@ -355,8 +355,8 @@ public class PvpManagerTests
 
         _pvp.Request(c, b);
 
-        ShouldNotHaveBeenTold(c, Say(c, Texts.PvpTargetBusy, b.Name));
-        ShouldHaveBeenTold(c, Say(c, Texts.PvpChallengeSent, b.Name));
+        ShouldNotHaveBeenTold(c, Say(c, Texts.Duels.TargetBusy, b.Name));
+        ShouldHaveBeenTold(c, Say(c, Texts.Duels.ChallengeSent, b.Name));
     }
 
     [Fact]
@@ -369,10 +369,10 @@ public class PvpManagerTests
 
         _pvp.Request(a, b);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpTargetBusy, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.TargetBusy, b.Name));
         Wait(PvpManager.PairWait);
         _pvp.Request(a, b);
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
     }
 
     [Fact]
@@ -388,11 +388,11 @@ public class PvpManagerTests
 
         _pvp.Request(a, targets[3]);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpTooMany, PvpManager.MaxWaiting));
-        ShouldNotHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, targets[3].Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.TooMany, PvpManager.MaxWaiting));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, targets[3].Name));
         _pvp.Request(targets[0], a); // answered: it is a fight now, not a waiting challenge
         _pvp.Request(a, targets[3]);
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, targets[3].Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, targets[3].Name));
     }
 
     [Fact]
@@ -409,7 +409,7 @@ public class PvpManagerTests
         Wait(PvpManager.ChallengeExpiry);
         _pvp.Request(a, targets[3]);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, targets[3].Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, targets[3].Name));
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public class PvpManagerTests
 
         _pvp.Request(a, b);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpAlreadyAsked, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.AlreadyAsked, b.Name));
         b.Connection.Received(1).Send(Arg.Any<Pvp>());
         b.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(m => m.Message.Contains(a.Name)));
     }
@@ -512,15 +512,15 @@ public class PvpManagerTests
 
         _pvp.Request(a, b);
 
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpBlocked, b.Name));
-        ShouldNotHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.Blocked, b.Name));
+        ShouldNotHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
         b.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
         watcher.Connection.DidNotReceive().Send(Arg.Any<Pvp>());
         _events.Count.Should().Be(0);
         _pvp.SetBlocked(b).Should().BeFalse("without a word it switches");
         Wait(PvpManager.AskerWait);
         _pvp.Request(a, b);
-        ShouldHaveBeenTold(a, Say(a, Texts.PvpChallengeSent, b.Name));
+        ShouldHaveBeenTold(a, Say(a, Texts.Duels.ChallengeSent, b.Name));
     }
 
     [Fact]
@@ -546,7 +546,7 @@ public class PvpManagerTests
 
         _pvp.Request(b, a);
 
-        ShouldHaveBeenTold(b, Say(b, Texts.PvpSameParty, a.Name));
+        ShouldHaveBeenTold(b, Say(b, Texts.Duels.SameParty, a.Name));
         _pvp.CanAttack(a, b).Should().BeFalse();
         _pvp.IsFight(1, 2).Should().BeFalse();
     }

@@ -54,7 +54,7 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
         {
             sender.Connection.Send(new WhisperOutcoming
             {
-                Type = WhisperType.ERROR, NameFrom = ctx.Packet.NameTo, Message = ChatTags.Needed(_itemManager)
+                Type = WhisperType.ERROR, NameFrom = ctx.Packet.NameTo, Message = ChatTags.Needed(_itemManager, sender.Language)
             });
             return;
         }

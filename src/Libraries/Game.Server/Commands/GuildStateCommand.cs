@@ -19,12 +19,12 @@ public class GuildStateCommand : ICommandHandler<GuildStateCommandOptions>
         var guild = await _guildManager.GetGuildByNameAsync(context.Arguments.Name);
         if (guild is null)
         {
-            context.Player.SendChatInfo("Guild not found");
+            context.Player.SendText(Texts.Guild.NotFound);
             return;
         }
 
-        context.Player.SendChatInfo($"Guild ID: {guild.Id}");
-        context.Player.SendChatInfo($"Guild Master ID: {guild.OwnerId}");
+        context.Player.SendText(Texts.Gm.GuildId, guild.Id);
+        context.Player.SendText(Texts.Gm.GuildOwnerId, guild.OwnerId);
         // TODO implement guild is in war
     }
 }
