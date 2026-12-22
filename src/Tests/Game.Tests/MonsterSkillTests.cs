@@ -344,6 +344,38 @@ public class MonsterSkillTests
         a.IsStunned.Should().BeFalse();
         root.Delete(true);
     }
+
+    [Fact]
+    public async Task TheBlow_PushesEachVictimAwayFromTheBoss_OnlyWithAPushInTheRowAsync()
+    {
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { PushUnits = 200 });
+        using var _1 = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        (a.PositionX, a.PositionY) = (boss.PositionX + 100, boss.PositionY);
+        (b.PositionX, b.PositionY) = (boss.PositionX, boss.PositionY - 100);
+        world.Tick(0);
+
+        Advance(world, caster, 3.0);
+
+        (a.PositionX, a.PositionY).Should().Be((boss.PositionX + 300, boss.PositionY));
+        (b.PositionX, b.PositionY).Should().Be((boss.PositionX, boss.PositionY - 300));
+        root.Delete(true);
+    }
+
+    [Fact]
+    public async Task ARowWithoutAPush_LeavesTheVictimsWhereTheyAreAsync()
+    {
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow());
+        using var _1 = world;
+        var a = world.Players[0];
+        (a.PositionX, a.PositionY) = (boss.PositionX + 100, boss.PositionY);
+        world.Tick(0);
+
+        Advance(world, caster, 3.0);
+
+        a.PositionX.Should().Be(boss.PositionX + 100);
+        root.Delete(true);
+    }
 }
 
 /// <summary>The blow's time from a motion file (docs/design/monster-skills.md): the first event of type 4, not the last value of the file</summary>

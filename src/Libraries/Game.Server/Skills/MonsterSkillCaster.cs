@@ -27,7 +27,7 @@ internal sealed class MonsterSkillCaster
     private readonly SkillProgram _program;
     private readonly MonsterSkillRow _row;
     private readonly int _level, _slot;
-    private readonly TimeSpan _cooldown, _warning;
+    private readonly TimeSpan _cooldown, _warning, _pushCooldown;
     private readonly double _firstMin, _firstMax, _stun; // the row's, kept inside the bounds of the options
     private readonly int _chance;
     private static readonly TimeSpan FightPause = TimeSpan.FromSeconds(10);
@@ -51,6 +51,7 @@ internal sealed class MonsterSkillCaster
         double? seconds = CompiledFormula.TryCompile(skill.CooldownPoly) is { } poly && poly.TryEvaluate(at, boss.Random, out var value) && value > 0 ? value : null;
         _cooldown = TimeSpan.FromSeconds(MonsterSkillsOptions.Bounded(seconds, MonsterSkillsOptions.MinCooldownSeconds,
             MonsterSkillsOptions.MaxCooldownSeconds, Math.Clamp(options.FallbackCooldownSeconds, MonsterSkillsOptions.MinCooldownSeconds, MonsterSkillsOptions.MaxCooldownSeconds)));
+        _pushCooldown = TimeSpan.FromSeconds(Math.Clamp(options.PushCooldownSeconds, 0, 60));
         var fallback = Math.Clamp(options.FallbackWarningSeconds, MonsterSkillsOptions.MinWarningSeconds, MonsterSkillsOptions.MaxWarningSeconds);
         _warning = TimeSpan.FromSeconds(MonsterSkillsOptions.Bounded(row.WarningSeconds > 0 ? row.WarningSeconds : motionHit?.TotalSeconds,
             MonsterSkillsOptions.MinWarningSeconds, MonsterSkillsOptions.MaxWarningSeconds, fallback));
@@ -111,7 +112,7 @@ internal sealed class MonsterSkillCaster
 
         if (ctx.ElapsedSince(at) < _warning) return;
         _castAt = null;
-        Land();
+        Land(ctx);
     }
 
     private bool AnyoneInReach()
@@ -150,7 +151,7 @@ internal sealed class MonsterSkillCaster
     }
 
     /// <summary>The blow: everyone in the radius now (not in a safe zone) takes the skill's damage, as a hit of the skill on a player</summary>
-    private void Land()
+    private void Land(TickContext ctx)
     {
         _victims.Clear();
         foreach (var other in _boss.NearbyEntities)
@@ -175,13 +176,13 @@ internal sealed class MonsterSkillCaster
 
         for (var i = 0; i < _victims.Count && !_boss.Dead; i++)
         {
-            Hit(_victims[i], main: i == mainIndex);
+            Hit(_victims[i], main: i == mainIndex, ctx);
         }
 
         _victims.Clear();
     }
 
-    private void Hit(PlayerEntity victim, bool main)
+    private void Hit(PlayerEntity victim, bool main, TickContext ctx)
     {
         if (victim.Dead || _program.Point is not { } formula) return;
         var random = _boss.Random;
@@ -222,6 +223,11 @@ internal sealed class MonsterSkillCaster
         if (main && _stun > 0 && dealt >= 0 && !victim.Dead && !victim.IsStunned && !victim.IsImmune(Entity.ImmuneStun))
         {
             victim.StartStun(TimeSpan.FromSeconds(_stun));
+        }
+
+        if (_row.PushUnits > 0 && !victim.Dead)
+        {
+            victim.Push(_boss.PositionX, _boss.PositionY, _row.PushUnits, cooldown: _pushCooldown, now: ctx.Timestamp);
         }
     }
 }

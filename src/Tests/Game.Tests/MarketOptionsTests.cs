@@ -25,6 +25,21 @@ public class MarketOptionsTests
     public void TheHold_IsBetweenTenAndThreeHundredSeconds(int seconds, bool valid) =>
         Assert.Equal(valid, Bind(("HoldSeconds", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))).HoldSecondsIsValid);
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(30, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void TheYangUnitWait_IsBetweenOneAndThreeHundredSeconds(int seconds, bool valid)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("Game:YangUnitWaitSeconds", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))]).Build();
+        var options = new GameOptions();
+        configuration.GetSection("Game").BindOptions(options);
+        Assert.Equal(valid, options.YangUnitWaitIsValid);
+    }
+
     [Fact]
     public void NothingConfigured_AllowsOneAndThreeDays() => Assert.Equal([24, 72], Bind().AllowedHours);
 

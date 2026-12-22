@@ -78,6 +78,9 @@ public sealed class ChannelInfo
     /// </summary>
     public int EntryPort => Listed ? All.First(e => e.Id == Id).Port : 0;
 
+    /// <summary>The list's entry of this channel (null when there is no list)</summary>
+    public ChannelEntry? Entry => Listed ? All.First(e => e.Id == Id) : null;
+
     /// <summary>This process is the entry of its channel, or the list names no entry port</summary>
     public bool IsEntry(int ownPort) => EntryPort is 0 || EntryPort == ownPort;
 
@@ -100,8 +103,20 @@ public sealed class ChannelInfo
     /// <summary>The key a process of this channel takes for each map it holds: a second one with the same map is refused at the start</summary>
     public string OwnerKey(string map) => $"ch{Id}:owner:{map}";
 
-    /// <summary>An address whose port is the entry of another channel of the list: it is not a core of this one</summary>
-    public bool BelongsToAnother(string address) =>
-        address is not null && address.LastIndexOf(':') is var at and > 0 && int.TryParse(address.AsSpan(at + 1), out var port) &&
-        All.Any(e => e.Id != Id && e.Port > 0 && e.Port == port);
+    /// <summary>
+    /// An address that is the entry of another channel of the list: it is not a core of this one. The port is compared, and the host too when the list
+    /// gives one (two channels on two machines may use one port number); with no host in the list, the check is not made
+    /// </summary>
+    public bool BelongsToAnother(string address) => address is not null && All.Any(e => e.Id != Id && IsEntryAddress(e, address, hostRequired: true));
+
+    /// <summary>The address is the entry of <paramref name="entry"/>: the same port, and the same host when the list says one (<paramref name="hostRequired"/>: no host, no match)</summary>
+    internal static bool IsEntryAddress(ChannelEntry entry, string address, bool hostRequired)
+    {
+        if (entry.Port <= 0 || address.LastIndexOf(':') is not (var at and > 0) || !int.TryParse(address.AsSpan(at + 1), out var port) || port != entry.Port) return false;
+        if (string.IsNullOrWhiteSpace(entry.Host)) return !hostRequired;
+        return string.Equals(address[..at], entry.Host, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The list gives more than one channel while the old keys are still on: told at the start, with the option that turns them off</summary>
+    public bool WarnsOfOldKeys => All.Count > 1 && KeepsLegacyKeys;
 }

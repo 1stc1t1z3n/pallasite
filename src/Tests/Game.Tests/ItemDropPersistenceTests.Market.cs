@@ -15,6 +15,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Game.Tests.Extensions;
 using Pallasite.Game;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Market;
 using Pallasite.Game.Persistence;
@@ -43,7 +44,7 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold = gold;
         await _db.Players.Where(x => x.Id == PLAYER_ID)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _time,
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _world, _time,
             NullLogger<MarketService>.Instance);
     }
 
@@ -138,7 +139,7 @@ public partial class ItemDropPersistenceTests
         var first = await BagItemAsync(MARKET_OK);
         var second = await BagItemAsync(MARKET_OK);
         var third = await BagItemAsync(MARKET_OK);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager,
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager, _world,
             _time, NullLogger<MarketService>.Instance);
 
         await SellAsync(first, 1_000);
@@ -169,6 +170,7 @@ public partial class ItemDropPersistenceTests
         held.HeldUntil = DateTime.UtcNow.AddMinutes(5);
         _db.MarketListings.AddRange(open, mine, bought, held);
         _db.MarketBalances.Add(new MarketBalance { AccountId = STORAGE_ACCOUNT, Yang = 7_000, UpdatedAt = DateTime.UtcNow });
+        _db.MarketTakes.Add(new MarketTake { Id = Guid.NewGuid(), AccountId = STORAGE_ACCOUNT, Yang = 3_000, EndsAt = DateTime.UtcNow.AddMinutes(5) });
         await _db.SaveChangesAsync(token);
         await _db.Players.Where(x => x.Id == PLAYER_ID).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, STORAGE_ACCOUNT), token);
         _time.SetUtcNow(DateTimeOffset.UtcNow);
@@ -183,13 +185,51 @@ public partial class ItemDropPersistenceTests
         (after[mine.ItemId].State, after[mine.ItemId].HeldBy).Should().Be((MarketState.Box, (Guid?)null));
 
         await _db.MarketListings.Where(x => x.ItemId == held.ItemId).ExecuteUpdateAsync(x => x.SetProperty(l => l.HeldUntil, DateTime.UtcNow.AddMinutes(-1)), token);
+        await _db.MarketTakes.ExecuteUpdateAsync(x => x.SetProperty(k => k.EndsAt, DateTime.UtcNow.AddMinutes(-1)), token); // the take ran out
         (await eraser.EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Done);
 
         (await _db.MarketListings.AsNoTracking().ToListAsync(token)).Should().ContainSingle().Which.Should()
             .Match<MarketListing>(x => x.ItemId == bought.ItemId && x.SellerName == "");
         (await _db.MarketBalances.CountAsync(token)).Should().Be(0);
+        (await _db.MarketTakes.CountAsync(token)).Should().Be(0);
         (await _db.ItemMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Vnum == MARKET_OK).CountAsync(token)).Should().BeGreaterThanOrEqualTo(3);
-        (await _db.YangMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -7_000).CountAsync(token)).Should().Be(1);
+        (await _db.YangMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -10_000).CountAsync(token)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TheErasure_DeletesOnlyTheRowsStillHeldByItself_AndFailsWhenTheCountDiffers()
+    {
+        await MarketSceneAsync();
+        var token = TestContext.Current.CancellationToken;
+        foreach (var n in new[] { 1, 2 })
+            _db.MarketListings.Add(new MarketListing
+            {
+                ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 1_000, SellerAccountId = STORAGE_ACCOUNT, SellerPlayerId = PLAYER_ID,
+                SellerName = "Seller", State = MarketState.Open, EndsAt = DateTime.UtcNow.AddHours(5), VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
+            });
+        await _db.SaveChangesAsync(token);
+        await _db.Players.Where(x => x.Id == PLAYER_ID).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, STORAGE_ACCOUNT), token);
+        await _db.PermissionUsers.Where(x => x.PlayerId == PLAYER_ID).ExecuteDeleteAsync(token);
+        var stolen = false;
+        // the hold of one row runs out and somebody takes it, between the hold of the erasure and its delete (inside its transaction)
+        _writeFailures.When(c =>
+        {
+            if (stolen || !WriteFailures.Matches("DELETE", "MarketListings")(c)) return false;
+            stolen = true;
+            using var steal = c.Connection!.CreateCommand();
+            steal.Transaction = c.Transaction;
+            steal.CommandText = "UPDATE MarketListings SET HeldBy = NULL WHERE Number = (SELECT MIN(Number) FROM MarketListings)";
+            steal.ExecuteNonQuery();
+            return false;
+        });
+
+        (await new GameAccountEraser(_db, _time).EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Waiting);
+
+        stolen.Should().BeTrue();
+        _writeFailures.Stop();
+        (await _db.MarketListings.AsNoTracking().ToListAsync(token)).Should().HaveCount(2).And.OnlyContain(x => x.HeldBy == null && x.State == MarketState.Open);
+        (await _db.Players.CountAsync(x => x.Id == PLAYER_ID, token)).Should().Be(1); // nothing of the erasure was kept
+        (await _db.ItemMovements.CountAsync(x => x.Reason == (short)MoveReason.AccountDeleted, token)).Should().Be(0);
     }
 
     /// <summary>An exception between the market hold and the commit lets go of the hold, so the rows are not held for the whole hold time</summary>
@@ -226,6 +266,33 @@ public partial class ItemDropPersistenceTests
         (await _db.YangMovements.AsNoTracking().SingleAsync(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -4_000,
             TestContext.Current.CancellationToken)).PlayerId.Should().Be(0);
         (await _db.MarketBalances.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TheRefund_WhatFitsUnderTheYangLimitAtTheMomentOfTheCredit_GoesToThePlayer_TheRestToTheBalance()
+    {
+        await MarketSceneAsync();
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000_000); // fee 10_000
+        var number = (await ListingsAsync()).Single().Number;
+        var done = false;
+        _writeFailures.When(c =>
+        {
+            if (!done && WriteFailures.Matches("DELETE", "MarketListings")(c))
+            {
+                done = true;
+                _player.Player.Gold = (uint)(YangLimit.Max - 1 - 3_000); // yang came in meanwhile: only 3_000 fit
+            }
+
+            return false;
+        });
+
+        await _market.WithdrawAsync(_player, number);
+
+        _player.Player.Gold.Should().Be((uint)(YangLimit.Max - 1));
+        await Queue.FlushAsync();
+        (await _db.MarketBalances.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).Yang.Should().Be(7_000);
+        (await GoldInDatabaseAsync()).Should().Be(YangLimit.Max - 1);
     }
 
     [Fact]
@@ -533,6 +600,111 @@ public partial class ItemDropPersistenceTests
 
         _time.Advance(TimeSpan.FromSeconds(61)); // nobody sealed it, nobody let it go
         (await repo.TryHoldAsync(number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task ASeal_ThatLandsAfterItsHoldEnded_IsRefused_ByTheClockOfTheDatabase()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0);
+        var row = (await ListingsAsync()).Single();
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        var holder = Guid.NewGuid();
+        (await repo.TryHoldAsync(row.Number, holder, MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 10)).Should().NotBeNull();
+        _time.Advance(TimeSpan.FromSeconds(30)); // the hold is over
+
+        var act = async () =>
+        {
+            using var unit = Queue.BeginCommitUnit();
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder);
+            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            await unit.CommitAsync();
+        };
+
+        await act.Should().ThrowAsync<StorageConflictException>();
+        (await ListingsAsync()).Should().ContainSingle();
+    }
+
+    private async Task SeedBalanceAsync(long yang)
+    {
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang);
+        await Queue.FlushAsync();
+    }
+
+    [Fact]
+    public async Task WhileAYangUnitIsInFlight_NoSnapshotIsWrittenOnItsOwn_OneIsWrittenWhenTheOutcomeIsKnown()
+    {
+        await MarketSceneAsync();
+        var gold = _player.Player.Gold;
+
+        _player.BeginYang();
+        _player.AddPoint(EPoint.GOLD, 100); // memory changes meanwhile (a drop): its snapshot waits
+        _player.SavePlayerSnapshot();
+        (await GoldInDatabaseAsync()).Should().Be(gold);
+
+        _player.EndYang();
+        (await GoldInDatabaseAsync()).Should().Be(gold + 100, "the snapshot that was due is written when the outcome is known");
+        _player.YangInFlight.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AfterAnUnknownOutcome_NothingOfThePlayerIsWrittenAgain_AndTheLogoutSaveDoesNotWait()
+    {
+        await MarketSceneAsync();
+        var gold = _player.Player.Gold;
+        _player.BeginYang();
+        var logout = _player.YangSettledAsync();
+        logout.IsCompleted.Should().BeFalse("the logout waits for the outcome");
+
+        _player.EndYang(unknown: true);
+
+        await logout.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        _player.AddPoint(EPoint.GOLD, 100);
+        _player.SavePlayerSnapshot();
+        (await GoldInDatabaseAsync()).Should().Be(gold, "the database may have the unit: memory is not put over it");
+    }
+
+    [Fact]
+    public async Task AUnitThatIsRefused_LeavesNothingInFlight()
+    {
+        await MarketSceneAsync();
+        await SeedBalanceAsync(5_000);
+        var gold = _player.Player.Gold;
+        _writeFailures.When(WriteFailures.Matches("DELETE", "MarketTakes"));
+
+        await _market.CollectAsync(_player);
+
+        _player.YangInFlight.Should().Be(0);
+        _player.Player.Gold.Should().Be(gold);
+    }
+
+    [Fact]
+    public async Task ARefusedPurchase_GivesBackWhatFitsUnderTheLimit_TheSurplusGoesToTheBalance()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync(5_000_000);
+        var listing = await ListedAsync(1_000_000);
+        var done = false;
+        var updates = 0;
+        _writeFailures.When(c =>
+        {
+            if (!WriteFailures.Matches("UPDATE", "MarketListings")(c) || ++updates != 2) return false; // the first is the hold of the purchase, the second the check of its unit
+            buyer.Player.Gold = (uint)(YangLimit.Max - 1 - 300_000); // yang came in meanwhile: only 300_000 fit
+            done = true;
+            using var steal = c.Connection!.CreateCommand(); // and somebody else holds the listing now: the unit is refused, the session goes on
+            steal.Transaction = c.Transaction;
+            steal.CommandText = "UPDATE MarketListings SET HeldBy = NULL";
+            steal.ExecuteNonQuery();
+            return false;
+        });
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        done.Should().BeTrue();
+        buyer.Player.Gold.Should().Be((uint)(YangLimit.Max - 1));
+        await Queue.FlushAsync();
+        (await BalanceOfAsync(BUYER_ACCOUNT)).Should().Be(700_000, "the surplus that does not fit goes to the balance, as a write of its own");
     }
 
     [Fact]

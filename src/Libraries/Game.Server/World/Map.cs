@@ -256,6 +256,9 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>How many ticks this map has run: "once in a tick" rules (the push) count with it</summary>
+    internal long Ticks { get; private set; }
+
     /// <summary>
     /// A town point on blocked ground or outside the map is named once, with its map, and takes the nearest one that serves;
     /// with none that serves the map has no town point and a player restarts where he died
@@ -301,6 +304,7 @@ public class Map : IMap, IMovementTerrain
 
     public void Update(TickContext ctx)
     {
+        Ticks++;
         while (_pendingSpawns.TryDequeue(out var entity))
         {
             try

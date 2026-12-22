@@ -140,6 +140,20 @@ public class OriginalPacketSizeTests
         I32(bytes, 18).Should().Be(45);
     }
 
+    // TPacketGCPointChange: header read as 4 bytes (the 3 after it zero), dwVID (4), Type (1), amount (4), value (4)
+    [Fact]
+    public void CharacterPointChange_Is17()
+    {
+        var packet = new CharacterPointChange { Vid = 0x01020304, Type = 5, Amount = -250, Value = 0x0A0B0C0D };
+        var bytes = Serialize(packet, 17, header: 0x11, sequence: false);
+
+        bytes[1..4].Should().Equal(0, 0, 0);
+        U32(bytes, 4).Should().Be(0x01020304u);
+        bytes[8].Should().Be(5);
+        I32(bytes, 9).Should().Be(-250);
+        I32(bytes, 13).Should().Be(0x0A0B0C0D);
+    }
+
     // TPacketGCAffectRemove: header, Type (4), ApplyOn (1)
     [Fact]
     public void AffectRemove_Is6()

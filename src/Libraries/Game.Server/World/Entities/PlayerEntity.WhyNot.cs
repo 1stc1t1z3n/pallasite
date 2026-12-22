@@ -1,0 +1,94 @@
+namespace Pallasite.Game.World.Entities;
+
+/// <summary>What the player wants to do. The checks that every one of them shares are written once, in <see cref="PlayerEntity.WhyNot"/></summary>
+internal enum Activity
+{
+    /// <summary>Starting a trade (and opening a private shop)</summary>
+    Trade,
+
+    /// <summary>Opening the storage at its NPC: the NPC's dialog and the storage itself are what it is doing</summary>
+    Storage,
+
+    /// <summary>Any request to the player market</summary>
+    Market,
+
+    /// <summary>Sorting the bag</summary>
+    Sort,
+
+    /// <summary>Founding a guild</summary>
+    Found,
+
+    /// <summary>Visiting the private shop of another player</summary>
+    Visit,
+}
+
+/// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
+internal enum Reason
+{
+    /// <summary>Dead: asked first, a dead player gets a text</summary>
+    Dead,
+
+    /// <summary>Not on a map, leaving, warping, the session or the connection ends: nobody is there to read a text</summary>
+    Gone,
+
+    /// <summary>A market request is in flight</summary>
+    MarketBusy,
+
+    /// <summary>In a trade</summary>
+    Trade,
+
+    /// <summary>A shop of an NPC, his own private shop, or another's he visits, is open</summary>
+    Shop,
+
+    /// <summary>The storage is open or opening</summary>
+    Storage,
+
+    /// <summary>The sash window is open</summary>
+    Sash,
+
+    /// <summary>A dialog of an NPC or a quest is open</summary>
+    Dialog,
+
+    /// <summary>A write of a trade is in flight, or the reward of a quest is being given</summary>
+    Pending,
+}
+
+/// <summary>The answer of <see cref="PlayerEntity.WhyNot"/>: the reason, and the number its text may use (none today)</summary>
+internal readonly record struct Refusal(Reason Reason, int Argument = 0)
+{
+    /// <summary>True: no text, the player cannot read it</summary>
+    public bool Silent => Reason == Reason.Gone;
+
+    /// <summary>The default text of the reason, or null if it is silent</summary>
+    public Pallasite.API.Text? Text => Reason switch
+    {
+        Reason.Gone => null,
+        Reason.Dead => Texts.Refusal.Dead,
+        Reason.Trade => Texts.Refusal.Trade,
+        Reason.Pending or Reason.MarketBusy => Texts.Refusal.Pending,
+        _ => Texts.Refusal.Window,
+    };
+}
+
+public partial class PlayerEntity
+{
+    /// <summary>
+    /// "May this player do this now, and if not, why?" (docs/design/arenas.md, AR-01): one list for the market, the trade and the shops, the
+    /// storage, the sorting of the bag, the founding of a guild and the visits to a shop; the portals, the dungeons and the arenas ask the
+    /// same. Null: yes. The first reason in the order of <see cref="Reason"/> wins, so the same state gives the same answer everywhere.
+    /// A module that has its own wording uses <see cref="Refusal.Reason"/> with its text, and sends <see cref="Refusal.Text"/> when it has none.
+    /// </summary>
+    internal Refusal? WhyNot(Activity what)
+    {
+        if (Dead) return new Refusal(Reason.Dead);
+        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: what that one grows (YangBusy) is a reason with a text
+        if (MarketBusy) return new Refusal(Reason.MarketBusy);
+        if (Trade is not null) return new Refusal(Reason.Trade);
+        if (Shop is not null || OwnShop is not null || Visiting is not null) return new Refusal(Reason.Shop);
+        if (what != Activity.Storage && Storage.IsActive) return new Refusal(Reason.Storage);
+        if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
+        if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
+        if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
+        return null;
+    }
+}

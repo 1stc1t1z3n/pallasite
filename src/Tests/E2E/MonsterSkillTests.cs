@@ -50,4 +50,41 @@ public sealed class MonsterSkillTests
         await first.WaitForAsync<DamageInfo>(d => d.Vid == a.Vid && d.Damage > 0, timeout, ct);
         await second.WaitForAsync<DamageInfo>(d => d.Vid == server.Player("BossB").Vid && d.Damage > 0, timeout, ct);
     }
+
+    [Fact]
+    public async Task ThePushOfTheBlow_ThrowsTheFighterAway_AndHisNextStepFromThereIsAcceptedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var timeout = HeadlessClient.DefaultTimeout;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (first, _) = await server.EnterGameAsync("pusha", "PushA", ct);
+        var (second, _) = await server.EnterGameAsync("pushb", "PushB", ct);
+        await using var _1 = first;
+        await using var _2 = second;
+        var a = server.Player("PushA");
+        var dog = server.SpawnMonster(TestServer.WildDog, a.PositionX + 100, a.PositionY);
+        dog.Health = 1_000_000;
+        var skill = new SkillData
+        {
+            Id = ESkill.UNKNOWN, Number = 900, Name = "Crush", MaxLevel = 1, PointPoly = "-5*k*atk", CooldownPoly = "4", SplashRange = 300,
+            SkillType = ESkillType.MELEE, Flags = ESkillFlags.ATTACK | ESkillFlags.SPLASH | ESkillFlags.USE_MELEE_DAMAGE,
+        };
+        dog.Skills = new MonsterSkillCaster(dog, skill, 27, new MonsterSkillRow { FirstUseMinSeconds = 0, FirstUseMaxSeconds = 0, PushUnits = 200 },
+            new MonsterSkillsOptions(), motionHit: null);
+        await first.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, timeout, ct);
+        await second.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, timeout, ct);
+        var before = a.PositionX;
+
+        await first.AttackAsync(dog.Vid, ct);
+        var thrown = await first.WaitForAsync<SyncPositionOut>(p => BitConverter.ToUInt32(p.Data, 0) == a.Vid, timeout, ct);
+        var x = BitConverter.ToInt32(thrown.Data, 4);
+        var y = BitConverter.ToInt32(thrown.Data, 8);
+        x.Should().BeLessThan(before, "away from the dog, which stood on his right");
+        await second.WaitForAsync<SyncPositionOut>(p => BitConverter.ToUInt32(p.Data, 0) == a.Vid, timeout, ct);
+
+        // his client goes on from the place he was thrown to: a step of a walk from there is accepted and shown to the other
+        await first.SendAsync(new CharacterMove { MovementType = CharacterMovementType.MOVE, PositionX = x - 40, PositionY = y }, ct);
+        await second.WaitForAsync<CharacterMoveOut>(m => m.Vid == a.Vid && m.MovementType == CharacterMovementType.MOVE && m.PositionX == x - 40, timeout, ct);
+    }
 }

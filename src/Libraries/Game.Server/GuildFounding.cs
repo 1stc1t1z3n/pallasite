@@ -37,6 +37,7 @@ internal static class GuildFounding
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(options);
+        if (player.YangBusy) return new Refusal(Texts.Market.Busy);
         if (player.Player.GuildId is not null) return new Refusal(Texts.Guild.FoundInGuild);
         var penalty = await player.Services.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(player.Player.Id, token);
         if (penalty.DisbandDays > 0) return new Refusal(Texts.Guild.FoundDisbanded, penalty.DisbandDays);

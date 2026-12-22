@@ -81,5 +81,29 @@ public static partial class Texts
 
         public static readonly Text Closed = new("market.closed",
             "O mercado está fechado por uns momentos.", "The market is closed for a moment.");
+
+        public static readonly Text Bought = new("market.bought",
+            "Compraste {0} por {1} yang.", "You bought {0} for {1} yang.");
+
+        public static readonly Text BoughtBox = new("market.bought-box",
+            "Compraste {0}. Não tinhas espaço no inventário: está na Caixa do Mercado.",
+            "You bought {0}. You had no space in the inventory: it is in the Market Box.");
+
+        public static readonly Text Sold = new("market.sold",
+            "Vendeste {0} por {1} yang. Tens {2} yang na Caixa do Mercado.",
+            "You sold {0} for {1} yang. You have {2} yang in the Market Box.");
+
+        public static readonly Text TooLate = new("market.too-late",
+            "Outra pessoa foi mais rápida. Não pagaste nada.", "Somebody was faster. You paid nothing.");
+
+        public static readonly Text Gone = new("market.gone",
+            "Este item já não está à venda por esse preço. Procura outra vez.",
+            "This item is no longer on sale at that price. Search again.");
+
+        public static readonly Text YangCollected = new("market.collected",
+            "Recebeste {0} yang da Caixa do Mercado.", "You collected {0} yang from the Market Box.");
+
+        public static readonly Text BoxYang = new("market.box-yang",
+            "Yang na Caixa do Mercado: {0}.", "Yang in the Market Box: {0}.");
     }
 }
