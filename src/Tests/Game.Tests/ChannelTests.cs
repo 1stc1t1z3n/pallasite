@@ -161,6 +161,75 @@ public sealed class ChannelTests
     }
 
     [Fact]
+    public void AHostThatIsAName_IsComparedByThePortAlone_AnIpByBoth()
+    {
+        var named = ChannelInfo.From(Config(("Hosting:ChannelId", "1")), [Entry(1, "CH1", 13001, "eu1.example.org"), Entry(2, "CH2", 13002, "eu2.example.org")]);
+        named.BelongsToAnother("10.0.0.9:13002").Should().BeTrue("a name cannot be compared with the address a core advertises: the port speaks");
+        named.BelongsToAnother("10.0.0.9:13001").Should().BeFalse();
+        ChannelInfo.IsEntryAddress(Entry(2, "CH2", 13002, "eu2.example.org"), "10.0.0.9:13002", hostRequired: false).Should().BeTrue("the entry watch finds its own core");
+
+        var ips = ChannelInfo.From(Config(("Hosting:ChannelId", "1")), [Entry(1, "CH1", 13001, "10.0.0.1"), Entry(2, "CH2", 13002, "10.0.0.2")]);
+        ips.BelongsToAnother("10.0.0.9:13002").Should().BeFalse();
+        ips.BelongsToAnother("10.0.0.2:13002").Should().BeTrue();
+    }
+
+    [Fact]
+    public void TwoNamedHostsWithOnePort_IgnoreNothing_AndWithDifferentPortsTheOthersCoreIsIgnored()
+    {
+        var same = ChannelInfo.From(Config(("Hosting:ChannelId", "1")), [Entry(1, "CH1", 13001, "eu1.example.org"), Entry(2, "CH2", 13001, "eu2.example.org")]);
+        same.BelongsToAnother("10.0.0.1:13001").Should().BeFalse("nothing tells the two channels apart: no check");
+        same.BelongsToAnother("10.0.0.2:13001").Should().BeFalse();
+
+        var different = ChannelInfo.From(Config(("Hosting:ChannelId", "1")), [Entry(1, "CH1", 13001, "eu1.example.org"), Entry(2, "CH2", 13002, "eu2.example.org")]);
+        different.BelongsToAnother("10.0.0.2:13002").Should().BeTrue("the port of the other channel's entry");
+        different.BelongsToAnother("10.0.0.1:13001").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AClaimTheCacheThrewOn_IsTriedAgain_AndIsLostIfAnotherHoldsIt_ButSeveralChannelsStopTheStartAsync()
+    {
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+        var one = ChannelInfo.From(Config(), null);
+#pragma warning disable CA2012 // NSubstitute: the value to give back, not a call to consume
+        cache.SetIfAbsentAsync("ch1:owner:a1", Arg.Any<object>(), Arg.Any<TimeSpan>())
+            .Returns(ValueTask.FromException<bool>(new InvalidOperationException("away")), new ValueTask<bool>(false));
+        cache.ExpireIfEqualsAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(new ValueTask<long>(0));
+#pragma warning restore CA2012
+        using var claims = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance, TimeSpan.FromHours(1));
+
+        await claims.ClaimAsync(one, "a1"); // one channel: the map loads without it
+        claims.IsLost("a1").Should().BeFalse();
+        await claims.RenewOnceAsync(); // tried again: another process holds it
+        claims.IsLost("a1").Should().BeTrue();
+
+        var several = ChannelInfo.From(Config(), [Entry(1, "CH1"), Entry(2, "CH2")]);
+        using var other = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance, TimeSpan.FromHours(1));
+#pragma warning disable CA2012
+        cache.SetIfAbsentAsync("ch1:owner:b1", Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(ValueTask.FromException<bool>(new InvalidOperationException("away")));
+#pragma warning restore CA2012
+        var act = () => other.ClaimAsync(several, "b1");
+        (await act.Should().ThrowAsync<FatalLoadException>()).WithMessage("*b1*2 channels*");
+    }
+
+    [Fact]
+    public void ThePlayersRefusedOnALostMap_AreLoggedOneLineAMinute_WithTheCount()
+    {
+        var cache = Substitute.For<Pallasite.API.ICacheManager>();
+        using var claims = new MapClaims(cache, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapClaims>.Instance);
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+
+        claims.TryLogRefusal("a1", time, out var first).Should().BeTrue();
+        first.Should().Be(1);
+        time.Advance(TimeSpan.FromSeconds(10));
+        claims.TryLogRefusal("a1", time, out _).Should().BeFalse();
+        claims.TryLogRefusal("a1", time, out _).Should().BeFalse();
+        claims.TryLogRefusal("b1", time, out _).Should().BeTrue("each map has its own line");
+        time.Advance(TimeSpan.FromSeconds(55));
+        claims.TryLogRefusal("a1", time, out var later).Should().BeTrue();
+        later.Should().Be(3, "the three since the first line");
+    }
+
+    [Fact]
     public async Task TheClaimIsRenewedFromTheMomentItIsTaken_NotFromTheStartOfTheHostAsync()
     {
         var cache = Substitute.For<Pallasite.API.ICacheManager>();

@@ -122,6 +122,7 @@ public class GuildArrayPacketTests
         var news = new GuildNewsPacket { News = packet };
         var wire = Serialize(news);
 
+        news.Size.Should().Be((ushort)wire.Length, "Size is the whole packet");
         wire.Should().Equal([
             .. Header(0x09, 5 + 80 * count), (byte)count,
             .. packet.SelectMany(n =>
