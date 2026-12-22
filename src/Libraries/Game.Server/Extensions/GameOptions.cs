@@ -527,4 +527,13 @@ public class PrivateShopOptions
 
     /// <summary>Shop windows one player may ask for in a minute</summary>
     public int VisitsPerMinute { get; set; } = 30;
+
+    /// <summary>A shop opens only where fighting players is banned (the safe zone of a village, <c>NON_PVP</c>)</summary>
+    public bool SafeZoneOnly { get; set; } = true;
+
+    /// <summary>Level from which a player may open a shop (0: any)</summary>
+    public byte MinLevel { get; set; } = 15;
+
+    /// <summary>Distance a shop keeps from the NPCs and the other shops (0: none): it must not hide the way to a merchant</summary>
+    public int MinDistance { get; set; } = 200;
 }

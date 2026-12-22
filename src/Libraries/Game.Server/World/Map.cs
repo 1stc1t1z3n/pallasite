@@ -616,6 +616,9 @@ public class Map : IMap, IMovementTerrain
                     DESTROY_TRIES);
             }
 
+            // nobody picked it up: what was on the ground (made by a monster or dropped by a player) is gone from the supply
+            if (groundItem.Item.ItemId == 1) EconomyMeter.Yang(MoveReason.GroundExpired, -(long)groundItem.Amount);
+            else EconomyMeter.Items(MoveReason.GroundExpired, -(long)groundItem.Item.Count);
             DespawnEntity(groundItem);
             return TimeSpan.Zero;
         }, lifetime ?? GroundItem.Lifetime);

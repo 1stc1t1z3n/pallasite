@@ -12,6 +12,7 @@ using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.Caching;
+using Pallasite.Core.Networking;
 using Pallasite.Networking;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -321,6 +322,10 @@ public sealed class TestServer : IAsyncLifetime
             opts.Chat.FloodLinesPerWindow = 10_000;
             opts.Chat.WhispersPerBurst = 10_000;
             opts.Chat.CommandsPerWindow = 10_000;
+            // where a shop may open (ME1) is tested in PrivateShopPlaceTests; the other tests open it anywhere
+            opts.PrivateShops.SafeZoneOnly = false;
+            opts.PrivateShops.MinLevel = 0;
+            opts.PrivateShops.MinDistance = 0;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
@@ -503,6 +508,12 @@ public sealed class TestServer : IAsyncLifetime
             }
         }
 
+        // back with an account whose client the test closed: the login waits for that session to end
+        if (_sessions.TryGetValue(username, out var last) && last.Bot.IsDisposed)
+        {
+            await WaitForTheSessionToEndAsync(username, cancellationToken);
+        }
+
         var bot = await HeadlessClient.ConnectAsync(Auth, Game, username, Password,
             cancellationToken: cancellationToken);
         try
@@ -511,6 +522,7 @@ public sealed class TestServer : IAsyncLifetime
                 cancellationToken);
             await bot.EnterGameAsync(cancellationToken);
             await bot.WaitForAsync<SkillLevels>(null, HeadlessClient.DefaultTimeout, cancellationToken);
+            _sessions[username] = (bot, (Connection)Player(characterName).Connection);
             return (bot, character);
         }
         catch
@@ -518,6 +530,37 @@ public sealed class TestServer : IAsyncLifetime
             await bot.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>The last session that <see cref="EnterGameAsync"/> opened for each account</summary>
+    private readonly ConcurrentDictionary<string, (HeadlessClient Bot, Connection Connection)> _sessions =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// For a test that logs in again with an account whose client it closed: the server ends that session on its own
+    /// time (the logout saves, then the account key goes; half a second when it is the first test of the process), and
+    /// until then the login answers ALREADY. <see cref="EnterGameAsync"/> calls it by itself; a login with
+    /// <see cref="HeadlessClient.ConnectAsync"/> calls it first.
+    /// </summary>
+    public async Task WaitForTheSessionToEndAsync(string username, CancellationToken cancellationToken)
+    {
+        if (_sessions.TryGetValue(username, out var last))
+        {
+            // the close ends after the session: the save, the account key, the connection taken off the server
+            await last.Connection.Closing.WaitAsync(ConditionTimeout, cancellationToken);
+            return;
+        }
+
+        Guid account;
+        using (var scope = Services.CreateScope())
+        {
+            account = (await scope.ServiceProvider.GetRequiredService<IAccountManager>().FindByNameAsync(username))?.Id ??
+                      throw new InvalidOperationException($"no account {username}");
+        }
+
+        var shared = Services.GetRequiredService<ICacheManager>().Shared;
+        await WaitUntilAsync(async () => await shared.ExistsAsync($"account:token:{account}") == 0,
+            $"the session of {username} ended", cancellationToken);
     }
 
     /// <summary>

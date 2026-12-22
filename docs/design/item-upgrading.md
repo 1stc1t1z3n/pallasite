@@ -36,8 +36,8 @@ draws, saves and only then shows the result.
 
 ### What we did not copy, and why
 
-- **The numbers** (costs, probabilities per level, material lists): they stay in configuration files
-  outside the repo. The scrolls' own probabilities too. The repo only has the format.
+- **The numbers** (costs, probabilities per level, material lists): they are configuration files of the
+  operator. The scrolls' own probabilities too. The repo only has the format.
 - **Hyun iron:** in the original the warning talks about destruction but the failure leaves the item. Here it destroys, as the warning
   tells the player; whoever wants another rule changes the scroll type in the file.
 - **Blue dragon scroll** and the refine set "501" that the original refuses for scrolls: these are

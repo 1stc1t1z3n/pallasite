@@ -7,10 +7,8 @@ elements, sash, costumes, Dragon stones, offline shops, won, etc. Our server imp
 almost none of them. This document says, system by system, what the player sees, what the client already does and
 expects from the server (packets), the rules of the original server, what we already have, the risks and the effort.
 
-**Sources.** The client source, the original C++ server of this client and the server data are
-outside the repo, read-only (the reference server data, kept outside the repository). By rule 9 of
-`CLAUDE.md`, here there are only descriptions in words, tables of fields and formulas written by us.
-No code, excerpt or asset was copied.
+**Sources.** By rule 9 of `CLAUDE.md`, here there are only descriptions in words, tables of fields and
+formulas written by us. No code, excerpt or asset was copied.
 
 **Packet conventions.** Structures packed to 1 byte (no padding), little-endian. Sizes
 include the header. The client-to-server packets (CG) carry 1 more byte of sequence at the end,
@@ -41,7 +39,7 @@ an example of what the user's data has to contain.
 
 Items in `docs/plan/BACKLOG.md` (Phase 2): #0 → F2-01 and F2-02; #1 → F2-03; #2 → F2-04; #3 → F2-05 and
 F2-06; #4 → F2-07 and F2-08; #5 → F2-10 and F2-11; #6 → F2-12; #7 → F2-13; #8 → F2-14; #9 → F2-15;
-#10 → F2-16; #11 → F2-09. The findings made in passing are S2-16 and S2-17.
+#10 is not in it; #11 → F2-09. The findings made in passing are S2-16 and S2-17.
 
 ### The order requested and what I change
 
@@ -142,7 +140,7 @@ All in the attack bonus calculation, after the base attack and before the defens
    earth or dark on mobs).
 4. **PvP:** no element bonus or resistance applies.
 
-**Decision (Hélder, 2026-12-20): same as the original in everything.** The game stays as close as possible
+**Decision (the owner, 2026-12-20): same as the original in everything.** The game stays as close as possible
 to the original, so the two proposals this section made (element and race adding up; Fire and Ice
 by the `ATTACK_FIRE`/`ATTACK_ICE` flags) were dropped. The server follows rules 1 to 4 above to the letter:
 - **Element or race, never both.** A single "else" chain, in the order Lightning, Wind, Earth,

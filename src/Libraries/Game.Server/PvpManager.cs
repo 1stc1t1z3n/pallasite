@@ -378,6 +378,21 @@ public sealed class PvpManager
         foreach (var duel in ended) Broadcast(duel, Ended, leaving: player);
     }
 
+    /// <summary>
+    /// The session of the player ended (logout, quit, lost connection): the block is forgotten, so the set does not keep the id of every
+    /// player who ever blocked duels. Not called at a warp: the player is still playing, and gets the duels back only by asking.
+    /// </summary>
+    public void Forget(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        lock (_lock) _blocked.Remove(player.Player.Id);
+    }
+
+    internal bool IsBlocked(uint pid)
+    {
+        lock (_lock) return _blocked.Contains(pid);
+    }
+
     internal bool IsFight(uint pidA, uint pidB)
     {
         lock (_lock) return _duels.TryGetValue(Key(pidA, pidB), out var duel) && duel.IsFight;
