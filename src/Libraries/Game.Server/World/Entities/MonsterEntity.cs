@@ -252,7 +252,7 @@ public sealed class MonsterEntity : Entity
         var max = (int)GetPoint(EPoint.MAX_HP);
         if (Health >= max)
         {
-            _damagers.Release();
+            _damagers.Clear(); // all of it: Release only frees the pooled lines, the first eight and the total would stay
             ForgetAttacker();
             _fought = false;
             return false;
