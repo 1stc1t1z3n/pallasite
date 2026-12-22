@@ -18,7 +18,7 @@ To run, from `src/`:
 dotnet run --project Game.Benchmarks -c Release -- --job short --filter "*"
 ```
 
-`ShortRun` gives wide error margins (see the `Error` column). To compare against the 5 % rule, run the affected benchmark with `--job medium` before and after the change.
+`ShortRun` gives wide error margins (see the `Error` column). To compare two builds against the 5 % rule use the benchmark on demand ([guide](../docs/Guides/benchmarks.md)): on a machine in use a run before and one after say little.
 
 ## What each benchmark covers
 
