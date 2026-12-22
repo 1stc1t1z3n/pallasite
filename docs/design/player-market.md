@@ -154,6 +154,20 @@ either way, with at least 10 sales behind the usual price). It takes no action b
 
 The confirmation after 20 seconds for a price of 1,000,000 or more is only a guard against a wrong click, nothing more.
 
+**Open holds in the limits.** A hold that is open counts as a purchase in the daily limits and in the yang moved per day until
+it ends, so holds cannot be used to start many purchases that have not been counted yet. The sums of yang are read and added as
+64-bit numbers.
+
+**Repeated sales between two accounts.** In ME4 a warning goes to the staff when the same two accounts trade with each other
+more than a set number of times in a day (default 5), whatever the prices are: the usual-price warning needs ten sales to know
+what is usual, and this one needs none. It is a warning only, and nothing is stopped.
+
+**How long `MarketSales` is kept.** The table is kept for 400 days (setting `SalesKeptDays`) and then rows are deleted in small
+batches by the same job that ends listings. When an account is erased, its sales stay for that time with the account ids as they
+are (a number only, no name), because the table is the one source of prices and of the staff checks; after the time they go.
+The sales table is read by no route that a player can reach, and a test goes through the routes of the management API and the
+site and checks that none of them returns it.
+
 ---
 
 ## Two buyers at the same moment
@@ -363,6 +377,7 @@ Bots and a fake clock, except where the database itself is tested. Two processes
 5. The database refuses the unit: item and yang as before, no listing.
 6. Two characters of the account cannot collect the same row: the second finds nothing.
     A listing is not seen, and cannot be withdrawn, before its unit is committed.
+    No route that a player can reach returns `MarketSales`.
     A deleted account: its listings end into the box, and the box, the balance and the takes are deleted with the account. A banned one cannot collect until the ban ends.
 
 **Buying (ME3)**
