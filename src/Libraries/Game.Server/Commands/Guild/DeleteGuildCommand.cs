@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using CommandLine;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Guild;
 using Pallasite.Game.Extensions;
@@ -10,10 +11,12 @@ namespace Pallasite.Game.Commands.Guild;
 public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
 {
     private readonly IGuildManager _guildManager;
+    private readonly IServiceProvider _services;
 
-    public GuildDeleteCommand(IGuildManager guildManager)
+    public GuildDeleteCommand(IGuildManager guildManager, IServiceProvider services)
     {
         _guildManager = guildManager;
+        _services = services;
     }
 
     public async Task ExecuteAsync(CommandContext<GuildDeleteCommandOptions> context)
@@ -30,6 +33,7 @@ public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
             .ToList();
 
         await _guildManager.RemoveGuildAsync(guild.Id);
+        await _services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
 
         if (onlineMembers is not null)
             foreach (var member in onlineMembers)

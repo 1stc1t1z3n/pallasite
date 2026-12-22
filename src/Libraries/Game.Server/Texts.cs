@@ -20,6 +20,22 @@ public static class Texts
         "Não foi possível confirmar a melhoria: ela pode ter sido gravada. Vais ser desligado; ao entrares vês o resultado.",
         "The upgrade could not be confirmed: it may have been saved. You will be disconnected; log in again to see the result.");
 
+    public static readonly Text TradesRefusedOn = new("trade.refuse-on",
+        "Recusas trocas: ninguém te pode abrir uma janela de troca.",
+        "You refuse trades: nobody can open a trade window with you.");
+
+    public static readonly Text TradesRefusedOff = new("trade.refuse-off",
+        "Voltas a aceitar trocas.",
+        "You accept trades again.");
+
+    public static readonly Text TradeRefusedBy = new("trade.refused-by",
+        "{0} não aceita trocas.",
+        "{0} does not accept trades.");
+
+    public static readonly Text TradeNoSpace = new("trade.no-space",
+        "A troca continua aberta: {0} não tem espaço no inventário. Tirem itens ou libertem espaço e aceitem de novo.",
+        "The trade stays open: {0} has no room in the bag. Take items out or make room, and accept again.");
+
     public static readonly Text BagFull = new("bag.full",
         "Não tens espaço no inventário.",
         "You have no room in your bag.");
@@ -339,11 +355,18 @@ public static class Texts
         "[Guild] Não foi possível fundar a guild. Não pagaste nada.",
         "[Guild] The guild could not be founded. You paid nothing.");
 
+    public static readonly Text GuildFoundBusy = new("guild.found.busy",
+        "[Guild] Não podes fundar uma guild durante uma troca ou numa loja.",
+        "[Guild] You cannot found a guild during a trade or in a shop.");
+
     public static readonly Text GuildFounded = new("guild.found.done",
         "[Guild] A guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
 
     public static readonly Text GuildDisbandNotLeader = new("guild.disband.not-leader",
         "Só o líder pode dissolver a guild.", "Only the leader can disband the guild.");
+
+    public static readonly Text GuildNotMember = new("guild.not-member",
+        "Já não pertences a essa guild.", "You are no longer in that guild.");
 
     public static readonly Text GuildDisbandNoGuild = new("guild.disband.no-guild",
         "Não pertences a nenhuma guild.", "You are not in a guild.");

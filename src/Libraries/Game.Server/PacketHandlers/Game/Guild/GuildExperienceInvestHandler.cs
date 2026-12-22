@@ -38,6 +38,8 @@ public class GuildExperienceInvestHandler : IGamePacketHandler<GuildExperienceIn
             return;
         }
 
+        if (!await player.IsStillMemberAsync(_guildManager, token)) return;
+
         var amount = ctx.Packet.Amount / 100 * 100; // round to 100s
         if (amount == 0) return;
         if (player.Player.Experience < amount)
