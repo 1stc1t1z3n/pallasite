@@ -38,6 +38,16 @@ public interface IGuildManager
     /// <summary>Removes the guild, starts the withdraw penalty of every member and the disband penalty of the owner</summary>
     Task RemoveGuildAsync(uint guildId, CancellationToken token = default);
 
+    /// <summary>
+    /// <see cref="RemoveGuildAsync"/>, unless the guild has a guild war that waits to start or runs: that is checked in
+    /// the same transaction as the removal, so no other core slips past it
+    /// </summary>
+    /// <returns><c>false</c> if the guild is at war (nothing changed)</returns>
+    Task<bool> TryDisbandGuildAsync(uint guildId, CancellationToken token = default);
+
+    /// <summary>Whether the guild has a guild war that waits to start or runs</summary>
+    Task<bool> IsAtWarAsync(uint guildId, CancellationToken token = default);
+
     Task ChangePermissionAsync(uint guildId, byte position, GuildRankPermissions permissions,
         CancellationToken token = default);
 

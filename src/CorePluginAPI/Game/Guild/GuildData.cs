@@ -11,6 +11,10 @@ public class GuildData
     public uint Experience { get; set; }
     public ushort MaxMemberCount { get; set; }
     public uint Gold { get; set; }
+    public int LadderPoints { get; set; }
+    public uint Wins { get; set; }
+    public uint Draws { get; set; }
+    public uint Losses { get; set; }
     public ImmutableArray<GuildMemberData> Members { get; set; }
     public ImmutableArray<GuildRankData> Ranks { get; set; }
 }

@@ -747,6 +747,60 @@ public class PartyGuildHandlerTests
             Arg.Any<CancellationToken>());
     }
 
+    // S2-32 (what was left of S2-07): a player who blocks guild invites cannot be invited, and a guild at war cannot
+    // invite or take in members
+    [Fact]
+    public async Task GuildInvite_InviteeBlocksGuildInvites_IsRefusedAndNothingIsSentAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        invitee.Player.BlockMode = (byte)(Pallasite.Game.Friends.BlockMode.GuildInvite | Pallasite.Game.Friends.BlockMode.Whisper);
+
+        await InviteAsync(guildManager, inviter);
+
+        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.War.InviteBlocked.Format(Language.Pt)));
+        guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
+        invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
+        await guildManager.DidNotReceive().HasPermissionAsync(Arg.Any<uint>(), Arg.Any<GuildRankPermissions>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GuildInvite_OtherBlockBits_DoNotStopTheInviteAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        invitee.Player.BlockMode = (byte)(Pallasite.Game.Friends.BlockMode.All & ~Pallasite.Game.Friends.BlockMode.GuildInvite);
+
+        await InviteAsync(guildManager, inviter);
+
+        invitee.Connection.Received(1).Send(Arg.Any<GuildInviteOutgoing>());
+    }
+
+    [Fact]
+    public async Task GuildInvite_GuildAtWar_IsRefusedAndNothingIsSentAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.IsAtWarAsync(5, Arg.Any<CancellationToken>()).Returns(true);
+
+        await InviteAsync(guildManager, inviter);
+
+        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.War.InviteAtWar.Format(Language.Pt)));
+        guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
+        invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
+    }
+
+    [Fact]
+    public async Task GuildInviteAccept_GuildWentToWarMeanwhile_IsRefusedAsync()
+    {
+        var (guildManager, _, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.GetPendingInvite(2, 5).Returns((true, 1u));
+        guildManager.IsAtWarAsync(5, Arg.Any<CancellationToken>()).Returns(true);
+
+        await AnswerAsync(guildManager, invitee);
+
+        invitee.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.War.InviteAtWar.Format(Language.Pt)));
+        await guildManager.DidNotReceive().AddMemberAsync(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<byte>(), Arg.Any<CancellationToken>());
+        invitee.Player.GuildId.Should().BeNull();
+    }
+
     [Fact]
     public async Task GuildInviteDecline_EndsTheInviteAndTellsNobodyAsync()
     {
