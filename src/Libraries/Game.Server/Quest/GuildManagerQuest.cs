@@ -45,8 +45,8 @@ public class GuildManagerQuest : Quest
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)
     {
         if (player is not PlayerEntity p) return;
-        Say(Texts.GuildManagerHello, _options.CreateMinLevel, _options.CreateFee);
-        var choice = await ChoiceAsync(false, Label(Texts.GuildChoiceFound), Label(Texts.GuildChoiceDisband), Label(Texts.GuildChoiceClose));
+        Say(Texts.Guild.ManagerHello, _options.CreateMinLevel, _options.CreateFee);
+        var choice = await ChoiceAsync(false, Label(Texts.Guild.ChoiceFound), Label(Texts.Guild.ChoiceDisband), Label(Texts.Guild.ChoiceClose));
         if (choice == 0)
         {
             if (await GuildFounding.CheckAsync(p, _options) is { } refusal)
@@ -56,8 +56,8 @@ public class GuildManagerQuest : Quest
                 return;
             }
 
-            Say(Texts.GuildFoundAsk, _options.CreateFee);
-            if (await ChoiceAsync(false, Label(Texts.GuildChoiceContinue), Label(Texts.GuildChoiceCancel)) != 0)
+            Say(Texts.Guild.FoundAsk, _options.CreateFee);
+            if (await ChoiceAsync(false, Label(Texts.Guild.ChoiceContinue), Label(Texts.Guild.ChoiceCancel)) != 0)
             {
                 Done(true);
                 return;
@@ -72,13 +72,13 @@ public class GuildManagerQuest : Quest
             var leader = guild is not null && await p.Services.GetRequiredService<Pallasite.API.Game.Guild.IGuildManager>().IsLeaderAsync(p.Player.Id);
             if (!leader)
             {
-                Say(guild is null ? Texts.GuildDisbandNoGuild : Texts.GuildDisbandNotLeader);
+                Say(guild is null ? Texts.Guild.DisbandNoGuild : Texts.Guild.DisbandNotLeader);
                 Done();
                 return;
             }
 
-            Say(Texts.GuildDisbandAsk, guild!.Name, Math.Max(_options.DisbandDelayDays, _options.WithdrawDelayDays));
-            if (await ChoiceAsync(false, Label(Texts.GuildChoiceDisbandYes), Label(Texts.GuildChoiceCancel)) != 0)
+            Say(Texts.Guild.DisbandAsk, guild!.Name, Math.Max(_options.DisbandDelayDays, _options.WithdrawDelayDays));
+            if (await ChoiceAsync(false, Label(Texts.Guild.ChoiceDisbandYes), Label(Texts.Guild.ChoiceCancel)) != 0)
             {
                 Done(true);
                 return;

@@ -19,7 +19,7 @@ public sealed class NoticeCommand : ICommandHandler<NoticeOptions>
     {
         if (string.IsNullOrWhiteSpace(ctx.Arguments.Message))
         {
-            ctx.Player.SendChatInfo("Usage: /notice <message>");
+            ctx.Player.SendText(Texts.Gm.NoticeUsage);
             return;
         }
 

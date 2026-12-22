@@ -23,8 +23,8 @@ public class StorageQuest : Quest
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)
     {
-        Text("I keep what you cannot carry, for every character of your account.");
-        var choice = await ChoiceAsync(false, "Open the storage", "Close");
+        Text(Texts.Quests.StorekeeperIntro);
+        var choice = await ChoiceAsync(false, Say(Texts.Quests.StorekeeperOpen), Say(Texts.Quests.Close));
         Done(true);
         if (choice == 0 && player is PlayerEntity p && p.Map?.GetEntity(npcVid) is { } npc)
         {

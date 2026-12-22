@@ -21,7 +21,7 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
         var target = Find(_world, context.Arguments.Target);
-        if (target is null) context.Player.SendText(Texts.PvpNotFound);
+        if (target is null) context.Player.SendText(Texts.Duels.NotFound);
         else _pvp.Request(context.Player, target);
         return Task.CompletedTask;
     }
@@ -46,7 +46,7 @@ public class PvpRefuseCommand : ICommandHandler<PvpCommandOptions>
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
         var target = PvpCommand.Find(_world, context.Arguments.Target);
-        if (target is null) context.Player.SendText(Texts.PvpNotFound);
+        if (target is null) context.Player.SendText(Texts.Duels.NotFound);
         else _pvp.Refuse(context.Player, target);
         return Task.CompletedTask;
     }
@@ -72,7 +72,7 @@ public class PvpBlockCommand : ICommandHandler<PvpBlockOptions>
             _ => null,
         };
         var blocked = _pvp.SetBlocked(context.Player, wanted);
-        context.Player.SendText(blocked ? Texts.PvpBlockOn : Texts.PvpBlockOff);
+        context.Player.SendText(blocked ? Texts.Duels.BlockOn : Texts.Duels.BlockOff);
         return Task.CompletedTask;
     }
 }

@@ -216,9 +216,9 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         var row = (await RowsAsync()).Should().ContainSingle().Subject;
         (row.Status, row.GuildAId, row.GuildBId, row.DeclaredBy).Should().Be((GuildWarStatus.Declared, _alpha, _bravo, _alpha));
-        _ana.Chat.Should().Contain(Say(Texts.WarDeclared, "Bravo"));
+        _ana.Chat.Should().Contain(Say(Texts.War.Declared, "Bravo"));
         _ana.States.Should().ContainSingle(s => s.Phase == GuildWarPhase.SendDeclare && s.Guild == _alpha && s.Enemy == _bravo);
-        _cris.Chat.Should().Contain(Say(Texts.WarAsked, "Alpha"));
+        _cris.Chat.Should().Contain(Say(Texts.War.Asked, "Alpha"));
         _cris.States.Should().ContainSingle(s => s.Phase == GuildWarPhase.ReceiveDeclare && s.Guild == _bravo && s.Enemy == _alpha);
         _cris.Sent.OfType<GuildName>().Should().Contain(n => n.Id == _alpha && n.Name == "Alpha");
         _ben.Sent.OfType<GuildWarState>().Should().BeEmpty("the other members are told nothing");
@@ -249,61 +249,61 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         {
             case "not-in-guild":
                 declarer = Online(99, "Loner", null, 1);
-                expected = Texts.WarNoGuild;
+                expected = Texts.War.NoGuild;
                 break;
             case "not-leader":
                 declarer = _ben;
-                expected = Texts.WarNotLeader;
+                expected = Texts.War.NotLeader;
                 break;
             case "type":
                 type = 1;
-                expected = Texts.WarTypeUnavailable;
+                expected = Texts.War.TypeUnavailable;
                 break;
             case "unknown":
                 target = "Nowhere";
-                expected = Texts.WarUnknownGuild;
+                expected = Texts.War.UnknownGuild;
                 args = ["Nowhere"];
                 break;
             case "self":
                 target = "Alpha";
-                expected = Texts.WarSelf;
+                expected = Texts.War.Self;
                 break;
             case "own-too-small":
                 _options.Guild.WarMinMembers = 2;
-                expected = Texts.WarCannotFightOwn;
+                expected = Texts.War.CannotFightOwn;
                 args = [2];
                 declarer = _eva; // Charlie has one member; Bravo has two
                 break;
             case "target-too-small":
                 _options.Guild.WarMinMembers = 2;
                 target = "Charlie";
-                expected = Texts.WarCannotFightTheirs;
+                expected = Texts.War.CannotFightTheirs;
                 args = ["Charlie", 2];
                 break;
             case "own-no-ladder":
                 await SetLadderAsync(_alpha, 0);
-                expected = Texts.WarCannotFightOwn;
+                expected = Texts.War.CannotFightOwn;
                 args = [1];
                 break;
             case "target-no-ladder":
                 await SetLadderAsync(_bravo, 0);
-                expected = Texts.WarCannotFightTheirs;
+                expected = Texts.War.CannotFightTheirs;
                 args = ["Bravo", 1];
                 break;
             case "leader-offline":
                 _online.Remove(_cris);
-                expected = Texts.WarLeaderOffline;
+                expected = Texts.War.LeaderOffline;
                 args = ["Bravo"];
                 break;
             case "target-busy":
                 await StartWarAsync(); // Alpha and Bravo fight; Charlie asks Bravo
                 declarer = _eva;
-                expected = Texts.WarTargetBusy;
+                expected = Texts.War.TargetBusy;
                 args = ["Bravo"];
                 break;
             default: // already: a declaration of the other guild waits
                 await _wars.DeclareAsync(_cris.Entity, "Alpha", 0);
-                expected = Texts.WarAlready;
+                expected = Texts.War.Already;
                 args = [];
                 break;
         }
@@ -329,7 +329,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         await _wars.DeclareAsync(_ana.Entity, "Charlie", 0);
 
-        _ana.Chat.Should().Contain(Say(Texts.WarOwnBusy));
+        _ana.Chat.Should().Contain(Say(Texts.War.OwnBusy));
         (await RowsAsync()).Should().ContainSingle();
     }
 
@@ -344,7 +344,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         row.Status.Should().Be(GuildWarStatus.Waiting);
         foreach (var bot in new[] { _ana, _ben, _cris, _dora })
         {
-            bot.Chat.Should().Contain(Say(Texts.WarAccepted, "Alpha", "Bravo", 60));
+            bot.Chat.Should().Contain(Say(Texts.War.Accepted, "Alpha", "Bravo", 60));
             bot.States.Should().Contain(s => s.Phase == GuildWarPhase.WaitStart);
         }
 
@@ -360,7 +360,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _wars.AreEnemies(_dora.Entity, _ben.Entity).Should().BeTrue();
         _wars.AreEnemies(_ben.Entity, _eva.Entity).Should().BeFalse();
         _wars.AreEnemies(_ben.Entity, _ana.Entity).Should().BeFalse("same guild");
-        _ben.Chat.Should().Contain(Say(Texts.WarStarted, "Bravo", 30));
+        _ben.Chat.Should().Contain(Say(Texts.War.Started, "Bravo", 30));
         _ben.States.Should().Contain(s => s.Phase == GuildWarPhase.OnWar && s.Enemy == _bravo);
         _eva.Listed.Should().ContainSingle(p => p.First == _alpha && p.Second == _bravo, "everyone online sees who is at war");
     }
@@ -369,18 +369,18 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     public async Task Accept_OnlyTheTargetLeader_OnlyWhenAsked_AndOnlyBeforeItRunsOutAsync()
     {
         await _wars.AcceptAsync(_cris.Entity, "Alpha");
-        _cris.Chat.Should().Contain(Say(Texts.WarNoDeclaration, "Alpha"));
+        _cris.Chat.Should().Contain(Say(Texts.War.NoDeclaration, "Alpha"));
 
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         await _wars.AcceptAsync(_dora.Entity, "Alpha");
-        _dora.Chat.Should().Contain(Say(Texts.WarNotLeader));
+        _dora.Chat.Should().Contain(Say(Texts.War.NotLeader));
         await _wars.AcceptAsync(_ana.Entity, "Bravo");
-        _ana.Chat.Should().Contain(Say(Texts.WarNoDeclaration, "Bravo"), "the declaring guild cannot accept its own");
+        _ana.Chat.Should().Contain(Say(Texts.War.NoDeclaration, "Bravo"), "the declaring guild cannot accept its own");
         (await RowsAsync()).Single().Status.Should().Be(GuildWarStatus.Declared);
 
         _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclarationMinutes));
         await _wars.AcceptAsync(_cris.Entity, "Alpha");
-        _cris.Chat.Should().Contain(Say(Texts.WarExpired, "Alpha", "Bravo"));
+        _cris.Chat.Should().Contain(Say(Texts.War.Expired, "Alpha", "Bravo"));
         (await RowsAsync()).Should().BeEmpty();
     }
 
@@ -393,8 +393,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _wars.AcceptAsync(_cris.Entity, "Alpha");
 
         (await RowsAsync()).Should().BeEmpty();
-        _cris.Chat.Should().Contain(Say(Texts.WarCancelled, "Alpha", "Bravo"));
-        _ana.Chat.Should().Contain(Say(Texts.WarCancelled, "Alpha", "Bravo"));
+        _cris.Chat.Should().Contain(Say(Texts.War.Cancelled, "Alpha", "Bravo"));
+        _ana.Chat.Should().Contain(Say(Texts.War.Cancelled, "Alpha", "Bravo"));
     }
 
     [Fact]
@@ -403,22 +403,22 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
 
         await _wars.RefuseAsync(_eva.Entity, "Alpha"); // not the asked guild
-        _eva.Chat.Should().Contain(Say(Texts.WarNoDeclaration, "Alpha"));
+        _eva.Chat.Should().Contain(Say(Texts.War.NoDeclaration, "Alpha"));
         await _wars.RefuseAsync(_ben.Entity, "Alpha"); // a member: memory says it is not the leader
-        _ben.Chat.Should().Contain(Say(Texts.WarNotLeader));
+        _ben.Chat.Should().Contain(Say(Texts.War.NotLeader));
         await _wars.RefuseAsync(_dora.Entity, "Alpha");
-        _dora.Chat.Should().Contain(Say(Texts.WarNotLeader));
+        _dora.Chat.Should().Contain(Say(Texts.War.NotLeader));
         (await RowsAsync()).Should().ContainSingle();
 
         await _wars.RefuseAsync(_cris.Entity, "Alpha");
 
         (await RowsAsync()).Should().BeEmpty();
-        _cris.Chat.Should().Contain(Say(Texts.WarRefused, "Alpha"));
-        _ana.Chat.Should().Contain(Say(Texts.WarRefusedBy, "Bravo"));
+        _cris.Chat.Should().Contain(Say(Texts.War.Refused, "Alpha"));
+        _ana.Chat.Should().Contain(Say(Texts.War.RefusedBy, "Bravo"));
         _ana.States.Should().Contain(s => s.Phase == GuildWarPhase.Refuse);
 
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
-        _ana.Chat.Should().Contain(Say(Texts.WarCooldown, 10, "Bravo"));
+        _ana.Chat.Should().Contain(Say(Texts.War.Cooldown, 10, "Bravo"));
         _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclareCooldownMinutes));
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         (await RowsAsync()).Should().ContainSingle("the cooldown is over");
@@ -434,8 +434,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await AdvanceAsync(TimeSpan.FromSeconds(1));
 
         (await RowsAsync()).Should().BeEmpty();
-        _ana.Chat.Should().Contain(Say(Texts.WarExpired, "Alpha", "Bravo"));
-        _cris.Chat.Should().Contain(Say(Texts.WarExpired, "Alpha", "Bravo"));
+        _ana.Chat.Should().Contain(Say(Texts.War.Expired, "Alpha", "Bravo"));
+        _cris.Chat.Should().Contain(Say(Texts.War.Expired, "Alpha", "Bravo"));
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         _ana.Chat.Should().Contain(c => c.Contains("minute(s) before declaring war on Bravo"));
     }
@@ -453,7 +453,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
 
         (await RowsAsync()).Should().BeEmpty();
-        _cris.Chat.Should().Contain(Say(Texts.WarCancelled, "Alpha", "Bravo"));
+        _cris.Chat.Should().Contain(Say(Texts.War.Cancelled, "Alpha", "Bravo"));
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
         _wars.IsAtWar(_alpha).Should().BeFalse();
     }
@@ -516,8 +516,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         var (alpha, bravo) = (await GuildRowAsync(_alpha), await GuildRowAsync(_bravo));
         (alpha.LadderPoints, alpha.Wins, alpha.Losses, alpha.Draws).Should().Be((1050, 1u, 0u, 0u));
         (bravo.LadderPoints, bravo.Wins, bravo.Losses, bravo.Draws).Should().Be((930, 0u, 1u, 0u));
-        _ben.Chat.Should().Contain(Say(Texts.WarWon, "Bravo", 30, 10)).And.Contain(Say(Texts.WarLadder, 1050));
-        _dora.Chat.Should().Contain(Say(Texts.WarLost, "Alpha", 10, 30)).And.Contain(Say(Texts.WarLadder, 930));
+        _ben.Chat.Should().Contain(Say(Texts.War.Won, "Bravo", 30, 10)).And.Contain(Say(Texts.War.Ladder, 1050));
+        _dora.Chat.Should().Contain(Say(Texts.War.Lost, "Alpha", 10, 30)).And.Contain(Say(Texts.War.Ladder, 930));
         _ben.States.Should().Contain(s => s.Phase == GuildWarPhase.End);
         _eva.Ended.Should().ContainSingle(p => p.First == _alpha && p.Second == _bravo);
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
@@ -545,7 +545,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
             (guild.LadderPoints, guild.Wins, guild.Losses, guild.Draws).Should().Be((1000, 0u, 0u, 1u));
         }
 
-        _ben.Chat.Should().Contain(Say(Texts.WarDraw, "Bravo", 30, 30));
+        _ben.Chat.Should().Contain(Say(Texts.War.Draw, "Bravo", 30, 30));
     }
 
     [Fact]
@@ -674,7 +674,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _wars.GuildGone(_bravo, "Bravo");
 
         (await RowsAsync()).Should().BeEmpty("the war rows go with the guild");
-        _ben.Chat.Should().Contain(Say(Texts.WarGone, "Bravo"));
+        _ben.Chat.Should().Contain(Say(Texts.War.Gone, "Bravo"));
         _ben.States.Should().Contain(s => s.Phase == GuildWarPhase.End);
         _eva.Ended.Should().ContainSingle();
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
@@ -862,7 +862,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         var (alpha, bravo) = (await GuildRowAsync(_alpha), await GuildRowAsync(_bravo));
         (alpha.LadderPoints, alpha.Wins, bravo.LadderPoints, bravo.Losses).Should().Be((1000, 1u, 1000, 1u));
-        _ben.Chat.Should().Contain(Say(Texts.WarWon, "Bravo", 30, 0)).And.Contain(Say(Texts.WarLadder, 1000));
+        _ben.Chat.Should().Contain(Say(Texts.War.Won, "Bravo", 30, 0)).And.Contain(Say(Texts.War.Ladder, 1000));
     }
 
     [Fact]
@@ -900,16 +900,16 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _options.Guild.WarCommandSeconds = 3;
 
         await _wars.DeclareAsync(_ben.Entity, "Bravo", 0); // not the leader: memory says so
-        _ben.Chat.Should().Contain(Say(Texts.WarNotLeader));
+        _ben.Chat.Should().Contain(Say(Texts.War.NotLeader));
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         await _wars.DeclareAsync(_ana.Entity, "Charlie", 0);
 
-        _ana.Chat.Should().Contain(Say(Texts.WarTooFast));
+        _ana.Chat.Should().Contain(Say(Texts.War.TooFast));
         (await RowsAsync()).Should().ContainSingle();
         _time.Advance(TimeSpan.FromSeconds(3));
         _wars.Advance();
         await _wars.DeclareAsync(_ana.Entity, "Charlie", 0);
-        _ana.Chat.Should().Contain(Say(Texts.WarOwnBusy), "after the pace the command is judged by its own rules");
+        _ana.Chat.Should().Contain(Say(Texts.War.OwnBusy), "after the pace the command is judged by its own rules");
     }
 
     [Fact]
@@ -920,7 +920,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         await _wars.DeclareAsync(_eva.Entity, "Bravo", 0);
 
-        _eva.Chat.Should().Contain(Say(Texts.WarAskedTooMuch, "Bravo"));
+        _eva.Chat.Should().Contain(Say(Texts.War.AskedTooMuch, "Bravo"));
         (await RowsAsync()).Should().ContainSingle();
     }
 
@@ -935,7 +935,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
 
-        _ana.Chat.Should().Contain(Say(Texts.WarCooldown, _options.Guild.DeclareCooldownMinutes, "Bravo"));
+        _ana.Chat.Should().Contain(Say(Texts.War.Cooldown, _options.Guild.DeclareCooldownMinutes, "Bravo"));
         _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclareCooldownMinutes));
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
         (await RowsAsync()).Should().ContainSingle(w => w.Status == GuildWarStatus.Declared);
@@ -996,7 +996,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         await _wars.DeclareAsync(_ana.Entity, "Bravo", 0); // on core 1
         await SettleAsync(() => cris2.States.Any(s => s.Phase == GuildWarPhase.ReceiveDeclare));
-        cris2.Chat.Should().Contain(Say(Texts.WarAsked, "Alpha"), "the leader on core 2 is asked");
+        cris2.Chat.Should().Contain(Say(Texts.War.Asked, "Alpha"), "the leader on core 2 is asked");
         ana2.States.Should().Contain(s => s.Phase == GuildWarPhase.SendDeclare);
 
         await core2.Wars.AcceptAsync(cris2.Entity, "Alpha"); // answered on core 2
@@ -1034,10 +1034,10 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await SettleAsync(() => _ben.States.Any(s => s.Phase == GuildWarPhase.End) && dora2.States.Any(s => s.Phase == GuildWarPhase.End));
         (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050);
         (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
-        _ben.Chat.Count(c => c == Say(Texts.WarWon, "Bravo", 30, 10)).Should().Be(1);
-        ben2.Chat.Count(c => c == Say(Texts.WarWon, "Bravo", 30, 10)).Should().Be(1);
-        dora2.Chat.Count(c => c == Say(Texts.WarLost, "Alpha", 10, 30)).Should().Be(1);
-        _dora.Chat.Count(c => c == Say(Texts.WarLost, "Alpha", 10, 30)).Should().Be(1);
+        _ben.Chat.Count(c => c == Say(Texts.War.Won, "Bravo", 30, 10)).Should().Be(1);
+        ben2.Chat.Count(c => c == Say(Texts.War.Won, "Bravo", 30, 10)).Should().Be(1);
+        dora2.Chat.Count(c => c == Say(Texts.War.Lost, "Alpha", 10, 30)).Should().Be(1);
+        _dora.Chat.Count(c => c == Say(Texts.War.Lost, "Alpha", 10, 30)).Should().Be(1);
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
         core2.Wars.AreEnemies(ben2.Entity, dora2.Entity).Should().BeFalse();
     }
@@ -1055,8 +1055,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await SettleAsync(() => cris2.States.Any(s => s.Phase == GuildWarPhase.ReceiveDeclare));
         await core2.Wars.RefuseAsync(cris2.Entity, "Alpha");
         await SettleAsync(() => _ana.States.Any(s => s.Phase == GuildWarPhase.Refuse));
-        _ana.Chat.Should().Contain(Say(Texts.WarRefusedBy, "Bravo"));
-        ana2.Chat.Should().Contain(Say(Texts.WarRefusedBy, "Bravo"));
+        _ana.Chat.Should().Contain(Say(Texts.War.RefusedBy, "Bravo"));
+        ana2.Chat.Should().Contain(Say(Texts.War.RefusedBy, "Bravo"));
         (await RowsAsync()).Should().BeEmpty();
         await core2.Wars.DeclareAsync(cris2.Entity, "Alpha", 0);
         cris2.Chat.Should().Contain(c => c.Contains("minute(s) before declaring war on Alpha"), "core 2 cools the pair too");
@@ -1070,7 +1070,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
 
         _wars.GuildGone(_bravo, "Bravo");
         await SettleAsync(() => ana2.States.Any(s => s.Phase == GuildWarPhase.End));
-        ana2.Chat.Should().Contain(Say(Texts.WarGone, "Bravo"));
+        ana2.Chat.Should().Contain(Say(Texts.War.Gone, "Bravo"));
         core2.Wars.AreEnemies(ana2.Entity, cris2.Entity).Should().BeFalse();
     }
 

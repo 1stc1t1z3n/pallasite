@@ -1,7 +1,9 @@
 using AwesomeAssertions;
+using Pallasite.API;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
+using Pallasite.Game;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -26,7 +28,7 @@ public sealed class PartyTests(TestServer server) : IClassFixture<TestServer>
 
         await JoinAsync(leader, lead, first, one, ct);
         await JoinAsync(leader, lead, second, two, ct);
-        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == "<Grupo> Grupo3 entrou no grupo.", Timeout, ct);
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Party.Joined.Format(Language.Pt, "Grupo3"), Timeout, ct);
         await second.WaitForAsync<PartyLink>(p => p.Pid == one.Player.Id && p.Vid == one.Vid, Timeout, ct);
         await first.WaitForAsync<PartyLink>(p => p.Pid == two.Player.Id && p.Vid == two.Vid, Timeout, ct);
 
@@ -38,14 +40,14 @@ public sealed class PartyTests(TestServer server) : IClassFixture<TestServer>
 
         // 3 -> 2 keeps the party (the leader and the offline member)
         await second.SendAsync(new PartyLeave { Pid = 0 }, ct);
-        await second.WaitForAsync<ChatOutcoming>(c => c.Message == "<Grupo> Saíste do grupo.", Timeout, ct);
+        await second.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Party.YouLeft.Format(Language.Pt), Timeout, ct);
         await leader.WaitForAsync<PartyRemove>(p => p.Pid == two.Player.Id, Timeout, ct);
         lead.Party.Should().NotBeNull();
 
         // The leader leaving ends it
         await leader.SendAsync(new PartyLeave { Pid = 0 }, ct);
         await leader.WaitForAsync<PartyRemove>(p => p.Pid == lead.Player.Id, Timeout, ct);
-        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == "<Grupo> O grupo foi desfeito.", Timeout, ct);
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Party.Disbanded.Format(Language.Pt), Timeout, ct);
         lead.Party.Should().BeNull();
     }
 
@@ -61,7 +63,7 @@ public sealed class PartyTests(TestServer server) : IClassFixture<TestServer>
 
         await leader.SendAsync(new PartyInviteRequest { Vid = server.Player("Grupo5").Vid }, ct);
         await guest.WaitForAsync<PartyInvite>(p => p.LeaderVid == lead.Vid, Timeout, ct);
-        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == "<Grupo> Grupo5 recusou o convite para o grupo.",
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Party.Declined.Format(Language.Pt, "Grupo5"),
             Timeout + TimeSpan.FromSeconds(5), ct);
 
         await guest.SendAsync(new PartyInviteAnswer { LeaderVid = lead.Vid, Accept = 1 }, ct);

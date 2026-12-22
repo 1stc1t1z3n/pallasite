@@ -73,7 +73,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             if (player is PlayerEntity worn && !worn.CanUnequip(item))
             {
-                player.SendChatInfo("Tira primeiro o traje da arma.");
+                player.SendText(Texts.Items.WeaponCostumeFirst);
                 return;
             }
 
@@ -99,7 +99,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             else
             {
                 await player.SetItemAsync(item, ctx.Packet.Window, ctx.Packet.Position);
-                player.SendChatInfo("Não podes tirar o item: o inventário está cheio.");
+                player.SendText(Texts.Items.UnequipInventoryFull);
             }
         }
         else if (player.IsEquippable(item))
@@ -151,7 +151,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                         {
                             await player.SetItemAsync(item, ctx.Packet.Window, ctx.Packet.Position);
                             await player.SetItemAsync(item2, ctx.Packet.Window, (ushort)wearSlot);
-                            player.SendChatInfo("Não podes trocar o item: o inventário está cheio.");
+                            player.SendText(Texts.Items.SwapInventoryFull);
                         }
 
                         try
@@ -237,7 +237,7 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             var applyOn = (EApplyType)itemProto.Values[1];
             if (user.HasAffect(type, applyOn))
             {
-                player.SendChatInfo("Este efeito já está ativo.");
+                player.SendText(Texts.Items.EffectAlreadyActive);
                 return;
             }
 

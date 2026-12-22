@@ -189,7 +189,7 @@ internal class CommandManager : ICommandManager, ILoadable
             // special case for help
 
             // only what this player may use: a player never learns the GM commands from it (S1-41)
-            connection.Player.SendChatMessage("The following commands are available:");
+            connection.Player.SendChatMessage(CommandTexts.HelpHeader.Format(connection.Player.Language));
             foreach (var handler in _commandHandlers)
             {
                 if (CanUseCommand(connection.Player, handler.Key))
@@ -207,7 +207,7 @@ internal class CommandManager : ICommandManager, ILoadable
                 if (!CanUseCommand(connection.Player, command))
                 {
                     Finish(Begin(connection, commandCache, argsWithoutCommand, null), GmCommandResult.REFUSED, "permission");
-                    connection.Player.SendChatInfo("You don't have enough permission to use this command");
+                    connection.Player.SendText(CommandTexts.NoPermission);
                     return;
                 }
 
@@ -262,7 +262,7 @@ internal class CommandManager : ICommandManager, ILoadable
                                 [parserResult, helpTextFunc, exampleFunc, verbsIndex, maxDisplayWidth])!;
                             var messages = help.ToString().Split(Environment.NewLine)
                                 .Where(x => !string.IsNullOrWhiteSpace(x));
-                            connection.Player.SendChatInfo("Command validation failed:");
+                            connection.Player.SendText(CommandTexts.InvalidArguments);
                             foreach (var message in messages)
                             {
                                 connection.Player.SendChatInfo(message);
@@ -326,7 +326,7 @@ internal class CommandManager : ICommandManager, ILoadable
                         {
                             detail = (e as TargetInvocationException)?.InnerException?.GetType().Name ?? e.GetType().Name;
                             _logger.LogError(e, "Failed to execute command {Type}!", commandCache.Type.Name);
-                            connection.Player?.SendChatInfo($"Failed to execute command {command}");
+                            connection.Player?.SendText(CommandTexts.Failed, command);
                         }
                     }
                     catch (Exception e)
@@ -370,7 +370,7 @@ internal class CommandManager : ICommandManager, ILoadable
             }
             else
             {
-                connection.Player.SendChatInfo($"Unknown command {command}");
+                connection.Player.SendText(CommandTexts.Unknown, command);
             }
         }
     }

@@ -36,7 +36,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
 
         if (target is null)
         {
-            context.Player.SendChatInfo("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
             return;
         }
 
@@ -45,7 +45,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
             var instance = new ItemInstance { ItemId = item, Count = 1, PlayerId = target.Player.Id };
             if (!await target.Inventory.PlaceItemAsync(instance))
             {
-                context.Player.SendChatInfo("No place in inventory");
+                context.Player.SendText(Texts.Gm.NoRoom);
                 return;
             }
 
@@ -67,7 +67,7 @@ public class FullSetCommand : ICommandHandler<FullSetCommandOptions>
             var instance = new ItemInstance { ItemId = item, Count = 1, PlayerId = target.Player.Id };
             if (!await target.Inventory.PlaceItemAsync(instance))
             {
-                context.Player.SendChatInfo("No place in inventory");
+                context.Player.SendText(Texts.Gm.NoRoom);
                 return;
             }
 

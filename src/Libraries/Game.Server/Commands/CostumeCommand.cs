@@ -20,19 +20,19 @@ public class CostumeCommand : ICommandHandler
     public Task ExecuteAsync(CommandContext ctx)
     {
         var equipment = ctx.Player.Inventory.EquipmentWindow;
-        ctx.Player.SendChatInfo("COSTUME status:");
-        Show(ctx, "BODY", equipment.Costume);
-        Show(ctx, "HAIR", equipment.Hair);
-        Show(ctx, "WEAPON", equipment.CostumeWeapon);
+        ctx.Player.SendText(Texts.Commands.CostumeHeader);
+        Show(ctx, Texts.Commands.CostumeBody, equipment.Costume);
+        Show(ctx, Texts.Commands.CostumeHair, equipment.Hair);
+        Show(ctx, Texts.Commands.CostumeWeapon, equipment.CostumeWeapon);
         return Task.CompletedTask;
     }
 
-    private void Show(CommandContext ctx, string slot, ItemInstance? item)
+    private void Show(CommandContext ctx, Text slot, ItemInstance? item)
     {
         if (item is null) return;
         var proto = _itemManager.GetItem(item.ItemId);
         var name = proto is null ? item.ItemId.ToString(CultureInfo.InvariantCulture) :
             proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name;
-        ctx.Player.SendChatInfo($"  {slot}: {name}");
+        ctx.Player.SendText(slot, name);
     }
 }

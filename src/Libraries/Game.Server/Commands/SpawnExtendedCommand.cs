@@ -37,7 +37,7 @@ public class SpawnExtendedCommand : ICommandHandler<SpawnExtendedCommandOptions>
         var proto = _monsterManager.GetMonster(context.Arguments.MonsterId);
         if (proto is null)
         {
-            context.Player.SendChatInfo("No monster found with the specified id");
+            context.Player.SendText(Texts.Gm.NoMonster);
             return Task.CompletedTask;
         }
 

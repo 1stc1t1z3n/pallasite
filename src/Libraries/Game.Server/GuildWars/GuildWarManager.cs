@@ -304,8 +304,8 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         {
             case MessageKind.Accepted: ApplyAccepted(war, m.StartsAt, m.EndsAt); break;
             case MessageKind.Refused: ApplyRefused(war, m.Guild); break;
-            case MessageKind.Expired: ApplyDropped(war, Texts.WarExpired, false); break;
-            case MessageKind.Cancelled: ApplyDropped(war, Texts.WarCancelled, false); break;
+            case MessageKind.Expired: ApplyDropped(war, Texts.War.Expired, false); break;
+            case MessageKind.Cancelled: ApplyDropped(war, Texts.War.Cancelled, false); break;
             case MessageKind.Point: ApplyPoint(war, m.Guild, m.Points, m.NewKill); break;
             case MessageKind.Ended: ApplyEnded(war, m); break;
         }
@@ -367,12 +367,12 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
             if (!IsLeaderNow(member)) continue;
             if (mine == war.DeclaredBy)
             {
-                member.SendText(Texts.WarDeclared, war.NameOf(war.Other(mine)));
+                member.SendText(Texts.War.Declared, war.NameOf(war.Other(mine)));
                 Tell(member, war, GuildWarPhase.SendDeclare);
             }
             else
             {
-                member.SendText(Texts.WarAsked, war.NameOf(war.Other(mine)));
+                member.SendText(Texts.War.Asked, war.NameOf(war.Other(mine)));
                 Tell(member, war, GuildWarPhase.ReceiveDeclare);
             }
         }
@@ -385,7 +385,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         var seconds = (int)Math.Max(0, Math.Round((starts - Now).TotalSeconds));
         foreach (var member in MembersOf(war.A, war.B))
         {
-            member.SendText(Texts.WarAccepted, war.NameA, war.NameB, seconds);
+            member.SendText(Texts.War.Accepted, war.NameA, war.NameB, seconds);
             Tell(member, war, GuildWarPhase.WaitStart);
         }
     }
@@ -407,10 +407,10 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         {
             var mine = member.Player.GuildId!.Value;
             if (!IsLeaderNow(member)) continue;
-            if (mine == by) member.SendText(Texts.WarRefused, war.NameOf(war.Other(mine)));
+            if (mine == by) member.SendText(Texts.War.Refused, war.NameOf(war.Other(mine)));
             else
             {
-                member.SendText(Texts.WarRefusedBy, war.NameOf(by));
+                member.SendText(Texts.War.RefusedBy, war.NameOf(by));
                 Tell(member, war, GuildWarPhase.Refuse);
             }
         }
@@ -424,7 +424,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         PublishRunning();
         foreach (var member in MembersOf(war.A, war.B))
         {
-            member.SendText(Texts.WarStarted, war.NameOf(war.Other(member.Player.GuildId!.Value)), Math.Max(1, _options.WarSeconds / 60));
+            member.SendText(Texts.War.Started, war.NameOf(war.Other(member.Player.GuildId!.Value)), Math.Max(1, _options.WarSeconds / 60));
             Tell(member, war, GuildWarPhase.OnWar);
         }
 
@@ -451,11 +451,11 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
             var mine = member.Player.GuildId!.Value;
             var enemy = war.NameOf(war.Other(mine));
             var (own, theirs) = (war.ScoreOf(mine), war.ScoreOf(war.Other(mine)));
-            if (end.Winner == 0) member.SendText(Texts.WarDraw, enemy, own, theirs);
+            if (end.Winner == 0) member.SendText(Texts.War.Draw, enemy, own, theirs);
             else
             {
-                member.SendText(end.Winner == mine ? Texts.WarWon : Texts.WarLost, enemy, own, theirs);
-                member.SendText(Texts.WarLadder, end.Winner == mine ? end.WinnerPoints : end.LoserPoints);
+                member.SendText(end.Winner == mine ? Texts.War.Won : Texts.War.Lost, enemy, own, theirs);
+                member.SendText(Texts.War.Ladder, end.Winner == mine ? end.WinnerPoints : end.LoserPoints);
             }
 
             Tell(member, war, GuildWarPhase.End);
@@ -472,7 +472,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
             if (war.Status == GuildWarStatus.Declared) continue;
             foreach (var member in MembersOf(war.Other(guild)))
             {
-                member.SendText(Texts.WarGone, name);
+                member.SendText(Texts.War.Gone, name);
                 Tell(member, war, GuildWarPhase.End);
             }
 
@@ -571,7 +571,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
     private async Task ExpireAsync(War war)
     {
         await _store.DropAsync(war.Id, Now, _stop.Token);
-        ApplyDropped(war, Texts.WarExpired, false);
+        ApplyDropped(war, Texts.War.Expired, false);
     }
 
     private async Task StartAsync(War war)
@@ -580,7 +580,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         if (a is null || b is null || a.Members.Length < _options.WarMinMembers || b.Members.Length < _options.WarMinMembers)
         {
             await _store.DropAsync(war.Id, Now, _stop.Token);
-            ApplyDropped(war, Texts.WarCancelled, true);
+            ApplyDropped(war, Texts.War.Cancelled, true);
             return;
         }
 

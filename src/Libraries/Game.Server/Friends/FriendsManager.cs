@@ -294,7 +294,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             case MessageKind.Refused:
                 if (_members.TryGetValue(message.FromId, out var refused) && refused.Outgoing.Remove(message.ToId))
                 {
-                    refused.Player.SendText(Texts.FriendsRefused, message.ToName);
+                    refused.Player.SendText(Texts.Friends.Refused, message.ToName);
                 }
 
                 break;
@@ -342,7 +342,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         name = name.Trim();
         if (name.Equals(from.Name, StringComparison.OrdinalIgnoreCase))
         {
-            from.SendText(Texts.FriendsSelf);
+            from.SendText(Texts.Friends.Self);
             return;
         }
 
@@ -350,13 +350,13 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         // login or another core does not start it again
         if (await cache.Shared.IncrAsync(PaceKey(from.Player.Id), TimeSpan.FromMinutes(1)) > _options.RequestsPerMinute)
         {
-            from.SendText(Texts.FriendsTooFast);
+            from.SendText(Texts.Friends.TooFast);
             return;
         }
 
         if (asker.Friends.Count >= _options.MaxFriends)
         {
-            from.SendText(Texts.FriendsFull, _options.MaxFriends);
+            from.SendText(Texts.Friends.Full, _options.MaxFriends);
             return;
         }
 
@@ -393,7 +393,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 
                 if (character is not { } known)
                 {
-                    from.SendText(Texts.FriendsUnknown, name); // the only thing said: no character has this name
+                    from.SendText(Texts.Friends.Unknown, name); // the only thing said: no character has this name
                     return;
                 }
 
@@ -407,13 +407,13 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         if (targetId == from.Player.Id) return;
         if (asker.Friends.Any(f => f.Id == targetId && f.Mutual))
         {
-            from.SendText(Texts.FriendsAlready, targetName);
+            from.SendText(Texts.Friends.Already, targetName);
             return;
         }
 
         if (asker.Outgoing.TryGetValue(targetId, out var pending) && pending.Until > now)
         {
-            from.SendText(Texts.FriendsRequestPending, targetName);
+            from.SendText(Texts.Friends.RequestPending, targetName);
             return;
         }
 
@@ -426,7 +426,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 
         var until = now.AddSeconds(_options.RequestSeconds);
         asker.Outgoing[targetId] = (targetName, until);
-        from.SendText(Texts.FriendsRequestSent, targetName); // the same whatever the other one does with it
+        from.SendText(Texts.Friends.RequestSent, targetName); // the same whatever the other one does with it
         _ = ExpireAsync(asker, targetId, until);
 
         // delivered only to a player who is online and was not asked by this one a moment ago without an answer
@@ -479,7 +479,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 
         if (!saved)
         {
-            from.SendText(Texts.FriendsNotSaved);
+            from.SendText(Texts.Friends.NotSaved);
             return;
         }
 
@@ -516,7 +516,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
             // still the same request (an answer takes it out, a new one has another end)
             if (!asker.Outgoing.TryGetValue(targetId, out var pending) || pending.Until != until) return;
             asker.Outgoing.Remove(targetId);
-            if (_members.TryGetValue(asker.Player.Player.Id, out var m) && m == asker) asker.Player.SendText(Texts.FriendsNoAnswer, pending.Name);
+            if (_members.TryGetValue(asker.Player.Player.Id, out var m) && m == asker) asker.Player.SendText(Texts.Friends.NoAnswer, pending.Name);
         });
     }
 
@@ -530,7 +530,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         if (entry.Value.Name is null || entry.Value.Until <= now)
         {
             if (entry.Value.Name is not null) member.Incoming.Remove(entry.Key);
-            target.SendText(Texts.FriendsNoRequest);
+            target.SendText(Texts.Friends.NoRequest);
             return;
         }
 
@@ -542,7 +542,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         // Deleting it is the answer's turn: two answers (two windows) make one friendship
         if (await cache.Shared.DelAsync(RequestKey(askerId, target.Player.Id)) == 0)
         {
-            target.SendText(Texts.FriendsNoRequest);
+            target.SendText(Texts.Friends.NoRequest);
             return;
         }
 
@@ -563,13 +563,13 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogWarning(e, "A friendship of {Player} could not be saved", target.Name);
-            target.SendText(Texts.FriendsNotSaved);
+            target.SendText(Texts.Friends.NotSaved);
             return;
         }
 
         if (!saved)
         {
-            target.SendText(Texts.FriendsNotSaved);
+            target.SendText(Texts.Friends.NotSaved);
             return;
         }
 
@@ -605,7 +605,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
         Watch(friendId, member);
         if (online) member.Player.Connection.Send(new MessengerLogin { Name = friendName });
         else member.Player.Connection.Send(new MessengerLogout { Name = friendName });
-        member.Player.SendText(Texts.FriendsAdded, friendName);
+        member.Player.SendText(Texts.Friends.Added, friendName);
     }
 
     /// <summary>The player removed a friend: from this list only, as in the original. The friend is told nothing but stops seeing this player online</summary>

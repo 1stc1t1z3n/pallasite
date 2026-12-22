@@ -79,7 +79,7 @@ public partial class ItemDropPersistenceTests
 
         SentTo<ChatOutcoming>(_player).Count(x => x.Message == "ShowMeSafeboxPassword").Should().Be(1);
         SentTo<ChatOutcoming>(b).Should().NotContain(x => x.Message == "ShowMeSafeboxPassword");
-        SentTo<ChatOutcoming>(b).Should().Contain(x => x.Message == Told(b, Texts.StorageOpenElsewhere));
+        SentTo<ChatOutcoming>(b).Should().Contain(x => x.Message == Told(b, Texts.Storage.OpenElsewhere));
         b.Storage.IsActive.Should().BeFalse();
     }
 
@@ -160,7 +160,7 @@ public partial class ItemDropPersistenceTests
         await CheckoutAsync(3, 0, b); // B takes it out first
         await CheckoutAsync(3, 0); // A, with its copy of the storage, takes it too
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         _player.Storage.IsActive.Should().BeFalse("it is opened again from the database");
         _player.Inventory.Items.Should().NotContain(x => x.Id == item.Id);
         (await StoredAsync()).Should().BeEmpty();
@@ -183,7 +183,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckoutAsync(3, 0);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(6);
         (await BagRowsAsync()).Should().BeEmpty();
     }
@@ -198,7 +198,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckinAsync(item, 5);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().BeEmpty("nothing was put in the storage");
         _player.Storage.IsActive.Should().BeFalse();
     }
@@ -221,7 +221,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckinAsync(mine, 7); // A, whose copy of the grid has cell 7 free
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Id.Should().Be(other.Id);
         (await BagRowsAsync()).Should().Contain(x => x.Id == mine.Id).And.Contain(x => x.Id == theirs.Id);
         (await TotalOfBothCoresAsync(VNUM)).Should().Be(9);
@@ -240,7 +240,7 @@ public partial class ItemDropPersistenceTests
 
         await MoveInStorageAsync(3, 9, 4);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(7);
         (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(7);
     }
@@ -260,7 +260,7 @@ public partial class ItemDropPersistenceTests
 
         await MoveInStorageAsync(2, 1, 0); // all of b onto a
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Select(x => (x.Id, x.Count)).Should().BeEquivalentTo([(a.Id, (byte)50), (b.Id, (byte)3)]);
     }
 
@@ -314,7 +314,7 @@ public partial class ItemDropPersistenceTests
         await CheckinAsync(item, 5);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Failed));
         _player.Inventory.Items.Should().Contain(item, "giving or taking it again could make it twice");
         ClosesOf(_connection).Should().Be(2, "the session ends: once for the character selected elsewhere (how the test makes the outcome unknown), once by the rule of an unknown outcome");
     }
@@ -331,7 +331,7 @@ public partial class ItemDropPersistenceTests
         await CheckoutAsync(5, 0);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Failed));
         ClosesOf(_connection).Should().Be(2, "the session ends by the rule of an unknown outcome, besides the selection elsewhere");
     }
 
@@ -347,7 +347,7 @@ public partial class ItemDropPersistenceTests
         await MoveInStorageAsync(5, 8, 0);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Failed));
     }
 
     // ---- wrong tries, the empty line and the distance
@@ -513,7 +513,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckinAsync(small, 12);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Id.Should().Be(sword.Id);
         (await BagRowsAsync()).Should().ContainSingle(x => x.Id == small.Id);
     }
@@ -529,7 +529,7 @@ public partial class ItemDropPersistenceTests
         _player.Storage.Open(_player, _keeper);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageNotNow));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.NotNow));
     }
 
     [Fact]
@@ -544,7 +544,7 @@ public partial class ItemDropPersistenceTests
         await OpenShopAsync(_player, "Loja", Entry(item, 500));
 
         _player.OwnShop.Should().BeNull();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.ShopCannotOpen));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.PrivateShops.CannotOpen));
     }
 
     [Fact]
@@ -562,6 +562,6 @@ public partial class ItemDropPersistenceTests
         shop.Visit(_other);
 
         _other.Visiting.Should().BeNull();
-        SentTo<ChatOutcoming>(_other).Should().Contain(x => x.Message == Told(_other, Texts.ShopStorageOpen));
+        SentTo<ChatOutcoming>(_other).Should().Contain(x => x.Message == Told(_other, Texts.PrivateShops.StorageOpen));
     }
 }

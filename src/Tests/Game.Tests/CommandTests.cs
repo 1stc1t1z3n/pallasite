@@ -382,9 +382,9 @@ public class CommandTests : IAsyncLifetime
         var maxAttack = _player.GetPoint(EPoint.MAX_ATTACK_DAMAGE);
         var sentMessages = (_connection as MockedGameConnection).SentMessages;
 
-        sentMessages.Should().ContainEquivalentOf(new ChatOutcoming { Message = $"Weapon Damage: 10-16" }, Config);
+        sentMessages.Should().ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.WeaponDamage.Format(Language.Pt, 10, 16) }, Config);
         sentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = $"Attack Damage: {minAttack}-{maxAttack}" }, Config);
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.AttackDamage.Format(Language.Pt, minAttack, maxAttack) }, Config);
         return;
 
         EquivalencyOptions<ChatOutcoming> Config(EquivalencyOptions<ChatOutcoming> cfg) =>
@@ -443,7 +443,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/give missing 1 10");
 
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = "Target not found" },
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.TargetNotFound.Format(Language.Pt) },
                 cfg => cfg.Including(x => x.Message));
     }
 
@@ -673,7 +673,7 @@ public class CommandTests : IAsyncLifetime
         messages.Should().HaveCountGreaterThan(1);
         messages.Select(x => x.Message).Should().Contain(["- /stat_reset", "- /stat_reset_full", "- /stat-"]);
         messages[0].Should().BeEquivalentTo(
-            new ChatOutcoming { Message = "The following commands are available", MessageType = ChatMessageType.INFO },
+            new ChatOutcoming { Message = CommandTexts.HelpHeader.Format(Language.Pt), MessageType = ChatMessageType.INFO },
             cfg => cfg
                 .Including(x => x.Message)
                 .Using<string>(ctx => ctx.Subject.Should().StartWith(ctx.Expectation)).WhenTypeIs<string>()
@@ -716,7 +716,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/kick something");
 
         (_connection as MockedGameConnection).SentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = "Target not found" },
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.TargetNotFound.Format(Language.Pt) },
                 cfg => cfg.Including(x => x.Message));
     }
 
@@ -1037,7 +1037,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(5);
         _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .Contain(m => m.Message == StatValCommand.PolymorphedMessage);
+            .Contain(m => m.Message.Is(Texts.Commands.StatusWhileTransformed));
     }
 
     // S2-06: /stat- gives the point back and uses one reset; HT takes the max HP down with it
@@ -1142,7 +1142,7 @@ public class CommandTests : IAsyncLifetime
         await _player.ReloadPermissionsAsync();
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "Permissions reloaded" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.PermissionsReloaded.Format(Language.Pt) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1164,7 +1164,7 @@ public class CommandTests : IAsyncLifetime
         await commandRepo.DidNotReceive().GetGroupsForPlayerAsync(Arg.Any<uint>());
         await cacheManager.DidNotReceive().KeysAsync(Arg.Any<string>());
         var messages = ((MockedGameConnection)_connection).SentMessages.Select(x => x.Message).ToList();
-        messages.Should().HaveCount(50).And.OnlyContain(x => x == "You don't have enough permission to use this command");
+        messages.Should().HaveCount(50).And.OnlyContain(x => x.Is(CommandTexts.NoPermission));
     }
 
     [Fact]
@@ -1177,7 +1177,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/makeguild Test");
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainSingle(x =>
-            x.Message == "You don't have enough permission to use this command");
+            x.Message.Is(CommandTexts.NoPermission));
     }
 
     [Fact]
@@ -1219,7 +1219,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.LEVEL).Should().Be(2);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 2" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 2) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1232,7 +1232,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.LEVEL).Should().Be(11);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 11" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 11) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1249,7 +1249,7 @@ public class CommandTests : IAsyncLifetime
         player2.GetPoint(EPoint.LEVEL).Should().Be(5);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 5" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 5) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1374,7 +1374,7 @@ public class CommandTests : IAsyncLifetime
         // the command manager catches the exception and answers with this chat line, so check it is not sent
         await _commandManager.HandleAsync(_connection, $"/skillup {(uint)SKILL_ID}");
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .NotContain(x => x.Message.StartsWith("Failed to execute command"));
+            .NotContain(x => x.Message.Is(CommandTexts.Failed));
     }
 
     // Leadership (vnum 121), a passive skill outside the skill groups
@@ -1480,7 +1480,7 @@ public class CommandTests : IAsyncLifetime
         LeadershipLevel.Should().Be(lucky ? ESkillLevel.NORMAL01 : ESkillLevel.UNLEARNED,
             "below M1 every read that succeeds levels up");
         var failed = ((MockedGameConnection)_connection).SentMessages.OfType<ChatOutcoming>()
-            .Any(m => m.Message == "Não conseguiste ler o livro de habilidade.");
+            .Any(m => m.Message.Is(Texts.Skills.BookFailed));
         failed.Should().Be(!lucky);
     }
 
@@ -1569,7 +1569,7 @@ public class CommandTests : IAsyncLifetime
         LeadershipLevel.Should().Be(noDelay ? ESkillLevel.NORMAL02 : ESkillLevel.NORMAL01);
         HasBookAffect(PlayerSkills.NoBookDelayAffect).Should().BeFalse();
         ((MockedGameConnection)_connection).SentMessages.OfType<ChatOutcoming>()
-            .Any(m => m.Message.StartsWith("Ainda não podes ler este livro de habilidade", StringComparison.Ordinal))
+            .Any(m => m.Message.Is(Texts.Skills.BookTooSoon))
             .Should().Be(!noDelay);
     }
 
@@ -2403,7 +2403,7 @@ public class CommandTests : IAsyncLifetime
     private void ShouldAllBeSentFrom(int thread)
     {
         var connection = (MockedGameConnection)_connection;
-        connection.SentMessages.Should().NotContain(x => x.Message.StartsWith("Failed to execute command"));
+        connection.SentMessages.Should().NotContain(x => x.Message.Is(CommandTexts.Failed));
         connection.SentOn.Should().OnlyContain(t => t == thread, "what the work sends, it sends from the tick");
     }
 
