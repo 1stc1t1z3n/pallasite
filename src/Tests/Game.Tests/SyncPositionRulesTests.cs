@@ -89,7 +89,7 @@ public class SyncPositionRulesTests
         world.Connections[0].Closed.Should().BeFalse();
     }
 
-    /// <summary>Within 50 ms of the last sync: forgiven 20 times (g_iSyncHackLimitCount, never reset), then closed</summary>
+    /// <summary>Within 50 ms of the last sync: forgiven 20 times (the original's limit, never reset), then closed</summary>
     [Fact]
     public void TooOften_ForgivenTwentyTimes_TheTwentyFirstCloses()
     {

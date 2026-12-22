@@ -40,6 +40,6 @@ public interface IDropProvider
     ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int range);
     ImmutableArray<ItemInstance> CalculateMetinDropItems(MonsterEntity monsterEntity, int delta, int range);
 
-    /// <summary>The gold a kill drops (the original's RewardGold): none, or one or more piles</summary>
+    /// <summary>The gold a kill drops (the original's gold reward): none, or one or more piles</summary>
     ImmutableArray<GoldDrop> CalculateGoldDrops(IPlayerEntity player, MonsterEntity monster);
 }

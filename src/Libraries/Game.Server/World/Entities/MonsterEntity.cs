@@ -256,7 +256,7 @@ public sealed class MonsterEntity : Entity
             case EPoint.MAX_HP:
                 return Proto.Hp;
             // the mob_proto resistances, in the order of both: sword, two-handed, dagger, bell, fan, bow, fire,
-            // lightning, magic, wind (the 11th, poison, has no point). Signed, as the original's char cResists: a
+            // lightning, magic, wind (the 11th, poison, has no point). Signed, as the original keeps them: a
             // negative one (more damage) comes back as its two's complement, read with (int)GetPoint
             case >= EPoint.RESIST_SWORD and <= EPoint.RESIST_WIND:
                 return unchecked((uint)(sbyte)Proto.Resists.ElementAtOrDefault(point - EPoint.RESIST_SWORD));
@@ -352,7 +352,7 @@ public sealed class MonsterEntity : Entity
             _map.AddGroundItem(drop, PositionX, PositionY, 1, drop.ItemId == 1 ? null : LastAttacker.Name);
         }
 
-        // Gold (the original's RewardGold): piles around the monster without an owner, like the original
+        // Gold (the original's gold reward): piles around the monster without an owner, like the original
         var gold = _dropProvider.CalculateGoldDrops(LastAttacker, this);
         foreach (var pile in gold.IsDefault ? [] : gold)
         {

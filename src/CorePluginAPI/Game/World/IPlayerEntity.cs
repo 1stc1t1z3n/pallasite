@@ -26,8 +26,8 @@ public interface IPlayerEntity : IEntity
     EAntiFlags AntiFlagGender { get; }
 
     /// <summary>
-    /// The visual effects of the affects on (the original's two affect flag words of CharacterAdd and
-    /// CharacterUpdate): bit n is the client's affect n, as <see cref="Types.Skills.EAffectFlags"/>
+    /// The visual effects of the affects on (the two affect flag words of the original's character add and
+    /// character update packets): bit n is the client's affect n, as <see cref="Types.Skills.EAffectFlags"/>
     /// </summary>
     ulong AffectFlags { get; }
 
@@ -42,7 +42,7 @@ public interface IPlayerEntity : IEntity
     int Alignment { get; }
 
     /// <summary>
-    /// Adds to the alignment (internal units), within −200000 and 200000, like the original's UpdateAlignment: the
+    /// Adds to the alignment (internal units), within −200000 and 200000, like the original: the
     /// player and those near him get a character update when the shown tenth changes.
     /// </summary>
     void AddAlignment(int amount);

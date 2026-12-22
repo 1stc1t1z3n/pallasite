@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Game.Tests;
 
-/// <summary>The original's GetTextTag: |c colour, |H link start, |h link end, || an escaped bar</summary>
+/// <summary>The original's chat tags: |c colour, |H link start, |h link end, || an escaped bar</summary>
 public class ChatTagsTests
 {
     [Theory]

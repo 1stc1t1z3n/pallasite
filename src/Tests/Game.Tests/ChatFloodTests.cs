@@ -13,7 +13,7 @@ namespace Game.Tests;
 
 /// <summary>
 /// S2-10 (SEC-38 of docs/qa/security-e2e-matrix.md), as the original: the 10th chat line in 5 s closes the
-/// connection (CHAT_HACK); in the Drop mode the lines past it are only dropped and a flood that goes on closes it on
+/// connection, as the original; in the Drop mode the lines past it are only dropped and a flood that goes on closes it on
 /// the abuse counter; a shout needs level 15 and waits 15 s after the last; whispers have their own counter, the
 /// original's PMCounter: the 5th in a burst (each less than 1 s after the one before) closes the connection
 /// </summary>

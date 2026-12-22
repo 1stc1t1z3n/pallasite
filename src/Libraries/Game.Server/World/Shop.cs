@@ -225,34 +225,34 @@ public class Shop : IShop
         }
     }
 
-    /// <summary>Most gold a player can hold (the original's GOLD_MAX); a sale that would reach it is refused</summary>
+    /// <summary>Most gold a player can hold (as the original); a sale that would reach it is refused</summary>
     internal const long MaxGold = 2_000_000_000;
 
-    private const uint SOLD_IN_UNITS_PER_YANG = 1 << 3;
+    private const uint PRICE_IS_UNITS_PER_GOLD = 1 << 3; // item flag: the price is how many units cost 1 gold
     private const int SELL_PRICE_DIVISOR = 5;
     private const int SELL_TAX_PERCENT = 3;
 
     /// <summary>
     /// What a stack costs at the NPC: the price per unit (<c>item_proto</c> gold) times the count. Items with
-    /// COUNT_PER_1GOLD cost 1 gold per that many units instead, at least 1.
+    /// the units-per-gold flag cost 1 gold per that many units instead, at least 1.
     /// </summary>
     internal static long StackPrice(ItemData proto, byte count)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        return (proto.Flags & SOLD_IN_UNITS_PER_YANG) != 0
+        return (proto.Flags & PRICE_IS_UNITS_PER_GOLD) != 0
             ? (proto.BuyPrice == 0 ? count : Math.Max(1, count / proto.BuyPrice))
             : (long)proto.BuyPrice * count;
     }
 
     /// <summary>
     /// What the NPC pays, like the original's shop sale: the price per unit (<c>item_proto</c>
-    /// shop_buy_price) times the count, a fifth of it, less 3% tax. Items with COUNT_PER_1GOLD pay 1 gold per
+    /// shop_buy_price) times the count, a fifth of it, less 3% tax. Items with the units-per-gold flag pay 1 gold per
     /// that many units instead.
     /// </summary>
     internal static long SellPrice(ItemData proto, byte count)
     {
         ArgumentNullException.ThrowIfNull(proto);
-        long price = (proto.Flags & SOLD_IN_UNITS_PER_YANG) != 0
+        long price = (proto.Flags & PRICE_IS_UNITS_PER_GOLD) != 0
             ? (proto.SellPrice == 0 ? count : count / proto.SellPrice)
             : (long)proto.SellPrice * count;
         price /= SELL_PRICE_DIVISOR;
