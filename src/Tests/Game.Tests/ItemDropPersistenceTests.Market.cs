@@ -177,6 +177,10 @@ public partial class ItemDropPersistenceTests
 
         (await eraser.EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Waiting);
         (await _db.MarketListings.CountAsync(token)).Should().Be(4); // nothing changed while a row is held
+        // the holds the erasure took on the free rows are let go again
+        var after = await _db.MarketListings.AsNoTracking().ToDictionaryAsync(x => x.ItemId, token);
+        (after[open.ItemId].State, after[open.ItemId].HeldBy).Should().Be((MarketState.Open, (Guid?)null));
+        (after[mine.ItemId].State, after[mine.ItemId].HeldBy).Should().Be((MarketState.Box, (Guid?)null));
 
         await _db.MarketListings.Where(x => x.ItemId == held.ItemId).ExecuteUpdateAsync(x => x.SetProperty(l => l.HeldUntil, DateTime.UtcNow.AddMinutes(-1)), token);
         (await eraser.EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Done);
@@ -186,6 +190,21 @@ public partial class ItemDropPersistenceTests
         (await _db.MarketBalances.CountAsync(token)).Should().Be(0);
         (await _db.ItemMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Vnum == MARKET_OK).CountAsync(token)).Should().BeGreaterThanOrEqualTo(3);
         (await _db.YangMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -7_000).CountAsync(token)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TheErasureOfAnAccountWithNoCharacterLeft_StillWritesTheLineOfTheBalance()
+    {
+        await MarketSceneAsync();
+        var gone = Guid.NewGuid(); // an account whose characters were deleted already
+        _db.MarketBalances.Add(new MarketBalance { AccountId = gone, Yang = 4_000, UpdatedAt = DateTime.UtcNow });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        (await new GameAccountEraser(_db, _time).EraseAsync(gone, TestContext.Current.CancellationToken)).Should().Be(GameErasure.Done);
+
+        (await _db.YangMovements.AsNoTracking().SingleAsync(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -4_000,
+            TestContext.Current.CancellationToken)).PlayerId.Should().Be(0);
+        (await _db.MarketBalances.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
     }
 
     [Fact]

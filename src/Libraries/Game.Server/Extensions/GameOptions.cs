@@ -563,6 +563,16 @@ public class MarketOptions
     public int ListingFeePercent { get; set; } = 1;
     public int SaleFeePercent { get; set; } = 4;
     public int HoldSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// A hold lasts from <see cref="MinHoldSeconds"/> to <see cref="MaxHoldSeconds"/>: a long one lets a row stay held for long (the
+    /// erasure of an account waits for it), a short one leaves no time to pay and seal
+    /// </summary>
+    public bool HoldSecondsIsValid => HoldSeconds is >= MinHoldSeconds and <= MaxHoldSeconds;
+
+    public const int MinHoldSeconds = 10;
+    public const int MaxHoldSeconds = 300;
+    public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;

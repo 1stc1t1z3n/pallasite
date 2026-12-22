@@ -16,6 +16,15 @@ public class MarketOptionsTests
         return options.Market;
     }
 
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    [InlineData(60, true)]
+    [InlineData(300, true)]
+    [InlineData(301, false)]
+    public void TheHold_IsBetweenTenAndThreeHundredSeconds(int seconds, bool valid) =>
+        Assert.Equal(valid, Bind(("HoldSeconds", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture))).HoldSecondsIsValid);
+
     [Fact]
     public void NothingConfigured_AllowsOneAndThreeDays() => Assert.Equal([24, 72], Bind().AllowedHours);
 
