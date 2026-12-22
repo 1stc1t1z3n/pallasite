@@ -7,7 +7,11 @@ public class PartyData
     public const int MaxMembers = 8;
 
     public uint LeaderId { get; init; }
-    public byte DistributeMode { get; set; }
+    /// <summary>How a kill's experience is shared, chosen by the leader: 0 by level, 1 equal parts (the default)</summary>
+    public byte DistributeMode { get; set; } = 1;
+
+    /// <summary>When the party was formed: after 30 minutes together it earns a little more experience (docs/design/party-experience.md)</summary>
+    public DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>
     /// Members, online or not. Only <see cref="IPartyManager"/> replaces this list, under its lock, and it is never

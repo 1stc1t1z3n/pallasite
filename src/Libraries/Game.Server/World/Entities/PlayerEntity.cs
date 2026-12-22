@@ -833,6 +833,30 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         foreach (var member in near) member.AddAlignment(share);
     }
 
+    /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
+    internal int PartyBonusPercent(int sharing, PartyData? party) =>
+        _rates.PartyBonusFor(sharing) + (party is not null && UtcNow - party.CreatedAt >= PartyExperience.TimeBonusAfter
+            ? PartyExperience.TimeBonusPercent : 0);
+
+    /// <summary>
+    /// Who shares the experience of a kill by this player: the killer and each online party member alive, on the
+    /// same map and within <see cref="PartyExperience.Range"/> of the victim.
+    /// </summary>
+    internal List<PlayerEntity> NearPartyMembers(IEntity victim)
+    {
+        var near = new List<PlayerEntity> { this };
+        foreach (var member in Party?.Members ?? [])
+        {
+            if (member.Id == Player.Id) continue;
+            if (_world.GetPlayerByPid(member.Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
+                >= PartyExperience.Range) continue;
+            near.Add(other);
+        }
+
+        return near;
+    }
+
     public async Task ReloadPermissionsAsync()
     {
         Groups.Clear();

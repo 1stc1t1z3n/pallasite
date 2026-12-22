@@ -613,14 +613,21 @@ public abstract partial class Entity : IEntity
         return (int)Math.Max(0, value);
     }
 
-    private int CalculateExperience(uint playerLevel)
+    /// <summary>The kill's experience: the killer's, or shared by the party members near (docs/design/party-experience.md)</summary>
+    private void GiveKillExperience(PlayerEntity killer)
     {
-        var baseExp = GetPoint(EPoint.EXPERIENCE);
-        var entityLevel = GetPoint(EPoint.LEVEL);
-
-        var percentage = ExperienceConstants.GetExperiencePercentageByLevelDifference(playerLevel, entityLevel);
-
-        return (int)(baseExp * percentage);
+        var members = killer.NearPartyMembers(this);
+        var levels = new uint[members.Count];
+        for (var i = 0; i < levels.Length; i++) levels[i] = members[i].GetPoint(EPoint.LEVEL);
+        var party = killer.Party;
+        var bonus = members.Count < 2 ? 0 : killer.PartyBonusPercent(members.Count, party);
+        var byLevel = party is not null && party.DistributeMode != PartyExperience.EqualParts;
+        var shares = PartyExperience.Split((int)GetPoint(EPoint.EXPERIENCE), GetPoint(EPoint.LEVEL), levels, bonus, byLevel);
+        for (var i = 0; i < members.Count; i++)
+        {
+            members[i].AddPoint(EPoint.EXPERIENCE, members[i].ScaleExperience(shares[i]));
+            members[i].SendPoints();
+        }
     }
 
     /// <summary>
@@ -770,11 +777,9 @@ public abstract partial class Entity : IEntity
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
-                var exp = attackerPlayer.ScaleExperience(CalculateExperience(attackerPlayer.GetPoint(EPoint.LEVEL)));
-                attackerPlayer.AddPoint(EPoint.EXPERIENCE, exp);
-                attackerPlayer.SendPoints();
-                // ponytail: the original rewards the one who dealt the most damage (DistributeExp); here the killer,
-                // who also gets the experience. Track damage per attacker when the exp is split like the original.
+                GiveKillExperience(attackerPlayer);
+                // ponytail: the original rewards by damage dealt (DistributeExp); here the killer and, in a party, the
+                // members near. Track damage per attacker when the exp is split by damage (BAL-05, second half).
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));

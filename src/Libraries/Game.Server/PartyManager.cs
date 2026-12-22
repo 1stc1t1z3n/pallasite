@@ -41,7 +41,7 @@ public class PartyManager : IPartyManager
 
             if (!_memberIndex.TryGetValue(leaderId, out var party))
             {
-                party = new PartyData { LeaderId = leaderId, Members = [new PartyMember(leaderId, leaderName)] };
+                party = new PartyData { LeaderId = leaderId, CreatedAt = _time.GetUtcNow(), Members = [new PartyMember(leaderId, leaderName)] };
                 _memberIndex[leaderId] = party;
                 created = true;
             }
