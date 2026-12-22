@@ -76,4 +76,31 @@ public sealed class GuildTests(TestServer server) : IClassFixture<TestServer>
         await TestServer.WaitUntilAsync(() => Task.FromResult(member.Player.GuildId == guild.Id),
             "Convidado joined the guild", ct);
     }
+
+    /// <summary>
+    /// TPacketCGGuild sub 5: the news a leader posts reaches the handler (length byte, text, terminator, sequence byte)
+    /// and comes back to the client as the list of news (TPacketGCGuild sub 9), read by the same generated code.
+    /// </summary>
+    [Fact]
+    public async Task News_TheLeaderPostsOneAndReadsItBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("noticia", "Noticia", ct);
+        await using var _ = bot;
+        var player = server.Player("Noticia");
+        using (var scope = server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().CreateGuildAsync("Jornal", player.Player.Id, ct);
+        }
+
+        await server.OnTheTickAsync(player.RefreshGuildAsync);
+
+        await bot.SendAsync(new GuildNewsAddPacket { Message = "Ol\u00e1 a todos" }, ct);
+        // the next packet is read in place: a sequence byte lost or doubled would eat or invent it
+        await bot.SendAsync(new GuildNewsAddPacket { Message = "Segunda" }, ct);
+
+        var news = await bot.WaitForAsync<GuildNewsPacket>(p => p.News.Length == 2, HeadlessClient.DefaultTimeout, ct);
+        news.News.Select(n => n.Message).Should().BeEquivalentTo(["Ol\u00e1 a todos", "Segunda"]);
+        news.News.Should().OnlyContain(n => n.PlayerName == "Noticia");
+    }
 }

@@ -53,6 +53,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     private int _closed;
     private readonly TimeSpan _idleTimeout;
     private readonly TimeSpan _loginTimeout;
+    private readonly TimeSpan _handshakeTimeout;
     private readonly TimeSpan _pongTimeout;
     private long _lastPong;
     private long _lastPongCheck;
@@ -75,6 +76,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         _packetReader = packetReader;
         _idleTimeout = hosting.IdleTimeout;
         _loginTimeout = hosting.LoginTimeout;
+        _handshakeTimeout = hosting.HandshakeTimeout;
         _pongTimeout = hosting.PongTimeout;
         _packetLimits = hosting.PacketLimits;
         _maxQueuedBytes = hosting.MaxQueuedSendBytes;
@@ -155,6 +157,8 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         using var idle = time.CreateTimer(static c => ((Connection)c!).CloseIdle(), this, _idleTimeout,
             Timeout.InfiniteTimeSpan);
         using var login = time.CreateTimer(static c => ((Connection)c!).CloseNotLoggedIn(), this, _loginTimeout,
+            Timeout.InfiniteTimeSpan);
+        using var handshake = time.CreateTimer(static c => ((Connection)c!).CloseHandshakeUnfinished(), this, _handshakeTimeout,
             Timeout.InfiniteTimeSpan);
         // S1-138: the Pong is noted as it is read, before it waits for the tick (OnReceiveAsync). A tick that stops delays
         // the Ping and the read too, as it does the IdleTimeout
@@ -355,6 +359,14 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         if (time.GetElapsedTime(Volatile.Read(ref _lastPong), now) < _pongTimeout) return;
         _logger.LogInformation("Closing connection {Id} from {RemoteIp}: no Pong for {Timeout}", Id, RemoteIpAddress,
             _pongTimeout);
+        Close(false);
+    }
+
+    private void CloseHandshakeUnfinished()
+    {
+        if (Volatile.Read(ref _handshakeDone) || Volatile.Read(ref _closed) == 1) return;
+        _logger.LogInformation("Closing connection {Id} from {RemoteIp}: handshake not finished after {Timeout}", Id,
+            RemoteIpAddress, _handshakeTimeout);
         Close(false);
     }
 

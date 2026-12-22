@@ -146,13 +146,19 @@ public partial class World : IWorld
         }
 
         LoadShops();
+        var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+        foreach (var name in portals.MinLevel.Keys)
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Portals:MinLevel has {Map}, and this server has no map with that name", name);
+        }
+
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
         {
             if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
                 _logger.LogWarning("Game:Respawn:DynamicMaps has {Map}, and this server has no map with that name", name);
         }
-
     }
 
     private void LoadShops()
@@ -473,7 +479,8 @@ public partial class World : IWorld
         if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))
         {
             // another process took the claim of this map: two hold it, and this one takes nobody new until the claim is its own again
-            _logger.LogError("Map {Name} is held by another process of channel {Id}: {Player} is not let in", map.Name, Channel.Id, refusedHere.Name);
+            if (claims.TryLogRefusal(map.Name, TimeProvider.System, out var refused))
+                _logger.LogError("Map {Name} is held by another process of channel {Id}: nobody new is let in ({Count} refused since the last line, the last {Player})", map.Name, Channel.Id, refused, refusedHere.Name);
             refusedHere.LeftTheGame = true;
             refusedHere.Disconnect();
             return;

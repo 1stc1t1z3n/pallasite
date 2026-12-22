@@ -37,7 +37,7 @@ internal static class GuildFounding
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(options);
-        if (player.YangBusy) return new Refusal(Texts.Market.Busy);
+        if (player.WhyNot(Activity.Found) is { } why) return new Refusal(why.Reason is Reason.Trade or Reason.Shop ? Texts.Guild.FoundBusy : why.Text ?? Texts.Refusal.Pending); // the module's own wording; nobody reads a silent one
         if (player.Player.GuildId is not null) return new Refusal(Texts.Guild.FoundInGuild);
         var penalty = await player.Services.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(player.Player.Id, token);
         if (penalty.DisbandDays > 0) return new Refusal(Texts.Guild.FoundDisbanded, penalty.DisbandDays);
@@ -66,12 +66,6 @@ internal static class GuildFounding
         // one answer per request, and only to a request that was made: a packet nobody asked for does nothing
         if (player.GuildNameAskedUntil is not { } until || until < player.UtcNow || player.Dead) return;
         player.GuildNameAskedUntil = null;
-
-        if (player.Trade is not null || player.Shop is not null || player.OwnShop is not null)
-        {
-            player.SendText(Texts.Guild.FoundBusy);
-            return;
-        }
 
         if (!Names.IsValid(name, NameMinLength, NameMaxLength))
         {
@@ -103,8 +97,9 @@ internal static class GuildFounding
         try
         {
             // the dialogue took time: no await from the last check to the charge, so two answers cannot both pay
+            // and what stopped a founding before the await may have begun in it: a trade, a market request, a yang unit
             if (player.Player.GuildId is not null || player.Player.Gold < options.CreateFee ||
-                player.Player.Level < options.CreateMinLevel || player.Dead)
+                player.Player.Level < options.CreateMinLevel || player.Dead || player.WhyNot(Activity.Found) is not null)
             {
                 player.SendText(Texts.Guild.FoundFailed);
                 return;

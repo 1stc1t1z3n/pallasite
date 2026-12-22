@@ -61,7 +61,6 @@ Read in the code, not executed. Each point needs a test that fails before the fi
 | Missing | Proof |
 |---|---|
 | **Dungeons and instances.** One map per name and one per position | `World/World.cs`: `_maps`, `_world`, `GetMapAt` |
-| **Portals.** The `WARP` and `GOTO` types are spawned on the map and do nothing | They only appear in `World/Map.cs` and `SyncPositionHandler.cs` |
 | **Doors.** The `DOOR` type has no behavior and the map attributes do not change | `EEntityType.cs`; `World/Map.cs`, `IsAttr` |
 | **Skill damage.** `Damage` only accepts normal hits | `World/Entities/Entity.cs`, `Damage` (`NotImplementedException`); S2-11 |
 | **Healing potions.** The handler has no branch for them | `ItemUseHandler.cs` |

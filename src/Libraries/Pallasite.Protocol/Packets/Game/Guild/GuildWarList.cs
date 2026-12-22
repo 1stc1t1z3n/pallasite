@@ -18,7 +18,8 @@ public class GuildWarPair
 [PacketGenerator]
 public partial class GuildWarList
 {
-    [Field(0)] public ushort Size => (ushort)Pairs.Length;
+    // the whole packet: header (1), size (2), sub header (1), 8 bytes a pair
+    [Field(0)] public ushort Size => (ushort)(4 + 8 * Pairs.Length);
     [Field(1)] public GuildWarPair[] Pairs { get; set; } = [];
 }
 
@@ -28,6 +29,7 @@ public partial class GuildWarList
 [PacketGenerator]
 public partial class GuildWarEndList
 {
-    [Field(0)] public ushort Size => (ushort)Pairs.Length;
+    // the whole packet: header (1), size (2), sub header (1), 8 bytes a pair
+    [Field(0)] public ushort Size => (ushort)(4 + 8 * Pairs.Length);
     [Field(1)] public GuildWarPair[] Pairs { get; set; } = [];
 }

@@ -250,7 +250,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         ArgumentNullException.ThrowIfNull(player);
 
         // long: the rate, the bonuses and the premium multiply it, and a configured rate can be large
-        long deltaPercentage = LevelDeltaPercent(player, monster, monster is { IsStone: false, Rank: >= EMonsterLevel.BOSS });
+        long deltaPercentage = LevelDeltaPercent(player, monster, DropChances.IsBoss(monster.Proto.Type, monster.Rank));
 
         if (1 == _random.Next(1, 50001))
             deltaPercentage += 1000;
@@ -327,12 +327,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// The original's drop percentage by level difference (for bosses or the rest): the table entry for
     /// <c>monster level + 15 - player level</c>, clamped to the table
     /// </summary>
-    private uint LevelDeltaPercent(IPlayerEntity player, MonsterEntity monster, bool boss)
-    {
-        var table = boss ? _options.Delta.BossOrOriginal : _options.Delta.NormalOrOriginal;
-        var index = (int)monster.GetPoint(EPoint.LEVEL) + 15 - (int)player.GetPoint(EPoint.LEVEL);
-        return table[Math.Clamp(index, 0, table.Count - 1)];
-    }
+    private uint LevelDeltaPercent(IPlayerEntity player, MonsterEntity monster, bool boss) =>
+        DropChances.LevelPercent(_options.Delta, player.GetPoint(EPoint.LEVEL), monster.GetPoint(EPoint.LEVEL), boss);
 
     #region Gold
 
@@ -691,30 +687,10 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     private (int SpiritStoneId, int Chance) DetermineDropMetinStone(MonsterEntity monster)
     {
-        var metinStoneId = (int)monster.Proto.Id;
-
-        // calculate the lower bound
-        var index = 0;
-        var upper = _options.MetinStones.Count - 1;
-        while (index < upper)
-        {
-            var middle = index + (upper - index) / 2;
-            if (_options.MetinStones[middle].MonsterProtoId.CompareTo(metinStoneId) < 0)
-            {
-                index = middle + 1;
-            }
-            else
-            {
-                upper = middle;
-            }
-        }
-
-        if (index >= _options.MetinStones.Count || _options.MetinStones[index].MonsterProtoId != metinStoneId)
+        if (DropChances.Metin(_options.MetinStones, monster.Proto.Id) is not { } stoneInfo)
         {
             return (0, 0);
         }
-
-        var stoneInfo = _options.MetinStones[index];
 
         // ItemProtoId of the spirit stone
         var spiritStoneId = (int)_options.SpiritStones[_random.Next(0, _options.SpiritStones.Count)];
