@@ -226,6 +226,12 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             player.SendChatInfo("Não foi possível gravar a melhoria. Nada foi cobrado.");
             throw;
         }
+        catch (WriteOutcomeUnknownException)
+        {
+            // it may have been written: nothing is given back and the session ends; the next login shows what the database has
+            player.SendText(Texts.RefineOutcomeUnknown);
+            throw;
+        }
 
         // decided and written: now the player sees it
         var name = Name(vnum != 0 && items.GetItem(vnum) is { } result ? result : proto);

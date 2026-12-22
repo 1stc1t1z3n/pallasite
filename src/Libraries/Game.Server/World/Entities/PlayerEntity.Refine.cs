@@ -51,6 +51,7 @@ public partial class PlayerEntity
         for (var i = 0; i < uses.Count; i++) counts[i] = uses[i].Item.Count;
         var oldVnum = target.ItemId;
         uint charged = 0;
+        var committing = false;
         try
         {
             using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
@@ -84,14 +85,20 @@ public partial class PlayerEntity
                 charged = before - Player.Gold;
             }
 
+            committing = true;
             await unit.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            target.ItemId = oldVnum;
-            for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
-            // Gives back only what was charged (as UseOneOnAsync): a gold change meanwhile stays
-            Player.Gold += charged;
+            // an unknown outcome puts nothing back and ends the session (KnownNotWritten)
+            if (KnownNotWritten(e, committing, "refine"))
+            {
+                target.ItemId = oldVnum;
+                for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
+                // Gives back only what was charged (as UseOneOnAsync): a gold change meanwhile stays
+                Player.Gold += charged;
+            }
+
             throw;
         }
 
