@@ -143,7 +143,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         player.GetPoint(EPoint.MALL_ITEM_BONUS).Returns(100u);
         player.GetPremiumRemainSeconds(EPremiumType.ITEM).Returns(60);
 
-        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(int.MaxValue);
+        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(DropProvider.MaxDelta);
     }
 
     // Point 1: the startup check of the configuration
@@ -490,5 +490,42 @@ public sealed class EconomyDropsTests : IAsyncDisposable
             delta.Should().BeGreaterThanOrEqualTo(last);
             last = delta;
         }
+    }
+
+    // The four forms of the tables (common and group `chance * delta / 100`, kill `40000 * delta / kills`, etc `multiplier * delta
+    // / 100`, metin `chance * delta * 400`) go through one function: never negative, never lower with a bigger delta, and
+    // never wrapped, at the largest delta the rate allows
+    private static readonly int[] Deltas = [0, 1, 100, 100_000, 10_000_000, DropProvider.MaxDelta];
+
+    [Theory]
+    [InlineData(0.04, 0.01)]    // common and group: chance, / 100
+    [InlineData(6666.0, 1.0)]   // kill: 40000 / kills
+    [InlineData(1.5, 0.01)]     // etc: multiplier / 100
+    [InlineData(100.0, 400.0)]  // metin: chance * 400
+    [InlineData(4_000_000.0, 400.0)]
+    public void TheChanceOfATable_NeverWrapsOrFalls_AtTheHighestRate(double chance, double factor)
+    {
+        var last = 0;
+        foreach (var delta in Deltas)
+        {
+            var percent = DropProvider.Chance(chance, delta, factor);
+            percent.Should().BeGreaterThanOrEqualTo(last, "delta {0}", delta);
+            last = percent;
+        }
+
+        DropProvider.Chance(chance, int.MaxValue, factor).Should().BeGreaterThanOrEqualTo(last);
+    }
+
+    [Fact]
+    public void AtTheHighestItemRate_TheDeltaStaysWhereEveryRollPasses()
+    {
+        var drops = DropsWith(new RatesOptions { Item = RatesOptions.MaxRate });
+        var mob = Monster(drops, 1, EMonsterLevel.KING);
+        var player = Player(1);
+
+        var (delta, range) = drops.CalculateDropPercentages(player, mob);
+
+        delta.Should().BePositive().And.BeLessThanOrEqualTo(DropProvider.MaxDelta);
+        DropProvider.Chance(1, delta, 1.0 / 100 * 100).Should().BeGreaterThanOrEqualTo(Math.Min(delta, range));
     }
 }

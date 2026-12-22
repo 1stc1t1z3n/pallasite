@@ -294,7 +294,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var dropRange = 4_000_000;
         dropRange = dropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
 
-        return ((int)Math.Clamp(deltaPercentage, 0, int.MaxValue), dropRange);
+        return ((int)Math.Clamp(deltaPercentage, 0, MaxDelta), dropRange);
     }
 
     /// <summary>
@@ -423,6 +423,17 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     #region Drop Calculations
 
+    /// <summary>
+    /// The one place where a chance of a table is multiplied by <paramref name="delta"/>: in <c>double</c>, cut down, and kept
+    /// between 0 and <see cref="int.MaxValue"/>, so a big server rate (<c>Game:Rates:Item</c>) saturates instead of wrapping to a
+    /// negative chance. A chance of 1 or more already passes every roll at <see cref="MaxDelta"/>.
+    /// </summary>
+    internal static int Chance(double tableChance, int delta, double factor) =>
+        (int)Math.Clamp(Math.Floor(tableChance * delta * factor), 0, int.MaxValue);
+
+    /// <summary>The dice range is 4,000,000 and a table chance is at least 1: past this delta every roll passes, so it is the most that counts</summary>
+    internal const int MaxDelta = 400_000_000;
+
     public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta,
         int range)
     {
@@ -433,12 +444,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var commonDrops = this.GetPossibleCommonDropsForPlayer(player, monster.Rank);
         foreach (var drop in commonDrops)
         {
-            var percent = (drop.Chance * delta) / 100;
+            var percent = Chance(drop.Chance, delta, 1.0 / 100);
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                var realPercent = percent / range * 100;
+                var realPercent = (double)percent / range * 100;
                 _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                     monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
             }
@@ -482,12 +493,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         {
             foreach (var drop in mobItemGroupDrops.Drops)
             {
-                var percent = drop.Chance * delta / 100;
+                var percent = Chance(drop.Chance, delta, 1.0 / 100);
                 var target = _random.Next(1, range + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
-                    var realPercent = percent / range * 100;
+                    var realPercent = (double)percent / range * 100;
                     _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                         monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
                 }
@@ -530,7 +541,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         if (mobDrops is not { IsEmpty: false }) return [];
 
         var items = new List<ItemInstance>();
-        var percent = 40000 * delta / mobDrops.MinKillCount;
+        var percent = Chance(40000.0 / mobDrops.MinKillCount, delta, 1);
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -577,7 +588,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
-                    var realPercent = percent / range * 100;
+                    var realPercent = (double)percent / range * 100;
                     _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                         monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
                 }
@@ -610,12 +621,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var etcDrops = EtcDrops.Where(x => x.ItemProtoId == monster.Proto.DropItemId);
         foreach (var drop in etcDrops)
         {
-            var percent = drop.Multiplier * delta / 100;
+            var percent = Chance(drop.Multiplier, delta, 1.0 / 100);
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                var realPercent = percent / range * 100;
+                var realPercent = (double)percent / range * 100;
                 _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                     monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
             }
@@ -695,12 +706,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         if (spiritStoneId == 0) return [];
 
-        var percent = chance * delta * 400;
+        var percent = Chance(chance, delta, 400);
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))
         {
-            var realPercent = percent / range * 100;
+            var realPercent = (double)percent / range * 100;
             _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                 monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
         }

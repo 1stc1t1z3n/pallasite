@@ -17,7 +17,7 @@ formulas below are described in words.
    above level 100: the reference client's 120 is unreachable (more than 100,000 h).
 2. **Our server does not have an economy yet.** Monsters do not give gold (`MinGold`/`MaxGold` are
    in the model but not used). Selling to an NPC pays 5.15 times more than in the original and ignores the
-   stack amount. `GetMobItemRate` returns `100_000_000`, which overflows the `int` in the drop
+   stack amount. `GetMobItemRate` returned `100_000_000` (fixed in S1-68: it is 100 now), which overflowed the `int` in the drop
    calculation. Before opening a beta, this has to be fixed.
 3. **The original's drop data comes empty.** In the extracted package, `common_drop_item`,
    `etc_drop_item` and `drop_item_group` have 0 bytes. Spirit stones only drop from metins of
@@ -411,7 +411,7 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Gold from monsters | **Does not exist.** `MonsterData.MinGold`/`MaxGold` are loaded and never used |
 | Sale to NPC | `Shop.SellAsync` pays `proto.SellPrice` (the shop price column) once per stack: **5.15 times the original** on single items (+0 weapon of 61–90: 576,000 against 112,000) and **amount ignored** on stacks (200 potions are worth one) |
 | Purchase from NPC | `BuyPrice × count` or the shop price: correct |
-| Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returns **100,000,000** without premium (and 100 with premium, the wrong way round). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
+| Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returned **100,000,000** without premium (fixed in S1-68: it is 100 now). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
 | Metin stones | Implemented like the original; `MetinStones`/`SpiritStones` empty by default |
 | Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
 | XP table | `exp.csv` outside the repo; the maximum level is the number of rows |
