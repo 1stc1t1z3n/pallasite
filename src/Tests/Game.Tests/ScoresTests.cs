@@ -215,6 +215,23 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
             .Should().NotContain(x => x.Name!.Contains("feature", StringComparison.OrdinalIgnoreCase), "no call takes the name of a feature");
     }
 
+    // S2-82: before the sanctions service has answered once for a list, a read would show banned characters: it is not ready instead
+    [Fact]
+    public async Task TheBest_BeforeTheFirstAnswerOfTheSanctions_AreNotReady_AndAfterItAreServedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([.. _players.Select((x, i) => Points(x, i * 10))], ct);
+        _sanctions.BannedAmongAsync(null!, ct).ReturnsForAnyArgs(Task.FromException<IReadOnlyList<Guid>>(new IOException("the auth server is away")));
+
+        var early = () => Mine.TopAsync(new("points", 3), ct);
+        await early.Should().ThrowAsync<Pallasite.Game.Management.RankingNotReadyException>();
+
+        _sanctions.BannedAmongAsync(null!, ct).ReturnsForAnyArgs([]);
+        (await Mine.TopAsync(new("points", 3), ct)).Should().HaveCount(3);
+        _sanctions.BannedAmongAsync(null!, ct).ReturnsForAnyArgs(Task.FromException<IReadOnlyList<Guid>>(new IOException("away again")));
+        (await Mine.TopAsync(new("points", 3), ct)).Should().HaveCount(3, "after one answer, the last known ones are used");
+    }
+
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task TheBest_InOrder_OfALevel_WithoutTheStaffAndTheBannedAsync(DatabaseProvider provider)

@@ -17,6 +17,7 @@ public class QuitCommand : ICommandHandler
     public async Task ExecuteAsync(CommandContext context)
     {
         context.Player.SendText(Texts.Commands.Quitting);
+        if (context.Player.Connection is GameConnection game) game.LeftOnPurpose = true; // its place in a full channel is not kept
         context.Player.SendChatCommand("quit");
         await _world.DespawnPlayerAsync(context.Player);
         context.Player.Disconnect();

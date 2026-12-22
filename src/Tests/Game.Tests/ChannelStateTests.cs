@@ -61,4 +61,40 @@ public sealed class ChannelStateTests
 
         state.KeepsAPlace(lost).Should().BeFalse();
     }
+
+    [Fact]
+    public async Task TheLastPlace_IsTakenInOneStep_WhenManyLogInAtTheSameMomentAsync()
+    {
+        var state = State(5, 70, 0);
+        var seats = await Task.WhenAll(Enumerable.Range(0, 200).Select(_ => Task.Run(() => state.Take(exempt: false), TestContext.Current.CancellationToken)));
+
+        seats.Count(s => s is not null).Should().Be(5);
+        state.Count.Should().Be(5);
+        state.Take(exempt: true).Should().NotBeNull("who is exempt passes a full channel");
+        state.Count.Should().Be(6);
+    }
+
+    [Fact]
+    public void ASeat_GoesBackWhenItIsDisposed_UnlessTheConnectionKeptIt()
+    {
+        var state = State(2, 70, 0);
+        using (state.Take(exempt: false)) state.Count.Should().Be(1);
+        state.Count.Should().Be(0, "the login ended before the connection counted");
+
+        var kept = state.Take(exempt: false)!;
+        kept.Keep();
+        kept.Dispose();
+        state.Count.Should().Be(1, "the connection counts and gives it back at its end");
+    }
+
+    [Fact]
+    public void WhoLeavesOnPurpose_KeepsNoPlace()
+    {
+        var state = State(1, 70, 120);
+        var quit = Guid.NewGuid();
+        state.Add();
+        state.Remove(quit, handedOver: false, onPurpose: true);
+
+        state.KeepsAPlace(quit).Should().BeFalse();
+    }
 }

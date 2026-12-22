@@ -19,6 +19,8 @@ public sealed partial class WriteBehindQueue
     public const uint StorageOwner = uint.MaxValue;
 
     private readonly List<Op> _conflicts = new();
+    private readonly HashSet<Op> _marketConflicts = new();
+    private bool _conflictWasMarket;
     private readonly List<Op> _kept = new();
     private readonly List<StorageExpectOp> _expects = new();
     private readonly Dictionary<Guid, PriorItem> _priorStorage = new();
@@ -48,6 +50,7 @@ public sealed partial class WriteBehindQueue
     private async Task<bool> RefuseConflictsAsync(GameDbContext db, IReadOnlyList<Op> ops, CancellationToken token)
     {
         _conflicts.Clear();
+        _marketConflicts.Clear();
         if (!_changes.HasExpectations) return false;
 
         _claimedStorage.Clear();
@@ -60,7 +63,11 @@ public sealed partial class WriteBehindQueue
             _expects.Clear();
             CollectExpects(op, _expects);
             if (_expects.Count == 0 || await HoldsAsync(db, _expects, token)) _kept.Add(op);
-            else _conflicts.Add(op);
+            else
+            {
+                _conflicts.Add(op);
+                if (_conflictWasMarket) _marketConflicts.Add(op);
+            }
         }
 
         if (_conflicts.Count == 0) return false;
@@ -69,12 +76,19 @@ public sealed partial class WriteBehindQueue
         return true;
     }
 
+    private bool MarketRefused()
+    {
+        _conflictWasMarket = true;
+        return false;
+    }
+
     private async Task<bool> HoldsAsync(GameDbContext db, List<StorageExpectOp> expects, CancellationToken token)
     {
+        _conflictWasMarket = false;
         foreach (var e in expects)
         {
-            if (e.Hold is { } hold && !await MarketHoldsAsync(db, hold, token)) return false;
-            if (e.Take is { } take && !await MarketTakeHoldsAsync(db, take, token)) return false;
+            if (e.Hold is { } hold && !await MarketHoldsAsync(db, hold, token)) return MarketRefused();
+            if (e.Take is { } take && !await MarketTakeHoldsAsync(db, take, token)) return MarketRefused();
 
             foreach (var row in e.InStorage)
             {
@@ -177,10 +191,11 @@ public sealed partial class WriteBehindQueue
         foreach (var op in _conflicts)
         {
             _logger.LogWarning("Write-behind refused a storage unit: the rows were not as they were read");
-            op.Done?.TrySetException(new StorageConflictException());
+            op.Done?.TrySetException(new StorageConflictException { Market = _marketConflicts.Contains(op) });
         }
 
         _conflicts.Clear();
+        _marketConflicts.Clear();
     }
 
     /// <summary>The storage rows a batch changes, as they are now: the movement log's start for them</summary>

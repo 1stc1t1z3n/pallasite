@@ -85,7 +85,7 @@ internal static class GuildFounding
         GuildData guild;
         try
         {
-            guild = await guilds.ReserveGuildAsync(name, player.Player.Id, token);
+            guild = await guilds.ReserveGuildAsync(name, player.Player.Id, player.Language, token);
         }
         catch (NameInUseException)
         {

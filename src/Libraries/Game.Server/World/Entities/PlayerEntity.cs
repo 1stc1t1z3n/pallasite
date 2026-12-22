@@ -744,6 +744,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>In a duel right now (the market is not used)</summary>
     internal bool InDuel => _pvp.IsDueling(this);
 
+    /// <summary>In a match of an arena (any state of it)</summary>
+    internal bool InMatch => _pvp.InMatch(this);
+
     /// <summary>Milliseconds since this player last hit or was hit (a very large number when never)</summary>
     internal long MsSinceLastHit
     {
@@ -782,6 +785,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var dealt = base.Damage(attacker, damageType, damage);
         if (!wasDead && Dead && attacker is IPlayerEntity killer)
         {
+            // a death in a match is no duel death, no war point, no murder and no alignment
+            if (_pvp.InMatch(this)) return dealt;
             // a duel death scores nothing for a war; a war kill is no murder
             var duel = _pvp.Died(this, killer);
             PunishMurder(killer, duel: duel || _pvp.WarKill(killer, this));
@@ -1820,6 +1825,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (!Dead)
         {
+            return;
+        }
+
+        if (_pvp.InMatch(this))
+        {
+            this.SendText(Texts.Match.NoRestart); // the dead lie there until the round ends
             return;
         }
 

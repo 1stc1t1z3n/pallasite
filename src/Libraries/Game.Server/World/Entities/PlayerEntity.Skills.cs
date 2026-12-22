@@ -61,8 +61,16 @@ public partial class PlayerEntity
     {
         ArgumentNullException.ThrowIfNull(ally);
         ArgumentNullException.ThrowIfNull(skill);
-        if (ally.Dead || ally == this || ally.Empire != Empire || ally.Map is null || ally.Map != Map) return false;
-        if (_pvp.IsDueling(ally)) return false; // nobody from outside heals or buffs a duelist (the duel's own are enemies)
+        if (ally.Dead || ally == this || ally.Map is null || ally.Map != Map) return false;
+        if (_pvp.Teammates(this, ally) is { } sameTeam)
+        {
+            if (!sameTeam) return false; // in a match only the own team is helped, whatever the kingdom
+        }
+        else
+        {
+            if (ally.Empire != Empire) return false;
+            if (_pvp.IsDueling(ally)) return false; // nobody from outside heals or buffs a duelist (the duel's own are enemies)
+        }
 
         var reach = skill.TargetRange > 0 ? skill.TargetRange + 49L : VIEW_DISTANCE;
         if (DistanceTo(ally) > reach) return false;

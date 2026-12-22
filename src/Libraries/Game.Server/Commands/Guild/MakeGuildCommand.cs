@@ -54,7 +54,7 @@ public class GuildCreateCommand : ICommandHandler<GuildCreateCommandOptions>
         GuildData guild;
         try
         {
-            guild = await _guildManager.CreateGuildAsync(context.Arguments.Name, player.Id);
+            guild = await _guildManager.CreateGuildAsync(context.Arguments.Name, player.Id, context.Player.Language);
         }
         catch (NameInUseException)
         {
