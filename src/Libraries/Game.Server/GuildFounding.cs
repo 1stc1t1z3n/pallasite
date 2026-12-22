@@ -37,7 +37,7 @@ internal static class GuildFounding
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(options);
-        if (player.YangBusy) return new Refusal(Texts.Market.Busy);
+        if (player.WhyNot(Activity.Found) is { } why) return new Refusal(why.Text ?? Texts.Refusal.Pending); // nobody reads a silent one
         if (player.Player.GuildId is not null) return new Refusal(Texts.Guild.FoundInGuild);
         var penalty = await player.Services.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(player.Player.Id, token);
         if (penalty.DisbandDays > 0) return new Refusal(Texts.Guild.FoundDisbanded, penalty.DisbandDays);
@@ -66,12 +66,6 @@ internal static class GuildFounding
         // one answer per request, and only to a request that was made: a packet nobody asked for does nothing
         if (player.GuildNameAskedUntil is not { } until || until < player.UtcNow || player.Dead) return;
         player.GuildNameAskedUntil = null;
-
-        if (player.Trade is not null || player.Shop is not null || player.OwnShop is not null)
-        {
-            player.SendText(Texts.Guild.FoundBusy);
-            return;
-        }
 
         if (!Names.IsValid(name, NameMinLength, NameMaxLength))
         {
