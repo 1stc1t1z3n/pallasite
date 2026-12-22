@@ -48,7 +48,7 @@ public class GroupRandomCommand : ICommandHandler
             var x = context.Player.PositionX + RandomNumberGenerator.GetInt32(-1500, 1501);
             var y = context.Player.PositionY + RandomNumberGenerator.GetInt32(-1500, 1501);
 
-            var map = _world.GetMapAt((uint)x, (uint)y);
+            var map = context.Player.Map; // the map he stands in, which a copy shares the coordinates of
 
             if (map is null)
             {

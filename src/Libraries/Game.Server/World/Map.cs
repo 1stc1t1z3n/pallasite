@@ -115,7 +115,6 @@ public class Map : IMap, IMovementTerrain
 
         _quadTree = new QuadTree((int)position.X, (int)position.Y, (int)(width * MAP_UNIT),
             (int)(height * MAP_UNIT), 20);
-        GameServer.Meter.CreateObservableGauge($"Map:{name}:EntityCount", () => Entities.Count);
     }
 
     /// <summary>The tick of this map's entities, for the debug checks (<see cref="SimulationThread.AssertTick"/>)</summary>
@@ -123,6 +122,8 @@ public class Map : IMap, IMovementTerrain
 
     public async Task InitializeAsync()
     {
+        // here and not in the constructor: only the maps of the world run this, and a gauge is never removed
+        GameServer.Meter.CreateObservableGauge($"Map:{Name}:EntityCount", () => Entities.Count);
         _logger.LogDebug("Load map {Name} at {Position} (size {Width}x{Height})", Name, Position, Width, Height);
 
         await _cacheManager.SetAsync($"maps:{Name}", $"{_server.AdvertisedIpAddress}:{_server.Port}");
