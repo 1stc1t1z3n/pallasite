@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -34,9 +35,7 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
         // Enable game phase
         ctx.Connection.SetPhase(EPhase.GAME);
 
-        var uptimeMs = ctx.Connection.Server.Clock.Elapsed.TotalMilliseconds;
-
-        ctx.Connection.Send(new GameTime { Time = (uint)uptimeMs });
+        ctx.Connection.Send(new GameTime { Time = ServerClock.WireMilliseconds(ctx.Connection.Server.Clock.Elapsed) });
         ctx.Connection.Send(new Channel { ChannelNo = 1 }); // todo
 
         player.ShowEntity(ctx.Connection);

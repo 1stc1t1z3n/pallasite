@@ -236,7 +236,7 @@ public sealed class MonsterEntity : Entity
             Argument = (byte)CharacterMovementType.WAIT,
             PositionX = TargetPositionX,
             PositionY = TargetPositionY,
-            Time = (uint)startTime.TotalMilliseconds,
+            Time = ServerClock.WireMilliseconds(startTime),
             Duration = MovementDuration
         };
 
