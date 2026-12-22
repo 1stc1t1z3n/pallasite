@@ -9,9 +9,9 @@ namespace Pallasite.Game.PacketHandlers.Game.Guild;
 public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLeaderPacket>
 {
     private readonly IGuildManager _guildManager;
-    private readonly GuildSync _sync;
+    private readonly IGuildSync _sync;
 
-    public GuildMemberMakeLeaderHandler(IGuildManager guildManager, GuildSync sync)
+    public GuildMemberMakeLeaderHandler(IGuildManager guildManager, IGuildSync sync)
     {
         _guildManager = guildManager;
         _sync = sync;

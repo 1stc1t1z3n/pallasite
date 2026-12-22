@@ -224,6 +224,9 @@ public static class Texts
     public static readonly Text GuildDisbandNotLeader = new("guild.disband.not-leader",
         "Só o líder pode dissolver a guild.", "Only the leader can disband the guild.");
 
+    public static readonly Text GuildNotMember = new("guild.not-member",
+        "Já não pertences a essa guild.", "You are no longer in that guild.");
+
     public static readonly Text GuildDisbandNoGuild = new("guild.disband.no-guild",
         "Não pertences a nenhuma guild.", "You are not in a guild.");
 

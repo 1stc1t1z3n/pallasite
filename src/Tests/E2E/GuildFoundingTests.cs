@@ -191,7 +191,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await bot.SendAsync(new GuildRankChangePacket { Position = 3, Permission = GuildRankPermissions.ALL }, ct);
 
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.GuildId is null), "the player was refreshed", ct);
-        await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Não pertences", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildNotMember), HeadlessClient.DefaultTimeout, ct);
     }
 
     /// <summary>The name answer is refused too while the player has a shop of their own open</summary>

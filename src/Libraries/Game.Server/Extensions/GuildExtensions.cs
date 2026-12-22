@@ -65,7 +65,7 @@ public static class GuildExtensions
         var row = await guilds.GetGuildForPlayerAsync(player.Player.Id, token);
         if (row?.Id == player.Player.GuildId) return true;
         await player.RefreshGuildAsync();
-        player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+        player.SendText(Texts.GuildNotMember);
         return false;
     }
 }

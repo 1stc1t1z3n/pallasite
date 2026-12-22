@@ -298,6 +298,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal EventSystem Events => _events;
     private readonly ILogger<PlayerEntity> _logger;
     private readonly IServiceScope _scope;
+    private readonly IServiceScopeFactory _scopeFactory; // taken at the start: the scope above may be gone when it is needed
     private readonly IItemRepository _itemRepository;
     private readonly MovementValidator _movement;
 
@@ -379,6 +380,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _time = time;
         _pvp = pvp;
         _scope = serviceProvider.CreateScope();
+        _scopeFactory = serviceProvider.GetRequiredService<IServiceScopeFactory>();
         _session = _scope.ServiceProvider.GetService<PlayerSession>();
         _session?.Bind(player.Id, sessionNumber); // before anything of this scope can write
         _itemRepository = _scope.ServiceProvider.GetRequiredService<IItemRepository>();
@@ -774,8 +776,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // after the flush above: what the last session saved (the logout or the warp) is committed
         var players = _scope.ServiceProvider.GetService<IDbPlayerRepository>();
         _loadedAffects = players is null ? [] : await players.GetAffectsAsync(Player.Id) ?? [];
-        var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
-        Guild = await guildManager.GetGuildForPlayerAsync(Player.Id);
+        // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
+        using var own = _scopeFactory.CreateScope();
+        Guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
         Player.GuildId = Guild?.Id;
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
