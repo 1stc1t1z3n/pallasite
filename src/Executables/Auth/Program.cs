@@ -7,6 +7,7 @@ using Pallasite.API;
 using Pallasite.Auth;
 using Pallasite.Auth.Extensions;
 using Pallasite.Auth.Persistence;
+using Pallasite.Game.Persistence.Extensions;
 using Pallasite.Extensions;
 
 var hostBuilder = WebApplication.CreateBuilder(args);
@@ -15,6 +16,7 @@ hostBuilder.AddServiceDefaults();
 hostBuilder.Services.Configure<ConsoleLifetimeOptions>(opts => opts.SuppressStatusMessages = true);
 hostBuilder.Services.AddCoreServices(hostBuilder.Configuration);
 hostBuilder.Services.AddAuthServices();
+hostBuilder.Services.AddGameDatabase(); // the erasure of an account reaches the game's tables too (same database)
 hostBuilder.Services.AddHostedService<AuthServer>();
 hostBuilder.Services.AddSingleton<IServerBase>(provider =>
     provider.GetServices<IHostedService>().OfType<AuthServer>().Single());

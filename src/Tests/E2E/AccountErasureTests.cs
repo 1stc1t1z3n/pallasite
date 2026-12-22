@@ -1,0 +1,179 @@
+#pragma warning disable CA2000, xUnit1051 // tests: the scopes live as long as the test; the calls are short
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Pallasite;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Guild;
+using Pallasite.API.Game.Types;
+using Pallasite.Auth;
+using Pallasite.Auth.Persistence;
+using Pallasite.Auth.Persistence.Entities;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>S2-64: the real deletion of an account once its 30 days are over, on both databases</summary>
+public sealed class AccountErasureTests : IAsyncLifetime
+{
+    private TestServer _server = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        _server = new TestServer();
+        await _server.InitializeAsync();
+    }
+
+    public async ValueTask DisposeAsync() => await _server.DisposeAsync();
+
+    private AccountErasureWorker Worker => _server.Services.GetServices<IHostedService>().OfType<AccountErasureWorker>().Single();
+
+    private static Player NewPlayer(uint id, Guid account, string name, uint gold = 0) => new()
+    {
+        Id = id, AccountId = account, Name = name, Empire = EEmpire.SHINSOO, CreatedAt = default, UpdatedAt = default,
+        PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 5, Experience = 0, Gold = gold, St = 0, Ht = 0, Dx = 0,
+        Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0,
+        AvailableStatusPoints = 0, AvailableSkillPoints = 0
+    };
+
+    private async Task<Guid> AccountAsync(string name, bool due = true)
+    {
+        await _server.CreateAccountAsync(name);
+        await using var scope = _server.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var id = (await db.Accounts.AsNoTracking().SingleAsync(x => x.Username == name)).Id;
+        if (due) await db.Accounts.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionDueAt, DateTime.UtcNow.AddMinutes(-1)));
+        return id;
+    }
+
+    private async Task<Account> RowAsync(Guid id)
+    {
+        await using var scope = _server.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking().SingleAsync(x => x.Id == id);
+    }
+
+    /// <summary>The account owns Gone1 (leader of Lobos) and Gone2; Heir (another account) is in Lobos; Lone leads Sozinha with nobody else</summary>
+    private async Task<(Guid Gone, Guid Other)> SeedAsync()
+    {
+        var gone = await AccountAsync("apagar");
+        var other = await AccountAsync("fica", due: false);
+        await using var scope = _server.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.Players.AddRange(NewPlayer(7001, gone, "Gone1", 500), NewPlayer(7002, gone, "Gone2"), NewPlayer(7003, other, "Heir"));
+        await db.SaveChangesAsync();
+        var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
+        var lobos = await guilds.CreateGuildAsync("Lobos", 7001);
+        await guilds.AddMemberAsync(lobos.Id, 7003, 5);
+        await guilds.CreateGuildAsync("Sozinha", 7002);
+        db.Items.Add(new Item { Id = Guid.NewGuid(), PlayerId = 7001, ItemId = 19, Window = 1, Position = 0, Count = 1, CreatedAt = default, UpdatedAt = default });
+        db.Items.Add(new Item { Id = Guid.NewGuid(), PlayerId = 7003, ItemId = 19, Window = 1, Position = 0, Count = 1, CreatedAt = default, UpdatedAt = default });
+        db.StorageItems.Add(new StorageItem { Id = Guid.NewGuid(), AccountId = gone, Position = 0, ItemId = 20, Count = 2 });
+        db.AccountStorages.Add(new AccountStorage { AccountId = gone, Pages = 2, UpdatedAt = default });
+        db.PlayerFriends.AddRange(new PlayerFriend { PlayerId = 7001, FriendId = 7003 }, new PlayerFriend { PlayerId = 7003, FriendId = 7001 });
+        db.GuildNews.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildNews { PlayerId = 7001, GuildId = lobos.Id, Message = "oi" });
+        await db.SaveChangesAsync();
+        return (gone, other);
+    }
+
+    [Fact]
+    public async Task WhenTheDaysAreOver_TheAccountAndWhatItOwnedAreGone_AndWhatTheAuditNeedsStaysWithNoNameAsync()
+    {
+        var (gone, other) = await SeedAsync();
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+
+        var row = await RowAsync(gone);
+        row.DeletedAt.Should().NotBeNull();
+        row.Username.Should().StartWith("del-").And.NotContain("apagar");
+        row.Email.Should().EndWith("@erased.invalid");
+        row.EmailConfirmed.Should().BeFalse();
+        row.DeleteCode.Should().BeEmpty();
+        (await RowAsync(other)).DeletedAt.Should().BeNull();
+
+        await using var scope = _server.Services.CreateAsyncScope();
+        var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await game.Players.AsNoTracking().Select(x => x.Id).Where(x => x >= 7000).ToListAsync()).Should().Equal(7003u);
+        (await game.Items.AsNoTracking().Where(x => x.PlayerId >= 7000).Select(x => x.PlayerId).ToListAsync()).Should().Equal(7003u);
+        (await game.StorageItems.AnyAsync(x => x.AccountId == gone)).Should().BeFalse();
+        (await game.AccountStorages.AnyAsync(x => x.AccountId == gone)).Should().BeFalse();
+        (await game.PlayerFriends.AnyAsync(x => x.PlayerId == 7001 || x.FriendId == 7001)).Should().BeFalse();
+        (await game.GuildNews.AnyAsync(x => x.PlayerId == 7001)).Should().BeFalse();
+
+        // the leadership went to the member that is left; the guild with nobody else went with its leader
+        var lobos = await game.Guilds.AsNoTracking().SingleAsync(x => x.Name == "Lobos");
+        lobos.OwnerId.Should().Be(7003u);
+        (await game.GuildMembers.AsNoTracking().SingleAsync(x => x.GuildId == lobos.Id)).Should().Match<Pallasite.Game.Persistence.Entities.Guilds.GuildMember>(m => m.PlayerId == 7003 && m.IsLeader && m.RankPosition == 1);
+        (await game.Guilds.AnyAsync(x => x.Name == "Sozinha")).Should().BeFalse();
+
+        // one line per thing that went, with ids and items only
+        var lines = await game.ItemMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted).ToListAsync();
+        lines.Select(x => (x.Vnum, x.FromPlayerId)).Should().BeEquivalentTo([(19u, (uint?)7001), (20u, (uint?)null)]);
+        (await game.YangMovements.AsNoTracking().SingleAsync(x => x.Reason == (short)MoveReason.AccountDeleted)).Delta.Should().Be(-500);
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(0, "nothing is due any more");
+    }
+
+    [Fact]
+    public async Task ACutBetweenTheTwoDatabases_IsFinishedByTheNextRunAsync()
+    {
+        var (gone, _) = await SeedAsync();
+        await using (var scope = _server.Services.CreateAsyncScope())
+            (await scope.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(gone)).Should().Be(GameErasure.Done); // the process died after the game's half
+        (await RowAsync(gone)).DeletedAt.Should().BeNull();
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+        (await RowAsync(gone)).DeletedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task AnAccountAnotherProcessHolds_ABanInForce_OrAStaffCharacter_IsNotErasedAsync()
+    {
+        var held = await AccountAsync("presa");
+        var banned = await AccountAsync("banida");
+        var staff = await AccountAsync("equipa");
+        await using (var scope = _server.Services.CreateAsyncScope())
+        {
+            var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+            await auth.Accounts.Where(x => x.Id == held).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, DateTime.UtcNow.AddMinutes(10)));
+            auth.AccountSanctions.Add(new AccountSanction { Id = Guid.NewGuid(), AccountId = banned, Kind = SanctionKind.BAN, Reason = "x", Author = "gm", StartsAt = DateTime.UtcNow.AddDays(-1) });
+            await auth.SaveChangesAsync();
+            var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            game.Players.Add(NewPlayer(7101, staff, "GmChar"));
+            await game.SaveChangesAsync();
+            game.PermissionUsers.Add(new PermUser { GroupId = PermGroup.OperatorGroup, PlayerId = 7101 });
+            await game.SaveChangesAsync();
+        }
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(0);
+        foreach (var id in new[] { held, banned, staff }) (await RowAsync(id)).DeletedAt.Should().BeNull();
+        (await RowAsync(banned)).DeletionClaimedUntil.Should().BeNull("a refused account is released to be looked at again");
+        await using var check = _server.Services.CreateAsyncScope();
+        (await check.ServiceProvider.GetRequiredService<GameDbContext>().Players.AnyAsync(x => x.Id == 7101)).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// A new table that points at a character or at an account must be thought through for the erasure: this fails until it is added to
+    /// the lists below (and handled by <see cref="GameAccountEraser"/> or the worker, or left on purpose)
+    /// </summary>
+    [Fact]
+    public async Task EveryTableThatPointsAtACharacterOrAnAccount_HasBeenThoughtThroughAsync()
+    {
+        await using var scope = _server.Services.CreateAsyncScope();
+        static string[] Dependents(Microsoft.EntityFrameworkCore.DbContext db, Type principal) => [.. db.Model.GetEntityTypes()
+            .SelectMany(t => t.GetForeignKeys().Where(f => f.PrincipalEntityType.ClrType == principal).Select(f => t.ClrType.Name)).Distinct().Order(StringComparer.Ordinal)];
+
+        // characters: removed with the player (cascade) or by the eraser itself; the tables with a player id and no foreign key
+        // (skills) are deleted by the eraser by hand
+        Dependents(scope.ServiceProvider.GetRequiredService<GameDbContext>(), typeof(Player)).Should().Equal(
+            "Guild", "GuildMember", "GuildNews", "Item", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot");
+        scope.ServiceProvider.GetRequiredService<GameDbContext>().Model.GetEntityTypes()
+            .Where(t => new[] { "Item", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot" }.Contains(t.ClrType.Name))
+            .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
+            .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
+        // accounts: the eraser deletes codes (and the outbox by address), keeps sanctions and events without names
+        Dependents(scope.ServiceProvider.GetRequiredService<AuthDbContext>(), typeof(Account)).Should().Equal("AccountCode", "AccountEvent", "AccountSanction");
+    }
+}

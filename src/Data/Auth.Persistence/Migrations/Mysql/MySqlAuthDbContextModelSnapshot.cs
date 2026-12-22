@@ -16,7 +16,7 @@ partial class MySqlAuthDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222005445_AddPasswordResetRequests";
+    public override string LastMigrationId => "20261222051234_AddAccountErasure";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -42,6 +42,12 @@ partial class MySqlAuthDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(7)
                     .HasColumnType("varchar(7)");
+
+                b.Property<DateTime?>("DeletedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime?>("DeletionClaimedUntil")
+                    .HasColumnType("datetime(6)");
 
                 b.Property<DateTime?>("DeletionDueAt")
                     .HasColumnType("datetime(6)");
@@ -80,6 +86,8 @@ partial class MySqlAuthDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("varchar(30)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("DeletionDueAt");
 
                 b.HasIndex("Status");
 

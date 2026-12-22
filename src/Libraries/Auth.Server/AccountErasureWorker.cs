@@ -1,0 +1,148 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Pallasite.Auth.Persistence;
+using Pallasite.Auth.Persistence.Entities;
+using Pallasite.Game.Persistence;
+
+namespace Pallasite.Auth;
+
+/// <summary>
+/// Erases the accounts whose 30 days of a requested deletion are over (S2-64, ADR-007). Per account: claim it (so that no other
+/// process works on it), erase what the game holds (one transaction, <see cref="GameAccountEraser"/>), then turn the account row into a
+/// tombstone and delete the rest of its personal data (one transaction). Each step can be repeated, so a cut in the middle is finished by
+/// the next run. An account with a sanction in force, or with a staff character, is left as it is and looked at again later. Without the
+/// game database in this process nothing is erased: half an erasure is worse than a late one.
+/// </summary>
+public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, ILogger<AccountErasureWorker> logger, TimeProvider? time = null)
+    : BackgroundService
+{
+    private static readonly TimeSpan Claim = TimeSpan.FromMinutes(15);
+    private const int BatchSize = 20;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(10), _time);
+        try
+        {
+            do
+            {
+                try
+                {
+                    await RunOnceAsync(stoppingToken);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    LogFailed(logger, e.GetType().Name);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException)
+        {
+            // stopping
+        }
+    }
+
+    /// <returns>How many accounts were erased in this run</returns>
+    public async Task<int> RunOnceAsync(CancellationToken token)
+    {
+        await using var probe = scopes.CreateAsyncScope();
+        if (probe.ServiceProvider.GetService<GameAccountEraser>() is null)
+        {
+            LogNoGameDatabase(logger);
+            return 0;
+        }
+
+        var now = _time.GetUtcNow().UtcDateTime;
+        var due = await probe.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking()
+            .Where(x => x.DeletedAt == null && x.DeletionDueAt != null && x.DeletionDueAt <= now && (x.DeletionClaimedUntil == null || x.DeletionClaimedUntil < now))
+            .OrderBy(x => x.DeletionDueAt).Select(x => x.Id).Take(BatchSize).ToListAsync(token);
+        var erased = 0;
+        foreach (var id in due)
+        {
+            try
+            {
+                if (await EraseAsync(id, token)) erased++;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                LogAccountFailed(logger, id, e.GetType().Name); // the claim runs out and the next run tries again
+            }
+        }
+
+        return erased;
+    }
+
+    private async Task<bool> EraseAsync(Guid id, CancellationToken token)
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+
+        // the claim: one process wins it; a crashed one loses it when the time passes
+        var claimed = await db.Accounts.Where(x => x.Id == id && x.DeletedAt == null && x.DeletionDueAt != null && x.DeletionDueAt <= now
+                                                   && (x.DeletionClaimedUntil == null || x.DeletionClaimedUntil < now))
+            .ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, now + Claim), token);
+        if (claimed != 1) return false;
+
+        // a ban or a suspension in force is the record that keeps the person out: it waits until it ends
+        if (await db.AccountSanctions.AnyAsync(x => x.AccountId == id && x.RevokedAt == null && (x.EndsAt == null || x.EndsAt > now), token))
+        {
+            await ReleaseAsync(db, id, token);
+            return false;
+        }
+
+        if (await scope.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(id, token) == GameErasure.Staff)
+        {
+            await ReleaseAsync(db, id, token);
+            LogStaff(logger, id);
+            return false;
+        }
+
+        var account = await db.Accounts.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Username, x.Email }).SingleAsync(token);
+        var key = id.ToString("N");
+        var password = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), 4); // nobody knows it: no way in
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await db.AccountCodes.Where(x => x.AccountId == id).ExecuteDeleteAsync(token);
+        await db.EmailOutbox.Where(x => x.Recipient == account.Email).ExecuteDeleteAsync(token);
+        await db.PasswordResetRequests.Where(x => x.Identifier == account.Username || x.Identifier == account.Email).ExecuteDeleteAsync(token);
+        await db.AccountSanctions.Where(x => x.AccountId == id)
+            .ExecuteUpdateAsync(x => x.SetProperty(s => s.Reason, "(erased)")
+                .SetProperty(s => s.RevokeReason, s => s.RevokeReason == null ? null : "(erased)"), token);
+        db.AccountEvents.Add(new AccountEvent { Id = Guid.NewGuid(), AccountId = id, Kind = "erased", At = now });
+        await db.SaveChangesAsync(token);
+        await db.Accounts.Where(x => x.Id == id).ExecuteUpdateAsync(x => x
+            .SetProperty(a => a.Username, "del-" + key[..26])
+            .SetProperty(a => a.Email, key + "@erased.invalid")
+            .SetProperty(a => a.Password, password)
+            .SetProperty(a => a.DeleteCode, "")
+            .SetProperty(a => a.Language, (string?)null)
+            .SetProperty(a => a.EmailConfirmed, false)
+            .SetProperty(a => a.DeletedAt, now)
+            .SetProperty(a => a.DeletionClaimedUntil, (DateTime?)null), token);
+        await transaction.CommitAsync(token);
+        LogErased(logger, id);
+        return true;
+    }
+
+    private static Task<int> ReleaseAsync(AuthDbContext db, Guid id, CancellationToken token) =>
+        db.Accounts.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, (DateTime?)null), token);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Account erasure is waiting: this process has no game database")]
+    private static partial void LogNoGameDatabase(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The account erasure run failed ({Error})")]
+    private static partial void LogFailed(ILogger logger, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Erasing account {Id} failed ({Error}); it is tried again")]
+    private static partial void LogAccountFailed(ILogger logger, Guid id, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Account {Id} has a staff character: it is not erased")]
+    private static partial void LogStaff(ILogger logger, Guid id);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Account {Id} was erased")]
+    private static partial void LogErased(ILogger logger, Guid id);
+}

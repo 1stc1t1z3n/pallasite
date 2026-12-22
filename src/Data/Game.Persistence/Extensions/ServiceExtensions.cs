@@ -30,6 +30,7 @@ public static class ServiceExtensions
             };
         });
         services.AddScoped<IDbPlayerRepository, DbPlayerRepository>();
+        services.AddScoped<GameAccountEraser>();
         services.AddOptions<GmCommandLogOptions>().BindConfiguration(GmCommandLogOptions.CONFIG_SECTION)
             .ValidateDataAnnotations();
         services.TryAddSingleton(TimeProvider.System);

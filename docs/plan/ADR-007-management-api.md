@@ -154,6 +154,37 @@ only slow things down. The routes (all under `/management/v1`, answers are `{"re
   checked here and not in the site.
 - The route that returned an account's email by name or email was removed: nothing needs it.
 
+## Erasing an account (S2-64)
+
+Asking for a deletion starts 30 days. When they are over, a job in the login process (`AccountErasureWorker`, every 10 minutes) erases
+the account, character by character of the game data and then the account itself. It reaches the game's tables because the login process
+also registers the game database (same `Database` section: both live in one database today; a login process without it erases nothing and
+logs a warning).
+
+- **Per account, in this order, each step in one transaction and repeatable:** (1) claim the account (`DeletionClaimedUntil`, 15 minutes;
+  another process, or the same one a minute later, skips it, and a crashed one loses the claim when the time passes); (2) the game half
+  (`GameAccountEraser`); (3) the auth half. A cut after (2) is finished by the next run, which finds nothing left in the game.
+- **Deleted in the game:** the characters and what hangs from them (items, skills, shortcuts, affects, quests, friends in both directions,
+  guild news they wrote, their place in a guild), the account's storage, the records of characters it deleted earlier.
+- **Guild leadership:** the guild goes on with the best ranked of the other members (leaders first, then rank, then oldest character) as owner
+  and rank 1; with nobody else the guild ends with its last member.
+- **Items and yang:** each item and each character's yang leaves with one line in the movement log (reason `AccountDeleted`), as for a
+  deleted character. The log keeps character ids and item ids only (no name), so it stays whole.
+- **Deleted in auth:** codes, unsent email (by address), forgotten-password requests (by name or address). The account row is not removed but
+  becomes a tombstone: user name `del-...`, email `...@erased.invalid`, a password nobody knows, unconfirmed, no language, no delete code,
+  `DeletedAt` set. The name and the address are free again.
+- **Kept on purpose, with no name:** the sanctions (kind, times, author, lifting; the free-text reasons become `(erased)`), what was done
+  through the site (`account_events`, plus an `erased` line), the movement lines. They point at the tombstone's random id and say nothing about who.
+- **Not erased, looked at again later:** an account with a ban, suspension or mute in force (deleting would free a person the server decided to
+  keep out; a permanent one therefore stays for good, as a record), and an account with a staff character (its commands are in the GM log).
+- **GM log:** the target of a command that names an erased character becomes `(erased)`.
+- **Later:** the market (when it exists, the listings of the account are cancelled and returned first), the logins table of the owner's
+  accesses (PR for S2-63: its rows are deleted with the others), anything new that points at a character: the test
+  `EveryTableThatPointsAtACharacterOrAnAccount_HasBeenThoughtThroughAsync` fails until it is decided.
+- **Limits:** a character online in the game at the moment of the erasure (it cannot log in after the request, so only a very late
+  session) would have its next save refused and its session ended, as for a deleted character (ADR-003). The ids of erased characters are not
+  reused on MySQL and PostgreSQL; SQLite (development) may reuse the last one.
+
 ## Delivery in parts
 
 1. **Reads and base:** internal server, credentials, limits per scope (the Site's much higher), `/status`, `/health`,
