@@ -25,10 +25,11 @@ internal enum Activity
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
 internal enum Reason
 {
-    /// <summary>Leaving, warping, the session or the connection ends: nobody is there to read a text</summary>
-    Gone,
-
+    /// <summary>Dead: asked first, a dead player gets a text</summary>
     Dead,
+
+    /// <summary>Not on a map, leaving, warping, the session or the connection ends: nobody is there to read a text</summary>
+    Gone,
 
     /// <summary>A market request is in flight</summary>
     MarketBusy,
@@ -80,7 +81,7 @@ public partial class PlayerEntity
     internal Refusal? WhyNot(Activity what)
     {
         if (Dead) return new Refusal(Reason.Dead);
-        if (!CanKeepTrade) return new Refusal(Reason.Gone);
+        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: what that one grows (YangBusy) is a reason with a text
         if (MarketBusy) return new Refusal(Reason.MarketBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);
         if (Shop is not null || OwnShop is not null || Visiting is not null) return new Refusal(Reason.Shop);

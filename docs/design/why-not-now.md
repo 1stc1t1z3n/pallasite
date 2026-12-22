@@ -5,7 +5,7 @@ visits to a shop: may this player do it now, and if not, why? Null is yes. The a
 to read one, and a test wants the reason. `Refusal.Text` is the default text of the reason (PT and EN, `Texts.Refusal`); a module with a wording of its own keeps it.
 
 The first reason in this order wins, so the same state gives the same answer everywhere:
-`Gone` (leaving, warping, the session ends: silent), `Dead`, `MarketBusy`, `Trade`, `Shop` (an NPC's, his own, or one he visits), `Storage`, `Sash`, `Dialog`, `Pending`
+`Dead` (it has a text), `Gone` (not on a map, leaving, warping, the session ends: silent), `MarketBusy`, `Trade`, `Shop` (an NPC's, his own, or one he visits), `Storage`, `Sash`, `Dialog`, `Pending`
 (a write of a trade in flight, or the reward of a quest being given).
 
 The only difference between activities is that opening the storage comes from the NPC's dialog and is the storage itself, so `Storage` skips `Dialog` and `Storage`.
