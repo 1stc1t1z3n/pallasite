@@ -41,6 +41,10 @@ public partial class PlayerEntity
         if (undoWorst is null) return BoxResult.NoSpace;
         undoWorst();
 
+        // the box is held and its count read before anything is staged: a prize of its own kind must not join its stack, or a refusal
+        // would put back the count that included it
+        var boxCount = box.Count;
+        bag.Mark(box);
         var rolled = group.Roll(Random);
         var yang = rolled.Where(r => r.Kind == BoxKind.Yang).Sum(r => (long)r.Count);
         var experience = rolled.Where(r => r.Kind == BoxKind.Experience).Sum(r => (long)r.Count);
@@ -49,15 +53,14 @@ public partial class PlayerEntity
         {
             // the worst case fitted, so a roll of it cannot fail: if it does the staging is not monotonic. Nothing was touched, and it is told
             _logger.LogWarning("A box {Box} of {Player} found no room for a roll after the worst case fitted: refused", box.ItemId, Player.Id);
+            bag.Unmark(box);
             return BoxResult.NoSpace;
         }
         var joined = joins.Select(j => j.Stack).Distinct().ToList();
         foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
 
-        var boxCount = box.Count;
         var levelBefore = GetPoint(EPoint.LEVEL);
         using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
-        bag.Mark(box);
         foreach (var item in placed) bag.Mark(item);
         foreach (var stack in joined) bag.Mark(stack);
         RewardPending = true;
