@@ -74,6 +74,16 @@ public class ExperienceCurveTests
         }
     }
 
+    [Fact]
+    public void TheFatalLoadError_IsFoundInsideTheExceptionsTheHostThrows()
+    {
+        var fatal = new FatalLoadException("wrong on line 2");
+        var wrapped = new AggregateException(new InvalidOperationException("x", new AggregateException(fatal)));
+
+        FatalLoadException.Find(wrapped).Should().BeSameAs(fatal);
+        FatalLoadException.Find(new InvalidOperationException("other")).Should().BeNull();
+    }
+
     private sealed class ListLogger : ILogger<ExperienceManager>
     {
         public List<string> Lines { get; } = [];

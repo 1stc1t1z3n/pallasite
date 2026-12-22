@@ -6,7 +6,7 @@ await Parser.Default.ParseArguments<SingleRunArgs>(args)
     {
         var host = SingleHost.CreateBuilder(args).Build();
         await SingleHost.MigrateAsync(host.Services);
-        await host.RunAsync();
+        Environment.ExitCode = await Pallasite.Game.FatalLoadException.RunAsync(host);
     });
 
 internal sealed class SingleRunArgs;
