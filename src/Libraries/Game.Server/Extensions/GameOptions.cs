@@ -1,4 +1,5 @@
 ﻿using Pallasite.API;
+using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Drops;
 
@@ -82,10 +83,27 @@ public class RatesOptions
     /// <summary>
     /// The experience rate by level range: each band applies from its level up to the next band. Empty: x1 for every level.
     /// A level below the first band is x1 too. The rate is the one of the level of the character that gets the experience
-    /// (today only the killer gets it).
+    /// (the killer, and a party's members near the kill).
     /// </summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ExpRateBand> Exp { get; set; } = [];
+
+    /// <summary>
+    /// Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (seven values). Empty:
+    /// <see cref="DefaultPartyBonus"/>. The 30 minutes bonus (<see cref="PartyExperience.TimeBonusPercent"/>) is added to it.
+    /// </summary>
+    public IReadOnlyList<int> PartyBonus { get; set; } = [];
+
+    /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
+    public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
+
+    /// <summary>The party bonus in percent for this many members sharing a kill (none alone)</summary>
+    public int PartyBonusFor(int members)
+    {
+        if (members < 2) return 0;
+        var list = PartyBonus.Count == 0 ? DefaultPartyBonus : PartyBonus;
+        return list[Math.Min(members - 2, list.Count - 1)];
+    }
 
     /// <summary>The experience rate in percent for a character of this level</summary>
     public int ExpRateFor(uint level)
@@ -104,7 +122,12 @@ public class RatesOptions
     public int ScaleExp(int exp, uint level) => (int)Math.Clamp(exp * (long)ExpRateFor(level) / 100, int.MinValue, int.MaxValue);
 
     /// <summary>Startup check: no negative rate or level</summary>
-    public bool IsValid => Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate);
+    public bool IsValid => Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
+                           (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
+                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
+
+    /// <summary>The most a bonus of the list may be, in percent</summary>
+    public const int MaxPartyBonus = 1000;
 
     public const int MaxRate = 100_000;
 }

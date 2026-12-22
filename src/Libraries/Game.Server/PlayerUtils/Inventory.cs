@@ -130,6 +130,21 @@ public class Inventory : IInventory
             return IsSpaceAvailable(x, y, Math.Max(proto.Size, (byte)1));
         }
 
+        /// <summary>Some free place of the item's real size, without taking it</summary>
+        public bool HasSpaceFor(ItemInstance item)
+        {
+            var size = (byte)Math.Max((int)(_itemManager.GetItem(item.ItemId)?.Size ?? 1), 1);
+            for (uint y = 0; y < _height; y++)
+            {
+                for (uint x = 0; x < _width; x++)
+                {
+                    if (IsSpaceAvailable(x, y, size)) return true;
+                }
+            }
+
+            return false;
+        }
+
         public bool IsSpaceAvailable(uint x, uint y, byte size)
         {
             if (size == 0) size = 1;
@@ -392,6 +407,71 @@ public class Inventory : IInventory
         }
 
         return false;
+    }
+
+    /// <summary>The most one stack holds, as in the original</summary>
+    internal const byte MaxStack = 200;
+
+    /// <summary>The proto flag of an item that stacks</summary>
+    private const uint StackableFlag = 1 << 2;
+
+    /// <summary>
+    /// Stackable by the proto and with nothing of its own: a socket or a bonus (also a timed item's clock, which sits in
+    /// a socket) makes it a single item that never joins another
+    /// </summary>
+    internal bool CanStack(ItemInstance item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Count > 0 && _itemManager.GetItem(item.ItemId) is { } proto && (proto.Flags & StackableFlag) != 0 &&
+               Array.TrueForAll(item.Sockets, s => s == 0) && Array.TrueForAll(item.Attributes, a => a.Type == 0);
+    }
+
+    /// <summary>Two different stacks of the same item, both plain</summary>
+    internal bool CanJoin(ItemInstance a, ItemInstance b) =>
+        !ReferenceEquals(a, b) && a.ItemId == b.ItemId && CanStack(a) && CanStack(b);
+
+    /// <summary>
+    /// How an item would fill the stacks of its kind, in slot order (the original's order): each stack and what it takes,
+    /// up to <see cref="MaxStack"/>. A stack that <paramref name="held"/> says is in use is skipped. Changes nothing.
+    /// </summary>
+    internal List<(ItemInstance Stack, byte Add)> PlanJoins(ItemInstance item, Func<ItemInstance, bool>? held = null)
+    {
+        var plan = new List<(ItemInstance, byte)>();
+        if (!CanStack(item)) return plan;
+        var left = (int)item.Count;
+        foreach (var stack in _items.Where(s => s.ItemId == item.ItemId && s.Count < MaxStack).OrderBy(s => s.Position))
+        {
+            if (left == 0) break;
+            if (!CanStack(stack) || held?.Invoke(stack) == true) continue;
+            var add = (byte)Math.Min(left, MaxStack - stack.Count);
+            plan.Add((stack, add));
+            left -= add;
+        }
+
+        return plan;
+    }
+
+    /// <summary>A free place for the item's own size somewhere in the bag</summary>
+    internal bool HasFreeSlotFor(ItemInstance item) => _pages.Any(p => p.HasSpaceFor(item));
+
+    /// <summary>
+    /// In memory only (a reward decided before its write): fills the stacks of its kind, then takes the first free slot with
+    /// what is left. The stacks it filled are added to <paramref name="joins"/>; <paramref name="item"/> keeps what was not
+    /// joined (0: all of it joined and it is not in the bag). False, and nothing changed, when what is left has no slot.
+    /// </summary>
+    internal bool TryStageStore(ItemInstance item, List<(ItemInstance Stack, byte Add)> joins, Func<ItemInstance, bool>? held = null)
+    {
+        var plan = PlanJoins(item, held);
+        var rest = item.Count - plan.Sum(p => p.Add);
+        if (rest > 0 && !HasFreeSlotFor(item)) return false;
+        foreach (var (stack, add) in plan)
+        {
+            stack.Count += add;
+            joins.Add((stack, add));
+        }
+
+        item.Count = (byte)rest;
+        return rest == 0 || TryPlaceFirstFree(item);
     }
 
     // Items with a write in flight (use, take, place, move, drop, destroy): one place that says so, read by
