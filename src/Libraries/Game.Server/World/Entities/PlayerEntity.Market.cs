@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
@@ -20,7 +22,7 @@ public partial class PlayerEntity
     /// <summary>A yang unit begins: the snapshots wait until <see cref="EndYang"/></summary>
     internal void BeginYang()
     {
-        if (_yangFlight++ == 0) _yangIdle = new TaskCompletionSource();
+        if (_yangFlight++ == 0) _yangIdle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     /// <summary>
@@ -39,7 +41,7 @@ public partial class PlayerEntity
             SavePlayerSnapshot();
         }
 
-        idle?.TrySetResult(); // the continuation of a waiting logout runs here, on the tick
+        idle?.TrySetResult(); // a waiting logout goes on on its own (not inside the finally of the flow that ended)
     }
 
     /// <summary>The unit's own snapshot is queued inside this scope (no await in it): it is the one that is written with the unit</summary>
@@ -54,8 +56,27 @@ public partial class PlayerEntity
         public void Dispose() => player._assembling = false;
     }
 
-    /// <summary>Completes when no yang unit of the player is in flight</summary>
-    internal Task YangSettledAsync() => _yangIdle?.Task ?? Task.CompletedTask;
+    /// <summary>True while a yang unit of the player is in flight: every action that moves yang is refused for that one round trip</summary>
+    internal bool YangBusy => _yangFlight > 0;
+
+    /// <summary>Seconds a logout waits for a yang unit (<c>Game:YangUnitWaitSeconds</c>); a test sets it</summary>
+    internal int? YangWaitSeconds { get; set; }
+
+    /// <summary>
+    /// Completes when no yang unit of the player is in flight. With a database that does not answer it does not wait for ever: after the time
+    /// it logs, treats the outcome as unknown (nothing of the player is written again) and goes on.
+    /// </summary>
+    internal async Task YangSettledAsync()
+    {
+        var idle = _yangIdle?.Task;
+        if (idle is null || idle.IsCompleted) return;
+        var seconds = YangWaitSeconds ?? _scope.ServiceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.YangUnitWaitSeconds ?? 30;
+        if (await Task.WhenAny(idle, Task.Delay(TimeSpan.FromSeconds(seconds))) != idle)
+        {
+            _logger.LogError("A yang unit of {Name} did not finish in {Seconds} s: its outcome is treated as unknown", Name, seconds);
+            _yangUnknown = true;
+        }
+    }
 
     /// <summary>Queues the row of the player as it will be with <paramref name="add"/> more yang, and leaves memory as it is (inside the unit that writes it)</summary>
     internal void QueueYangSnapshot(long add)

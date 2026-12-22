@@ -136,7 +136,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                if (p.KnownNotWritten(e, committing, "market listing"))
+                if (p.KnownNotWritten(e, committing, "market listing", conflictWroteNothing: true))
                 {
                     GiveBack(p, account, fee); // nothing was written: the yang is back, at most up to the limit
                     p.SendPoints();
@@ -299,7 +299,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             {
                 // the hold is not ours any more if the unit was refused for it; an unknown outcome keeps it (it expires)
                 sealedByUs = e is WriteOutcomeUnknownException;
-                if (p.KnownNotWritten(e, committing, "market withdrawal"))
+                if (p.KnownNotWritten(e, committing, "market withdrawal", conflictWroteNothing: true))
                 {
                     if (placed) p.Inventory.RemoveItem(item);
                     p.SendPoints();
@@ -423,7 +423,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 sealedIt = e is WriteOutcomeUnknownException; // the take stays: its time gives it back, or the unit was written
-                if (p.KnownNotWritten(e, committing, "market yang collection"))
+                if (p.KnownNotWritten(e, committing, "market yang collection", conflictWroteNothing: true))
                 {
                     p.SendPoints();
                     p.SendText(e is StorageConflictException ? Texts.Market.TooLate : Texts.Market.Closed);
@@ -550,7 +550,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 done = e is WriteOutcomeUnknownException or StorageConflictException; // not ours to let go
-                if (p.KnownNotWritten(e, committing, "market purchase"))
+                if (p.KnownNotWritten(e, committing, "market purchase", conflictWroteNothing: true))
                 {
                     if (placed) p.Inventory.RemoveItem(item);
                     GiveBack(p, account, price); // what fits under the limit; the surplus goes to the balance
@@ -706,7 +706,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 done = e is WriteOutcomeUnknownException or StorageConflictException; // not ours to let go
-                if (p.KnownNotWritten(e, committing, "market collection"))
+                if (p.KnownNotWritten(e, committing, "market collection", conflictWroteNothing: true))
                 {
                     p.Inventory.RemoveItem(item);
                     p.SendText(e is StorageConflictException ? Texts.Market.NothingToCollect : Texts.Market.Closed);

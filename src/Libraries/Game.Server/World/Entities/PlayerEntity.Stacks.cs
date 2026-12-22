@@ -150,9 +150,11 @@ public partial class PlayerEntity
     /// asked for, refused, or the queue stopped); false, with the session ended and the error logged, when the commit's outcome
     /// is unknown. The flow puts its memory back only on true.
     /// </summary>
-    internal bool KnownNotWritten(Exception e, bool committing, string what)
+    internal bool KnownNotWritten(Exception e, bool committing, string what, bool conflictWroteNothing = false)
     {
-        if (!committing || e is DeadLetterException or WriteBehindStoppedException or StorageConflictException) return true; // a conflict wrote nothing of the unit
+        // a conflict of the market is the hold of a listing or a take: nothing of the unit was written and memory goes back. In the bag, the stacks,
+        // the refine, the boxes and the rewards a conflict means memory and database disagree about the player's own items: the session ends.
+        if (!committing || e is DeadLetterException or WriteBehindStoppedException || (conflictWroteNothing && e is StorageConflictException)) return true;
         _logger.LogError(e, "The outcome of the write of a {What} of {Name} is unknown: the session ends", what, Name);
         CloseConnection();
         return false;

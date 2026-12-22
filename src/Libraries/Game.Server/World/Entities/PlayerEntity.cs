@@ -2671,6 +2671,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal async Task SavePlayerCommittedAsync()
     {
         await YangSettledAsync();
+        if (_yangUnknown) throw new DeadLetterException("The outcome of a yang unit of this player is not known: nothing of it is written again");
         if (_writeBehind is null)
         {
             return;
@@ -2784,7 +2785,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// Can be in a trade now, and keep being: alive, in the world, not leaving (quit, warp, close), this session the
     /// live one for the database and the queue taking writes. Checked when a trade is accepted and again when it is done.
     /// </summary>
-    internal bool CanKeepTrade => Map is not null && CanReceiveReward;
+    internal bool CanKeepTrade => Map is not null && CanReceiveReward && !YangBusy;
 
     /// <summary>Alive, not leaving, this session the live one and the queue taking writes: what a quest reward needs</summary>
     internal bool CanReceiveReward =>
@@ -3165,6 +3166,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task DropGoldAsync(uint amount)
     {
+        if (YangBusy)
+        {
+            this.SendText(Texts.Market.Busy);
+            return;
+        }
+
         var proto = _itemManager.GetItem(1);
 
         if (proto is null)

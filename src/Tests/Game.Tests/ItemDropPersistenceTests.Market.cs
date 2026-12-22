@@ -659,7 +659,7 @@ public partial class ItemDropPersistenceTests
 
         _player.EndYang(unknown: true);
 
-        logout.IsCompleted.Should().BeTrue();
+        await logout.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         _player.AddPoint(EPoint.GOLD, 100);
         _player.SavePlayerSnapshot();
         (await GoldInDatabaseAsync()).Should().Be(gold, "the database may have the unit: memory is not put over it");
