@@ -737,6 +737,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         await QuickSlotBar.LoadAsync();
         RecalculateMaxHpSp();
         _savedLife = (Player.Health, Player.Mana);
+        _lifeToRestore = true;
         RestoreLife(); // within the maximum without the affects; again once they are back (RestoreAffects)
         await LoadPermGroupsAsync();
         await Skills.LoadAsync();
@@ -3848,7 +3849,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     public void RestoreAffects()
     {
-        if (_loadedAffects is not { } saved) return;
+        if (_loadedAffects is { } saved) PutBack(saved);
+
+        // after a load only, with or without affects: the maximum is final now (the passives came with the skills)
+        if (!_lifeToRestore) return;
+        _lifeToRestore = false;
+        RestoreLife();
+        this.SendPoints();
+    }
+
+    private void PutBack(AffectData[] saved)
+    {
         foreach (var a in saved)
         {
             if (a.Type >= PlayerSkills.CooldownRowBase)
@@ -3861,17 +3872,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         _loadedAffects = null; // from now on every change is saved
-        RestoreLife();
-        this.SendPoints();
     }
 
     private (long Health, long Mana) _savedLife;
+    private bool _lifeToRestore;
 
     /// <summary>
     /// The life and the SP of the last save, within the maximum the equipment and the affects give now (it may be less
     /// than at the save: a level, an item or an affect less). Life at least 1. Who was saved dead (no life) comes back
-    /// with all of both, the rule from before the life was kept; a new character is created full the same way
-    /// (PlayerManager).
+    /// with all of both, the rule from before the life was kept. A new character is created with the maximum of its
+    /// class at level 1 (PlayerManager).
     /// </summary>
     private void RestoreLife()
     {
