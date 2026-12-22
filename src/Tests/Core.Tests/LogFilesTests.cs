@@ -1,0 +1,86 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite.Extensions;
+using Serilog;
+using Xunit;
+
+namespace Core.Tests;
+
+/// <summary>The log files go on past the size of one, are deleted by age, and have the last line when the host stops.</summary>
+public sealed class LogFilesTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("logs-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string[] Files => [.. Directory.GetFiles(_folder).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
+
+    private Serilog.Core.Logger Open(LogFileOptions? options = null) => ServiceExtensions.AddFiles(new LoggerConfiguration(), _folder, options ?? new()).CreateLogger();
+
+    /// <summary>What there was before: one file with a limit. It is here to show the fault, not to be used.</summary>
+    [Fact]
+    public void ASingleFileWithALimit_LosesWhatComesAfterIt()
+    {
+        var path = Path.Combine(_folder, "api.log");
+        using (var log = new LoggerConfiguration().WriteTo.File(path, fileSizeLimitBytes: 1024 * 1024, buffered: true).CreateLogger())
+            for (var i = 0; i < 3000; i++) log.Information("{Line} {Text}", i, new string('x', 1000));
+        File.ReadLines(path).Count().Should().BeLessThan(1100);
+    }
+
+    [Fact]
+    public void PastTheSizeOfAFile_TheLogGoesOnInAnother_AndNoLineIsLost()
+    {
+        using (var log = Open(new LogFileOptions { MaxFileMegabytes = 1 }))
+            for (var i = 0; i < 3000; i++) log.Information("line {Line} {Text}", i, new string('x', 1000));
+        Files.Length.Should().BeInRange(3, 4);
+        var lines = Files.SelectMany(f => File.ReadLines(Path.Combine(_folder, f))).Where(l => l.Contains("line ", StringComparison.Ordinal)).ToList();
+        lines.Should().HaveCount(3000);
+        lines[^1].Should().Contain("line 2999 ");
+    }
+
+    [Fact]
+    public void FilesOlderThanTheDaysTheyAreKept_AreDeleted_AndNothingElseIs()
+    {
+        string Day(int ago) => $"api-{DateTime.Now.AddDays(-ago):yyyyMMdd}";
+        foreach (var name in new[] { Day(29) + ".log", Day(32) + ".log", Day(40) + "_001.log", "notes.txt", "api.log" }) File.WriteAllText(Path.Combine(_folder, name), "x");
+        File.SetLastWriteTimeUtc(Path.Combine(_folder, "api.log"), DateTime.UtcNow.AddDays(-31)); // of a version that had only one file
+        using (var log = Open()) log.Information("now");
+        Files.Should().BeEquivalentTo(Day(29) + ".log", Day(0) + ".log", "notes.txt");
+    }
+
+    /// <summary>The auth and the game of one machine in the same folder: each has its file</summary>
+    [Fact]
+    public void TwoServers_CanShareTheFolder()
+    {
+        using (var one = Open())
+        using (var other = Open())
+        {
+            one.Information("from one");
+            other.Information("from other");
+        }
+
+        var text = string.Concat(Files.Select(f => File.ReadAllText(Path.Combine(_folder, f))));
+        text.Should().Contain("from one").And.Contain("from other");
+    }
+
+    [Fact]
+    public void AFlood_DeletesTheOldestFiles_AndDoesNotFillTheDisk()
+    {
+        using (var log = Open(new LogFileOptions { MaxFileMegabytes = 1, MaxFiles = 2 }))
+            for (var i = 0; i < 6000; i++) log.Information("line {Line} {Text}", i, new string('x', 1000));
+        Files.Should().HaveCount(2);
+        File.ReadLines(Path.Combine(_folder, Files[^1])).Last(l => l.Length > 0).Should().Contain("line 5999 ");
+    }
+
+    /// <summary>What the servers register: the last lines are in memory, and stopping writes them.</summary>
+    [Fact]
+    public async Task WhenTheHostStops_TheLastLineIsInTheFileAsync()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create("LogFiles:Folder", (string?)_folder)]).Build();
+        await using (var services = new ServiceCollection().AddCoreServices(configuration).BuildServiceProvider())
+            services.GetRequiredService<ILogger<LogFilesTests>>().LogError("the reason it stopped");
+        (await File.ReadAllTextAsync(Path.Combine(_folder, Files.Should().ContainSingle().Subject), TestContext.Current.CancellationToken)).Should().Contain("the reason it stopped");
+    }
+}
