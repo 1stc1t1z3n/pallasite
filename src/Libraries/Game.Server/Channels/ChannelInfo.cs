@@ -100,7 +100,7 @@ public sealed class ChannelInfo
 
     /// <summary>
     /// An address that is the entry of another channel of the list: it is not a core of this one. The port is compared, and the host too when the list
-    /// gives one (two channels on two machines may use one port number); with no host in the list, the check is not made
+    /// gives an IP (two channels on two machines may use one port number); with a name, the port alone; with no host in the list, the check is not made
     /// </summary>
     public bool BelongsToAnother(string address) => address is not null && All.Any(e => e.Id != Id && IsEntryAddress(e, address, hostRequired: true));
 
@@ -109,7 +109,9 @@ public sealed class ChannelInfo
     {
         if (entry.Port <= 0 || address.LastIndexOf(':') is not (var at and > 0) || !int.TryParse(address.AsSpan(at + 1), out var port) || port != entry.Port) return false;
         if (string.IsNullOrWhiteSpace(entry.Host)) return !hostRequired;
-        return string.Equals(address[..at], entry.Host, StringComparison.OrdinalIgnoreCase);
+        // a core registers the address it advertises (an IP): a name in the list is not comparable with it, so the port alone speaks
+        if (!System.Net.IPAddress.TryParse(entry.Host, out var host)) return true;
+        return System.Net.IPAddress.TryParse(address[..at], out var seen) && seen.Equals(host);
     }
 
     /// <summary>The list gives more than one channel while the old keys are still on: told at the start, with the option that turns them off</summary>
