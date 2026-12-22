@@ -76,6 +76,17 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         }
     }
 
+    private async Task<(bool Clean, string Text)> StateAsync(uint playerId)
+    {
+        using var scope = Server.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var guilds = await db.Guilds.AsNoTracking().Where(x => x.Name == "Recusada").Select(x => x.Id).ToListAsync();
+        var members = await db.GuildMembers.AsNoTracking().Where(x => x.PlayerId == playerId).Select(x => x.GuildId).ToListAsync();
+        var gold = await db.Players.AsNoTracking().Where(x => x.Id == playerId).Select(x => x.Gold).SingleAsync();
+        return (guilds.Count == 0 && members.Count == 0,
+            $"guilds named Recusada: [{string.Join(",", guilds)}], member rows of the player: [{string.Join(",", members)}], yang: {gold}");
+    }
+
     private async Task<uint?> DbGoldAsync(uint playerId)
     {
         using var scope = Server.Services.CreateScope();
@@ -363,12 +374,16 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
             await scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_founding;", CancellationToken.None);
         }
 
-        await TestServer.WaitUntilAsync(async () =>
+        try
         {
-            using var scope = Server.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-            return !await db.Guilds.AnyAsync(x => x.Name == "Recusada") && !await db.GuildMembers.AnyAsync(x => x.PlayerId == player.Player.Id);
-        }, "no guild, no leader", ct);
+            await TestServer.WaitUntilAsync(async () => (await StateAsync(player.Player.Id)).Clean, "no guild, no leader", ct);
+        }
+        catch (TimeoutException)
+        {
+            // the next failure in CI says which half is left: the guild alone (it was not abandoned), or a member row and the yang (it landed)
+            throw new InvalidOperationException("After the refused founding the database still has: " + (await StateAsync(player.Player.Id)).Text);
+        }
+
         (await DbGoldAsync(player.Player.Id)).Should().Be(500_000, "the yang was never taken in the database");
     }
 }

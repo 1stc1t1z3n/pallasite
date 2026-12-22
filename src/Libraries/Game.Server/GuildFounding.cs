@@ -137,10 +137,11 @@ internal static class GuildFounding
         }
         catch (WriteOutcomeUnknownException e)
         {
-            // it may have landed: nothing is given back and the empty guild is not touched (a guild with a leader is
-            // never deleted anyway); the next login shows what the database has
-            founded = true;
-            logger.LogError(e, "Founding a guild for player {PlayerId} may or may not have been written", player.Player.Id);
+            // it may have landed: nothing is given back. The database is asked for the leader's member row: with it the
+            // founding stands (the next login shows it); without it nothing was written and the empty guild goes below
+            founded = await LeaderIsMemberAsync(scopes, guild.Id, player.Player.Id);
+            logger.LogError(e, "Founding a guild for player {PlayerId} may or may not have been written; the leader is a member: {Found}",
+                player.Player.Id, founded);
             return;
         }
         finally
@@ -148,14 +149,26 @@ internal static class GuildFounding
             GuildManager.WaitingFoundings.TryRemove(guild.Id, out _); // decided: the clean-up may look at it again
             if (!founded)
             {
-                try
+                // a few tries: a busy database must not keep the name of a guild that was never founded for ten minutes
+                for (var attempt = 1; attempt <= AbandonAttempts; attempt++)
                 {
-                    using var scope = scopes.CreateScope(); // the player's own scope may be gone already
-                    await scope.ServiceProvider.GetRequiredService<IGuildManager>().AbandonGuildAsync(guild.Id, CancellationToken.None);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    logger.LogWarning(e, "The unfinished guild {GuildId} was not deleted: it goes after ten minutes", guild.Id);
+                    try
+                    {
+                        using var scope = scopes.CreateScope(); // the player's own scope may be gone already
+                        await scope.ServiceProvider.GetRequiredService<IGuildManager>().AbandonGuildAsync(guild.Id, CancellationToken.None);
+                        break;
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        if (attempt == AbandonAttempts)
+                        {
+                            logger.LogWarning(e, "The unfinished guild {GuildId} was not deleted: it goes after ten minutes", guild.Id);
+                        }
+                        else
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), CancellationToken.None);
+                        }
+                    }
                 }
             }
         }
@@ -169,6 +182,22 @@ internal static class GuildFounding
         }
 
         player.SendText(Texts.GuildFounded, guild.Name);
+    }
+
+    private const int AbandonAttempts = 3;
+
+    /// <summary>Whether the database has the player as a member of the guild; false when it cannot be asked (the empty guild is then left to the clean-up)</summary>
+    private static async Task<bool> LeaderIsMemberAsync(IServiceScopeFactory scopes, uint guildId, uint playerId)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(playerId))?.Id == guildId;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return true; // not known: the guild is not deleted, a guild with a leader is never lost
+        }
     }
 
     /// <summary>The leader disbands the guild (the dialogue asked for the confirmation): the penalties start for everybody</summary>
