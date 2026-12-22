@@ -355,11 +355,18 @@ public static class Texts
         "[Guild] Não foi possível fundar a guild. Não pagaste nada.",
         "[Guild] The guild could not be founded. You paid nothing.");
 
+    public static readonly Text GuildFoundBusy = new("guild.found.busy",
+        "[Guild] Não podes fundar uma guild durante uma troca ou numa loja.",
+        "[Guild] You cannot found a guild during a trade or in a shop.");
+
     public static readonly Text GuildFounded = new("guild.found.done",
         "[Guild] A guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
 
     public static readonly Text GuildDisbandNotLeader = new("guild.disband.not-leader",
         "Só o líder pode dissolver a guild.", "Only the leader can disband the guild.");
+
+    public static readonly Text GuildNotMember = new("guild.not-member",
+        "Já não pertences a essa guild.", "You are no longer in that guild.");
 
     public static readonly Text GuildDisbandNoGuild = new("guild.disband.no-guild",
         "Não pertences a nenhuma guild.", "You are not in a guild.");

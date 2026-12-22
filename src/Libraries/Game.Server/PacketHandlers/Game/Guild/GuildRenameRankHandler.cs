@@ -23,6 +23,8 @@ public class GuildRenameRankHandler : IGamePacketHandler<GuildRenameRank>
             return;
         }
 
+        if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
+
         if (!await _guildManager.IsLeaderAsync(ctx.Connection.Player.Player.Id, token))
         {
             ctx.Connection.Player.SendChatInfo("[Guild] Não tens permissão para mudar o nome de um cargo.");
