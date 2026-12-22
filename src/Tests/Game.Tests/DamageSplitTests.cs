@@ -11,19 +11,17 @@ public class DamageSplitTests
 {
     private static readonly object PartyOne = new(), PartyTwo = new();
 
-    private static (int[] Experience, int Owner) Split(int monsterExperience, int[] damage, object?[] party, bool[]? eligible = null,
-        long extraTotal = 0)
+    private static (int[] Experience, int Owner) Split(int monsterExperience, long[] damage, object?[] party, bool[]? eligible = null)
     {
         var n = damage.Length;
         eligible ??= Enumerable.Repeat(true, n).ToArray();
         var leader = new int[n];
         var groupDamage = new long[n];
-        var owner = DamageSplit.Group(damage, party, eligible, leader, groupDamage);
-        var total = damage.Sum(d => (long)d) + extraTotal;
+        var owner = DamageSplit.Group(damage, party, eligible, leader, groupDamage, out var rewarded);
         var experience = new int[n];
         for (var i = 0; i < n; i++)
         {
-            if (leader[i] == i) experience[i] = DamageSplit.Experience(monsterExperience, groupDamage[i], total);
+            if (leader[i] == i) experience[i] = DamageSplit.Experience(monsterExperience, groupDamage[i], rewarded);
         }
 
         return (experience, owner);
@@ -69,18 +67,19 @@ public class DamageSplitTests
     }
 
     [Fact]
-    public void AnAttackerWhoLeft_IsNotRewarded_AndHisPartIsLost()
+    public void AnAttackerWhoLeft_IsNotRewarded_AndHisDamageComesOutOfTheTotal()
     {
+        // B's 100 is not in the total any more: A, who did 300 of the 300 that can be rewarded, takes the whole experience
         var (exp, owner) = Split(1000, [300, 100], [null, null], [true, false]);
-        (exp[0], exp[1], owner).Should().Be((750, 0, 0));
+        (exp[0], exp[1], owner).Should().Be((1000, 0, 0));
     }
 
     [Fact]
-    public void ThePartyMemberWhoLeft_TakesHisDamageOffTheGroup()
+    public void ThePartyMemberWhoLeft_TakesHisDamageOffTheGroup_AndOffTheTotal()
     {
-        // B and C are in a party, C is far away: the group is B's 100 alone of a total of 500
+        // B and C are in a party, C is far away: the group is B's 100 and the total 400 (A 300 + B 100)
         var (exp, owner) = Split(1000, [300, 100, 100], [null, PartyOne, PartyOne], [true, true, false]);
-        (exp[0], exp[1], exp[2], owner).Should().Be((600, 200, 0, 0));
+        (exp[0], exp[1], exp[2], owner).Should().Be((750, 250, 0, 0));
     }
 
     [Fact]
@@ -91,70 +90,119 @@ public class DamageSplitTests
     }
 
     [Fact]
-    public void WhatTheTableCouldNotKeep_IsInTheTotal_SoTheSharesOnlyShrink()
+    public void TheTable_CountsEachPlayerAndPartyOnce_AndKeepsTheTotal()
     {
-        var (exp, _) = Split(1000, [100, 100], [null, null], extraTotal: 200);
-        exp.Sum().Should().Be(500);
+        var table = new DamageTable();
+        table.Add(7, 0, 30);
+        table.Add(8, 0, 10);
+        table.Add(7, 0, 5);
+        table.Add(7, 3, 20); // the same player, now in party 3: a line of its own, what was done before stays alone
+        table.Add(9, 0, 0);  // nothing taken: not an attacker
+        (table.Count, table.Total, table.Remainder).Should().Be((3, 65L, 0L));
+        (table[0].Damage, table[1].Damage, table[2].Damage, table[2].PartyId).Should().Be((35L, 10L, 20L, 3L));
     }
 
     [Fact]
-    public void TheTable_CountsEachPlayerOnce_AndKeepsTheTotal()
+    public void MoreThanEightAttackers_TakeTheBiggerTable_NobodyIsLeftOut()
     {
         var table = new DamageTable();
-        table.Add(7, 30);
-        table.Add(8, 10);
-        table.Add(7, 5);
-        table.Add(9, 0); // nothing taken: not an attacker
-        (table.Count, table.Total, table[0].Damage, table[1].Damage).Should().Be((2, 45L, 35, 10));
+        for (uint i = 1; i <= 30; i++) table.Add(i, 0, i);
+        (table.Count, table.Remainder, table.Total).Should().Be((30, 0L, 465L));
+        table.Release();
+        table.Count.Should().Be(DamageTable.Inline);
+    }
+
+    private static DamageTable Full()
+    {
+        var table = new DamageTable();
+        for (uint i = 1; i <= DamageTable.MaxLines; i++) table.Add(i, 0, i * 10L); // 10 .. 720; the last hitter is the 720
+        return table;
     }
 
     [Fact]
-    public void ATableThatIsFull_LetsABiggerNewcomerReplaceTheSmallest_AndKeepsEveryPointInTheTotal()
+    public void AFullTable_AHitSmallerThanTheSmallest_GoesToTheRemainder()
     {
-        var table = new DamageTable();
-        for (uint i = 1; i <= DamageTable.Slots; i++) table.Add(i, (int)i * 10); // 10 .. 80
-        table.Add(100, 5);   // smaller than the smallest: only in the total
-        table.Add(101, 50);  // replaces the 10
-        table.Count.Should().Be(DamageTable.Slots);
+        var table = Full();
+        table.Add(1000, 0, 5);
+        (table.Count, table.Remainder).Should().Be((DamageTable.MaxLines, 5L));
+        Enumerable.Range(0, table.Count).Should().NotContain(i => table[i].PlayerId == 1000);
+    }
+
+    [Fact]
+    public void AFullTable_ABiggerNewcomerReplacesTheSmallest_ItsDamageGoesToTheRemainder()
+    {
+        var table = Full();
+        table.Add(1000, 0, 50);
+        table.Remainder.Should().Be(10);
         var ids = Enumerable.Range(0, table.Count).Select(i => table[i].PlayerId).ToArray();
-        ids.Should().NotContain(1u).And.Contain(101u).And.NotContain(100u);
-        table.Total.Should().Be(360 + 5 + 50);
+        ids.Should().Contain(1000u).And.NotContain(1u);
     }
 
     [Fact]
-    public void TheSharesNeverAddUpToMoreThanTheWhole_WhateverTheCase()
+    public void AFullTable_TheKillersHit_AlwaysGetsALine_AndNeverPushesOutTheLatestAttacker()
+    {
+        var table = Full();
+        table.Add(1000, 0, 1, lethal: true); // the smallest line is the 10 of player 1
+        var ids = Enumerable.Range(0, table.Count).Select(i => table[i].PlayerId).ToArray();
+        ids.Should().Contain(1000u).And.NotContain(1u);
+
+        // the latest attacker (the 720) is protected even when it is the smallest
+        var small = new DamageTable();
+        for (uint i = 1; i <= DamageTable.MaxLines - 1; i++) small.Add(i, 0, 100 + i);
+        small.Add(500, 0, 1); // the smallest of all, and the latest
+        small.Add(501, 0, 1, lethal: true);
+        Enumerable.Range(0, small.Count).Select(i => small[i].PlayerId).Should().Contain(500u).And.Contain(501u);
+    }
+
+    [Fact]
+    public void TheTotal_IsAlwaysTheLinesPlusTheRemainder_UnderRandomHits()
+    {
+        var random = new Random(99);
+        var table = new DamageTable();
+        for (var i = 0; i < 20_000; i++)
+        {
+            table.Add((uint)random.Next(1, 200), random.Next(0, 3) == 0 ? random.Next(1, 4) : 0, random.Next(0, 5000), random.Next(50) == 0);
+        }
+
+        var lines = Enumerable.Range(0, table.Count).Sum(i => table[i].Damage);
+        table.Total.Should().Be(lines + table.Remainder);
+        table.Count.Should().BeLessThanOrEqualTo(DamageTable.MaxLines);
+    }
+
+    [Fact]
+    public void TheSharesNeverAddUpToMoreThanTheWhole_AndNobodyOutsideAGroupLosesWhenAnotherIsNotRewarded()
     {
         var random = new Random(12345);
         var objects = new object?[] { null, PartyOne, PartyTwo };
         for (var round = 0; round < 5000; round++)
         {
-            var n = random.Next(1, DamageTable.Slots + 1);
-            var damage = Enumerable.Range(0, n).Select(_ => random.Next(1, 100_000)).ToArray();
+            var n = random.Next(1, 12);
+            var damage = Enumerable.Range(0, n).Select(_ => (long)random.Next(1, 100_000)).ToArray();
             var party = Enumerable.Range(0, n).Select(_ => objects[random.Next(objects.Length)]).ToArray();
             var eligible = Enumerable.Range(0, n).Select(_ => random.Next(4) != 0).ToArray();
-            var monster = random.Next(0, 50_000_000);
-            var (exp, owner) = Split(monster, damage, party, eligible, extraTotal: random.Next(0, 10_000));
+            var monster = random.Next(0, int.MaxValue);
+            var (exp, owner) = Split(monster, damage, party, eligible);
             exp.Sum(e => (long)e).Should().BeLessThanOrEqualTo(monster, "round {0}", round);
             exp.Should().OnlyContain(e => e >= 0);
             if (eligible.Any(e => e)) owner.Should().BeGreaterThanOrEqualTo(0);
             else owner.Should().Be(-1);
-        }
-    }
 
-    [Fact]
-    public void TheTableAndTheTotal_NeverDisagree_UnderRandomHits()
-    {
-        var random = new Random(99);
-        var table = new DamageTable();
-        long expected = 0;
-        for (var i = 0; i < 10_000; i++)
-        {
-            var dealt = random.Next(0, 5000);
-            table.Add((uint)random.Next(1, 20), dealt);
-            expected += dealt;
-        }
+            // one more line that is not rewarded changes nothing for anybody: it is outside the total
+            var (more, _) = Split(monster, [.. damage, 999_999], [.. party, null], [.. eligible, false]);
+            more[..n].Should().Equal(exp);
 
-        table.Total.Should().Be(expected);
-        Enumerable.Range(0, table.Count).Sum(i => (long)table[i].Damage).Should().BeLessThanOrEqualTo(table.Total);
+            // when a line is not rewarded any more, no group that does not hold it gets less
+            var k = random.Next(n);
+            if (!eligible[k]) continue;
+            var fewer = (bool[])eligible.Clone();
+            fewer[k] = false;
+            var (after, _) = Split(monster, damage, party, fewer);
+            var leader = new int[n];
+            DamageSplit.Group(damage, party, eligible, leader, new long[n], out _);
+            for (var i = 0; i < n; i++)
+            {
+                if (leader[i] == i && leader[k] != i) after[i].Should().BeGreaterThanOrEqualTo(exp[i], "round {0}, line {1}", round, i);
+            }
+        }
     }
 }

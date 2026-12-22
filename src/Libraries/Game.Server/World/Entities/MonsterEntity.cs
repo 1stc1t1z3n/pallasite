@@ -210,38 +210,40 @@ public sealed class MonsterEntity : Entity
         return 0; // monster don't have bonus damage as players have from their weapon
     }
 
-    internal override void OnDamageDealt(PlayerEntity attacker, int dealt) => _damagers.Add(attacker.Player.Id, dealt);
+    internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>
+        _damagers.Add(attacker.Player.Id, attacker.Party?.Id ?? 0, dealt, lethal);
 
-    [InlineArray(DamageTable.Slots)]
-    private struct Eight<T>
+    [InlineArray(DamageTable.MaxLines)]
+    private struct Lines<T>
     {
         private T _first;
     }
 
     /// <summary>
-    /// Who is rewarded for this kill and how much of the damage each did (docs/design/damage-split.md): fills the arrays and
-    /// returns how many attackers there are; <paramref name="owner"/> is the index of the one who owns the drops (-1: none).
+    /// Who is rewarded for this kill and how much of the damage each line did (docs/design/damage-split.md): fills the arrays and
+    /// returns how many lines there are; <paramref name="owner"/> is the line of the owner of the drops (-1: none). A line is
+    /// in its party's group only if the player is still in the party he hit in; the others stand alone.
     /// </summary>
-    private int Resolve(PlayerEntity killer, Span<PlayerEntity?> players, Span<int> damage, Span<int> leader,
-        Span<long> groupDamage, out int owner)
+    private int Resolve(PlayerEntity killer, Span<PlayerEntity?> players, Span<long> damage, Span<int> leader,
+        Span<long> groupDamage, out int owner, out long rewarded)
     {
         var n = _damagers.Count;
-        Eight<object?> parties = default;
+        Lines<object?> parties = default;
         Span<object?> party = parties;
-        Span<bool> eligible = stackalloc bool[DamageTable.Slots];
+        Span<bool> eligible = stackalloc bool[DamageTable.MaxLines];
         for (var i = 0; i < n; i++)
         {
-            var entry = _damagers[i];
-            var p = entry.PlayerId == killer.Player.Id ? killer : killer.FindOnline(entry.PlayerId);
+            var line = _damagers[i];
+            var p = line.PlayerId == killer.Player.Id ? killer : killer.FindOnline(line.PlayerId);
             // the killer is always rewarded; the others only if they are still here: online, alive, on this map and near
             eligible[i] = p is not null && (ReferenceEquals(p, killer) || (!p.Dead && ReferenceEquals(p.Map, Map) &&
                 MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range));
             players[i] = eligible[i] ? p : null;
-            party[i] = players[i]?.Party;
-            damage[i] = entry.Damage;
+            party[i] = line.PartyId != 0 && players[i]?.Party is { } current && current.Id == line.PartyId ? current : null;
+            damage[i] = line.Damage;
         }
 
-        owner = DamageSplit.Group(damage[..n], party[..n], eligible[..n], leader, groupDamage);
+        owner = DamageSplit.Group(damage[..n], party[..n], eligible[..n], leader, groupDamage, out rewarded);
         return n;
     }
 
@@ -253,25 +255,29 @@ public sealed class MonsterEntity : Entity
     internal bool GiveSplitExperience(PlayerEntity killer)
     {
         if (_damagers.Total <= 0) return false;
-        Eight<PlayerEntity?> found = default;
+        Lines<PlayerEntity?> found = default;
         Span<PlayerEntity?> players = found;
-        Span<int> damage = stackalloc int[DamageTable.Slots];
-        Span<int> leader = stackalloc int[DamageTable.Slots];
-        Span<long> groupDamage = stackalloc long[DamageTable.Slots];
-        var n = Resolve(killer, players, damage, leader, groupDamage, out _);
+        Span<long> damage = stackalloc long[DamageTable.MaxLines];
+        Span<int> leader = stackalloc int[DamageTable.MaxLines];
+        Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
+        var n = Resolve(killer, players, damage, leader, groupDamage, out _, out var rewarded);
         var experience = (int)GetPoint(EPoint.EXPERIENCE);
         for (var l = 0; l < n; l++)
         {
             if (leader[l] != l) continue;
             var best = l; // whoever of the group did the most speaks for it: the share is worked out around it
-            for (var i = l + 1; i < n; i++)
+            for (var i = l; i < n; i++)
             {
-                if (leader[i] == l && damage[i] > damage[best]) best = i;
+                if (leader[i] != l) continue;
+                if (damage[i] > damage[best]) best = i;
             }
 
-            GiveKillExperience(players[best]!, DamageSplit.Experience(experience, groupDamage[l], _damagers.Total));
+            // a line alone shares with nobody, whatever party the player is in now
+            var alone = _damagers[best].PartyId == 0 || players[best]!.Party?.Id != _damagers[best].PartyId;
+            GiveShare(players[best]!, DamageSplit.Experience(experience, groupDamage[l], rewarded), alone);
         }
 
+        _damagers.Release();
         return true;
     }
 
@@ -279,12 +285,12 @@ public sealed class MonsterEntity : Entity
     internal PlayerEntity? DropOwner()
     {
         if (LastAttacker is null || _damagers.Total <= 0) return LastAttacker;
-        Eight<PlayerEntity?> found = default;
+        Lines<PlayerEntity?> found = default;
         Span<PlayerEntity?> players = found;
-        Span<int> damage = stackalloc int[DamageTable.Slots];
-        Span<int> leader = stackalloc int[DamageTable.Slots];
-        Span<long> groupDamage = stackalloc long[DamageTable.Slots];
-        Resolve(LastAttacker, players, damage, leader, groupDamage, out var owner);
+        Span<long> damage = stackalloc long[DamageTable.MaxLines];
+        Span<int> leader = stackalloc int[DamageTable.MaxLines];
+        Span<long> groupDamage = stackalloc long[DamageTable.MaxLines];
+        Resolve(LastAttacker, players, damage, leader, groupDamage, out var owner, out _);
         return owner >= 0 ? players[owner] : LastAttacker;
     }
 
@@ -455,6 +461,7 @@ public sealed class MonsterEntity : Entity
 
     public override void OnDespawn()
     {
+        _damagers.Release();
         if (Group is not null)
         {
             Group.Monsters.Remove(this);

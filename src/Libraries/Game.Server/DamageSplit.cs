@@ -1,67 +1,110 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Pallasite.Game;
 
 /// <summary>
-/// The damage each attacker did to one monster (BAL-05, second half): a fixed table of <see cref="Slots"/> attackers in the
-/// monster itself, so a hit allocates nothing (rule 5). An attacker is a player; whatever it uses (a mount, a poison, a fire)
-/// is counted for the player. The total counts every point of damage dealt, also what the table could not keep, so the shares
-/// worked out from it never add up to more than the whole.
+/// The damage each attacker did to one monster (BAL-05, second half). A line is one player together with the party he was in
+/// when he hit (0: none), so a party formed or joined during the fight does not change what was done before. The first
+/// <see cref="Inline"/> lines are in the monster itself; a monster with more attackers (a stone, a boss) takes a bigger table from
+/// the shared pool once, so a hit allocates nothing (rule 5). Damage is in <c>long</c>.
 /// </summary>
 internal struct DamageTable
 {
-    public const int Slots = 8;
+    public const int Inline = 8;
+    public const int Pooled = 64;
+    public const int MaxLines = Inline + Pooled;
 
     public struct Entry
     {
         public uint PlayerId;
-        public int Damage;
+        public long PartyId;
+        public long Damage;
     }
 
-    [InlineArray(Slots)]
+    [InlineArray(Inline)]
     private struct Buffer
     {
         private Entry _first;
     }
 
-    private Buffer _entries;
+    private Buffer _inline;
+    private Entry[]? _more;
+    private int _last; // the line of the latest hit, plus one (0: none): the killer's, when the monster dies: never pushed out
 
     public int Count { get; private set; }
 
-    /// <summary>All the damage dealt to the monster by players, in points actually taken from its health</summary>
+    /// <summary>All the damage players dealt: the lines and the <see cref="Remainder"/></summary>
     public long Total { get; private set; }
 
-    public readonly Entry this[int index] => _entries[index];
+    /// <summary>
+    /// The damage of attackers that have no line (the table was full and they did less than the smallest) and of the lines
+    /// they pushed out. Nobody can be rewarded for it.
+    /// </summary>
+    public long Remainder { get; private set; }
+
+    public readonly Entry this[int index] => index < Inline ? _inline[index] : _more![index - Inline];
+
+    [UnscopedRef]
+    private ref Entry At(int index)
+    {
+        if (index < Inline) return ref _inline[index];
+        return ref _more![index - Inline];
+    }
 
     /// <summary>
-    /// A hit of <paramref name="dealt"/> points. When the table is full, a new attacker takes the place of the one that
-    /// did the least if it did more than it with this hit; otherwise its damage is only in the total.
+    /// A hit of <paramref name="dealt"/> points by a player who is in party <paramref name="partyId"/> (0: none). When the
+    /// table is full, a new attacker takes the place of the smallest line (never the latest attacker's) if his hit is more than
+    /// it has accumulated, or at once when <paramref name="lethal"/> (the killer always has a line); otherwise it goes to the
+    /// <see cref="Remainder"/>.
     /// </summary>
-    // ponytail: more than 8 attackers at once on one monster: the smallest give way. Raise Slots if it ever matters.
-    public void Add(uint playerId, int dealt)
+    public void Add(uint playerId, long partyId, long dealt, bool lethal = false)
     {
         if (dealt <= 0) return;
         Total += dealt;
         for (var i = 0; i < Count; i++)
         {
-            if (_entries[i].PlayerId != playerId) continue;
-            _entries[i].Damage += dealt;
+            ref var line = ref At(i);
+            if (line.PlayerId != playerId || line.PartyId != partyId) continue;
+            line.Damage += dealt;
+            _last = i + 1;
             return;
         }
 
-        if (Count < Slots)
+        if (Count == Inline && _more is null) _more = ArrayPool<Entry>.Shared.Rent(Pooled);
+        if (Count < MaxLines)
         {
-            _entries[Count++] = new Entry { PlayerId = playerId, Damage = dealt };
+            At(Count) = new Entry { PlayerId = playerId, PartyId = partyId, Damage = dealt };
+            _last = ++Count;
             return;
         }
 
-        var least = 0;
-        for (var i = 1; i < Count; i++)
+        var least = -1;
+        for (var i = 0; i < Count; i++)
         {
-            if (_entries[i].Damage < _entries[least].Damage) least = i;
+            if (i + 1 != _last && (least < 0 || At(i).Damage < At(least).Damage)) least = i;
         }
 
-        if (_entries[least].Damage < dealt) _entries[least] = new Entry { PlayerId = playerId, Damage = dealt };
+        if (lethal || At(least).Damage < dealt)
+        {
+            Remainder += At(least).Damage;
+            At(least) = new Entry { PlayerId = playerId, PartyId = partyId, Damage = dealt };
+            _last = least + 1;
+        }
+        else
+        {
+            Remainder += dealt;
+        }
+    }
+
+    /// <summary>Gives the bigger table back to the pool; the lines in it are gone</summary>
+    public void Release()
+    {
+        if (_more is null) return;
+        ArrayPool<Entry>.Shared.Return(_more);
+        _more = null;
+        Count = Math.Min(Count, Inline);
     }
 }
 
@@ -69,14 +112,17 @@ internal struct DamageTable
 internal static class DamageSplit
 {
     /// <summary>
-    /// Groups the attackers that can still be rewarded: a party counts as one attacker (the entries with the same
-    /// <paramref name="party"/> object), the others alone. For each entry <paramref name="leader"/> is the first entry of its
-    /// group (-1: not rewarded) and <paramref name="groupDamage"/> at a leader is the sum of its group. Returns the index of the
-    /// owner of the drops: the member who did the most damage in the group that did the most (the first one on a tie), or -1.
+    /// Groups the lines that can be rewarded: the lines with the same <paramref name="party"/> object are one attacker, the
+    /// others alone. For each line <paramref name="leader"/> is the first line of its group (-1: not rewarded) and
+    /// <paramref name="groupDamage"/> at a leader is the group's sum. <paramref name="rewarded"/> is the damage of all the
+    /// rewarded lines: the experience is split between those only, so that somebody who cannot be rewarded (dead, gone, too far)
+    /// takes nothing from the others and gives them nothing they could not have had alone. Returns the line of the owner of the
+    /// drops: the line with the most damage in the group with the most (the first on a tie), or -1.
     /// </summary>
-    public static int Group(ReadOnlySpan<int> damage, ReadOnlySpan<object?> party, ReadOnlySpan<bool> eligible,
-        Span<int> leader, Span<long> groupDamage)
+    public static int Group(ReadOnlySpan<long> damage, ReadOnlySpan<object?> party, ReadOnlySpan<bool> eligible,
+        Span<int> leader, Span<long> groupDamage, out long rewarded)
     {
+        rewarded = 0;
         for (var i = 0; i < damage.Length; i++)
         {
             leader[i] = -1;
@@ -93,6 +139,7 @@ internal static class DamageSplit
             }
 
             groupDamage[leader[i]] += damage[i];
+            rewarded += damage[i];
         }
 
         var top = -1;
@@ -110,7 +157,11 @@ internal static class DamageSplit
         return owner;
     }
 
-    /// <summary>The part of the monster's experience for a group that did <paramref name="part"/> of <paramref name="total"/>, cut down</summary>
-    public static int Experience(int monsterExperience, long part, long total) =>
-        total <= 0 ? 0 : (int)Math.Min(monsterExperience, monsterExperience * part / total);
+    /// <summary>The part of the monster's experience for a group that did <paramref name="part"/> of <paramref name="rewarded"/>, cut down and kept in range</summary>
+    public static int Experience(int monsterExperience, long part, long rewarded)
+    {
+        if (rewarded <= 0 || monsterExperience <= 0 || part <= 0) return 0;
+        var share = (decimal)monsterExperience * part / rewarded; // decimal: the product of two longs would not fit a long
+        return (int)Math.Clamp(Math.Floor(share), 0, monsterExperience);
+    }
 }
