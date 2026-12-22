@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
 
@@ -13,6 +15,8 @@ public enum GameErasure
     /// <summary>A character of the account has permissions: its audit trail names it, so it is not erased and nothing changed</summary>
     Staff,
 
+    /// <summary>The caller's last check said no inside the transaction: nothing changed</summary>
+    Held,
     /// <summary>A market row of the account is held by a purchase or a withdrawal in flight: nothing changed, ask again later</summary>
     Waiting,
 }
@@ -27,10 +31,91 @@ public enum GameErasure
 /// What stays: the item and yang movement lines (character ids and items only, no name, and one new line per thing that went), the
 /// guilds and what others wrote.
 /// </summary>
-public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
+public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogger<GameAccountEraser>? logger = null)
 {
     /// <summary>The guilds whose leader changed in the last <see cref="EraseAsync"/>: announce them once it has committed</summary>
     public System.Collections.ObjectModel.Collection<uint> LeadershipMoved { get; } = [];
+
+    /// <summary>Called after each batch of <see cref="ScrubNamesAsync"/>: the caller keeps its claim on the account alive while the step runs</summary>
+    public Func<CancellationToken, Task>? Heartbeat { get; set; }
+
+    /// <summary>Asked inside the transaction, before anything changes: false stops the erasure with <see cref="GameErasure.Held"/> (the caller's own checks, such as a sanction that arrived)</summary>
+    public Func<CancellationToken, Task<bool>>? Proceed { get; set; }
+
+    private const int NameBatch = 200;
+
+    /// <summary>
+    /// Takes the names of the erased characters out of the staff logs: the target of a command, and the text of the commands and of the
+    /// management commands. The names wait in <see cref="PendingNameScrub"/> (written in the erasure's transaction) and each entry is
+    /// deleted when its name is done, so a cut is finished by the next run. Whole names only (Ana stays in Banana, Gone1 in Gone10),
+    /// upper and lower case ignored: the query only finds candidate rows (lower-cased on both sides, which agrees on the three databases
+    /// for the names the server allows today, ASCII letters and digits; a wider alphabet would need a collation check) and the
+    /// replacing is done here. Batches of rows, each saved on its own; a row already done is left as it is.
+    /// </summary>
+#pragma warning disable CA1862 // ToLower() is the form that translates to SQL on the three databases; the StringComparison overloads do not
+    public async Task ScrubPendingAsync(CancellationToken token = default)
+    {
+        // a name that fails stays in the table for the next run and does not keep the ones behind it waiting
+        var failed = new List<Guid>();
+        while (await db.PendingNameScrubs.AsNoTracking().Where(x => !failed.Contains(x.Id)).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(token) is { } entry)
+        {
+            try
+            {
+                await ScrubAsync(entry, token);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                failed.Add(entry.Id);
+                logger?.LogWarning("Taking a name out of the staff logs failed ({Error}); it stays in the table for the next run", e.GetType().Name);
+            }
+        }
+    }
+
+    private async Task ScrubAsync(PendingNameScrub entry, CancellationToken token)
+    {
+        var name = entry.Name.ToLowerInvariant();
+        var whole = new Regex(@"(?<![\p{L}\p{N}_])" + Regex.Escape(entry.Name) + @"(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        await db.GmCommandLog.Where(x => x.Target != null && x.Target.ToLower() == name).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
+
+        long last = 0;
+        while (true)
+        {
+            var rows = await db.GmCommandLog.Where(x => x.Id > last && (x.Arguments.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))))
+                .OrderBy(x => x.Id).Take(NameBatch).ToListAsync(token);
+            if (rows.Count == 0) break;
+            foreach (var row in rows)
+            {
+                row.Arguments = whole.Replace(row.Arguments, "(erased)");
+                if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
+            }
+
+            last = rows[^1].Id;
+            await SaveBatchAsync(token);
+        }
+
+        var ids = await db.ManagementCommands.Where(x => x.Reason.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))).Select(x => x.Id).ToListAsync(token);
+        foreach (var chunk in ids.Chunk(NameBatch))
+        {
+            foreach (var row in await db.ManagementCommands.Where(x => chunk.Contains(x.Id)).ToListAsync(token))
+            {
+                row.Reason = whole.Replace(row.Reason, "(erased)");
+                if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
+            }
+
+            await SaveBatchAsync(token);
+        }
+
+        await db.PendingNameScrubs.Where(x => x.Id == entry.Id).ExecuteDeleteAsync(token);
+    }
+#pragma warning restore CA1862
+
+    private async Task SaveBatchAsync(CancellationToken token)
+    {
+        await db.SaveChangesAsync(token);
+        db.ChangeTracker.Clear();
+        if (Heartbeat is { } beat) await beat(token);
+    }
 
     /// <summary>How long the erasure holds the market rows of the account: the delete follows at once, this only covers a cut</summary>
     private const int MarketHoldSeconds = 60;
@@ -48,6 +133,12 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var hold = Guid.NewGuid();
         var until = now.AddSeconds(MarketHoldSeconds);
+        Task<int> ReleaseHoldAsync(CancellationToken t) => db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
+            .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null), t);
+        var committed = false;
+        try
+        {
         await db.MarketListings.Where(x => (x.State == MarketState.Box && x.OwnerAccountId == accountId && (x.HeldBy == null || x.HeldUntil < now)) ||
                                            (x.State != MarketState.Box && x.SellerAccountId == accountId && (x.State == MarketState.Open || x.HeldUntil < now)))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.HeldBy, (Guid?)hold).SetProperty(x => x.HeldUntil, (DateTime?)until)
@@ -56,13 +147,24 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
                                                        x.State != MarketState.Box && x.SellerAccountId == accountId);
         if (await onTheMarket.AnyAsync(x => x.HeldBy == null || x.HeldBy != hold, token))
         {
-            await db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
-                .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
-                .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null), token);
+            await ReleaseHoldAsync(CancellationToken.None);
             return GameErasure.Waiting;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(token);
+        // once more at the start of the transaction, where giving up costs nothing (the hold is let go): a character made staff, or a sanction, since the first look
+        if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token))
+        {
+            await ReleaseHoldAsync(CancellationToken.None);
+            return GameErasure.Staff;
+        }
+
+        if (Proceed is { } allowed && !await allowed(token))
+        {
+            await ReleaseHoldAsync(CancellationToken.None);
+            return GameErasure.Held;
+        }
+
         var operation = Guid.NewGuid();
 
         // the guilds they own: the leadership goes on, or the guild ends with its last member
@@ -104,11 +206,9 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         var marketYang = await db.MarketBalances.Where(x => x.AccountId == accountId).SumAsync(x => (long?)x.Yang, token) ?? 0;
         if (marketYang != 0) // the line is always written: without a character left it names player 0, so no yang leaves the count unrecorded
             db.YangMovements.Add(new YangMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, PlayerId = ids.Count > 0 ? ids.Min() : 0, Delta = -marketYang, BalanceAfter = 0 });
+        foreach (var character in characters)
+            db.PendingNameScrubs.Add(new PendingNameScrub { Id = Guid.NewGuid(), Name = character.Name, CreatedAt = now }); // finished after the commit, from this table
         await db.SaveChangesAsync(token);
-
-        // what a GM log names (the target of a command) loses the name
-        var names = characters.Select(x => x.Name).ToList();
-        await db.GmCommandLog.Where(x => x.Target != null && names.Contains(x.Target)).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
 
         // the market: the name of the seller goes from what stays with others (a box of a buyer), and what the account owned goes
         await db.MarketListings.Where(x => x.SellerAccountId == accountId).ExecuteUpdateAsync(x => x.SetProperty(l => l.SellerName, ""), token);
@@ -124,6 +224,33 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         await db.DeletedPlayers.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
         await db.Players.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token); // the rest (shortcuts, affects, quests) goes with them
         await transaction.CommitAsync(token);
+        committed = true;
+        }
+        catch (Exception) when (!committed)
+        {
+            // any road out before the commit (a database error, a cancelled token, a check that threw) lets go of the hold: the rows would stay held for the whole hold time
+            try
+            {
+                await ReleaseHoldAsync(CancellationToken.None);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger?.LogWarning("Letting go of the market hold failed ({Error}); it ends by time", e.GetType().Name);
+            }
+
+            throw;
+        }
+
+        // the names, outside the transaction (it stays short). The erasure is done: a failure here is logged and the names wait for the next run
+        try
+        {
+            await ScrubPendingAsync(token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger?.LogWarning("Taking the names out of the staff logs failed ({Error}); they wait for the next run", e.GetType().Name);
+        }
+
         return GameErasure.Done;
     }
 }
