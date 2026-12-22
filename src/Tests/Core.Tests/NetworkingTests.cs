@@ -242,14 +242,14 @@ public class NetworkingTests
             .AddKeyedSingleton<IPacketReader, PacketReader>(HostingOptions.MODE_GAME)
             .BuildServiceProvider();
         var reader = services.GetRequiredKeyedService<IPacketReader>(HostingOptions.MODE_GAME);
-        var bytes = new byte[OriginalClientPackets.Sizes[0x41]]; // warp
-        bytes[0] = 0x41;
+        var bytes = new byte[OriginalClientPackets.Sizes[0x74]]; // login5 (openid)
+        bytes[0] = 0x74;
 
         using var stream = new MemoryStream(bytes);
         await reader.EnumerateAsync(stream, TestContext.Current.CancellationToken)
             .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        log.Entries.Should().Contain(e => e.Level == LogLevel.Debug && e.Message.Contains("Skipped packet 0x41"));
+        log.Entries.Should().Contain(e => e.Level == LogLevel.Debug && e.Message.Contains("Skipped packet 0x74"));
         log.Entries.Should().NotContain(e => e.Level > LogLevel.Debug);
     }
 
@@ -265,8 +265,8 @@ public class NetworkingTests
     [Fact]
     public void SkippedPacket_HasItsHeaderForTheLimits()
     {
-        GetReader().TryGetHeader(SkippedPacket.For(0x41), out var header).Should().BeTrue();
-        header.Should().Be(0x41);
+        GetReader().TryGetHeader(SkippedPacket.For(0x74), out var header).Should().BeTrue();
+        header.Should().Be(0x74);
     }
 
     [Fact]
@@ -274,7 +274,7 @@ public class NetworkingTests
     {
         // the headless client reads the server's packets: an unknown one there is a bug, not a feature we lack
         new PacketManager(NullLogger<PacketManager>.Instance, [typeof(Attack)])
-            .TryGetSkippedSize(0x41, out _).Should().BeFalse();
+            .TryGetSkippedSize(0x74, out _).Should().BeFalse();
     }
 
     [Fact]

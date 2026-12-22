@@ -149,9 +149,9 @@ public sealed class PacketLimitTests(PacketLimitServer fixture) : IClassFixture<
         var ct = TestContext.Current.CancellationToken;
         var (bot, _) = await _server.EnterGameAsync("saltar", "Saltar", ct);
         await using var _ = bot;
-        const byte close = 0xD9; // private shop search close: 2 bytes
-        var burst = new byte[2000 * OriginalClientPackets.Sizes[close]];
-        for (var i = 0; i < burst.Length; i += OriginalClientPackets.Sizes[close]) burst[i] = close;
+        const byte skipped = 0xFC; // the time sync of the original handshake: 14 bytes
+        var burst = new byte[2000 * OriginalClientPackets.Sizes[skipped]];
+        for (var i = 0; i < burst.Length; i += OriginalClientPackets.Sizes[skipped]) burst[i] = skipped;
         // other tests of this server log the close limit too: only a new line counts
         var closesBefore = _server.Logs.Count(l => l.Contains("over 1000 packets a second"));
 
