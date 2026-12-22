@@ -262,15 +262,70 @@ No question is open for the owner.
 
 - Packets in `Packets/Game/Finder` (`Pallasite.API.Packets.Finder`); sizes as in section 6. They have no struct in the original client (no TPacketCG/TPacketGC). `part` and `page` count from 0.
 - `PartyFinderHandler` answers both client packets; `FinderPackets` builds the answers. A connection that never sent one is never sent one (`GameConnection.UsesPartyFinder`); the one thing sent unasked is the `Reply` with request 0 when an ask ended (`FinderHost.AskEnded`).
-- Invalid packets (a kind, target or page that does not exist, and the codes `NotFound`/`NoTarget`/`BadRequest`) count on the abuse counter of the connection: `GameConnection.CountInvalidPacket`, the one a dropped packet feeds (`PacketLimits.DroppedToKick`, `PlayerEntity.AddDroppedPacketAbuse`). `Gone` and the refusals by the rules do not.
-- Header limits of the connection: 0xE8 5 a second, 0xE9 3 a second (`PacketLimitOptions.Headers`).
-- `Act` with kind refuse and number 0 refuses every ask. `Drops` answers with the rows of PF-05 (one packet for each part), or a reply with the code.
-
-## PF-02 as built
-
-- Packets in `Packets/Game/Finder` (`Pallasite.API.Packets.Finder`); sizes as in section 6. They have no struct in the original client (no TPacketCG/TPacketGC). `part` and `page` count from 0.
-- `PartyFinderHandler` answers both client packets; `FinderPackets` builds the answers. A connection that never sent one is never sent one (`GameConnection.UsesPartyFinder`); the one thing sent unasked is the `Reply` with request 0 when an ask ended (`FinderHost.AskEnded`).
 - **A refusal is the code only.** `Reply` has no field for a name: the window says which rule failed, never whom (`FinderResult.Name` stays for the logs). Whatever is of the leader is already one answer ("try again later"), and the reasons about a member of the asker's own party need no name for the asker to know.
 - Invalid packets (a kind, target or page that does not exist: `NotFound`, `NoTarget`, `BadRequest`) count on the abuse counter of the connection: `GameConnection.CountInvalidPacket`, the one a dropped packet feeds (`PacketLimits.DroppedToKick`, `PlayerEntity.AddDroppedPacketAbuse`). `Gone` and the refusals by the rules do not. E2E: 120 invalid acts close the connection; 120 clicks on a listing that ended do not.
 - Header limits of the connection: 0xE8 5 a second, 0xE9 3 a second (`PacketLimitOptions.Headers`).
-- `Act` with kind refuse and number 0 refuses every ask. `Drops` answers with no rows until PF-05 connects `PartyFinder.DropsOf`.
+- `Act` with kind refuse and number 0 refuses every ask. `Drops` answers from `PartyFinder.DropsOf` (PF-05): one packet for each part, or a reply with the code.
+
+## PF-03: a page for who builds the window
+
+What the window sends, when, and what each answer means to a player. Packets and fields are in section 6; every request has a number of the client's own (u32, not 0: 0 is the server's, for an ask that ended), and the answer carries it back.
+
+**1. Opening the window.** Send `Get` kind 0 (open). The answer is `Targets` (in parts, until `part + 1 == parts`) and `Mine`. If the answer is a `Reply` with code 100, the finder is off in this realm: hide the button, ask nothing more. Draw the targets by `kind` (1 dungeon, 2 boss), grouped as the design says, with `parties` as the number on the button (a count of parties looking, not of players).
+
+**2. The parties of a target.** When the player picks a target, send `Get` kind 1 (parties), that target, page 0. The answer is one `Parties` with `pages`; send page 1, 2, ... only if the player turns the page. While this tab is in view, ask the page in view again **every 10 seconds**; stop when the tab changes or the window closes. A `Reply` with code 102 to a page means the list got shorter: go back to page 0. Never send a page number above `pages - 1` that the last answer gave, nor a target that `Targets` did not list: the server counts it as abuse, and 50 of them close the connection.
+
+**3. The drops of a target.** Send `Get` kind 2 (drops) when the player opens the drops tab of a boss, **once**: it is not refreshed every 10 seconds. The answer is `Drops` in `parts` packets (part 0 to `parts - 1`; one empty part if there is nothing to show); the chance is in millionths of 1 % (divide by 10,000 for a percent), and it is the chance **at the level the packet says** (the player's own). Ask again only after the player's level changes. Rule 0: each drops by itself; 1: one of the group; 2: from the level in `from level` on. A dungeon target answers code 106 (its prize rows come with the dungeons).
+
+**4. My party.** `Mine` comes with the open. A player who has a listing or an open ask sends `Get` kind 3 every **10 seconds even with the window closed**, to see who asks (leader) or who joined; one who has neither asks nothing. Stop when `Mine` says listing 0 and own ask 0.
+
+**5. What the player does** (each is one `Act`, answered by one `Reply` with the same request, and by a new `Mine` when it worked; disable the button until the answer):
+
+| Button | `Act` kind | `number` / `target` |
+|---|---|---|
+| Procurar membros | 0 list | target |
+| Parar | 1 stop | |
+| Pedir para entrar | 2 ask | the number of the party in `Parties` |
+| Cancelar pedido | 3 withdraw | |
+| Aceitar | 4 accept | the number of the ask in `Mine` |
+| Recusar / Recusar todos | 5 refuse | the number of the ask; 0 for all |
+| Esconder / mostrar o meu nome | 6 / 7 | |
+
+**6. What the server tells without being asked.** One thing: a `Reply` with request 0, when the player's own ask ended, with the reason (codes 130, 131, 109, 102 below). Show it as a line and clear the ask in the window.
+
+**7. How often.** At most 5 `Get` and 3 `Act` a second on one connection, and 60 `Get` a minute for an account. The 10-second refresh of one tab is far below that. A `Reply` with code 103 to a `Get` means "too fast": wait a minute before asking again.
+
+**8. What each code means to a player, in one sentence.** (0 is done.)
+
+| Code | Sentence |
+|---:|---|
+| 100 | The finder is off on this server. |
+| 101 | That party or request does not exist. |
+| 102 | That ended a moment ago. |
+| 103 | Try again in a moment. |
+| 104 | You are already in a party. |
+| 105 | Only the leader of the party can do that. |
+| 106 | That place is not in the list. |
+| 107 | You or a member is inside a copy of a dungeon or an arena. |
+| 108 | You or a member is outside the levels of that place. |
+| 109 | The party is full. |
+| 110 | Your options block requests to join a party. |
+| 111 | Close the window you have open (trade, shop, storage, dialog) and try again. |
+| 112 | You cannot do that while fighting in a duel or a war. |
+| 113 | Your account already has a party looking for members. |
+| 114 | Wait a few seconds before you list a party again. |
+| 115 | You already have a request waiting. |
+| 116 | You asked too many times; try again in a minute. |
+| 117 | That leader answered you a moment ago; try again in a few minutes. |
+| 118 | You have your own listing. |
+| 119 | The level gap with that party is too big. |
+| 120 | That party is on another map. |
+| 121 | You do not have a party looking for members. |
+| 122 | That party is of another kingdom. |
+| 123 | That player cannot join now. |
+| 124 | The window sent something wrong (a client fault: do not show it, log it). |
+| 130 | The leader refused your request. |
+| 131 | Nobody answered your request. |
+| 132 | You withdrew your request. |
+
+**9. What the window must not do.** Send a number, kind, target or page it was not given; send the same request twice in a burst (a double click is one act: disable the button); ask more than the rates above; keep asking after code 100; show a name that the server did not send (hidden names come as empty). It never learns who is offline or hidden: both are the same "offline" number.
