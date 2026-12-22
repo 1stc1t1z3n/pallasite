@@ -1,0 +1,86 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>
+/// Motion files written with spaces or with tabs, and any run of both, read the same: a key followed by a tab lost its
+/// first number, and the monster then had no speed and jumped from place to place
+/// </summary>
+public sealed class MotionFileTests : IDisposable
+{
+    private const uint Dog = 101;
+    private readonly string _root = Directory.CreateTempSubdirectory("qc-motion-files-").FullName;
+
+    [Theory]
+    [InlineData("Accumulation 1.5 -150.0 0.25")]
+    [InlineData("Accumulation\t1.5 -150.0 0.25")]
+    [InlineData("Accumulation\t\t1.5\t-150.0  \t0.25")]
+    [InlineData("  Accumulation \t 1.5 \t -150.0 0.25  ")]
+    public async Task Accumulation_AnyRunOfSpacesAndTabs_KeepsItsThreeNumbersAsync(string line)
+    {
+        Write("monster/dog/motlist.txt", "GENERAL RUN run.msa 0\n");
+        Write("monster/dog/run.msa", $"ScriptType\tMotionData\nMotionDuration\t0.5\n{line}\n");
+
+        var (animations, log) = await LoadAsync();
+
+        var run = animations.GetAnimation(Dog, AnimationType.RUN, AnimationSubType.GENERAL);
+        run.Should().NotBeNull();
+        run!.MotionDuration.Should().Be(0.5f);
+        (run.AccumulationX, run.AccumulationY, run.AccumulationZ).Should().Be((1.5f, -150f, 0.25f));
+        log.Messages.Should().NotContain(m => m.Contains("without a usable speed"));
+    }
+
+    [Theory]
+    [InlineData("GENERAL RUN run.msa 0")]
+    [InlineData("GENERAL\tRUN\trun.msa\t0")]
+    [InlineData("GENERAL\t\tRUN \t run.msa\t\t0")]
+    public async Task MotionList_AnyRunOfSpacesAndTabs_FindsTheMotionAsync(string line)
+    {
+        Write("monster/dog/motlist.txt", line + "\n");
+        Write("monster/dog/run.msa", "ScriptType MotionData\nMotionDuration 0.5\nAccumulation 0 -150 0\n");
+
+        var (animations, _) = await LoadAsync();
+
+        animations.GetAnimation(Dog, AnimationType.RUN, AnimationSubType.GENERAL).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task MotionsWithoutAUsableSpeed_AreCountedInOneLineAsync()
+    {
+        Write("monster/dog/motlist.txt", "GENERAL RUN run.msa 0\nGENERAL WALK walk.msa 0\n");
+        Write("monster/dog/run.msa", "ScriptType MotionData\nMotionDuration 0.5\nAccumulation 0 0 0\n"); // no speed
+        Write("monster/dog/walk.msa", "ScriptType MotionData\nMotionDuration 0.5\nAccumulation 0 -150\n"); // two numbers
+
+        var (_, log) = await LoadAsync();
+
+        log.Messages.Where(m => m.Contains("without a usable speed")).Should().ContainSingle()
+            .Which.Should().StartWith("2 movement motions");
+    }
+
+    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync()
+    {
+        using var files = new PhysicalFileProvider(_root);
+        var monsters = Substitute.For<IMonsterManager>();
+        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog" }]);
+        var log = new ListLogger<AnimationManager>();
+        var animations = new AnimationManager(monsters, log, new StructuredFileProvider(files), files);
+        await animations.LoadAsync(TestContext.Current.CancellationToken);
+        return (animations, log);
+    }
+
+    private void Write(string path, string text)
+    {
+        var file = Path.Combine(_root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, text);
+    }
+
+    public void Dispose() => Directory.Delete(_root, true);
+}
