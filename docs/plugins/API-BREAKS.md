@@ -21,6 +21,32 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Features (ADR-008)
+
+`src/CorePluginAPI/Features` is the way to add to the server: `IFeature` and the events. See `docs/docs/Guides/features.md`.
+
+- **Six interfaces of `Pallasite.API.PluginTypes` are removed.** Nothing called them, so a plugin that had them did nothing with them, but it
+  no longer compiles:
+
+  | Removed | Use instead |
+  |---|---|
+  | `IServiceCollectionPlugin.ModifyServiceCollection` | `IFeature.Configure`: it adds the feature's own classes, options, commands, quests and packet handlers. It cannot replace a service of the core; only the executable (`Program.cs`) can |
+  | `ISingletonPlugin.InitializeAsync` | `IFeatureBuilder.Add<T>()`: one instance, created at the start with its services. There is no asynchronous start |
+  | `IGameTickListener.PreUpdateAsync`, `PostUpdateAsync` | `IGameTimers.Every(period, work)`, on the tick. Nothing runs before or after each tick |
+  | `IConnectionLifetimeListener.OnConnectedAsync`, `OnDisconnectedAsync` | `IOn<PlayerEntered>` and `IOn<PlayerLeft>`: the player in the world. A connection that did not get there has no event |
+  | `IGameEntityLifetimeListener` (created, deleted) | `IOn<PlayerEntered>` and `IOn<PlayerLeft>` for players, `IOn<MonsterKilled>` for a death. The spawn and despawn of the other entities have no event |
+  | `IPacketOperationListener` | Nothing: packets are not listened to. `IFeatureBuilder.AddPacketHandler<T>()` handles one the core does not |
+
+  The new ones are synchronous: they run on the tick and return at once, where the old ones returned a `Task`.
+- `ICommandManager` gained `Register(Type command)`. Registering two commands with one name throws `InvalidOperationException` with both
+  classes (it was an `ArgumentException` without them).
+- `IQuestManager.RegisterQuest` throws `InvalidOperationException` for a bad id or one another quest has. It used to write a line in the
+  log and leave the quest out. The quests of the server are still loaded one by one.
+- `ICommandHandler`, `ICommandHandler<T>`, `CommandContext` and `CommandContext<T>` moved from the assembly `Game.Commands` to
+  `CorePluginAPI`. The namespace is the same: recompile.
+- `[PlaceholderHandler]` is new: a handler with it only stands in for something missing, and a feature may take its packets.
+- `GamePacketLocationProvider` is internal.
+
 ## Guild wars: `IGuildManager` and `GuildData`
 
 - `IGuildManager` gained `TryDisbandGuildAsync` (removes the guild unless it has a war that waits to start or runs,

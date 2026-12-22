@@ -44,7 +44,9 @@ public static class ServiceExtensions
                     x.IsAssignableTo(typeof(IPacketHandler)) &&
                     x is { IsClass: true, IsAbstract: false, IsInterface: false })
                 .OrderBy(x => x.FullName)
-                .ToArray();
+                .ToArray<Type>();
+            // last, so they win over the placeholders of the core: the packet manager takes the last handler
+            handlerTypes = [.. handlerTypes, .. packetLocationProvider.GetFeatureHandlers()];
             var logger = provider.GetRequiredService<ILogger<IPacketHandler>>();
             if (logger.IsEnabled(LogLevel.Debug))
             {

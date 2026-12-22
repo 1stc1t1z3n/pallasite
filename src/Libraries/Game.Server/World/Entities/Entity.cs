@@ -633,7 +633,7 @@ public abstract partial class Entity : IEntity
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
-            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i]));
+            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i], this));
             members[i]!.SendPoints();
             members[i] = null; // the buffer keeps no player
         }
@@ -821,6 +821,7 @@ public abstract partial class Entity : IEntity
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
+                attackerPlayer.FeatureEvents.MonsterKilled.Raise(new(attackerPlayer, this));
             }
         }
 
