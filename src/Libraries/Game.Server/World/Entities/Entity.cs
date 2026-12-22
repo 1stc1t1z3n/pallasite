@@ -734,6 +734,9 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
+        (attacker as PlayerEntity)?.NoteFight();
+        (this as PlayerEntity)?.NoteFight();
+
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;

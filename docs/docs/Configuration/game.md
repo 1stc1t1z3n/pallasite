@@ -162,6 +162,16 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Portals
+
+Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal whose destination is no good gives a warning at the start, with its map and point, and stays closed.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Radius`|`int`|`300`|`false`|`300`|how near to a portal a player has to walk for it to take him, in world units. 1 to 1000. Many arrivals of the usual data are 400 units from the portal back: with more than 300 a player starts inside it and has to walk out first|
+|`FightSeconds`|`int`|`10`|`false`|`0`, `10`|seconds after a hit given or taken, of a player or a monster, in which no NPC takes a player to another place. The portals do not ask it. 0 to 600|
+|`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
+
 ### Dungeons
 
 Section: `Game:Dungeons`

@@ -94,6 +94,9 @@ public sealed class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
+    /// <summary>Where this portal takes who steps on it; null for everything else, and for a portal that is closed</summary>
+    internal Portal? Portal { get; set; }
+
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
     private ServerTimestamp? _diedAt;
