@@ -46,7 +46,7 @@ public class WhyNotTests
                             p.OwnShop is null && p.Visiting is null, // PlayerUtils/StorageWindow.cs CanStart (CanKeepTrade has the yang)
         Activity.Market => !p.Dead && !p.MarketBusy && p.Trade is null && p.Shop is null && p.OwnShop is null && p.Visiting is null &&
                            p.PendingTrades == 0, // Market/MarketService.cs Gate
-        Activity.Sort => p.CanSortBag,
+        Activity.Sort => p.CanStartTrade && p.Trade is null && p.PendingTrades == 0, // PlayerEntity.Sort.cs CanSortBag, gone
         Activity.Found => !p.YangBusy && p.Trade is null && p.Shop is null && p.OwnShop is null, // GuildFounding.cs
         Activity.Visit => p.CanKeepTrade && p.CurrentQuest is null && p.OwnShop is null, // ClickNpcHandler.cs
         _ => throw new ArgumentOutOfRangeException(nameof(what)),
