@@ -100,6 +100,24 @@ public sealed class GmCommandLogTests : IAsyncLifetime
         (await db.GmCommandLog.AsNoTracking().Select(x => x.Command).ToListAsync()).Should().Equal("new");
     }
 
+    /// <summary>A wrong number stops the server at the start with the name of the setting, instead of deleting nothing or everything in silence</summary>
+    [Theory]
+    [InlineData("Movements:RetentionDays", "-1", "Movements")]
+    [InlineData("Movements:BatchSize", "0", "Movements")]
+    [InlineData("Movements:Pause", "-00:00:01", "Movements")]
+    [InlineData("Movements:Interval", "00:00:00", "Movements")]
+    [InlineData("GmCommandLog:RetentionDays", "-1", "RetentionDays")]
+    [InlineData("Movements:RetentionDays", "90", null)]
+    public async Task WrongRetentionSettings_StopTheStartAsync(string setting, string value, string? expected)
+    {
+        await using var provider = new ServiceCollection().AddLogging().AddSingleton(Substitute.For<IHostEnvironment>())
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create(setting, (string?)value)]).Build())
+            .AddGameDatabase().BuildServiceProvider();
+        var start = () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(TestContext.Current.CancellationToken);
+        if (expected is null) await start.Should().NotThrowAsync();
+        else await start.Should().ThrowAsync<OptionsValidationException>().WithMessage($"*{expected}*");
+    }
+
     /// <summary>The first time it is on there can be years of lines: they go in more than one statement, and the ones to keep stay</summary>
     [Fact]
     public async Task Retention_WithManyOldLines_RemovesThemAllAsync()
