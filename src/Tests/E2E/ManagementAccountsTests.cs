@@ -231,6 +231,39 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await ForgotAsync()).Should().Be("accepted");
     }
 
+    /// <summary>A backoffice that reads 40 emails a day, never a day without one, is never refused; whoever lists them is, for the hour and for the day.</summary>
+    [Fact]
+    public async Task TheStaff_ReadsAFewEmailsEveryDayForWeeks_AndNobodyListsThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(replace: s => s.AddSingleton<TimeProvider>(clock));
+        using var read = Http(Read);
+        // an account that does not exist counts too, and costs nothing here
+        async Task<HttpStatusCode> ReadAsync() => (await read.PostAsJsonAsync($"/management/v1/accounts/{Guid.NewGuid()}/personal-data", new { staff = "marta", reason = "x" }, ct)).StatusCode;
+        for (var day = 0; day < 10; day++)
+            for (var i = 0; i < 40; i++)
+            {
+                clock.Ahead = TimeSpan.FromDays(day) + TimeSpan.FromMinutes(36 * i);
+                (await ReadAsync()).Should().Be(HttpStatusCode.NotFound, $"day {day}, read {i}");
+            }
+
+        var midnight = TimeSpan.FromDays(11) - TimeSpan.FromHours(10); // the clock starts at 10:00
+        var answered = 0;
+        for (var hour = 0; hour < 8; hour++)
+        {
+            clock.Ahead = midnight + TimeSpan.FromHours(hour);
+            var thisHour = 0;
+            for (var i = 0; i < 70; i++) if (await ReadAsync() == HttpStatusCode.NotFound) thisHour++;
+            thisHour.Should().BeLessThanOrEqualTo(60);
+            answered += thisHour;
+        }
+
+        answered.Should().BeInRange(200, 300);
+        clock.Ahead = midnight + TimeSpan.FromDays(1);
+        (await ReadAsync()).Should().Be(HttpStatusCode.NotFound); // the next day
+    }
+
     [Fact]
     public async Task ANewAccount_ConfirmsItsEmailWithACodeSentByTheLoginServer_AndOnlyThenEntersTheGameAsync()
     {
