@@ -323,6 +323,42 @@ and nobody would revive on the spot. Level 75 is the dearest because it is in th
 when BAL-12 fills it. The approved hours do not count deaths. One death per hour, always revived on the spot, adds 2 % at
 level 50, 10 % at 75 and 3 % at 95; whoever revives in the city loses no experience.
 
+### 2.6 The launch curve: `exp.csv`
+
+The file the server ships with is `docs/design/data/exp.csv`, 99 levels, written by `docs/design/experience_curve.py`
+(BAL-10). The curve is our own: level 1 needs 300 and each level needs a fixed percentage more than the one before. The
+percentage changes every ten levels, and the numbers are rounded to three digits:
+
+| Levels | 2–9 | 10–19 | 20–29 | 30–39 | 40–49 | 50–59 | 60–69 | 70–79 | 80–89 | 90–99 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| More per level | 78 % | 28 % | 19.5 % | 11.5 % | 9 % | 7.5 % | 9.5 % | 11.5 % | 12.5 % | 8.5 % |
+
+Level 90 adds a step of 25 %, once: the last stretch is meant to be felt, and without it the last levels would not fit in a
+signed 32-bit number (the largest is 2.07 billion).
+
+| Levels | Total against the original | Hours with the original's curve | Hours with ours |
+|---|---:|---:|---:|
+| 1–9 | 0.0 % | 0.2 | 0.2 (0 %) |
+| 10–19 | +1.2 % | 2.0 | 2.0 (+1 %) |
+| 20–29 | +0.4 % | 5.2 | 5.0 (−3 %) |
+| 30–39 | +1.5 % | 9.8 | 10.0 (+3 %) |
+| 40–49 | +0.9 % | 18.8 | 18.8 (0 %) |
+| 50–59 | +1.2 % | 23.1 | 23.3 (+1 %) |
+| 60–69 | +0.2 % | 39.4 | 39.5 (0 %) |
+| 70–79 | −1.1 % | 212.0 | 217.7 (+3 %) |
+| 80–89 | 0.0 % | 246.4 | 242.9 (−1 %) |
+| 90–98 | +0.3 % | 741.9 | 739.4 (0 %) |
+| **1 to 99** | **+0.1 %** | **1,299** | **1,299 (0 %)** |
+
+Hours alone, dedicated, approved rates and the table of section 2.4. Level 75 takes 165 h (163 before), 90 takes 559 h (557), and
+the casual profile 2,203 h (2,206). Only the totals follow the original: a single level can be up to 37 % below (level 3)
+or 34 % above (level 90). The loss on death of section 2.5 keeps its cost: 1.2, 3.6, 17.8 and 5.5 minutes at levels 20, 50, 75 and 95.
+
+**Where the server takes it.** Today, only from `exp.csv` in the operator's data folder, which git ignores; without it there
+are no levels. Until that changes, copy the file there, as with the bonus tables. Proposal for the `gameplay-engineer`: build
+this file into the server and use it when the data folder has none, so that a new installation has levels from the start and
+the operator's own file still wins.
+
 ---
 
 ## 3. Economy
@@ -414,7 +450,7 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returns **100,000,000** without premium (and 100 with premium, the wrong way round). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
 | Metin stones | Implemented like the original; `MetinStones`/`SpiritStones` empty by default |
 | Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
-| XP table | `exp.csv` outside the repo; the maximum level is the number of rows |
+| XP table | `exp.csv` in the data folder; the maximum level is the number of rows. Ours for launch is `docs/design/data/exp.csv` (section 2.6) |
 | XP % by level difference | One table for every monster, bosses included, the same as the item drops (BAL-04, `docs/design/exp-rules.md`; 50 % at −10) |
 | XP cap per kill (1/10 of the level) | Done (BAL-04, `docs/design/exp-rules.md`): after the rate, per member's share |
 | XP sharing (damage, party) | Party half: see `docs/design/party-experience.md`; the split by damage between attackers does not exist: the last attacker takes everything |
@@ -717,7 +753,7 @@ Provisional ids (BAL-xx). The `producer` assigns the final ones and the sprint.
 | BAL-07 | Economy telemetry (table of section 5.4) in `GameServer.Meter`, without allocations on the tick, and inflation and concentration alerts | devops-sre (with gameplay-engineer) | M | The metrics show up in Prometheus/Aspire; a tick benchmark with the metrics does not regress more than 5 %; test: buying, selling and picking up gold moves the right counters; the alerts are documented |
 | BAL-08 | Extract the missing reference client data to the resources folder (outside the repo): `shop`, `shop_item`, `refine_proto` and `skill_proto` tables from the MySQL dump (part 002) and the server's drop files from the VM, if they are full there | persistence-engineer | S | Files in the reference server data (kept outside the repository)db/` with a note in the resources' `README`; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs |
 | BAL-09 | Own drop table (written by us, not copied): books, soul stone, scrolls, materials per map and metin stones from 75 to 105, with the targets of section 5.2, in the formats `DropProvider` reads. Depends on BAL-01 | balance-designer (with gameplay-engineer) | M | The files load without warnings; a simulation of 100,000 kills per band (script or test) stays within ±10 % of the targets per hour; no line copied from the original |
-| BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `exp.csv` with 99 rows generated by a script in `tools/analysis/`; the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
+| BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `docs/design/data/exp.csv` with 99 rows, generated by `docs/design/experience_curve.py` (section 2.6); the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
 | BAL-11 | Sash cap in F2-04: maximum absorption of 20 % (owner's decision, 2026-12-20) applied **on the server** (rule 3): on creating grade 4, on combining (no upgrades above 20 %) and on loading the item (a socket with more than 20 % becomes 20 %, with a log warning). The value stays in configuration (`Game:Sash:MaxAbsorption`, 20 by default). It goes into the F2-04 criteria | gameplay-engineer (with game-designer) | S | Tests: the grade 4 created never goes over 20 %; combining a 20 % sash is refused without charging yang; an item with 25 % in the DB loads at 20 %; the client receives the capped value; sash E2E scenario with the combination stopping at 20 % |
 | BAL-12 | Content hole at 70–78 (section 2.2): spiders 2 (mobs of level ~64) are below the player and the Exile caves 1 (~85) still 8 or more levels above; the 71–80 band takes 456 h against 110 h at 61–70. A map or dungeon around level 75 (mobs of 72 to 78), with a `game-designer` spec and `quest-designer` quests | game-designer (with quest-designer and balance-designer) | M | Spec with map or dungeon, mobs and levels; with the proposed spawns, the script's model gives the 71–80 band at most 1.5 times the hours of the 61–70 band (today 4.1 times) |
 
