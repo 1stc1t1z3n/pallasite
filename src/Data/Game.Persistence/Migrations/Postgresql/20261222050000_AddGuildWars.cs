@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 /// <inheritdoc />
-public partial class _20261222024044_AddGuildWars : Migration
+public partial class _20261222050000_AddGuildWars : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

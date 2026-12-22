@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 /// <inheritdoc />
-public partial class _20261222024142_AddGuildWars : Migration
+public partial class _20261222050000_AddGuildWars : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

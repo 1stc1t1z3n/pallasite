@@ -138,6 +138,9 @@ public sealed class RedisStore : IRedisStore
         (long)await _db.ScriptEvaluateAsync(DEL_IF_EQUALS_WITH, [key, dependentKey],
             [Serialize(value), Serialize(dependentValue)]);
 
+    public async ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry) =>
+        await _db.StringSetAsync(key, Serialize(item), expiry, When.NotExists);
+
     public async ValueTask<string> SetAsync(string key, object item, TimeSpan expiry)
     {
         await _db.StringSetAsync(key, Serialize(item), expiry);

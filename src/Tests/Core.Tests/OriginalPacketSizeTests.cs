@@ -3,6 +3,7 @@ using Core.Tests.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
@@ -345,6 +346,17 @@ public class OriginalPacketSizeTests
         I32(bytes, 5).Should().Be(23456);
         I32(bytes, 9).Should().Be(-7890);
         ReadsBack(packet, bytes);
+    }
+
+    // S2-37, TPacketGCSpecialEffect (GC 114): header, the effect (1), the vid (4)
+    [Theory]
+    [InlineData(ESpecialEffect.CRITICAL, 5)]
+    [InlineData(ESpecialEffect.PENETRATE, 6)]
+    public void SpecialEffect_Is6(ESpecialEffect effect, byte number)
+    {
+        var bytes = Serialize(new SpecialEffect { Effect = effect, Vid = 0xA0000001 }, 6, header: 0x72, sequence: false);
+
+        bytes.Should().Equal(0x72, number, 0x01, 0x00, 0x00, 0xA0);
     }
 
     // TPacketGCFlyTargeting (HEADER_GC_FLY_TARGETING): header, ShooterVID (4), TargetVID (4), x (4), y (4)

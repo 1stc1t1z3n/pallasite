@@ -8,6 +8,7 @@ using Pallasite.API.Packets.Shop;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Packets.General;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using ShopItem = Pallasite.API.Core.Models.ShopItem;
 
@@ -93,7 +94,7 @@ public class Shop : IShop
         }
 
         var npc = p.Map?.GetEntity(npcVid);
-        if (p.Trade is not null || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
+        if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
         {
             return;
         }
@@ -185,19 +186,32 @@ public class Shop : IShop
         try
         {
             using var unit = p.BeginWriteUnit();
+            // the stacks of its kind first, then a slot; all of it or nothing (and then no charge)
+            var wanted = playerItem.Count;
+            PlayerEntity.StoreResult stored = default;
             try
             {
-                placed = await p.Inventory.PlaceItemAsync(playerItem);
+                stored = await p.StoreAsync(playerItem, allOrNothing: true);
             }
-            finally
+            catch (Exception e) when (e is not (DeadLetterException or WriteBehindStoppedException))
             {
-                if (p.Inventory.Items.Contains(playerItem))
+                // a cache step after the write failed: the item is stored (in the unit), so it is paid, as before
+                if (playerItem.Count < wanted || p.Inventory.Items.Contains(playerItem))
                 {
                     p.AddPoint(EPoint.GOLD, -(int)item.Price);
                     p.SendPoints();
-                    p.SendItem(playerItem);
-                    await p.ForgetCachedItemAsync(playerItem); // PlaceItemAsync cached it ahead of the commit
+                    if (p.Inventory.Items.Contains(playerItem)) p.SendItem(playerItem);
                 }
+
+                throw;
+            }
+
+            placed = stored.Stored > 0;
+            if (placed)
+            {
+                p.AddPoint(EPoint.GOLD, -(int)item.Price);
+                p.SendPoints();
+                if (stored.Placed) await p.ForgetCachedItemAsync(playerItem); // PlaceItemAsync cached it ahead of the commit
             }
         }
         finally

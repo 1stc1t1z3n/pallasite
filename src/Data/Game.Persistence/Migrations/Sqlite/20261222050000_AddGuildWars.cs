@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261222024028_AddGuildWars : Migration
+public partial class _20261222050000_AddGuildWars : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

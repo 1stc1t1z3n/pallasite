@@ -25,7 +25,9 @@ public class GuildSyncTests
         member.Player.Returns(new PlayerData { Id = playerId, GuildId = guildId });
         var world = Substitute.For<IWorld>();
         world.GetPlayers().Returns(new List<IPlayerEntity> { member });
-        world.GetPlayerById(playerId).Returns(member);
+        world.GetPlayerByPid(playerId).Returns(member); // the message carries the character id; a VID is another number
+        member.Vid.Returns(playerId + 5000);
+        world.GetPlayerById(playerId + 5000).Returns(member);
         var sync = new GuildSync(cache, new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             NullLogger<GuildSync>.Instance, null, world);
         await sync.LoadAsync();

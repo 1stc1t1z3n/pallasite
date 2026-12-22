@@ -11,14 +11,41 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
 [DbContext(typeof(SqliteGameDbContext))]
-[Migration("20261222040851_AddGuildWarKills")]
-partial class _20261222040851_AddGuildWarKills
+[Migration("20261222014511_AddAccountStorage")]
+partial class _20261222014511_AddAccountStorage
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.AccountStorage", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("FailedTries")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte>("Pages")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PasswordHash")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("AccountId");
+
+                b.ToTable("AccountStorages");
+            });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.DeletedPlayer", b =>
             {
@@ -164,22 +191,13 @@ partial class _20261222040851_AddGuildWarKills
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("current_timestamp");
 
-                b.Property<uint>("Draws")
-                    .HasColumnType("INTEGER");
-
                 b.Property<uint>("Experience")
                     .HasColumnType("INTEGER");
 
                 b.Property<uint>("Gold")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("LadderPoints")
-                    .HasColumnType("INTEGER");
-
                 b.Property<byte>("Level")
-                    .HasColumnType("INTEGER");
-
-                b.Property<uint>("Losses")
                     .HasColumnType("INTEGER");
 
                 b.Property<ushort>("MaxMemberCount")
@@ -197,9 +215,6 @@ partial class _20261222040851_AddGuildWarKills
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("current_timestamp");
-
-                b.Property<uint>("Wins")
-                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -285,68 +300,6 @@ partial class _20261222040851_AddGuildWarKills
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
-            {
-                b.Property<uint>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime>("DeclaredAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<uint>("DeclaredBy")
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime?>("EndedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime?>("EndsAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("ExpiresAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<uint>("GuildAId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<uint>("GuildBId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("KillsA")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("KillsB")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("ScoreA")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("ScoreB")
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime?>("StartsAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<byte>("Status")
-                    .HasColumnType("INTEGER");
-
-                b.Property<byte>("Type")
-                    .HasColumnType("INTEGER");
-
-                b.Property<uint?>("WinnerId")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("GuildBId");
-
-                b.HasIndex("Status");
-
-                b.HasIndex("GuildAId", "GuildBId");
-
-                b.ToTable("GuildWars");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
@@ -948,6 +901,88 @@ partial class _20261222040851_AddGuildWarKills
                 b.ToTable("PlayerSkills");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.StorageItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte>("AttrType0")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType1")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType2")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType3")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType4")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType5")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("AttrType6")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue0")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue1")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue2")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue3")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue4")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue5")
+                    .HasColumnType("INTEGER");
+
+                b.Property<short>("AttrValue6")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("ItemId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("Position")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Socket0")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Socket1")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Socket2")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId", "Position");
+
+                b.ToTable("StorageItems");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.YangMovement", b =>
             {
                 b.Property<long>("Id")
@@ -1048,25 +1083,6 @@ partial class _20261222040851_AddGuildWarKills
                     .IsRequired();
 
                 b.Navigation("Guild");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
-            {
-                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildA")
-                    .WithMany()
-                    .HasForeignKey("GuildAId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildB")
-                    .WithMany()
-                    .HasForeignKey("GuildBId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("GuildA");
-
-                b.Navigation("GuildB");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>

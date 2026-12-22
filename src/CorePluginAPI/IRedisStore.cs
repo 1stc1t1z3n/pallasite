@@ -8,6 +8,9 @@ public interface IRedisStore
 
     /// <summary>SET with its TTL in one command: a key never outlives a crash between the SET and the EXPIRE</summary>
     ValueTask<string> SetAsync(string key, object item, TimeSpan expiry);
+
+    /// <summary>SET only while the key does not exist, with its TTL, in one step (a lock): true if it was set</summary>
+    ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry);
     ValueTask<T> GetAsync<T>(string key);
     ValueTask<long> ExistsAsync(string key);
     ValueTask<long> ExpireAsync(string key, TimeSpan seconds);

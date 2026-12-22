@@ -2,8 +2,8 @@
 using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Pallasite.Game.Persistence;
 
@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 [DbContext(typeof(MySqlGameDbContext))]
-[Migration("20261222041500_AddGuildWarKills")]
-partial class _20261222041500_AddGuildWarKills
+[Migration("20261222014513_AddAccountStorage")]
+partial class _20261222014513_AddAccountStorage
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -24,6 +24,33 @@ partial class _20261222041500_AddGuildWarKills
             .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
         MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.AccountStorage", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("char(36)");
+
+                b.Property<int>("FailedTries")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<byte>("Pages")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<string>("PasswordHash")
+                    .HasMaxLength(200)
+                    .HasColumnType("varchar(200)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.HasKey("AccountId");
+
+                b.ToTable("AccountStorages");
+            });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.DeletedPlayer", b =>
             {
@@ -173,23 +200,14 @@ partial class _20261222041500_AddGuildWarKills
                     .HasColumnType("datetime(6)")
                     .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
 
-                b.Property<uint>("Draws")
-                    .HasColumnType("int unsigned");
-
                 b.Property<uint>("Experience")
                     .HasColumnType("int unsigned");
 
                 b.Property<uint>("Gold")
                     .HasColumnType("int unsigned");
 
-                b.Property<int>("LadderPoints")
-                    .HasColumnType("int");
-
                 b.Property<byte>("Level")
                     .HasColumnType("tinyint unsigned");
-
-                b.Property<uint>("Losses")
-                    .HasColumnType("int unsigned");
 
                 b.Property<ushort>("MaxMemberCount")
                     .HasColumnType("smallint unsigned");
@@ -206,9 +224,6 @@ partial class _20261222041500_AddGuildWarKills
                     .ValueGeneratedOnAdd()
                     .HasColumnType("datetime(6)")
                     .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
-
-                b.Property<uint>("Wins")
-                    .HasColumnType("int unsigned");
 
                 b.HasKey("Id");
 
@@ -296,70 +311,6 @@ partial class _20261222041500_AddGuildWarKills
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
-            {
-                var id = b.Property<uint>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int unsigned");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
-
-                b.Property<DateTime>("DeclaredAt")
-                    .HasColumnType("datetime(6)");
-
-                b.Property<uint>("DeclaredBy")
-                    .HasColumnType("int unsigned");
-
-                b.Property<DateTime?>("EndedAt")
-                    .HasColumnType("datetime(6)");
-
-                b.Property<DateTime?>("EndsAt")
-                    .HasColumnType("datetime(6)");
-
-                b.Property<DateTime>("ExpiresAt")
-                    .HasColumnType("datetime(6)");
-
-                b.Property<uint>("GuildAId")
-                    .HasColumnType("int unsigned");
-
-                b.Property<uint>("GuildBId")
-                    .HasColumnType("int unsigned");
-
-                b.Property<int>("KillsA")
-                    .HasColumnType("int");
-
-                b.Property<int>("KillsB")
-                    .HasColumnType("int");
-
-                b.Property<int>("ScoreA")
-                    .HasColumnType("int");
-
-                b.Property<int>("ScoreB")
-                    .HasColumnType("int");
-
-                b.Property<DateTime?>("StartsAt")
-                    .HasColumnType("datetime(6)");
-
-                b.Property<byte>("Status")
-                    .HasColumnType("tinyint unsigned");
-
-                b.Property<byte>("Type")
-                    .HasColumnType("tinyint unsigned");
-
-                b.Property<uint?>("WinnerId")
-                    .HasColumnType("int unsigned");
-
-                b.HasKey("Id");
-
-                b.HasIndex("GuildBId");
-
-                b.HasIndex("Status");
-
-                b.HasIndex("GuildAId", "GuildBId");
-
-                b.ToTable("GuildWars");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
@@ -965,6 +916,88 @@ partial class _20261222041500_AddGuildWarKills
                 b.ToTable("PlayerSkills");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.StorageItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("char(36)");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<byte>("AttrType0")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType1")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType2")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType3")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType4")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType5")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("AttrType6")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<short>("AttrValue0")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue1")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue2")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue3")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue4")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue5")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue6")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("ItemId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<uint>("Position")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("Socket0")
+                    .HasColumnType("int");
+
+                b.Property<int>("Socket1")
+                    .HasColumnType("int");
+
+                b.Property<int>("Socket2")
+                    .HasColumnType("int");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId", "Position");
+
+                b.ToTable("StorageItems");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.YangMovement", b =>
             {
                 var id = b.Property<long>("Id")
@@ -1067,25 +1100,6 @@ partial class _20261222041500_AddGuildWarKills
                     .IsRequired();
 
                 b.Navigation("Guild");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
-            {
-                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildA")
-                    .WithMany()
-                    .HasForeignKey("GuildAId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildB")
-                    .WithMany()
-                    .HasForeignKey("GuildBId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("GuildA");
-
-                b.Navigation("GuildB");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
