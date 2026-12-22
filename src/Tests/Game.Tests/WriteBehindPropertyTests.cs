@@ -76,7 +76,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     private const uint STONE = 28030; // a weapon stone (F2-17), bought one by one at 20, never sold
     private const uint CHANGE_BONUS = 71084, ADD_BONUS = 71085; // the bonus items (F2-17), the same
     private const uint BOOK = 50401; // a Leadership skill book, sold by 5 at 50, never sold back
-    private const uint NO_BOOK_DELAY = 71001; // USE_AFFECT: AFFECT_SKILL_NO_BOOK_DELAY (513) for 536870911 s
+    private const uint NO_BOOK_DELAY = 71001; // USE_AFFECT: NoBookDelayAffect (513) for 536870911 s
     private const uint NO_DEATH_PENALTY = 71004; // USE_AFFECT 511: nothing reads it yet
     private const uint STAT_RESET = 70014; // gives one /stat- (S2-06); the handler knows it by its vnum
     private const uint PRISM = 71113; // a chat item link uses one up; REAL_TIME here, to have expired ones too
@@ -127,7 +127,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             NO_BOOK_DELAY => new ItemData
             {
                 Id = NO_BOOK_DELAY, Size = 1, Type = (byte)EItemType.USE, Subtype = 8, AntiFlags = (uint)EAntiFlags.SELL,
-                Values = [(int)PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY, 0, 0, 536870911, 0, 0],
+                Values = [(int)PlayerSkills.NoBookDelayAffect, 0, 0, 536870911, 0, 0],
             },
             NO_DEATH_PENALTY => new ItemData
             {
@@ -496,7 +496,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         if (refused) await use.Should().ThrowAsync<DeadLetterException>();
         else await use();
         player.Inventory.Items.Contains(scroll).Should().Be(refused);
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY).Should().Be(!refused);
+        player.HasAffect(PlayerSkills.NoBookDelayAffect).Should().Be(!refused);
         await world.FailItemsAsync(false);
         await world.Queue.FlushAsync();
         (await world.DatabaseStateAsync()).Contains($"{NO_BOOK_DELAY}x1@").Should().Be(refused);
@@ -518,7 +518,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         var scroll = player.Inventory.Items.Single(x => x.ItemId == id);
         if (alreadyOn)
         {
-            player.AddAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY, EApplyType.NONE, 0, 0, 60, 0, evenIfZero: true);
+            player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 60, 0, evenIfZero: true);
         }
 
         await world.UseAsync(player, scroll);
@@ -543,15 +543,15 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         await world.Queue.FlushAsync();
         var book = player.Inventory.Items.Single(x => x.ItemId == BOOK);
         player.Skills.SetSkillNextReadTime(ESkill.LEADERSHIP, (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
-        player.AddAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
-        player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
         await world.FailItemsAsync(true);
 
         await FluentActions.Awaiting(() => world.UseAsync(player, book)).Should().ThrowAsync<DeadLetterException>();
 
         book.Count.Should().Be(5);
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY).Should().BeTrue();
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        player.HasAffect(PlayerSkills.NoBookDelayAffect).Should().BeTrue();
+        player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
         await world.FailItemsAsync(false);
         player.Dispose();
     }
@@ -727,8 +727,8 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     private const uint BUFF = 94; // a timed buff (a skill's affect: its type is the skill), 60 s on attack speed
 
     // The affects survive a relog (the original's affect table): the book affect (512, 536870911 s) and a timed buff
-    // with the time it had left at the logout. The time counts while online only, as the original's (ProcessAffect
-    // counts it down each second, SaveAffect writes what is left): an hour offline takes nothing off.
+    // with the time it had left at the logout. The time counts while online only, as the original's (it counts
+    // down each second and saves what is left): an hour offline takes nothing off.
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task Affects_Relog_KeptWithTheirTimeLeft_OfflineTimeNotCounted(DatabaseProvider provider)
@@ -737,19 +737,19 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         var world = _world!;
         await world.ResetAsync();
         var player = await world.LoginAsync();
-        player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
         player.AddAffect(BUFF, EApplyType.ATTACK_SPEED, 10, 0, 60, 0);
         for (var i = 0; i < 20; i++) world.Tick(); // 20 s online
 
         await LogoutAsync(player);
         (await SavedAffectsAsync()).Should().BeEquivalentTo(new Dictionary<uint, int>
         {
-            [PlayerSkills.AFFECT_SKILL_BOOK_BONUS] = 536870911 - 20, [BUFF] = 40,
+            [PlayerSkills.BookReadBonusAffect] = 536870911 - 20, [BUFF] = 40,
         });
         world.Tick(3600); // offline
 
         var next = await world.LoginAsync();
-        next.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        next.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
         next.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(10);
         next.AffectsToSave().Should().Contain(new AffectData(BUFF, (byte)EApplyType.ATTACK_SPEED, 10, 0, 40, 0));
         for (var i = 0; i < 39; i++) world.Tick();
@@ -757,7 +757,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         world.Tick(2);
         next.HasAffect(BUFF).Should().BeFalse();
         next.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(0);
-        (await SavedAffectsAsync()).Keys.Should().Equal(PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        (await SavedAffectsAsync()).Keys.Should().Equal(PlayerSkills.BookReadBonusAffect);
         next.Dispose();
     }
 
@@ -802,7 +802,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         var world = _world!;
         await world.ResetAsync();
         var player = await world.LoginAsync();
-        player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
         await LogoutAsync(player);
 
         var data = await world.Services.GetRequiredService<IDbPlayerRepository>().GetPlayerAsync(PID);
@@ -811,7 +811,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         await loading.LoadAsync(); // no EnterGame
         await LogoutAsync(loading);
 
-        (await SavedAffectsAsync()).Keys.Should().Equal(PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        (await SavedAffectsAsync()).Keys.Should().Equal(PlayerSkills.BookReadBonusAffect);
     }
 
     // The database refuses the affects (dead letter): the player is disconnected and the next login has the affects
@@ -824,7 +824,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         var world = _world!;
         await world.ResetAsync();
         var player = await world.LoginAsync();
-        player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
+        player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 536870911, 0, evenIfZero: true);
         await world.Queue.FlushAsync();
         var deadLettered = world.Queue.DeadLettered;
         await world.FailItemsAsync(true);
@@ -836,9 +836,9 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         world.Queue.DeadLettered.Should().Be(deadLettered + 1);
         player.Connection.Received().Close();
         await LogoutAsync(player); // saves nothing after the dead letter
-        (await SavedAffectsAsync()).Keys.Should().Equal(PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        (await SavedAffectsAsync()).Keys.Should().Equal(PlayerSkills.BookReadBonusAffect);
         var next = await world.LoginAsync();
-        next.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        next.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
         next.HasAffect(BUFF).Should().BeFalse();
         next.Dispose();
     }
@@ -873,7 +873,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         if (read)
         {
             player.Skills.SetSkillNextReadTime(ESkill.LEADERSHIP, (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
-            player.AddAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY, EApplyType.NONE, 0, 0, 536870911, 0,
+            player.AddAffect(PlayerSkills.NoBookDelayAffect, EApplyType.NONE, 0, 0, 536870911, 0,
                 evenIfZero: true);
         }
 
@@ -893,7 +893,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
 
         item.Count.Should().Be(count);
         player.Inventory.Items.Should().Contain(item);
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY).Should().Be(read, "neither added nor used up");
+        player.HasAffect(PlayerSkills.NoBookDelayAffect).Should().Be(read, "neither added nor used up");
         (await world.DatabaseStateAsync()).Should().Contain($"{item.ItemId}x{count}@");
         (await SavedAffectsAsync()).Keys.Should().BeEquivalentTo(saved);
         player.Dispose();

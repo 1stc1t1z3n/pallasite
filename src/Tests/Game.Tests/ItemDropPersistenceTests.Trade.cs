@@ -35,7 +35,7 @@ namespace Game.Tests;
 public partial class ItemDropPersistenceTests
 {
     private const uint THREE = 27010; // three cells tall
-    private const uint BOUND = 27011; // ITEM_ANTIFLAG_GIVE
+    private const uint BOUND = 27011; // cannot be given
     private const uint FILLER = 27012;
     private const uint SECOND_PLAYER = 2;
     private static readonly ExchangeHandler Exchanges = new();
@@ -290,7 +290,7 @@ public partial class ItemDropPersistenceTests
         _player.Inventory.SetEquipment(worn, wornAt);
         await StartTradeAsync();
 
-        await OfferAsync(_player, bound, 0); // ITEM_ANTIFLAG_GIVE
+        await OfferAsync(_player, bound, 0); // cannot be given
         ChatsOf(_connection).Should().Contain("Este item não pode ser trocado.");
         await SendAsync(_player, ExchangeAction.ItemAdd, slot: 0, cell: wornAt); // a worn item
         await SendAsync(_player, ExchangeAction.ItemAdd, slot: 0, window: WindowType.EQUIPMENT, cell: 4);

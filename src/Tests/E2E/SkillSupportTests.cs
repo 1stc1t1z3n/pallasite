@@ -124,12 +124,12 @@ public sealed class SkillSupportTests(TestServer server) : IClassFixture<TestSer
         {
             player.AddAffect((uint)ESkill.SWIFTNESS, EApplyType.MOV_SPEED, 20, 0, 600, 0);
             player.AddAffect(200, EApplyType.MOV_SPEED, 20, 0, 600, 0); // a speed potion
-            player.AddAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
+            player.AddAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
             player.RemoveGoodAffects();
         });
         player.HasAffect((uint)ESkill.SWIFTNESS).Should().BeFalse();
         player.HasAffect(200).Should().BeFalse("the speed potion goes too");
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
     }
 
     [Fact]

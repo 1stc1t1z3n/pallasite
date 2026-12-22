@@ -52,14 +52,14 @@ public class AttackBonusTests
         // only the first element of the original's order: lightning before wind
         { "first element", ELEC | ERaceFlags.ATTACK_WIND, [EPoint.ATTACK_BONUS_ELEC, EPoint.ATTACK_BONUS_WIND],
             [20, 50], 1000, 1200 },
-        // as the original: ATT_FIRE and ATT_ICE give no attack bonus; points 50 and 51 go by the old FIRE/ICE race
+        // as the original: the fire and ice elements give no attack bonus; points 50 and 51 go by the old FIRE/ICE race
         { "fire element: nothing", ERaceFlags.ATTACK_FIRE, [EPoint.ATTACK_BONUS_FIRE], [15], 1000, 1000 },
         { "old fire race", ERaceFlags.FIRE, [EPoint.ATTACK_BONUS_FIRE], [15], 1000, 1150 },
         { "fire element and fire race: the race", ERaceFlags.ATTACK_FIRE | ERaceFlags.FIRE,
             [EPoint.ATTACK_BONUS_FIRE], [15], 1000, 1150 },
         { "ice element: nothing", ERaceFlags.ATTACK_ICE, [EPoint.ATTACK_BONUS_ICE], [10], 1000, 1000 },
         { "old ice race", ERaceFlags.ICE, [EPoint.ATTACK_BONUS_ICE], [10], 1000, 1100 },
-        // ATT_FIRE is not in the chain, so it does not hide the race: 1000 + 1000 × 10 / 100
+        // the fire element is not in the chain, so it does not hide the race: 1000 + 1000 × 10 / 100
         { "fire element animal: the race", ERaceFlags.ATTACK_FIRE | ERaceFlags.ANIMAL, [EPoint.ATTACK_BONUS_ANIMAL],
             [10], 1000, 1100 },
         { "earth", ERaceFlags.ATTACK_EARTH, [EPoint.ATTACK_BONUS_EARTH], [10], 1000, 1100 },
@@ -95,7 +95,7 @@ public class AttackBonusTests
         player[EPoint.ATTACK_BONUS_STONE] = 20;
         player[EPoint.ATTACK_BONUS_BOSS] = 50;
 
-        // 1000 → 1100 → 1320; a stone is never a boss here, as the original's IsBoss() && !IsStone()
+        // 1000 → 1100 → 1320; a stone is never a boss here, as the original's "a boss and not a stone"
         player.CalculateAttackBonus(Fighter.Monster(0, stone: true, boss: true), 1000).Should().Be(1320);
         player.CalculateAttackBonus(Fighter.Monster(0, boss: true), 1000).Should().Be(1650);
         player.CalculateAttackBonus(Fighter.Monster(0), 1000).Should().Be(1100);
@@ -169,7 +169,7 @@ public class AttackBonusTests
         Fighter.Monster(race).CalculateAttackBonus(victim, 1000).Should().Be(970);
     }
 
-    // F2-20: the original's GetMobDamageRate (the mob_dam event flag) multiplies a monster's hit on a player first,
+    // F2-20: the original's monster damage rate (the mob_dam event flag) multiplies a monster's hit on a player first,
     // before the bonuses; each step truncated
     [Theory]
     [InlineData(ERaceFlags.ANIMAL, 150, 1000, 1500)] // 1000 × 150 / 100
@@ -263,8 +263,8 @@ public class AttackBonusTests
     {
         var monsters = Substitute.For<IMonsterManager>();
         var resists = new byte[11];
-        resists[6] = unchecked((byte)(sbyte)-30); // MOB_RESIST_FIRE
-        resists[9] = 20; // MOB_RESIST_WIND
+        resists[6] = unchecked((byte)(sbyte)-30); // fire
+        resists[9] = 20; // wind
         monsters.GetMonster(101).Returns(new MonsterData { Id = 101, Hp = 100, Resists = resists });
         using var services = new ServiceCollection().AddLogging().AddSingleton(monsters)
             .AddSingleton(Substitute.For<IDropProvider>()).AddSingleton(Substitute.For<IAnimationManager>())
@@ -288,7 +288,7 @@ public class AttackBonusTests
     {
         var monsters = Substitute.For<IMonsterManager>();
         var resists = new byte[11];
-        resists[7] = unchecked((byte)(sbyte)-30); // MOB_RESIST_ELEC
+        resists[7] = unchecked((byte)(sbyte)-30); // lightning
         monsters.GetMonster(101).Returns(new MonsterData
         {
             Id = 101, Hp = 100, Resists = resists, RaceFlag = (uint)(ELEC | ERaceFlags.ANIMAL),

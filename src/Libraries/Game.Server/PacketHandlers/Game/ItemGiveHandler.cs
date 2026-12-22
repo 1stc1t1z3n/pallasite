@@ -29,7 +29,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
-        // The original also refuses while the player cannot handle items (CanHandleItem: own shop, refine,
+        // The original also refuses while the player cannot handle items (own shop, refine,
         // cube, warping); none of those exist here yet. A dead player gives nothing.
         if (player.Dead)
         {
