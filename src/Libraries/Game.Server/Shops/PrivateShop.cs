@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
@@ -100,16 +102,41 @@ internal sealed class PrivateShop
     // ---- opening -------------------------------------------------------------------------------------------
 
     /// <summary>
+    /// Where a shop may open: level, the safe zone of a village, and a distance from NPCs and other shops. Null when it may.
+    /// A shop that is open when the settings change goes on: this is asked only when one opens.
+    /// </summary>
+    internal static Action<PlayerEntity>? WhyNotHere(PlayerEntity owner, PrivateShopOptions options)
+    {
+        if (owner.Player.Level < options.MinLevel) return p => p.SendText(Texts.PrivateShops.Level, options.MinLevel);
+        if (options.SafeZoneOnly && !owner.PositionIsAttr(EMapAttributes.NON_PVP)) return p => p.SendText(Texts.PrivateShops.NotHere);
+        if (options.MinDistance <= 0) return null;
+        foreach (var near in owner.NearbyEntities)
+        {
+            var blocks = near is MonsterEntity { Proto.Type: EEntityType.NPC } || near is PlayerEntity { OwnShop: not null } &&
+                !ReferenceEquals(near, owner);
+            if (blocks && owner.DistanceTo(near) < options.MinDistance) return p => p.SendText(Texts.PrivateShops.TooNear, options.MinDistance);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Opens the shop of the packet or says why not (a text for the owner, nothing changes). The packet is never
     /// trusted: its count, ids and counts of items are ignored (the items are the ones in the bag), every cell,
     /// position and price is checked, and the sum of the prices must leave the owner below the yang limit.
     /// </summary>
-    internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, uint requiredItem)
+    internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
         var items = owner.ItemManager;
         if (!owner.CanOpenShop)
         {
             owner.SendText(Texts.PrivateShops.CannotOpen);
+            return null;
+        }
+
+        if (WhyNotHere(owner, options) is { } why)
+        {
+            why(owner);
             return null;
         }
 
@@ -132,7 +159,7 @@ internal sealed class PrivateShop
             return null;
         }
 
-        if (requiredItem != 0 && !owner.Inventory.Items.Any(i => i.ItemId == requiredItem && !owner.IsHeld(i)))
+        if (options.RequiredItem != 0 && !owner.Inventory.Items.Any(i => i.ItemId == options.RequiredItem && !owner.IsHeld(i)))
         {
             owner.SendText(Texts.PrivateShops.NeedsItem);
             return null;

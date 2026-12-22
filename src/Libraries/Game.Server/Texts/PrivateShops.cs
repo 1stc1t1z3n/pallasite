@@ -11,6 +11,18 @@ public static partial class Texts
             "A pesquisa de lojas privadas ainda não está disponível.",
             "The private shop search is not available yet.");
 
+        public static readonly Text Level = new("private-shop.level",
+            "Só podes abrir uma loja a partir do nível {0}.",
+            "You can open a shop from level {0}.");
+
+        public static readonly Text NotHere = new("private-shop.not-here",
+            "Só podes abrir uma loja na zona segura de uma aldeia.",
+            "You can only open a shop in the safe zone of a village.");
+
+        public static readonly Text TooNear = new("private-shop.too-near",
+            "Estás demasiado perto de um NPC ou de outra loja. Afasta-te pelo menos {0} unidades.",
+            "You are too close to an NPC or another shop. Move at least {0} units away.");
+
         public static readonly Text CannotOpen = new("private-shop.cannot-open",
             "Não podes abrir uma loja agora.",
             "You cannot open a shop now.");

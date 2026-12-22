@@ -321,6 +321,10 @@ public sealed class TestServer : IAsyncLifetime
             opts.Chat.FloodLinesPerWindow = 10_000;
             opts.Chat.WhispersPerBurst = 10_000;
             opts.Chat.CommandsPerWindow = 10_000;
+            // where a shop may open (ME1) is tested in PrivateShopPlaceTests; the other tests open it anywhere
+            opts.PrivateShops.SafeZoneOnly = false;
+            opts.PrivateShops.MinLevel = 0;
+            opts.PrivateShops.MinDistance = 0;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);

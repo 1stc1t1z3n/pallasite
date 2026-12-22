@@ -33,7 +33,7 @@ public class MyShopHandler(IOptions<GameOptions> options) : IGamePacketHandler<M
             return Task.CompletedTask;
         }
 
-        PrivateShop.TryOpen(player, ctx.Packet, shops.RequiredItem);
+        PrivateShop.TryOpen(player, ctx.Packet, shops);
         return Task.CompletedTask;
     }
 }
