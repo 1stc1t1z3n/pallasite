@@ -27,6 +27,7 @@ public sealed class ClientVersionTests
             .Be("Login of antiga failed: VERSION (the server needs version 1.2.0)");
         server.Logs.Should().Contain(l => l.Contains("Login of antiga") &&
                                           l.Contains("refused: client version 1.1.9, at least 1.2.0"));
+        server.Logs.Should().NotContain(l => l.Contains("antiga") && l.Contains("127.0.0.1"), "a name and an address in one line say who is where");
 
         await using (var current = await LoginAsync(server, "atual", Min, ct))
         {
