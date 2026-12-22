@@ -169,7 +169,11 @@ Section: `Game:Dungeons`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
-|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player in it lives before it closes by itself|
+|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player (and no place, see below) lives before it closes by itself. 10 to 86400|
+|`AbsentSeconds`|`int`|`180`|`false`|`180`|seconds a character that is not in the world on its copy (lost connection, or on its way in) keeps its place there. 10 to 86400|
+|`MaxWaitingPerOwner`|`int`|`1`|`false`|`1`|copies of one owner (a party) that no player has entered yet; a new one is refused until one of them has its first player. 1 to 10|
+
+`MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 
 ### Guild
 

@@ -333,6 +333,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The map World.SpawnEntity put this player on: <see cref="Entity.Map"/> is only set by that map's next update</summary>
     internal IMap? SpawnedOn { get; set; }
 
+    /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncPosition"/>). On the tick</summary>
+    internal Place? CopyPlace { get; set; }
+
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
     internal (int X, int Y)? WarpTo { get; private set; }
 
@@ -2682,7 +2685,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _writeBehind?.SavePlayer(Player, _session);
     }
 
-    private void SyncPosition() => (Player.PositionX, Player.PositionY) = WarpTo ?? (PositionX, PositionY);
+    // the exit first: inside a copy the position is the original map's coordinates, and the database must never have it
+    private void SyncPosition() => (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
+
+    /// <summary>
+    /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not
+    /// stay in a copy that goes away, and the next login is at the exit. On the tick
+    /// </summary>
+    internal void LeaveToExit()
+    {
+        if (CopyPlace is not { } place || LeftTheGame || WarpTo is not null) return;
+        Warp(place.Exit.X, place.Exit.Y);
+        if (WarpTo is null) Connection.Close();
+    }
 
     // The database refused a change of this player (ADR-003): the next login reads it from the database again
     private void OnDeadLettered(uint playerId, long session)

@@ -48,6 +48,9 @@ internal sealed class TickWorld : IDisposable
     // an in-memory database, alive while this connection is open: no file the write-behind could keep open
     private readonly SqliteConnection _db = new($"Data Source=qc-tick-{Guid.NewGuid():N};Mode=Memory;Cache=Shared");
 
+    /// <summary>The world being ticked</summary>
+    public World World => _world;
+
     public IReadOnlyList<FakeConnection> Connections { get; }
     public IReadOnlyList<PlayerEntity> Players { get; }
     private readonly ErrorCounter _logs = new();

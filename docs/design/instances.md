@@ -227,6 +227,23 @@ Each is one PR, leaves `main` whole, and changes nothing for a player while no d
 | 500 copies made and closed | a `WeakReference` to the first is dead |
 | benchmark: 30 copies of 60 idle monsters; and the existing ones | a new line in `reference-benchmarks.md`; the others within 5 % |
 
+### DG-03a. The place (done in `pf/places`: no command, no packet, nobody can enter yet)
+What the way in and out needs, written once for dungeons and arenas, which know nothing of each other:
+
+| Piece | Where |
+|---|---|
+| `Place`: character, copy, entry, exit, since when absent | `World/Place.cs`. It knows nothing of dungeons |
+| lookup by character, `World.PlaceOf` | the tick only |
+| the entry, `World.Enter(characterId, copy, entry, exit)` | gives the place in the tick that made the copy; the copy counts the place as somebody, so it does not close while the character is on its way. The character comes in through `World.SpawnEntity`, which puts it on the map of its place and raises `PlayerEntered` |
+| the line in `SyncPosition` | `CopyPlace?.Exit ?? WarpTo ?? position`: every save writes the exit, and `Enter` saves at once, so the database never has a position inside a copy |
+| the look once a second | not in the world on its map for `Game:Dungeons:AbsentSeconds`: the place ends |
+| a copy that closes | its places end, and who is in goes to the exit (a warp; if it cannot be made the session ends), before the copy is emptied. A character that arrives at a closing copy is not spawned |
+| copies waiting for their first player | `MakeCopy(map, owner)`: an owner (the party) has at most `Game:Dungeons:MaxWaitingPerOwner` |
+| the options | `IdleSeconds` and `AbsentSeconds` from 10 s, `MaxCopies` up to 500: the start refuses the rest |
+
+Left for DG-03b: the file, the guard, the `Warp` packet with the entry, `SelectGameCharacterHandler` giving the position of the place before
+`SendBasicData`, and the removal of the place when the player leaves by another warp (DG-04).
+
 ### DG-03. In and out (M, gameplay-engineer). Needs DG-02 and S1-142
 The file with entry, exit and time; guard; places; the line in `SyncPosition`; selection of the character; time over. A dungeon of this step is an empty map with a clock.
 
