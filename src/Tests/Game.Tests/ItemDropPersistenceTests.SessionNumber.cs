@@ -10,6 +10,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
+using Pallasite.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -68,6 +69,26 @@ public partial class ItemDropPersistenceTests
         (first.SessionNumber, second.SessionNumber, third.SessionNumber).Should().Be((1, 2, 3));
         first.Dispose();
         second.Dispose();
+    }
+
+    // OnDespawn runs at every way out: a warp keeps the duel block of the player (still playing), a logout forgets it
+    [Fact]
+    public async Task TheDuelBlock_SurvivesAWarp_AndEndsWithTheSessionAsync()
+    {
+        _world.GetMapHost(Arg.Any<int>(), Arg.Any<int>()).Returns(new CoreHost(IPAddress.Loopback, 13001));
+        var pvp = _services.GetRequiredService<PvpManager>();
+        using var warping = EntityOfSelection(await SelectAsync());
+        pvp.SetBlocked(warping, true);
+        warping.Teleport(500, 500);
+#pragma warning disable VSTHRD103, CA1849
+        warping.OnDespawn(); // as the map does it, with the warp on its way
+        pvp.IsBlocked(warping.Player.Id).Should().BeTrue();
+
+        using var leaving = EntityOfSelection(await SelectAsync());
+        pvp.SetBlocked(leaving, true);
+        leaving.OnDespawn();
+#pragma warning restore VSTHRD103, CA1849
+        pvp.IsBlocked(leaving.Player.Id).Should().BeFalse();
     }
 
     // The character is committed and then a later session takes it (another core selected it) before the bar is

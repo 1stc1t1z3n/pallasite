@@ -25,7 +25,13 @@ public class GoldCommand : ICommandHandler<GoldCommandOptions>
 
         if (target is null)
         {
-            context.Player.SendChatMessage("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
+            return Task.CompletedTask;
+        }
+
+        if (YangLimit.RefusesAdding(target.GetPoint(EPoint.GOLD), context.Arguments.Value))
+        {
+            context.Player.SendText(Texts.Gm.YangTooMuch);
             return Task.CompletedTask;
         }
 

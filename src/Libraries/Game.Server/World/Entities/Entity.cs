@@ -385,13 +385,16 @@ public abstract partial class Entity : IEntity
         return attack < 3 ? Random.Next(1, 6) : attack;
     }
 
+    /// <summary>The flat damage the party's attacker role adds to a physical hit (docs/design/game-loop-and-balance.md 4.5); players override it</summary>
+    protected virtual int PartyAttackBonus() => 0;
+
     private int MeleeAttackValue(IEntity victim, bool ignoreTargetRating = false)
     {
         var attackRating = AttackRating(victim, ignoreTargetRating);
         var damage = Random.Next(GetMinDamage(), GetMaxDamage() + 1) * 2;
         var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
         attack = (int)(attack * attackRating); // BAL-13: truncated toward zero, as the original
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2;
+        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
         if (this is MonsterEntity monster) attack = (int)(attack * monster.Proto.DamageMultiply);
@@ -433,7 +436,7 @@ public abstract partial class Entity : IEntity
         var damage = Random.Next(minDamage, maxDamage + 1) * 2;
         var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
         attack = (int)(attack * attackRating); // BAL-13: truncated toward zero
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2;
+        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
 

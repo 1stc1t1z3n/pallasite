@@ -1,0 +1,342 @@
+using System.Text.Json;
+using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game;
+using Pallasite.Game.Drops;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Services;
+using Pallasite.Game.Shops;
+using Pallasite.WikiExportTool;
+
+namespace Game.Tests;
+
+/// <summary>The export for a wiki, with made-up data: the numbers are the server's and what players must not see stays in.</summary>
+public sealed class WikiExportTests : IDisposable
+{
+    private readonly string _server = Directory.CreateTempSubdirectory("wiki-export-").FullName;
+    private int _items, _skills; // left out by the last export
+    private string Data => Path.Combine(_server, "data");
+
+    public WikiExportTests() => Directory.CreateDirectory(Path.Combine(Data, "maps", "secret_folder"));
+
+    private string _output => _server + "-out";
+
+    public void Dispose()
+    {
+        Directory.Delete(_server, recursive: true);
+        if (Directory.Exists(_output)) Directory.Delete(_output, recursive: true);
+    }
+
+    private void Write(string file, string text) => File.WriteAllText(Path.Combine(Data, file), text);
+
+    private static ItemData Item(uint id, uint upgrade = 0, ushort set = 0, ESkill? teaches = null) => new()
+    {
+        Id = id, Name = "internal" + id, TranslatedName = "Item " + id, Size = 1, BuyPrice = 100, SellPrice = 50, UpgradeId = upgrade, UpgradeSet = set,
+        AntiFlags = (uint)(EAntiFlags.SHAMAN | EAntiFlags.GIVE), WearFlags = (uint)EWearFlags.WEAPON,
+        Limits = [new ItemLimitData { Type = (byte)ELimitType.LEVEL, Value = 30 }, new ItemLimitData()],
+        Applies = [new ItemApplyData { Type = (byte)EApplyType.STR, Value = unchecked((uint)-3) }, new ItemApplyData()], Values = [(int)(teaches ?? 0), 1, 2, 3, 4, 5], Type = (byte)(teaches is null ? EItemType.WEAPON : EItemType.SKILLBOOK)
+    };
+
+    private static MonsterData Monster(uint id, EEntityType type = EEntityType.MONSTER, uint dropItem = 0) => new()
+    {
+        Id = id, Name = "internal" + id, TranslatedName = "Monster " + id, Folder = "model_folder", Type = type, Rank = (byte)EMonsterLevel.KNIGHT, Level = 20,
+        Hp = 1000, MinGold = 10, MaxGold = 20, DamageRange = [5, 9], BattleType = EBattleType.MELEE, AiFlag = EAiFlags.AGGRESSIVE, RaceFlag = (uint)ERaceFlags.ORC, ImmuneFlag = 1 | 4,
+        Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
+    };
+
+    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false)
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new PhysicalFileProvider(Data);
+        ItemData[] items = [.. yangItem ? [Item(1)] : Array.Empty<ItemData>(), Item(10, 11, 1), Item(11, 13, 2), Item(12, 14, 3), Item(13), Item(14), Item(20), Item(28030), Item(28130), Item(50, teaches: ESkill.COMBO), Item(99, 13, 1)];
+        SkillData Skill(ESkill id, ESkillCategoryType type, ESkillFlags flags = 0) => new() { Id = id, Name = "Skill", Type = type, Flags = flags };
+        SkillData[] skills = [Skill(ESkill.THREE_WAY_CUT, ESkillCategoryType.WARRIOR_SKILLS), Skill(ESkill.LEADERSHIP, ESkillCategoryType.PASSIVE_SKILLS, ESkillFlags.DISABLE_BY_POINT_UP),
+            Skill(ESkill.COMBO, ESkillCategoryType.PASSIVE_SKILLS, ESkillFlags.DISABLE_BY_POINT_UP), Skill(ESkill.HORSE_CHARGE, ESkillCategoryType.HORSE_SKILLS), Skill(ESkill.MINING, ESkillCategoryType.PASSIVE_SKILLS)];
+        var manager = Substitute.For<IItemManager>();
+        manager.GetItem(Arg.Any<uint>()).Returns(c => items.FirstOrDefault(i => i.Id == c.Arg<uint>()));
+        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate } };
+        var parser = new ParserService(NullLoggerFactory.Instance, files);
+        var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(options), manager, parser, files, new Random(1));
+        await drops.LoadAsync(token);
+        var refine = new RefineTables(NullLogger<RefineTables>.Instance, files);
+        await refine.LoadAsync(token);
+        var bonuses = new ItemAttributeTables(NullLogger<ItemAttributeTables>.Instance, files);
+        await bonuses.LoadAsync(token);
+        var shops = new TsvShopProvider(files, NullLogger<TsvShopProvider>.Instance);
+        await shops.LoadAsync(token);
+        var experience = new ExperienceManager(NullLogger<ExperienceManager>.Instance, files);
+        await experience.LoadAsync(token);
+        var groups = new SpawnGroupProvider(parser, files);
+        var source = new WikiSource(manager, items,
+            [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP)], skills, drops, refine, bonuses, shops, experience,
+            [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
+            (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options);
+        var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all);
+        (_items, _skills) = (_leftOutItems, _leftOutSkills);
+        return built.ToDictionary(f => f.File, f => f.Rows.Select(r => JsonSerializer.SerializeToElement(r, r.GetType(), Program.Json)).ToList());
+    }
+
+    private void Fill()
+    {
+        // two groups with the same chance, one of them with two wolves; one alone in the centre; a metin; the seller
+        Write("maps/secret_folder/regen.txt", "r\t10\t11\t5\t5\t0\t0\t30s\t100\t1\t900\nm\t384\t385\t5\t5\t0\t0\t90s\t100\t1\t101\n");
+        Write("maps/secret_folder/stone.txt", "m\t700\t701\t5\t5\t0\t0\t1h\t100\t1\t8001\n");
+        Write("maps/secret_folder/npc.txt", "m\t702\t13\t0\t0\t0\t1\t0s\t100\t1\t9001\nm\t5\t5\t0\t0\t0\t1\t0s\t100\t1\t10001\n");
+        Write("group.txt", "Group\ta\n{\n\tLeader\tx\t101\n\tVnum\t50\n\t1\tx\t101\n}\nGroup\tb\n{\n\tLeader\tx\t101\n\tVnum\t51\n}\n");
+        Write("group_group.txt", "Group\tc\n{\n\tVnum\t900\n\t1\t50\t1\n\t2\t51\t1\n}\n");
+        Write("mob_drop_item.txt",
+            "Group\ta\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t10\t1\t10\n}\nGroup\tb\n{\n\ttype\tkill\n\tmob\t101\n\tkill_drop\t4\n\t1\t20\t1\t30\t0\n\t2\t12\t1\t10\t0\n}\n" +
+            "Group\tc\n{\n\ttype\tlimit\n\tmob\t101\n\tlevel_limit\t25\n\t1\t20\t2\t50\n}\nGroup\td\n{\n\ttype\tdrop\n\tmob\t500\n\t1\t99\t1\t100\n}\n");
+        Write("common_drop_item.txt", "PAWN\n1\t15\t0.08\t10\t1000\n");
+        Write("shops.tsv", "vnum\tname\tnpc_vnum\n1\tseller\t9001\n2\tnobody\t9999\n");
+        Write("shop_items.tsv", "shop_vnum\titem_vnum\tcount\n1\t20\t5\n1\t50\t1\n2\t99\t1\n");
+        Write("refine_proto.txt", "1 5000 60 20 2\n2 5000 60 99 1\n3 5000 60\n");
+        Write("refine_scrolls.txt", "20 blessing\n");
+        Write("item_attr.txt", "STR 3 2 4 6 8 12 5 0 0 0 0 0 4 0\n");
+        Write("exp.csv", "300\n800\n");
+    }
+
+    [Fact]
+    public async Task ChancesArePercentForEachKillAsync()
+    {
+        Fill();
+        var drops = (await BuildAsync())["drops"].Select(d => (
+            Monster: d.TryGetProperty("monster", out var m) ? m.GetUInt32() : 0, Item: d.GetProperty("item").GetUInt32(), Chance: d.GetProperty("chance").GetDouble(), Rule: d.GetProperty("rule").GetString(),
+            Min: d.GetProperty("minLevel").GetUInt32())).ToList();
+        drops.Should().Contain([
+            (101u, 10u, 2.5, "each", 0u), // 10 in the file is 100,000 in 4,000,000
+            (101u, 20u, 18.75, "oneOf", 0u), (101u, 12u, 6.25, "oneOf", 0u), // one kill in 4, by weight
+            (101u, 20u, 50.0, "fromLevel", 25u),
+            (0u, 10u, 0.02, "common", 1u)
+        ]);
+        // half the kills give a stone: +0 with a roll of 0 to 60 of 101, +1 with the others
+        drops.Where(d => d.Monster == 8001).Should().Equal((8001u, 28030u, 30.19802, "oneOf", 0u), (8001u, 28130u, 19.80198, "oneOf", 0u));
+    }
+
+    /// <summary>The rate of the realm is in the numbers; the drops of a level group have none, and no chance passes 100 %.</summary>
+    [Fact]
+    public async Task TheRatesOfTheServerAreInTheNumbersAsync()
+    {
+        Fill();
+        var files = await BuildAsync(itemRate: 300, yangRate: 200);
+        double[] Chances(uint monster) => [.. files["drops"].Where(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == monster).Select(d => d.GetProperty("chance").GetDouble())];
+        Chances(101).Should().Equal(7.5, 56.25, 18.75, 50);
+        Chances(8001).Sum().Should().BeApproximately(100, 0.001); // 50 x3
+        files["monsters"].First().GetProperty("yang").ToString().Should().Be("""{"min":20,"max":40}""");
+        files["rules"].Single().GetProperty("yangChanceRate").GetInt32().Should().Be(200);
+    }
+
+    /// <summary>Yang in an item table (item number 1): its chance has the rate of the yang, not the rate of the items, and its amount the rate of the yang</summary>
+    [Fact]
+    public async Task YangOfATable_ShowsItsAmountAtTheYangRate_AndItsChanceWithoutTheItemRateAsync()
+    {
+        Fill();
+        await File.AppendAllTextAsync(Path.Combine(Data, "mob_drop_item.txt"), "Group\ty\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t1\t10\t10\n}\n", TestContext.Current.CancellationToken);
+
+        var files = await BuildAsync(itemRate: 300, yangRate: 200, yangItem: true);
+
+        var rows = files["drops"].Where(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() is 1 or 10)
+            .Select(d => (Item: d.GetProperty("item").GetUInt32(), Count: d.GetProperty("count").GetUInt32(), Chance: d.GetProperty("chance").GetDouble())).ToList();
+        rows.Should().Equal((10u, 1u, 7.5), (1u, 20u, 2.5)); // an item at x3, the yang of the table at x2 in its amount and x1 in its chance
+    }
+
+    /// <summary>The grade of a spirit stone for every roll there is</summary>
+    [Fact]
+    public void TheChanceOfAStoneGradeIsTheOneOfTheGame()
+    {
+        int[] counts = [0, 0, 0];
+        for (var roll = 0; roll < DropProvider.StoneGradeRolls; roll++) counts[DropProvider.StoneGrade([60, 40], roll)]++;
+        counts.Should().Equal(61, 40, 0);
+    }
+
+    [Fact]
+    public async Task PlacesSayThePartOfTheMapAndNeverThePointAsync()
+    {
+        Fill();
+        var files = await BuildAsync();
+        var wolf = files["places"].Single(p => p.GetProperty("monster").GetUInt32() == 101);
+        wolf.GetProperty("count").GetDouble().Should().Be(2.5);
+        (wolf.GetProperty("respawnMin").GetInt32(), wolf.GetProperty("respawnMax").GetInt32()).Should().Be((30, 90));
+        wolf.GetProperty("areas").EnumerateArray().Select(a => a.GetString()).Should().Equal("northwest", "centre");
+        wolf.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("map", "monster", "count", "respawnMin", "respawnMax", "areas");
+        files["maps"].Single().ToString().Should().Be("""{"id":7,"width":3,"height":3}""");
+    }
+
+    [Fact]
+    public async Task WhatNobodyCanMeetAndTheServersOwnNamesStayInAsync()
+    {
+        Fill();
+        var files = await BuildAsync();
+        // 102 and 500 are in no map: content still to come does not leak, nor what it drops, nor the shop of an NPC that is nowhere
+        files["monsters"].Select(m => m.GetProperty("id").GetUInt32()).Should().Equal(101, 8001, 9001);
+        files["drops"].Should().NotContain(d => d.GetProperty("item").GetUInt32() == 99);
+        files["shops"].Should().ContainSingle().Which.ToString().Should().Be("""{"npc":9001,"items":[{"item":20,"count":5,"price":500},{"item":50,"count":1,"price":100}]}""");
+        var all = string.Join('\n', files.Values.SelectMany(f => f).Select(r => r.ToString()));
+        foreach (var kept in new[] { "secret_folder", "internal", "model_folder", "384", "385", "700", "701", "702" }) all.Should().NotContain(kept);
+    }
+
+    [Fact]
+    public async Task FlagsAreWordsAndWhatCanBeHadIsMarkedAsync()
+    {
+        Fill();
+        var files = await BuildAsync();
+        var item = files["items"].First();
+        item.GetProperty("restrictions").EnumerateArray().Select(r => r.GetString()).Should().Equal("SHAMAN", "GIVE");
+        item.GetProperty("limits").ToString().Should().Be("""[{"type":"LEVEL","value":30}]""");
+        item.GetProperty("bonuses").ToString().Should().Be("""[{"type":"STR","value":-3}]""");
+        var monster = files["monsters"].First();
+        monster.GetProperty("resistances").ToString().Should().Be("""{"sword":10,"bell":-20}""");
+        monster.GetProperty("immunities").ToString().Should().Be("""["STUN"]""");
+        files["scrolls"].Single().GetProperty("onFailure").GetString().Should().Be("Downgraded");
+        files["bonuses"].Single().GetProperty("maxLevels").ToString().Should().Be("""{"weapon":5,"shield":4}""");
+        var rules = files["rules"].Single();
+        rules.GetProperty("experience").ToString().Should().Be("[300,800]");
+        rules.GetProperty("rates").ToString().Should().Be("""[{"from":1,"percent":250}]""");
+        rules.GetProperty("partyBonus").ToString().Should().Be("[12,18,26,40,53,70,100]");
+    }
+
+    /// <summary>
+    /// 10, 12 and 20 drop or are sold, 11 comes from upgrading 10 and 14 from 12. 13 needs 99, which only a monster nobody can meet has: neither goes out,
+    /// nor does 11 say there is something after it.
+    /// </summary>
+    [Fact]
+    public async Task ItemsAndSkillsNobodyCanGetStayInAsync()
+    {
+        Fill();
+        static List<uint> Ids(IEnumerable<JsonElement> rows, string id = "id") => [.. rows.Select(r => r.GetProperty(id).GetUInt32())];
+        var files = await BuildAsync();
+        Ids(files["items"]).Should().Equal(10, 11, 12, 14, 20, 50, 28030, 28130);
+        (_items, _skills).Should().Be((2, 2));
+        files["items"].Should().OnlyContain(i => i.GetProperty("obtainable").GetBoolean());
+        files["items"].Select(i => (i.GetProperty("upgradesTo").GetUInt32(), i.GetProperty("upgradeSet").GetInt32())).Take(4).Should().Equal((11, 1), (0, 0), (14, 3), (0, 0));
+        Ids(files["upgrades"], "set").Should().Equal(1, 3);
+        // a class skill, one with a book for sale and one that takes points; not the one whose book nobody has, nor the horse's
+        Ids(files["skills"]).Should().BeEquivalentTo([(uint)ESkill.THREE_WAY_CUT, (uint)ESkill.COMBO, (uint)ESkill.MINING]);
+
+        var all = await BuildAsync(all: true);
+        (_items, _skills).Should().Be((0, 0));
+        Ids(all["items"].Where(i => !i.GetProperty("obtainable").GetBoolean())).Should().Equal(13, 99);
+        Ids(all["skills"].Where(s => !s.GetProperty("obtainable").GetBoolean())).Should().BeEquivalentTo([(uint)ESkill.LEADERSHIP, (uint)ESkill.HORSE_CHARGE]);
+        Ids(all["upgrades"], "set").Should().Equal(1, 2, 3);
+        // the monsters nobody can meet stay in with both
+        Ids(all["monsters"]).Should().Equal(101, 8001, 9001);
+    }
+
+    /// <summary>A boss has one point: the map and the time are enough. The seller, who also has one, is easy to find on purpose.</summary>
+    [Fact]
+    public async Task AMonsterWithASinglePlaceHasNoAreaAsync()
+    {
+        Fill();
+        var places = (await BuildAsync())["places"].ToDictionary(p => p.GetProperty("monster").GetUInt32(), p => (Areas: p.GetProperty("areas").GetArrayLength(), Respawn: p.GetProperty("respawnMin").GetInt32()));
+        places[8001].Should().Be((0, 3600));
+        places[9001].Areas.Should().Be(1);
+    }
+
+    /// <summary>The chances of the export are the ones the game draws: a draw of the group for every number there is.</summary>
+    [Fact]
+    public void TheShareOfAnItemIsTheOneOfTheDraws()
+    {
+        var group = new MonsterItemGroup { MonsterProtoId = 1, MinKillCount = 4 };
+        foreach (var weight in new uint[] { 30, 10, 60 }) group.AddDrop(weight, 1, weight, 0);
+        var random = Substitute.For<Random>();
+        var drawn = new int[3];
+        for (var n = 1; n <= 100; n++)
+        {
+#pragma warning disable CA5394 // it is told what to give
+            random.Next(1, 101).Returns(n);
+#pragma warning restore CA5394
+            drawn[group.GetOneIndex(random)]++;
+        }
+
+        drawn.Select(d => d / 100.0).Should().Equal(group.ShareOf(0), group.ShareOf(1), group.ShareOf(2));
+        DropProvider.KillGroupChance(4, DropProvider.Delta(100, 100)).Should().Be(DropProvider.DropRange / 4);
+        DropProvider.MetinChance(60, DropProvider.Delta(100, 100)).Should().Be(DropProvider.DropRange / 100 * 60);
+    }
+
+    /// <summary>Publishing the output folder must not take the settings of the server with it, not even through a link.</summary>
+    [Fact]
+    public async Task TheOutputCannotTouchTheServersFolderAsync()
+    {
+        var link = _output + "-link";
+        if (OperatingSystem.IsWindows())
+        {
+            // a junction needs no rights, unlike a symbolic link
+            using var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", link, _server]) { RedirectStandardOutput = true })!;
+            await made.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+        else Directory.CreateSymbolicLink(link, _server);
+
+        try
+        {
+            string[] refused = [_server, _server.ToUpperInvariant(), _server + Path.DirectorySeparatorChar, Path.Combine(_server, "out"), Path.Combine(_server, "data", "..", "x"), Path.GetDirectoryName(_server)!, link, Path.Combine(link, "out")];
+            foreach (var folder in refused)
+            {
+                using var error = new StringWriter();
+                (await Program.RunAsync([_server, folder], TextWriter.Null, error)).Should().Be(2, folder);
+                error.ToString().Should().Contain("cannot be the server's folder");
+            }
+
+            Program.Overlap(_server, _server + "-2").Should().BeFalse(); // a neighbour with the same start
+            Directory.GetFileSystemEntries(_server).Should().ContainSingle(); // the data, and nothing was created
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    /// <summary>One line and the exit code of a server with wrong data, not a stack trace.</summary>
+    [Fact]
+    public async Task WrongDataEndsWithOneLineAsync()
+    {
+        Fill();
+        Write("exp.csv", "300\nmany\n");
+        using var error = new StringWriter();
+        (await Program.RunAsync([_server, _output], TextWriter.Null, error)).Should().Be(FatalLoadException.ExitCode);
+        error.ToString().TrimEnd().Split('\n')[^1].Should().Contain("line 2").And.NotContain(" at ");
+        Directory.Exists(_output).Should().BeFalse();
+    }
+
+    /// <summary>The command from end to end, with the one-entry protos of the other tests.</summary>
+    [Fact]
+    public async Task TheCommandWritesTheSameBytesTwiceAndNoSecretAsync()
+    {
+        Fill();
+        File.Copy(Path.Combine("Fixtures", "item_proto"), Path.Combine(Data, "item_proto"));
+        File.Copy(Path.Combine("Fixtures", "mob_proto"), Path.Combine(Data, "mob_proto"));
+        Write("atlasinfo.txt", "secret_folder\t0\t0\t3\t3\nother_folder\t76800\t0\t3\t3\n");
+        Write("maps/index", "7 secret_folder\n");
+        await File.WriteAllTextAsync(Path.Combine(_server, "appsettings.json"),
+            """{"maps":["secret_folder","other_folder"],"Database":{"ConnectionString":"Pwd=hidden"},"Game":{"Rates":{"Exp":[{"From":1,"Rate":250}]}}}""", TestContext.Current.CancellationToken);
+        var target = Directory.CreateDirectory(_output).FullName;
+        // from an older run and from somebody else: ours goes, the other stays
+        await File.WriteAllTextAsync(Path.Combine(target, "shops.json"), "old", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(target, "notes.txt"), "mine", TestContext.Current.CancellationToken);
+        using var error = new StringWriter();
+        (await Program.RunAsync([_server, target], TextWriter.Null, error)).Should().Be(0, error.ToString());
+        error.ToString().Should().Contain("other_folder"); // only the person who runs it is told
+        var first = Read();
+        first.Keys.Should().BeEquivalentTo("items", "monsters", "skills", "maps", "places", "drops", "shops", "upgrades", "scrolls", "bonuses", "rules", "export", "notes");
+        first["shops"].Should().NotContain("old");
+        first["notes"].Should().Be("mine");
+        (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
+        Read().Where(f => f.Key != "export").Should().BeEquivalentTo(first.Where(f => f.Key != "export"));
+        first["export"].Should().Contain("\"format\":1").And.Contain("\"monsters\":1").And.Contain("\"includesUnobtainable\":false");
+        string.Concat(first.Values).Should().NotContainAny("secret_folder", "other_folder", "hidden", Environment.UserName, "wiki-export-");
+
+        (await Program.RunAsync([], TextWriter.Null, TextWriter.Null)).Should().Be(2);
+
+        Dictionary<string, string> Read() => Directory.GetFiles(target).ToDictionary(f => Path.GetFileNameWithoutExtension(f)!, File.ReadAllText);
+    }
+}

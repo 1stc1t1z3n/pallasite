@@ -1,8 +1,7 @@
 # Validation against the reference client (19 Dec 2026)
 
-Comparison of our server with the original reference server and client, done by the
-`protocol-engineer` and the `gameplay-engineer`. The original sources stay **outside the repo**
-(kept outside the repository): here only the behavior is described, without code.
+Comparison of our server with the behaviour of the original server and client, done by the
+`protocol-engineer` and the `gameplay-engineer`. Here only the behavior is described, without code.
 
 Active defines in the reference client that change packets: sash (5 equipment parts), mob info
 (Level and AIFlag), target HP with decimals, cheque, improved packet encryption. The 8-byte yang option

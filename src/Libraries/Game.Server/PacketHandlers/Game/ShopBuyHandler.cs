@@ -27,7 +27,7 @@ public class ShopBuyHandler : IGamePacketHandler<ShopBuy>
         {
             // the window is of a shop that closed (and may have opened again with other prices): never buys
             stale.ClosedShop = 0;
-            player.SendText(Texts.ShopChanged);
+            player.SendText(Texts.PrivateShops.Changed);
             return;
         }
 

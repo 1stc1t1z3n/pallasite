@@ -16,7 +16,7 @@ public class QuitCommand : ICommandHandler
 
     public async Task ExecuteAsync(CommandContext context)
     {
-        context.Player.SendChatInfo("End the game. Please wait.");
+        context.Player.SendText(Texts.Commands.Quitting);
         context.Player.SendChatCommand("quit");
         await _world.DespawnPlayerAsync(context.Player);
         context.Player.Disconnect();

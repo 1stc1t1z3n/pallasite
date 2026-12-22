@@ -136,6 +136,28 @@ public abstract class Quest : IQuest
         _questScript += str + "[ENTER]";
     }
 
+    /// <summary>A line of the page in the player's language</summary>
+    protected void Text(Pallasite.API.Text text) => Text(Say(text));
+
+    protected void Text<T0, T1>(Pallasite.API.Text text, T0 arg0, T1 arg1)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        Text(text.Format(Player.Language, arg0, arg1));
+    }
+
+    /// <summary>A text in the player's language, for a page or a choice</summary>
+    protected string Say(Pallasite.API.Text text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Format(Player.Language);
+    }
+
+    protected string Say<T0>(Pallasite.API.Text text, T0 arg0)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Format(Player.Language, arg0);
+    }
+
     /// <summary>
     /// Sends the page with a [NEXT] button and waits for the player to press it (or close the window, also 254),
     /// like the original's wait(). The rest of the dialog runs when the answer arrives (QuestAnswerHandler).
@@ -243,7 +265,7 @@ public abstract class Quest : IQuest
             return QuestRewardResult.Busy;
         }
 
-        if (reward.Gold > 0 && (long)player.Player.Gold + reward.Gold >= Shop.MaxGold)
+        if (reward.Gold > 0 && YangLimit.RefusesAdding(player.Player.Gold, reward.Gold))
         {
             return QuestRewardResult.TooMuchGold;
         }

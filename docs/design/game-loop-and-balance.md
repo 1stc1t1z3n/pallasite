@@ -2,11 +2,9 @@
 
 Author: `balance-designer`, 20 Dec 2026. State: study for a decision (not a spec yet).
 
-Basis of comparison: the original server that ships with the reference client (data in
-the reference server data, kept outside the repository, read-only), against the `main` of our server on 20 Dec 2026.
-The numbers come from a private analysis script, which reads the original data from
-an external path and only prints aggregates. No table of the original goes into the repo (rule 9). The
-formulas below are described in words.
+Basis of comparison: the behaviour of the original game, against the `main` of our server on 20 Dec 2026.
+The numbers come from a private analysis script that only prints aggregates. No table of the original goes
+into the repo (rule 9). The formulas below are described in words.
 
 ## Summary
 
@@ -742,8 +740,7 @@ In PvP it weighs more on whoever hits fast and weak, because it is the same numb
 books read well, so it is a goal of many months; if the telemetry of section 5.4 shows group fights ending below the 3 s of section 4.4, this
 is the first place to look.
 
-**To confirm:** which value the client sends for the attacker role, by trying it with the client. The other five roles are not in
-this item.
+**As built.** The state byte of `PartySetState` and `PartyUpdate`: 0 no role, 1 the leader, 2 attacker, 3 tank, 4 support, 5 skill master, 6 berserker, 7 defender; the flag 1 gives the role and 0 takes it away. The client only asks for 2 to 7, so 0 and 1 are ignored by the server. To change a role it sends the old one with 0, then the new one with 1. Only the attacker (2) has an effect; 3 to 7 are refused with a text that says the role is not available yet. The leader gives (`PartySetStateHandler`), one `PartyData.Attackers` list under the manager's lock, at most 2 (3 with the leader at P); every member is told with a `PartyUpdate` and a message; the role goes with the member who leaves. The bonus is `PartyRoles.AttackBonus` in `Entity` at the two places above (melee base and arrow), by the leader's leadership level, on each hit, with the eight examples as a test (`PartyRolesTests`). The leader changes one role a second at most (`PartyData.RoleChangeIntervalMs`, counted for the changes that did something; a text says to wait). The bonus goes to the first attackers only, up to what the leader's leadership allows at the time of the hit (two, three at P): if the leadership falls below P (or another member leads) the third attacker keeps the role and loses the bonus, with no message and no write.
 
 ---
 
@@ -766,6 +763,8 @@ this item.
 | XP penalty on death | table per level, cap of 800,000 | **1 in 3, 3 % of the level, cap of 800,000 × the rate; 0 in the city, to a player, in a duel, guild war or arena** (section 2.5) | It costs minutes, not hours; nobody should refuse a duel for fear of losing XP |
 
 ### 5.2 Drop targets per hour (for the new table, BAL-09)
+
+The tables themselves are in `drop-tables.md`, written for the server by `drop_tables.py`. This section has the targets they start from.
 
 Computed for the dedicated profile (~700 to 1,000 kills per hour up to 60, ~600 from 60 to 90). The
 probability per kill is the target per hour divided by the kills per hour. In our formula, with
@@ -819,6 +818,8 @@ In the "Pallasite:Game" `Meter`, which already exists (`GameServer.Meter`) and w
 | `LevelReached` | Histogram (h of play) | `level` at milestones (30, 50, 75, 90, 99) | Real time to each milestone, against the targets of 2.3 |
 | `Kills` | Counter | `map`, `rank` | Kills per hour and per map (validates the model) |
 | `PvpFightDuration` | Histogram (s) | `attacker_job`, `victim_job` | Real time to kill, against the targets of 4.4 |
+
+**As built (BAL-07).** The four counters are `YangCreated`, `YangDestroyed`, `ItemsCreated` and `ItemsDestroyed`, tagged only by `reason` (a `MoveReason`; no categories until somebody needs them), and the gauge is `YangOnline`: the yang of the players online now, the offline ones are not in it, so the alert of 1 % of the money supply stays out (it needs the database). `EconomyMeter` (`CorePluginAPI/Core/Models`) holds fixed `long[]` totals, one `Interlocked.Add` per count, nothing allocated. The lines of the movement log feed it when their batch is committed: a line with no owner before is made, with no owner after is destroyed, a transfer is neither; yang changes count by sign, except `Trade` and `PrivateShop`, where only what is left over in the operation (a fee) counts. The ground is part of the supply: a monster's drops are made at its death (`MobDrop`), what nobody picks up is destroyed when its time ends (`GroundExpired`), and what a player drops and another picks up is not counted (`Dropped`, `PickedUp`, `YangDropped`, `YangPickedUp` are left out). Left out because they only move or reshape what exists (so splitting and joining stacks cannot make the gross numbers grow): the ground reasons above, `StackMerged`, `StackSplit`, `StorageDeposit` and `StorageWithdraw` (one list, `EconomyMeter.IsMoveOnly`). An item number 1 is yang: a drop of it is counted as yang with its amount, which is also what the pickup credits. With the movement log off (`LogMovements`) only the ground is counted: the kills and what expires. Measured: 20,000 kills of 7 counts each, median of 60 alternating pairs, 0.1 us more per kill, no allocation (`EconomyMeterTests`).
 
 Rules: the counters are incremented on the tick (without allocating: tags from a fixed set, like pre-created
 `TagList`s), and player names never go in the tags. The `devops-sre` alerts:

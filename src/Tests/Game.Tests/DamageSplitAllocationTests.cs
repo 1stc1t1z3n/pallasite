@@ -18,9 +18,10 @@ public class DamageSplitAllocationTests
         var table = new Pallasite.Game.DamageTable();
         for (uint i = 0; i < 20; i++) table.Add(i, i % 3, 1); // the bigger table is rented once, here
         for (var i = 0; i < 100; i++) table.Add((uint)(i % 20), (uint)(i % 20) % 3, 1);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100_000; i++) table.Add((uint)(i % 40), (uint)(i % 40) % 3, 1, i % 1000 == 0);
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 100_000; i++) table.Add((uint)(i % 40), (uint)(i % 40) % 3, 1, i % 1000 == 0);
+        }).Should().Be(0);
         table.Release();
     }
 
@@ -53,9 +54,10 @@ public class DamageSplitAllocationTests
         }
 
         for (var i = 0; i < 100; i++) Fight(); // JIT
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++) Fight();
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 1000; i++) Fight();
+        }).Should().Be(0);
         mob.DropOwner().Should().NotBeNull();
     }
 

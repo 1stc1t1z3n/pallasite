@@ -1,0 +1,115 @@
+using Pallasite.API;
+
+namespace Pallasite.Game;
+
+public static partial class Texts
+{
+    /// <summary>Items: equipping, picking up, dropping, potions and the bonus scrolls</summary>
+    public static class Items
+    {
+        public static readonly Text PickupTooMuchYang = new("items.pickup-too-much-yang",
+            "Não podes apanhar: ficarias com mais de 2.000.000.000 de yang.",
+            "You cannot pick it up: you would have more than 2,000,000,000 yang.");
+
+        public static readonly Text WeaponCostumeFirst = new("items.weapon-costume-first",
+            "Tira primeiro o traje da arma.",
+            "Take off the weapon costume first.");
+
+        public static readonly Text UnequipInventoryFull = new("items.unequip-inventory-full",
+            "Não podes tirar o item: o inventário está cheio.",
+            "You cannot take the item off: your inventory is full.");
+
+        public static readonly Text SwapInventoryFull = new("items.swap-inventory-full",
+            "Não podes trocar o item: o inventário está cheio.",
+            "You cannot swap the item: your inventory is full.");
+
+        public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
+            "Este efeito já está ativo.",
+            "This effect is already active.");
+
+        public static readonly Text NotYours = new("items.not-yours",
+            "Este item não é teu.",
+            "This item is not yours.");
+
+        public static readonly Text InventoryFull = new("items.inventory-full",
+            "Não tens espaço no inventário.",
+            "You have no room in your inventory.");
+
+        /// <summary>{0}: how many, {1}: the item</summary>
+        public static readonly Text PickedUp = new("items.picked-up",
+            "Apanhaste {0}x {1}.",
+            "You picked up {0}x {1}.");
+
+        public static readonly Text PickedUpPartly = new("items.picked-up-partly",
+            "Apanhaste {0}x {1}; o resto ficou no chão porque não cabe no inventário.",
+            "You picked up {0}x {1}; the rest stays on the ground because it does not fit in your bag.");
+
+        public static readonly Text UnknownItem = new("items.unknown",
+            "Desconhecido",
+            "Unknown");
+
+        public static readonly Text DroppingTooFast = new("items.dropping-too-fast",
+            "Estás a largar itens depressa demais.",
+            "You are dropping items too fast.");
+
+        public static readonly Text BonusesLocked = new("items.bonuses-locked",
+            "Os bónus deste item não podem ser alterados.",
+            "The bonuses of this item cannot be changed.");
+
+        public static readonly Text UpToLevel40Only = new("items.up-to-level-40",
+            "Este item só funciona em armas e armaduras até ao nível 40.",
+            "This item only works on weapons and armour up to level 40.");
+
+        public static readonly Text NoMoreRareBonuses = new("items.no-more-rare-bonuses",
+            "Já não se podem juntar mais bónus raros a este item.",
+            "No more rare bonuses can be added to this item.");
+
+        public static readonly Text NoRareBonusToChange = new("items.no-rare-bonus-to-change",
+            "Este item não tem nenhum bónus raro para mudar.",
+            "This item has no rare bonus to change.");
+
+        public static readonly Text NoBonusToChange = new("items.no-bonus-to-change",
+            "Este item não tem nenhum bónus para mudar.",
+            "This item has no bonus to change.");
+
+        public static readonly Text NoMoreBonuses = new("items.no-more-bonuses",
+            "Já não se podem juntar mais bónus com este item.",
+            "No more bonuses can be added with this item.");
+
+        public static readonly Text AddBonusesFirst = new("items.add-bonuses-first",
+            "Junta primeiro bónus com o outro item.",
+            "Add bonuses with the other item first.");
+
+        public static readonly Text RareBonusAdded = new("items.rare-bonus-added",
+            "Foi juntado um bónus raro.",
+            "A rare bonus was added.");
+
+        public static readonly Text RareBonusesChanged = new("items.rare-bonuses-changed",
+            "Os bónus raros foram mudados.",
+            "The rare bonuses were changed.");
+
+        public static readonly Text BonusesChanged = new("items.bonuses-changed",
+            "Os bónus foram mudados.",
+            "The bonuses were changed.");
+
+        public static readonly Text BonusAdded = new("items.bonus-added",
+            "Foi juntado um bónus.",
+            "A bonus was added.");
+
+        public static readonly Text BonusNotAdded = new("items.bonus-not-added",
+            "Não foi possível juntar o bónus.",
+            "The bonus could not be added.");
+
+        public static readonly Text CleansOnlySashes = new("items.cleans-only-sashes",
+            "Este pergaminho só limpa faixas.",
+            "This scroll only cleans sashes.");
+
+        public static readonly Text SashNothingAbsorbed = new("items.sash-nothing-absorbed",
+            "Esta faixa não absorveu nenhum item.",
+            "This sash has not absorbed any item.");
+
+        public static readonly Text SashCleaned = new("items.sash-cleaned",
+            "A faixa foi limpa: pode absorver outro item.",
+            "The sash was cleaned: it can absorb another item.");
+    }
+}

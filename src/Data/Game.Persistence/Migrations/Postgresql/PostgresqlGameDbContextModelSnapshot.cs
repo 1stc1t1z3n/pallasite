@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222042117_AddRankingIndexes";
+    public override string LastMigrationId => "20261222060100_AddGuildWarKills";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -202,14 +202,23 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasDefaultValueSql("current_timestamp");
 
+                b.Property<long>("Draws")
+                    .HasColumnType("bigint");
+
                 b.Property<long>("Experience")
                     .HasColumnType("bigint");
 
                 b.Property<long>("Gold")
                     .HasColumnType("bigint");
 
+                b.Property<int>("LadderPoints")
+                    .HasColumnType("integer");
+
                 b.Property<byte>("Level")
                     .HasColumnType("smallint");
+
+                b.Property<long>("Losses")
+                    .HasColumnType("bigint");
 
                 b.Property<int>("MaxMemberCount")
                     .HasColumnType("integer");
@@ -226,6 +235,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("timestamp with time zone")
                     .HasDefaultValueSql("current_timestamp");
+
+                b.Property<long>("Wins")
+                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -316,6 +328,70 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("DeclaredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("DeclaredBy")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTime?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("EndsAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("GuildAId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("GuildBId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("KillsA")
+                    .HasColumnType("integer");
+
+                b.Property<int>("KillsB")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ScoreA")
+                    .HasColumnType("integer");
+
+                b.Property<int>("ScoreB")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("StartsAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("Type")
+                    .HasColumnType("smallint");
+
+                b.Property<long?>("WinnerId")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildBId");
+
+                b.HasIndex("Status");
+
+                b.HasIndex("GuildAId", "GuildBId");
+
+                b.ToTable("GuildWars");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
@@ -1004,7 +1080,8 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("AccountId", "Position");
+                b.HasIndex("AccountId", "Position")
+                    .IsUnique();
 
                 b.ToTable("StorageItems");
             });
@@ -1111,6 +1188,25 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Guild");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildA")
+                    .WithMany()
+                    .HasForeignKey("GuildAId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildB")
+                    .WithMany()
+                    .HasForeignKey("GuildBId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("GuildA");
+
+                b.Navigation("GuildB");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>

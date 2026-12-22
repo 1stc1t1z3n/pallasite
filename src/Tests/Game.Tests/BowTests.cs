@@ -233,13 +233,17 @@ public class BowTests
 
         for (var i = 0; i < 10; i++) Shot(); // JIT, and the monster's damage map
 
-        var sentBefore = connection.Sent;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < SHOTS; i++) Shot();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var arrows = Arrows(player)!;
+        var sentBefore = 0;
+        var allocated = AllocationProbe.Bytes(() =>
+        {
+            sentBefore = connection.Sent; // taken again if the count is repeated
+            arrows.Count = 250;
+            for (var i = 0; i < SHOTS; i++) Shot();
+        });
 
         (connection.Sent - sentBefore).Should().Be(2 * SHOTS, "the shooter gets its DamageInfo and the arrows' count");
-        Arrows(player)!.Count.Should().Be(250 - 10 - SHOTS);
+        arrows.Count.Should().Be(250 - SHOTS);
         // at most: the write-behind's queue grows in blocks, a few bytes a shot less on some runs
         allocated.Should().BeLessThanOrEqualTo(SHOTS * BYTES_PER_SHOT, $"{allocated / (double)SHOTS:F1} B per shot");
     }

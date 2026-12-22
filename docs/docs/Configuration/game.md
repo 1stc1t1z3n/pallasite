@@ -86,7 +86,7 @@ Section: `Game:Rates`
 |`Exp`|`{From, Rate}[]`|empty (x1)|`false`|`[{"From":1,"Rate":250},{"From":70,"Rate":200},{"From":99,"Rate":100}]`|Experience rate in percent by level range: a band applies from its `From` level up to the next band (any order). The rate is the one of the level of the character that gets the experience (the killer and, in a party, each member near the kill). A level below the first band is x1, and so is everything with no list. Applied to the experience of a kill, after the level difference and before it is added; the experience of quests is not multiplied. `From` of 0 or more and `Rate` from 0 to 100000, or the start fails. The launch profile (`appsettings.json` of `Game`) is x2.5 from level 1 to 69, x2 from 70 to 98 and x1 from 99. The rates in force are in the management API's `GET /status`, under `rates`|
 |`Item`|`int`|`100`|`false`|`150`|Rate in percent of the items that fall by chance from monsters and stones (100 is x1): it multiplies the chance of every item drop, as the last step of the chance, after the premium, the gloves and the mall bonuses. `0` to `100000` or the start fails. The launch value is the owner's, and the default changes nothing. See `docs/design/drop-rates.md`|
 |`GoldDrop`|`int`|`100`|`false`|`150`|Rate in percent of the chance that a kill drops yang (100 is x1), applied to the final chance, after the level difference. It is not capped at 100: the roll is 1 to 100. `0` to `100000` or the start fails|
-|`GoldAmount`|`int`|`100`|`false`|`150`|Rate in percent of each pile of yang a kill drops (100 is x1). Yang that players drop, quest rewards and the shop are not changed. `0` to `100000` or the start fails. The three rates are in `GET /status`, under `rates`|
+|`GoldAmount`|`int`|`100`|`false`|`150`|Rate in percent of each pile of yang a kill drops, and of the amount of a yang entry (item number 1) of an item table (100 is x1; the chance of that entry does not follow `Item`, and a rate of 0 makes none). Yang that players drop, quest rewards and the shop are not changed. `0` to `100000` or the start fails. The three rates are in `GET /status`, under `rates`|
 |`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/party-experience.md`|
 
 ### Sash
@@ -157,6 +157,30 @@ Section: `Game:PrivateShops`
 |`RequiredItem`|`uint`|`0`|`false`|`0`, `71049`|item a player must have in the bag to open a private shop; it is not consumed. `0` asks for none, as the original does|
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
+
+### Guild
+
+Section: `Game:Guild`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`WithdrawDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after leaving one|
+|`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
+|`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
+|`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
+|`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
+|`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
+|`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|
+|`WarSeconds`|`int`|`1800`|`false`|`1800`|seconds a war runs; the guild with more points wins|
+|`WarStartSeconds`|`int`|`60`|`false`|`60`|seconds between the accept and the start of a war, so both guilds can gather|
+|`DeclarationMinutes`|`int`|`5`|`false`|`5`|minutes a declaration waits for the answer before it runs out|
+|`DeclareCooldownMinutes`|`int`|`10`|`false`|`10`|minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war|
+|`LadderStart`|`int`|`1000`|`false`|`1000`|ladder points of a new guild; a guild with none cannot fight a war|
+|`LadderRepeatHours`|`int`|`12`|`false`|`12`|hours in which a repeat war of the same two guilds gives the winner half the ladder gain|
+|`LadderMinKills`|`int`|`5`|`false`|`5`|kills of different victims the winning guild needs in a war for the ladder to move (the war counts as won either way)|
+|`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
+|`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
+|`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
 
 ## Jobs
 

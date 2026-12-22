@@ -1,4 +1,5 @@
-﻿using Pallasite.API.Game.Guild;
+﻿using Pallasite.API;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.World;
 
@@ -24,22 +25,20 @@ public static class GuildExtensions
     }
 
     /// <summary>
-    /// The original's checks before a player joins a guild, in its order, with its message (the same to the inviter and, on
-    /// accepting, to the invitee); <c>null</c> when the player may join.
+    /// The original's checks before a player joins a guild, in its order, with its message (the same to the inviter
+    /// and, on accepting, to the invitee), with the days it names (0 for the others); <c>null</c> when the player may
+    /// join.
     /// </summary>
-    public const string GuildFullMessage = "[Guild] A guild já tem o número máximo de membros.";
-
-    // ponytail: no guild war yet, so no "at war" refusal; add it here with the wars
-    public static string? GetJoinRefusal(this GuildData guild, IPlayerEntity invitee, GuildJoinPenalty penalty)
+    // the "at war" refusal needs the database (IGuildManager.IsAtWarAsync), so the two invite handlers ask it after this
+    public static (Text Text, int Days)? GetJoinRefusal(this GuildData guild, IPlayerEntity invitee,
+        GuildJoinPenalty penalty)
     {
-        if (penalty.WithdrawDays > 0)
-            return $"[Guild] Quem saiu de uma guild há menos de {penalty.WithdrawDays} dia(s) não pode ser convidado.";
-        if (penalty.DisbandDays > 0)
-            return $"[Guild] Quem dissolveu uma guild há menos de {penalty.DisbandDays} dia(s) não pode ser convidado.";
+        if (penalty.WithdrawDays > 0) return (Texts.Guild.LeftRecently, penalty.WithdrawDays);
+        if (penalty.DisbandDays > 0) return (Texts.Guild.DisbandedRecently, penalty.DisbandDays);
         return guild.CanJoinGuild(invitee) switch
         {
-            EGuildJoinStatusCode.ALREADY_IN_ANY_GUILD => "[Guild] O outro jogador já pertence a outra guild.",
-            EGuildJoinStatusCode.GUILD_FULL => GuildFullMessage,
+            EGuildJoinStatusCode.ALREADY_IN_ANY_GUILD => (Texts.Guild.AlreadyInGuild, 0),
+            EGuildJoinStatusCode.GUILD_FULL => (Texts.Guild.Full, 0),
             _ => null,
         };
     }
@@ -65,7 +64,7 @@ public static class GuildExtensions
         var row = await guilds.GetGuildForPlayerAsync(player.Player.Id, token);
         if (row?.Id == player.Player.GuildId) return true;
         await player.RefreshGuildAsync();
-        player.SendText(Texts.GuildNotMember);
+        player.SendText(Texts.Guild.NoLongerMember);
         return false;
     }
 }

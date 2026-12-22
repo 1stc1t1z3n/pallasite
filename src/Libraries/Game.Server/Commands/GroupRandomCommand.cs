@@ -52,7 +52,7 @@ public class GroupRandomCommand : ICommandHandler
 
             if (map is null)
             {
-                context.Player.SendChatInfo("Map could not be found. This shouldn't happen");
+                context.Player.SendText(Texts.Gm.MapNotFound);
                 return Task.CompletedTask;
             }
 

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
@@ -100,41 +102,66 @@ internal sealed class PrivateShop
     // ---- opening -------------------------------------------------------------------------------------------
 
     /// <summary>
+    /// Where a shop may open: level, the safe zone of a village, and a distance from NPCs and other shops. Null when it may.
+    /// A shop that is open when the settings change goes on: this is asked only when one opens.
+    /// </summary>
+    internal static Action<PlayerEntity>? WhyNotHere(PlayerEntity owner, PrivateShopOptions options)
+    {
+        if (owner.Player.Level < options.MinLevel) return p => p.SendText(Texts.PrivateShops.Level, options.MinLevel);
+        if (options.SafeZoneOnly && !owner.PositionIsAttr(EMapAttributes.NON_PVP)) return p => p.SendText(Texts.PrivateShops.NotHere);
+        if (options.MinDistance <= 0) return null;
+        foreach (var near in owner.NearbyEntities)
+        {
+            var blocks = near is MonsterEntity { Proto.Type: EEntityType.NPC } || near is PlayerEntity { OwnShop: not null } &&
+                !ReferenceEquals(near, owner);
+            if (blocks && owner.DistanceTo(near) < options.MinDistance) return p => p.SendText(Texts.PrivateShops.TooNear, options.MinDistance);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Opens the shop of the packet or says why not (a text for the owner, nothing changes). The packet is never
     /// trusted: its count, ids and counts of items are ignored (the items are the ones in the bag), every cell,
     /// position and price is checked, and the sum of the prices must leave the owner below the yang limit.
     /// </summary>
-    internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, uint requiredItem)
+    internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
         var items = owner.ItemManager;
         if (!owner.CanOpenShop)
         {
-            owner.SendText(Texts.ShopCannotOpen);
+            owner.SendText(Texts.PrivateShops.CannotOpen);
+            return null;
+        }
+
+        if (WhyNotHere(owner, options) is { } why)
+        {
+            why(owner);
             return null;
         }
 
         if (packet.Days != 0)
         {
-            owner.SendText(Texts.ShopDaysUnavailable);
+            owner.SendText(Texts.PrivateShops.DaysUnavailable);
             return null;
         }
 
         if (packet.Items.Length is 0 or > Slots)
         {
-            owner.SendText(Texts.ShopBadItemCount, Slots);
+            owner.SendText(Texts.PrivateShops.BadItemCount, Slots);
             return null;
         }
 
         var sign = Sign_(packet.Sign);
         if (sign is null)
         {
-            owner.SendText(Texts.ShopBadSign);
+            owner.SendText(Texts.PrivateShops.BadSign);
             return null;
         }
 
-        if (requiredItem != 0 && !owner.Inventory.Items.Any(i => i.ItemId == requiredItem && !owner.IsHeld(i)))
+        if (options.RequiredItem != 0 && !owner.Inventory.Items.Any(i => i.ItemId == options.RequiredItem && !owner.IsHeld(i)))
         {
-            owner.SendText(Texts.ShopNeedsItem);
+            owner.SendText(Texts.PrivateShops.NeedsItem);
             return null;
         }
 
@@ -145,7 +172,7 @@ internal sealed class PrivateShop
         {
             if (entry.Cheque != 0)
             {
-                owner.SendText(Texts.ShopChequeUnavailable);
+                owner.SendText(Texts.PrivateShops.ChequeUnavailable);
                 return null;
             }
 
@@ -155,33 +182,33 @@ internal sealed class PrivateShop
                 item.PlayerId != owner.Player.Id || item.Window != WindowType.INVENTORY ||
                 slots.Any(s => ReferenceEquals(s.Item, item)))
             {
-                owner.SendText(Texts.ShopBadItem);
+                owner.SendText(Texts.PrivateShops.BadItem);
                 return null;
             }
 
             if (owner.IsHeld(item))
             {
-                owner.SendText(Texts.ShopItemHeld);
+                owner.SendText(Texts.PrivateShops.ItemHeld);
                 return null;
             }
 
             var proto = items.GetItem(item.ItemId);
             if (proto is null || (proto.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0)
             {
-                owner.SendText(Texts.ShopItemNotAllowed);
+                owner.SendText(Texts.PrivateShops.ItemNotAllowed);
                 return null;
             }
 
-            if (entry.Price == 0 || entry.Price >= Trade.MaxGold)
+            if (entry.Price == 0 || entry.Price >= YangLimit.Max)
             {
-                owner.SendText(Texts.ShopBadPrice);
+                owner.SendText(Texts.PrivateShops.BadPrice);
                 return null;
             }
 
             total += entry.Price;
-            if (total + owner.Player.Gold >= Trade.MaxGold)
+            if (YangLimit.RefusesAdding(owner.Player.Gold, total))
             {
-                owner.SendText(Texts.ShopTooRich);
+                owner.SendText(Texts.PrivateShops.TooRich);
                 return null;
             }
 
@@ -233,13 +260,13 @@ internal sealed class PrivateShop
         if (_closed || ReferenceEquals(visitor, Owner)) return;
         if (visitor.Storage.IsActive)
         {
-            visitor.SendText(Texts.ShopStorageOpen);
+            visitor.SendText(Texts.PrivateShops.StorageOpen);
             return;
         }
 
         if (!InRange(visitor))
         {
-            visitor.SendText(Texts.ShopTooFar);
+            visitor.SendText(Texts.PrivateShops.TooFar);
             return;
         }
 
@@ -308,7 +335,7 @@ internal sealed class PrivateShop
 
         if (!buyer.CanKeepTrade || !Owner.CanKeepTrade || buyer.Trade is not null)
         {
-            buyer.SendText(Texts.ShopCantBuyNow);
+            buyer.SendText(Texts.PrivateShops.CantBuyNow);
             return;
         }
 
@@ -318,9 +345,9 @@ internal sealed class PrivateShop
             return;
         }
 
-        if ((long)Owner.Player.Gold + slot.Price >= Trade.MaxGold)
+        if (YangLimit.RefusesAdding(Owner.Player.Gold, slot.Price))
         {
-            buyer.SendText(Texts.ShopCantBuyNow); // the seller could not hold the yang: not said, a shop is not a ledger
+            buyer.SendText(Texts.PrivateShops.CantBuyNow); // the seller could not hold the yang: not said, a shop is not a ledger
             return;
         }
 
@@ -369,8 +396,8 @@ internal sealed class PrivateShop
             var empty = new ShopUpdateItem { Position = position, Item = Show(null) };
             foreach (var visitor in _visitors) visitor.Connection.Send(empty);
             seller.Connection.Send(new ShopUpdatePrice { Gold = (int)seller.Player.Gold });
-            seller.SendText(Texts.ShopSold, slot.Price);
-            buyer.SendText(Texts.ShopBought, slot.Price);
+            seller.SendText(Texts.PrivateShops.Sold, slot.Price);
+            buyer.SendText(Texts.PrivateShops.Bought, slot.Price);
             if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation("Private shop sale: item {ItemId} vnum {Vnum} x{Count} for {Price}: {From} to {To}",
@@ -444,7 +471,7 @@ internal sealed class PrivateShop
 
         _visitors.Clear();
         SendSign(null, taken: true);
-        if (why is ShopEndReason.SoldOut) Owner.SendText(Texts.ShopSoldOut);
-        else if (why is ShopEndReason.Unsafe) Owner.SendText(Texts.ShopClosedUnsafe);
+        if (why is ShopEndReason.SoldOut) Owner.SendText(Texts.PrivateShops.SoldOut);
+        else if (why is ShopEndReason.Unsafe) Owner.SendText(Texts.PrivateShops.ClosedUnsafe);
     }
 }

@@ -249,7 +249,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
     [Fact]
     public void TooFastHits_AllocateNothing()
     {
-        using var world = World();
+        using var world = World(settings: new Dictionary<string, string?> { ["Game:Battle:FastAttacksToKick"] = "100000" }); // far: a count may be taken more than once
         var (player, mob) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, SWORD);
         var handlers = world.Get<TickPacketHandlers>();
         var attack = new Attack { Vid = mob.Vid };
@@ -257,21 +257,19 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         Lands(world, player, mob, 0).Should().BeTrue();
         Still(mob, player);
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 4; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
-            while (pending.TryDequeue(out _))
-            {
-            }
+                for (var i = 0; i < 4; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
+                while (pending.TryDequeue(out _))
+                {
+                }
 
-            player.DrainInbox(handlers);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+                player.DrainInbox(handlers);
+        });
 
         Round(); // JIT
         Round().Should().Be(0);
-        world.Connections[0].Closed.Should().BeFalse("8 of 50");
+        world.Connections[0].Closed.Should().BeFalse();
     }
 
     private TickWorld World(int mobs = 1, IReadOnlyDictionary<string, string?>? settings = null) =>

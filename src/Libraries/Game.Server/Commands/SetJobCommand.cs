@@ -12,7 +12,7 @@ public class SetJobCommand : ICommandHandler<SetJobCommandOptions>
     {
         if (!Enums.TryToObject<ESkillGroup>(context.Arguments.Job, out var job, EnumValidation.IsDefined))
         {
-            context.Player.SendChatInfo("Job not valid");
+            context.Player.SendText(Texts.Gm.JobInvalid);
             return Task.CompletedTask;
         }
 

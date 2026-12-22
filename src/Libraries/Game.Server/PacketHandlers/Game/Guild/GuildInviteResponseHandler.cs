@@ -36,7 +36,13 @@ public class GuildInviteResponseHandler : IGamePacketHandler<GuildInviteResponse
             var penalty = await _guildManager.GetJoinPenaltyAsync(invitee.Player.Id, token);
             if (guild.GetJoinRefusal(invitee, penalty) is { } refusal)
             {
-                invitee.SendChatInfo(refusal);
+                invitee.SendText(refusal.Text, refusal.Days);
+                return;
+            }
+
+            if (await _guildManager.IsAtWarAsync(guildId, token))
+            {
+                invitee.SendText(Texts.War.InviteAtWar);
                 return;
             }
 
@@ -44,7 +50,7 @@ public class GuildInviteResponseHandler : IGamePacketHandler<GuildInviteResponse
             // the last slot may have gone to another player since the check above: counted again with the write
             if (!await _guildManager.AddMemberAsync(guildId, invitee.Player.Id, RANK, token))
             {
-                invitee.SendChatInfo(GuildExtensions.GuildFullMessage);
+                invitee.SendText(Texts.Guild.Full);
                 return;
             }
 

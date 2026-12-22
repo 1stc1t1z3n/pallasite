@@ -68,7 +68,12 @@ public sealed class AccountErasureTests : IAsyncLifetime
         var guilds = scope.ServiceProvider.GetRequiredService<IGuildManager>();
         var lobos = await guilds.CreateGuildAsync("Lobos", 7001);
         await guilds.AddMemberAsync(lobos.Id, 7003, 5);
-        await guilds.CreateGuildAsync("Sozinha", 7002);
+        var sozinha = await guilds.CreateGuildAsync("Sozinha", 7002);
+        db.GuildWars.Add(new Pallasite.Game.Persistence.Entities.Guilds.GuildWar
+        {
+            GuildAId = Math.Min(lobos.Id, sozinha.Id), GuildBId = Math.Max(lobos.Id, sozinha.Id), DeclaredBy = 7002,
+            Status = Pallasite.Game.Persistence.Entities.Guilds.GuildWarStatus.Waiting, DeclaredAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow.AddDays(1),
+        });
         db.Items.Add(new Item { Id = Guid.NewGuid(), PlayerId = 7001, ItemId = 19, Window = 1, Position = 0, Count = 1, CreatedAt = default, UpdatedAt = default });
         db.Items.Add(new Item { Id = Guid.NewGuid(), PlayerId = 7003, ItemId = 19, Window = 1, Position = 0, Count = 1, CreatedAt = default, UpdatedAt = default });
         db.StorageItems.Add(new StorageItem { Id = Guid.NewGuid(), AccountId = gone, Position = 0, ItemId = 20, Count = 2 });
@@ -116,6 +121,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
         lobos.OwnerId.Should().Be(7003u);
         (await game.GuildMembers.AsNoTracking().SingleAsync(x => x.GuildId == lobos.Id)).Should().Match<Pallasite.Game.Persistence.Entities.Guilds.GuildMember>(m => m.PlayerId == 7003 && m.IsLeader && m.RankPosition == 1);
         (await game.Guilds.AnyAsync(x => x.Name == "Sozinha")).Should().BeFalse();
+        (await game.GuildWars.AnyAsync()).Should().BeFalse("the war of a guild that ended goes with it, as when a leader disbands");
 
         // one line per thing that went, with ids and items only
         var lines = await game.ItemMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted).ToListAsync();

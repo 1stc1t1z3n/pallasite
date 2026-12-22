@@ -115,6 +115,14 @@ public partial class PlayerSkills : IPlayerSkills
         ESkill.PENETRATION_RESISTANCE
     ];
 
+    /// <summary>
+    /// Whether any player can raise this skill: the ones of the classes and, of the passive ones, those that take points or have a
+    /// book (<paramref name="hasBook"/>). Nothing in the server gives points for the horse skills yet.
+    /// </summary>
+    internal static bool CanBeLearned(SkillData proto, bool hasBook) => SkillList.Cast<ESkill>().Contains(proto.Id) ||
+        PassiveSkillIds.Contains(proto.Id) && proto.Type == ESkillCategoryType.PASSIVE_SKILLS &&
+        (hasBook || (proto.Flags & ESkillFlags.DISABLE_BY_POINT_UP) == 0);
+
     #endregion
 
     public PlayerSkills(ILogger<PlayerSkills> logger, PlayerEntity player, IDbPlayerSkillsRepository repository,
@@ -302,7 +310,7 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (!IsLearnableSkill(skillId))
         {
-            _player.SendChatInfo("Não podes aprender esta habilidade.");
+            _player.SendText(Texts.Skills.CannotLearn);
             return;
         }
 
@@ -334,7 +342,7 @@ public partial class PlayerSkills : IPlayerSkills
             var prerequisiteSkillLevel = (ESkillLevel)proto.PrerequisiteSkillLevel;
             if (skill.MasterType == ESkillMasterType.NORMAL && GetSkillLevel(proto.Id) < prerequisiteSkillLevel)
             {
-                _player.SendChatInfo("Primeiro tens de aprender a habilidade anterior.");
+                _player.SendText(Texts.Skills.PreviousFirst);
                 return;
             }
         }
@@ -798,13 +806,13 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (!IsLearnableSkill(skillId))
         {
-            _player.SendChatInfo("Não podes aprender esta habilidade.");
+            _player.SendText(Texts.Skills.CannotLearn);
             return false;
         }
 
         if (_player.GetPoint(EPoint.EXPERIENCE) < _skillsOptions.SkillBookNeededExperience)
         {
-            _player.SendChatInfo("Não tens experiência suficiente.");
+            _player.SendText(Texts.Skills.NotEnoughExperience);
             return false;
         }
 
@@ -819,7 +827,7 @@ public partial class PlayerSkills : IPlayerSkills
         {
             if (skill.MasterType != ESkillMasterType.MASTER)
             {
-                _player.SendChatInfo("Não podes aprender esta habilidade.");
+                _player.SendText(Texts.Skills.CannotLearn);
                 return false;
             }
         }
@@ -829,8 +837,7 @@ public partial class PlayerSkills : IPlayerSkills
         // the original's no-book-delay affect skips the wait once; it is used up by the read (ReadSkillBook)
         if (currentTime < skill.NextReadTime && !_player.HasAffect(NoBookDelayAffect))
         {
-            _player.SendChatInfo(
-                $"Ainda não podes ler este livro de habilidade. Espera {skill.NextReadTime - currentTime} segundos.");
+            _player.SendText(Texts.Skills.BookTooSoon, skill.NextReadTime - currentTime);
             return false;
         }
 
@@ -864,7 +871,7 @@ public partial class PlayerSkills : IPlayerSkills
         if ((now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()) < skill.NextReadTime)
         {
             if (!UseUp(NoBookDelayAffect)) return false;
-            _player.SendChatInfo("O pergaminho deixa-te ler o livro sem esperar.");
+            _player.SendText(Texts.Skills.ScrollSkipsWait);
         }
 
         _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
@@ -893,13 +900,12 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (previousLevel != skill.Level)
         {
-            _player.SendChatInfo("Aprendeste a habilidade.");
+            _player.SendText(Texts.Skills.Learned);
         }
         else
         {
-            _player.SendChatInfo(readSuccess
-                ? $"Aprendeste o livro de habilidade. Faltam {skill.ReadsRequired} livros."
-                : "Não conseguiste ler o livro de habilidade.");
+            if (readSuccess) _player.SendText(Texts.Skills.BookRead, skill.ReadsRequired);
+            else _player.SendText(Texts.Skills.BookFailed);
         }
 
         return true;

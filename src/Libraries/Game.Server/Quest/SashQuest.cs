@@ -19,9 +19,10 @@ public class SashQuest : Quest
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)
     {
-        Text("I can combine two sashes of the same grade into a better one,");
-        Text("or have a sash absorb the bonuses of a weapon or a body armour.");
-        var choice = await ChoiceAsync(false, "Combine sashes", "Absorb bonuses", "Close");
+        Text(Texts.Quests.SashIntro);
+        Text(Texts.Quests.SashIntroAbsorb);
+        var choice = await ChoiceAsync(false, Say(Texts.Quests.SashCombine), Say(Texts.Quests.SashAbsorb),
+            Say(Texts.Quests.Close));
         Done(true);
         if (choice is 0 or 1 && player is PlayerEntity p && p.Map?.GetEntity(npcVid) is { } npc)
         {

@@ -25,7 +25,7 @@ public class GotoCommand : ICommandHandler<GotoCommandOptions>
             var maps = _world.FindMapsByName(context.Arguments.Map);
             if (maps.Length > 1)
             {
-                context.Player.SendChatInfo("Map name is ambiguous:");
+                context.Player.SendText(Texts.Gm.MapAmbiguous);
                 foreach (var map in maps)
                 {
                     context.Player.SendChatInfo($"- {map.Name}");
@@ -36,7 +36,7 @@ public class GotoCommand : ICommandHandler<GotoCommandOptions>
 
             if (maps.Length == 0)
             {
-                context.Player.SendChatInfo("Unknown map");
+                context.Player.SendText(Texts.Gm.UnknownMap);
                 return Task.CompletedTask;
             }
 
@@ -57,7 +57,7 @@ public class GotoCommand : ICommandHandler<GotoCommandOptions>
             }
 
             if (context.Arguments.X < 0 || context.Arguments.Y < 0)
-                context.Player.SendChatInfo("The X and Y position must be positive");
+                context.Player.SendText(Texts.Gm.PositionNotPositive);
             else
             {
                 var x = (int)context.Player.Map.Position.X + (context.Arguments.X * 100);

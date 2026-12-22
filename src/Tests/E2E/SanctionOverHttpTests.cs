@@ -71,6 +71,8 @@ public sealed class SanctionOverHttpTests
             viaHttp.Should().BeOfType<HttpSanctionService>();
             (await viaHttp.FindAccountAsync("viahttp", ct)).Should().Be(accountId);
             await viaHttp.ApplyAsync(accountId, SanctionKind.SUSPEND, "teste", "GM", token: ct);
+            (await viaHttp.BlockedAmongAsync([accountId], ct)).Should().Equal(accountId);
+            (await viaHttp.BannedAmongAsync([accountId], ct)).Should().BeEmpty(); // the flag goes over the wire
         }
 
         await connection.Closing.WaitAsync(TestServer.ConditionTimeout, ct);
@@ -140,6 +142,9 @@ public sealed class SanctionOverHttpTests
 
         public Task<IReadOnlyList<Guid>> BlockedAmongAsync(IReadOnlyCollection<Guid> accountIds,
             CancellationToken token = default) => RunAsync(s => s.BlockedAmongAsync(accountIds, token));
+
+        public Task<IReadOnlyList<Guid>> BannedAmongAsync(IReadOnlyCollection<Guid> accountIds,
+            CancellationToken token = default) => RunAsync(s => s.BannedAmongAsync(accountIds, token));
 
         public Task<IReadOnlyList<SanctionData>> HistoryAsync(Guid accountId, CancellationToken token = default) =>
             RunAsync(s => s.HistoryAsync(accountId, token));

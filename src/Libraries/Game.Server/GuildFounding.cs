@@ -37,12 +37,12 @@ internal static class GuildFounding
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(options);
-        if (player.Player.GuildId is not null) return new Refusal(Texts.GuildFoundInGuild);
+        if (player.Player.GuildId is not null) return new Refusal(Texts.Guild.FoundInGuild);
         var penalty = await player.Services.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(player.Player.Id, token);
-        if (penalty.DisbandDays > 0) return new Refusal(Texts.GuildFoundDisbanded, penalty.DisbandDays);
-        if (penalty.WithdrawDays > 0) return new Refusal(Texts.GuildFoundWithdrawn, penalty.WithdrawDays);
-        if (player.Player.Level < options.CreateMinLevel) return new Refusal(Texts.GuildFoundLevel, options.CreateMinLevel);
-        if (player.Player.Gold < options.CreateFee) return new Refusal(Texts.GuildFoundGold, options.CreateFee);
+        if (penalty.DisbandDays > 0) return new Refusal(Texts.Guild.FoundDisbanded, penalty.DisbandDays);
+        if (penalty.WithdrawDays > 0) return new Refusal(Texts.Guild.FoundWithdrawn, penalty.WithdrawDays);
+        if (player.Player.Level < options.CreateMinLevel) return new Refusal(Texts.Guild.FoundLevel, options.CreateMinLevel);
+        if (player.Player.Gold < options.CreateFee) return new Refusal(Texts.Guild.FoundGold, options.CreateFee);
         return null;
     }
 
@@ -68,13 +68,13 @@ internal static class GuildFounding
 
         if (player.Trade is not null || player.Shop is not null || player.OwnShop is not null)
         {
-            player.SendText(Texts.GuildFoundBusy);
+            player.SendText(Texts.Guild.FoundBusy);
             return;
         }
 
         if (!Names.IsValid(name, NameMinLength, NameMaxLength))
         {
-            player.SendText(Texts.GuildFoundNameInvalid, NameMinLength, NameMaxLength);
+            player.SendText(Texts.Guild.FoundNameInvalid, NameMinLength, NameMaxLength);
             return;
         }
 
@@ -94,7 +94,7 @@ internal static class GuildFounding
         }
         catch (NameInUseException)
         {
-            player.SendText(Texts.GuildFoundNameTaken);
+            player.SendText(Texts.Guild.FoundNameTaken);
             return;
         }
 
@@ -105,7 +105,7 @@ internal static class GuildFounding
             if (player.Player.GuildId is not null || player.Player.Gold < options.CreateFee ||
                 player.Player.Level < options.CreateMinLevel || player.Dead)
             {
-                player.SendText(Texts.GuildFoundFailed);
+                player.SendText(Texts.Guild.FoundFailed);
                 return;
             }
 
@@ -118,7 +118,7 @@ internal static class GuildFounding
                     if (!await guilds.CompleteFoundingAsync(guild.Id, player.Player.Id, token))
                     {
                         player.AddPoint(EPoint.GOLD, (int)options.CreateFee);
-                        player.SendText(Texts.GuildFoundFailed);
+                        player.SendText(Texts.Guild.FoundFailed);
                         return;
                     }
                 }
@@ -137,10 +137,11 @@ internal static class GuildFounding
         }
         catch (WriteOutcomeUnknownException e)
         {
-            // it may have landed: nothing is given back and the empty guild is not touched (a guild with a leader is
-            // never deleted anyway); the next login shows what the database has
-            founded = true;
-            logger.LogError(e, "Founding a guild for player {PlayerId} may or may not have been written", player.Player.Id);
+            // it may have landed: nothing is given back. The database is asked for the leader's member row: with it the
+            // founding stands (the next login shows it); without it nothing was written and the empty guild goes below
+            founded = await LeaderIsMemberAsync(scopes, guild.Id, player.Player.Id);
+            logger.LogError(e, "Founding a guild for player {PlayerId} may or may not have been written; the leader is a member: {Found}",
+                player.Player.Id, founded);
             return;
         }
         finally
@@ -148,14 +149,26 @@ internal static class GuildFounding
             GuildManager.WaitingFoundings.TryRemove(guild.Id, out _); // decided: the clean-up may look at it again
             if (!founded)
             {
-                try
+                // a few tries: a busy database must not keep the name of a guild that was never founded for ten minutes
+                for (var attempt = 1; attempt <= AbandonAttempts; attempt++)
                 {
-                    using var scope = scopes.CreateScope(); // the player's own scope may be gone already
-                    await scope.ServiceProvider.GetRequiredService<IGuildManager>().AbandonGuildAsync(guild.Id, CancellationToken.None);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    logger.LogWarning(e, "The unfinished guild {GuildId} was not deleted: it goes after ten minutes", guild.Id);
+                    try
+                    {
+                        using var scope = scopes.CreateScope(); // the player's own scope may be gone already
+                        await scope.ServiceProvider.GetRequiredService<IGuildManager>().AbandonGuildAsync(guild.Id, CancellationToken.None);
+                        break;
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        if (attempt == AbandonAttempts)
+                        {
+                            logger.LogWarning(e, "The unfinished guild {GuildId} was not deleted: it goes after ten minutes", guild.Id);
+                        }
+                        else
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), CancellationToken.None);
+                        }
+                    }
                 }
             }
         }
@@ -168,7 +181,23 @@ internal static class GuildFounding
             near.Connection.Send(new GuildName { Id = guild.Id, Name = guild.Name });
         }
 
-        player.SendText(Texts.GuildFounded, guild.Name);
+        player.SendText(Texts.Guild.Founded, guild.Name);
+    }
+
+    private const int AbandonAttempts = 3;
+
+    /// <summary>Whether the database has the player as a member of the guild; false when it cannot be asked (the empty guild is then left to the clean-up)</summary>
+    private static async Task<bool> LeaderIsMemberAsync(IServiceScopeFactory scopes, uint guildId, uint playerId)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(playerId))?.Id == guildId;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return true; // not known: the guild is not deleted, a guild with a leader is never lost
+        }
     }
 
     /// <summary>The leader disbands the guild (the dialogue asked for the confirmation): the penalties start for everybody</summary>
@@ -179,24 +208,30 @@ internal static class GuildFounding
         var guild = await guilds.GetGuildForPlayerAsync(player.Player.Id, token);
         if (guild is null)
         {
-            player.SendText(Texts.GuildDisbandNoGuild);
+            player.SendText(Texts.Guild.DisbandNoGuild);
             return;
         }
 
         if (!await guilds.IsLeaderAsync(player.Player.Id, token))
         {
-            player.SendText(Texts.GuildDisbandNotLeader);
+            player.SendText(Texts.Guild.DisbandNotLeader);
             return;
         }
 
         var online = player.Map?.World.GetGuildMembers(guild.Id).OfType<PlayerEntity>().ToList() ?? [];
         if (!online.Contains(player)) online.Add(player);
-        await guilds.RemoveGuildAsync(guild.Id, token);
+        if (!await guilds.TryDisbandGuildAsync(guild.Id, token))
+        {
+            player.SendText(Texts.War.DisbandAtWar);
+            return;
+        }
+
+        player.Services.GetService<GuildWars.GuildWarManager>()?.GuildGone(guild.Id, guild.Name);
         await player.Services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
         foreach (var member in online)
         {
             await member.RefreshGuildAsync();
-            member.SendText(Texts.GuildDisbanded, guild.Name);
+            member.SendText(Texts.Guild.Disbanded, guild.Name);
         }
     }
 }

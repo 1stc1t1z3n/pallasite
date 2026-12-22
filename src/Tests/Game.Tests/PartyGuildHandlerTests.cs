@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -42,6 +42,10 @@ public class PartyGuildHandlerTests
         _time.Advance(time);
         _events.Update(new TickContext(_clock, time, _clock.Now));
     }
+
+    /// <summary>The Portuguese line of the guild text named <paramref name="name"/>, with one day where it names days</summary>
+    private static string GuildText(string name) =>
+        ((Text)typeof(Texts.Guild).GetField(name)!.GetValue(null)!).Format(Language.Pt, 1);
 
     private static void Told(IPlayerEntity player, string message, int times = 1) =>
         player.Connection.Received(times).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
@@ -131,7 +135,7 @@ public class PartyGuildHandlerTests
 
         ShouldNotHaveBeenInvited(target);
         _parties.TakePendingInvite(2, 1).Should().BeFalse();
-        Told(leader, "<Grupo> Não podes formar um grupo com jogadores de outro reino.");
+        Told(leader, Texts.Party.DifferentEmpire.Format(Language.Pt));
     }
 
     [Theory]
@@ -221,7 +225,7 @@ public class PartyGuildHandlerTests
     public async Task Invite_UnansweredFor10Seconds_LeaderIsToldItWasDeclinedAsync()
     {
         // The original's invite timer: a refusal after 10 s
-        const string declined = "<Grupo> p2 recusou o convite para o grupo.";
+        var declined = Texts.Party.Declined.Format(Language.Pt, "p2");
         var leader = Player(pid: 1, vid: 11);
         var invitee = Player(pid: 2, vid: 12);
         await InviteAsync(leader, invitee);
@@ -247,8 +251,8 @@ public class PartyGuildHandlerTests
 
         Wait(PartyManager.InviteTimeout);
 
-        Told(leader, "<Grupo> p2 recusou o convite para o grupo.", times: 0);
-        Told(leader, "<Grupo> p2 entrou no grupo.", times: 0); // the party was created: no "joined" line, as the original
+        Told(leader, Texts.Party.Declined.Format(Language.Pt, "p2"), times: 0);
+        Told(leader, Texts.Party.Joined.Format(Language.Pt, "p2"), times: 0); // the party was created: no "joined" line, as the original
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
     }
 
@@ -265,7 +269,7 @@ public class PartyGuildHandlerTests
         _time.Advance(TimeSpan.FromSeconds(1));
         _events.Update(new TickContext(_clock, PartyManager.InviteTimeout, _clock.Now)); // both timers run
 
-        Told(leader, "<Grupo> p2 recusou o convite para o grupo.", times: 0);
+        Told(leader, Texts.Party.Declined.Format(Language.Pt, "p2"), times: 0);
         await AnswerAsync(invitee, leader);
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
     }
@@ -353,7 +357,7 @@ public class PartyGuildHandlerTests
             _parties.GetPartyByMemberId(p.Player.Id).Should().BeNull();
             p.Received().SetParty(null);
             p.Connection.Received().Send(Arg.Is<PartyRemove>(r => r.Pid == p.Player.Id));
-            Told(p, "<Grupo> O grupo foi desfeito.");
+            Told(p, Texts.Party.Disbanded.Format(Language.Pt));
         }
     }
 
@@ -372,7 +376,7 @@ public class PartyGuildHandlerTests
         b.Received().SetParty(null);
         leader.Connection.Received().Send(Arg.Is<PartyRemove>(r => r.Pid == 3));
         leader.DidNotReceive().SetParty(null);
-        Told(b, "<Grupo> Saíste do grupo.");
+        Told(b, Texts.Party.YouLeft.Format(Language.Pt));
     }
 
     [Fact]
@@ -597,7 +601,7 @@ public class PartyGuildHandlerTests
             TestContext.Current.CancellationToken);
 
         player.Connection.Received(1)
-            .Send(Arg.Is<ChatOutcoming>(c => c.Message == "[Guild] Esta mensagem não pode ser apagada."));
+            .Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.Guild.NewsCannotDelete.Format(Language.Pt)));
         player.Connection.DidNotReceive().Send(Arg.Any<GuildNewsPacket>());
     }
 
@@ -654,7 +658,7 @@ public class PartyGuildHandlerTests
         await InviteAsync(guildManager, inviter);
 
         inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c =>
-            c.Message == "[Guild] O outro jogador não pode receber convites neste momento."));
+            c.Message == Texts.Guild.CannotReceiveInvites.Format(Language.Pt)));
         guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
         invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
     }
@@ -673,8 +677,8 @@ public class PartyGuildHandlerTests
     }
 
     [Theory]
-    [InlineData(32, null, "[Guild] A guild já tem o número máximo de membros.")]
-    [InlineData(3, 6u, "[Guild] O outro jogador já pertence a outra guild.")]
+    [InlineData(32, null, nameof(Texts.Guild.Full))]
+    [InlineData(3, 6u, nameof(Texts.Guild.AlreadyInGuild))]
     public async Task GuildInvite_FullOrInviteeInAGuild_IsRefusedAsync(int members, uint? inviteeGuild,
         string message)
     {
@@ -682,7 +686,7 @@ public class PartyGuildHandlerTests
 
         await InviteAsync(guildManager, inviter);
 
-        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
+        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == GuildText(message)));
         guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
         invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
     }
@@ -724,7 +728,7 @@ public class PartyGuildHandlerTests
         await AnswerAsync(guildManager, invitee);
 
         invitee.Connection.Received(1)
-            .Send(Arg.Is<ChatOutcoming>(c => c.Message == "[Guild] A guild já tem o número máximo de membros."));
+            .Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.Guild.Full.Format(Language.Pt)));
         invitee.Player.GuildId.Should().BeNull();
     }
 
@@ -738,9 +742,63 @@ public class PartyGuildHandlerTests
 
         guildManager.Received(1).ClearInvite(2, 5);
         invitee.Connection.Received(1)
-            .Send(Arg.Is<ChatOutcoming>(c => c.Message == "[Guild] A guild já tem o número máximo de membros."));
+            .Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.Guild.Full.Format(Language.Pt)));
         await guildManager.DidNotReceive().AddMemberAsync(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<byte>(),
             Arg.Any<CancellationToken>());
+    }
+
+    // S2-32 (what was left of S2-07): a player who blocks guild invites cannot be invited, and a guild at war cannot
+    // invite or take in members
+    [Fact]
+    public async Task GuildInvite_InviteeBlocksGuildInvites_IsRefusedAndNothingIsSentAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        invitee.Player.BlockMode = (byte)(Pallasite.Game.Friends.BlockMode.GuildInvite | Pallasite.Game.Friends.BlockMode.Whisper);
+
+        await InviteAsync(guildManager, inviter);
+
+        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.War.InviteBlocked.Format(Language.Pt)));
+        guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
+        invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
+        await guildManager.DidNotReceive().HasPermissionAsync(Arg.Any<uint>(), Arg.Any<GuildRankPermissions>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GuildInvite_OtherBlockBits_DoNotStopTheInviteAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        invitee.Player.BlockMode = (byte)(Pallasite.Game.Friends.BlockMode.All & ~Pallasite.Game.Friends.BlockMode.GuildInvite);
+
+        await InviteAsync(guildManager, inviter);
+
+        invitee.Connection.Received(1).Send(Arg.Any<GuildInviteOutgoing>());
+    }
+
+    [Fact]
+    public async Task GuildInvite_GuildAtWar_IsRefusedAndNothingIsSentAsync()
+    {
+        var (guildManager, inviter, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.IsAtWarAsync(5, Arg.Any<CancellationToken>()).Returns(true);
+
+        await InviteAsync(guildManager, inviter);
+
+        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.War.InviteAtWar.Format(Language.Pt)));
+        guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
+        invitee.Connection.DidNotReceive().Send(Arg.Any<GuildInviteOutgoing>());
+    }
+
+    [Fact]
+    public async Task GuildInviteAccept_GuildWentToWarMeanwhile_IsRefusedAsync()
+    {
+        var (guildManager, _, invitee) = InviteSetup(Guild(members: 3));
+        guildManager.GetPendingInvite(2, 5).Returns((true, 1u));
+        guildManager.IsAtWarAsync(5, Arg.Any<CancellationToken>()).Returns(true);
+
+        await AnswerAsync(guildManager, invitee);
+
+        invitee.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.War.InviteAtWar.Format(Language.Pt)));
+        await guildManager.DidNotReceive().AddMemberAsync(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<byte>(), Arg.Any<CancellationToken>());
+        invitee.Player.GuildId.Should().BeNull();
     }
 
     [Fact]
@@ -784,8 +842,8 @@ public class PartyGuildHandlerTests
     }
 
     // S1-31: like the original, a player who left or disbanded a guild cannot join or create one for some days
-    private const string INVITE_WITHDRAW = "[Guild] Quem saiu de uma guild há menos de 1 dia(s) não pode ser convidado.";
-    private const string INVITE_DISBAND = "[Guild] Quem dissolveu uma guild há menos de 1 dia(s) não pode ser convidado.";
+    private const string INVITE_WITHDRAW = nameof(Texts.Guild.LeftRecently);
+    private const string INVITE_DISBAND = nameof(Texts.Guild.DisbandedRecently);
 
     [Theory]
     [InlineData(1, 0, INVITE_WITHDRAW)]
@@ -807,7 +865,7 @@ public class PartyGuildHandlerTests
             new GamePacketContext<GuildInviteIncoming>(new GuildInviteIncoming { InvitedPlayerId = 12 },
                 inviter.Connection), TestContext.Current.CancellationToken);
 
-        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
+        inviter.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == GuildText(message)));
         guildManager.DidNotReceive().TrackInvite(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<uint>());
     }
 
@@ -829,15 +887,15 @@ public class PartyGuildHandlerTests
             new GamePacketContext<GuildInviteResponse>(new GuildInviteResponse { GuildId = 5, WantsToJoin = true },
                 invitee.Connection), TestContext.Current.CancellationToken);
 
-        invitee.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
+        invitee.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == GuildText(message)));
         await guildManager.DidNotReceive().AddMemberAsync(Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<byte>(),
             Arg.Any<CancellationToken>());
     }
 
     [Theory]
-    [InlineData(0, 1, "[Guild] After disbanding a guild, you cannot create a new one for 1 days.")]
-    [InlineData(1, 1, "[Guild] After disbanding a guild, you cannot create a new one for 1 days.")]
-    [InlineData(1, 0, "[Guild] After leaving a guild, you cannot create a new one for 1 days.")]
+    [InlineData(0, 1, nameof(Texts.Guild.CreateAfterDisband))]
+    [InlineData(1, 1, nameof(Texts.Guild.CreateAfterDisband))]
+    [InlineData(1, 0, nameof(Texts.Guild.CreateAfterLeave))]
     public async Task GuildCreate_Penalty_IsRefusedAsync(int withdrawDays, int disbandDays, string message)
     {
         var guildManager = Substitute.For<IGuildManager>();
@@ -849,7 +907,7 @@ public class PartyGuildHandlerTests
         await new GuildCreateCommand(guildManager).ExecuteAsync(
             new CommandContext<GuildCreateCommandOptions>(player, new GuildCreateCommandOptions { Name = "guild" }));
 
-        player.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
+        player.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == GuildText(message)));
         await guildManager.DidNotReceive().CreateGuildAsync(Arg.Any<string>(), Arg.Any<uint>(),
             Arg.Any<CancellationToken>());
     }
@@ -867,7 +925,7 @@ public class PartyGuildHandlerTests
         await new GuildCreateCommand(guildManager).ExecuteAsync(
             new CommandContext<GuildCreateCommandOptions>(player, new GuildCreateCommandOptions { Name = "Lobos" }));
 
-        player.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == "Guild name already in use"));
+        player.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == Texts.Guild.NameInUse.Format(Language.Pt)));
         player.Connection.DidNotReceive().Send(Arg.Any<GuildName>());
     }
 }

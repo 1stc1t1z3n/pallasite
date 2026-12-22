@@ -60,6 +60,15 @@ public enum MoveReason : short
     /// <summary>Sold in a private shop: the item from the seller to the buyer, and the yang the other way</summary>
     PrivateShop = 22,
 
+    /// <summary>Only for the economy meter (not written in the log): what a monster's death makes, items and yang, on the ground</summary>
+    MobDrop = 23,
+
+    /// <summary>Only for the economy meter: what stayed on the ground until its time ended, nobody picked it up</summary>
+    GroundExpired = 24,
+
+    /// <summary>The bag was sorted (S2-67): the stacks of one item that were joined. Moving items between cells writes no line; one operation for the whole sort</summary>
+    BagSorted = 25,
+
     /// <summary>The account was erased (S2-64): what its characters and its storage held is gone</summary>
     AccountDeleted = 26,
 }

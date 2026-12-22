@@ -119,6 +119,7 @@ public sealed class EnterGameTests
             return there;
         }, "the neighbour is on the map", ct);
 
+        await server.WaitForTheSessionToEndAsync("entrada", ct);
         await using (var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "entrada",
                          TestServer.Password, cancellationToken: ct))
         {
@@ -171,6 +172,8 @@ public sealed class EnterGameTests
             db.PlayerAffects.Add(new PlayerAffect { PlayerId = id, Type = 1, ApplyOn = 1, Value = 5, Duration = 600 });
             await db.SaveChangesAsync(ct);
         }
+
+        await server.WaitForTheSessionToEndAsync("semmapa", ct);
 
         await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "semmapa",
             TestServer.Password, cancellationToken: ct);

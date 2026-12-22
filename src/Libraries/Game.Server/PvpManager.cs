@@ -73,12 +73,18 @@ public sealed class PvpManager
     private readonly Dictionary<(uint Asker, uint Target), long> _lastPair = new();
     private readonly HashSet<uint> _blocked = []; // players who take no duels: kept while the process runs (ponytail: not saved, add it to the account if players ask)
 
-    public PvpManager(IWorld world, EventSystem events, TimeProvider time)
+    private readonly GuildWars.IGuildWarRules? _wars;
+
+    public PvpManager(IWorld world, EventSystem events, TimeProvider time, GuildWars.IGuildWarRules? wars = null)
     {
         _world = world;
         _events = events;
         _time = time;
+        _wars = wars;
     }
+
+    /// <summary>A kill in a guild war (a duel death is no war kill): the killer's guild scores. <c>true</c> if it was one.</summary>
+    public bool WarKill(IPlayerEntity killer, IPlayerEntity victim) => _wars?.Killed(killer, victim) == true;
 
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));
 
@@ -93,7 +99,7 @@ public sealed class PvpManager
         // Asking and answering both need the other in view: the original lets anybody in the game be challenged
         if (!InReach(from, to))
         {
-            from.SendText(Texts.PvpTooFar, to.Name);
+            from.SendText(Texts.Duels.TooFar, to.Name);
             return;
         }
 
@@ -110,7 +116,7 @@ public sealed class PvpManager
                 // Joining a party after asking does not get round it: the answer is checked like the challenge
                 if (!wasFight && from.Party is not null && from.Party == to.Party)
                 {
-                    from.SendText(Texts.PvpSameParty, to.Name);
+                    from.SendText(Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
@@ -118,7 +124,7 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (asked) from.SendText(Texts.PvpAlreadyAsked, to.Name);
+                    if (asked) from.SendText(Texts.Duels.AlreadyAsked, to.Name);
                     return;
                 }
 
@@ -134,33 +140,33 @@ public sealed class PvpManager
                 // The original starts such a duel and then lets neither hit the other (a party never fights itself)
                 if (from.Party is not null && from.Party == to.Party)
                 {
-                    from.SendText(Texts.PvpSameParty, to.Name);
+                    from.SendText(Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
                 if (_blocked.Contains(toPid))
                 {
-                    from.SendText(Texts.PvpBlocked, to.Name);
+                    from.SendText(Texts.Duels.Blocked, to.Name);
                     return;
                 }
 
                 var now = _time.GetTimestamp();
                 if (Waiting(fromPid) >= MaxWaiting)
                 {
-                    from.SendText(Texts.PvpTooMany, MaxWaiting);
+                    from.SendText(Texts.Duels.TooMany, MaxWaiting);
                     return;
                 }
 
                 if (_lastAsk.TryGetValue(fromPid, out var lastAsk) && _time.GetElapsedTime(lastAsk, now) < AskerWait)
                 {
-                    from.SendText(Texts.PvpAskerBusy);
+                    from.SendText(Texts.Duels.AskerBusy);
                     return;
                 }
 
                 if (_lastPair.TryGetValue((fromPid, toPid), out var lastPair) &&
                     _time.GetElapsedTime(lastPair, now) < PairWait)
                 {
-                    from.SendText(Texts.PvpTargetBusy, to.Name);
+                    from.SendText(Texts.Duels.TargetBusy, to.Name);
                     return;
                 }
 
@@ -184,13 +190,13 @@ public sealed class PvpManager
         Broadcast(duel, state);
         if (started)
         {
-            from.SendText(Texts.PvpStarted, to.Name);
-            to.SendText(Texts.PvpStarted, from.Name);
+            from.SendText(Texts.Duels.Started, to.Name);
+            to.SendText(Texts.Duels.Started, from.Name);
         }
         else
         {
-            to.SendText(Texts.PvpChallenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
-            from.SendText(Texts.PvpChallengeSent, to.Name);
+            to.SendText(Texts.Duels.Challenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
+            from.SendText(Texts.Duels.ChallengeSent, to.Name);
         }
     }
 
@@ -208,7 +214,7 @@ public sealed class PvpManager
         {
             if (!_duels.TryGetValue(Key(from.Player.Id, other.Player.Id), out var found) || found.IsFight)
             {
-                from.SendText(Texts.PvpNothingToRefuse, other.Name);
+                from.SendText(Texts.Duels.NothingToRefuse, other.Name);
                 return;
             }
 
@@ -218,8 +224,8 @@ public sealed class PvpManager
         }
 
         Broadcast(duel, Ended);
-        from.SendText(withdrawn ? Texts.PvpWithdrawnYou : Texts.PvpRefusedYou, other.Name);
-        other.SendText(withdrawn ? Texts.PvpWithdrawn : Texts.PvpRefused, from.Name);
+        from.SendText(withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
+        other.SendText(withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
     }
 
     /// <summary>Same map and inside the view distance, the range in which players see each other</summary>
@@ -266,9 +272,9 @@ public sealed class PvpManager
     }
 
     /// <summary>
-    /// Whether one player may hit another, like the original's attack check for players: another empire
-    /// always; a duel being fought always, even for two who joined one party after it began; otherwise the same
-    /// party never; otherwise no. Each hit of a duel keeps it alive.
+    /// Whether one player may hit another, like the original's attack check for players: a guild at war with the
+    /// victim's guild always; another empire always; a duel being fought always, even for two who joined one party after
+    /// it began; otherwise no. Each hit of a duel keeps it alive.
     /// </summary>
     // ponytail: PK modes (free/guild/revenge) and alignment are not implemented, so in the same empire only a duel
     // allows a hit, as in the original's default peace mode.
@@ -277,6 +283,7 @@ public sealed class PvpManager
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(victim);
         if (attacker == victim) return false;
+        if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
         if (attacker.Empire != victim.Empire) return true;
 
         lock (_lock)
@@ -371,6 +378,21 @@ public sealed class PvpManager
         foreach (var duel in ended) Broadcast(duel, Ended, leaving: player);
     }
 
+    /// <summary>
+    /// The session of the player ended (logout, quit, lost connection): the block is forgotten, so the set does not keep the id of every
+    /// player who ever blocked duels. Not called at a warp: the player is still playing, and gets the duels back only by asking.
+    /// </summary>
+    public void Forget(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        lock (_lock) _blocked.Remove(player.Player.Id);
+    }
+
+    internal bool IsBlocked(uint pid)
+    {
+        lock (_lock) return _blocked.Contains(pid);
+    }
+
     internal bool IsFight(uint pidA, uint pidB)
     {
         lock (_lock) return _duels.TryGetValue(Key(pidA, pidB), out var duel) && duel.IsFight;
@@ -393,8 +415,8 @@ public sealed class PvpManager
         Broadcast(duel, Ended);
         var (high, low) = (_world.GetPlayerByPid(duel.High), _world.GetPlayerByPid(duel.Low));
         if (high is null || low is null) return TimeSpan.Zero;
-        high.SendText(Texts.PvpExpired, low.Name);
-        low.SendText(Texts.PvpExpired, high.Name);
+        high.SendText(Texts.Duels.Expired, low.Name);
+        low.SendText(Texts.Duels.Expired, high.Name);
         return TimeSpan.Zero;
     }
 

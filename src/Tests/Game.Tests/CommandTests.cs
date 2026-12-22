@@ -382,9 +382,9 @@ public class CommandTests : IAsyncLifetime
         var maxAttack = _player.GetPoint(EPoint.MAX_ATTACK_DAMAGE);
         var sentMessages = (_connection as MockedGameConnection).SentMessages;
 
-        sentMessages.Should().ContainEquivalentOf(new ChatOutcoming { Message = $"Weapon Damage: 10-16" }, Config);
+        sentMessages.Should().ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.WeaponDamage.Format(Language.Pt, 10, 16) }, Config);
         sentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = $"Attack Damage: {minAttack}-{maxAttack}" }, Config);
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.AttackDamage.Format(Language.Pt, minAttack, maxAttack) }, Config);
         return;
 
         EquivalencyOptions<ChatOutcoming> Config(EquivalencyOptions<ChatOutcoming> cfg) =>
@@ -443,7 +443,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/give missing 1 10");
 
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = "Target not found" },
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.TargetNotFound.Format(Language.Pt) },
                 cfg => cfg.Including(x => x.Message));
     }
 
@@ -482,20 +482,87 @@ public class CommandTests : IAsyncLifetime
     [Fact]
     public async Task PickupGold_AboveIntMaxValue_AddsGoldAsync()
     {
-        var map = Substitute.For<IMap>();
-        _player.Map = map;
+        var (map, groundItem) = YangOnTheGround(1_900_000_000u);
         _player.SetPoint(EPoint.GOLD, 10);
-        var groundItem = Substitute.For<IGroundItem>();
-        groundItem.Item.Returns(new ItemInstance { ItemId = 1 });
-        groundItem.Amount.Returns(2_500_000_000u);
-        groundItem.TryClaim().Returns(true);
-        groundItem.PositionX.Returns(_player.PositionX);
-        groundItem.PositionY.Returns(_player.PositionY);
 
         await _player.PickupAsync(groundItem);
 
-        _player.GetPoint(EPoint.GOLD).Should().Be(2_500_000_010u);
+        _player.GetPoint(EPoint.GOLD).Should().Be(1_900_000_010u);
         map.Received(1).DespawnEntity(groundItem);
+    }
+
+    private (IMap Map, IGroundItem Ground) YangOnTheGround(uint amount)
+    {
+        var map = Substitute.For<IMap>();
+        _player.Map = map;
+        var groundItem = Substitute.For<IGroundItem>();
+        groundItem.Item.Returns(new ItemInstance { ItemId = 1 });
+        groundItem.Amount.Returns(amount);
+        groundItem.TryClaim().Returns(true);
+        groundItem.PositionX.Returns(_player.PositionX);
+        groundItem.PositionY.Returns(_player.PositionY);
+        return (map, groundItem);
+    }
+
+    // The limit at the edges (YangLimit): a character ends below 2,000,000,000; the pile stays whole on the ground when it would pass
+    [Theory]
+    [InlineData(1_999_999_000u, 999u, true)] // ends at 1,999,999,999: the most
+    [InlineData(1_999_999_000u, 1_000u, false)] // ends at the limit: refused
+    [InlineData(0u, 1_999_999_999u, true)]
+    [InlineData(0u, 2_000_000_000u, false)]
+    [InlineData(2_000_000_000u, 1u, false)] // at the limit already: nothing more
+    [InlineData(3_000_000_000u, 1u, false)] // above it (an old character): keeps what it has, gains nothing
+    public async Task PickupGold_StopsAtTheLimit_AndLeavesThePileWholeAsync(uint has, uint amount, bool taken)
+    {
+        var (map, groundItem) = YangOnTheGround(amount);
+        _player.SetPoint(EPoint.GOLD, has);
+
+        await _player.PickupAsync(groundItem);
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(taken ? has + amount : has);
+        map.Received(taken ? 1 : 0).DespawnEntity(groundItem);
+        groundItem.Received(taken ? 1 : 0).TryClaim(); // refused before the claim: it is free for anyone
+    }
+
+    [Fact]
+    public async Task PickupGold_AboveTheLimit_GainsAgainOnceBelowItAsync()
+    {
+        var (_, groundItem) = YangOnTheGround(5);
+        _player.SetPoint(EPoint.GOLD, 2_500_000_000u);
+        await _player.PickupAsync(groundItem);
+        _player.GetPoint(EPoint.GOLD).Should().Be(2_500_000_000u);
+
+        _player.SetPoint(EPoint.GOLD, 100);
+        await _player.PickupAsync(groundItem);
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(105);
+    }
+
+    [Theory]
+    [InlineData(1_999_999_990u, 9, 1_999_999_999u)]
+    [InlineData(1_999_999_990u, 10, 1_999_999_990u)]
+    public async Task GoldCommand_FollowsTheSameLimitAsync(uint has, int add, uint expected)
+    {
+        _player.SetPoint(EPoint.GOLD, has);
+
+        await _commandManager.HandleAsync(_connection, $"/gold {add}");
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("1999999999", 1_999_999_999u)]
+    [InlineData("2000000000", 100u)] // not changed
+    public async Task SetCommand_Gold_FollowsTheSameLimitAsync(string value, uint expected)
+    {
+        var world = await PrepareWorldAsync();
+        world.SpawnEntity(_player);
+        world.Update(Tick());
+        _player.SetPoint(EPoint.GOLD, 100);
+
+        await _commandManager.HandleAsync(_connection, $"/set \"{_player.Name}\" gold {value}");
+
+        _player.GetPoint(EPoint.GOLD).Should().Be(expected);
     }
 
     [Fact]
@@ -673,7 +740,7 @@ public class CommandTests : IAsyncLifetime
         messages.Should().HaveCountGreaterThan(1);
         messages.Select(x => x.Message).Should().Contain(["- /stat_reset", "- /stat_reset_full", "- /stat-"]);
         messages[0].Should().BeEquivalentTo(
-            new ChatOutcoming { Message = "The following commands are available", MessageType = ChatMessageType.INFO },
+            new ChatOutcoming { Message = CommandTexts.HelpHeader.Format(Language.Pt), MessageType = ChatMessageType.INFO },
             cfg => cfg
                 .Including(x => x.Message)
                 .Using<string>(ctx => ctx.Subject.Should().StartWith(ctx.Expectation)).WhenTypeIs<string>()
@@ -716,7 +783,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/kick something");
 
         (_connection as MockedGameConnection).SentMessages.Should()
-            .ContainEquivalentOf(new ChatOutcoming { Message = "Target not found" },
+            .ContainEquivalentOf(new ChatOutcoming { Message = Texts.Gm.TargetNotFound.Format(Language.Pt) },
                 cfg => cfg.Including(x => x.Message));
     }
 
@@ -1037,7 +1104,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(5);
         _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .Contain(m => m.Message == StatValCommand.PolymorphedMessage);
+            .Contain(m => m.Message.Is(Texts.Commands.StatusWhileTransformed));
     }
 
     // S2-06: /stat- gives the point back and uses one reset; HT takes the max HP down with it
@@ -1142,7 +1209,7 @@ public class CommandTests : IAsyncLifetime
         await _player.ReloadPermissionsAsync();
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "Permissions reloaded" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.PermissionsReloaded.Format(Language.Pt) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1164,7 +1231,7 @@ public class CommandTests : IAsyncLifetime
         await commandRepo.DidNotReceive().GetGroupsForPlayerAsync(Arg.Any<uint>());
         await cacheManager.DidNotReceive().KeysAsync(Arg.Any<string>());
         var messages = ((MockedGameConnection)_connection).SentMessages.Select(x => x.Message).ToList();
-        messages.Should().HaveCount(50).And.OnlyContain(x => x == "You don't have enough permission to use this command");
+        messages.Should().HaveCount(50).And.OnlyContain(x => x.Is(CommandTexts.NoPermission));
     }
 
     [Fact]
@@ -1177,7 +1244,7 @@ public class CommandTests : IAsyncLifetime
         await _commandManager.HandleAsync(_connection, "/makeguild Test");
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainSingle(x =>
-            x.Message == "You don't have enough permission to use this command");
+            x.Message.Is(CommandTexts.NoPermission));
     }
 
     [Fact]
@@ -1219,7 +1286,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.LEVEL).Should().Be(2);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 2" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 2) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1232,7 +1299,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.LEVEL).Should().Be(11);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 11" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 11) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1249,7 +1316,7 @@ public class CommandTests : IAsyncLifetime
         player2.GetPoint(EPoint.LEVEL).Should().Be(5);
 
         ((MockedGameConnection)_connection).SentMessages.Should().ContainEquivalentOf(
-            new ChatOutcoming { Message = "You have advanced to level 5" }, cfg => cfg.Including(x => x.Message));
+            new ChatOutcoming { Message = Texts.Gm.Advanced.Format(Language.Pt, 5) }, cfg => cfg.Including(x => x.Message));
     }
 
     [Fact]
@@ -1374,7 +1441,7 @@ public class CommandTests : IAsyncLifetime
         // the command manager catches the exception and answers with this chat line, so check it is not sent
         await _commandManager.HandleAsync(_connection, $"/skillup {(uint)SKILL_ID}");
         ((MockedGameConnection)_connection).SentMessages.Should()
-            .NotContain(x => x.Message.StartsWith("Failed to execute command"));
+            .NotContain(x => x.Message.Is(CommandTexts.Failed));
     }
 
     // Leadership (vnum 121), a passive skill outside the skill groups
@@ -1480,7 +1547,7 @@ public class CommandTests : IAsyncLifetime
         LeadershipLevel.Should().Be(lucky ? ESkillLevel.NORMAL01 : ESkillLevel.UNLEARNED,
             "below M1 every read that succeeds levels up");
         var failed = ((MockedGameConnection)_connection).SentMessages.OfType<ChatOutcoming>()
-            .Any(m => m.Message == "Não conseguiste ler o livro de habilidade.");
+            .Any(m => m.Message.Is(Texts.Skills.BookFailed));
         failed.Should().Be(!lucky);
     }
 
@@ -1569,7 +1636,7 @@ public class CommandTests : IAsyncLifetime
         LeadershipLevel.Should().Be(noDelay ? ESkillLevel.NORMAL02 : ESkillLevel.NORMAL01);
         HasBookAffect(PlayerSkills.NoBookDelayAffect).Should().BeFalse();
         ((MockedGameConnection)_connection).SentMessages.OfType<ChatOutcoming>()
-            .Any(m => m.Message.StartsWith("Ainda não podes ler este livro de habilidade", StringComparison.Ordinal))
+            .Any(m => m.Message.Is(Texts.Skills.BookTooSoon))
             .Should().Be(!noDelay);
     }
 
@@ -2403,7 +2470,7 @@ public class CommandTests : IAsyncLifetime
     private void ShouldAllBeSentFrom(int thread)
     {
         var connection = (MockedGameConnection)_connection;
-        connection.SentMessages.Should().NotContain(x => x.Message.StartsWith("Failed to execute command"));
+        connection.SentMessages.Should().NotContain(x => x.Message.Is(CommandTexts.Failed));
         connection.SentOn.Should().OnlyContain(t => t == thread, "what the work sends, it sends from the tick");
     }
 

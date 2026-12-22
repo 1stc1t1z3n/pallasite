@@ -23,6 +23,10 @@ internal sealed class ItemManager : IItemManager, ILoadable
     private readonly IFileProvider _fileProvider;
     private readonly IOptions<GameOptions> _options;
     private ImmutableArray<ItemData> _items;
+
+    /// <summary>All of them, for the tools</summary>
+    internal ImmutableArray<ItemData> Items => _items;
+
     private FrozenDictionary<uint, ItemData> _byId = FrozenDictionary<uint, ItemData>.Empty; // read in the tick
 
     static ItemManager()

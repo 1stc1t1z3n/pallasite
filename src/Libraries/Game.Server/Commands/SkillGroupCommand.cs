@@ -17,24 +17,24 @@ public class SkillGroupCommand : ICommandHandler<SkillGroupCommandOptions>
 
         if (player.GetPoint(EPoint.LEVEL) < PlayerSkills.MINIMUM_LEVEL)
         {
-            player.SendChatInfo($"You must reach level {PlayerSkills.MINIMUM_LEVEL} to choose a skill path.");
+            player.SendText(Texts.Commands.SkillGroupLevel, PlayerSkills.MINIMUM_LEVEL);
             return Task.CompletedTask;
         }
 
         if ((byte)player.Player.SkillGroup != 0)
         {
-            player.SendChatInfo("You have already chosen your skill path. It cannot be changed.");
+            player.SendText(Texts.Commands.SkillGroupChosen);
             return Task.CompletedTask;
         }
 
         if (!Enums.TryToObject<ESkillGroup>(context.Arguments.Group, out var group, EnumValidation.IsDefined))
         {
-            player.SendChatInfo("Invalid group. Use /skillgroup 1 or /skillgroup 2.");
+            player.SendText(Texts.Commands.SkillGroupUsage);
             return Task.CompletedTask;
         }
 
         player.Skills.SetSkillGroup(group);
-        player.SendChatInfo("Skill path chosen! Open the Skill window (K) and start leveling your skills.");
+        player.SendText(Texts.Commands.SkillGroupDone);
 
         return Task.CompletedTask;
     }

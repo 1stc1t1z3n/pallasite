@@ -24,7 +24,7 @@ public class MallNotAvailableHandler :
 
     private static Task SayAsync(IGameConnection connection)
     {
-        connection.Player?.SendText(Texts.MallNotAvailable);
+        connection.Player?.SendText(Texts.Storage.MallNotAvailable);
         return Task.CompletedTask;
     }
 }
@@ -46,7 +46,7 @@ public class PrivateShopNotAvailableHandler :
 
     private static Task SayAsync(IGameConnection connection)
     {
-        connection.Player?.SendText(Texts.PrivateShopNotAvailable);
+        connection.Player?.SendText(Texts.PrivateShops.SearchNotAvailable);
         return Task.CompletedTask;
     }
 }
@@ -60,7 +60,6 @@ public class IgnoredClientPacketsHandler :
     IGamePacketHandler<DragonSoulRefineRequest>,
     IGamePacketHandler<QuestConfirmAnswer>,
     IGamePacketHandler<ScriptSelectItem>,
-    IGamePacketHandler<PartySetState>,
     IGamePacketHandler<PartyUseSkill>,
     IGamePacketHandler<GuildRemoveMemberRequest>,
     IGamePacketHandler<GuildChangeMemberGrade>,
@@ -78,7 +77,6 @@ public class IgnoredClientPacketsHandler :
     public Task ExecuteAsync(GamePacketContext<DragonSoulRefineRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<QuestConfirmAnswer> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<ScriptSelectItem> ctx, CancellationToken token = default) => Task.CompletedTask;
-    public Task ExecuteAsync(GamePacketContext<PartySetState> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<PartyUseSkill> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildRemoveMemberRequest> ctx, CancellationToken token = default) => Task.CompletedTask;
     public Task ExecuteAsync(GamePacketContext<GuildChangeMemberGrade> ctx, CancellationToken token = default) => Task.CompletedTask;

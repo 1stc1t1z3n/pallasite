@@ -425,8 +425,8 @@ public partial class ItemDropPersistenceTests
 
         (await StoredAsync()).Should().BeEmpty();
         _player.Inventory.Items.Should().Contain(item);
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Texts.StorageCannotStore.Format(Language.Pt)
-            || x.Message == Texts.StorageCannotStore.Format(Language.En));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Texts.Storage.CannotStore.Format(Language.Pt)
+            || x.Message == Texts.Storage.CannotStore.Format(Language.En));
     }
 
     [Fact]

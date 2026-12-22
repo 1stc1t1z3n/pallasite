@@ -29,7 +29,7 @@ public class PartyLeaveHandler : IGamePacketHandler<PartyLeave>
         var targetId = ctx.Packet.Pid == 0 ? requester.Player.Id : ctx.Packet.Pid;
         if (targetId != requester.Player.Id && party.LeaderId != requester.Player.Id)
         {
-            requester.SendChatInfo("<Grupo> Só o líder pode expulsar membros do grupo.");
+            requester.SendText(Texts.Party.LeaderKicksOnly);
             return Task.CompletedTask;
         }
 
@@ -40,9 +40,9 @@ public class PartyLeaveHandler : IGamePacketHandler<PartyLeave>
         var world = requester.Map!.World;
         if (!disbanded)
         {
-            world.GetPlayerByPid(targetId)?.SendChatInfo(targetId == requester.Player.Id
-                ? "<Grupo> Saíste do grupo."
-                : "<Grupo> Foste expulso do grupo.");
+            world.GetPlayerByPid(targetId)?.SendText(targetId == requester.Player.Id
+                ? Texts.Party.YouLeft
+                : Texts.Party.YouWereKicked);
         }
 
         PartyRules.NotifyRemoval(before, disbanded, targetId, world);

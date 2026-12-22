@@ -16,7 +16,7 @@ public class LogoutCommand : ICommandHandler
 
     public async Task ExecuteAsync(CommandContext context)
     {
-        context.Player.SendChatInfo("Logging out. Please wait.");
+        context.Player.SendText(Texts.Commands.LoggingOut);
         await _world.DespawnPlayerAsync(context.Player);
         // the close ends the session: it frees the account key only while the key is this session's
         context.Player.Disconnect();

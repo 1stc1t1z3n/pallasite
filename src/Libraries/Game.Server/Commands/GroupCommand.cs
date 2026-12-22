@@ -36,7 +36,7 @@ public class GroupCommand : ICommandHandler<GroupCommandOptions>
         var group = _world.GetGroup(context.Arguments.GroupId);
         if (group is null)
         {
-            context.Player.SendChatInfo("No monster group found with the specified id");
+            context.Player.SendText(Texts.Gm.NoMonsterGroup);
             return Task.CompletedTask;
         }
 
@@ -59,7 +59,7 @@ public class GroupCommand : ICommandHandler<GroupCommandOptions>
 
             if (map is null)
             {
-                context.Player.SendChatInfo("Map could not be found. This shouldn't happen");
+                context.Player.SendText(Texts.Gm.MapNotFound);
                 return Task.CompletedTask;
             }
 

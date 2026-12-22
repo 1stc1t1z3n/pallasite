@@ -738,7 +738,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var now = HitClock;
         if (_lastSafeZoneNotice is { } last && now - last < SafeZoneNoticeInterval) return;
         _lastSafeZoneNotice = now;
-        this.SendChatInfo("Zona segura: aqui não podes atacar outros jogadores.");
+        this.SendText(Texts.Combat.SafeZone);
     }
 
     public override int Damage(IEntity attacker, EDamageType damageType, int damage)
@@ -755,7 +755,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var dealt = base.Damage(attacker, damageType, damage);
         if (!wasDead && Dead && attacker is IPlayerEntity killer)
         {
-            PunishMurder(killer, duel: _pvp.Died(this, killer));
+            // a duel death scores nothing for a war; a war kill is no murder
+            var duel = _pvp.Died(this, killer);
+            PunishMurder(killer, duel: duel || _pvp.WarKill(killer, this));
         }
 
         return dealt;
@@ -772,7 +774,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!AlignmentRules.IsMurder(killer.Empire == Empire, duel, Alignment)) return;
         if (AlignmentRules.Spared(RollInclusive(1, 100), killer.Alignment))
         {
-            killer.SendChatInfo("Tiveste sorte: a tua graduação não desceu.");
+            killer.SendText(Texts.Combat.RankSpared);
             return;
         }
 
@@ -820,6 +822,34 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// The attacker role (BAL-13): while the leader is online, alive, on this map and under 5,000 units away, each physical hit gets
+    /// the flat bonus of the leader's leadership level, to the first attackers up to what that level allows (two, three at P). The role is
+    /// kept while the leader is away; only the bonus stops.
+    /// Looked at on each hit; nothing is allocated.
+    /// </summary>
+    internal int PartyBonus => PartyAttackBonus();
+
+    protected override int PartyAttackBonus()
+    {
+        var party = Party;
+        if (party is null || party.LeaderId == Player.Id) return 0;
+        var attackers = party.Attackers;
+        var index = -1;
+        for (var i = 0; i < attackers.Count; i++)
+        {
+            if (attackers[i] == Player.Id) index = i;
+        }
+
+        if (index < 0 || FindOnline(party.LeaderId) is not { Dead: false } leader || !ReferenceEquals(leader.Map, Map)) return 0;
+        long dx = leader.PositionX - PositionX, dy = leader.PositionY - PositionY;
+        if (dx * dx + dy * dy >= PartyRoles.RangeSquared) return 0;
+        var leadership = leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
+        // roles are given in order: when the leader's leadership falls below P (or another leads) a third attacker keeps the role
+        // but not the bonus, which goes to the first two only
+        return index < PartyRoles.MaxAttackers(leadership) ? PartyRoles.AttackBonus(leadership) : 0;
     }
 
     /// <summary>A player of this world by its character id (null: not online)</summary>
@@ -886,7 +916,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             // no core has a map there: it does not exist, or the core of that map has not registered yet. Either way
             // there is nowhere to send the player: it stays where it is, and nothing of it changes
             _logger.LogWarning("Warp of {Name} to {X}|{Y} refused: no core has a map there (yet)", Name, x, y);
-            this.SendChatInfo("Não é possível viajar para esse local neste momento.");
+            this.SendText(Texts.Travel.CannotTravel);
             return;
         }
 
@@ -1268,7 +1298,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (Player.Level < _chat.ShoutMinLevel)
         {
-            this.SendChatInfo($"Precisas de ser nível {_chat.ShoutMinLevel} para poderes usar o Chamar.");
+            this.SendText(Texts.Chat.ShoutMinLevel, _chat.ShoutMinLevel);
             return false;
         }
 
@@ -1884,7 +1914,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (Player.Level >= PlayerSkills.MINIMUM_LEVEL && (byte)Player.SkillGroup == 0)
         {
-            this.SendChatInfo("Já podes escolher o teu caminho de habilidades! Abre a janela de Habilidades (K) e escolhe o Grupo 1 ou o Grupo 2.");
+            this.SendText(Texts.Skills.ChooseGroup);
         }
 
         // todo: animation (I think this actually is a quest sent by the server on character login and not an actual packet at this stage)
@@ -2975,7 +3005,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // to end.
         if (!string.IsNullOrEmpty(groundItem.OwnerName) && !string.Equals(groundItem.OwnerName, Name))
         {
-            this.SendChatInfo("Este item não é teu.");
+            this.SendText(Texts.Items.NotYours);
+            return;
+        }
+
+        // Yang that would take the character to the limit stays on the ground, whole: nothing is split or lost, and the
+        // pile is picked up when there is room (YangLimit)
+        if (groundItem.Item.ItemId == 1 && YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), groundItem.Amount))
+        {
+            this.SendText(Texts.Items.PickupTooMuchYang);
             return;
         }
 
@@ -3035,19 +3073,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (result.Stored == 0)
         {
             groundItem.ReleaseClaim();
-            this.SendText(Texts.BagFull);
+            this.SendText(Texts.Items.InventoryFull);
             return;
         }
 
-        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? "?";
+        var itemName = _itemManager.GetItem(item.ItemId)?.TranslatedName ?? Texts.Items.UnknownItem.Format(this.Language);
         if (item.Count > 0 && !result.Placed)
         {
             groundItem.ReleaseClaim(); // some of it joined a stack: the rest waits on the ground
-            this.SendText(Texts.PickedUpPartly, result.Stored, itemName);
+            this.SendText(Texts.Items.PickedUpPartly, result.Stored, itemName);
             return;
         }
 
-        this.SendText(Texts.PickedUp, result.Stored, itemName);
+        this.SendText(Texts.Items.PickedUp, result.Stored, itemName);
         Map.DespawnEntity(groundItem);
     }
 
@@ -3063,7 +3101,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (_dropsInWindow >= MAX_DROPS_PER_SECOND)
         {
-            this.SendChatInfo("Estás a largar itens depressa demais.");
+            this.SendText(Texts.Items.DroppingTooFast);
             return false;
         }
 
@@ -3088,7 +3126,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (PendingTrades > 0)
         {
-            this.SendChatInfo("A troca ainda está a ser guardada. Tenta outra vez daqui a pouco.");
+            this.SendText(Texts.Trade.StillSaving);
             return;
         }
 
@@ -3131,6 +3169,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Visiting?.Leave(this);
         CancelTrade(TradeEnd.Left);
         _pvp.Leave(this);
+        if (WarpTo is null) _pvp.Forget(this); // the session ends here; at a warp the player goes on, and keeps the block
     }
 
     public async Task OnDespawnAsync()
@@ -3859,23 +3898,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         var left = !withTimeLeft || block.Duration <= 0 ? 0
             : _events.Remaining(block.ExpiryEventId) is { } time ? (int)Math.Ceiling(time.TotalSeconds) : 0;
-        this.SendChatInfo(ChatBlockMessage(left));
+        var (text, a, b, c) = ChatBlock(left);
+        this.SendText(text, a, b, c);
         return true;
     }
 
-    /// <summary>The original's chat block message, with its Portuguese texts</summary>
-    internal static string ChatBlockMessage(int seconds)
+    /// <summary>The original's chat block message: its text, and the numbers it names in their order</summary>
+    internal static (Text Text, int A, int B, int C) ChatBlock(int seconds)
     {
-        if (seconds <= 0) return "O teu Chat está bloqueado.";
+        if (seconds <= 0) return (Texts.Chat.Blocked, 0, 0, 0);
 
         int hours = seconds / 3600, minutes = seconds % 3600 / 60;
         seconds %= 60;
         return (hours, minutes) switch
         {
-            (> 0, > 0) => $"Faltam {hours} horas, {minutes} minutos e {seconds} segundos para o bloqueio de chat passar.",
-            (> 0, _) => $"Faltam {hours} horas e {seconds} segundos para o teu bloqueio de chat passar.",
-            (_, > 0) => $"Faltam {minutes} minutos e {seconds} segundos para o teu bloqueio de chat passar.",
-            _ => $"Faltam {seconds} segundos para o bloqueio do chat acabar.",
+            (> 0, > 0) => (Texts.Chat.BlockedHoursMinutesSeconds, hours, minutes, seconds),
+            (> 0, _) => (Texts.Chat.BlockedHoursSeconds, hours, seconds, 0),
+            (_, > 0) => (Texts.Chat.BlockedMinutesSeconds, minutes, seconds, 0),
+            _ => (Texts.Chat.BlockedSeconds, seconds, 0, 0),
         };
     }
 

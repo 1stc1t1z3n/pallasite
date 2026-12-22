@@ -24,7 +24,7 @@ public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
         var guild = await _guildManager.GetGuildByNameAsync(context.Arguments.GuildName);
         if (guild is null)
         {
-            context.Player.SendChatInfo("Guild not found");
+            context.Player.SendText(Texts.Guild.NotFound);
             return;
         }
 
@@ -34,6 +34,7 @@ public class GuildDeleteCommand : ICommandHandler<GuildDeleteCommandOptions>
 
         await _guildManager.RemoveGuildAsync(guild.Id);
         await _services.GetRequiredService<GuildSync>().AnnounceRemovedAsync(guild.Id);
+        _services.GetService<GuildWars.GuildWarManager>()?.GuildGone(guild.Id, guild.Name); // its wars go with it
 
         if (onlineMembers is not null)
             foreach (var member in onlineMembers)

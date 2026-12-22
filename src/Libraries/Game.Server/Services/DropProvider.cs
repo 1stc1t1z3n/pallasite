@@ -24,13 +24,22 @@ namespace Pallasite.Game.Services;
 
 internal sealed class DropProvider : IDropProvider, ILoadable
 {
-    private static readonly Encoding FileEncoding = Encoding.GetEncoding("EUC-KR");
+    private static readonly Encoding FileEncoding = CodePagesEncodingProvider.Instance.GetEncoding("EUC-KR")!;
     private readonly Dictionary<uint, MonsterItemGroup> _monsterDrops = new();
     private readonly Dictionary<uint, DropItemGroup> _itemDrops = new();
 
     private const string COMMON_DROP_ITEM_FILE = "common_drop_item.txt";
     private const string ETC_DROP_ITEM_FILE = "etc_drop_item.txt";
     private const string MOB_DROP_ITEM_FILE = "mob_drop_item.txt";
+
+    /// <summary>What the chance of a drop is drawn against (1 to this), without bonuses</summary>
+    internal const int DropRange = 4_000_000;
+
+    /// <summary>The same for the drops of a level group, which no bonus and no level difference changes</summary>
+    internal const int LevelDropRange = 1_000_000;
+
+    /// <summary>The grade of a spirit stone is drawn from 0 to this, less one; each grade is <see cref="StoneGradeStep"/> item numbers up</summary>
+    internal const int StoneGradeRolls = 101, StoneGradeStep = 100;
 
     private readonly ILogger<DropProvider> _logger;
     private readonly IItemManager _itemManager;
@@ -232,7 +241,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     #endregion
 
-    public (int deltaPercentage, int dropRange) CalculateDropPercentages(IPlayerEntity player, MonsterEntity monster)
+    public (int deltaPercentage, int dropRange, int yangDelta) CalculateDropPercentages(IPlayerEntity player, MonsterEntity monster)
     {
         ArgumentNullException.ThrowIfNull(monster);
         ArgumentNullException.ThrowIfNull(player);
@@ -283,19 +292,31 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             _logger.LogDebug("Player has irremovable gloves OR removeable gloves and mall item bonus");
         }
 
-        // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
-        // item a monster or a stone drops by chance (docs/design/drop-rates.md)
-        deltaPercentage = RatesOptions.Scale(deltaPercentage, _rates.Item);
-
         var itemDropBonus = (int)Math.Min(100, player.GetPoint(EPoint.ITEM_DROP_BONUS));
 
         var empireBonusDrop = 0; // todo: implement server / empire rates
 
-        var dropRange = 4_000_000;
-        dropRange = dropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
+        var dropRange = DropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
 
-        return ((int)Math.Clamp(deltaPercentage, 0, MaxDelta), dropRange);
+        // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
+        // item a monster or a stone drops by chance (docs/design/drop-rates.md)
+        // yangDelta: the same chance without that rate, for an item number 1 in a table (see TableDelta)
+        return (Delta(deltaPercentage, _rates.Item), dropRange, Delta(deltaPercentage, 100));
     }
+
+    /// <summary>
+    /// The delta of a table entry: the kill's with the server rate of the items, but the kill's without it
+    /// (<paramref name="yangDelta"/>) for an item number 1, which is yang. The yang of a table follows <c>GoldAmount</c> in its
+    /// amount (<see cref="TableYangAmount"/>); its chance would count the rate of the items twice for whoever sets "yang x2" and
+    /// "items x2". Both come from <see cref="CalculateDropPercentages"/>, so an item rate of 0 stops the items and not this yang.
+    /// </summary>
+    internal static int TableDelta(uint itemId, int delta, int yangDelta) => itemId == GOLD_VNUM ? yangDelta : delta;
+
+    /// <summary>The amount of a drop of item number 1 (yang) in a table, after <c>Game:Rates:GoldAmount</c>, like the piles of a kill</summary>
+    public uint TableYangAmount(uint amount) => YangLimit.CutAmount(RatesOptions.Scale(amount, _rates.GoldAmount));
+
+    /// <summary>What the chances of the tables are multiplied by, in percent, with the server's rate of the items in it</summary>
+    internal static int Delta(long percent, int itemRate) => (int)Math.Clamp(RatesOptions.Scale(percent, itemRate), 0, MaxDelta);
 
     /// <summary>
     /// The original's drop percentage by level difference (for bosses or the rest): the table entry for
@@ -369,7 +390,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             {
                 // gold needs no proto: it never becomes an inventory item, the pickup adds the amount to the gold
                 drops.Add(new GoldDrop(new ItemInstance { ItemId = GOLD_VNUM, Count = 1 },
-                    (uint)Math.Min(amount, uint.MaxValue), offsetX, offsetY));
+                    YangLimit.CutAmount(amount), offsetX, offsetY));
             }
         }
 
@@ -431,10 +452,22 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     internal static int Chance(double tableChance, int delta, double factor) =>
         (int)Math.Clamp(Math.Floor(tableChance * delta * factor), 0, int.MaxValue);
 
+    // One function for each table, used here and by the wiki export (Tools/Pallasite.WikiExport), so that it says what the game does.
+    // All are drawn against DropRange; delta is the one of Delta.
+
+    /// <summary>The common drops, the "drop" groups and the drops of any monster</summary>
+    internal static int TableChance(double chance, int delta) => Chance(chance, delta, 1.0 / 100);
+
+    /// <summary>That a "kill" group gives one of its items; which one is <see cref="MonsterItemGroup.GetOneIndex"/></summary>
+    internal static int KillGroupChance(uint minKillCount, int delta) => Chance(40000.0 / minKillCount, delta, 1);
+
+    /// <summary>That a metin gives a spirit stone; <paramref name="dropChance"/> is in percent</summary>
+    internal static int MetinChance(int dropChance, int delta) => Chance(dropChance, delta, 400);
+
     /// <summary>The dice range is 4,000,000 and a table chance is at least 1: past this delta every roll passes, so it is the most that counts</summary>
     internal const int MaxDelta = 400_000_000;
 
-    public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta,
+    public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta, int yangDelta,
         int range)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -444,7 +477,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var commonDrops = this.GetPossibleCommonDropsForPlayer(player, monster.Rank);
         foreach (var drop in commonDrops)
         {
-            var percent = Chance(drop.Chance, delta, 1.0 / 100);
+            var percent = TableChance(drop.Chance, TableDelta(drop.ItemProtoId, delta, yangDelta));
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -483,7 +516,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         return [.. items];
     }
 
-    public ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int range)
+    public ImmutableArray<ItemInstance> CalculateDropItemGroupItems(MonsterEntity monster, int delta, int yangDelta, int range)
     {
         ArgumentNullException.ThrowIfNull(monster);
         var items = new List<ItemInstance>();
@@ -493,7 +526,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         {
             foreach (var drop in mobItemGroupDrops.Drops)
             {
-                var percent = Chance(drop.Chance, delta, 1.0 / 100);
+                var percent = TableChance(drop.Chance, TableDelta(drop.ItemProtoId, delta, yangDelta));
                 var target = _random.Next(1, range + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
@@ -541,7 +574,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         if (mobDrops is not { IsEmpty: false }) return [];
 
         var items = new List<ItemInstance>();
-        var percent = Chance(40000.0 / mobDrops.MinKillCount, delta, 1);
+        var percent = KillGroupChance(mobDrops.MinKillCount, delta);
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -584,7 +617,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             foreach (var drop in levelDrop.Drops)
             {
                 var percent = drop.Chance;
-                var target = _random.Next(1, 1_000_000 + 1);
+                var target = _random.Next(1, LevelDropRange + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
@@ -614,14 +647,14 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         return [.. items];
     }
 
-    public ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int range)
+    public ImmutableArray<ItemInstance> CalculateEtcDropItems(MonsterEntity monster, int delta, int yangDelta, int range)
     {
         ArgumentNullException.ThrowIfNull(monster);
         var items = new List<ItemInstance>();
         var etcDrops = EtcDrops.Where(x => x.ItemProtoId == monster.Proto.DropItemId);
         foreach (var drop in etcDrops)
         {
-            var percent = Chance(drop.Multiplier, delta, 1.0 / 100);
+            var percent = TableChance(drop.Multiplier, TableDelta(drop.ItemProtoId, delta, yangDelta));
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -680,21 +713,27 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         // ItemProtoId of the spirit stone
         var spiritStoneId = (int)_options.SpiritStones[_random.Next(0, _options.SpiritStones.Count)];
-        var rank = _random.Next(0, 101);
+        spiritStoneId += StoneGrade(stoneInfo.RankChance, _random.Next(0, StoneGradeRolls)) * StoneGradeStep;
 
-        // determine the rank (+0, +1, +2...)
-        foreach (var rankChance in stoneInfo.RankChance)
+        return (spiritStoneId, stoneInfo.DropChance);
+    }
+
+    /// <summary>The grade (+0, +1, +2...) a roll gives, by the chances of each</summary>
+    internal static int StoneGrade(IReadOnlyList<int> chances, int roll)
+    {
+        var grade = 0;
+        foreach (var chance in chances)
         {
-            if (rank <= rankChance)
+            if (roll <= chance)
             {
                 break;
             }
 
-            rank -= rankChance;
-            spiritStoneId += 100; // each rank is 100+ higher than the previous one
+            roll -= chance;
+            grade++;
         }
 
-        return (spiritStoneId, stoneInfo.DropChance);
+        return grade;
     }
 
     public ImmutableArray<ItemInstance> CalculateMetinDropItems(MonsterEntity monster, int delta, int range)
@@ -706,7 +745,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         if (spiritStoneId == 0) return [];
 
-        var percent = Chance(chance, delta, 400);
+        var percent = MetinChance(chance, delta);
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))

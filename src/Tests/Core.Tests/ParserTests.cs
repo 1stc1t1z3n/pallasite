@@ -66,6 +66,25 @@ public class ParserTests
         });
     }
 
+    /// <summary>What docs/docs/Configuration/spawns.md says that is read</summary>
+    [Theory]
+    [InlineData("m\t1\t2\t3\t4\t0\t0\t90s\t100\t1\t101", 90)]
+    [InlineData("m\t\t1\t2\t3\t4\t0\t0\t5m\t100\t1\t101\textra", 300)]
+    [InlineData("m  1  2   3  4  0  0  1h  100  1  101", 3600)]
+    public void Spawn_Accepted(string input, int seconds)
+    {
+        var result = _parserService.GetSpawnFromLine(input)!;
+        (result.X, result.RangeY, result.RespawnTime, result.Monster).Should().Be((1, 4, seconds, 101u));
+    }
+
+    /// <summary>And what it says that is not: no unit, two units, one space between the columns, a column missing</summary>
+    [Theory]
+    [InlineData("m\t1\t2\t3\t4\t0\t0\t90\t100\t1\t101")]
+    [InlineData("m\t1\t2\t3\t4\t0\t0\t1m30s\t100\t1\t101")]
+    [InlineData("m 1 2 3 4 0 0 90s 100 1 101")]
+    [InlineData("m\t1\t2\t3\t4\t0\t90s\t100\t1\t101")]
+    public void Spawn_Refused(string input) => _parserService.Invoking(p => p.GetSpawnFromLine(input)).Should().Throw<Exception>();
+
     [Fact]
     public void Spawn_GroupAggressive()
     {

@@ -20,11 +20,11 @@ public class CommandTeleportTo : ICommandHandler<TeleportToOptions>
 
         if (dest is null)
         {
-            ctx.Player.SendChatInfo("Destination not found");
+            ctx.Player.SendText(Texts.Gm.DestinationNotFound);
         }
         else
         {
-            ctx.Player.SendChatInfo($"Teleporting to player {dest.Name}");
+            ctx.Player.SendText(Texts.Gm.TeleportingTo, dest.Name);
             ctx.Player.Move(dest.PositionX, dest.PositionY);
         }
 

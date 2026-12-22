@@ -406,13 +406,13 @@ public sealed class MonsterEntity : Entity
 
         var drops = new List<ItemInstance>();
 
-        var (delta, range) = _dropProvider.CalculateDropPercentages(owner, this);
+        var (delta, range, yangDelta) = _dropProvider.CalculateDropPercentages(owner, this);
 
         // Common drops (common_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateCommonDropItems(owner, this, delta, range));
+        drops.AddRange(_dropProvider.CalculateCommonDropItems(owner, this, delta, yangDelta, range));
 
         // Drop Item Group (mob_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateDropItemGroupItems(this, delta, range));
+        drops.AddRange(_dropProvider.CalculateDropItemGroupItems(this, delta, yangDelta, range));
 
         // Mob Drop Item Group (mob_drop_item.txt)
         drops.AddRange(_dropProvider.CalculateMobDropItemGroupItems(owner, this, delta, range));
@@ -421,7 +421,7 @@ public sealed class MonsterEntity : Entity
         drops.AddRange(_dropProvider.CalculateLevelDropItems(owner, this, delta, range));
 
         // Etc item drops (etc_drop_item.txt)
-        drops.AddRange(_dropProvider.CalculateEtcDropItems(this, delta, range));
+        drops.AddRange(_dropProvider.CalculateEtcDropItems(this, delta, yangDelta, range));
 
         if (IsStone)
         {
@@ -437,9 +437,14 @@ public sealed class MonsterEntity : Entity
         // Finally, drop the items
         foreach (var drop in drops)
         {
-            // todo: if drop is yang, adjust the amount in function below instead of '1'
+            // An item number 1 is yang: its amount is the count the table gave (the pickup credits the amount of the ground item)
             // Like the original: the killer owns item drops for a while; monster gold has no owner.
-            _map.AddGroundItem(drop, PositionX, PositionY, 1, drop.ItemId == 1 ? null : owner.Name);
+            var isYang = drop.ItemId == 1;
+            var yang = isYang ? _dropProvider.TableYangAmount(drop.Count) : 0u; // the server's yang rate
+            if (isYang && yang == 0) continue; // a yang rate of 0: nothing on the ground, nothing counted
+            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? yang : 1u, isYang ? null : owner.Name);
+            if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, yang); // made here: the ground is in the supply
+            else EconomyMeter.Items(MoveReason.MobDrop, drop.Count);
         }
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original
@@ -447,6 +452,7 @@ public sealed class MonsterEntity : Entity
         foreach (var pile in gold.IsDefault ? [] : gold)
         {
             _map.AddGroundItem(pile.Item, PositionX + pile.OffsetX, PositionY + pile.OffsetY, pile.Amount);
+            EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount);
         }
     }
 

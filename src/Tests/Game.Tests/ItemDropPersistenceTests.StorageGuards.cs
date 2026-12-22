@@ -14,6 +14,8 @@ using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
+using Core.Persistence;
+using Pallasite.Tests;
 using Xunit;
 
 #pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
@@ -79,7 +81,7 @@ public partial class ItemDropPersistenceTests
 
         SentTo<ChatOutcoming>(_player).Count(x => x.Message == "ShowMeSafeboxPassword").Should().Be(1);
         SentTo<ChatOutcoming>(b).Should().NotContain(x => x.Message == "ShowMeSafeboxPassword");
-        SentTo<ChatOutcoming>(b).Should().Contain(x => x.Message == Told(b, Texts.StorageOpenElsewhere));
+        SentTo<ChatOutcoming>(b).Should().Contain(x => x.Message == Told(b, Texts.Storage.OpenElsewhere));
         b.Storage.IsActive.Should().BeFalse();
     }
 
@@ -160,7 +162,7 @@ public partial class ItemDropPersistenceTests
         await CheckoutAsync(3, 0, b); // B takes it out first
         await CheckoutAsync(3, 0); // A, with its copy of the storage, takes it too
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         _player.Storage.IsActive.Should().BeFalse("it is opened again from the database");
         _player.Inventory.Items.Should().NotContain(x => x.Id == item.Id);
         (await StoredAsync()).Should().BeEmpty();
@@ -183,7 +185,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckoutAsync(3, 0);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(6);
         (await BagRowsAsync()).Should().BeEmpty();
     }
@@ -198,7 +200,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckinAsync(item, 5);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().BeEmpty("nothing was put in the storage");
         _player.Storage.IsActive.Should().BeFalse();
     }
@@ -221,7 +223,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckinAsync(mine, 7); // A, whose copy of the grid has cell 7 free
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Id.Should().Be(other.Id);
         (await BagRowsAsync()).Should().Contain(x => x.Id == mine.Id).And.Contain(x => x.Id == theirs.Id);
         (await TotalOfBothCoresAsync(VNUM)).Should().Be(9);
@@ -240,7 +242,7 @@ public partial class ItemDropPersistenceTests
 
         await MoveInStorageAsync(3, 9, 4);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(7);
         (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(7);
     }
@@ -260,7 +262,7 @@ public partial class ItemDropPersistenceTests
 
         await MoveInStorageAsync(2, 1, 0); // all of b onto a
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Select(x => (x.Id, x.Count)).Should().BeEquivalentTo([(a.Id, (byte)50), (b.Id, (byte)3)]);
     }
 
@@ -314,7 +316,7 @@ public partial class ItemDropPersistenceTests
         await CheckinAsync(item, 5);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Failed));
         _player.Inventory.Items.Should().Contain(item, "giving or taking it again could make it twice");
         ClosesOf(_connection).Should().Be(2, "the session ends: once for the character selected elsewhere (how the test makes the outcome unknown), once by the rule of an unknown outcome");
     }
@@ -331,7 +333,7 @@ public partial class ItemDropPersistenceTests
         await CheckoutAsync(5, 0);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Failed));
         ClosesOf(_connection).Should().Be(2, "the session ends by the rule of an unknown outcome, besides the selection elsewhere");
     }
 
@@ -347,7 +349,7 @@ public partial class ItemDropPersistenceTests
         await MoveInStorageAsync(5, 8, 0);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageFailed));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Failed));
     }
 
     // ---- wrong tries, the empty line and the distance
@@ -513,7 +515,7 @@ public partial class ItemDropPersistenceTests
 
         await CheckinAsync(small, 12);
 
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageConflict));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.Conflict));
         (await StoredAsync()).Should().ContainSingle().Which.Id.Should().Be(sword.Id);
         (await BagRowsAsync()).Should().ContainSingle(x => x.Id == small.Id);
     }
@@ -529,7 +531,7 @@ public partial class ItemDropPersistenceTests
         _player.Storage.Open(_player, _keeper);
 
         _player.Storage.IsActive.Should().BeFalse();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.StorageNotNow));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Storage.NotNow));
     }
 
     [Fact]
@@ -544,7 +546,7 @@ public partial class ItemDropPersistenceTests
         await OpenShopAsync(_player, "Loja", Entry(item, 500));
 
         _player.OwnShop.Should().BeNull();
-        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.ShopCannotOpen));
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.PrivateShops.CannotOpen));
     }
 
     [Fact]
@@ -562,6 +564,82 @@ public partial class ItemDropPersistenceTests
         shop.Visit(_other);
 
         _other.Visiting.Should().BeNull();
-        SentTo<ChatOutcoming>(_other).Should().Contain(x => x.Message == Told(_other, Texts.ShopStorageOpen));
+        SentTo<ChatOutcoming>(_other).Should().Contain(x => x.Message == Told(_other, Texts.PrivateShops.StorageOpen));
+    }
+
+    /// <summary>
+    /// The lock of the account ran out and two processes put an item in the same cell: the pre-check cannot see the other one,
+    /// the unique index does. The loser gets the storage conflict, not a dead letter, and its bag is as it was.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ACellTakenTwice_IsRefusedByTheIndex_AsAConflict_NotADeadLetter(DatabaseProvider provider)
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        var other = new StorageItem
+        {
+            Id = Guid.NewGuid(), AccountId = STORAGE_ACCOUNT, Position = 5, ItemId = VNUM, Count = 1,
+            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+        };
+        _db.StorageItems.Add(other);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var dead = Queue.DeadLettered;
+
+        var act = async () =>
+        {
+            using var unit = Queue.BeginCommitUnit();
+            // the check that would have caught it is the one a lost lock lets through: no free cells are asked for
+            Queue.ExpectStorage(STORAGE_ACCOUNT, PLAYER_ID, [], [new StoredRow(item.Id, item.Position, item.Count)], [],
+                _player.Session);
+            Queue.DeleteItem(item.Id, PLAYER_ID, _player.Session);
+            Queue.SaveStorageItem(STORAGE_ACCOUNT, item, 5, PLAYER_ID, _player.Session);
+            await unit.CommitAsync();
+        };
+
+        await act.Should().ThrowAsync<StorageConflictException>($"{provider} refuses the cell by its index");
+        Queue.DeadLettered.Should().Be(dead);
+        ClosesOf(_connection).Should().Be(0, "the session goes on");
+        (await StoredAsync()).Should().ContainSingle(x => x.Id == other.Id);
+        (await BagRowsAsync()).Should().ContainSingle(x => x.Id == item.Id);
+        _player.Inventory.Items.Should().Contain(item);
+    }
+
+    /// <summary>A repeated primary key of the storage is not the cell index: it stays the dead letter it was</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ARepeatedStorageKey_IsNotACellConflict(DatabaseProvider provider)
+    {
+        StorageScene();
+        var item = await BagItemAsync(VNUM, 4);
+        var same = new StorageItem
+        {
+            Id = item.Id, AccountId = STORAGE_ACCOUNT, Position = 7, ItemId = VNUM, Count = 1, CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+        _db.StorageItems.Add(same);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        WriteBehindQueue.IsCellTakenTwice(new DbUpdateException("x", await KeyErrorAsync(same))).Should().BeFalse($"{provider}");
+    }
+
+    private async Task<Exception> KeyErrorAsync(StorageItem row)
+    {
+        _db.ChangeTracker.Clear();
+        _db.StorageItems.Add(new StorageItem
+        {
+            Id = row.Id, AccountId = row.AccountId, Position = 9, ItemId = VNUM, Count = 1, CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        });
+        try
+        {
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        catch (DbUpdateException e)
+        {
+            _db.ChangeTracker.Clear();
+            return e;
+        }
+
+        throw new InvalidOperationException("the key was not refused");
     }
 }

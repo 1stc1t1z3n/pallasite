@@ -13,27 +13,32 @@ public class SetCommand : ICommandHandler<SetCommandOptions>
         var target = context.Player.Map?.World.GetPlayer(context.Arguments.Target);
         if (target is null)
         {
-            context.Player.SendChatInfo("Target not found");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
             return Task.CompletedTask;
         }
 
         if (!Enums.TryParse<SetCommandType>(context.Arguments.Type, true, out var type))
         {
-            context.Player.SendChatInfo(
-                $"Set type not valid. Valid options include: {string.Join(", ", Enums.GetValues<SetCommandType>())}");
+            context.Player.SendText(Texts.Gm.SetTypeInvalid, string.Join(", ", Enums.GetValues<SetCommandType>()));
             return Task.CompletedTask;
         }
 
         var value = context.Arguments.Value;
         if (type is not (SetCommandType.ALIGN or SetCommandType.ALIGNMENT) && value is < 0 or > uint.MaxValue)
         {
-            context.Player.SendChatInfo("Value not valid");
+            context.Player.SendText(Texts.Gm.ValueInvalid);
             return Task.CompletedTask;
         }
 
         switch (type)
         {
             case SetCommandType.GOLD:
+                if (YangLimit.Refuses(target.GetPoint(EPoint.GOLD), value))
+                {
+                    context.Player.SendText(Texts.Gm.YangTooMuch);
+                    return Task.CompletedTask;
+                }
+
                 target.SetPoint(EPoint.GOLD, (uint)value);
                 break;
             case SetCommandType.EXP:

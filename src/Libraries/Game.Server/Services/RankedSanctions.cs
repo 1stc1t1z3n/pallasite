@@ -6,7 +6,11 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.Services;
 
 /// <summary>Who may sanction whom was refused: the author is the account itself, or has as much permission as the target or more</summary>
-public sealed class SanctionNotAllowedException(string message) : InvalidOperationException(message);
+public sealed class SanctionNotAllowedException(Text text) : InvalidOperationException(text.Format(Language.En))
+{
+    /// <summary>Why, for the GM in its language</summary>
+    public Text Text { get; } = text;
+}
 
 /// <summary>
 /// The way the game gives and lifts sanctions: the rule "not your own account, nor one with the same permissions or
@@ -30,10 +34,10 @@ public sealed class RankedSanctions(ISanctionService sanctions, GameDbContext db
     private async Task CheckAsync(Guid? authorAccountId, Guid targetAccountId, CancellationToken token)
     {
         if (authorAccountId is not { } author || author == Guid.Empty)
-            throw new SanctionNotAllowedException("The author has no account");
-        if (author == targetAccountId) throw new SanctionNotAllowedException("Not your own account");
+            throw new SanctionNotAllowedException(Texts.Gm.SanctionNoAccount);
+        if (author == targetAccountId) throw new SanctionNotAllowedException(Texts.Gm.SanctionOwnAccount);
         if (await RankOfAsync(author, token) <= await RankOfAsync(targetAccountId, token))
-            throw new SanctionNotAllowedException("The account has the same permissions as you, or more");
+            throw new SanctionNotAllowedException(Texts.Gm.SanctionSameRank);
     }
 
     public async Task<SanctionData> ApplyAsync(Guid? authorAccountId, string authorName, Guid accountId,

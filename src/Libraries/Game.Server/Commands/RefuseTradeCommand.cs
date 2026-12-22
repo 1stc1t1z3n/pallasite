@@ -12,7 +12,7 @@ public sealed class RefuseTradeCommand : ICommandHandler
     {
         if (context.Player is not PlayerEntity player) return Task.CompletedTask;
         player.RefusesTrades = !player.RefusesTrades;
-        player.SendText(player.RefusesTrades ? Texts.TradesRefusedOn : Texts.TradesRefusedOff);
+        player.SendText(player.RefusesTrades ? Texts.Trade.RefusedOn : Texts.Trade.RefusedOff);
         return Task.CompletedTask;
     }
 }

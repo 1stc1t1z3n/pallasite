@@ -11,7 +11,7 @@ namespace Pallasite.Game.Services;
 
 internal partial class AtlasProvider : IAtlasProvider
 {
-    private record AtlasValue(string MapName, Coordinates Position, uint Width, uint Height);
+    internal record AtlasValue(string MapName, Coordinates Position, uint Width, uint Height);
 
     private static readonly AtlasValue[] DefaultAtlasValues =
     [
@@ -56,17 +56,16 @@ internal partial class AtlasProvider : IAtlasProvider
         _attributeProvider = attributeProvider;
     }
 
-    public async Task<IEnumerable<IMap>> GetAsync(IWorld world)
+    /// <summary>The lines of <c>atlasinfo.txt</c>, or the default ones without it</summary>
+    internal static async Task<List<AtlasValue>> ReadAsync(IFileProvider files, ILogger logger)
     {
-        var maxX = 0u;
-        var maxY = 0u;
-
+        ArgumentNullException.ThrowIfNull(files);
         var atlasValues = new List<AtlasValue>();
-        var fileInfo = _fileProvider.GetFileInfo("atlasinfo.txt");
+        var fileInfo = files.GetFileInfo("atlasinfo.txt");
         if (!fileInfo.Exists)
         {
             atlasValues = [.. DefaultAtlasValues];
-            _logger.LogWarning("Not atlasinfo.txt found. Using default values");
+            logger.LogWarning("Not atlasinfo.txt found. Using default values");
         }
         else
         {
@@ -104,6 +103,15 @@ internal partial class AtlasProvider : IAtlasProvider
                 }
             }
         }
+
+        return atlasValues;
+    }
+
+    public async Task<IEnumerable<IMap>> GetAsync(IWorld world)
+    {
+        var maxX = 0u;
+        var maxY = 0u;
+        var atlasValues = await ReadAsync(_fileProvider, _logger);
 
         var maps = _configuration.GetSection("maps").Get<string[]>() ?? [];
         var townCoords = await Task.WhenAll(maps.Select(GetTownCordsAsync));

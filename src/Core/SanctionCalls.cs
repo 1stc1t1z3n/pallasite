@@ -29,7 +29,7 @@ public sealed record LiftAllSanctionsRequest(Guid AccountId, string Author, stri
 
 public sealed record SanctionAccountRequest(Guid AccountId);
 
-public sealed record BlockedAmongRequest(IReadOnlyList<Guid> AccountIds);
+public sealed record BlockedAmongRequest(IReadOnlyList<Guid> AccountIds, bool BansOnly = false);
 
 public sealed record FindAccountRequest(string Username);
 

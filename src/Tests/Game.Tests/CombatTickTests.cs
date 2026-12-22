@@ -136,19 +136,18 @@ public class CombatTickTests
         var pending = world.Get<SimulationThread>().Pending;
         var listed = 0;
 
-        long Round()
+        long Round() => AllocationProbe.Bytes(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < PlayerInbox.Capacity; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
-            while (pending.TryDequeue(out _)) listed++;
-            player.DrainInbox(handlers);
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+                listed = 0; // the count may be taken again
+                for (var i = 0; i < PlayerInbox.Capacity; i++) player.QueueForTheTick(new PlayerInbox.Item(attack, 0, 0));
+                while (pending.TryDequeue(out _)) listed++;
+                player.DrainInbox(handlers);
+        });
 
         Round(); // JIT
         var allocated = Round();
         allocated.Should().Be(0);
-        listed.Should().Be(2, "a player is listed once per round, not once per packet");
+        listed.Should().Be(1, "a player is listed once per round, not once per packet");
         player.Inbox.IsEmpty.Should().BeTrue();
     }
 

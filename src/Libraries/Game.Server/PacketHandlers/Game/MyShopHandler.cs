@@ -29,11 +29,11 @@ public class MyShopHandler(IOptions<GameOptions> options) : IGamePacketHandler<M
         var shops = options.Value.PrivateShops;
         if (!player.OpenPace.Allow(player.Time, shops.OpensPerMinute))
         {
-            player.SendText(Texts.ShopTooFast);
+            player.SendText(Texts.PrivateShops.TooFast);
             return Task.CompletedTask;
         }
 
-        PrivateShop.TryOpen(player, ctx.Packet, shops.RequiredItem);
+        PrivateShop.TryOpen(player, ctx.Packet, shops);
         return Task.CompletedTask;
     }
 }

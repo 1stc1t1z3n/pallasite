@@ -1,3 +1,4 @@
+using Pallasite.API.Extensions;
 using Pallasite.API;
 using Pallasite.Auth.Email;
 using Pallasite.API.PluginTypes;
@@ -13,7 +14,7 @@ public static class ServiceExtensions
     public static IServiceCollection AddAuthServices(this IServiceCollection services)
     {
         services.AddPacketProvider<AuthPacketLocationProvider>(HostingOptions.MODE_AUTH);
-        services.AddOptions<HostingOptions>(HostingOptions.MODE_AUTH).BindConfiguration("Hosting")
+        services.AddOptions<HostingOptions>(HostingOptions.MODE_AUTH).BindOptions("Hosting")
             .ConfigureCipher(HostingOptions.MODE_AUTH)
             .Validate(o => o.LoginLimitsAreValid, HostingOptions.LoginLimitsError)
             .Validate(o => o.MaxQueuedSendBytesIsValid, HostingOptions.MaxQueuedSendBytesError)

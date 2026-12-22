@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222042200_AddRankingIndexes";
+    public override string LastMigrationId => "20261222060100_AddGuildWarKills";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -193,13 +193,22 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("current_timestamp");
 
+                b.Property<uint>("Draws")
+                    .HasColumnType("INTEGER");
+
                 b.Property<uint>("Experience")
                     .HasColumnType("INTEGER");
 
                 b.Property<uint>("Gold")
                     .HasColumnType("INTEGER");
 
+                b.Property<int>("LadderPoints")
+                    .HasColumnType("INTEGER");
+
                 b.Property<byte>("Level")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("Losses")
                     .HasColumnType("INTEGER");
 
                 b.Property<ushort>("MaxMemberCount")
@@ -217,6 +226,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("current_timestamp");
+
+                b.Property<uint>("Wins")
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -305,6 +317,68 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
+            {
+                b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("DeclaredAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("DeclaredBy")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("EndedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("EndsAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("GuildAId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("GuildBId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("KillsA")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("KillsB")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ScoreA")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("ScoreB")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("StartsAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte>("Status")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Type")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint?>("WinnerId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildBId");
+
+                b.HasIndex("Status");
+
+                b.HasIndex("GuildAId", "GuildBId");
+
+                b.ToTable("GuildWars");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
@@ -986,7 +1060,8 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("AccountId", "Position");
+                b.HasIndex("AccountId", "Position")
+                    .IsUnique();
 
                 b.ToTable("StorageItems");
             });
@@ -1091,6 +1166,25 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Guild");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildA")
+                    .WithMany()
+                    .HasForeignKey("GuildAId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildB")
+                    .WithMany()
+                    .HasForeignKey("GuildBId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("GuildA");
+
+                b.Navigation("GuildB");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
