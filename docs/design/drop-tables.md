@@ -63,7 +63,7 @@ of the times; "Count" is how many come together.
 - **Green change and green add** are the items that change and add bonuses on pieces up to level 40. They are the only two the script has by
   number (71151 and 71152), because the server's own code knows them by number too.
 - **Spirit stones** are not here: metins from 25 up give one 60 % of the times by the server's configuration, and that stays.
-- **Boss boxes** wait: the server cannot open a box yet. Until then the boss drops its prizes on the ground, the same ones the box
+- **Boss boxes:** the server opens boxes now (`item-boxes.md`). Until the data has the groups, the boss drops its prizes on the ground, the same ones the box
   would have.
 
 **Upgrade level of a piece:**

@@ -71,6 +71,8 @@ public enum MoveReason : short
 
     /// <summary>The account was erased (S2-64): what its characters and its storage held is gone</summary>
     AccountDeleted = 26,
+    /// <summary>A box opened (S2-68): the box leaves, its prizes come, all with the ids, in one operation. Counts in the economy (the prizes are made here)</summary>
+    BoxOpened = 32,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

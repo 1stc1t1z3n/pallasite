@@ -6,7 +6,7 @@ namespace Pallasite.Game;
 public class StructuredFileProvider : IStructuredFileProvider
 {
     private readonly IFileProvider _fileProvider;
-    private static readonly char[] separator = [' ', '\t'];
+    private static readonly char[] Separator = [' ', '\t'];
 
     public StructuredFileProvider(IFileProvider fileProvider)
     {
@@ -26,25 +26,13 @@ public class StructuredFileProvider : IStructuredFileProvider
             line = line.Trim();
             if (string.IsNullOrWhiteSpace(line)) continue;
 
-            var i = line.IndexOfAny([' ', '\t']);
+            // the key ends at its first space or tab, and the values are split on any run of both: a key followed by a
+            // tab once lost its first value (the value started at the first space, after that number)
+            var i = line.IndexOfAny(Separator);
             if (i < 0) continue;
 
-            var keyword = line.Substring(0, i);
-            var startIndex = line.IndexOf(' ');
-            if (startIndex == -1)
-            {
-                startIndex = line.IndexOf('\t');
-            }
-
-            if (startIndex == -1)
-            {
-                throw new InvalidOperationException(
-                    "Line does not contain ' ' or '\t' char. One of those are required");
-            }
-
-            var value = line.Substring(startIndex).Split(separator).Select(s => s.Trim())
-                .Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
-            values[keyword] = string.Join(' ', value);
+            var keyword = line[..i];
+            values[keyword] = string.Join(' ', line[i..].Split(Separator, StringSplitOptions.RemoveEmptyEntries));
         }
 
         return new StructuredFile(values);

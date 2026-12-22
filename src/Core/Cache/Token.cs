@@ -10,4 +10,7 @@ public class Token
 
     /// <summary>The account's language ("pt" or "en"); null when it never chose one (the game's default then)</summary>
     public string? Language { get; set; }
+
+    /// <summary>The login closed the session that was in the game: the game tells the player once it entered</summary>
+    public bool ReplacedSession { get; set; }
 }
