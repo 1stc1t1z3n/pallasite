@@ -519,6 +519,16 @@ public abstract partial class Entity : IEntity
     ];
 
     /// <summary>
+    /// The chance of a penetrating hit after the victim's resistance: the attacker's percentage (raw on a normal hit, the
+    /// soft cap on a skill), less the resistance, never below zero
+    /// </summary>
+    internal static uint PenetrateChance(uint percentage, uint resist, bool skill)
+    {
+        if (skill) percentage = (uint)SoftCap((int)percentage);
+        return resist > percentage ? 0 : percentage - resist;
+    }
+
+    /// <summary>
     /// The race, class and element bonuses of a hit, as the original's attack bonus, every step in integers
     /// on the value so far (<c>attack += attack × bonus / 100</c>, truncated as C):
     /// <list type="bullet">
@@ -750,12 +760,11 @@ public abstract partial class Entity : IEntity
         }
 
         var penetratePercentage = normal || skill ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) : 0;
-        // todo add penetrate chance from passive
         if (penetratePercentage > 0)
         {
-            if (skill) penetratePercentage = (uint)SoftCap((int)penetratePercentage);
-            var resist = GetPoint(EPoint.RESIST_PENETRATE);
-            penetratePercentage = resist > penetratePercentage ? 0 : penetratePercentage - resist;
+            // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
+            // hit's chance as it lowers a skill's
+            penetratePercentage = PenetrateChance(penetratePercentage, GetPoint(EPoint.RESIST_PENETRATE), skill);
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;
