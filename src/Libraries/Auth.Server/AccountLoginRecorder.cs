@@ -25,8 +25,17 @@ public sealed partial class AccountLoginRecorder(IServiceScopeFactory scopes, IL
     public void Record(Guid accountId, bool succeeded) =>
         _queue.Writer.TryWrite(new AccountLogin { Id = Guid.NewGuid(), AccountId = accountId, At = _time.GetUtcNow().UtcDateTime, Succeeded = succeeded });
 
+    /// <summary>
+    /// The whole time the stop may take for the logins: what was waiting and the batch in flight share it, so a database that is down never
+    /// holds the stop of the host (the other services stop after this one, the game's write queue among them)
+    /// </summary>
+    public TimeSpan StopLimit { get; init; } = TimeSpan.FromSeconds(3);
+
+    private readonly CancellationTokenSource _stopping = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using var registration = stoppingToken.Register(StartStopClock);
         var purging = PurgeEveryHourAsync(stoppingToken);
         try
         {
@@ -34,36 +43,99 @@ public sealed partial class AccountLoginRecorder(IServiceScopeFactory scopes, IL
         }
         catch (OperationCanceledException)
         {
-            // stopping: what is left is written below
+            // stopping: what is left is written below, within the stop limit
         }
         finally
         {
             _queue.Writer.TryComplete();
-            while (await WriteAsync()) { } // all of it, a batch at a time
+            StartStopClock(); // also when the loop ended another way
+            var dropped = 0;
+            while (await WriteAsync() is var (result, taken) && result != Write.Empty)
+            {
+                if (result != Write.Failed) continue;
+                dropped = taken + _queue.Reader.Count; // the first failure ends it: the rest would fail the same way
+                break;
+            }
+
+            if (dropped > 0) LogDropped(logger, dropped);
             await purging;
         }
     }
 
-    /// <summary>Writes what was taken from the queue with a short limit of its own: stopping the process never drops a batch already taken</summary>
-    private async Task<bool> WriteAsync()
+    public override void Dispose()
+    {
+        _stopping.Dispose();
+        base.Dispose();
+    }
+
+    /// <summary>The stop limit starts to run (a host that gave up and disposed this already is not an error)</summary>
+    private void StartStopClock()
+    {
+        try
+        {
+            _stopping.CancelAfter(StopLimit);
+        }
+        catch (ObjectDisposedException)
+        {
+            // disposed: nothing is waiting any more
+        }
+    }
+
+    private enum Write { Empty, Written, Failed }
+
+    /// <summary>Writes what was taken from the queue, with a limit of 10 s that the stop limit also cuts short</summary>
+    private async Task<(Write Result, int Taken)> WriteAsync()
     {
         var batch = new List<AccountLogin>();
         while (batch.Count < 200 && _queue.Reader.TryRead(out var login)) batch.Add(login);
-        if (batch.Count == 0) return false;
+        if (batch.Count == 0) return (Write.Empty, 0);
+        var scope = scopes.CreateAsyncScope();
+        Task? save = null;
+        CancellationTokenSource? limit = null;
         try
         {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await using var scope = scopes.CreateAsyncScope();
+            limit = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+            limit.CancelAfter(TimeSpan.FromSeconds(10));
             var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
             db.AccountLogins.AddRange(batch);
-            await db.SaveChangesAsync(limit.Token);
+            save = db.SaveChangesAsync(limit.Token);
+            await save.WaitAsync(limit.Token); // a driver that does not obey the token is left behind, not waited for
+            return (Write.Written, batch.Count);
         }
         catch (Exception e)
         {
             LogNotRecorded(logger, batch.Count, e.GetType().Name);
+            return (Write.Failed, batch.Count);
+        }
+        finally
+        {
+            if (save is null || save.IsCompleted)
+            {
+                limit?.Dispose();
+                await scope.DisposeAsync();
+            }
+            else
+            {
+                _ = ReleaseAsync(save, limit, scope); // the scope goes when the abandoned write ends
+            }
+        }
+    }
+
+    private static async Task ReleaseAsync(Task save, CancellationTokenSource? limit, AsyncServiceScope scope)
+    {
+        try
+        {
+#pragma warning disable VSTHRD003 // the write was started by the caller and is only waited for here
+            await save;
+#pragma warning restore VSTHRD003
+        }
+        catch (Exception)
+        {
+            // already logged as a failed batch
         }
 
-        return true;
+        limit?.Dispose();
+        await scope.DisposeAsync();
     }
 
     private async Task PurgeEveryHourAsync(CancellationToken token)
@@ -101,6 +173,9 @@ public sealed partial class AccountLoginRecorder(IServiceScopeFactory scopes, IL
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} login(s) of accounts were not recorded ({Error})")]
     private static partial void LogNotRecorded(ILogger logger, int count, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Stopping: {Count} login record(s) were dropped (the database did not take them in time)")]
+    private static partial void LogDropped(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The old logins were not purged ({Error})")]
     private static partial void LogNotPurged(ILogger logger, string error);

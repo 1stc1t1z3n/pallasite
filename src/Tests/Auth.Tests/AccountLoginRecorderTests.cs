@@ -5,6 +5,7 @@ using Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Pallasite;
@@ -97,6 +98,47 @@ public sealed class AccountLoginRecorderTests : IAsyncLifetime
         rows.Should().HaveCount(300);
     }
 
+    private sealed class Lines : ILogger<AccountLoginRecorder>
+    {
+        public List<string> Messages { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
+    }
+
+    [Fact]
+    public async Task Stopping_WithTheDatabaseDown_EndsAtTheFirstFailedBatch_AndSaysHowManyWereDroppedAsync()
+    {
+        await using (var scope = _services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Database.ExecuteSqlRawAsync("DROP TABLE account_logins"); // every write fails at once
+        var log = new Lines();
+        using var recorder = new AccountLoginRecorder(_services.GetRequiredService<IServiceScopeFactory>(), log, _clock);
+        for (var i = 0; i < 1000; i++) recorder.Record(AccountId, true); // five batches
+        await recorder.StartAsync(CancellationToken.None);
+        await recorder.StopAsync(CancellationToken.None);
+        await recorder.StopAsync(CancellationToken.None);
+
+        log.Messages.Count(m => m.Contains("were not recorded", StringComparison.Ordinal)).Should().BeLessThanOrEqualTo(2, "one failed batch per attempt, not one per batch of the queue");
+        log.Messages.Should().Contain(m => m.Contains("dropped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Stopping_WithTheDatabaseHangingAndAFullQueue_EndsWithinTheStopLimitAsync()
+    {
+        // a database that never answers (a real driver waits on the network; SQLite's own waits are not asynchronous)
+        await using var hanging = new ServiceCollection().AddScoped<AuthDbContext>(_ => new HangingAuthDb()).BuildServiceProvider();
+        using var recorder = new AccountLoginRecorder(hanging.GetRequiredService<IServiceScopeFactory>(), NullLogger<AccountLoginRecorder>.Instance, _clock)
+            { StopLimit = TimeSpan.FromMilliseconds(500) };
+        for (var i = 0; i < 1000; i++) recorder.Record(AccountId, true);
+        await recorder.StartAsync(CancellationToken.None);
+        await Task.Delay(100);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await recorder.StopAsync(CancellationToken.None);
+        await recorder.StopAsync(CancellationToken.None);
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+    }
+
     [Fact]
     public async Task Purge_DeletesByTime_NotOnlyWhenSomebodyLogsInAsync()
     {
@@ -112,6 +154,21 @@ public sealed class AccountLoginRecorderTests : IAsyncLifetime
         using var recorder = Recorder();
         (await recorder.PurgeAsync(CancellationToken.None)).Should().Be(1);
         (await RowsAsync()).Should().ContainSingle();
+    }
+
+    private sealed class HangingAuthDb() : AuthDbContext(NullLoggerFactory.Instance)
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            base.OnConfiguring(optionsBuilder);
+            optionsBuilder.UseSqlite("Data Source=:memory:");
+        }
+
+        public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, CancellationToken.None);
+            return 0;
+        }
     }
 
     private sealed class Clock(DateTimeOffset now) : TimeProvider
