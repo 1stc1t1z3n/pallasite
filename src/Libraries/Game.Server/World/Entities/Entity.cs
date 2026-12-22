@@ -828,6 +828,8 @@ public abstract partial class Entity : IEntity
 
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
+        victimPlayer?.MarkFight();
+        attackerPlayer?.MarkFight();
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
         {
