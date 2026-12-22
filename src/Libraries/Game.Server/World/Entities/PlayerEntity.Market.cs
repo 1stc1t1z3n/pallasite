@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Market;
 using Pallasite.Game.Persistence;
 
 namespace Pallasite.Game.World.Entities;
@@ -9,6 +10,9 @@ public partial class PlayerEntity
 {
     /// <summary>A market request of this player is waiting for the database: one at a time</summary>
     internal bool MarketBusy { get; set; }
+
+    /// <summary>When the player last collected from the market (a timestamp of the time provider), for the pace</summary>
+    internal long MarketLastCollect { get; set; }
 
     // A unit that moves yang (a listing fee, a purchase, a refund, a collection) has an outcome that is not known until its commit answers.
     // While one is in flight no snapshot of the player is written on its own (it is marked as due): it could put an older gold over what the
@@ -98,4 +102,7 @@ public partial class PlayerEntity
     /// player (storage, guild), and a context takes one operation at a time
     /// </summary>
     internal IServiceScope CreateMarketScope() => _scopeFactory.CreateScope();
+
+    /// <summary>Tells the account what arrived in its box (database read off the tick)</summary>
+    internal Task AnnounceMarketAsync() => _scope.ServiceProvider.GetService<MarketService>()?.AnnounceAsync(this) ?? Task.CompletedTask;
 }

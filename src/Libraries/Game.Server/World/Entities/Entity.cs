@@ -295,6 +295,7 @@ public abstract partial class Entity : IEntity
     {
         LastAttacker = attacker;
         LastHitAt = attacker.HitClock;
+        attacker.NoteHitDealt();
         KnockbackPending = true;
     }
 

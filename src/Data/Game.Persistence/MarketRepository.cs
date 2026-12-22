@@ -53,6 +53,30 @@ public interface IMarketRepository
     /// <summary>Holds of the account that are open now (any of its characters): they are limited per account</summary>
     Task<int> OpenHoldsAsync(Guid accountId);
 
+    /// <summary>What the account bought and sold in the market since <paramref name="since"/>, from the sales table (the cache is only faster), and its last purchase</summary>
+    Task<(int Purchases, long Yang, DateTime? LastPurchase)> SalesSinceAsync(Guid accountId, DateTime since);
+
+    /// <summary>The usual price of one unit of an item (the median of its last sales), or null with fewer than <paramref name="minSales"/> sales</summary>
+    Task<long?> UsualPriceAsync(uint vnum, int minSales);
+
+    /// <summary>How many sales the two accounts made between them since <paramref name="since"/>, in either direction</summary>
+    Task<int> SalesBetweenAsync(Guid first, Guid second, DateTime since);
+
+    /// <summary>For the staff: the accounts that traded most with this one since <paramref name="since"/> (count and yang), most first</summary>
+    Task<IReadOnlyList<(Guid Other, int Count, long Yang)>> PairsAsync(Guid accountId, DateTime since, int top);
+
+    /// <summary>For the staff: holds (or lets go) the balance of the account; false when it has no balance row</summary>
+    Task<bool> FreezeAsync(Guid accountId, bool frozen);
+
+    /// <summary>The balance and whether the staff holds it</summary>
+    Task<(long Yang, bool Frozen)> BalanceInfoAsync(Guid accountId);
+
+    /// <summary>Marks the rows of the box that were not announced, and says how many; the yang waiting is read with it</summary>
+    Task<(int NewThings, long Yang)> AnnounceBoxAsync(Guid accountId);
+
+    /// <summary>Deletes sales older than <paramref name="before"/>, in a small batch; how many went</summary>
+    Task<int> DeleteOldSalesAsync(DateTime before, int batch);
+
     /// <summary>
     /// First step of collecting yang: takes up to <paramref name="yang"/> out of the balance (<c>Yang - x where Yang >= x</c>) and writes
     /// the take, in one short transaction. Null when the balance has less.
@@ -149,12 +173,76 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         return await db.MarketListings.CountAsync(x => x.HolderAccountId == accountId && x.HeldBy != null && x.HeldUntil > now);
     }
 
+    public async Task<(int Purchases, long Yang, DateTime? LastPurchase)> SalesSinceAsync(Guid accountId, DateTime since)
+    {
+        await writeBehind.FlushAsync();
+        var rows = await db.MarketSales.AsNoTracking().Where(x => x.At >= since && (x.BuyerAccountId == accountId || x.SellerAccountId == accountId) &&
+                                                                     x.Source == MarketSaleSource.Market)
+            .Select(x => new { x.At, x.Price, Bought = x.BuyerAccountId == accountId }).ToListAsync();
+        long yang = 0;
+        foreach (var row in rows) yang += row.Price; // 64 bits: a sum of prices of up to 1,999,999,999 passes 32
+        DateTime? last = null;
+        var purchases = 0;
+        foreach (var row in rows.Where(x => x.Bought))
+        {
+            purchases++;
+            if (last is null || row.At > last) last = row.At;
+        }
+
+        return (purchases, yang, last);
+    }
+
+    public async Task<long?> UsualPriceAsync(uint vnum, int minSales)
+    {
+        var rows = await db.MarketSales.AsNoTracking().Where(x => x.Vnum == vnum && x.Source == MarketSaleSource.Market)
+            .OrderByDescending(x => x.At).Take(21).Select(x => new { x.Price, x.Count }).ToListAsync();
+        if (rows.Count < minSales) return null;
+        var units = rows.Select(x => x.Price / Math.Max(1, (int)x.Count)).Order().ToList();
+        return units[units.Count / 2];
+    }
+
+    public async Task<IReadOnlyList<(Guid Other, int Count, long Yang)>> PairsAsync(Guid accountId, DateTime since, int top)
+    {
+        var rows = await db.MarketSales.AsNoTracking().Where(x => x.At >= since && (x.BuyerAccountId == accountId || x.SellerAccountId == accountId))
+            .Select(x => new { Other = x.BuyerAccountId == accountId ? x.SellerAccountId : x.BuyerAccountId, x.Price }).ToListAsync();
+        return rows.GroupBy(x => x.Other).Select(g => (g.Key, g.Count(), g.Sum(x => x.Price))).OrderByDescending(x => x.Item2).Take(top).ToList();
+    }
+
+    public async Task<bool> FreezeAsync(Guid accountId, bool frozen) =>
+        await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)) == 1;
+
+    public async Task<(long Yang, bool Frozen)> BalanceInfoAsync(Guid accountId)
+    {
+        var row = await db.MarketBalances.AsNoTracking().Where(x => x.AccountId == accountId).Select(x => new { x.Yang, x.Frozen }).SingleOrDefaultAsync();
+        return row is null ? (0, false) : (row.Yang, row.Frozen);
+    }
+
+    public async Task<int> SalesBetweenAsync(Guid first, Guid second, DateTime since) =>
+        await db.MarketSales.CountAsync(x => x.At >= since &&
+            ((x.BuyerAccountId == first && x.SellerAccountId == second) || (x.BuyerAccountId == second && x.SellerAccountId == first)));
+
+    public async Task<(int NewThings, long Yang)> AnnounceBoxAsync(Guid accountId)
+    {
+        await writeBehind.FlushAsync();
+        var news = await db.MarketListings.Where(x => x.OwnerAccountId == accountId && x.State == MarketState.Box && !x.Announced)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Announced, true));
+        var yang = await db.MarketBalances.AsNoTracking().Where(x => x.AccountId == accountId).Select(x => x.Yang).FirstOrDefaultAsync();
+        return (news, yang);
+    }
+
+    public async Task<int> DeleteOldSalesAsync(DateTime before, int batch)
+    {
+        var ids = await db.MarketSales.AsNoTracking().Where(x => x.At < before).OrderBy(x => x.Id).Take(batch).Select(x => x.Id).ToListAsync();
+        if (ids.Count == 0) return 0;
+        return await db.MarketSales.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync();
+    }
+
     public async Task<MarketTake?> TakeAsync(Guid accountId, long yang, int seconds)
     {
         if (yang <= 0) return null;
         var now = await NowAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var took = await db.MarketBalances.Where(x => x.AccountId == accountId && x.Yang >= yang)
+        var took = await db.MarketBalances.Where(x => x.AccountId == accountId && !x.Frozen && x.Yang >= yang)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Yang, x => x.Yang - yang).SetProperty(x => x.UpdatedAt, now));
         if (took != 1) return null;
         var take = new MarketTake { Id = Guid.NewGuid(), AccountId = accountId, Yang = yang, EndsAt = now.AddSeconds(seconds) };

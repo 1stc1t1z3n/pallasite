@@ -24,12 +24,31 @@ namespace Pallasite.Game.Market;
 /// queue is long. Fine while the queue is short; a commit of its own for the market is the upgrade if the market's requests wait too long.
 /// </summary>
 internal sealed class MarketService(IOptions<GameOptions> options, IItemManager items, IWorld world, TimeProvider time,
-    ILogger<MarketService> logger)
+    ILogger<MarketService> logger, ISanctionService? sanctions = null)
 {
     private MarketOptions Settings => options.Value.Market;
 
     /// <summary>Most box rows one <c>/market_collect</c> takes: each is a unit of its own</summary>
     internal const int CollectBatch = 20;
+
+    /// <summary>
+    /// The one question for acting (listing, withdrawing, buying, collecting): why not now, or null. It is asked when the request arrives
+    /// and again on the tick after the hold, because the world moved during the wait. Looking (searching) asks a shorter one.
+    /// </summary>
+    internal Text? WhyNot(PlayerEntity p)
+    {
+        if (p.IsGone) return Texts.Market.Window;
+        if (p.Dead) return Texts.Market.Dead;
+        if (p.InDuel) return Texts.Market.Duel;
+        if (p.MsSinceLastHit < Settings.FightSeconds * 1000L) return Texts.Market.Fight;
+        if (p.Trade is not null || p.Shop is not null || p.OwnShop is not null || p.Visiting is not null || p.Storage.IsActive ||
+            p.PendingTrades != 0)
+        {
+            return Texts.Market.Window;
+        }
+
+        return null;
+    }
 
     /// <summary>On true, <paramref name="scope"/> belongs to the caller (one scope per request, see <c>CreateMarketScope</c>)</summary>
     private bool Gate(PlayerEntity p, out IMarketRepository repo, out Guid account, out IServiceScope? scope)
@@ -43,13 +62,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
 
         if (p.Player.Level < o.MinLevel) p.SendText(Texts.Market.Level, o.MinLevel);
-        else if (p.Dead) p.SendText(Texts.Market.Dead);
         else if (p.MarketBusy) p.SendText(Texts.Market.Busy);
-        else if (p.Trade is not null || p.Shop is not null || p.OwnShop is not null || p.Visiting is not null ||
-                 p.Storage.IsActive || p.PendingTrades != 0)
-        {
-            p.SendText(Texts.Market.Window);
-        }
+        else if (WhyNot(p) is { } why) p.SendText(why);
         else
         {
             scope = p.CreateMarketScope();
@@ -108,9 +122,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             var now = await repo.NowAsync();
 
             // the wait took time: everything again, with no await up to the unit
-            if (!ReferenceEquals(p.Inventory.GetItem((ushort)cell), item) || item.Position != cell || p.IsExpired(item) || p.Dead || p.Player.Gold < fee ||
-                p.Trade is not null || p.Shop is not null || p.OwnShop is not null || p.Visiting is not null ||
-                p.Storage.IsActive || p.PendingTrades != 0)
+            if (!ReferenceEquals(p.Inventory.GetItem((ushort)cell), item) || item.Position != cell || p.IsExpired(item) || p.Player.Gold < fee ||
+                WhyNot(p) is not null)
             {
                 p.SendText(Texts.Market.Item);
                 return;
@@ -256,10 +269,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
 
             var now = await repo.NowAsync();
-            if (p.IsGone || p.Dead || p.Trade is not null || p.Shop is not null || p.OwnShop is not null ||
-                p.Visiting is not null || p.Storage.IsActive || p.PendingTrades != 0)
+            if (WhyNot(p) is { } why)
             {
-                p.SendText(Texts.Market.Window);
+                p.SendText(why);
                 return;
             }
 
@@ -374,6 +386,20 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
     }
 
+    /// <summary>One collection every <see cref="MarketOptions.CollectWaitSeconds"/> per player: each one flushes the write queue</summary>
+    private bool Paced(PlayerEntity p, MarketOptions o)
+    {
+        var now = time.GetTimestamp();
+        if (p.MarketLastCollect != 0 && time.GetElapsedTime(p.MarketLastCollect, now).TotalSeconds < o.CollectWaitSeconds)
+        {
+            p.SendText(Texts.Market.Slow);
+            return false;
+        }
+
+        p.MarketLastCollect = now;
+        return true;
+    }
+
     // ---- collecting the yang
 
     /// <summary>
@@ -399,7 +425,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         {
             // the world moved during the wait; and a third of the time must be left for the seal
             var room = YangLimit.Max - 1 - (long)p.Player.Gold;
-            if (p.IsGone || p.Dead || room < take || time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0)
+            if (WhyNot(p) is not null || room < take || time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0)
             {
                 p.SendText(Texts.Market.Window);
                 return false;
@@ -461,6 +487,57 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
     // ---- buying
 
+    /// <summary>When the day of the limits began: 06:00 in the time zone of the server, as the quests (in UTC, to compare with the sales)</summary>
+    internal DateTime DayStartUtc()
+    {
+        var zone = time.LocalTimeZone;
+        var start = (time.GetLocalNow() - TimeSpan.FromHours(6)).Date + TimeSpan.FromHours(6);
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(start, DateTimeKind.Unspecified), zone);
+    }
+
+    /// <summary>The warnings for the staff (no action): a price far from the usual one, and the same two accounts selling to each other again and again</summary>
+    private async Task WarnTheStaffAsync(IMarketRepository repo, MarketListing listing, long price, Guid buyer)
+    {
+        try
+        {
+            var o = Settings;
+            var unit = price / Math.Max(1, (int)listing.Count);
+            if (await repo.UsualPriceAsync(listing.Vnum, 10) is { } usual && usual > 0 &&
+                (unit * o.UsualPriceFactor < usual || unit > usual * o.UsualPriceFactor))
+            {
+                logger.LogWarning("Market price far from the usual: vnum {Vnum}, {Unit} each, usual {Usual}, listing {Number}", listing.Vnum, unit, usual,
+                    listing.Number);
+            }
+
+            var between = await repo.SalesBetweenAsync(buyer, listing.SellerAccountId, DayStartUtc());
+            if (between >= o.RepeatedSalesWarning)
+            {
+                logger.LogWarning("Market: the same two accounts sold to each other {Count} times today (listing {Number})", between, listing.Number);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The market's checks for the staff failed for listing {Number}", listing.Number);
+        }
+    }
+
+    /// <summary>At login: what arrived in the box while the account was away, once for each row</summary>
+    public async Task AnnounceAsync(PlayerEntity p)
+    {
+        if (!Settings.Enabled || p.Connection.AccountId is not { } account) return;
+        try
+        {
+            using var scope = p.CreateMarketScope();
+            var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+            var (things, yang) = await repo.AnnounceBoxAsync(account);
+            if (things > 0 || yang > 0) p.SendText(Texts.Market.Arrived, things, yang);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The market notice at login failed for {Player}", p.Player.Id);
+        }
+    }
+
     public async Task BuyAsync(PlayerEntity p, uint number, long price)
     {
         if (!Gate(p, out var repo, out var account, out var scope)) return;
@@ -484,9 +561,30 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         try
         {
             var (_, things) = await repo.CountAsync(account);
-            if (await repo.OpenHoldsAsync(account) >= o.MaxHoldsOpen)
+            var holds = await repo.OpenHoldsAsync(account);
+            if (holds >= o.MaxHoldsOpen)
             {
                 p.SendText(Texts.Market.Window);
+                return;
+            }
+
+            // from the database: the cache only makes it faster, and a lost cache cannot reset what guards the money
+            var sales = await repo.SalesSinceAsync(account, DayStartUtc());
+            if (sales.Purchases + holds >= o.PurchasesPerDay)
+            {
+                p.SendText(Texts.Market.Day);
+                return;
+            }
+
+            if (sales.Yang + price > o.MaxYangPerDay)
+            {
+                p.SendText(Texts.Market.MoneyDay);
+                return;
+            }
+
+            if (sales.LastPurchase is { } lastBuy && (await repo.NowAsync() - lastBuy).TotalSeconds < o.PurchaseWaitSeconds)
+            {
+                p.SendText(Texts.Market.Slow);
                 return;
             }
 
@@ -499,11 +597,17 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 return;
             }
 
-            // the wait took time: everything again, with no await up to the unit; and a third of the hold must be left
-            if (time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0 || p.IsGone || p.Dead || p.Player.Gold < price || p.Trade is not null || p.Shop is not null || p.OwnShop is not null ||
-                p.Visiting is not null || p.Storage.IsActive || p.PendingTrades != 0)
+            // a seller under a ban or a suspension does not sell while it runs
+            if (sanctions is not null && (await sanctions.BlockedAmongAsync([listing.SellerAccountId])).Count > 0)
             {
-                p.SendText(p.Player.Gold < price ? Texts.Market.NoYang : Texts.Market.Window);
+                p.SendText(Texts.Market.Gone);
+                return;
+            }
+
+            // the wait took time: everything again, with no await up to the unit; and a third of the hold must be left
+            if (time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0 || p.Player.Gold < price || WhyNot(p) is not null)
+            {
+                p.SendText(p.Player.Gold < price ? Texts.Market.NoYang : WhyNot(p) ?? Texts.Market.Window);
                 return;
             }
 
@@ -578,6 +682,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             else p.SendText(Texts.Market.BoughtBox, name);
             if (placed) await p.ForgetCachedItemAsync(item);
             await TellTheSellerAsync(repo, listing, price);
+            await WarnTheStaffAsync(repo, listing, price, account);
         }
         finally
         {
@@ -650,6 +755,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         if (!Gate(p, out var repo, out var account, out var scope)) return;
         using var _ = scope;
         var o = Settings;
+        if (!Paced(p, o)) return;
         p.MarketBusy = true;
         try
         {

@@ -154,7 +154,7 @@ public partial class PlayerEntity
     {
         // a conflict of the market is the hold of a listing or a take: nothing of the unit was written and memory goes back. In the bag, the stacks,
         // the refine, the boxes and the rewards a conflict means memory and database disagree about the player's own items: the session ends.
-        if (!committing || e is DeadLetterException or WriteBehindStoppedException || (conflictWroteNothing && e is StorageConflictException)) return true;
+        if (!committing || e is DeadLetterException or WriteBehindStoppedException || (conflictWroteNothing && e is StorageConflictException { Market: true })) return true;
         _logger.LogError(e, "The outcome of the write of a {What} of {Name} is unknown: the session ends", what, Name);
         CloseConnection();
         return false;

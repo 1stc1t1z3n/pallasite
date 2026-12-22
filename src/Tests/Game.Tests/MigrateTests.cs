@@ -413,6 +413,33 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
     }
 
+    /// <summary>The notice flag of the box (ME4) goes and comes back on each provider, with the listings kept</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task MarketLimits_UpAndDown_KeepTheListingsAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddMarketLimits", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(null, ct);
+        db.MarketListings.Add(new MarketListing
+        {
+            ItemId = Guid.NewGuid(), Vnum = 1, Count = 1, Price = 100, SellerAccountId = Guid.NewGuid(), SellerName = "S", State = MarketState.Box,
+            EndsAt = DateTime.UtcNow, VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, Announced = true,
+        });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(before, ct);
+        await migrator.MigrateAsync(null, ct);
+
+        Assert.Equal(1, await db.MarketListings.CountAsync(ct));
+    }
+
     [Theory]
     [InlineData("Production", 1)]
     [InlineData("Development", 0)]

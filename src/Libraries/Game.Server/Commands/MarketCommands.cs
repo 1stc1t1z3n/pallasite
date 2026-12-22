@@ -1,6 +1,10 @@
 using CommandLine;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.API.Game;
 using Pallasite.Game.Market;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Services;
 
 namespace Pallasite.Game.Commands;
 
@@ -69,4 +73,50 @@ public class MarketBuyOptions
 {
     [Value(0, Required = true)] public uint Number { get; set; }
     [Value(1, Required = true)] public long Price { get; set; }
+}
+
+/// <summary>
+/// For the staff (it has a permission: the command log records who ran it and on whom). No word: the balance of the account and who it traded
+/// most with today; <c>hold</c> keeps anything from being taken from the balance (and from erasing the account); <c>release</c> lets it go.
+/// </summary>
+[Command("market_review", "Market review of an account: /market_review <account> [hold|release]")]
+internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScopeFactory scopes, MarketService market, ILogger<MarketReviewCommand> logger)
+    : ICommandHandler<MarketReviewOptions>
+{
+    public async Task ExecuteAsync(CommandContext<MarketReviewOptions> context)
+    {
+        var staff = context.Player;
+        var account = string.IsNullOrWhiteSpace(context.Arguments.Account) ? null : await accounts.FindAccountAsync(context.Arguments.Account);
+        if (account is null)
+        {
+            staff.SendText(Texts.Market.ReviewUsage);
+            return;
+        }
+
+        using var scope = scopes.CreateScope();
+        var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        var act = context.Arguments.Action?.Trim().ToLowerInvariant();
+        if (act is "hold" or "release")
+        {
+            if (!await repo.FreezeAsync(account.Value, act == "hold"))
+            {
+                staff.SendText(Texts.Market.ReviewNoBalance);
+                return;
+            }
+
+            logger.LogWarning("Market: {Staff} did {Action} on the balance of account {Account}", staff.Name, act, account.Value);
+        }
+
+        var (yang, frozen) = await repo.BalanceInfoAsync(account.Value);
+        staff.SendText(Texts.Market.ReviewBalance, yang, frozen);
+        var day = market.DayStartUtc();
+        foreach (var (other, count, sum) in await repo.PairsAsync(account.Value, day, 5))
+            staff.SendText(Texts.Market.ReviewPair, count, other, sum);
+    }
+}
+
+public class MarketReviewOptions
+{
+    [Value(0, Required = true)] public string? Account { get; set; }
+    [Value(1)] public string? Action { get; set; }
 }

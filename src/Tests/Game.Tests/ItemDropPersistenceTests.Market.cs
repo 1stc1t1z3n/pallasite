@@ -622,7 +622,7 @@ public partial class ItemDropPersistenceTests
             await unit.CommitAsync();
         };
 
-        await act.Should().ThrowAsync<StorageConflictException>();
+        (await act.Should().ThrowAsync<StorageConflictException>()).Which.Market.Should().BeTrue("it was the hold of the listing");
         (await ListingsAsync()).Should().ContainSingle();
     }
 

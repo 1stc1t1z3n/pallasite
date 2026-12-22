@@ -709,6 +709,21 @@ public class MarketOptions
     /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
     public int MaxHoldsOpen { get; set; } = 3;
 
+    /// <summary>Seconds between two purchases of one account</summary>
+    public int PurchaseWaitSeconds { get; set; } = 2;
+
+    /// <summary>Seconds between two collections of one player (items or yang)</summary>
+    public int CollectWaitSeconds { get; set; } = 2;
+
+    /// <summary>How long the sales table is kept, in days (our choice)</summary>
+    public int SalesKeptDays { get; set; } = 400;
+
+    /// <summary>Sales between the same two accounts in a day that make a warning for the staff (our choice)</summary>
+    public int RepeatedSalesWarning { get; set; } = 5;
+
+    /// <summary>A sale this many times above or below the usual price makes a warning for the staff (our choice); it needs 10 sales to know the usual price</summary>
+    public int UsualPriceFactor { get; set; } = 20;
+
     /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
     public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;

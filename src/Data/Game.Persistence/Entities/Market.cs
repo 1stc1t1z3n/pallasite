@@ -84,6 +84,9 @@ public class MarketListing
     /// <summary>The account of whoever holds it: the open holds are counted per account, not per character</summary>
     public Guid? HolderAccountId { get; set; }
 
+    /// <summary>A row in the box that the owner was already told about at a login (once)</summary>
+    public bool Announced { get; set; }
+
     /// <summary>In the box: whose it is to collect</summary>
     public Guid? OwnerAccountId { get; set; }
 
@@ -138,6 +141,9 @@ public class MarketBalance
     public Guid AccountId { get; set; }
     public long Yang { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>Held by the staff for a review: nothing can be taken from it, and the account cannot be erased, until the staff lets it go</summary>
+    public bool Frozen { get; set; }
 
     internal static void Configure(EntityTypeBuilder<MarketBalance> builder, DatabaseFacade database)
     {

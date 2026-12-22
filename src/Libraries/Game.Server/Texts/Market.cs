@@ -105,5 +105,39 @@ public static partial class Texts
 
         public static readonly Text BoxYang = new("market.box-yang",
             "Yang na Caixa do Mercado: {0}.", "Yang in the Market Box: {0}.");
+
+        public static readonly Text Fight = new("market.fight",
+            "Não podes usar o mercado logo depois de um combate. Espera uns segundos.",
+            "You cannot use the market right after a fight. Wait a few seconds.");
+
+        public static readonly Text Duel = new("market.duel",
+            "Não podes usar o mercado durante um duelo.", "You cannot use the market during a duel.");
+
+        public static readonly Text ReviewUsage = new("market.review-usage",
+            "Uso: /market_review <conta> [hold|release]", "Usage: /market_review <account> [hold|release]");
+
+        public static readonly Text ReviewBalance = new("market.review-balance",
+            "Saldo do mercado: {0} yang, retido pela equipa: {1}.", "Market balance: {0} yang, held by the staff: {1}.");
+
+        public static readonly Text ReviewPair = new("market.review-pair",
+            "Hoje: {0} vendas com a conta {1} ({2} yang).", "Today: {0} sales with account {1} ({2} yang).");
+
+        public static readonly Text ReviewNoBalance = new("market.review-no-balance",
+            "Esta conta não tem saldo no mercado.", "This account has no market balance.");
+
+        public static readonly Text Slow = new("market.slow",
+            "Espera um pouco antes de comprar outra vez.", "Wait a moment before buying again.");
+
+        public static readonly Text Cooling = new("market.cooling",
+            "Tiveste demasiados pedidos sem compra. Tenta outra vez daqui a 10 minutos.",
+            "Too many requests without a purchase. Try again in 10 minutes.");
+
+        public static readonly Text MoneyDay = new("market.money-day",
+            "Chegaste ao limite de yang do mercado por hoje. Recomeça às 06:00.",
+            "You reached today's yang limit for the market. It starts again at 06:00.");
+
+        public static readonly Text Arrived = new("market.arrived",
+            "Tens {0} coisa(s) e {1} yang à espera na Caixa do Mercado. Usa /market_box.",
+            "You have {0} thing(s) and {1} yang waiting in the Market Box. Use /market_box.");
     }
 }

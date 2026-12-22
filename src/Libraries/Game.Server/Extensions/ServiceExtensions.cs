@@ -67,8 +67,6 @@ public static class ServiceExtensions
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
-            // PurchasesPerDay, MaxYangPerDay and FightSeconds are read by market ME4: until then the market cannot be turned on (ME4 removes this line)
-            .Validate(o => !o.Market.Enabled, "Game:Market:Enabled cannot be on until the limits of the market (purchases and yang per day, fights) are built")
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
