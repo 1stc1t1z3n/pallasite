@@ -1,5 +1,9 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.Game.Persistence;
+using Pallasite.Tests;
 using Xunit;
 
 namespace Game.Tests;
@@ -64,6 +68,37 @@ public sealed partial class ItemDropPersistenceTests
         await Queue.FlushAsync();
         Queue.Pending.Should().Be(0);
         Queue.OldestWait.Should().Be(TimeSpan.Zero);
+        Queue.Lagging.Should().BeFalse("it caught up");
+    }
+
+    /// <summary>A slow database that fails nothing: the backlog behind the batch being written is late, and the queue says so between batches (and that it caught up)</summary>
+    [Fact]
+    public async Task ASlowDatabase_WithNoFailure_IsToldLateByTheNextChangeThatWaitsAsync()
+    {
+        Queue.LagLimit = TimeSpan.FromMilliseconds(150);
+        var slow = true;
+        _writeFailures.When(_ =>
+        {
+            if (slow) Thread.Sleep(100); // each command takes its time, none fails
+            return false;
+        });
+        var told = false;
+        using (MoveScope.Begin(MoveReason.GmCommand))
+        {
+            Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }); // the batch the slow database is busy with
+            await Task.Delay(30, TestContext.Current.CancellationToken);
+            for (var i = 0; i < 7; i++) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }); // the backlog behind it
+        }
+
+        for (var i = 0; i < 300 && !told && Queue.Pending > 0; i++)
+        {
+            told = Queue.Lagging;
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        slow = false;
+        await Queue.FlushAsync();
+        told.Should().BeTrue("the changes behind the batch in the database waited past the limit, and nothing had failed");
         Queue.Lagging.Should().BeFalse("it caught up");
     }
 }

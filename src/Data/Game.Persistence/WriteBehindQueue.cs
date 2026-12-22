@@ -67,6 +67,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private readonly ConcurrentDictionary<(uint, long), byte> _deadPlayers = new();
     private readonly ConcurrentDictionary<uint, PlayerSession> _current = new(); // the latest session of each player in this core
     private long _pending;
+    private Op _carry; // the first change of the next batch, read after a batch so that its age is known (a channel cannot be peeked)
+    private bool _hasCarry;
     private long _headAt; // Stopwatch timestamp of the oldest change of the batch being written, 0 between batches
     private long _lastCommitAt; // Stopwatch timestamp of the last commit (the start before any)
     private bool _lagging; // the lag line was logged and the queue has not caught up since
@@ -621,13 +623,26 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private async Task RunAsync(CancellationToken token)
     {
         var reader = _channel.Reader;
+        bool TryTake(out Op op)
+        {
+            if (_hasCarry)
+            {
+                op = _carry;
+                _carry = default;
+                _hasCarry = false;
+                return true;
+            }
+
+            return reader.TryRead(out op);
+        }
+
         try
         {
-            while (await reader.WaitToReadAsync(token))
+            while (_hasCarry || await reader.WaitToReadAsync(token))
             {
                 _maybeLanded = false;
                 var count = 0;
-                while (count < MAX_BATCH && reader.TryRead(out var op))
+                while (count < MAX_BATCH && TryTake(out var op))
                 {
                     if (op.Flush is not null)
                     {
@@ -666,6 +681,14 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
                 _batch.Clear();
                 _flushes.Clear();
+                // what waits next: its age is the lateness (a backlog that drains slowly without a failure shows here)
+                if (reader.TryRead(out var next))
+                {
+                    _carry = next;
+                    _hasCarry = true;
+                    if (next.At != 0) Volatile.Write(ref _headAt, next.At);
+                }
+
                 CheckLag(); // counted and cleared: what is left waiting is what is late
             }
 
@@ -687,6 +710,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         foreach (var op in _batch)
         {
             op.Done?.TrySetException(Stopped());
+        }
+
+        if (_hasCarry)
+        {
+            _carry.Done?.TrySetException(Stopped());
+            _hasCarry = false;
         }
 
         while (reader.TryRead(out var op))
@@ -1539,6 +1568,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
 
         _stopping = true;
+        Interlocked.CompareExchange(ref _live, null, this); // the gauges must not keep a disposed queue alive
         _channel.Writer.TryComplete();
         _kill.Cancel();
         _kill.Dispose();
