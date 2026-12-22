@@ -82,6 +82,20 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
     private static async Task NameAsync(HeadlessClient bot, string name, CancellationToken ct) =>
         await bot.SendAsync(new GuildCreateAnswer { Name = name }, ct);
 
+    /// <summary>After "Continuar" the dialogue ends with a page that has no window: an empty window with an OK would hide the interface</summary>
+    [Fact]
+    public async Task AfterContinue_NoPageWithAWindowComes_OnlyTheNameWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _, npc) = await ArriveAsync("FundaSemJanela", ct);
+        await using var _ = bot;
+
+        await TalkAsync(bot, npc, ct, 0, 0); // Fundar, Continuar
+        var ending = await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[DONE]", StringComparison.Ordinal) && !s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+
+        (ending.Skin, ending.Source).Should().Be((0, "[DONE]"), "no window: it closes the dialogue without showing anything");
+    }
+
     public static TheoryData<string, string, byte, uint, int, int, bool> Conditions => new()
     {
         // case, text, level, yang, withdrawn days, disbanded days, already in a guild
