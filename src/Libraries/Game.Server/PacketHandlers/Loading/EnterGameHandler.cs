@@ -15,11 +15,13 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
 {
     private readonly ILogger<EnterGameHandler> _logger;
     private readonly IWorld _world;
+    private readonly Channels.ChannelInfo _channel;
 
-    public EnterGameHandler(ILogger<EnterGameHandler> logger, IWorld world)
+    public EnterGameHandler(ILogger<EnterGameHandler> logger, IWorld world, Channels.ChannelInfo? channel = null)
     {
         _logger = logger;
         _world = world;
+        _channel = channel ?? Channels.ChannelInfo.Default;
     }
 
     public Task ExecuteAsync(GamePacketContext<EnterGame> ctx, CancellationToken token = default)
@@ -36,7 +38,7 @@ public class EnterGameHandler : IGamePacketHandler<EnterGame>
         ctx.Connection.SetPhase(EPhase.GAME);
 
         ctx.Connection.Send(new GameTime { Time = ServerClock.WireMilliseconds(ctx.Connection.Server.Clock.Elapsed) });
-        ctx.Connection.Send(new Channel { ChannelNo = 1 }); // todo
+        ctx.Connection.Send(new Channel { ChannelNo = (byte)_channel.Id });
 
         player.ShowEntity(ctx.Connection);
         _world.SpawnEntity(player);
