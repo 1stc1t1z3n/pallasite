@@ -34,7 +34,7 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
     {
         if (player is not PlayerEntity entity || await ChatTags.PayAsync(entity, text)) return true;
 
-        player.SendChatInfo(ChatTags.Needed(_itemManager));
+        player.SendChatInfo(ChatTags.Needed(_itemManager, player.Language));
         return false;
     }
 

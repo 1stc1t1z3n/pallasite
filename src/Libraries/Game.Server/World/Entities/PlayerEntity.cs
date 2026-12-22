@@ -1286,7 +1286,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (Player.Level < _chat.ShoutMinLevel)
         {
-            this.SendChatInfo($"Precisas de ser nível {_chat.ShoutMinLevel} para poderes usar o Chamar.");
+            this.SendText(Texts.Chat.ShoutMinLevel, _chat.ShoutMinLevel);
             return false;
         }
 
@@ -3848,23 +3848,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         var left = !withTimeLeft || block.Duration <= 0 ? 0
             : _events.Remaining(block.ExpiryEventId) is { } time ? (int)Math.Ceiling(time.TotalSeconds) : 0;
-        this.SendChatInfo(ChatBlockMessage(left));
+        var (text, a, b, c) = ChatBlock(left);
+        this.SendText(text, a, b, c);
         return true;
     }
 
-    /// <summary>The original's chat block message, with its Portuguese texts</summary>
-    internal static string ChatBlockMessage(int seconds)
+    /// <summary>The original's chat block message: its text, and the numbers it names in their order</summary>
+    internal static (Text Text, int A, int B, int C) ChatBlock(int seconds)
     {
-        if (seconds <= 0) return "O teu Chat está bloqueado.";
+        if (seconds <= 0) return (Texts.Chat.Blocked, 0, 0, 0);
 
         int hours = seconds / 3600, minutes = seconds % 3600 / 60;
         seconds %= 60;
         return (hours, minutes) switch
         {
-            (> 0, > 0) => $"Faltam {hours} horas, {minutes} minutos e {seconds} segundos para o bloqueio de chat passar.",
-            (> 0, _) => $"Faltam {hours} horas e {seconds} segundos para o teu bloqueio de chat passar.",
-            (_, > 0) => $"Faltam {minutes} minutos e {seconds} segundos para o teu bloqueio de chat passar.",
-            _ => $"Faltam {seconds} segundos para o bloqueio do chat acabar.",
+            (> 0, > 0) => (Texts.Chat.BlockedHoursMinutesSeconds, hours, minutes, seconds),
+            (> 0, _) => (Texts.Chat.BlockedHoursSeconds, hours, seconds, 0),
+            (_, > 0) => (Texts.Chat.BlockedMinutesSeconds, minutes, seconds, 0),
+            _ => (Texts.Chat.BlockedSeconds, seconds, 0, 0),
         };
     }
 
