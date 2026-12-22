@@ -892,12 +892,14 @@ public partial class ItemDropPersistenceTests
         (1, Gen.Const<TradeOp>(new TDatabaseFails())),
         (2, Gen.Const<TradeOp>(new TFlush())));
 
-    // A failure prints the CsCheck seed and the smallest sequence; replay with CsCheck_Seed=...
+    // A failure prints the CsCheck seed, the smallest sequence and the memory against the database; replay with
+    // CsCheck_Seed=..., and run more sequences with CsCheck_Iter=...
     [Fact]
     public async Task Trades_RandomSequences_NothingCreatedOrLost()
     {
         await TradeOps.Array[1, 30].SampleAsync(RunTradesAsync,
-            writeLine: TestContext.Current.TestOutputHelper!.WriteLine, iter: 60, threads: 1,
+            writeLine: TestContext.Current.TestOutputHelper!.WriteLine,
+            iter: int.TryParse(Environment.GetEnvironmentVariable("CsCheck_Iter"), out var iter) ? iter : 60, threads: 1,
             print: ops => string.Join(" ", ops.Select(x => x.ToString())));
         TestContext.Current.TestOutputHelper!.WriteLine($"trades done: {_tradesDone}");
         _tradesDone.Should().BeGreaterThan(0, "the sequences have to reach the last step now and then");
@@ -951,9 +953,11 @@ public partial class ItemDropPersistenceTests
         var mine = new[] { all.Take(6).ToArray(), all.Skip(6).ToArray() };
         try
         {
-            foreach (var op in ops)
+            for (var step = 0; step < ops.Length; step++)
             {
+                var op = ops[step];
                 await ApplyTradeOpAsync(op, players, connections, mine);
+                var at = $"after step {step} ({op}); memory: {Memory(players, all)}";
                 if (op is TAccept or TBothAccept && players[0].Trade is null && all.Any(x => x.PlayerId != (all.IndexOf(x) < 6 ? PLAYER_ID : SECOND_PLAYER)))
                 {
                     _tradesDone++;
@@ -961,10 +965,10 @@ public partial class ItemDropPersistenceTests
 
                 // memory: every item in exactly one bag, and the yang is the same
                 players.SelectMany(x => x.Inventory.Items).Should().BeEquivalentTo(all, o => o.Using<ItemInstance>(c =>
-                    c.Subject.Should().BeSameAs(c.Expectation)).WhenTypeIs<ItemInstance>());
-                players.Sum(x => (long)x.Player.Gold).Should().Be(2 * start);
-                all.Should().OnlyContain(x => players.Count(p => p.Inventory.Items.Contains(x)) == 1);
-                all.Should().OnlyContain(x => players.Any(p => p.Player.Id == x.PlayerId && p.Inventory.Items.Contains(x)));
+                    c.Subject.Should().BeSameAs(c.Expectation)).WhenTypeIs<ItemInstance>(), at);
+                players.Sum(x => (long)x.Player.Gold).Should().Be(2 * start, at);
+                all.Should().OnlyContain(x => players.Count(p => p.Inventory.Items.Contains(x)) == 1, at);
+                all.Should().OnlyContain(x => players.Any(p => p.Player.Id == x.PlayerId && p.Inventory.Items.Contains(x)), at);
             }
         }
         finally
@@ -974,23 +978,34 @@ public partial class ItemDropPersistenceTests
 
         await Queue.FlushAsync();
         // the database: every item once, with an owner; the yang is the same
-        var rows = await _db.Items.AsNoTracking().Select(x => new { x.Id, x.PlayerId, x.Position }).ToListAsync(TestContext.Current.CancellationToken);
-        rows.Select(x => x.Id).Should().BeEquivalentTo(all.Select(x => x.Id));
-        rows.Should().OnlyContain(x => x.PlayerId == PLAYER_ID || x.PlayerId == SECOND_PLAYER);
-        var gold = await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID || x.Id == SECOND_PLAYER)
-            .SumAsync(x => (long)x.Gold, TestContext.Current.CancellationToken);
-        gold.Should().Be(2 * start);
+        var rows = await _db.Items.AsNoTracking().Select(x => new { x.Id, x.PlayerId, x.Position, x.Count })
+            .ToListAsync(TestContext.Current.CancellationToken);
+        var golds = await _db.Players.AsNoTracking().Where(x => x.Id == PLAYER_ID || x.Id == SECOND_PLAYER)
+            .Select(x => new { x.Id, x.Gold }).ToListAsync(TestContext.Current.CancellationToken);
+        var refused = Queue.DeadLettered + Queue.StaleRefused - failed;
+        // what a failure prints with the seed and the sequence: the memory against the database
+        var diff = $"memory: {Memory(players, all)}; database: " +
+                   string.Join(" ", rows.OrderBy(x => x.Id).Select(x => $"{x.Id.ToString()[..8]}@{x.PlayerId}/{x.Position}x{x.Count}")) +
+                   " yang " + string.Join(" ", golds.Select(x => $"{x.Id}={x.Gold}")) + $"; writes refused: {refused}";
+        rows.Select(x => x.Id).Should().BeEquivalentTo(all.Select(x => x.Id), diff);
+        rows.Should().OnlyContain(x => x.PlayerId == PLAYER_ID || x.PlayerId == SECOND_PLAYER, diff);
+        golds.Sum(x => (long)x.Gold).Should().Be(2 * start, diff);
         // when nothing was refused, the database is the memory
-        if (Queue.DeadLettered + Queue.StaleRefused == failed)
+        if (refused == 0)
         {
             rows.Should().OnlyContain(r => all.Single(x => x.Id == r.Id).PlayerId == r.PlayerId &&
-                                           all.Single(x => x.Id == r.Id).Position == r.Position);
-            (await GoldOfAsync(PLAYER_ID)).Should().Be(players[0].Player.Gold);
-            (await GoldOfAsync(SECOND_PLAYER)).Should().Be(players[1].Player.Gold);
+                                           all.Single(x => x.Id == r.Id).Position == r.Position, diff);
+            (await GoldOfAsync(PLAYER_ID)).Should().Be(players[0].Player.Gold, diff);
+            (await GoldOfAsync(SECOND_PLAYER)).Should().Be(players[1].Player.Gold, diff);
         }
 
         foreach (var player in players) player.Dispose();
     }
+
+    /// <summary>Each item as id@owner/position x count, and the yang of each player</summary>
+    private static string Memory(PlayerEntity[] players, List<ItemInstance> all) =>
+        string.Join(" ", all.OrderBy(x => x.Id).Select(x => $"{x.Id.ToString()[..8]}@{x.PlayerId}/{x.Position}x{x.Count}")) + " yang " +
+        string.Join(" ", players.Select(p => $"{p.Player.Id}={p.Player.Gold}"));
 
     private async Task ApplyTradeOpAsync(TradeOp op, PlayerEntity[] players, IGameConnection[] connections,
         ItemInstance[][] originals)
