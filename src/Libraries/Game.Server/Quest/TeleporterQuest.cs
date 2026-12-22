@@ -67,39 +67,57 @@ internal sealed class TeleporterQuest : Quest
             return;
         }
 
-        var offered = file.Destinations.Where(d => Offered(p, d)).ToList();
-        if (offered.Count == 0)
-        {
-            Text(Texts.Teleporter.Nothing);
-            Done();
-            return;
-        }
-
         // a long list is shown in pages: the client's menu is not known to carry more
         var page = 0;
-        byte choice;
+        var priceChanged = false;
         while (true)
         {
+            // built again at each round: a level gained with the menu open changes what is offered and what it costs
+            var level = (int)p.GetPoint(EPoint.LEVEL);
+            var offered = file.Destinations.Where(d => Offered(p, d)).ToList();
+            if (offered.Count == 0)
+            {
+                Text(Texts.Teleporter.Nothing);
+                Done();
+                return;
+            }
+
+            var pages = (offered.Count + PageSize - 1) / PageSize;
+            page = Math.Min(page, pages - 1);
             var shown = offered.Skip(page * PageSize).Take(PageSize).ToList();
-            var more = offered.Count > PageSize;
+            var prices = shown.Select(d => d.PriceFor(level)).ToList(); // as the menu shows them
+            if (priceChanged) Text(Texts.Teleporter.PriceChanged);
+            priceChanged = false;
             Text(Texts.Teleporter.Hello);
             var options = shown.Select(d => Label(p, d)).ToList();
-            if (more) options.Add(Say(Texts.Teleporter.More));
+            if (pages > 1) options.Add(Say(Texts.Teleporter.More));
             options.Add(Say(Texts.Teleporter.Close));
-            choice = await ChoiceAsync(false, [.. options]);
-            if (more && choice == shown.Count)
+            var choice = await ChoiceAsync(false, [.. options]);
+            if (pages > 1 && choice == shown.Count)
             {
-                page = (page + 1) % ((offered.Count + PageSize - 1) / PageSize);
+                page = (page + 1) % pages;
                 continue;
             }
 
-            if (choice < shown.Count) choice = (byte)(page * PageSize + choice);
-            else choice = byte.MaxValue; // Close
-            break;
-        }
+            if (choice >= shown.Count)
+            {
+                Done(true); // Close
+                return;
+            }
 
-        Done(true); // the dialogue ends here: an open one counts as a window and refuses the journey
-        if (choice != byte.MaxValue) Go(p, vid, file, offered[choice]);
+            // the answer took time: when the price is no longer the one that was shown, nothing is charged and the menu comes again with the new one
+            var now = (int)p.GetPoint(EPoint.LEVEL);
+            var chosen = shown[choice];
+            if (Offered(p, chosen) && now >= chosen.Lowest && chosen.PriceFor(now) != prices[choice])
+            {
+                priceChanged = true;
+                continue;
+            }
+
+            Done(true); // the dialogue ends here
+            Go(p, vid, file, chosen);
+            return;
+        }
     }
 
     /// <summary>Everything is asked again, for the answer took time and comes from the client. On the tick, with no await</summary>
@@ -111,9 +129,15 @@ internal sealed class TeleporterQuest : Quest
             return;
         }
 
-        if ((file.OnlyFor != EEmpire.NEUTRAL && file.OnlyFor != p.Empire) || !Offered(p, d))
+        if ((file.OnlyFor != EEmpire.NEUTRAL && file.OnlyFor != p.Empire) || (d.OnlyFor != EEmpire.NEUTRAL && d.OnlyFor != p.Empire))
         {
             p.SendText(Texts.Teleporter.OtherKingdom);
+            return;
+        }
+
+        if (!Offered(p, d)) // closed at the start, not offered on this map, or above its highest level
+        {
+            p.SendText(Texts.Teleporter.NotNow);
             return;
         }
 

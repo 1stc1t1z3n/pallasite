@@ -137,6 +137,62 @@ public sealed class TeleporterTests(TeleporterServer fixture) : IClassFixture<Te
         }
     }
 
+    /// <summary>A level gained with the menu open: the price is no longer the one that was shown, so nothing is charged and the menu comes again</summary>
+    [Fact]
+    public async Task APriceThatChangesWithTheMenuOpen_ChargesNothing_AndTheMenuComesAgainWithTheNewOneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterFile.Parse("g.json", $$"""
+            { "id": "g", "npc": {{TestServer.WildDog}}, "destinations": [
+              { "id": "d", "name": { "pt": "Sítio", "en": "Place" }, "map": "{{TestServer.MapName}}", "x": {{TeleporterServer.ArrivalX}}, "y": {{TeleporterServer.ArrivalY}},
+                "minLevel": 5, "priceByLevel": [ { "fromLevel": 5, "price": 100 }, { "fromLevel": 11, "price": 300 } ] } ] }
+            """)]);
+        try
+        {
+            var (bot, player, npc) = await ArriveAsync("MudaTele", ct, level: 10);
+            await using var _ = bot;
+            (await AskAsync(bot, npc, ct)).Source.Should().Contain("Sítio (100 yang)");
+            await Server.OnTheTickAsync(() => player.Player.Level = 11);
+
+            await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+            var again = await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("(300 yang)", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+
+            again.Source.Should().Contain(Texts.Teleporter.PriceChanged.Format(Language.Pt));
+            player.Player.Gold.Should().Be(1000u, "nothing was charged for the price that was shown");
+            await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct); // the new price, on purpose
+            await bot.WaitForAsync<Warp>(_ => true, HeadlessClient.DefaultTimeout, ct);
+            player.Player.Gold.Should().Be(700u);
+        }
+        finally
+        {
+            Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterServer.Guide()]);
+        }
+    }
+
+    [Fact]
+    public async Task ADestinationThatIsClosedAfterTheMenu_AnswersThatItIsNotAvailableAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = TeleporterServer.Guide();
+        Server.Services.GetRequiredService<TeleporterManager>().Set([file]);
+        try
+        {
+            var (bot, player, npc) = await ArriveAsync("FechaTele", ct);
+            await using var _ = bot;
+            await AskAsync(bot, npc, ct);
+            await Server.OnTheTickAsync(() => file.Destinations[0].Closed = true);
+
+            await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+            await TextAsync(bot, Texts.Teleporter.NotNow.Format(Language.Pt), ct);
+
+            player.Player.Gold.Should().Be(1000u);
+        }
+        finally
+        {
+            Server.Services.GetRequiredService<TeleporterManager>().Set([TeleporterServer.Guide()]);
+        }
+    }
+
     /// <summary>More destinations than a page: "More" shows the next page and the answer is of the one shown</summary>
     [Fact]
     public async Task ALongList_IsShownInPages_AndTheChoiceIsOfTheShownPageAsync()

@@ -117,7 +117,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             var best = await rows.OrderByDescending(x => x.Value).ThenBy(x => x.PlayerId).Take(query.Count + BannedMargin)
                 .Select(x => new { x.PlayerId, x.Player.Name, x.Player.Level, x.Value, x.Player.AccountId }).ToListAsync(token);
             var banned = _banned[list] = await RankingBans.AmongAsync(scope.ServiceProvider, $"{feature}/{list}", best.Select(x => x.AccountId),
-                _banned.GetValueOrDefault(list) ?? [], logger, token);
+                _banned.GetValueOrDefault(list), logger, token);
             return [.. best.Where(x => !banned.Contains(x.AccountId)).Take(query.Count)
                 .Select((x, i) => new ScoreLine(i + 1, x.PlayerId, x.Name, x.Level, x.Value))];
         }, token);
