@@ -282,7 +282,7 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Purchase from NPC | `BuyPrice × count` or the shop price: correct |
 | Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returns **100,000,000** without premium (and 100 with premium, the wrong way round). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
 | Metin stones | Implemented like the original; `MetinStones`/`SpiritStones` empty by default |
-| Server rates (XP, gold, items) | Do not exist (`// todo: implement server rates`) |
+| Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
 | XP table | `exp.csv` outside the repo; the maximum level is the number of rows |
 | XP % by level difference | `ExperienceConstants` uses **the boss table** for all mobs (from −5 to −15 it gives less than the original for normal mobs, for example 30 % instead of 50 % at −10) |
 | XP cap per kill (1/10 of the level) | Does not exist |

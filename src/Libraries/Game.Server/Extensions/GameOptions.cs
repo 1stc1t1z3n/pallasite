@@ -29,6 +29,10 @@ public class GameOptions
 
     public Pallasite.Game.Friends.FriendsOptions Friends { get; set; } = new();
 
+    public RatesOptions Rates { get; set; } = new RatesOptions();
+
+    public SashOptions Sash { get; set; } = new SashOptions();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -51,6 +55,64 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>BAL-11: the sash</summary>
+public class SashOptions
+{
+    public const int DefaultMaxAbsorption = 20;
+
+    /// <summary>The original's own maximum</summary>
+    public const int OriginalMaxAbsorption = 25;
+
+    /// <summary>
+    /// The most a sash absorbs, in percent. A combination never gives more, and a sash with more (an older one) counts as this
+    /// where its bonus is read; the item is not changed.
+    /// </summary>
+    public int MaxAbsorption { get; set; } = DefaultMaxAbsorption;
+
+    public bool IsValid => MaxAbsorption is >= 1 and <= OriginalMaxAbsorption;
+}
+
+/// <summary>BAL-01: the server rates, in percent (100 is x1)</summary>
+public class RatesOptions
+{
+    /// <summary>
+    /// The experience rate by level range: each band applies from its level up to the next band. Empty: x1 for every level.
+    /// A level below the first band is x1 too. The rate is the one of the level of the character that gets the experience
+    /// (today only the killer gets it).
+    /// </summary>
+    // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
+    public IReadOnlyList<ExpRateBand> Exp { get; set; } = [];
+
+    /// <summary>The experience rate in percent for a character of this level</summary>
+    public int ExpRateFor(uint level)
+    {
+        var rate = 100;
+        var from = -1L;
+        foreach (var band in Exp)
+        {
+            if (band.From <= level && band.From > from) (rate, from) = (band.Rate, band.From);
+        }
+
+        return rate;
+    }
+
+    /// <summary>Experience of a kill after the rate; in long, so a big rate cannot wrap around</summary>
+    public int ScaleExp(int exp, uint level) => (int)Math.Clamp(exp * (long)ExpRateFor(level) / 100, int.MinValue, int.MaxValue);
+
+    /// <summary>Startup check: no negative rate or level</summary>
+    public bool IsValid => Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate);
+
+    public const int MaxRate = 100_000;
+}
+
+/// <summary>The rate in percent from this level on</summary>
+public class ExpRateBand
+{
+    public int From { get; set; }
+
+    public int Rate { get; set; } = 100;
 }
 
 public class BattleOptions

@@ -770,7 +770,7 @@ public abstract partial class Entity : IEntity
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
-                var exp = CalculateExperience(attackerPlayer.GetPoint(EPoint.LEVEL));
+                var exp = attackerPlayer.ScaleExperience(CalculateExperience(attackerPlayer.GetPoint(EPoint.LEVEL)));
                 attackerPlayer.AddPoint(EPoint.EXPERIENCE, exp);
                 attackerPlayer.SendPoints();
                 // ponytail: the original rewards the one who dealt the most damage (DistributeExp); here the killer,

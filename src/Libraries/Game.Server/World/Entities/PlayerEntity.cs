@@ -238,6 +238,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     // S2-10: on the tick only (since #160 the chat and whisper handlers run there, one packet after the other)
     private readonly ChatOptions _chat;
+    private readonly RatesOptions _rates;
+    private readonly int _sashCap;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
     private int _chatInWindow;
@@ -349,7 +351,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 #pragma warning restore CA5394
         Connection = connection;
         _itemManager = itemManager;
-        SashWindow = new SashWindow(itemManager);
+        _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
+        SashWindow = new SashWindow(itemManager, _sashCap);
         _jobManager = jobManager;
         _experienceManager = experienceManager;
         _questManager = questManager;
@@ -374,6 +377,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
+        _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
@@ -451,7 +455,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var proto = _itemManager.GetItem(item.ItemId);
             if (Sash.IsSash(proto))
             {
-                Sash.AddBonuses(_itemManager, item, proto!, _equipmentBonus); // its own applies and bonuses differ
+                Sash.AddBonuses(_itemManager, item, proto!, _equipmentBonus, _sashCap); // its own applies and bonuses differ
                 continue;
             }
 
@@ -2249,14 +2253,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 }
 
                 var before = Player.Experience;
-                if (value < 0 && Player.Experience <= -value)
-                {
-                    Player.Experience = 0;
-                }
-                else
-                {
-                    Player.Experience = (uint)(Player.Experience + value);
-                }
+                Player.Experience = AddedExperience(Player.Experience, value);
 
                 if (value > 0)
                 {
@@ -2679,6 +2676,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal IItemManager ItemManager => _itemManager;
 
+    /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
+    internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
+
     internal ILogger PlayerLogger => _logger;
 
     internal PlayerSession? Session => _session;
@@ -2696,6 +2696,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>A quest reward waits for the database: no other is given meanwhile</summary>
     internal bool RewardPending { get; set; }
+
+    /// <summary>The experience total after adding <paramref name="value"/>: never below 0 and never wrapping above the unsigned maximum</summary>
+    internal static uint AddedExperience(uint total, int value) => (uint)Math.Clamp((long)total + value, 0, uint.MaxValue);
 
     /// <summary>Queues the row of an item (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItem(ItemInstance item)
