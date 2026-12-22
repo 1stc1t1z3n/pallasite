@@ -68,7 +68,7 @@ internal static class WikiExport
         var known = monsters.Select(m => m.Id).ToHashSet();
         places.RemoveAll(p => !known.Contains(p.Monster));
 
-        var drops = monsters.SelectMany(m => Drops(source, m)).Concat(CommonDrops(source)).Where(d => source.ItemManager.GetItem(d.Item) is not null).ToList();
+        var drops = monsters.SelectMany(m => DropChances.Rows(source.Drops, source.Options, m, m.Level)).Concat(DropChances.Common(source.Drops, source.Options)).Where(d => source.ItemManager.GetItem(d.Item) is not null).ToList();
         var shops = Shops(source, known);
         var obtainable = Obtainable(source, drops, shops);
         var books = source.Items.Where(i => i.Type == (byte)EItemType.SKILLBOOK && obtainable.Contains(i.Id)).Select(i => i.Values[0]).ToHashSet();
@@ -234,63 +234,6 @@ internal static class WikiExport
     private static uint[] Members(WikiSource source, uint group) =>
         source.Groups.TryGetValue(group, out var found) ? [found.Leader, .. found.Members.Select(m => m.Id)] : [];
 
-    /// <param name="Monster">Null: any monster of <paramref name="Rank"/></param>
-    /// <param name="Chance">In % for each kill, with the player at the level of the monster and without bonuses; the rate of the server is in it</param>
-    /// <param name="Rule"><c>each</c> is drawn on its own, <c>oneOf</c> is one item of a list, <c>fromLevel</c> does not change with the levels</param>
-    internal sealed record Drop(uint? Monster, EMonsterLevel? Rank, uint Item, uint Count, double Chance, string Rule, uint MinLevel = 0, uint MaxLevel = 0);
-
-    private static IEnumerable<Drop> Drops(WikiSource source, MonsterData monster)
-    {
-        var delta = Delta(source);
-        foreach (var drop in source.Drops.GetDropItemsGroupForMob(monster.Id)?.Drops ?? [])
-            yield return new(monster.Id, null, drop.ItemProtoId, Amount(source, drop.ItemProtoId, drop.Amount),
-                Percent(DropProvider.TableChance(drop.Chance, TableDelta(source, drop.ItemProtoId))), "each");
-        foreach (var drop in source.Drops.EtcDrops.Where(d => d.ItemProtoId == monster.DropItemId))
-            yield return new(monster.Id, null, drop.ItemProtoId, Amount(source, drop.ItemProtoId, 1),
-                Percent(DropProvider.TableChance(drop.Multiplier, TableDelta(source, drop.ItemProtoId))), "each");
-        if (source.Drops.GetMonsterDropsForMob(monster.Id) is { IsEmpty: false } group)
-        {
-            for (var i = 0; i < group.Drops.Length; i++)
-            {
-                yield return new(monster.Id, null, group.Drops[i].ItemProtoId, Amount(source, group.Drops[i].ItemProtoId, group.Drops[i].Amount),
-                    Round(Percent(DropProvider.KillGroupChance(group.MinKillCount, delta)) * group.ShareOf(i)), "oneOf");
-            }
-        }
-
-        foreach (var group2 in source.Drops.LevelDrops.Where(d => d.MonsterProtoId == monster.Id))
-        foreach (var drop in group2.Drops)
-            yield return new(monster.Id, null, drop.ItemProtoId, Amount(source, drop.ItemProtoId, drop.Amount), Percent(drop.Chance, DropProvider.LevelDropRange), "fromLevel", group2.LevelLimit);
-
-        // the spirit stones of a metin: one of the list, and then its grade
-        var options = source.Options.Drops;
-        if (monster.Type != EEntityType.STONE || options.MetinStones.FirstOrDefault(s => s.MonsterProtoId == monster.Id) is not { } metin) yield break;
-        var grades = Enumerable.Range(0, DropProvider.StoneGradeRolls).GroupBy(roll => DropProvider.StoneGrade(metin.RankChance, roll))
-            .Select(g => (Grade: g.Key, Part: g.Count() / (double)DropProvider.StoneGradeRolls)).OrderBy(g => g.Grade).ToList();
-        foreach (var stone in options.SpiritStones)
-        foreach (var (grade, part) in grades)
-            yield return new(monster.Id, null, stone + (uint)grade * DropProvider.StoneGradeStep, 1,
-                Round(Percent(DropProvider.MetinChance(metin.DropChance, delta)) * part / options.SpiritStones.Count), "oneOf");
-    }
-
-    private static IEnumerable<Drop> CommonDrops(WikiSource source) => source.Drops.CommonDrops.Select(d =>
-        new Drop(null, (EMonsterLevel)d.Rank, d.ItemProtoId, Amount(source, d.ItemProtoId, 1),
-            Percent(DropProvider.TableChance(d.Chance, TableDelta(source, d.ItemProtoId))), "common", d.MinLevel, d.MaxLevel));
-
-    /// <summary>For a player at the level of the monster (100 %) and without bonuses</summary>
-    private static int Delta(WikiSource source) => DropProvider.Delta(100, source.Options.Rates.Item);
-
-    /// <summary>The same without the rate of the items, for the yang of a table (item number 1): the server's own choice (<see cref="DropProvider.TableDelta"/>)</summary>
-    private static int TableDelta(WikiSource source, uint item) =>
-        DropProvider.TableDelta(item, Delta(source), DropProvider.Delta(100, 100));
-
-    /// <summary>What a drop gives: the count of an item, and for yang (item number 1) the amount after the server's yang rate</summary>
-    private static uint Amount(WikiSource source, uint item, uint count) => item == 1 ? source.Drops.TableYangAmount(count) : count;
-
-    private static double Percent(double chance, int range = DropProvider.DropRange) => Round(Math.Min(100, chance / range * 100));
-
-    // a chance is a float in the server: past this it is only noise
-    private static double Round(double percent) => Math.Round(percent, 6);
-
     internal sealed record ShopRow(uint Npc, IReadOnlyList<ShopEntry> Items);
 
     internal sealed record ShopEntry(uint Item, uint Count, uint Price);
@@ -313,7 +256,7 @@ internal static class WikiExport
     /// What drops, is sold or comes from upgrading one of those with materials that can be had too. A quest or a command can give others: the
     /// data does not say so.
     /// </summary>
-    private static HashSet<uint> Obtainable(WikiSource source, List<Drop> drops, List<ShopRow> shops)
+    private static HashSet<uint> Obtainable(WikiSource source, List<DropRow> drops, List<ShopRow> shops)
     {
         var found = drops.Select(d => d.Item).Concat(shops.SelectMany(s => s.Items).Select(i => i.Item)).ToHashSet();
         int before;
