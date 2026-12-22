@@ -67,12 +67,18 @@ public class GuildManager : IGuildManager
     }
 
     public Task<GuildData> CreateGuildAsync(string name, uint leaderId, CancellationToken token = default) =>
-        AddGuildAsync(name, leaderId, withLeader: true, token);
+        AddGuildAsync(name, leaderId, withLeader: true, Language.En, token);
 
-    public async Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default)
+    public Task<GuildData> CreateGuildAsync(string name, uint leaderId, Language language, CancellationToken token = default) =>
+        AddGuildAsync(name, leaderId, withLeader: true, language, token);
+
+    public Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default) =>
+        ReserveGuildAsync(name, leaderId, Language.En, token);
+
+    public async Task<GuildData> ReserveGuildAsync(string name, uint leaderId, Language language, CancellationToken token = default)
     {
         await PurgeEmptyGuildsAsync(token);
-        var guild = await AddGuildAsync(name, leaderId, withLeader: false, token);
+        var guild = await AddGuildAsync(name, leaderId, withLeader: false, language, token);
         WaitingFoundings.TryAdd(guild.Id, 0);
         return guild;
     }
@@ -95,9 +101,9 @@ public class GuildManager : IGuildManager
     // a reserved guild lives this long while its founder is being charged; seconds, in practice
     private const int PendingMinutes = 10;
 
-    private async Task<GuildData> AddGuildAsync(string name, uint leaderId, bool withLeader, CancellationToken token)
+    private async Task<GuildData> AddGuildAsync(string name, uint leaderId, bool withLeader, Language language, CancellationToken token)
     {
-        var leaderRank = new GuildRank { Position = 1, Name = "Leader", Permissions = GuildRankPermissions.ALL };
+        var leaderRank = new GuildRank { Position = 1, Name = Texts.Guild.RankLeader.Format(language), Permissions = GuildRankPermissions.ALL };
         var guild = new Guild
         {
             Name = name,
@@ -110,7 +116,7 @@ public class GuildManager : IGuildManager
                 ? new List<GuildMember> { new GuildMember { PlayerId = leaderId, IsLeader = true, Rank = leaderRank } }
                 : new List<GuildMember>(),
             Ranks = Enumerable.Range(2, GuildConstants.RANKS_LENGTH - 1)
-                .Select(rank => new GuildRank { Position = (byte)rank, Name = "Member" })
+                .Select(rank => new GuildRank { Position = (byte)rank, Name = Texts.Guild.RankMember.Format(language) })
                 .Prepend(leaderRank)
                 .ToList(),
             MaxMemberCount = GuildConstants.MEMBERS_MAX_DEFAULT
