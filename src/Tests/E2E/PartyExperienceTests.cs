@@ -42,7 +42,7 @@ public sealed class PartyExperienceTests
 
         await TestServer.KillAsync(killer, lead, dog, ct, 0);
 
-        // 15 XP of the dog, +10 % for the second member: 16.5 pool, half each: 8 (alone it would be all 15)
+        // 15 XP of the dog, +12 % for two members: a pool of 16, half each (same level): 8 (alone it would be all 15)
         var mine = await killer.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, Timeout, ct);
         var theirs = await friend.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, Timeout, ct);
         (mine.Points[(int)EPoint.EXPERIENCE], theirs.Points[(int)EPoint.EXPERIENCE]).Should().Be((8, 8));

@@ -197,7 +197,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private const int PICKUP_MAX_DISTANCE = 300; // same as the original
 
     // ponytail: our limit, a fixed 1 s window. The original has none for items (gold only if the quest flag
-    // gold_drop_limit_time is set); the original server allows 4 item drops a second and disconnects after that.
+    // that limits gold drops is set); the original server allows 4 item drops a second and disconnects after that.
     // Items and gold count together, and a refused drop changes nothing. Per-item cooldowns if this ever bites.
     private const int MAX_DROPS_PER_SECOND = 4;
     private readonly TimeProvider _time;
@@ -249,7 +249,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private double _lastWhisperMs = double.NegativeInfinity;
     private int _whispersInBurst;
 
-    // Items with a duration (F2-05), checked once a second like the original's real_time_expire_event
+    // Items with a duration (F2-05), checked once a second as the original checks them
     private static readonly TimeSpan ExpiryCheckInterval = TimeSpan.FromSeconds(1);
     private static readonly EquipmentSlot[] WornSlots = Enum.GetValues<EquipmentSlot>();
     private const int DEFAULT_ITEM_DURATION = 60 * 60 * 24 * 7; // a limit without a value: 7 days, as the original
@@ -429,7 +429,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// Max HP/SP as the original (the point change of POINT_MAX_HP/SP): the real value, plus its percentage
+    /// Max HP/SP as the original (when the max HP/SP point changes): the real value, plus its percentage
     /// bonus (at most 3500 HP / 800 SP), plus the flat bonus.
     /// </summary>
     private uint MaxWithBonus(uint real, EApplyType flat, EApplyType percent, long percentCap)
@@ -476,7 +476,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         AddCostumeAttrBonus(_equipmentBonus[(byte)EApplyType.COSTUME_ATTR_BONUS]);
 
-        // APPLY_SKILL packs a skill vnum and a value (not a sum), and APPLY_NONE is nothing: neither is a bonus here
+        // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
         CalculateDefence();
@@ -494,7 +494,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// APPLY_COSTUME_ATTR_BONUS (84) as the original (CBuffOnAttributes): per bonus type, the sum of that type over
+    /// EApplyType.COSTUME_ATTR_BONUS (84) as the original: per bonus type, the sum of that type over
     /// the worn costumes' bonuses, and <paramref name="percent"/> % of it on top (rounded down per type)
     /// </summary>
     private void AddCostumeAttrBonus(int percent)
@@ -1210,7 +1210,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>
     /// S2-10: false when this chat line reaches <see cref="ChatOptions.FloodLinesPerWindow"/>: dropped,
-    /// and with <see cref="ChatFloodAction.Disconnect"/> the connection closes (the original's CHAT_HACK), with
+    /// and with <see cref="ChatFloodAction.Disconnect"/> the connection closes (the original disconnects a chat flooder too), with
     /// <see cref="ChatFloodAction.Drop"/> it counts on the movement's abuse counter. No allocation while it passes.
     /// </summary>
     internal bool AllowChat()
@@ -1346,11 +1346,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lastWhisperMs = Connection.Server.Clock.Elapsed.TotalMilliseconds;
     }
 
-    /// <summary>The original's reach of a player's normal hit (battle_melee_attack), the same for every weapon</summary>
+    /// <summary>The original's reach of a player's normal hit, the same for every weapon</summary>
     internal const int MELEE_REACH = 300;
 
     /// <summary>
-    /// S2-04: the reach of this player's normal hit on <paramref name="victim"/>, as the original's battle_melee_attack:
+    /// S2-04: the reach of this player's normal hit on <paramref name="victim"/>, as the original checks a melee hit:
     /// <see cref="MELEE_REACH"/>, or 115 % of the attack range of a melee monster when that is longer (a monster
     /// that hits from further away can be hit back from there)
     /// </summary>
@@ -1362,13 +1362,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>
     /// S2-04: false if <paramref name="victim"/> is out of reach of a normal hit from where the server has this
     /// player now (the moves before the attack already ran on the tick), measured as the original, with its
-    /// DISTANCE_APPROX. A refused hit does nothing; past the reach by more than
+    /// approximate distance (<see cref="Pallasite.Core.Utils.MathUtils.DistanceApprox"/>). A refused hit does nothing; past the reach by more than
     /// <see cref="BattleOptions.AttackAbuseMargin"/> it also counts on the movement's abuse counter
     /// (<see cref="BattleOptions.RefusedAttacksToKick"/>). Integers only, no allocation: this runs on every hit (rule 5).
     /// </summary>
     internal bool AcceptAttackTarget(IEntity victim)
     {
-        // the original's battle_melee_attack skips this for a building; there are none yet
+        // the original skips this check for a building; there are none yet
         var distance = MathUtils.DistanceApprox(victim.PositionX - PositionX, victim.PositionY - PositionY);
         var reach = MeleeReach(victim);
         if (distance <= reach) return true;
@@ -1398,7 +1398,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    /// <summary>The original's DISTANCE_SQRT, which the bow and the skills use (the melee hit uses DISTANCE_APPROX)</summary>
+    /// <summary>The exact distance, which the original uses for the bow and the skills (the melee hit uses the approximate one)</summary>
     private int DistanceTo(IEntity other)
     {
         double dx = other.PositionX - PositionX, dy = other.PositionY - PositionY;
@@ -1412,8 +1412,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal static int BowReach(int bowDistance) => (25 + bowDistance) * 100 - 1;
 
     /// <summary>
-    /// S2-04: false if <paramref name="target"/> is too far for <paramref name="skill"/>, as the original's
-    /// ComputeSkill: its TargetRange + 50 (0: any distance). Refused before the cost is paid; past the margin it
+    /// S2-04: false if <paramref name="target"/> is too far for <paramref name="skill"/>, as the original
+    /// checks a skill: its TargetRange + 50 (0: any distance). Refused before the cost is paid; past the margin it
     /// counts on the abuse counter, as a hit out of reach.
     /// </summary>
     internal bool AcceptSkillTarget(SkillData skill, IEntity target)
@@ -1548,7 +1548,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// One arrow less in the worn stack, as the original's UseArrow; the last one leaves the body. Written behind,
+    /// One arrow less in the worn stack, as the original; the last one leaves the body. Written behind,
     /// no I/O on the tick.
     /// </summary>
     // ponytail: the original then wears the next stack of the same arrows from the inventory; here the player does
@@ -1568,7 +1568,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// S2-04: the shortest time between two hits on the same target, in ms, as the original's GET_ATTACK_SPEED: the
+    /// S2-04: the shortest time between two hits on the same target, in ms, as the original works it out: the
     /// fastest combo step of the race and the weapon worn (<see cref="ComboSpeeds"/>; 1000 bare-handed) × 100 /
     /// (3 × <see cref="BattleOptions.SpeedHackLimitBonus"/> (240) + the attack speed), halved with a dagger: the 240
     /// leaves legit combos a wide margin. No horses yet, so never the original's +50 when riding.
@@ -1585,7 +1585,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// S2-04, the original's IS_SPEED_HACK: true (the hit is refused) if this player hits the same target again, or a
+    /// S2-04, the original's attack speed check: true (the hit is refused) if this player hits the same target again, or a
     /// target it was the last to hit, sooner than <see cref="AttackInterval"/>. A refused hit counts on the movement's
     /// abuse counter (<see cref="BattleOptions.FastAttacksToKick"/>). No allocation: this runs on every hit (rule 5).
     /// </summary>
@@ -1627,7 +1627,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>
     /// Puts the character back at a position and shows it again there to itself and to the players around, like
-    /// the original's <c>Show</c> (a client ignores move packets about its own character)
+    /// the original does (a client ignores move packets about its own character)
     /// </summary>
     private void PutBack(int x, int y)
     {
@@ -1675,13 +1675,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     // the speeds as the original's points, the whole sum (GetPoint reads it, the character window shows it); the
-    // byte properties get them limited, as its GetLimitPoint for the packets and the movement
+    // byte properties get them limited, as the original limits them for the packets and the movement
     private int _movementSpeedPoint = PlayerConstants.DEFAULT_MOVEMENT_SPEED;
     private int _attackSpeedPoint = PlayerConstants.DEFAULT_ATTACK_SPEED;
 
     private void CalculateMovement()
     {
-        // the original's ComputePoints: 100, and the bonuses (APPLY_MOV_SPEED) added as points, not a percentage
+        // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         _movementSpeedPoint = PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
         MovementSpeed = LimitPoint(_movementSpeedPoint, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
@@ -2116,7 +2116,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Task ExpiryInFlight { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// Items with a duration in their proto limits, as the original REAL_TIME: socket 0 is
+    /// Items with a duration in their proto limits, as the original's real-time limit: socket 0 is
     /// the end (unix seconds), from when the item is first seen here if it has none. REAL_TIME_START_FIRST_USE: the
     /// clock starts when it is first worn (socket 1, the uses), socket 0 holding the duration until then. An item past
     /// its end is deleted in the database first, then taken out of memory (<see cref="RemoveExpired"/>).
@@ -2487,7 +2487,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 return Player.Dx;
             case EPoint.IQ:
                 return Player.Iq;
-            case EPoint.ATTACK_SPEED: // the whole sum, as the original's GetPoint (a point is unsigned here)
+            case EPoint.ATTACK_SPEED: // the whole sum, as the original reads it (a point is unsigned here)
                 return (uint)Math.Max(_attackSpeedPoint, 0);
             case EPoint.MOVE_SPEED:
                 return (uint)Math.Max(_movementSpeedPoint, 0);
@@ -2561,7 +2561,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
             using (var unit = BeginWriteUnit())
             {
-                // Skills, the time left of the affects (the original's SaveAffect at logout) and the character in
+                // Skills, the time left of the affects (the original saves them at logout) and the character in
                 // one transaction, after what was queued before (FIFO). On the tick: only the logout
                 // (World.DespawnPlayerAsync) gets here, and it runs there (S1-60, S1-53)
                 Skills.Save();
@@ -2952,8 +2952,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         // Ownership applies to gold too. While it lasts only the owner picks the item up.
-        // ponytail: the original hands an item picked up by a party member to its owner (PickupItem,
-        // FFindOwnership). That writes the owner's inventory and DbContext from this connection's thread, so it
+        // ponytail: the original hands an item picked up by a party member to its owner.
+        // That writes the owner's inventory and DbContext from this connection's thread, so it
         // waits for the single simulation thread (S1-01, ADR-001); until then the member waits for the ownership
         // to end.
         if (!string.IsNullOrEmpty(groundItem.OwnerName) && !string.Equals(groundItem.OwnerName, Name))
@@ -3114,7 +3114,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// Item drop rate in percent (the original's mob_item_rate, base 100). Premium doubles the drop chance in
+    /// Item drop rate in percent (the original's item drop rate, base 100). Premium doubles the drop chance in
     /// <see cref="Pallasite.Game.Services.DropProvider.CalculateDropPercentages"/>, not here: the original's
     /// premium rate is also 100 by default.
     /// </summary>
@@ -3245,7 +3245,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return false;
         }
 
-        // the proto's limits, as the original's CanEquipNow: level and the four stats
+        // the proto's limits, as the original checks before wearing: level and the four stats
         foreach (var limit in proto.Limits)
         {
             var have = (ELimitType)limit.Type switch
@@ -3263,7 +3263,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             }
         }
 
-        // the weapon costume (CanEquipNow): only over a worn weapon of its type (VALUE3 = the weapon's subtype), and
+        // the weapon costume: only over a worn weapon of its type (VALUE3 = the weapon's subtype), and
         // while it is worn no other weapon, rod or pick goes on (arrows do), so the look is never of another weapon
         var equipment = Inventory.EquipmentWindow;
         if (proto.IsType(EItemType.COSTUME) && proto.IsSubtype(EItemSubtype.COSTUME_WEAPON))
@@ -3276,7 +3276,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// The worn weapon can't come off while a weapon costume is worn (CanUnequipNow); everything else can
+    /// The worn weapon can't come off while a weapon costume is worn; everything else can
     /// </summary>
     internal bool CanUnequip(ItemInstance item) =>
         (Inventory.EquipmentWindow.CostumeWeapon is null || item != Inventory.EquipmentWindow.Weapon ||
@@ -3635,7 +3635,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AffectChanged(applyOn);
         if (!isPassive) SaveAffects();
 
-        SendIfSeenChanged(seen); // the effect starts for whoever is around (UpdatePacket)
+        SendIfSeenChanged(seen); // the effect starts for whoever is around (a character update)
     }
 
     /// <summary>The flags of the affects on; the passive skills show none</summary>
@@ -3656,8 +3656,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private static readonly TimeSpan OneSecond = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// The original's ComputeAffect: the points the affect changes again, on add, end (expiry, SP out, death) and
-    /// removal. A new speed goes to this player and the ones around (UpdatePacket), so they see it run faster and the
+    /// As the original: the points the affect changes again, on add, end (expiry, SP out, death) and
+    /// removal. A new speed goes to this player and the ones around (a character update), so they see it run faster and the
     /// movement check measures with it
     /// </summary>
     private void AffectChanged(EApplyType applyOn)
@@ -3678,7 +3678,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private (byte Movement, byte Attack, ulong Flags) Seen => (MovementSpeed, AttackSpeed, AffectFlags);
 
     /// <summary>
-    /// As the original after an affect change: one UpdatePacket if the speeds or the flags changed (a speed potion
+    /// As the original after an affect change: one character update if the speeds or the flags changed (a speed potion
     /// changes both), and the points if a speed did
     /// </summary>
     private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags) before)
@@ -3690,7 +3690,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// The saved affects back, once in the game: the original also waits for the game phase (LoadAffect), the
+    /// The saved affects back, once in the game: the original also waits for the game phase before it loads them, the
     /// client drops them while it loads. Their time goes on from what was left: it counts while online only.
     /// </summary>
     public void RestoreAffects()
@@ -3711,8 +3711,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// The affects as the original saves them (SaveAffect): not the passive skills (set again at login), nor the
-    /// ones it never saves (IS_NO_SAVE_AFFECT: the war flag, the revive invisibility, premium) nor Muyeong, which its
+    /// The affects as the original saves them: not the passive skills (set again at login), nor the
+    /// ones it never saves (the war flag, the revive invisibility, premium) nor Muyeong, which its
     /// load drops. Each with the seconds it has left.
     /// </summary>
     internal List<AffectData> AffectsToSave()
@@ -3720,8 +3720,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var rows = new List<AffectData>();
         foreach (var a in _activeAffects)
         {
-            if (a.IsPassive || a.Type is AFFECT_REVIVE_INVISIBLE or AFFECT_WAR_FLAG or (uint)ESkill.FLAME_SPIRIT ||
-                a.Type is >= AFFECT_PREMIUM_START and <= AFFECT_PREMIUM_END)
+            if (a.IsPassive || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
+                a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {
                 continue;
             }
@@ -3736,16 +3736,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return rows;
     }
 
-    private const uint AFFECT_REVIVE_INVISIBLE = 215, AFFECT_WAR_FLAG = 222; // the original's affect numbers
-    private const uint AFFECT_PREMIUM_START = 500, AFFECT_PREMIUM_END = 509;
-    internal const uint AFFECT_STUN = 210, AFFECT_POLYMORPH = 220, AFFECT_BLOCK_CHAT = 223;
-    private const uint AFFECT_POISON = 209, AFFECT_SLOW = 211, AFFECT_FIRE = 216;
+    private const uint ReviveInvisibleAffect = 215, WarFlagAffect = 222; // the original's affect numbers, named in our words
+    private const uint PremiumAffectFirst = 500, PremiumAffectLast = 509;
+    internal const uint StunAffect = 210, PolymorphAffect = 220, ChatBlockAffect = 223;
+    private const uint PoisonAffect = 209, SlowAffect = 211, BurningAffect = 216;
 
     private protected override bool SlowsTheSpeed => false;
 
     private protected override void OnBadStatusRemoved()
     {
-        foreach (var type in (ReadOnlySpan<uint>)[AFFECT_POISON, AFFECT_FIRE, AFFECT_STUN, AFFECT_SLOW]) RemoveAffects(type);
+        foreach (var type in (ReadOnlySpan<uint>)[PoisonAffect, BurningAffect, StunAffect, SlowAffect]) RemoveAffects(type);
     }
 
     internal override void RemoveGoodAffects()
@@ -3763,24 +3763,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (stun)
         {
-            AddAffect(AFFECT_STUN, EApplyType.NONE, 0, (uint)EAffectFlags.STUN, seconds, 0, evenIfZero: true);
+            AddAffect(StunAffect, EApplyType.NONE, 0, (uint)EAffectFlags.STUN, seconds, 0, evenIfZero: true);
         }
         else if (slow)
         {
-            AddAffect(AFFECT_SLOW, EApplyType.MOV_SPEED, -slowPercent, (uint)EAffectFlags.SLOW, seconds, 0);
+            AddAffect(SlowAffect, EApplyType.MOV_SPEED, -slowPercent, (uint)EAffectFlags.SLOW, seconds, 0);
         }
         else if (dot == EDamageType.POISON)
         {
-            AddAffect(AFFECT_POISON, EApplyType.NONE, 0, (uint)EAffectFlags.POISON, seconds, 0, evenIfZero: true);
+            AddAffect(PoisonAffect, EApplyType.NONE, 0, (uint)EAffectFlags.POISON, seconds, 0, evenIfZero: true);
         }
         else if (dot == EDamageType.FIRE)
         {
-            AddAffect(AFFECT_FIRE, EApplyType.NONE, 0, (uint)EAffectFlags.FIRE, seconds, 0, evenIfZero: true);
+            AddAffect(BurningAffect, EApplyType.NONE, 0, (uint)EAffectFlags.FIRE, seconds, 0, evenIfZero: true);
         }
     }
 
     /// <summary>
-    /// The original's ClearAffect at death: every affect goes (skill buffs, potions, poison, stun, polymorph, quest
+    /// As the original at death: every affect goes (skill buffs, potions, poison, stun, polymorph, quest
     /// affects) but the chat block, 500 to 599 (premium, the books, auto potions...) and the ones it never saves (the
     /// war flag, the revive invisibility). Passive skills are points there, not affects: they stay.
     /// </summary>
@@ -3795,15 +3795,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     internal static bool KeptOnDeath(uint type) =>
-        type is AFFECT_BLOCK_CHAT or AFFECT_WAR_FLAG or AFFECT_REVIVE_INVISIBLE or >= 500 and < 600;
+        type is ChatBlockAffect or WarFlagAffect or ReviveInvisibleAffect or >= 500 and < 600;
 
     /// <summary>Turned into a monster (the polymorph affect): status points do not move then (S2-06)</summary>
-    internal bool IsPolymorphed => _activeAffects.Exists(a => a.Type == AFFECT_POLYMORPH);
+    internal bool IsPolymorphed => _activeAffects.Exists(a => a.Type == PolymorphAffect);
 
-    /// <summary>The original's UseSkill gate: no skill stunned (CanMove: AFF_STUN) or polymorphed; dead, the server
+    /// <summary>The original's gate before a skill: no skill stunned or polymorphed; dead, the server
     /// checks too instead of trusting the client</summary>
     internal bool CannotUseSkills =>
-        Dead || _activeAffects.Exists(a => a.Type is AFFECT_STUN or AFFECT_POLYMORPH ||
+        Dead || _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
                                            ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
 
     /// <summary>Queues the affects as they are now (no I/O: also from the tick, when one ends)</summary>
@@ -3819,14 +3819,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// The original's chat block (AFFECT_BLOCK_CHAT, a GM's punishment): true while it lasts, after telling the
-    /// player, as the original's Chat (SendBlockChatInfo, with the time left) and Whisper (only that it is blocked)
+    /// The original's chat block (ChatBlockAffect, a GM's punishment): true while it lasts, after telling the
+    /// player, as the original's chat (with the time left) and whisper (only that it is blocked)
     /// </summary>
     internal AccountMute Mute { get; } = new(); // the mute of the account (S2-50): the chat reads it
 
     internal bool IsChatBlocked(bool withTimeLeft)
     {
-        var block = _activeAffects.Find(a => a.Type == AFFECT_BLOCK_CHAT);
+        var block = _activeAffects.Find(a => a.Type == ChatBlockAffect);
         if (block is null) return false;
 
         var left = !withTimeLeft || block.Duration <= 0 ? 0
@@ -3835,7 +3835,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return true;
     }
 
-    /// <summary>The original's SendBlockChatInfo, with its PT texts (locale_string_PT)</summary>
+    /// <summary>The original's chat block message, with its Portuguese texts</summary>
     internal static string ChatBlockMessage(int seconds)
     {
         if (seconds <= 0) return "O teu Chat está bloqueado.";
@@ -3851,7 +3851,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         };
     }
 
-    /// <summary>The original's FindAffect: an affect of this type, on <paramref name="applyOn"/> if given</summary>
+    /// <summary>An affect of this type, on <paramref name="applyOn"/> if given</summary>
     internal bool HasAffect(uint type, EApplyType? applyOn = null) =>
         _activeAffects.Exists(a => a.Type == type && (applyOn is null || a.ApplyOn == applyOn));
 

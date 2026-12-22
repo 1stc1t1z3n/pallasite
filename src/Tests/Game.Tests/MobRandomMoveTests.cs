@@ -11,7 +11,7 @@ using Pallasite.Game.World.AI;
 namespace Game.Tests;
 
 /// <summary>
-/// A mob's random step that lands off the map is refused (the original's IsMovablePosition finds no sectree there),
+/// A mob's random step that lands off the map is refused (the original finds no sectree there),
 /// instead of throwing in Coordinates for a negative destination or walking out past the far edge.
 /// </summary>
 public class MobRandomMoveTests
@@ -54,7 +54,7 @@ public class MobRandomMoveTests
 
     /// <summary>
     /// A mob in a fight does not wander: the random step is for an idle mob with no target, as the original's
-    /// StateIdle. It wandered mid-fight every 10-20 s before, up to 700 units away from the one hitting it (whose hits
+    /// idle state. It wandered mid-fight every 10-20 s before, up to 700 units away from the one hitting it (whose hits
     /// were then out of reach: the flaky E2E kills)
     /// </summary>
     [Fact]

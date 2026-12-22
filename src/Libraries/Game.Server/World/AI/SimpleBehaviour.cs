@@ -317,7 +317,7 @@ public class SimpleBehaviour : IBehaviour
             }
         }
 
-        // the random step only with no target, as the original's StateIdle: in a fight it walked off from the one
+        // the random step only with no target, as the original's idle state: in a fight it walked off from the one
         // hitting it every 10-20 s, out of the reach of the hits
         if (Target is null && _entity.State == EEntityState.IDLE)
         {
@@ -356,7 +356,7 @@ public class SimpleBehaviour : IBehaviour
 
     /// <summary>
     /// Sends the entity to <paramref name="destination"/> when it is a place it can walk to. A destination off the
-    /// map (negative included) is refused like a blocked one, as the original's IsMovablePosition does.
+    /// map (negative included) is refused like a blocked one, as the original does.
     /// </summary>
     private bool TryGoto(Vector2 destination, ServerTimestamp startAt)
     {

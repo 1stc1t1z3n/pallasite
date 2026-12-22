@@ -120,5 +120,5 @@ public class PartyExperienceTests
     }
 
     [Fact]
-    public void ANewParty_SharesInEqualPartsByDefault() => new PartyData().DistributeMode.Should().Be(PartyExperience.EqualParts);
+    public void ANewParty_SharesByLevelByDefault() => new PartyData().DistributeMode.Should().NotBe(PartyExperience.EqualParts);
 }

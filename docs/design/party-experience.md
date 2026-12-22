@@ -23,8 +23,8 @@ For a monster with `E` base experience and level `M`, and a group of `N` members
 1. **Pool**: `E * (100 + bonus) / 100`. The bonus depends on how many members share the kill (below).
 2. **Share**: the leader chooses how the pool is split, with the party settings the client already sends
    (`PartyParameterIn`, kept while the party lives and told to the members): **equal parts** (`1`, whatever the level) or
-   **by level** (`0`, proportional to the levels). A new party starts in equal parts. The wiki and the client do not
-   tell us the client's own default, so the default is the even split.
+   **by level** (`0`, proportional to the levels). A new party shares by level, the
+   mode the server already told the client when a player joined.
 3. **Level difference**: the share is multiplied by the usual factor of that member's level against the monster's
    (`ExperienceConstants`, 0.01 to 1.8), exactly as a solo kill does for the killer.
 4. **Server rate** (`Game:Rates:Exp`, BAL-01): the share is scaled by the rate of that member's own level, then added.

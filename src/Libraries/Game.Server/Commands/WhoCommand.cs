@@ -21,10 +21,10 @@ public class WhoCommand : ICommandHandler
         var empire1Count = players.Count(x => x.Empire == EEmpire.SHINSOO);
         var empire2Count = players.Count(x => x.Empire == EEmpire.CHUNJO);
         var empire3Count = players.Count(x => x.Empire == EEmpire.JINNO);
-        var iLocal = _server.Connections.Length;
+        var thisServer = _server.Connections.Length;
 
         context.Player.SendChatInfo(
-            $"Total [{allPlayers}] {empire1Count} / {empire2Count} / {empire3Count} (this server {iLocal})");
+            $"Total [{allPlayers}] {empire1Count} / {empire2Count} / {empire3Count} (this server {thisServer})");
 
         return Task.CompletedTask;
     }

@@ -267,7 +267,7 @@ public partial class PlayerSkills : IPlayerSkills
 
     /// <summary>
     /// Successful book reads to leave <paramref name="level"/>: level - 19 from M1 up (M1 1, M10 10, G1 11...), as the
-    /// original's read_count >= level - 20; below M1 every read that succeeds levels up (0).
+    /// original's count of reads >= level - 20; below M1 every read that succeeds levels up (0).
     /// </summary>
     private static uint ReadsToLevelUp(ESkillLevel level) =>
         level >= ESkillLevel.MASTER_M1 ? (uint)(level - ESkillLevel.MASTER_M1) + 1 : 0;
@@ -432,7 +432,7 @@ public partial class PlayerSkills : IPlayerSkills
 
         if (GetSkillLevel(skillId) >= SKILL_MAX_LEVEL) return false;
 
-        // Like the original's SkillLevelUp, nothing goes up before a skill group is chosen, passives and horse
+        // Like the original, nothing goes up before a skill group is chosen, passives and horse
         // skills included. Checked here so a skill book is refused before it costs the book and the experience.
         if (!HasSkillGroup) return false;
 
@@ -576,7 +576,7 @@ public partial class PlayerSkills : IPlayerSkills
             return false;
         }
 
-        // S2-04, the original's ComputeSkill: a target too far refuses the skill, here before it is paid for
+        // S2-04, as the original: a target too far refuses the skill, here before it is paid for
         if (target is not null && target != _player && (proto.Flags & ESkillFlags.SELF_ONLY) == 0 &&
             !_player.AcceptSkillTarget(proto, target))
             return false;
@@ -756,7 +756,7 @@ public partial class PlayerSkills : IPlayerSkills
         Odef = (double)_player.GetPoint(EPoint.DEFENCE_GRADE) - _player.GetPoint(EPoint.DEFENCE_BONUS),
         MaxHp = _player.GetPoint(EPoint.MAX_HP),
         MaxSp = _player.GetPoint(EPoint.MAX_SP),
-        MaxV = _player.MovementSpeed, // the original's GetLimitPoint(POINT_MOV_SPEED)
+        MaxV = _player.MovementSpeed, // the movement speed, limited as the original's
         Chain = 0,
         HorseLevel = 0 // no horse levels yet
     };
@@ -826,8 +826,8 @@ public partial class PlayerSkills : IPlayerSkills
 
         var currentTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-        // the original's AFFECT_SKILL_NO_BOOK_DELAY skips the wait once; it is used up by the read (ReadSkillBook)
-        if (currentTime < skill.NextReadTime && !_player.HasAffect(AFFECT_SKILL_NO_BOOK_DELAY))
+        // the original's no-book-delay affect skips the wait once; it is used up by the read (ReadSkillBook)
+        if (currentTime < skill.NextReadTime && !_player.HasAffect(NoBookDelayAffect))
         {
             _player.SendChatInfo(
                 $"Ainda não podes ler este livro de habilidade. Espera {skill.NextReadTime - currentTime} segundos.");
@@ -842,13 +842,13 @@ public partial class PlayerSkills : IPlayerSkills
     {
         ArgumentNullException.ThrowIfNull(skill);
         var waiting = now < skill.NextReadTime;
-        if (waiting && !_player.HasAffect(AFFECT_SKILL_NO_BOOK_DELAY)) return []; // no read
-        var bonus = _player.HasAffect(AFFECT_SKILL_BOOK_BONUS);
+        if (waiting && !_player.HasAffect(NoBookDelayAffect)) return []; // no read
+        var bonus = _player.HasAffect(BookReadBonusAffect);
         return (waiting, bonus) switch
         {
-            (true, true) => [AFFECT_SKILL_NO_BOOK_DELAY, AFFECT_SKILL_BOOK_BONUS],
-            (true, false) => [AFFECT_SKILL_NO_BOOK_DELAY],
-            (false, true) => [AFFECT_SKILL_BOOK_BONUS],
+            (true, true) => [NoBookDelayAffect, BookReadBonusAffect],
+            (true, false) => [NoBookDelayAffect],
+            (false, true) => [BookReadBonusAffect],
             _ => [],
         };
     }
@@ -859,11 +859,11 @@ public partial class PlayerSkills : IPlayerSkills
     /// <see cref="AffectsUsedUpByRead"/> once the book's use is committed (the read runs in its write unit)</param>
     internal bool ReadSkillBook(ESkill skillId, Skill skill, long? now = null, bool useUpAffects = true)
     {
-        // the book is used up with the read: only then do the affects go, as in the original's LearnSkillByBook.
+        // the book is used up with the read: only then do the affects go, as in the original's book read.
         // Still waiting without the affect (gone since the check): no read, the wait stays the server's.
         if ((now ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds()) < skill.NextReadTime)
         {
-            if (!UseUp(AFFECT_SKILL_NO_BOOK_DELAY)) return false;
+            if (!UseUp(NoBookDelayAffect)) return false;
             _player.SendChatInfo("O pergaminho deixa-te ler o livro sem esperar.");
         }
 
@@ -872,9 +872,9 @@ public partial class PlayerSkills : IPlayerSkills
         var previousLevel = skill.Level;
         if (skill.ReadsRequired == 0) skill.ReadsRequired = ReadsToLevelUp(skill.Level); // saved before G+ counted
 
-        // 35 %, as the original's number(1, 100) > 65 (LearnSkillByBook); with AFFECT_SKILL_BOOK_BONUS, used up
+        // 35 %, as the original's number(1, 100) > 65 (LearnSkillByBook); with BookReadBonusAffect, used up
         // by this read, over 0: it always succeeds
-        var failBelow = UseUp(AFFECT_SKILL_BOOK_BONUS) ? 0 : 65;
+        var failBelow = UseUp(BookReadBonusAffect) ? 0 : 65;
         var readSuccess = _player.Random.Next(1, 101) > failBelow;
 
         if (readSuccess)
@@ -915,7 +915,7 @@ public partial class PlayerSkills : IPlayerSkills
     internal static readonly int[] GrandMasterMaxReads = [5, 7, 9, 11, 13, 15, 20, 25, 30, 35];
 
     /// <summary>
-    /// The skills a soul stone can train (the original quest's BuildGrandMasterSkillList): this group's active
+    /// The skills a soul stone can train (as the original quest lists them): this group's active
     /// skills from G1 to G10. None without a skill group.
     /// </summary>
     internal List<ESkill> GrandMasterSkills()
@@ -932,8 +932,8 @@ public partial class PlayerSkills : IPlayerSkills
     }
 
     /// <summary>
-    /// A soul stone read (the original's LearnGrandMasterSkill), in the stone's write unit: one more read counted;
-    /// AFFECT_SKILL_BOOK_BONUS, if on, halves the book count (rounded up), and the caller takes it off once the
+    /// A soul stone read (as the original), in the stone's write unit: one more read counted;
+    /// BookReadBonusAffect, if on, halves the book count (rounded up), and the caller takes it off once the
     /// stone's use is committed (as ReadSkillBook with useUpAffects false); the roll
     /// is number(1, count) == 2, false below the grade's minimum reads and true above its maximum; a success is
     /// one grade (G10 goes to P). The skill's own wait is set as the original does (8 to 12 hours).
@@ -951,7 +951,7 @@ public partial class PlayerSkills : IPlayerSkills
         var grade = Math.Min(9, (int)(skill.Level - ESkillLevel.GRAND_MASTER_G1));
         var reads = ++skill.GrandMasterReads;
         var count = GrandMasterBookCount[grade];
-        if (_player.HasAffect(AFFECT_SKILL_BOOK_BONUS)) count = (count + 1) / 2;
+        if (_player.HasAffect(BookReadBonusAffect)) count = (count + 1) / 2;
 
         var success = _player.Random.Next(1, count + 1) == 2;
         if (reads < GrandMasterMinReads[grade]) success = false;
@@ -963,8 +963,8 @@ public partial class PlayerSkills : IPlayerSkills
         return skill.Level != level;
     }
 
-    /// <summary>The original's affect types, given by USE_AFFECT items (71094 and 71001)</summary>
-    internal const uint AFFECT_SKILL_BOOK_BONUS = 512, AFFECT_SKILL_NO_BOOK_DELAY = 513;
+    /// <summary>The original's affect numbers, given by USE_AFFECT items (71094 and 71001)</summary>
+    internal const uint BookReadBonusAffect = 512, NoBookDelayAffect = 513;
 
     public void SetSkillNextReadTime(ESkill skillId, int time)
     {
