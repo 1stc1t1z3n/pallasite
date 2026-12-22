@@ -35,6 +35,7 @@ TYPES = {1: "WEAPON", 2: "ARMOR", 3: "USE", 17: "SKILLBOOK", 28: "COSTUME"}
 SUBTYPES = {"WEAPON": dict(enumerate(["SWORD", "DAGGER", "BOW", "TWO_HANDED", "BELL", "FAN", "ARROW"])),
             "ARMOR": dict(enumerate(["BODY", "HEAD", "SHIELD", "WRIST", "FOOTS", "NECK", "EAR"])), "USE": {0: "POTION", 2: "TUNING", 18: "CHANGE", 19: "ADD"}, "COSTUME": {2: "SASH"}}
 ONE_IN = 4_000_000                                                     # the sides of the server's dice
+YANG_COPY, COPY = ".before-yang", ".before-drop-tables"
 FILE, MARK = "mob_drop_item.txt", "drop_tables_"                      # the names of our groups begin with the mark
 CLASSES = {"warrior": 4, "ninja": 8, "sura": 16, "shaman": 32}         # the bit that forbids an item to each
 PLAYERS = {"warrior": ("warrior", ["SWORD", "TWO_HANDED"]), "dagger ninja": ("ninja", ["DAGGER"]), "archer": ("ninja", ["BOW"]),
@@ -94,7 +95,11 @@ class Data:
     def __init__(self, folder):
         path = lambda *names: os.path.join(folder, *names)
         self.sets = {int(c[0]): c for c in (x.split("#")[0].split() for x in model.lines(path("refine_proto.txt"))) if c}
-        self.rows = server_data.read(path("mob_proto"))[1]
+        self.rows, self.written = server_data.read(path("mob_proto"))[1], False
+        if os.path.exists(path("mob_proto" + YANG_COPY)):            # our yang is in the table: the data's own is in the copy
+            before = server_data.read(path("mob_proto" + YANG_COPY))[1]
+            if server_data.without_yang(before) == server_data.without_yang(self.rows):
+                self.rows, self.written = before, True               # another table since then: the copy is of the old one
         self.mobs, self.keepers = {}, set()
         for m in server_data.monsters(self.rows):
             if m["type"] in (0, 2):
@@ -106,6 +111,13 @@ class Data:
         for i in server_data.items(server_data.read(path("item_proto"))[1]):
             i["type"], i["sub"] = TYPES.get(i["type"], ""), SUBTYPES.get(TYPES.get(i["type"]), {}).get(i["sub"], "")
             self.items[i["id"]] = i
+        self.shops = defaultdict(list)                                # {keeper: [item]} of the shops that are there
+        if os.path.exists(path("shops.tsv")) and os.path.exists(path("shop_items.tsv")):
+            read = lambda f: [c for c in (x.split("\t") for x in model.lines(path(f))[1:]) if len(c) > 2 and c[0].isdigit()]
+            keeper = {c[0]: int(c[2]) for c in read("shops.tsv") if c[2].isdigit()}
+            for c in read("shop_items.tsv"):
+                if c[0] in keeper and c[1].isdigit():
+                    self.shops[keeper[c[0]]].append(int(c[1]))
         group, sets = (model.World.groups(path(f)) for f in ("group.txt", "group_group.txt"))
         maps = [m for m in sorted(os.listdir(path("maps"))) if os.path.isdir(path("maps", m))]
         self.standing = {m: model.World.counts(path("maps", m), group, sets, self.mobs) for m in maps}
@@ -312,21 +324,15 @@ class Drops:
         times = self.doc["yang by rank"][0]["Metin" if mob["stone"] else SOURCES[mob["rank"]]]
         return (low[1] + (high[1] - low[1]) * part) * float(times)
 
-    def write_yang(self, folder):
-        """The monster table again, with the document's yang in the monsters that have none."""
+    def monster_table(self):
+        """(the monster table with the document's yang in the monsters that have none, how many)."""
         rows, changed = bytearray(self.data.rows), 0
         for m, mob in self.data.mobs.items():
             if not mob["max_yang"] and mob["level"]:
                 average = self.yang(m)
                 struct.pack_into("<2I", rows, mob["at"] + server_data.MIN_YANG, round(average * .8), round(average * 1.2))
                 changed += 1
-        if not changed:
-            return 0
-        path = os.path.join(folder, "mob_proto")
-        if os.path.exists(path) and not os.path.exists(path + ".before-yang"):
-            os.replace(path, path + ".before-yang")
-        server_data.write_monsters(path, bytes(rows))
-        return changed
+        return server_data.pack_monsters(bytes(rows)), changed
 
     def shops(self):
         """{keeper: [(item, count)]}"""
@@ -347,21 +353,27 @@ class Drops:
         at = item == "blue potion"
         return self.data.of("USE", "POTION", lambda i: i["values"][at] and not i["values"][not at] and i["sell"])
 
-    def write_shops(self, folder, old):
-        """Our shops, and the ones of other keepers that the data folder already had."""
-        shops = self.shops()
-        lists = {"shops.tsv": ["vnum\tname\tnpc_vnum"], "shop_items.tsv": ["shop_vnum\titem_vnum\tcount"]}
-        if all(os.path.exists(os.path.join(old, f)) for f in lists):
-            kept = [x.split("\t") for x in model.lines(os.path.join(old, "shops.tsv"))[1:] if x.strip()]
-            kept = {c[0]: c for c in kept if int(c[2]) not in shops and int(c[0]) not in shops}
-            lists["shops.tsv"] += ["\t".join(c) for c in kept.values()]
-            lists["shop_items.tsv"] += [x for x in model.lines(os.path.join(old, "shop_items.tsv"))[1:] if x.split("\t")[0] in kept]
+    def shop_files(self, old):
+        """{file: its text}: our shops, and the ones of other keepers that were there. `old` is the text of each file, or None."""
+        shops, names = self.shops(), ("shops.tsv", "shop_items.tsv")
+        lists = {names[0]: ["vnum\tname\tnpc_vnum"], names[1]: ["shop_vnum\titem_vnum\tcount"]}
+        if all(old[f] is not None for f in names):
+            rows = {}
+            for f, needed in zip(names, ((0, 2), (0, 1, 2))):
+                rows[f] = []
+                for at, line in enumerate(old[f].splitlines()[1:], 2):
+                    c = line.split("\t")
+                    if line.strip():
+                        if len(c) < 3 or not all(c[n].strip().isdigit() for n in needed):
+                            raise SystemExit(f"{f}, line {at}: not a line of this table; nothing was written")
+                        rows[f].append((int(c[0]), int(c[2]), line))
+            kept = {shop for shop, keeper, _ in rows[names[0]] if keeper not in shops and shop not in shops}
+            for f in names:
+                lists[f] += [line for shop, _, line in rows[f] if shop in kept]
         for keeper, things in shops.items():
-            lists["shops.tsv"].append(f"{keeper}\tshop_{keeper}\t{keeper}")
-            lists["shop_items.tsv"] += [f"{keeper}\t{v}\t{count}" for v, count in things]
-        for name, rows in lists.items():
-            with open(os.path.join(folder, name), "w", encoding="latin-1", newline="\n") as f:
-                f.write("\n".join(rows) + "\n")
+            lists[names[0]].append(f"{keeper}\tshop_{keeper}\t{keeper}")
+            lists[names[1]] += [f"{keeper}\t{v}\t{count}" for v, count in things]
+        return {f: "\n".join(x) + "\n" for f, x in lists.items()}
 
     def groups(self):
         """The text of our groups."""
@@ -376,23 +388,39 @@ class Drops:
                 out += [f"\t{i}\t{v}\t{count}\t{p * 400:.6f}" for i, (v, count, p) in enumerate(self.pieces[m], 1)] + ["}", ""]
         return out
 
-    def write(self, folder, data):
-        """Puts our groups in the file and leaves what is not ours as it was. Returns how many groups of others were kept
-        and replaced, and how many of ours were there from an earlier run."""
+    def write(self, folder, data, yang):
+        """Writes everything, or nothing: what is there is read and understood first, the new files are written beside, and only
+        then they take the place of the old ones, which are copied the first time. Returns what became of the groups of
+        drops, and in how many monsters it wrote yang."""
+        old = {}
+        for f in (FILE, "shops.tsv", "shop_items.tsv"):
+            there = next((p for p in (os.path.join(folder, f), os.path.join(data, f)) if os.path.exists(p)), None)
+            old[f] = None
+            if there:
+                with open(there, encoding="latin-1", newline="") as text:    # latin-1 keeps every byte, whatever the names are in
+                    old[f] = text.read()
+        rest, count = merge(old[FILE] or "", set(self.monsters))
+        end = "\r\n" if "\r\n" in rest else "\n"
+        new = {FILE: (rest + end * 2 if rest else "") + end.join(self.groups()), **self.shop_files(old)}
+        new = {f: x.encode("latin-1") for f, x in new.items()}
+        changed = 0
+        if yang:
+            table, changed = self.monster_table()
+            if changed:
+                new["mob_proto"] = table
+
         os.makedirs(folder, exist_ok=True)
-        path, old = os.path.join(folder, FILE), ""
-        there = next((p for p in (path, os.path.join(data, FILE)) if os.path.exists(p)), None)
-        if there:
-            with open(there, encoding="latin-1", newline="") as f:     # latin-1 keeps every byte, whatever the names are in
-                old = f.read()
-            if there == path and not os.path.exists(path + ".before-drop-tables"):
-                shutil.copyfile(path, path + ".before-drop-tables")
-        rest, count = merge(old, set(self.monsters))
-        end = "\r\n" if "\r\n" in old else "\n"
-        with open(path + ".new", "w", encoding="latin-1", newline="") as f:
-            f.write((rest + end * 2 if rest else "") + end.join(self.groups()))
-        os.replace(path + ".new", path)
-        return count
+        for f, content in new.items():
+            with open(os.path.join(folder, f + ".new"), "wb") as out:
+                out.write(content)
+        for f in new:
+            path = os.path.join(folder, f)
+            copy = path + (YANG_COPY if f == "mob_proto" else COPY)
+            stale = f == "mob_proto" and os.path.samefile(folder, data) and not self.data.written      # a new table of the operator
+            if os.path.exists(path) and (stale or not os.path.exists(copy)):
+                shutil.copyfile(path, copy)
+            os.replace(path + ".new", path)
+        return count, changed
 
 
 def merge(old, covered):
@@ -486,6 +514,56 @@ def fits(sizes):
     return True
 
 
+def npc_pays(item, taken=0):
+    """What an NPC gives for one, after its fee (the server's rule); `taken` is what was spent on it."""
+    price = item["sell"] // 5
+    return price - price * 3 // 100 - taken
+
+
+def best_sale(data, v, scrolls):
+    """The most yang one can make on average from this piece: selling it now, or upgrading it first, to any level. At the
+    blacksmith a failure destroys it; with blessing scrolls, counted as if they were free, it loses a level. The materials count
+    as free too, so the real gain is never more than this. Returns (yang, levels of upgrade)."""
+    steps, at = [], v
+    while at in data.items and data.items[at]["next"] in data.items and data.items[at]["set"] in data.sets:
+        row = data.sets[data.items[at]["set"]]
+        steps.append((int(row[2]), int(row[1])))
+        at = data.items[at]["next"]
+    best, at = (npc_pays(data.items[v]), 0), v
+    for k in range(1, len(steps) + 1):
+        at = data.items[at]["next"]
+        chances = [c for c, _ in steps[:k]]
+        tries = model.scroll(chances) if scrolls else model.smith(chances)
+        pieces = 1 if scrolls else tries[0]
+        made = npc_pays(data.items[at], sum(t * fee for t, (_, fee) in zip(tries, steps))) / pieces
+        best = max(best, (made, k))
+    return best
+
+
+def check_sales(drops, expect):
+    """Nobody may buy from an NPC and sell to an NPC for more, not even by way of the blacksmith."""
+    data, gains = drops.data, []
+    shops = {keeper: [v for v, _ in things] for keeper, things in drops.shops().items()}
+    for keeper, things in data.shops.items():
+        shops.setdefault(keeper, things)
+    for keeper, things in shops.items():
+        for v in dict.fromkeys(v for v in things if v in data.items):
+            for scrolls in (False, True):
+                made, level = best_sale(data, v, scrolls)
+                if made > data.items[v]["buy"]:
+                    gains.append(f"keeper {keeper}, item {v}: costs {data.items[v]['buy']:,}, gives {made:,.0f} at +{level}"
+                                 + (" with scrolls" if scrolls else ""))
+    expect(not gains, f"no NPC pays more for a thing of the {len(shops)} shops than it cost, upgraded or not" + "".join(f"\n     {x}" for x in gains))
+    found = []
+    for v in sorted({v - v % 10 for m in drops.monsters for v, _ in drops.per_kill(m) if data.items[v]["type"] in ("WEAPON", "ARMOR")}):
+        now, (made, level) = npc_pays(data.items[v]), best_sale(data, v, False)
+        if level:
+            found.append((made - now, v, now, level))
+    if found:
+        more, v, now, level = max(found)
+        print(f"note {len(found)} families that fall give more yang to the NPC upgraded first; the most: item {v}, {now:,} as it falls and {now + more:,.0f} at +{level}")
+
+
 def check(drops):
     data, doc, bad = drops.data, drops.doc, []
 
@@ -506,12 +584,16 @@ def check(drops):
     expect(not drops.never, "every chance is one the server can draw" + "".join(f"\n     {where}: {why}" for where, why in drops.never.items()))
 
     zero = sum(not m["max_yang"] for m in data.mobs.values())
-    if zero:
+    if data.written:
+        print("note the yang in mob_proto is the one an earlier run wrote; --yang writes it again, from the document as it is now")
+    elif zero:
         print(f"WARN {zero} of {len(data.mobs)} monsters give no yang in the data"
               + (": THE SERVER HAS NO YANG FROM MONSTERS" if zero == len(data.mobs) else "") + "; --yang writes the document's")
     for keeper, things in drops.shops().items():
         expect(keeper in data.keepers, f"the keeper {keeper} is in the data")
         expect(fits([data.items[v]["size"] for v, _ in things]), f"the {len(things)} things of {keeper} fit in the shop window")
+
+    check_sales(drops, expect)
 
     hunts = {name: Hunt(drops, kw) for name, kw in (("dedicated", {}), ("casual", dict(kpm=10, aoe=2)))}
     hunt = hunts["dedicated"]
@@ -605,6 +687,7 @@ def selfcheck():
     theirs = "group C\n{\n\tType\tKill\n\tmob\t7\n\tkill_drop\t3\n}\n"
     text, count = merge(other + theirs + HEADER + "\n" + mine + limit, {7})
     assert (text, count) == ((other + limit).rstrip("\n"), dict(kept=2, replaced=1, ours=1))
+    assert npc_pays(dict(sell=1000)) == 194
     assert merge(text + "\n\n" + HEADER + "\n" + mine, {7}) == (text, dict(kept=2, replaced=0, ours=1))
     return doc
 
@@ -624,12 +707,11 @@ def main():
         return 1 if compare(drops, a.counts) else 0
     bad = check(drops)
     if a.out and not bad:
-        n = drops.write(a.out, a.data)
-        drops.write_shops(a.out, a.data)
+        n, yang = drops.write(a.out, a.data, a.yang)
         print(f"\nwritten in {a.out}: {FILE}, shops.tsv, shop_items.tsv; of the groups of drops that were there, {n['kept']} kept,"
               f" {n['replaced']} replaced and {n['ours']} of an earlier run written again")
         if a.yang:
-            print(f"and mob_proto, with yang in {drops.write_yang(a.out)} monsters that had none (0: not written; an old one there stays as mob_proto.before-yang)")
+            print(f"and mob_proto, with yang in {yang} monsters that had none" if yang else "mob_proto was not written: every monster has yang of its own")
     return 1 if bad else 0
 
 
