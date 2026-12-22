@@ -11,6 +11,7 @@ using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 
 namespace Pallasite.Game.Persistence;
 
@@ -305,6 +306,23 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
 
         Enqueue(new Op(default, null, null, null, null, new SkillOp(skill.Clone(), writer)));
+    }
+
+    /// <summary>
+    /// The last step of founding a guild: the leader's member row and the guild id on the player's row. Queue it in a
+    /// <see cref="BeginUnit"/> with the charge of the fee (the player's row): the guild gets its leader when, and only
+    /// when, the yang is taken. No I/O: safe in the tick. The guild itself (name, ranks) was written before, without
+    /// members, so the name was decided before anything was charged.
+    /// </summary>
+    public void SaveGuildFounding(uint guildId, uint leaderId, PlayerSession? session = null)
+    {
+        var writer = WriterOf(leaderId, session);
+        if (_deadPlayers.ContainsKey(KeyOf(writer, leaderId)))
+        {
+            return;
+        }
+
+        Enqueue(new Op(default, null, null, null, null, new GuildFoundingOp(guildId, leaderId, writer)));
     }
 
     /// <summary>
@@ -649,6 +667,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         SkillOp skill => KeyOf(skill.Session, skill.Skill.PlayerId),
         QuickSlotsOp quickSlots => KeyOf(quickSlots.Session, quickSlots.PlayerId),
         QuestOp quest => KeyOf(quest.Session, quest.PlayerId),
+        GuildFoundingOp founding => KeyOf(founding.Session, founding.LeaderId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
 
@@ -1086,6 +1105,18 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 await WriteQuestsAsync(db, _changes.Quests, token);
             }
 
+            foreach (var founding in _changes.Foundings)
+            {
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                db.GuildMembers.Add(new GuildMember
+                {
+                    GuildId = founding.GuildId, PlayerId = founding.LeaderId, RankPosition = 1, IsLeader = true,
+                });
+#pragma warning restore VSTHRD103
+                await db.Players.Where(x => x.Id == founding.LeaderId)
+                    .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, founding.GuildId), token);
+            }
+
             if (LogMovements) EmitAggregates(db, movedAt);
 
             // A new context per batch: a failed batch leaves no Added entity behind for the next one
@@ -1280,6 +1311,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>The whole state of one quest of a player, replacing the saved one</summary>
     private sealed record QuestOp(uint PlayerId, QuestStateData Data, PlayerSession? Session);
 
+    /// <summary>A guild gets its leader (member row and the id on the player's row)</summary>
+    private sealed record GuildFoundingOp(uint GuildId, uint LeaderId, PlayerSession? Session);
+
     private readonly record struct QuickSlotRow(byte Slot, byte Type, byte Value);
 
     /// <summary>The whole quick bar of a player, replacing the saved one</summary>
@@ -1296,10 +1330,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<(uint, ESkill), Skill> Skills = new();
         public readonly Dictionary<uint, QuickSlotsOp> QuickSlots = new();
         public readonly Dictionary<(uint, string), QuestOp> Quests = new();
+        public readonly List<GuildFoundingOp> Foundings = new();
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
-                               QuickSlots.Count == 0 && Quests.Count == 0;
+                               QuickSlots.Count == 0 && Quests.Count == 0 && Foundings.Count == 0;
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1316,6 +1351,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             Skills.Clear();
             QuickSlots.Clear();
             Quests.Clear();
+            Foundings.Clear();
             Sessions.Clear();
         }
 
@@ -1342,6 +1378,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(quest.Session, quest.PlayerId));
                 Quests[(quest.PlayerId, quest.Data.QuestId)] = quest;
+            }
+            else if (op.Row is GuildFoundingOp founding)
+            {
+                Sessions.Add(KeyOf(founding.Session, founding.LeaderId));
+                Foundings.Add(founding);
             }
             else if (op.Row is QuickSlotsOp quickSlots)
             {
