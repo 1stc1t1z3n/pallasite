@@ -158,6 +158,15 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Dungeons
+
+Section: `Game:Dungeons`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player in it lives before it closes by itself|
+
 ### Guild
 
 Section: `Game:Guild`

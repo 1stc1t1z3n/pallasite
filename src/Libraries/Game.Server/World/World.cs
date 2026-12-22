@@ -3,12 +3,14 @@ using System.Diagnostics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Features;
 using Pallasite.Game.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -219,6 +221,59 @@ public class World : IWorld
         foreach (var map in _maps.Values)
         {
             map.Update(ctx);
+        }
+
+        if (_copies.Count > 0) UpdateCopies(ctx);
+    }
+
+    private readonly List<Map> _copies = new(); // tick thread only
+    private int _copyNumber;
+    private DungeonOptions? _dungeons;
+
+    private DungeonOptions Dungeons =>
+        _dungeons ??= _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Dungeons ?? new DungeonOptions();
+
+    /// <summary>The copies of maps that exist now</summary>
+    internal IReadOnlyList<Map> Copies => _copies;
+
+    /// <summary>
+    /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
+    /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
+    /// </summary>
+    internal Map? MakeCopy(string mapName)
+    {
+        _simulation?.AssertTick();
+        if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
+        if (_copies.Count >= Dungeons.MaxCopies) return null;
+        var copy = Map.CopyOf(original, ++_copyNumber);
+        _copies.Add(copy);
+        return copy;
+    }
+
+    /// <summary>
+    /// After the maps of the world: each copy runs; then the ones closing, or with nobody in them for too long, are emptied, run once more
+    /// to take their entities out, and leave the list with none. Walked by index: a copy made meanwhile is only added at the end.
+    /// </summary>
+    private void UpdateCopies(TickContext ctx)
+    {
+        for (var i = 0; i < _copies.Count; i++) _copies[i].Update(ctx);
+
+        var idle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
+        for (var i = _copies.Count - 1; i >= 0; i--)
+        {
+            var copy = _copies[i];
+            if (!copy.Closing)
+            {
+                if (copy.PlayerCount > 0) copy.IdleSince = null;
+                else if (copy.IdleSince is not { } since) copy.IdleSince = ctx.Timestamp;
+                else if (ctx.Clock.ElapsedAt(ctx.Timestamp) - ctx.Clock.ElapsedAt(since) >= idle) copy.Closing = true;
+            }
+
+            if (!copy.Closing) continue;
+            copy.Update(ctx); // what was queued to enter comes in, to go out with the rest
+            copy.EmptyForClosing();
+            copy.Update(ctx);
+            if (copy.Entities.Count == 0) _copies.RemoveAt(i);
         }
     }
 
