@@ -56,3 +56,17 @@ internal sealed class MarketCollectCommand(MarketService market) : ICommandHandl
     public Task ExecuteAsync(CommandContext context) =>
         market.CollectAsync((Pallasite.Game.World.Entities.PlayerEntity)context.Player);
 }
+
+[Command("market_buy", "Buys a listing: /market_buy <number> <price>")]
+[CommandNoPermission]
+internal sealed class MarketBuyCommand(MarketService market) : ICommandHandler<MarketBuyOptions>
+{
+    public Task ExecuteAsync(CommandContext<MarketBuyOptions> context) => market.BuyAsync(
+        (Pallasite.Game.World.Entities.PlayerEntity)context.Player, context.Arguments.Number, context.Arguments.Price);
+}
+
+public class MarketBuyOptions
+{
+    [Value(0, Required = true)] public uint Number { get; set; }
+    [Value(1, Required = true)] public long Price { get; set; }
+}

@@ -81,6 +81,9 @@ public class MarketListing
     /// <summary>The hold is void after this moment (UTC, the database's clock)</summary>
     public DateTime? HeldUntil { get; set; }
 
+    /// <summary>The account of whoever holds it: the open holds are counted per account, not per character</summary>
+    public Guid? HolderAccountId { get; set; }
+
     /// <summary>In the box: whose it is to collect</summary>
     public Guid? OwnerAccountId { get; set; }
 
@@ -139,5 +142,55 @@ public class MarketBalance
     internal static void Configure(EntityTypeBuilder<MarketBalance> builder, DatabaseFacade database)
     {
         builder.HasKey(x => x.AccountId);
+    }
+}
+
+/// <summary>Where a sale happened</summary>
+public enum MarketSaleSource : byte
+{
+    Market = 0,
+    PrivateShop = 1,
+}
+
+/// <summary>One row for each sale, written in the unit of the sale: prices and statistics have one source. Private shops write here too.</summary>
+public class MarketSale
+{
+    public long Id { get; set; }
+    public DateTime At { get; set; }
+    public uint Vnum { get; set; }
+    public byte Count { get; set; }
+    public long Price { get; set; }
+
+    /// <summary>The sale fee, destroyed (zero in a private shop)</summary>
+    public long Fee { get; set; }
+
+    public Guid SellerAccountId { get; set; }
+    public Guid BuyerAccountId { get; set; }
+    public MarketSaleSource Source { get; set; }
+
+    internal static void Configure(EntityTypeBuilder<MarketSale> builder, DatabaseFacade database)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedOnAdd();
+        builder.HasIndex(x => new { x.Vnum, x.At });
+    }
+}
+
+/// <summary>
+/// Yang taken out of a balance and not yet paid to a character: the first step of a collection. The row ends in one of two ways, both
+/// by deleting it: the seal (the character was written) or the return (its time ended, the yang goes back to the balance).
+/// </summary>
+public class MarketTake
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public long Yang { get; set; }
+    public DateTime EndsAt { get; set; }
+
+    internal static void Configure(EntityTypeBuilder<MarketTake> builder, DatabaseFacade database)
+    {
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => x.EndsAt);
+        builder.HasIndex(x => x.AccountId);
     }
 }

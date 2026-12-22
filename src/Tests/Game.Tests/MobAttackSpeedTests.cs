@@ -1,4 +1,9 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Pallasite.API;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Skills;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
@@ -127,5 +132,36 @@ public class MobAttackSpeedTests
         mob.StartSlow(TimeSpan.FromSeconds(30), 30);
         mob.IsSlowed.Should().BeTrue();
         Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds * 2 + 1, "a slow takes movement speed only");
+    }
+
+    /// <summary>After a boss's skill the next normal hit comes an attack interval later (here 0.5 s), not a fixed 2 s</summary>
+    [Fact]
+    public async Task AfterASkill_TheNextNormalHit_WaitsTheMonstersOwnIntervalAsync()
+    {
+        var root = Directory.CreateTempSubdirectory("qc-mob-skill-interval-");
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "skilltable.txt"),
+            "900\tCrush\t1\t1\t1\t0\tNONE\t-5*k*atk\t0\t0\t0\t4\t-5*k*atk\t0\tATTACK,SPLASH,USE_MELEE_DAMAGE\t\tNONE\t0\t0\t\t0\t0\tMELEE\t0\t1\t0\t300\n",
+            TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(root.FullName);
+        using var world = new TickWorld(mobs: 1, players: 1, spreadMobs: true, dice: new Random(1), mobAttack: new Animation(1, 0, 0, 0),
+            mobAttackSpeed: 200, data: files,
+            settings: new Dictionary<string, string?> { ["Game:Battle:MobAttackSpeed"] = "true" });
+        await ((SkillManager)world.Get<ISkillManager>()).LoadAsync(TestContext.Current.CancellationToken);
+        var mob = world.Monsters[0];
+        mob.Skills = new MonsterSkillCaster(mob, world.Get<ISkillManager>().GetMonsterSkill(900)!, 27,
+            new MonsterSkillRow { FirstUseMinSeconds = 0, FirstUseMaxSeconds = 0 }, new MonsterSkillsOptions(), motionHit: null);
+        var player = world.Players[0];
+        player.Health = int.MaxValue;
+        player.Move(mob.PositionX + 100, mob.PositionY);
+        world.Tick(10);
+        var seen = world.Connections[0];
+        seen.Packets = [];
+        mob.Target = player;
+
+        // the skill is cast at once (0.6 s of warning) and lands; the next normal hit is 0.5 s later, about 1.1 s in
+        mob.AttackInterval.TotalMilliseconds.Should().BeApproximately(500, 1);
+        Hits(world, mob, seen, 1400).Should().Be(1, "the first normal hit comes an interval after the skill, not 2 s");
+        seen.Packets!.OfType<CharacterMoveOut>().Count(p => p.MovementType == CharacterMovementType.MOB_SKILL).Should().Be(1);
+        root.Delete(true);
     }
 }

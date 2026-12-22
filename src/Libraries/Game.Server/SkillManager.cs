@@ -27,7 +27,17 @@ public class SkillManager : ISkillManager, ILoadable
         // a loop, not FirstOrDefault: the lambda would allocate on every hit of every skill
         foreach (var skill in _skills)
         {
-            if (skill.Id == id) return skill;
+            if (skill.Id == id && skill.Number <= byte.MaxValue) return skill;
+        }
+
+        return null;
+    }
+
+    public SkillData? GetMonsterSkill(int number)
+    {
+        foreach (var skill in _skills)
+        {
+            if (skill.Number == number && skill.Number > byte.MaxValue) return skill;
         }
 
         return null;

@@ -592,53 +592,9 @@ public partial class PlayerSkills
     /// as far for a long one) or as far as the ground allows, and tells everyone who sees it. The slide is the server's,
     /// not the client's: a victim never ends up inside a wall or off the map.
     /// </summary>
-    private void Slide(Entity victim, bool longOne)
-    {
-        if (victim.Map is not Map map) return;
-        double dx = victim.PositionX - _player.PositionX, dy = victim.PositionY - _player.PositionY;
-        var length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 1)
-        {
-            dx = 1;
-            dy = 0;
-            length = 1;
-        }
-
-        // walk outward in the steps the movement check samples a path with, and stop before the first point that is
-        // a wall, off the map or a cell without PvP (a victim is never thrown across a thin wall or into a safe zone)
-        var slide = _skillsOptions.CrushSlideLength * (longOne ? _skillsOptions.CrushLongMultiplier : 1);
-        var terrain = (IMovementTerrain)map;
-        int x = victim.PositionX, y = victim.PositionY;
-        var steps = (int)(slide / MovementValidator.PathSampleDistance);
-        for (var i = 1; i <= steps; i++)
-        {
-            var reach = i * MovementValidator.PathSampleDistance;
-            var nextX = victim.PositionX + (int)Math.Round(dx / length * reach);
-            var nextY = victim.PositionY + (int)Math.Round(dy / length * reach);
-            if (!terrain.IsWalkable(nextX, nextY) || map.IsAttr(new Coordinates((uint)nextX, (uint)nextY), EMapAttributes.NON_PVP))
-            {
-                break;
-            }
-
-            (x, y) = (nextX, nextY);
-        }
-
-        if (x == victim.PositionX && y == victim.PositionY) return;
-
-        victim.Sync(x, y);
-        var data = new byte[12];
-        BinaryPrimitives.WriteUInt32LittleEndian(data, victim.Vid);
-        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), x);
-        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), y);
-        var packet = new SyncPositionOut { Data = data };
-        foreach (var viewer in victim.NearbyEntities) // the ones who see the victim, not the ones who see the user
-        {
-            if (viewer is PlayerEntity player) player.Connection.Send(packet);
-        }
-
-        if (victim is PlayerEntity thrown) thrown.Connection.Send(packet);
-        if (victim != _player) _player.Connection.Send(packet);
-    }
+    private void Slide(Entity victim, bool longOne) =>
+        victim.Push(_player.PositionX, _player.PositionY,
+            _skillsOptions.CrushSlideLength * (longOne ? _skillsOptions.CrushLongMultiplier : 1), alsoTell: _player);
 
     private bool PoisonTakes(Entity victim) =>
         !victim.IsPoisoned && !victim.PoisonedBefore &&

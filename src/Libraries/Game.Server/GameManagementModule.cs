@@ -32,7 +32,7 @@ public sealed record ManagedChannelHealth(string Name, string State, int? Player
 
 /// <summary>Null is "not applicable or not known", never zero</summary>
 public sealed record ManagedHealth(DateTime ReadAtUtc, int PlayersOnline, double? TickP99Ms, double TickLimitMs, long WriteQueueLength,
-    long RefusedWrites, IReadOnlyList<ManagedChannelHealth> Channels);
+    long RefusedWrites, IReadOnlyList<ManagedChannelHealth> Channels, double WriteQueueOldestSeconds = 0);
 
 public sealed record ManagedItem(Guid Id, uint Vnum, string Name, int Count, string Window, uint Position,
     IReadOnlyList<string> Bonuses, IReadOnlyList<string> Sockets);
@@ -103,7 +103,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var online = Online();
         var p99 = tickStats.P99();
         return Results.Json(new ManagedHealth(_time.GetUtcNow().UtcDateTime, online, p99, _tickLimitMs, queue?.Pending ?? 0, queue?.Refused ?? 0,
-            [new ManagedChannelHealth(_channel, p99 is null ? "offline" : "online", online, p99, null, null)]), ManagementJson.Strict);
+            [new ManagedChannelHealth(_channel, p99 is null ? "offline" : "online", online, p99, null, null)], queue?.OldestWait.TotalSeconds ?? 0), ManagementJson.Strict);
     }
 
     /// <summary>Without a valid signature: 403 and no receipt. With one, the server decides again and answers with the receipt</summary>

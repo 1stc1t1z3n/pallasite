@@ -255,6 +255,8 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             return Text.None;
         }
 
+        if (player.YangBusy) return Texts.Market.Busy;
+
         if (tables.Rows.Count == 0)
         {
             return Texts.Upgrade.Disabled;

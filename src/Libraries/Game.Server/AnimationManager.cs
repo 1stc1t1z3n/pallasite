@@ -4,6 +4,8 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Microsoft.Extensions.Options;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
@@ -13,17 +15,20 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     private readonly Dictionary<uint, Dictionary<AnimationType, Dictionary<AnimationSubType, Animation>>>
         _animations = new();
 
+    private readonly Dictionary<(uint Monster, int Slot), TimeSpan> _blows = new();
     private readonly IMonsterManager _monsterManager;
     private readonly ILogger<AnimationManager> _logger;
     private readonly IStructuredFileProvider _structuredFileProvider;
     private readonly IFileProvider _fileProvider;
+    private readonly MonsterSkillsOptions _skills;
     private int _withoutSpeed; // movement motions found but with no usable speed, said once at the end of the load
     private int _withoutAttack; // monsters with no usable attack motion: they hit every 2 s, said once too
     private int _attackClamped; // monsters whose time between hits was out of bounds, said once too
 
     public AnimationManager(IMonsterManager monsterManager, ILogger<AnimationManager> logger,
-        IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider)
+        IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider, IOptions<GameOptions> options)
     {
+        _skills = options.Value.MonsterSkills;
         _monsterManager = monsterManager;
         _logger = logger;
         _structuredFileProvider = structuredFileProvider;
@@ -138,6 +143,12 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
             if (parts.Length != 4) continue;
             if (!parts[0].Equals("general", StringComparison.InvariantCultureIgnoreCase)) continue;
 
+            // the blow of a skill: only with the skills on and for the monsters that use one (no other motion file is read, so a bad one stops nothing)
+            if (_skills.Enabled && _skills.Monsters.ContainsKey(monster.Id) && monster.Skills.Any(skill => skill.Id > 0) && Skills.MotionEvents.SlotOf(parts[1]) is var slot and >= 0)
+            {
+                await LoadSpecialBlowAsync(monster.Id, slot, Path.Join(folder, parts[2]));
+            }
+
             if (parts[1].Equals("run", StringComparison.InvariantCultureIgnoreCase))
             {
                 await LoadAnimationAsync(monster.Id, AnimationType.RUN, AnimationSubType.GENERAL,
@@ -176,6 +187,29 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
         if (!_fileProvider.GetFileInfo(path).Exists) return null;
         var duration = (await _structuredFileProvider.GetAsync(path)).GetFloatValue("MotionDuration");
         return duration is > 0 && float.IsFinite(duration.Value) ? duration : null;
+    }
+
+    public TimeSpan? GetSpecialBlow(uint monsterId, int slot) => _blows.TryGetValue((monsterId, slot), out var at) ? at : null;
+
+    private async Task LoadSpecialBlowAsync(uint monster, int slot, string path)
+    {
+        var file = _fileProvider.GetFileInfo(path);
+        if (!file.Exists) return;
+
+        var lines = new List<string>();
+        try
+        {
+            await using var fs = file.CreateReadStream();
+            using var sr = new StreamReader(fs);
+            while (await sr.ReadLineAsync() is { } line) lines.Add(line);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "The motion {Path} of the skill of monster {Monster} cannot be read: the skill takes its fallback time", path, monster);
+            return;
+        }
+
+        if (Skills.MotionEvents.FirstBlowSeconds(lines) is { } seconds) _blows.TryAdd((monster, slot), TimeSpan.FromSeconds(Math.Min(seconds, 3600))); // an absurd time would throw here; the caster bounds it to 10 s anyway
     }
 
     /// <summary>
