@@ -254,8 +254,8 @@ public class GuildOptions
     /// <summary>Members a guild needs to declare, accept and start a war (the original's number)</summary>
     public int WarMinMembers { get; set; } = 8;
 
-    /// <summary>Minutes a war runs (the original's number)</summary>
-    public int WarMinutes { get; set; } = 30;
+    /// <summary>Seconds a war runs (the original's number is 30 minutes)</summary>
+    public int WarSeconds { get; set; } = 1800;
 
     /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
     public int WarStartSeconds { get; set; } = 60;

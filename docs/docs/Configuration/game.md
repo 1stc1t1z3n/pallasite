@@ -167,7 +167,7 @@ Section: `Game:Guild`
 |`ManagerNpcs`|`uint[]`|`11000, 11002, 11004`|`false`||the NPCs that found and disband guilds|
 |`NameWindowSeconds`|`int`|`120`|`false`|`120`|seconds the client's name window may stay open|
 |`WarMinMembers`|`int`|`8`|`false`|`8`|members a guild needs to declare, accept and start a guild war (`docs/design/guild-wars.md`)|
-|`WarMinutes`|`int`|`30`|`false`|`30`|minutes a war runs; the guild with more points wins|
+|`WarSeconds`|`int`|`1800`|`false`|`1800`|seconds a war runs; the guild with more points wins|
 |`WarStartSeconds`|`int`|`60`|`false`|`60`|seconds between the accept and the start of a war, so both guilds can gather|
 |`DeclarationMinutes`|`int`|`5`|`false`|`5`|minutes a declaration waits for the answer before it runs out|
 |`DeclareCooldownMinutes`|`int`|`10`|`false`|`10`|minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war|

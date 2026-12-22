@@ -257,12 +257,6 @@ public class GuildManager : IGuildManager
         x => (x.GuildAId == guildId || x.GuildBId == guildId) &&
              (x.Status == GuildWarStatus.Waiting || x.Status == GuildWarStatus.OnWar), token);
 
-    /// <summary>The call that tells the guild changes to the other core processes; it is written with the guild follow-ups</summary>
-    // ponytail: nothing to tell yet; the other core processes read the guild from the database when they need it
-    internal static void TellOtherCores(uint guildId)
-    {
-    }
-
     private async Task<bool> RemoveAsync(uint guildId, bool unlessAtWar, CancellationToken token)
     {
         // one transaction: the penalties only count if the guild is really gone, and the other way round
@@ -279,7 +273,6 @@ public class GuildManager : IGuildManager
             .Where(x => x.Id == guildId)
             .ExecuteDeleteAsync(token);
         await transaction.CommitAsync(token);
-        TellOtherCores(guildId);
         return true;
     }
 

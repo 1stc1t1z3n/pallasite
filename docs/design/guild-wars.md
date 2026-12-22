@@ -42,7 +42,7 @@ All of it is decided by the server. The client only sends two chat commands and 
    back (it runs out by itself after `DeclarationMinutes`, then the pair cools down too).
 4. **Start.** When the start time comes the server checks the two guilds once more (they exist, both have
    `WarMinMembers` members). If not, the war is cancelled and both guilds are told. Otherwise the war is `OnWar`,
-   with the end time at start plus `WarMinutes`, both scores at zero. Every online member of both guilds gets the war
+   with the end time at start plus `WarSeconds`, both scores at zero. Every online member of both guilds gets the war
    packet with state *on war* and a text; the name of the enemy guild is sent first so the client can show it.
 5. **Points.** While the war runs, when a member of one guild kills a member of the other, the killer's guild gets as
    many points as the level of the victim. The killer and the victim must both be in the world on this core and the
@@ -137,7 +137,7 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | Server restart while `Declared` | the declaration is loaded and still answerable until `ExpiresAt`, then dropped |
 | Server restart while `Waiting` | loaded; if `StartsAt` passed it starts at once with `EndsAt` kept (the end time does not move) |
 | Server restart while `OnWar` | loaded with the scores of the last write; ends at `EndsAt`; if that passed it ends at load |
-| Two core processes | the rows are shared through the database, the disband check is in the database. Telling the other core's players is the guild follow-up work: `GuildManager.TellOtherCores` is the one method that task calls. Until then the opponent's leader must be online on the same core to declare |
+| Two core processes | the rows are shared through the database, the disband check is in the database. Telling the other core's players is the guild follow-up work: the war manager tells the other processes itself (a message of the shared cache for each step), so their players see it too. The opponent's leader must be online on the same core to declare |
 | Declare spam | the pair cools down after a refusal, a run-out or an end (`DeclareCooldownMinutes`) |
 | The same kill scored twice | the point comes from the death event, once per death (the dead cannot be hit again) |
 
@@ -146,7 +146,7 @@ and its point packet; each has a byte-for-byte test in `Tests/Core.Tests`.
 | Setting | Default | Meaning |
 |---|---|---|
 | `WarMinMembers` | 8 | members a guild needs to declare, accept and start |
-| `WarMinutes` | 30 | how long a war runs |
+| `WarSeconds` | 1800 | how long a war runs |
 | `WarStartSeconds` | 60 | wait between the accept and the start |
 | `DeclarationMinutes` | 5 | how long a declaration waits for the answer |
 | `DeclareCooldownMinutes` | 10 | wait before the same pair can declare again after a refusal, run-out or end |

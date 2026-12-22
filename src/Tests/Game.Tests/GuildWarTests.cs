@@ -1,3 +1,4 @@
+#pragma warning disable CA2000 // the second core is disposed by its await using
 #pragma warning disable xUnit1051 // the awaited calls are the code under test; the fake clock ends them, not a token
 using AwesomeAssertions;
 using Core.Persistence;
@@ -18,6 +19,7 @@ using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
+using Pallasite.Caching.InMemory;
 using Pallasite.Core.Event;
 using Pallasite.Game;
 using Pallasite.Networking;
@@ -77,8 +79,15 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         await _services.DisposeAsync();
     }
 
-    private GuildWarManager NewManager() => new(NullLogger<GuildWarManager>.Instance,
-        _services.GetRequiredService<IServiceScopeFactory>(), Options.Create(_options), _world, null, _time);
+    private readonly InMemoryRedisStore _shared = new();
+
+    private GuildWarManager NewManager(IWorld? world = null)
+    {
+        var cache = Substitute.For<ICacheManager>();
+        cache.Shared.Returns(_shared);
+        return new GuildWarManager(NullLogger<GuildWarManager>.Instance, cache,
+            _services.GetRequiredService<IServiceScopeFactory>(), Options.Create(_options), world ?? _world, null, _time);
+    }
 
     private async Task<ServiceProvider> BuildAsync(DatabaseProvider provider, string connectionString)
     {
@@ -133,7 +142,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _eva = Online(EVA, "Eva", _charlie, 1);
     }
 
-    private Bot Online(uint id, string name, uint? guild, byte level)
+    private Bot Online(uint id, string name, uint? guild, byte level, List<Bot>? core = null)
     {
         var connection = Substitute.For<IGameConnection>();
         connection.Locale.Returns("en");
@@ -149,7 +158,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         bot.Entity.Player.Returns(new PlayerData { Id = id, Name = name, GuildId = guild, Level = level, Empire = EEmpire.SHINSOO });
         bot.Entity.Name.Returns(name);
         bot.Entity.Empire.Returns(EEmpire.SHINSOO);
-        _online.Add(bot);
+        (core ?? _online).Add(bot);
         return bot;
     }
 
@@ -493,7 +502,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _wars.Killed(_ben.Entity, _dora.Entity); // Alpha 30
         _wars.Killed(_dora.Entity, _ben.Entity); // Bravo 10
 
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
 
         var row = (await RowsAsync()).Single();
         (row.Status, row.WinnerId, row.ScoreA, row.ScoreB).Should().Be((GuildWarStatus.Ended, _alpha, 30, 10));
@@ -517,7 +526,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _wars.Killed(_dora.Entity, _ben.Entity); // 20
         _wars.Killed(_dora.Entity, _ben.Entity); // 30: a tie
 
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
 
         var row = (await RowsAsync()).Single();
         (row.Status, row.WinnerId).Should().Be((GuildWarStatus.Ended, null));
@@ -535,13 +544,13 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
     {
         await StartWarAsync();
         _wars.Killed(_ben.Entity, _dora.Entity);
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
         (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
 
         _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclareCooldownMinutes));
         await StartWarAsync();
         _wars.Killed(_ben.Entity, _dora.Entity);
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
 
         // 5 % of 930 is 46, halved to 23; the loser pays 7 % of 930 (65) as always
         (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050 + 23);
@@ -550,7 +559,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _time.Advance(TimeSpan.FromHours(_options.Guild.LadderRepeatHours));
         await StartWarAsync();
         _wars.Killed(_ben.Entity, _dora.Entity);
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
         (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050 + 23 + 43, "865 * 5 / 100, whole again after 12 hours");
     }
 
@@ -583,7 +592,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeTrue("the war still runs");
         _wars.IsAtWar(_alpha).Should().BeTrue();
         _wars.Killed(_dora.Entity, _ben.Entity);
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
 
         var row = (await RowsAsync()).Single();
         (row.Status, row.ScoreA, row.ScoreB).Should().Be((GuildWarStatus.Ended, 30, 10), "the saved 30 and the new 10");
@@ -625,7 +634,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await guilds.TryDisbandGuildAsync(_alpha)).Should().BeFalse("running");
         (await guilds.GetGuildByIdAsync(_alpha)).Should().NotBeNull();
 
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
         (await guilds.TryDisbandGuildAsync(_alpha)).Should().BeTrue("the war is over");
         (await guilds.GetGuildByIdAsync(_alpha)).Should().BeNull();
     }
@@ -703,7 +712,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         pvp.CanAttack(_ben.Entity, _ben.Entity).Should().BeFalse("never oneself");
         pvp.CanAttack(_ben.Entity, _ana.Entity).Should().BeFalse("the same guild");
 
-        await AdvanceAsync(TimeSpan.FromMinutes(_options.Guild.WarMinutes));
+        await AdvanceAsync(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
         pvp.CanAttack(_ben.Entity, _dora.Entity).Should().BeFalse("the war is over");
     }
 
@@ -766,5 +775,156 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
         await store.DeleteAsync(id);
         (await RowsAsync()).Should().ContainSingle("an ended war is history: it is not deleted");
+    }
+
+    // ---- two core processes on one database and one shared cache
+
+    private static IWorld WorldOf(List<Bot> online)
+    {
+        var world = Substitute.For<IWorld>();
+        world.GetPlayers().Returns(_ => online.Select(b => b.Entity).ToList());
+        world.GetPlayerByPid(Arg.Any<uint>()).Returns(c => online.Select(b => b.Entity).FirstOrDefault(p => p.Player.Id == c.Arg<uint>()));
+        return world;
+    }
+
+    private static async Task SettleAsync(Func<bool> done)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!done()) await Task.Delay(5, limit.Token);
+    }
+
+    [Fact]
+    public async Task TwoCores_ADeclaration_AnAnswer_APoint_AndTheEnd_ReachThePlayersOfBothAsync()
+    {
+        // core 1 has the players of the seed; core 2 has its own bots of the same characters
+        var second = new List<Bot>();
+        var (ben2, cris2, dora2) = (Online(BEN, "Ben", _alpha, 10, second), Online(CRIS, "Cris", _bravo, 1, second), Online(DORA, "Dora", _bravo, 30, second));
+        var ana2 = Online(ANA, "Ana", _alpha, 1, second);
+        await using var core2 = new Core2(NewManager(WorldOf(second)));
+        await core2.Wars.LoadAsync();
+        await _wars.LoadAsync();
+
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0); // on core 1
+        await SettleAsync(() => cris2.States.Any(s => s.Phase == GuildWarPhase.ReceiveDeclare));
+        cris2.Chat.Should().Contain(Say(Texts.WarAsked, "Alpha"), "the leader on core 2 is asked");
+        ana2.States.Should().Contain(s => s.Phase == GuildWarPhase.SendDeclare);
+
+        await core2.Wars.AcceptAsync(cris2.Entity, "Alpha"); // answered on core 2
+        await SettleAsync(() => _ben.States.Any(s => s.Phase == GuildWarPhase.WaitStart));
+        _ana.States.Should().Contain(s => s.Phase == GuildWarPhase.WaitStart);
+        (await RowsAsync()).Single().Status.Should().Be(GuildWarStatus.Waiting);
+
+        // both clocks reach the start: one core writes it, both tell their own players, once
+        _time.Advance(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
+        _wars.Advance();
+        core2.Wars.Advance();
+        await SettleAsync(() => !_wars.Working && !core2.Wars.Working);
+        await SettleAsync(() => _ben.States.Any(s => s.Phase == GuildWarPhase.OnWar) && ben2.States.Any(s => s.Phase == GuildWarPhase.OnWar));
+        _ben.States.Count(s => s.Phase == GuildWarPhase.OnWar).Should().Be(1);
+        ben2.States.Count(s => s.Phase == GuildWarPhase.OnWar).Should().Be(1);
+        _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeTrue();
+        core2.Wars.AreEnemies(ben2.Entity, dora2.Entity).Should().BeTrue();
+
+        // a kill on core 2 scores on both
+        core2.Wars.Killed(dora2.Entity, ben2.Entity).Should().BeTrue();
+        await SettleAsync(() => _ana.Points.Any(p => p.Gaining == _bravo));
+        _ana.Points.Last().Points.Should().Be(10);
+        _ben.Entity.Player.Level.Should().Be(10);
+
+        // a kill on core 1 for the other side: the totals agree on both
+        _wars.Killed(_ben.Entity, _dora.Entity).Should().BeTrue();
+        await SettleAsync(() => dora2.Points.Any(p => p.Gaining == _alpha));
+        dora2.Points.Last().Points.Should().Be(30);
+
+        // both clocks reach the end: the ladder moves once, and every player is told once
+        _time.Advance(TimeSpan.FromSeconds(_options.Guild.WarSeconds));
+        _wars.Advance();
+        core2.Wars.Advance();
+        await SettleAsync(() => !_wars.Working && !core2.Wars.Working);
+        await SettleAsync(() => _ben.States.Any(s => s.Phase == GuildWarPhase.End) && dora2.States.Any(s => s.Phase == GuildWarPhase.End));
+        (await GuildRowAsync(_alpha)).LadderPoints.Should().Be(1050);
+        (await GuildRowAsync(_bravo)).LadderPoints.Should().Be(930);
+        _ben.Chat.Count(c => c == Say(Texts.WarWon, "Bravo", 30, 10)).Should().Be(1);
+        ben2.Chat.Count(c => c == Say(Texts.WarWon, "Bravo", 30, 10)).Should().Be(1);
+        dora2.Chat.Count(c => c == Say(Texts.WarLost, "Alpha", 10, 30)).Should().Be(1);
+        _dora.Chat.Count(c => c == Say(Texts.WarLost, "Alpha", 10, 30)).Should().Be(1);
+        _wars.AreEnemies(_ben.Entity, _dora.Entity).Should().BeFalse();
+        core2.Wars.AreEnemies(ben2.Entity, dora2.Entity).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TwoCores_ARefusal_AndAGuildGone_ReachTheOtherCoreAsync()
+    {
+        var second = new List<Bot>();
+        var (ana2, cris2) = (Online(ANA, "Ana", _alpha, 1, second), Online(CRIS, "Cris", _bravo, 1, second));
+        await using var core2 = new Core2(NewManager(WorldOf(second)));
+        await core2.Wars.LoadAsync();
+        await _wars.LoadAsync();
+
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        await SettleAsync(() => cris2.States.Any(s => s.Phase == GuildWarPhase.ReceiveDeclare));
+        await core2.Wars.RefuseAsync(cris2.Entity, "Alpha");
+        await SettleAsync(() => _ana.States.Any(s => s.Phase == GuildWarPhase.Refuse));
+        _ana.Chat.Should().Contain(Say(Texts.WarRefusedBy, "Bravo"));
+        ana2.Chat.Should().Contain(Say(Texts.WarRefusedBy, "Bravo"));
+        (await RowsAsync()).Should().BeEmpty();
+        await core2.Wars.DeclareAsync(cris2.Entity, "Alpha", 0);
+        cris2.Chat.Should().Contain(c => c.Contains("minute(s) before declaring war on Alpha"), "core 2 cools the pair too");
+
+        _time.Advance(TimeSpan.FromMinutes(_options.Guild.DeclareCooldownMinutes));
+        await StartWarOn2Async(core2, cris2);
+        await using (var scope = _services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IGuildManager>().RemoveGuildAsync(_bravo);
+        }
+
+        _wars.GuildGone(_bravo, "Bravo");
+        await SettleAsync(() => ana2.States.Any(s => s.Phase == GuildWarPhase.End));
+        ana2.Chat.Should().Contain(Say(Texts.WarGone, "Bravo"));
+        core2.Wars.AreEnemies(ana2.Entity, cris2.Entity).Should().BeFalse();
+    }
+
+    private async Task StartWarOn2Async(Core2 core2, Bot cris2)
+    {
+        await _wars.DeclareAsync(_ana.Entity, "Bravo", 0);
+        await SettleAsync(() => cris2.States.Count(s => s.Phase == GuildWarPhase.ReceiveDeclare) >= 2);
+        await core2.Wars.AcceptAsync(cris2.Entity, "Alpha");
+        _time.Advance(TimeSpan.FromSeconds(_options.Guild.WarStartSeconds));
+        _wars.Advance();
+        core2.Wars.Advance();
+        await SettleAsync(() => !_wars.Working && !core2.Wars.Working);
+        await SettleAsync(() => core2.Wars.AreEnemies(cris2.Entity, _ana.Entity));
+    }
+
+    private sealed class Core2(GuildWarManager wars) : IAsyncDisposable
+    {
+        public GuildWarManager Wars { get; } = wars;
+
+        public ValueTask DisposeAsync()
+        {
+            Wars.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task CanAttack_EnemiesInADuel_Or_InOnePartyWhileTheyFight_MayHitAsync()
+    {
+        var pvp = new PvpManager(_world, new EventSystem(), _time, _wars);
+        await StartWarAsync();
+        pvp.Request(_ben.Entity, _dora.Entity);
+        pvp.Request(_dora.Entity, _ben.Entity); // a duel between the two enemies
+        pvp.IsDueling(_ben.Entity).Should().BeTrue();
+
+        pvp.CanAttack(_ben.Entity, _dora.Entity).Should().BeTrue();
+        pvp.Died(_dora.Entity, _ben.Entity).Should().BeTrue("a death in the duel is a duel death, which gives the war no point");
+
+        // allies in a party with each other stay safe from each other, and a war enemy in the same party is not
+        var party = new PartyData { LeaderId = 1 };
+        _ben.Entity.Party.Returns(party);
+        _ana.Entity.Party.Returns(party);
+        pvp.CanAttack(_ben.Entity, _ana.Entity).Should().BeFalse("same guild, same party");
+        _dora.Entity.Party.Returns(party);
+        pvp.CanAttack(_ben.Entity, _dora.Entity).Should().BeTrue("enemies in one party");
     }
 }

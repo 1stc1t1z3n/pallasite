@@ -8,7 +8,8 @@ namespace Pallasite.Game.GuildWars;
 /// <summary>A war as the database has it, with the names of its guilds</summary>
 internal sealed record StoredWar(
     uint Id, uint GuildA, uint GuildB, string NameA, string NameB, uint DeclaredBy, byte Type, GuildWarStatus Status,
-    DateTime ExpiresAt, DateTime? StartsAt, DateTime? EndsAt, DateTime? EndedAt, int ScoreA, int ScoreB);
+    DateTime ExpiresAt, DateTime? StartsAt, DateTime? EndsAt, DateTime? EndedAt, int ScoreA, int ScoreB, uint OwnerA = 0,
+    uint OwnerB = 0);
 
 /// <summary>How a war ended and what it did to the ladder (what the end wrote, read back for the texts)</summary>
 internal sealed record WarEnd(uint? Winner, int Gain, int Loss, int WinnerPoints, int LoserPoints);
@@ -27,7 +28,7 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         return await db.GuildWars.AsNoTracking()
             .Where(x => x.Status != GuildWarStatus.Ended)
             .Select(x => new StoredWar(x.Id, x.GuildAId, x.GuildBId, x.GuildA.Name, x.GuildB.Name, x.DeclaredBy, x.Type,
-                x.Status, x.ExpiresAt, x.StartsAt, x.EndsAt, x.EndedAt, x.ScoreA, x.ScoreB))
+                x.Status, x.ExpiresAt, x.StartsAt, x.EndsAt, x.EndedAt, x.ScoreA, x.ScoreB, x.GuildA.OwnerId, x.GuildB.OwnerId))
             .ToArrayAsync(token);
     }
 
@@ -66,6 +67,16 @@ internal sealed class GuildWarStore(IServiceScopeFactory scopes)
         return await db.GuildWars.Where(x => x.Id == id && x.Status == GuildWarStatus.Declared)
             .ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, GuildWarStatus.Waiting)
                 .SetProperty(w => w.StartsAt, startsAt).SetProperty(w => w.EndsAt, endsAt), token) == 1;
+    }
+
+    /// <summary>The state of a war now, or <c>null</c> if it is gone (what another core did to it)</summary>
+    public async Task<(GuildWarStatus Status, int ScoreA, int ScoreB)?> StateAsync(uint id, CancellationToken token = default)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var row = await db.GuildWars.AsNoTracking().Where(x => x.Id == id).Select(x => new { x.Status, x.ScoreA, x.ScoreB })
+            .FirstOrDefaultAsync(token);
+        return row is null ? null : (row.Status, row.ScoreA, row.ScoreB);
     }
 
     /// <summary>Waiting to running; <c>false</c> if the war is gone</summary>

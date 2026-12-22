@@ -11,7 +11,7 @@ using Xunit;
 
 namespace E2E;
 
-/// <summary>A server where a war lasts a minute and one member is enough to fight it</summary>
+/// <summary>A server where a war lasts three seconds and one member is enough to fight it</summary>
 public sealed class GuildWarServer : IAsyncLifetime
 {
     public TestServer Server { get; private set; } = null!;
@@ -24,7 +24,7 @@ public sealed class GuildWarServer : IAsyncLifetime
             {
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarStartSeconds = 1;
-                o.Guild.WarMinutes = 1;
+                o.Guild.WarSeconds = 3;
             }
         };
         await Server.InitializeAsync();
@@ -100,7 +100,7 @@ public sealed class GuildWarTests(GuildWarServer fixture) : IClassFixture<GuildW
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.WarInviteAtWar.Format(Language.Pt), Timeout, ct);
 
         // the minute passes: Alpha won
-        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, TimeSpan.FromSeconds(90), ct);
+        await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.End, TimeSpan.FromSeconds(30), ct);
         await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.WarWon.Format(Language.Pt, "GuerraB", 25, 0), Timeout, ct);
         await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.WarLost.Format(Language.Pt, "GuerraA", 0, 25), Timeout, ct);
         await ben.WaitForAsync<GuildWarEndList>(null, Timeout, ct);
