@@ -2999,6 +2999,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        // Yang that would take the character to the limit stays on the ground, whole: nothing is split or lost, and the
+        // pile is picked up when there is room (YangLimit)
+        if (groundItem.Item.ItemId == 1 && YangLimit.RefusesAdding(GetPoint(EPoint.GOLD), groundItem.Amount))
+        {
+            this.SendText(Texts.Items.PickupTooMuchYang);
+            return;
+        }
+
         // The map only removes the item on the next tick: claim it now so a repeated (or parallel) pickup
         // can't credit it twice.
         if (!groundItem.TryClaim())

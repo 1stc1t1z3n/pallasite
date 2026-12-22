@@ -33,8 +33,6 @@ internal sealed class Trade
 
     internal const int Columns = 4, Rows = 3, Cells = Columns * Rows;
 
-    /// <summary>A player ends below this much yang, as after a sale to an NPC (<see cref="Shop.MaxGold"/>)</summary>
-    internal const long MaxGold = Shop.MaxGold;
 
     private sealed record Offer(ItemInstance Item, int Slot, int Rows, uint Position, uint Vnum, byte Count,
         int[] Sockets, ItemAttribute[] Attributes);
@@ -245,7 +243,7 @@ internal sealed class Trade
     private bool Overflows(Side side)
     {
         var final = FinalGold(side);
-        return final >= MaxGold && final > side.Player.Player.Gold;
+        return YangLimit.Refuses(side.Player.Player.Gold, final);
     }
 
     internal void Accept(PlayerEntity who)
