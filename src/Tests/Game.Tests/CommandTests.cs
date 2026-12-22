@@ -994,6 +994,22 @@ public class CommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SpawnCommand_OnAMapOffTheGrid_SpawnsOnTheMapOfThePlayerAsync()
+    {
+        // a copy of a map has the coordinates of the original: the monster goes next to him, on his map
+        var world = await PrepareWorldAsync();
+        var offTheGrid = Substitute.For<IMap>();
+        offTheGrid.World.Returns(world);
+        offTheGrid.Name.Returns("copy");
+        offTheGrid.Position.Returns(new Coordinates(0, 0));
+        _player.Map = offTheGrid;
+
+        await _commandManager.HandleAsync(_connection, "/spawn 101");
+
+        offTheGrid.Received(1).SpawnEntity(Arg.Is<IEntity>(e => e is MonsterEntity));
+    }
+
+    [Fact]
     public async Task SpawnCommand_WithCountAsync()
     {
         var world = await PrepareWorldAsync();

@@ -258,6 +258,46 @@ public class WorldTests : IAsyncLifetime
         _playerEntity.Connection.DidNotReceive().Send(Arg.Any<Warp>());
     }
 
+    [Fact]
+    public async Task AMonsterMadeForAMapOffTheGrid_EntersThatMap_NotTheOneAtItsCoordinatesAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken); // test_map is on the grid at 0,0
+        var copy = Substitute.For<IMap>();
+        copy.World.Returns(_world);
+        copy.Name.Returns("copy");
+        copy.Position.Returns(new Coordinates(0, 0));
+        var onTheGrid = _world.GetMapAt(1, 1)!;
+        var before = onTheGrid.Entities.Count;
+        var monster = new MonsterEntity(_services.GetRequiredService<IMonsterManager>(),
+            _services.GetRequiredService<IDropProvider>(), _services.GetRequiredService<IAnimationManager>(), _services,
+            copy, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, 42, 1, 1);
+
+        _world.SpawnEntity(monster);
+
+        copy.Received(1).SpawnEntity(monster);
+        onTheGrid.Entities.Count.Should().Be(before, "the original at the same coordinates does not change");
+    }
+
+    [Fact]
+    public void AMapThatNeverRanInitializeAsync_AddsNoGauge()
+    {
+        var gauges = new List<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Name.StartsWith("Map:never_run:", StringComparison.Ordinal)) gauges.Add(instrument.Name);
+        };
+        listener.Start();
+
+        _ = new Map(_services.GetRequiredService<IMonsterManager>(), _services.GetRequiredService<IAnimationManager>(),
+            _services.GetRequiredService<ICacheManager>(), _world, _services.GetRequiredService<ILogger<Map>>(),
+            _services.GetRequiredService<ISpawnPointProvider>(), _services.GetRequiredService<IMapAttributeProvider>(),
+            _services.GetRequiredService<IDropProvider>(), _services.GetRequiredService<IServerBase>(), "never_run",
+            new Coordinates(), 1, 1, null, _services);
+
+        gauges.Should().BeEmpty();
+    }
+
     private TickContext Tick(double elapsedMilliseconds)
     {
         var delta = TimeSpan.FromMilliseconds(elapsedMilliseconds);

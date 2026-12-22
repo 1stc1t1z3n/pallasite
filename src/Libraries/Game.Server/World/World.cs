@@ -361,7 +361,7 @@ public class World : IWorld
     {
         ArgumentNullException.ThrowIfNull(e);
         _simulation?.AssertTick();
-        var map = GetMapAt((uint)e.PositionX, (uint)e.PositionY);
+        var map = e is MonsterEntity monster ? monster.HomeMap : GetMapAt((uint)e.PositionX, (uint)e.PositionY);
         if (map is null)
         {
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,

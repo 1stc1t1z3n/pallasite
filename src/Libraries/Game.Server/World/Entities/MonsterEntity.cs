@@ -68,6 +68,9 @@ public sealed class MonsterEntity : Entity
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
+
+    /// <summary>The map this monster was made for: it spawns there, whatever map the grid has at its coordinates (a copy has the same ones)</summary>
+    internal IMap HomeMap => _map;
     private DamageTable _damagers; // who hurt it and how much (BAL-05): the experience and the drops follow it
     private readonly INpcTranslationManager? _npcTranslations;
 
