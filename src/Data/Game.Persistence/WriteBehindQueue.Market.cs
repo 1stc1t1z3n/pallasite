@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
 
@@ -93,10 +94,23 @@ public sealed partial class WriteBehindQueue
         return await db.MarketTakes.Where(x => x.Id == id).ExecuteDeleteAsync(token) == 1;
     }
 
-    private static async Task<bool> MarketHoldsAsync(GameDbContext db, MarketHold hold, CancellationToken token)
+    private TimeProvider? _marketClock;
+
+    /// <summary>The time provider of the host (the one the repository uses), taken once</summary>
+    private TimeProvider MarketClock()
+    {
+        if (_marketClock is { } known) return known;
+        using var scope = _scopeFactory.CreateScope();
+        return _marketClock = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+    }
+
+    private async Task<bool> MarketHoldsAsync(GameDbContext db, MarketHold hold, CancellationToken token)
     {
         var (number, holder) = (hold.Number, hold.Holder);
-        var touched = await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder)
+        // the hold must still be alive by the clock of the database: a seal that lands after its hold ended is refused (the row may have
+        // been taken by somebody else, or the erasure of the buyer may have run)
+        var now = await MarketRepository.NowOfAsync(db, MarketClock());
+        var touched = await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder && x.HeldUntil > now)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.HeldBy, x => x.HeldBy), token);
         return touched == 1;
     }
@@ -139,7 +153,8 @@ public sealed partial class WriteBehindQueue
                         await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder).ExecuteUpdateAsync(s => s
                             .SetProperty(x => x.State, MarketState.Box).SetProperty(x => x.OwnerAccountId, owner)
                             .SetProperty(x => x.BoxReason, reason).SetProperty(x => x.HeldBy, (Guid?)null)
-                            .SetProperty(x => x.HeldUntil, (DateTime?)null), token);
+                            .SetProperty(x => x.HeldUntil, (DateTime?)null)
+                            .SetProperty(x => x.HolderAccountId, (Guid?)null), token);
                     }
 
                     break;

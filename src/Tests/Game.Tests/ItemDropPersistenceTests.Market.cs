@@ -581,6 +581,69 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task ASeal_ThatLandsAfterItsHoldEnded_IsRefused_ByTheClockOfTheDatabase()
+    {
+        await MarketSceneAsync();
+        await AddListingRowsAsync(1, 0);
+        var row = (await ListingsAsync()).Single();
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        var holder = Guid.NewGuid();
+        (await repo.TryHoldAsync(row.Number, holder, MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 10)).Should().NotBeNull();
+        _time.Advance(TimeSpan.FromSeconds(30)); // the hold is over
+
+        var act = async () =>
+        {
+            using var unit = Queue.BeginCommitUnit();
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder);
+            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            await unit.CommitAsync();
+        };
+
+        await act.Should().ThrowAsync<StorageConflictException>();
+        (await ListingsAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task TheSnapshots_CarryTheYangOfAUnitInFlight_AndOnlyUntilItIsKnown()
+    {
+        await MarketSceneAsync();
+        var gold = _player.Player.Gold;
+
+        _player.HoldYang(500);
+        _player.SavePlayerSnapshot(); // another flow saves meanwhile
+        (await GoldInDatabaseAsync()).Should().Be(gold + 500);
+        _player.Player.Gold.Should().Be(gold); // memory has not got it yet
+
+        _player.ReleaseYang(500);
+        _player.SavePlayerSnapshot();
+        (await GoldInDatabaseAsync()).Should().Be(gold);
+    }
+
+    [Fact]
+    public async Task ARefusedPurchase_GivesTheYangBackInMemory_NeverPastTheLimit()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync(5_000_000);
+        var listing = await ListedAsync(1_000_000);
+        var done = false;
+        _writeFailures.When(c =>
+        {
+            if (!WriteFailures.Matches("DELETE", "MarketListings")(c)) return false;
+            if (!done) buyer.Player.Gold = (uint)(YangLimit.Max - 1 - 300_000); // yang came in meanwhile: only 300_000 fit
+            done = true;
+            return true; // and the write is refused
+        });
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        done.Should().BeTrue();
+        buyer.Player.Gold.Should().Be((uint)(YangLimit.Max - 1));
+        await Queue.FlushAsync();
+        (await BalanceOfAsync(BUYER_ACCOUNT)).Should().Be(0); // the database kept the yang: the refused unit wrote nothing
+    }
+
+    [Fact]
     public async Task ASeal_ByWhoDoesNotHoldTheListing_IsRefused_AndNothingOfItIsWritten()
     {
         await MarketSceneAsync();

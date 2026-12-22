@@ -73,9 +73,12 @@ public interface IMarketRepository
 
 public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBehind, TimeProvider time) : IMarketRepository
 {
-    public async Task<DateTime> NowAsync()
+    public Task<DateTime> NowAsync() => NowOfAsync(db, time);
+
+    /// <summary>The clock of the database (one clock for every process); on SQLite, one file and one machine, the time provider</summary>
+    internal static async Task<DateTime> NowOfAsync(GameDbContext db, TimeProvider time)
     {
-        if (db.Database.IsSqlite()) return time.GetUtcNow().UtcDateTime; // one file, one machine
+        if (db.Database.IsSqlite()) return time.GetUtcNow().UtcDateTime;
         var sql = db.Database.IsNpgsql() ? "SELECT (now() at time zone 'utc') AS \"Value\"" : "SELECT UTC_TIMESTAMP(6) AS Value";
         return DateTime.SpecifyKind(await db.Database.SqlQueryRaw<DateTime>(sql).SingleAsync(), DateTimeKind.Utc);
     }

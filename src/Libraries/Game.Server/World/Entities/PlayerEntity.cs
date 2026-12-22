@@ -2674,7 +2674,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         SyncPosition();
+        if (PendingYang == 0)
+        {
+            _writeBehind?.SavePlayer(Player, _session);
+            return;
+        }
+
+        var memory = Player.Gold; // the snapshot carries the yang of a unit in flight too (see PendingYang)
+        Player.Gold = (uint)Math.Clamp(memory + PendingYang, 0, uint.MaxValue);
         _writeBehind?.SavePlayer(Player, _session);
+        Player.Gold = memory;
     }
 
     private void SyncPosition() => (Player.PositionX, Player.PositionY) = WarpTo ?? (PositionX, PositionY);

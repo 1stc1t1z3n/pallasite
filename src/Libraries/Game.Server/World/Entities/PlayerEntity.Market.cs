@@ -9,16 +9,20 @@ public partial class PlayerEntity
     internal bool MarketBusy { get; set; }
 
     /// <summary>
-    /// Queues the row of the player as it will be with <paramref name="add"/> yang more, and leaves memory as it is: the yang is written
-    /// in the same unit as the rest of the flow, and comes into memory only when the write is known (see the market's flows)
+    /// Yang that a unit in flight writes and memory does not have yet: every snapshot of the player in the meantime carries memory plus this,
+    /// so another flow's snapshot cannot overwrite what the unit wrote (a crash after the seal would lose it)
     /// </summary>
-    internal void QueueYangSnapshot(long add)
+    internal long PendingYang { get; private set; }
+
+    /// <summary>Starts carrying <paramref name="add"/> yang in the snapshots, and queues one now (inside the unit that writes it)</summary>
+    internal void HoldYang(long add)
     {
-        var before = Player.Gold;
-        Player.Gold = (uint)Math.Clamp(before + add, 0, uint.MaxValue);
+        PendingYang += add;
         SavePlayerSnapshot();
-        Player.Gold = before;
     }
+
+    /// <summary>The write is known (done or refused): the snapshots stop carrying the yang; the caller puts it in memory when it was done</summary>
+    internal void ReleaseYang(long add) => PendingYang -= add;
 
     /// <summary>
     /// A scope of its own for one market request: the database context of the player's scope is shared with the handlers of the same

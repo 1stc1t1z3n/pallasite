@@ -257,8 +257,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             var refund = now < listing.VisibleAt ? listing.ListingFee : 0;
             var item = listing.ToItem();
             var placed = ((Inventory)p.Inventory).TryPlaceFirstFree(item);
-            var refundToBox = refund > 0 && (long)p.Player.Gold + refund >= YangLimit.Max;
             var committing = false;
+            long given = 0; // the yang of the refund that the unit writes for the player (the rest goes to the box in the same unit)
             p.Bag.Mark(item);
             try
             {
@@ -277,13 +277,14 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                         MarketBoxReason.Withdrawn, p.Session);
                 }
 
-                if (refund > 0 && refundToBox) p.WriteBehind.AddMarketBalance(p.Player.Id, account, refund, p.Session);
-                else if (refund > 0) p.QueueYangSnapshot(refund); // written with the unit, in memory when the write is known
+                if (refund > 0) given = ReserveYang(p, account, refund);
                 committing = true;
                 await unit.CommitAsync();
                 sealedByUs = true;
                 // the yang comes only when the write is known: nothing was spent against it, and nothing is taken back on a refusal
-                if (refund > 0 && !refundToBox) CreditYang(p, account, refund);
+                p.ReleaseYang(given);
+                CreditYang(p, account, given);
+                given = 0;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -301,6 +302,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
             finally
             {
+                p.ReleaseYang(given); // refused or unknown: the snapshots stop carrying it
                 p.Bag.Unmark(item);
             }
 
@@ -321,6 +323,15 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// The yang of a written unit enters memory when the write is known, and what fits under the yang limit <b>at that moment</b> goes to
     /// the player: yang that came meanwhile may have used the room, and the rest goes back to the balance of the box
     /// </summary>
+    /// <summary>In the unit: what fits under the yang limit goes into the snapshots (and into memory when the write is known), the rest into the box in the same unit</summary>
+    private static long ReserveYang(PlayerEntity p, Guid account, long amount)
+    {
+        var give = Math.Clamp(YangLimit.Max - 1 - ((long)p.Player.Gold + p.PendingYang), 0, amount);
+        if (give > 0) p.HoldYang(give);
+        if (give < amount) p.WriteBehind!.AddMarketBalance(p.Player.Id, account, amount - give, p.Session);
+        return give;
+    }
+
     private static void CreditYang(PlayerEntity p, Guid account, long amount)
     {
         var give = Math.Clamp(YangLimit.Max - 1 - (long)p.Player.Gold, 0, amount);
@@ -370,20 +381,24 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
 
             var committing = false;
+            long given = 0;
             try
             {
                 using var move = MoveScope.Begin(MoveReason.MarketYangCollected);
                 using var unit = p.BeginCommitUnit();
                 p.WriteBehind!.SealMarketTake(p.Player.Id, row.Id, p.Session);
-                p.QueueYangSnapshot(take); // written with the seal; in memory when the write is known
+                given = ReserveYang(p, account, take); // written with the seal; in memory when the write is known; what does not fit goes to the balance in this unit
                 committing = true;
                 await unit.CommitAsync();
                 sealedIt = true;
-                CreditYang(p, account, take);
+                p.ReleaseYang(given);
+                CreditYang(p, account, given);
+                given = 0;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 sealedIt = e is WriteOutcomeUnknownException; // the take stays: its time gives it back, or the unit was written
+                p.ReleaseYang(given);
                 if (p.KnownNotWritten(e, committing, "market yang collection"))
                 {
                     p.SendPoints();
@@ -507,7 +522,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 if (p.KnownNotWritten(e, committing, "market purchase"))
                 {
                     if (placed) p.Inventory.RemoveItem(item);
-                    p.Player.Gold += (uint)price;
+                    // the database kept the yang (the unit was refused, and a refusal ends the session): memory gets back what fits under the limit
+                    p.AddPoint(EPoint.GOLD, (int)Math.Clamp(YangLimit.Max - 1 - (long)p.Player.Gold, 0, price));
                     p.SendPoints();
                     p.SendText(e is StorageConflictException ? Texts.Market.TooLate : Texts.Market.Closed);
                 }
