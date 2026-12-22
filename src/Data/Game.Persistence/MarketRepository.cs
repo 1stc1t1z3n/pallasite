@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pallasite.API.Game.Types;
 using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.Persistence;
@@ -66,7 +67,7 @@ public interface IMarketRepository
     Task<MarketListing?> FindAsync(uint number);
 
     /// <summary>Every listing on sale (open or held, not ended): the source of the search copy</summary>
-    Task<IReadOnlyList<MarketListing>> OnSaleAsync();
+    Task<IReadOnlyList<MarketListing>> OnSaleAsync(int max);
 
     /// <summary>
     /// The sales of the last days of ONE account, as that account saw them: the query is selected by the account given by the
@@ -195,10 +196,14 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
     public async Task<MarketListing?> FindAsync(uint number) =>
         await db.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Number == number);
 
-    public async Task<IReadOnlyList<MarketListing>> OnSaleAsync()
+    public async Task<IReadOnlyList<MarketListing>> OnSaleAsync(int max)
     {
         var now = await NowAsync();
-        return await db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).ToListAsync();
+        var rows = await (from l in db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).OrderBy(x => x.Number).Take(max)
+                          from p in db.Players.AsNoTracking().Where(p => p.Id == l.SellerPlayerId).DefaultIfEmpty()
+                          select new { Listing = l, Empire = p == null ? (EEmpire?)null : p.Empire }).ToListAsync();
+        foreach (var row in rows) row.Listing.SellerEmpire = row.Empire;
+        return rows.Select(x => x.Listing).ToList();
     }
 
     public async Task<IReadOnlyList<OwnSale>> OwnSalesAsync(Guid accountId, DateTime since, int take)

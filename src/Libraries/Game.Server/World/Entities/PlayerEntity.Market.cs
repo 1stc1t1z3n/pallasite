@@ -106,8 +106,8 @@ public partial class PlayerEntity
     /// </summary>
     internal IServiceScope CreateMarketScope() => _scopeFactory.CreateScope();
 
-    /// <summary>The key of the last text the market said to this player: the window's reply code is made from it</summary>
-    internal string? MarketLast { get; set; }
+    /// <summary>When the player last asked to look (open, quote, own lists), in memory: they have a pace of their own</summary>
+    internal long MarketLastLook { get; set; }
 
     /// <summary>Tells the account what arrived in its box (database read off the tick)</summary>
     internal Task AnnounceMarketAsync() => _scope.ServiceProvider.GetService<MarketService>()?.AnnounceAsync(this) ?? Task.CompletedTask;

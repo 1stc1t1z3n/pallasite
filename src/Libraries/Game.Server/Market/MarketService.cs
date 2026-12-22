@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -5,6 +6,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
@@ -40,6 +42,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     {
         // the shared list (dead, leaving, windows, a write in flight); the market adds the duel and the fight. After the hold the market's own request is
         // in flight (inFlight), which alone is no reason.
+        if (p.IsGone) return Texts.Market.Window; // the shared list does not look at a disposed player
         var shared = p.WhyNot(Activity.Market, inFlight);
         if (shared is { Reason: Reason.Dead or Reason.Gone }) return TextOf(shared.Value);
         if (p.InDuel) return Texts.Market.Duel;
@@ -109,6 +112,37 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             logger.LogError(e, "The sanctions service did not answer for market seller {Seller}; the purchase is refused for now", seller);
             return null;
         }
+    }
+
+    private readonly ConcurrentDictionary<Guid, (bool Blocked, long At)> _sanctioned = new();
+    private static readonly TimeSpan SanctionKept = TimeSpan.FromSeconds(45);
+    private const int MaxSanctionsKept = 20_000;
+
+    /// <summary>
+    /// Which of these accounts are under a ban or a suspension, from the answers kept for 45 seconds (the search and the quote use the same ones, so the
+    /// listing of a banned seller is gone for both). Null when the service did not answer: nothing is shown then.
+    /// </summary>
+    private async Task<HashSet<Guid>?> BlockedAmongAsync(IServiceScope scope, IReadOnlyCollection<Guid> sellers)
+    {
+        var now = time.GetTimestamp();
+        var ask = sellers.Where(x => !_sanctioned.TryGetValue(x, out var kept) || time.GetElapsedTime(kept.At, now) > SanctionKept).ToList();
+        if (ask.Count > 0)
+        {
+            try
+            {
+                var blocked = (await scope.ServiceProvider.GetRequiredService<ISanctionService>().BlockedAmongAsync(ask)
+                    .WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)))).ToHashSet();
+                if (_sanctioned.Count > MaxSanctionsKept) _sanctioned.Clear();
+                foreach (var x in ask) _sanctioned[x] = (blocked.Contains(x), now);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException)
+            {
+                logger.LogError(e, "The sanctions service did not answer for the market; nothing is shown");
+                return null;
+            }
+        }
+
+        return [.. sellers.Where(x => _sanctioned.TryGetValue(x, out var kept) && kept.Blocked)];
     }
 
     private string NameOf(uint vnum) => items.GetItem(vnum)?.TranslatedName ?? "?";
@@ -745,7 +779,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
             if (blocked)
             {
-                p.SendText(Texts.Market.Gone);
+                Say(p, seen ? Texts.Market.TooLate : Texts.Market.Gone); // the code of a lost race, whatever the reason
                 return;
             }
 
@@ -904,9 +938,17 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     };
 
     /// <summary>Says a line of the market to the player and remembers it: the reply code of a window request is made from the last one</summary>
+    /// <summary>The key of the last text the market said in ONE request: each <see cref="ActAsync"/> has a box of its own, so a second packet cannot change the answer of the first</summary>
+    private sealed class LastSaid
+    {
+        public string? Key;
+    }
+
+    private static readonly AsyncLocal<LastSaid?> Said = new();
+
     private static void Say(PlayerEntity p, Text text, params object[] args)
     {
-        p.MarketLast = text.Id;
+        if (Said.Value is { } box) box.Key = text.Id;
         switch (args.Length)
         {
             case 0: p.SendText(text); break;
@@ -922,7 +964,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// <summary>An action of the window: the same flows as the commands, answered with one reply with a code</summary>
     public async Task ActAsync(PlayerEntity p, MarketAct act)
     {
-        p.MarketLast = null;
+        var said = Said.Value = new LastSaid();
         var before = (uint)0;
         switch ((MarketActKind)act.Kind)
         {
@@ -939,10 +981,19 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             default: Reply(p, act.Request, MarketCode.BadRequest); return;
         }
 
-        var code = p.MarketLast is { } key && Codes.TryGetValue(key, out var found) ? found : MarketCode.Failed;
+        var code = said.Key is { } key && Codes.TryGetValue(key, out var found) ? found : MarketCode.Failed;
         Reply(p, act.Request, code, before);
         if (code < MarketCode.Closed) index.Changed();
-        if (code != MarketCode.Closed) await SendStatusAsync(p, act.Request);
+        if (code < MarketCode.Closed) await SendStatusAsync(p, act.Request); // a refusal changes nothing the window shows, and costs reads
+    }
+
+    /// <summary>One look (open, quote, own lists) each third of the attempt wait per player, in memory, before any database call</summary>
+    private bool LookPaced(PlayerEntity p)
+    {
+        var now = time.GetTimestamp();
+        if (p.MarketLastLook != 0 && time.GetElapsedTime(p.MarketLastLook, now).TotalMilliseconds < Settings.AttemptWaitMilliseconds / 3.0) return false;
+        p.MarketLastLook = now;
+        return true;
     }
 
     /// <summary>The counts and limits of the window</summary>
@@ -951,6 +1002,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         if (!Settings.Enabled || p.Connection.AccountId is null)
         {
             Reply(p, request, MarketCode.Closed);
+            return;
+        }
+
+        if (!LookPaced(p))
+        {
+            Reply(p, request, MarketCode.TooFast);
             return;
         }
 
@@ -995,6 +1052,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
+        if (!LookPaced(p))
+        {
+            Reply(p, request, MarketCode.TooFast);
+            return;
+        }
+
         using var scope = p.CreateMarketScope();
         var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
 
@@ -1002,6 +1065,19 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var row = await repo.FindAsync(number);
         var now = await repo.NowAsync();
         var open = row is not null && row.State != MarketState.Box && row.EndsAt > now && row.VisibleAt <= now && row.SellerAccountId != account;
+        if (open)
+        {
+            var blockedSellers = await BlockedAmongAsync(scope, [row!.SellerAccountId]);
+            if (blockedSellers is null)
+            {
+                Say(p, Texts.Market.Later);
+                Reply(p, request, MarketCode.Failed);
+                return;
+            }
+
+            if (blockedSellers.Count > 0) open = false; // the same answer as a listing that is gone
+        }
+
         var toBox = false;
         uint usual = 0;
         if (open)
@@ -1024,11 +1100,35 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// The searches of one account (all its characters) in the shared cache: they guard time, not money, so a lost cache only lets more through.
     /// Fixed windows: the count of the window is the key. False when one of the three limits is reached.
     /// </summary>
+    private readonly ConcurrentDictionary<Guid, (long Second, long Minute, int InMinute)> _searchFloor = new();
+
+    /// <summary>The floor of the search limits, per account and per process: the wait between two searches and the count of the minute</summary>
+    private bool FloorAllows(Guid account, long seconds)
+    {
+        var o = Settings;
+        if (_searchFloor.Count > 20_000) _searchFloor.Clear();
+        var allowed = true;
+        _searchFloor.AddOrUpdate(account, _ => (seconds, seconds / 60, 1), (_, last) =>
+        {
+            var minute = seconds / 60;
+            var count = last.Minute == minute ? last.InMinute + 1 : 1;
+            if (seconds - last.Second < Math.Max(1, o.SearchWaitSeconds) || count > o.SearchesPerMinute)
+            {
+                allowed = false;
+                return (last.Second, minute, count); // a refused search does not move the wait
+            }
+
+            return (seconds, minute, count);
+        });
+        return allowed;
+    }
+
     private async Task<bool> SearchAllowedAsync(PlayerEntity p, Guid account)
     {
-        if (p.SharedCache is not { } cache) return true;
         var o = Settings;
         var seconds = time.GetUtcNow().ToUnixTimeSeconds();
+        if (!FloorAllows(account, seconds)) return false; // in memory, always: without the shared cache, or when it fails, this still holds
+        if (p.SharedCache is not { } cache) return true;
         try
         {
             var wait = Math.Max(1, o.SearchWaitSeconds);
@@ -1076,32 +1176,26 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var copy = await index.CopyAsync(repo);
 
         // the listings of a seller under a ban or a suspension are not shown, and nothing says why
-        var sellers = copy.Select(x => x.SellerAccountId).Distinct().ToList();
-        if (sellers.Count > 0)
+        HashSet<Guid>? hidden = null;
+        if (copy.Sellers.Length > 0)
         {
-            try
+            hidden = await BlockedAmongAsync(scope, copy.Sellers);
+            if (hidden is null)
             {
-                var blocked = (await scope.ServiceProvider.GetRequiredService<ISanctionService>().BlockedAmongAsync(sellers)
-                    .WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)))).ToHashSet();
-                if (blocked.Count > 0) copy = [.. copy.Where(x => !blocked.Contains(x.SellerAccountId))];
-            }
-            catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException)
-            {
-                logger.LogError(e, "The sanctions service did not answer for a market search; nothing is shown");
                 Say(p, Texts.Market.Later); // showing the listings of a banned seller is worse than showing nothing
                 Reply(p, s.Request, MarketCode.Failed);
                 return;
             }
         }
 
-        var rows = index.Search(copy, new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName), account,
-            nowUtc, out var more);
+        var rows = MarketIndex.Search(copy, new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName), account,
+            nowUtc, hidden, out var more);
         var pages = Math.Max(1, (rows.Count + MarketIndex.PageSize - 1) / MarketIndex.PageSize);
         var page = Math.Min((int)s.Page, pages - 1);
         var entries = new List<MarketEntry>();
         foreach (var row in rows.Skip(page * MarketIndex.PageSize).Take(MarketIndex.PageSize))
         {
-            entries.Add(await EntryOfAsync(repo, row, (uint)Math.Max(0, (row.EndsAt - nowUtc).TotalSeconds), 0));
+            entries.Add(await EntryOfAsync(repo, row, (uint)Math.Max(0, (row.EndsAt - nowUtc).TotalSeconds), 0, copy.Usual, p.Empire));
         }
 
         p.Connection.Send(new MarketPage { Request = s.Request, Kind = 0, Page = (ushort)page, Pages = (ushort)pages, Entries = [.. entries] });
@@ -1113,13 +1207,21 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// <summary>Looking (searching) is allowed in more places than acting: not while dead? yes; not in a duel, not while leaving</summary>
     private static Text? WhyNotLooking(PlayerEntity p) => p.IsGone ? Texts.Market.Window : p.InDuel ? Texts.Market.Duel : null;
 
-    private static async Task<MarketEntry> EntryOfAsync(IMarketRepository repo, MarketListing row, uint seconds, byte flags)
+    /// <summary>
+    /// A kingdom's market is one market, but a name is shown only to its own kingdom: the others read the name of the kingdom. The asker's own
+    /// listings (<paramref name="viewer"/> null) show the name.
+    /// </summary>
+    private static string SellerShown(MarketListing row, EEmpire? viewer) =>
+        viewer is null || row.SellerEmpire is null || row.SellerEmpire == viewer ? row.SellerName : row.SellerEmpire.ToString()!;
+
+    private static async Task<MarketEntry> EntryOfAsync(IMarketRepository repo, MarketListing row, uint seconds, byte flags,
+        IReadOnlyDictionary<uint, uint>? usual = null, EEmpire? viewer = null)
     {
         var entry = new MarketEntry
         {
             Number = row.Number, ItemId = row.Vnum, Count = row.Count, Price = (uint)Math.Min(uint.MaxValue, row.Price),
-            Unit = (uint)(row.Price / Math.Max(1, (int)row.Count)), Seconds = seconds, Flags = flags, Seller = row.SellerName,
-            Usual = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0),
+            Unit = (uint)(row.Price / Math.Max(1, (int)row.Count)), Seconds = seconds, Flags = flags, Seller = SellerShown(row, viewer),
+            Usual = usual is not null ? usual.GetValueOrDefault(row.Vnum) : (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0),
         };
         var item = row.ToItem();
         for (var i = 0; i < 3; i++) entry.Sockets[i] = (int)item.Sockets[i];
@@ -1133,6 +1235,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         if (!Settings.Enabled || p.Connection.AccountId is not { } account)
         {
             Reply(p, request, MarketCode.Closed);
+            return;
+        }
+
+        if (!LookPaced(p))
+        {
+            Reply(p, request, MarketCode.TooFast);
             return;
         }
 

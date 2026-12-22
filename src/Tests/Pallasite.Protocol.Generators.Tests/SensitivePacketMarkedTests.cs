@@ -14,7 +14,10 @@ public class SensitivePacketMarkedTests
         new("password|passwd|pwd|secret|code|key|token|pin$|hash", RegexOptions.IgnoreCase);
 
     // Legitimate exceptions, as "Type.Property": a field with such a name that holds no secret. Keep it short and say why.
-    private static readonly HashSet<string> NotSecret = [];
+    private static readonly HashSet<string> NotSecret =
+    [
+        "MarketReply.Code", // the result code of a market request (Listed, Bought, TooFast...), not a code of the account
+    ];
 
     [Fact]
     public void PacketsWithASecretField_AreSensitive()
