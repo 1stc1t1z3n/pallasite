@@ -27,7 +27,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         var target = world.GetPlayerById(ctx.Packet.Vid);
         if (target is null)
         {
-            inviter.SendChatInfo("<Grupo> Jogador não encontrado.");
+            inviter.SendText(Texts.Party.NotFound);
             return Task.CompletedTask;
         }
 
@@ -36,7 +36,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         var inviterParty = _partyManager.GetPartyByMemberId(inviter.Player.Id);
         if (inviterParty is not null && inviterParty.LeaderId != inviter.Player.Id)
         {
-            inviter.SendChatInfo("<Grupo> Só o líder pode convidar membros para o grupo.");
+            inviter.SendText(Texts.Party.LeaderInvitesOnly);
             return Task.CompletedTask;
         }
 
@@ -44,13 +44,13 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         var error = PartyRules.CheckJoin(inviter, target, _partyManager);
         if (error != PartyJoinError.None)
         {
-            inviter.SendChatInfo(error switch
+            inviter.SendText(error switch
             {
-                PartyJoinError.DifferentEmpire => "<Grupo> Não podes formar um grupo com jogadores de outro reino.",
-                PartyJoinError.LevelGap => PartyRules.LevelGapMessage,
-                PartyJoinError.AlreadyInParty => $"<Grupo> {target.Player.Name} já está num grupo.",
-                _ => PartyRules.FullMessage
-            });
+                PartyJoinError.DifferentEmpire => Texts.Party.DifferentEmpire,
+                PartyJoinError.LevelGap => Texts.Party.LevelGap,
+                PartyJoinError.AlreadyInParty => Texts.Party.AlreadyInParty,
+                _ => Texts.Party.Full
+            }, target.Player.Name);
             return Task.CompletedTask;
         }
 
@@ -64,7 +64,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         _events.EnqueueEvent(() =>
         {
             var left = _partyManager.ExpireInvite(inviteeId, leaderId, invite);
-            if (left == TimeSpan.Zero) world.GetPlayerByPid(leaderId)?.SendChatInfo(PartyRules.DeclinedMessage(name));
+            if (left == TimeSpan.Zero) world.GetPlayerByPid(leaderId)?.SendText(Texts.Party.Declined, name);
             return left ?? TimeSpan.Zero;
         }, PartyManager.InviteTimeout);
 

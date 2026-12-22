@@ -131,7 +131,7 @@ public class PartyGuildHandlerTests
 
         ShouldNotHaveBeenInvited(target);
         _parties.TakePendingInvite(2, 1).Should().BeFalse();
-        Told(leader, "<Grupo> Não podes formar um grupo com jogadores de outro reino.");
+        Told(leader, Texts.Party.DifferentEmpire.Format(Language.Pt));
     }
 
     [Theory]
@@ -221,7 +221,7 @@ public class PartyGuildHandlerTests
     public async Task Invite_UnansweredFor10Seconds_LeaderIsToldItWasDeclinedAsync()
     {
         // The original's invite timer: a refusal after 10 s
-        const string declined = "<Grupo> p2 recusou o convite para o grupo.";
+        var declined = Texts.Party.Declined.Format(Language.Pt, "p2");
         var leader = Player(pid: 1, vid: 11);
         var invitee = Player(pid: 2, vid: 12);
         await InviteAsync(leader, invitee);
@@ -247,8 +247,8 @@ public class PartyGuildHandlerTests
 
         Wait(PartyManager.InviteTimeout);
 
-        Told(leader, "<Grupo> p2 recusou o convite para o grupo.", times: 0);
-        Told(leader, "<Grupo> p2 entrou no grupo.", times: 0); // the party was created: no "joined" line, as the original
+        Told(leader, Texts.Party.Declined.Format(Language.Pt, "p2"), times: 0);
+        Told(leader, Texts.Party.Joined.Format(Language.Pt, "p2"), times: 0); // the party was created: no "joined" line, as the original
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
     }
 
@@ -265,7 +265,7 @@ public class PartyGuildHandlerTests
         _time.Advance(TimeSpan.FromSeconds(1));
         _events.Update(new TickContext(_clock, PartyManager.InviteTimeout, _clock.Now)); // both timers run
 
-        Told(leader, "<Grupo> p2 recusou o convite para o grupo.", times: 0);
+        Told(leader, Texts.Party.Declined.Format(Language.Pt, "p2"), times: 0);
         await AnswerAsync(invitee, leader);
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
     }
@@ -353,7 +353,7 @@ public class PartyGuildHandlerTests
             _parties.GetPartyByMemberId(p.Player.Id).Should().BeNull();
             p.Received().SetParty(null);
             p.Connection.Received().Send(Arg.Is<PartyRemove>(r => r.Pid == p.Player.Id));
-            Told(p, "<Grupo> O grupo foi desfeito.");
+            Told(p, Texts.Party.Disbanded.Format(Language.Pt));
         }
     }
 
@@ -372,7 +372,7 @@ public class PartyGuildHandlerTests
         b.Received().SetParty(null);
         leader.Connection.Received().Send(Arg.Is<PartyRemove>(r => r.Pid == 3));
         leader.DidNotReceive().SetParty(null);
-        Told(b, "<Grupo> Saíste do grupo.");
+        Told(b, Texts.Party.YouLeft.Format(Language.Pt));
     }
 
     [Fact]
