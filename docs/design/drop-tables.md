@@ -16,7 +16,12 @@ It reads the data folder as the game server does, and nothing else: no other cop
 |---|---|---|
 | `mob_drop_item.txt` | What falls (section 2) | always |
 | `shops.tsv`, `shop_items.tsv` | The three village shops (section 2.2); the shops of other keepers stay | always |
-| `mob_proto` | The same monster table with yang where it had 0 (section 2.1) | only with `--yang`; an old one there stays as `mob_proto.before-yang` |
+| `mob_proto` | The same monster table with yang where it had 0 (section 2.1) | only with `--yang`; the data's own stays as `mob_proto.before-yang` |
+
+**All or nothing.** Every old file is read and understood before the first one is written: a line that is not of its table stops the script, with the file and
+the line, and nothing changes. The new files are written beside and then take the place of the old ones. The first time, each old file is copied: the
+drops and the shops to `.before-drop-tables`, the monster table to `.before-yang`. A later run takes the data's own yang from that copy, so a change
+in section 2.1 is applied; if the operator puts in another monster table, the script sees that the copy is of the old one and makes a new one.
 
 The numbers are ours. The items and monsters are not listed here: the script finds them in the operator's own data by what they are
 (kind, level, class, creature), so no table of the original enters the repository. The written file stays in the data folder, which git ignores.
@@ -263,7 +268,8 @@ It gives three times the things and more than four times the yang, and from 77 a
 give spirit stones again. So the hole stops being empty: the player chooses between levelling and getting ready.
 
 **What needs new content.** The 183 hours. No table of drops shortens them, and a rate would change the approved pace everywhere. It takes a map or dungeon with
-monsters of level 72 to 78 that give the experience of their level, as BAL-12 says. A party can already do better: the first cave of exile
+monsters of level 72 to 78 that give the experience of their level, as BAL-12 says. These hours count groups of the second spider cave whose leader is a monster that does not exist. A data folder without them gives 154 h from 70 to 77
+and 1,267 h to 99, instead of 183 and 1,299. A party can already do better: the first cave of exile
 (monsters of 81 to 89) gives 13 to 15 M per hour at 72 to 77, but it is too dangerous for one player alone.
 
 ## 4. How it was checked
@@ -274,13 +280,19 @@ monsters of level 72 to 78 that give the experience of their level, as BAL-12 sa
 - It also stops if a chance is so small that the server would never draw it (under 1 in 4,000,000 for one item) or would be written as 0, which
   makes the server refuse to load. It then says the line and the column of this document.
 - **1.2 million kills by the server's own code**, 100,000 in each ten levels (`DropTablesSimulationTests`): the monsters are hit, die and drop as in the game.
-  What fell, of each kind and in each ten levels, is within 5 % of this document, and the yang within 2 %. To repeat it on any data folder:
+  What fell, of each kind and in each ten levels, is within 8 % of this document (the rarest things; most are within 2 %), and the yang within
+  2 %, with the server reading the monster table that `--yang` wrote. To repeat it on any data folder:
 
 ```shell
 DROP_TABLES_DATA=<server>/data DROP_TABLES_COUNTS=counts.tsv dotnet test --project src/Tests/Game.Tests --filter-class Game.Tests.DropTablesSimulationTests
 python -I docs/design/drop_tables.py --data <server>/data --counts counts.tsv
 ```
 
+- **Nobody gains by buying from an NPC and selling to an NPC.** For every thing of every shop in the folder, the script looks for the best way to sell it: as it is, or upgraded to
+  any level, at the blacksmith or with scrolls, with the real chances and fees, and with materials and scrolls counted as free. It stops if any of them
+  gives more on average than the thing cost. Today the best return is 28 % of the price.
+- What **falls** can be worth more upgraded before it is sold. The check says so without stopping: helmets of level 41 and up, by 160 to 840 yang, and the special dagger of
+  level 70, which an NPC buys for 432,000 as it falls and for 610,000 on average after four upgrades. Each of those falls from one boss in 360.
 - The three files were read with the server's own loaders (`pallasite-wiki-export`): the shops have everything at the right price. On six maps
   1,860 items can be had, counting what the blacksmith makes of them, against 86.
 - **One click on a monster sends the client one packet of 14 bytes for each line**: 56 for the wild dog, about 76 for most, up to 257 for a boss of level 42 and

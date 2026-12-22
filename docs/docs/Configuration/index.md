@@ -80,4 +80,4 @@ default path in development is `src/Executables/Game/data`
 * [`mob_proto`](item_mob_proto.md)
 * `skilltable.txt`
 * [`maps/*/boss.txt`, `maps/*/npc.txt`, `maps/*/regen.txt`, `maps/*/stone.txt`](spawns.md)
-* `maps/*/Town.txt`
+* `maps/*/Town.txt`: one line (`x y`, used for every kingdom) or four, in this order: common, Shinsoo, Chunjo, Jinno. The numbers are in map cells of 100 world units, from the corner of the map. A point on blocked ground or outside the map is named at the start with its map and takes the nearest one that serves.
