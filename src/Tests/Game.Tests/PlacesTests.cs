@@ -87,6 +87,24 @@ public sealed class PlacesTests : IDisposable
     }
 
     [Fact]
+    public async Task APlaceThatEndsBetweenTheEntryAndTheSpawn_SendsTheCharacterToTheExit_NotToTheSharedMapAtTheEntry()
+    {
+        var copy = Copy();
+        var (player, _) = NewPlayer();
+        World.Enter(player.Player.Id, copy, (ENTRY_X, ENTRY_Y), (EXIT_X, EXIT_Y)).Should().NotBeNull();
+        await World.PutAtTheEntryAsync(player);
+        (player.PositionX, player.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the selection put it at the entry");
+
+        World.RemovePlace(player.Player.Id); // the absence, or the end of the copy, in the moment between
+        World.SpawnEntity(player);
+
+        (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        player.SpawnedOn.Should().BeSameAs(World.GetMapByName("test_map"), "the shared map, at the exit");
+        player.CopyPlace.Should().BeNull();
+        copy.PlayerCount.Should().Be(0);
+    }
+
+    [Fact]
     public void Enter_IsRefused_ForWhatIsNotACopyThatTakesPlayers()
     {
         var copy = Copy();

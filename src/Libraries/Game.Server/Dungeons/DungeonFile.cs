@@ -9,6 +9,9 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds)
 {
+    /// <summary>The map where the guard stands and the party gathers: <c>entry.map</c>, else the map that is copied</summary>
+    public string GuardMap => Entry.Map ?? Map;
+
     public const int MaxTimeLimitSeconds = 6 * 3600;
 
     /// <summary>The seconds before the end at which the players are told (and a half of the whole, when the whole is shorter)</summary>
@@ -51,7 +54,8 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Entry is null) Fail("entry is missing");
         if (Exit is null) Fail("exit is missing");
         if (string.IsNullOrWhiteSpace(Exit!.Map)) Fail("exit.map is missing");
-        if (Entry!.Npc == 0) Fail("entry.npc is the vnum of the guard");
+        if (Entry!.Map is { } guardMap && string.IsNullOrWhiteSpace(guardMap)) Fail("entry.map is empty: leave it out to stand on map");
+        if (Entry.Npc == 0) Fail("entry.npc is the vnum of the guard");
         if (Entry.MinLevel is < 1 or > 250 || Entry.MaxLevel is < 1 or > 250 || Entry.MinLevel > Entry.MaxLevel)
             Fail("entry.minLevel and maxLevel are 1 to 250, the first not above the second");
         if (Entry.MinPlayers is < 1 or > 8 || Entry.MaxPlayers is < 1 or > 8 || Entry.MinPlayers > Entry.MaxPlayers)
@@ -64,6 +68,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
     }
 }
 
-internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y);
+/// <summary>The guard and who may pass; X and Y are where they land on <c>map</c>. <c>Map</c> is where the guard stands: the map of the dungeon when not said</summary>
+internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null);
 
 internal sealed record DungeonExit(string Map, int X, int Y);

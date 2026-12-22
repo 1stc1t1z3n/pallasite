@@ -23,13 +23,17 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
 
+    /// <summary>How far from the guard the player may click, as a shop (the original's)</summary>
+    internal const int GuardRange = 1000;
+
     private readonly Dictionary<string, DungeonFile> _byId = new();
     private Dictionary<uint, DungeonFile> _byNpc = new();
     private readonly List<Running> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
 
-    private sealed class Running(Map copy, DungeonFile file, ServerTimestamp start)
+    private sealed class Running(Map copy, DungeonFile file, ServerTimestamp start, Guid account)
     {
+        public Guid Account { get; } = account;
         public Map Copy { get; } = copy;
         public DungeonFile File { get; } = file;
         public ServerTimestamp Start { get; } = start;
@@ -89,6 +93,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         foreach (var dungeon in _byId.Values)
         {
+            Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
@@ -115,7 +120,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     public bool Talks(IEntity npc, IPlayerEntity player)
     {
         if (player is not PlayerEntity entity) return false;
+        if (npc is not MonsterEntity { Proto.Type: EEntityType.NPC }) return false; // a monster of the same vnum is no guard
         if (!_byNpc.TryGetValue(npc.EntityClass, out var dungeon)) return false;
+        if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange)
+        {
+            entity.SendText(Texts.Dungeons.GuardFar);
+            return true; // the guard's, and too far to talk: no quest of it either
+        }
+
         _ = RunOnTheTickAsync(() =>
         {
             Talk(entity, dungeon);
@@ -131,7 +143,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         if (player.LeftTheGame) return;
         if (player.CopyPlace is not null)
         {
-            player.LeaveToExit(); // the guard of the way out
+            player.LeaveByWill(options.Value.Dungeons.FightSeconds); // the guard of the way out
             return;
         }
 
@@ -142,7 +154,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
     {
         var real = (World.World)world;
-        var map = real.GetMapByName(dungeon.Map) as Map;
+        var map = real.GetMapByName(dungeon.GuardMap) as Map; // where the guard stands and the party gathers
         if (map is null || leader.SpawnedOn != map || map.IsCopy)
         {
             leader.SendText(Texts.Dungeons.WrongPlace);
@@ -157,6 +169,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         var account = leader.Connection.AccountId ?? Guid.Empty;
+        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return false;
+        }
+
         var now = clock.Now;
         var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
         if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
@@ -174,7 +192,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return false;
         }
 
-        var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
+        copy.IdleLimit = TimeSpan.FromSeconds(options.Value.Dungeons.EmptySeconds);
+        var entry = Corner(copy, dungeon.Entry.X, dungeon.Entry.Y);
         var exitMap = (Map)real.GetMapByName(dungeon.Exit.Map)!;
         var exit = Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y);
         var made = new List<PlayerEntity>(members.Count);
@@ -193,7 +212,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _lastMade[account] = now;
-        _running.Add(new Running(copy, dungeon, now));
+        _running.Add(new Running(copy, dungeon, now, account));
         foreach (var member in made)
         {
             member.EnterCopy(entry.X, entry.Y);
@@ -267,7 +286,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             leader.SendText(Texts.Dungeons.AlreadyIn, member.Name);
         }
-        else if (!member.CanStartTrade || member.WarpTo is not null)
+        else if (!member.CanStartTrade || member.WarpTo is not null || member.MarketBusy)
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }

@@ -34,6 +34,7 @@ public partial class World
         {
             player.PositionX = place.Entry.X;
             player.PositionY = place.Entry.Y;
+            player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then
         }
 
         return Task.CompletedTask;

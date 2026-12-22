@@ -290,12 +290,13 @@ public partial class World : IWorld
     {
         for (var i = 0; i < _copies.Count; i++) _copies[i].Update(ctx);
 
-        var idle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
+        var normalIdle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
         for (var i = _copies.Count - 1; i >= 0; i--)
         {
             var copy = _copies[i];
             if (!copy.Closing)
             {
+                var idle = copy.IdleLimit ?? normalIdle;
                 if (copy.PlayerCount > 0 || copy.PlaceCount > 0) copy.IdleSince = null; // a place is somebody on the way
                 else if (copy.IdleSince is not { } since) copy.IdleSince = ctx.Timestamp;
                 else if (ctx.Clock.ElapsedAt(ctx.Timestamp) - ctx.Clock.ElapsedAt(since) >= idle) copy.Closing = true;
@@ -451,6 +452,17 @@ public partial class World : IWorld
         _simulation?.AssertTick();
         var map = e is MonsterEntity monster ? monster.HomeMap : GetMapAt((uint)e.PositionX, (uint)e.PositionY);
         Place? place = null;
+        if (e is PlayerEntity { LeftTheGame: false, PutAtEntry: { } put } lost && !_places.ContainsKey(lost.Player.Id))
+        {
+            // its place ended between the selection, which put it at the entry, and now: the entry is a point of a map of the world, so it goes to
+            // the exit and not to the shared map where the entry is
+            lost.PutAtEntry = null;
+            lost.PositionX = put.Exit.X;
+            lost.PositionY = put.Exit.Y;
+            map = GetMapAt((uint)put.Exit.X, (uint)put.Exit.Y);
+            _logger.LogInformation("Player {PlayerName}: the place ended before the spawn, back to the exit", lost.Name);
+        }
+
         if (e is PlayerEntity { LeftTheGame: false } placed && _places.TryGetValue(placed.Player.Id, out place))
         {
             map = place.Map; // a character with a place comes in on the copy, whatever its position says

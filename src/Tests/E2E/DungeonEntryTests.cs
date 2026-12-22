@@ -24,7 +24,7 @@ public sealed class DungeonEntryTests
 
     private const string File = """
         {
-          // the one dungeon of the tests: the guard is the Wild Dog
+          // the one dungeon of the tests: the guard is the Wild Dog of the seed, made an NPC (TestServer.SpawnGuard)
           "id": "test_cave", "map": "metin2_map_a1",
           "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
           "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
@@ -44,7 +44,7 @@ public sealed class DungeonEntryTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var guard = server.SpawnMonster(101, TestServer.StartX + 6000, TestServer.StartY);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
 
         var (a, _) = await server.EnterGameAsync("masmorra1", "Masmorra1", ct);
         await using var _a = a;
@@ -145,7 +145,7 @@ public sealed class DungeonEntryTests
             Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File.Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 10") },
         };
         await server.InitializeAsync();
-        var guard = server.SpawnMonster(101, TestServer.StartX + 6000, TestServer.StartY);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
         var (a, _) = await server.EnterGameAsync("masmorra5", "Masmorra5", ct);
         await using var _a = a;
         await WaitForTheGuardAsync(server, "Masmorra5", guard, ct);
@@ -171,7 +171,7 @@ public sealed class DungeonEntryTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var guard = server.SpawnMonster(101, TestServer.StartX + 6000, TestServer.StartY);
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
         var (a, _) = await server.EnterGameAsync("masmorra6", "Masmorra6", ct);
         await using var _a = a;
         await WaitForTheGuardAsync(server, "Masmorra6", guard, ct);
@@ -192,6 +192,31 @@ public sealed class DungeonEntryTests
         places.Should().Be(0, "any warp that is not the way in ends the place");
         var row = await RowAsync(server, player, ct);
         (row.PositionX, row.PositionY).Should().Be((x, y));
+    }
+
+    [Fact]
+    public async Task TheGuard_IsTalkedToOnlyFromNear_AndOnlyWhenItIsAnNpcAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 4000, TestServer.StartY); // too far from where the player stands
+        var dog = server.SpawnMonster(101, TestServer.StartX + 200, TestServer.StartY); // the same vnum, a monster: no guard
+        var (a, _) = await server.EnterGameAsync("masmorra7", "Masmorra7", ct);
+        await using var _a = a;
+        await WaitForTheGuardAsync(server, "Masmorra7", guard, ct);
+        await WaitForTheGuardAsync(server, "Masmorra7", dog, ct);
+        var player = (PlayerEntity)server.Player("Masmorra7");
+        var world = (Pallasite.Game.World.World)server.World;
+
+        await a.SendAsync(new ClickNpc { Vid = dog.Vid }, ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.GuardFar.Format(Language.Pt), Timeout, ct);
+
+        var copies = -1;
+        await server.OnTheTickAsync(() => copies = world.Copies.Count);
+        copies.Should().Be(0, "a monster is no guard, and the guard is too far");
+        player.CopyPlace.Should().BeNull();
     }
 
     private static async Task WaitForTheGuardAsync(TestServer server, string player, MonsterEntity guard, CancellationToken ct) =>

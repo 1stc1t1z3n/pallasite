@@ -258,14 +258,27 @@ and the line.
 
 | Step | Where |
 |---|---|
-| the guard | a click on the NPC of `entry.npc` (before any quest) asks `DungeonManager`; inside a copy the same click takes the player out |
+| the guard | a click on the NPC of `entry.npc` (before any quest) asks `DungeonManager`: a monster of the same vnum is no guard, and the player must be within 1000 units (as a shop; else "come closer"). Inside a copy the same click takes the player out, by the same rules |
 | the checks, in one step of the tick | the leader of the party (or alone), from the map of the entrance, between `minPlayers` and `maxPlayers`, each one in the level range, alive, within 3000 units, not busy (trade, shop, window, travelling), without a place; one copy per account every `Game:Dungeons:EntryEverySeconds`; a free copy (`MaxCopies`, `MaxWaitingPerOwner`) |
 | the owner of the copy | never 0: the id of the party, or minus the id of the character when it goes alone |
 | the way in | a place for each member (`World.Enter`), then a `Warp` to the entry coordinates: the road of every warp, the client connects again |
 | the selection of the character | `PutAtTheEntryAsync` gives the entry as the position before `SendBasicData`: the row has the exit |
-| the way out | `LeaveToExit`: the guard inside, `/leave_copy` (staff), restarting in town, the end of the life of the copy, the close of the copy |
+| the way out | by will (the guard, `/leave_copy`): `LeaveByWill`, not within `FightSeconds` of a hit given or taken, unless dead. By the server: `LeaveToExit` for the end of the life of the copy and the close of the copy. Restarting in town needs the character dead, so it is never held |
 | any other warp | ends the place (`Warp` that is not `EnterCopy`) and the saves write where the player goes |
 | the text on entering | once: what is left on the ground is lost with the copy |
+| the end of a copy nobody uses | a dungeon copy with no player and no place closes after `EmptySeconds` (15), not `IdleSeconds` (300): a party that left it frees it |
+| copies of one account | at most `MaxLivePerAccount` open at once, counted by who opened them (a party leader or alone) |
+| a place that ends before the spawn | `PutAtTheEntryAsync` leaves the place on the player; if it is gone when `SpawnEntity` runs, the player is put at the exit of that place, not on the shared map at the entry |
+| `entry.map` | optional, the map where the guard stands and the party gathers (default: `map`, the map that is copied). A real dungeon has its guard on a map of the world and copies another |
+
+**Decided in DG-03b, for the next steps**
+- A character that logs in with a place goes to the entry (the position of a place), as the table above says, and not where it was inside.
+- The leader brings every member that is near him; one who cannot enter (level, dead, busy, market) stops the whole party, and the leader reads who and why.
+- **Consent (not done, DG-03c).** A member taken to another map without a word is not wanted. The smallest good answer: when the leader clicks, every member
+  reads one line ("<leader> opens <dungeon> in 5 seconds"), and the warp happens only after those seconds; moving away from the leader, a hit, a trade or
+  a death in the meantime cancels it for the whole party, with the reason. That needs one more state on the manager (a waiting entry per leader, checked
+  each tick) and no new packet. It is its own piece, because it changes when the copy and the places are made (after the wait, not at the click).
+- A fight rule exists only for leaving a copy; `/logout` of the server has no wait today, so there is nothing to copy from it.
 
 ### DG-03. In and out (M, gameplay-engineer). Needs DG-02 and S1-142
 The file with entry, exit and time; guard; places; the line in `SyncPosition`; selection of the character; time over. A dungeon of this step is an empty map with a clock.

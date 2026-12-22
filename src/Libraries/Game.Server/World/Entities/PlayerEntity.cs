@@ -336,6 +336,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncPosition"/>). On the tick</summary>
     internal Place? CopyPlace { get; set; }
 
+    /// <summary>The place that put this player at its entry at the selection, until the spawn used or dropped it. On the tick</summary>
+    internal Place? PutAtEntry { get; set; }
+
+    /// <summary>When this player last hit or was hit, on <see cref="HitClock"/> (null: never). On the tick</summary>
+    internal TimeSpan? LastFightAt { get; set; }
+
+    /// <summary>The player hit someone, or someone hit it: <see cref="InFight"/> says for how long</summary>
+    internal void MarkFight() => LastFightAt = HitClock;
+
+    /// <summary>A hit was given or taken in the last <paramref name="seconds"/> seconds</summary>
+    internal bool InFight(int seconds) => seconds > 0 && LastFightAt is { } at && HitClock - at < TimeSpan.FromSeconds(seconds);
+
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
     internal (int X, int Y)? WarpTo { get; private set; }
 
@@ -2714,6 +2726,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             LeaveToExit();
             return Task.CompletedTask;
         });
+        return true;
+    }
+
+    /// <summary>
+    /// The way out a player asks for (the guard, the command): not while it fights, unless it is dead. The server's own ways out (the end of the
+    /// copy, a death restart) call <see cref="LeaveToExit"/> and <see cref="LeaveCopy"/> and wait for nothing. False: there is no copy.
+    /// </summary>
+    internal bool LeaveByWill(int fightSeconds)
+    {
+        if (CopyPlace is null) return false;
+        if (!Dead && InFight(fightSeconds)) this.SendText(Texts.Dungeons.Fighting, fightSeconds);
+        else LeaveCopy();
         return true;
     }
 

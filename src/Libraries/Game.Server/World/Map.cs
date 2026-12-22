@@ -101,6 +101,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A player has been in this copy at least once</summary>
     internal bool Entered { get; private set; }
 
+    /// <summary>How long this copy may stand empty before it closes, instead of <c>Game:Dungeons:IdleSeconds</c> (a dungeon copy: short)</summary>
+    internal TimeSpan? IdleLimit { get; set; }
+
     /// <summary>Since when a copy has no player (null: it has one, or it was not looked at yet)</summary>
     internal ServerTimestamp? IdleSince { get; set; }
 

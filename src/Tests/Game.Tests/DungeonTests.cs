@@ -7,6 +7,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -29,6 +30,13 @@ public sealed class DungeonTests : IDisposable
     public void Dispose() => _tick.Dispose();
 
     private DungeonManager Manager => _tick.Get<DungeonManager>();
+
+    // the manager of the DI has the world of the container, not the one of the TickWorld: this one has this world, for the way in
+    private DungeonManager? _mine;
+
+    private DungeonManager Mine => _mine ??= new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
+        new Microsoft.Extensions.FileProviders.NullFileProvider(), _tick.World, _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>(),
+        _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
 
     private (PlayerEntity Player, FakeConnection Connection) NewPlayer(int level = 10)
     {
@@ -162,6 +170,88 @@ public sealed class DungeonTests : IDisposable
         _tick.World.Copies.Should().BeEmpty();
         _tick.World.PlaceCount.Should().Be(0);
         leader.WarpTo.Should().BeNull();
+    }
+
+    [Fact]
+    public void TheGuardMap_IsTheMapOfTheDungeon_UnlessTheEntryNamesAnother()
+    {
+        DungeonFile.Parse("cave.json", Good).GuardMap.Should().Be("test_map");
+        var other = Good.Replace("\"npc\": 9000,", "\"npc\": 9000, \"map\": \"village\",");
+        DungeonFile.Parse("cave.json", other).GuardMap.Should().Be("village");
+        DungeonFile.Parse("cave.json", other).Map.Should().Be("test_map", "what is copied does not change");
+        var empty = Good.Replace("\"npc\": 9000,", "\"npc\": 9000, \"map\": \" \",");
+        var act = () => DungeonFile.Parse("cave.json", empty);
+        act.Should().Throw<FatalLoadException>().WithMessage("*entry.map*");
+    }
+
+    [Fact]
+    public void AMemberInAMarketWindow_StopsTheParty()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, _) = NewPlayer();
+        leader.MarketBusy = true;
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnAccount_CannotHoldMoreCopiesThanTheLimit_WhoeverCameIn()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Dungeons;
+        (options.EntryEverySeconds, options.MaxLivePerAccount) = (0, 1);
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (first, _) = NewPlayer();
+        var (second, secondConnection) = NewPlayer();
+
+        Mine.TryEnter(first, file).Should().BeTrue();
+        var sent = secondConnection.Sent;
+        Mine.TryEnter(second, file).Should().BeFalse("the account has a copy open");
+
+        _tick.World.Copies.Should().ContainSingle();
+        secondConnection.Sent.Should().BeGreaterThan(sent, "it is told why");
+    }
+
+    [Fact]
+    public void ACopyOfADungeon_NobodyIsInAnyMore_ClosesSoon_AndNotAfterTheIdleTimeOfAnyCopy()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        Manager.Set([file]);
+        var (leader, _) = NewPlayer();
+        Mine.TryEnter(leader, file).Should().BeTrue("the warp is refused here, so the place goes and nobody is in the copy");
+        var copy = _tick.World.Copies.Should().ContainSingle().Subject;
+        copy.IdleLimit.Should().Be(TimeSpan.FromSeconds(15));
+
+        for (var i = 0; i < 20; i++) _tick.Tick(1_000);
+
+        _tick.World.Copies.Should().BeEmpty("15 seconds empty, long before the 300 of the other copies");
+    }
+
+    [Fact]
+    public void WhoFights_CannotLeaveByItsOwnWill_UnlessDeadOrTheWaitIsOver()
+    {
+        var (player, connection) = NewPlayer();
+        var copy = _tick.World.MakeCopy("test_map", 9)!;
+        _tick.World.Enter(player.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        player.LeaveByWill(10).Should().BeTrue("there is a copy");
+        connection.Closed.Should().BeTrue("no fight: it goes (the warp is refused here, which ends the session)");
+
+        var (fighter, fightConnection) = NewPlayer();
+        var other = _tick.World.MakeCopy("test_map", 10)!;
+        _tick.World.Enter(fighter.Player.Id, other, (50_000, 50_000), (60_000, 60_000));
+        fighter.MarkFight();
+        var sent = fightConnection.Sent;
+
+        fighter.LeaveByWill(10).Should().BeTrue();
+
+        fightConnection.Closed.Should().BeFalse("it fights: it stays");
+        fightConnection.Sent.Should().BeGreaterThan(sent, "and is told");
+        fighter.InFight(10).Should().BeTrue();
+        fighter.InFight(0).Should().BeFalse("0 turns the wait off");
+        _tick.Tick(11_000);
+        fighter.InFight(10).Should().BeFalse("the wait is over");
+        NewPlayer().Player.LeaveByWill(10).Should().BeFalse("no copy, nothing to leave");
     }
 
     [Fact]
