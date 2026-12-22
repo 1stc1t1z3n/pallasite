@@ -109,7 +109,14 @@ public partial class PlayerEntity
 
                 for (var i = 0; i < applied; i++) plan[i].Stack.Count -= plan[i].Add;
                 item.Count = (byte)total;
-                if (placed && Inventory.Items.Contains(item)) Inventory.RemoveItem(item);
+                // asked of the inventory itself: a cache step after the write that throws leaves the item in the bag while
+                // `placed` was never assigned. Its cache entry (written before the commit) goes with it
+                if (Inventory.Items.Contains(item))
+                {
+                    Inventory.RemoveItem(item);
+                    await ForgetCachedAfterCommitAsync(item);
+                }
+
                 throw;
             }
         }
@@ -290,7 +297,12 @@ public partial class PlayerEntity
                 if (WriteWasNotDone(e, committing, unit, "split of a stack"))
                 {
                     source.Count = sourceCount;
-                    if (placed && Inventory.Items.Contains(part)) Inventory.RemoveItem(part);
+                    // asked of the inventory itself (see StoreMarkedAsync), and the cache entry goes with it
+                    if (Inventory.Items.Contains(part))
+                    {
+                        Inventory.RemoveItem(part);
+                        await ForgetCachedAfterCommitAsync(part);
+                    }
                 }
 
                 throw;

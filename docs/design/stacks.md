@@ -44,9 +44,10 @@ A stack that is held (a write in flight, a trade, the sash window, expired) is n
   the commit is an unknown outcome: nothing is put back, the error is logged and the session ends, so the next login reads
   what the database has. A store inside a bigger unit (a shop purchase) leaves the rule to the flow that owns the unit.
 - **The unit is dropped when it is left without a commit.** `BeginWriteUnit` queues what it holds at Dispose, committed or
-  not (the flows that never commit rely on it); `BeginCommitUnit` queues only through `CommitAsync` (queued and awaited) or
-  `Release` (queued, not awaited) and drops the rows otherwise, so a flow that puts its memory back never leaves the rows
-  behind. Used by the three flows here and by the quest reward; the others keep `BeginWriteUnit` until each is checked.
+  not (the flows that never commit rely on it); `BeginCommitUnit` queues only through `CommitAsync` (queued and awaited) and drops the rows
+  otherwise, so a flow that puts its memory back never leaves the rows behind. When a unit is dropped after the slot was
+  taken, the item is taken out of the bag (asked of the inventory itself: a cache step after the write may have left it
+  there) and the cache entry written before the commit is forgotten too. Used by the three flows here and by the quest reward; the others keep `BeginWriteUnit` until each is checked.
 - **The slot is taken first**: a store or a split takes its free slot in the same stretch as the check (no `await` between),
   before any row is queued, so another packet cannot take it while the rows are saved. A purchase therefore never ends
   partial: it fits whole or nothing is charged.

@@ -139,9 +139,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// Like <see cref="BeginUnit"/>, but for a flow that ends the unit on purpose: <see cref="UnitScope.CommitAsync"/> (queued,
-    /// and waited for) or <see cref="UnitScope.Release"/> (queued, not waited for). Disposed without either (an exception
-    /// between, an early return) the unit is dropped and none of its rows is written, so the memory the flow puts back and
+    /// Like <see cref="BeginUnit"/>, but for a flow that ends the unit on purpose: <see cref="UnitScope.CommitAsync"/> (queued and
+    /// waited for). Disposed without it (an exception between, an early return) the unit is dropped and none of its rows is written, so the memory the flow puts back and
     /// the database agree. <see cref="BeginUnit"/> keeps queueing at Dispose, which the flows that never commit rely on.
     /// </summary>
     public UnitScope BeginCommitUnit()
@@ -1311,9 +1310,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         /// if it was refused (then none of it is written). Inside another unit it only joins that one.
         /// </summary>
         public Task CommitAsync() => _queue?.EndUnitCommittedAsync() ?? Task.CompletedTask;
-
-        /// <summary>Ends the unit now and queues it without waiting (the same as <see cref="CommitAsync"/> but not awaited)</summary>
-        public void Release() => _queue?.EndUnit();
 
         public void Dispose()
         {

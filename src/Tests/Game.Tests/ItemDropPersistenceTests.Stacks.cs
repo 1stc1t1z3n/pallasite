@@ -503,6 +503,41 @@ public partial class ItemDropPersistenceTests
         (last.Count, _player.Inventory.Items.Sum(i => i.ItemId == STACK ? (long)i.Count : 0)).Should().Be(((byte)200, 200L * (_player.Inventory.Size - 2) + 200 + 20));
     }
 
+    [Fact]
+    public async Task Store_WhenOnlyTheCacheStepOfThePlacementThrows_MemoryEqualsTheDatabase()
+    {
+        var a = await StackOfAsync(190);
+        await Queue.FlushAsync();
+        _serverCache.FailDel = key => key.StartsWith("item:", StringComparison.Ordinal);
+        var item = new ItemInstance { ItemId = STACK, Count = 30 };
+        using var move = MoveScope.Begin(MoveReason.PickedUp);
+
+        var store = () => _player.StoreAsync(item, allOrNothing: true);
+
+        await store.Should().ThrowAsync<InvalidOperationException>();
+        _serverCache.FailDel = null;
+        (a.Count, item.Count).Should().Be(((byte)190, (byte)30));
+        _player.Inventory.Items.Should().ContainSingle().Which.Should().BeSameAs(a, "the item is not in the bag with no row behind it");
+        (await DbCountsAsync()).Should().Equal(190);
+    }
+
+    [Fact]
+    public async Task Split_WhenOnlyTheCacheStepOfThePlacementThrows_TheUnitsExistOnce_AndMemoryEqualsTheDatabase()
+    {
+        var a = await StackOfAsync(20);
+        await Queue.FlushAsync();
+        _serverCache.FailDel = key => key.StartsWith("item:", StringComparison.Ordinal);
+
+        var split = () => _player.SplitStackAsync(a, 30, 8);
+
+        await split.Should().ThrowAsync<InvalidOperationException>();
+        _serverCache.FailDel = null;
+        a.Count.Should().Be(20);
+        _player.Inventory.GetItem(30).Should().BeNull();
+        CountsOf(_player).Should().Equal(20);
+        (await DbCountsAsync()).Should().Equal(20);
+    }
+
     // ---- property: the total of an item never changes by moving
 
     private abstract record StackOp;
