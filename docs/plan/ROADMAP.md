@@ -3,7 +3,7 @@
 Pallasite is a server engine for Metin2. Until 22 Dec 2026 it was a public fork of Quantum Core X, called QuantumCore; pull
 request numbers refer to that [old repository](https://github.com/1stc1t1z3n/quantum-core-x).
 
-Last review: 22 Dec 2026 (Phase 2 statuses from the merged pull requests; before that, 21 Dec 2026, differentiation principle; before that, 20 Dec 2026, Sprint 1 statuses; before that, 19 Dec 2026, with the research on upstream and open-mt2). Owner: `producer` (with the `tech-lead` and the `game-designer`).
+Last review: 23 Dec 2026 (statuses from the merged pull requests; before that, 22 Dec 2026, Phase 2 statuses from the merged pull requests; before that, 21 Dec 2026, differentiation principle; before that, 20 Dec 2026, Sprint 1 statuses; before that, 19 Dec 2026, with the research on upstream and open-mt2). Owner: `producer` (with the `tech-lead` and the `game-designer`).
 
 ## 1. Where we are
 
@@ -23,8 +23,9 @@ Last review: 22 Dec 2026 (Phase 2 statuses from the merged pull requests; before
 - Phase 2 (22 Dec 2026, pull requests of this repository): friends (PR 3), storage (PR 7), private shops (PR 10), duels
   (PR 6), guild founding (PR 5, PR 15), trades and item upgrading, stacks in the bag (PR 9), experience and drop rules
   (PR 8, 12, 18, 20, 21, 22), dodge and block (PR 23), rankings and personal data in the management API (PR 16) and
-  migrations tested on real MySQL and PostgreSQL in CI (PR 13). In review: texts in Portuguese and English (PR 32), guild
-  wars (PR 17) and the economy counters (PR 34).
+  migrations tested on real MySQL and PostgreSQL in CI (PR 13), every message in Portuguese and English (PR 32), the economy
+  counters (PR 34), party roles (PR 45), the bag sort (PR 56), the design of dungeon instances (PR 63), guild wars (PR 17), boxes with prizes (PR 71),
+  login at the first try after a lost connection (PR 62), log rotation (PR 73) and unlimited combat bonuses (PR 72).
 - The main problem: the server is **not ready for real multiplayer** (races between the
   network and the tick, blocking I/O in the tick, unnecessary work per tick). See ADR-001.
 
@@ -93,7 +94,7 @@ What is missing compared to the classic game, by priority (the `game-designer` s
 3. Storage and friends list (messenger): **done** (PR 7, PR 3)
 4. Quest engine compatible with the client (main quests, biologist, daily quests)
 5. Dungeons/instances: Demon Tower, Exile Caves, Dragon Island (Beran-Setaou)
-6. Guild wars (in review, PR 17), kingdom wars, OX and happy hour events
+6. Guild wars (done, PR 17), kingdom wars, OX and happy hour events
 7. Horses and mounts, fishing and mining
 8. Systems of the next era, if the design asks for them: sashes, costumes, Dragon Soul stones
 
@@ -114,6 +115,7 @@ Closed PT beta (50–100 players) → open beta → launch with an opening event
 
 | Risk | Impact | Mitigation |
 |---|---|---|
+| **Original assets and source.** | The project cannot be published | Nothing of them is in the repository (rule 9); every review checks it |
 | MPL-2.0 license | Whoever receives the server binaries must be able to get the source of the MPL-covered files, our changes included. Running a server without distributing it does not ask for this, and a public repository is not required | When binaries or images are distributed, offer the source of that exact version with them; keep the licence notices |
 | Divergence from upstream | Changes have to be ported by hand, because of the rename | Look at upstream once a month and port what matters; propose the core improvements to upstream (S1-07, starting with ADR-001 in issues #385/#399) |
 | A team of one person + agents | Pace and review | Small sprints, everything tested automatically, `code-reviewer` mandatory |

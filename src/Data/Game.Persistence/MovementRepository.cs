@@ -63,6 +63,9 @@ public class MovementOptions
     /// <summary>Lines deleted per statement: small, so the tables are never locked for long</summary>
     public int BatchSize { get; set; } = 2000;
 
+    /// <summary>Between two of those statements: what is left for the writes of the game</summary>
+    public TimeSpan Pause { get; set; } = TimeSpan.FromMilliseconds(100);
+
     public TimeSpan Interval { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>The server warns (at start and every interval) when a table holds more lines than this and the retention is off; 0 turns the warning off</summary>
@@ -120,36 +123,54 @@ public sealed class MovementRetentionService(IServiceScopeFactory scopes, IOptio
     private static async Task<long> SpanAsync(IQueryable<long> ids, CancellationToken token) =>
         await ids.AnyAsync(token) ? await ids.MaxAsync(token) - await ids.MinAsync(token) + 1 : 0;
 
-    /// <summary>Deletes the lines older than the retention, a batch at a time; returns how many</summary>
+    /// <summary>
+    /// Deletes the lines older than the retention, a batch at a time and with a pause between two, so that turning it on with a year of lines
+    /// behind does not take the database for itself; returns how many. Stopping in the middle is fine: the next run goes on from there.
+    /// </summary>
     internal async Task<int> PurgeAsync(CancellationToken token)
     {
         var o = options.Value;
         if (o.RetentionDays <= 0) return 0;
         var limit = time.GetUtcNow().UtcDateTime.AddDays(-o.RetentionDays);
-        var total = 0;
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-        int deleted;
-        do
+        // the oldest lines by id, no index on the date: the ones of them older than the limit (O(batch), never a scan)
+        var total = await DeleteAsync(async () =>
         {
-            // the oldest lines by id, no index on the date: the ones of them older than the limit (O(batch), never a scan)
-            var head = await db.ItemMovements.OrderBy(x => x.Id).Select(x => new { x.Id, x.At })
-                .Take(o.BatchSize).ToListAsync(token);
+            var head = await db.ItemMovements.OrderBy(x => x.Id).Select(x => new { x.Id, x.At }).Take(o.BatchSize).ToListAsync(token);
             var ids = head.TakeWhile(x => x.At < limit).Select(x => x.Id).ToList();
-            deleted = ids.Count == 0 ? 0 : await db.ItemMovements.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(token);
-            total += deleted;
-        } while (deleted == o.BatchSize && !token.IsCancellationRequested);
-
-        do
+            return ids.Count == 0 ? 0 : await db.ItemMovements.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(token);
+        });
+        total += await DeleteAsync(async () =>
         {
-            var head = await db.YangMovements.OrderBy(x => x.Id).Select(x => new { x.Id, x.At })
-                .Take(o.BatchSize).ToListAsync(token);
+            var head = await db.YangMovements.OrderBy(x => x.Id).Select(x => new { x.Id, x.At }).Take(o.BatchSize).ToListAsync(token);
             var ids = head.TakeWhile(x => x.At < limit).Select(x => x.Id).ToList();
-            deleted = ids.Count == 0 ? 0 : await db.YangMovements.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(token);
-            total += deleted;
-        } while (deleted == o.BatchSize && !token.IsCancellationRequested);
-
+            return ids.Count == 0 ? 0 : await db.YangMovements.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(token);
+        });
         if (total > 0) logger.LogInformation("Movement log: {Count} lines older than {Days} days deleted", total, o.RetentionDays);
         return total;
+
+        Task<int> DeleteAsync(Func<Task<int>> batch) => BatchedDelete.RunAsync(batch, o.BatchSize, o.Pause, time, token);
+    }
+}
+
+/// <summary>Deletes many old lines in small statements, off the tick and with a pause between two</summary>
+internal static class BatchedDelete
+{
+    /// <param name="batch">Deletes at most <paramref name="size"/> lines and says how many; fewer is the end</param>
+    /// <param name="size">The size of a full batch</param>
+    /// <param name="pause">Between two batches, for the writes of the game</param>
+    /// <param name="time">Clock of the pause</param>
+    /// <param name="token">Stopping: what is deleted stays deleted</param>
+    public static async Task<int> RunAsync(Func<Task<int>> batch, int size, TimeSpan pause, TimeProvider time, CancellationToken token)
+    {
+        var total = 0;
+        while (true)
+        {
+            var deleted = await batch();
+            total += deleted;
+            if (deleted < size) return total;
+            await Task.Delay(pause, time, token);
+        }
     }
 }

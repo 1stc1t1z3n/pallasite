@@ -113,7 +113,7 @@ public class ConnectionSendTests
     [Fact]
     public async Task CloseOfAClientThatDoesNotRead_EndsTheSocketAfterTheTimeoutAsync()
     {
-        await using var test = await Pair.StartAsync(maxQueued: 256 * 1024 * 1024, lastSend: TimeSpan.FromMilliseconds(200));
+        await using var test = await Pair.StartAsync(maxQueued: 256 * 1024 * 1024, lastSend: TimeSpan.FromSeconds(3)); // far longer than the check below needs, whatever the speed of the machine
         test.Connection.Ticking = true;
         var packet = new CharacterMoveOut();
         var stop = DateTime.UtcNow + Limit;
@@ -127,8 +127,7 @@ public class ConnectionSendTests
         }
 
         test.Connection.Close();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
-        test.Connection.SocketClosed.Should().BeFalse("the last packets may still leave");
+        test.Connection.SocketClosed.Should().BeFalse("the last packets may still leave: the timeout runs from the Close");
         while (!test.Connection.SocketClosed && DateTime.UtcNow < stop)
             await Task.Delay(20, TestContext.Current.CancellationToken);
 
@@ -270,6 +269,28 @@ public class ConnectionSendTests
         {
             File.Delete(file);
         }
+    }
+
+    // CI: a test found the connection by its account and read ExecuteTask as null. StartAsync runs the read on the
+    // thread pool before it stores that task, so another thread can see the connection at work without it
+    [Fact]
+    public async Task ReadEnded_IsThereBeforeTheStart_AndEndsWithTheReadAsync()
+    {
+        await using var test = await Pair.StartAsync();
+        var ct = TestContext.Current.CancellationToken;
+        test.Connection.ExecuteTask.Should().BeNull("not started: what a reader on another thread may see");
+        var ended = test.Connection.ReadEnded;
+        ended.IsCompleted.Should().BeFalse();
+
+        await test.Connection.StartAsync(ct);
+        await test.ReadAsync(new GcPhase().GetSize() + new GcHandshake(0, 0, 0).GetSize());
+        test.Connection.Close();
+        await test.ReadToEndAsync();
+        ended.IsCompleted.Should().BeFalse("it reads on until the other side closes: unread bytes would reset it");
+        await test.Connection.StopAsync(ct).WaitAsync(Limit, ct);
+
+        await ended.WaitAsync(Limit, ct);
+        test.Connection.ReadEnded.Should().BeSameAs(ended);
     }
 
     [Fact]

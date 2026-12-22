@@ -58,6 +58,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     private long _lastPongCheck;
     private readonly PacketLimitOptions _packetLimits;
     private readonly TaskCompletionSource _closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public IPAddress BoundIpAddress { get; private set; } = IPAddress.Any;
     public IPAddress RemoteIpAddress { get; private set; } = IPAddress.None;
@@ -111,6 +112,27 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     private TimeSpan PongCheckInterval => TimeSpan.FromTicks(Math.Min(TimeSpan.FromSeconds(5).Ticks, _pongTimeout.Ticks / 2));
 
     protected async override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await ReadAllAsync(stoppingToken);
+        }
+        finally
+        {
+            _read.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// Completes when this connection stopped reading: its last packet was handled and its socket is closed. There from
+    /// the start, where <c>ExecuteTask</c> is null until <c>StartAsync</c> stores it, and that runs the read on the
+    /// thread pool first: a packet could be handled, and the connection found by its account, before it was stored
+    /// </summary>
+#pragma warning disable VSTHRD003 // completed by the read of this connection, never by the awaiter
+    public Task ReadEnded => _read.Task;
+#pragma warning restore VSTHRD003
+
+    private async Task ReadAllAsync(CancellationToken stoppingToken)
     {
         if (_client is null)
         {

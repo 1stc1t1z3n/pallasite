@@ -8,9 +8,14 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\Data\Auth.Persistence\Auth.Persistence.csproj"/>
+        <ProjectReference Include="..\..\Data\Game.Persistence\Game.Persistence.csproj"/>
         <ProjectReference Include="..\..\Core\Core.csproj"/>
         <ProjectReference Include="..\Management\Management.csproj"/>
         <ProjectReference Include="..\..\Data\Core.Caching\Core.Caching.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Auth.Tests"/>
     </ItemGroup>
 
 </Project>

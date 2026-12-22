@@ -1,3 +1,4 @@
+using Pallasite.Game.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -33,25 +34,13 @@ public interface IGuildSync
 internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes, ILogger<GuildSync> logger,
     SimulationThread? simulation = null, IWorld? world = null, IOptions<GameOptions>? options = null) : IGuildSync, ILoadable
 {
-    private const string Channel = "guild:changed";
+    private const string Channel = GuildChangedMessage.Channel;
     private readonly Guid _id = Guid.NewGuid();
-
-    internal sealed class Message
-    {
-        public Guid OwnerCore { get; set; }
-        public uint GuildId { get; set; }
-
-        /// <summary>The member to refresh; 0 for every member of the guild</summary>
-        public uint PlayerId { get; set; }
-
-        /// <summary>The name of the guild the member was expelled from; <c>null</c> for any other change</summary>
-        public string? ExpelledFrom { get; set; }
-    }
 
     public async Task LoadAsync(CancellationToken token = default)
     {
         var subscriber = cache.Shared.Subscribe();
-        subscriber.Register<Message>(Channel, OnMessage);
+        subscriber.Register<GuildChangedMessage>(Channel, OnMessage);
         subscriber.Listen();
         try
         {
@@ -70,13 +59,13 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
 
     /// <inheritdoc />
     public async Task AnnounceChangedAsync(uint guildId, uint playerId) =>
-        await cache.Shared.PublishAsync(Channel, new Message { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
+        await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
 
     /// <inheritdoc />
     public async Task AnnounceExpelledAsync(uint guildId, uint playerId, string guildName) =>
-        await cache.Shared.PublishAsync(Channel, new Message { OwnerCore = _id, GuildId = guildId, PlayerId = playerId, ExpelledFrom = guildName });
+        await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId, ExpelledFrom = guildName });
 
-    private void OnMessage(Message message)
+    private void OnMessage(GuildChangedMessage message)
     {
         if (message.OwnerCore == _id || world is null) return;
         var withdrawDays = options?.Value.Guild.WithdrawDelayDays ?? 1;

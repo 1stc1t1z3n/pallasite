@@ -184,14 +184,14 @@ internal static class WikiExport
         {
             for (var i = 0; i < group.Drops.Length; i++)
             {
-                yield return new(monster.Id, null, group.Drops[i].ItemProtoId, group.Drops[i].Amount,
+                yield return new(monster.Id, null, group.Drops[i].ItemProtoId, Amount(source, group.Drops[i].ItemProtoId, group.Drops[i].Amount),
                     Round(Percent(DropProvider.KillGroupChance(group.MinKillCount, delta)) * group.ShareOf(i)), "oneOf");
             }
         }
 
         foreach (var group2 in source.Drops.LevelDrops.Where(d => d.MonsterProtoId == monster.Id))
         foreach (var drop in group2.Drops)
-            yield return new(monster.Id, null, drop.ItemProtoId, drop.Amount, Percent(drop.Chance, DropProvider.LevelDropRange), "fromLevel", group2.LevelLimit);
+            yield return new(monster.Id, null, drop.ItemProtoId, Amount(source, drop.ItemProtoId, drop.Amount), Percent(drop.Chance, DropProvider.LevelDropRange), "fromLevel", group2.LevelLimit);
 
         // the spirit stones of a metin: one of the list, and then its grade
         var options = source.Options.Drops;

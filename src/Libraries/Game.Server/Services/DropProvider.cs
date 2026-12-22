@@ -47,13 +47,16 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private readonly IFileProvider _fileProvider;
     private readonly DropOptions _options;
     private readonly RatesOptions _rates;
+    private readonly Features.GameEvents _events;
     private readonly Random _random; // the DI's Random: SecureRandom in production, a fixed one in tests
 
     public DropProvider(ILogger<DropProvider> logger, IOptions<GameOptions> gameOptions, IItemManager itemManager,
-        IParserService parserService, IFileProvider fileProvider, Random random)
+        IParserService parserService, IFileProvider fileProvider, Random random,
+        Features.GameEvents? events = null)
     {
         ArgumentNullException.ThrowIfNull(gameOptions);
         _random = random;
+        _events = events ?? new Features.GameEvents();
         _logger = logger;
         _options = gameOptions.Value.Drops;
         _rates = gameOptions.Value.Rates;
@@ -263,6 +266,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         {
             deltaPercentage += deltaPercentage * player.GetPoint(EPoint.MALL_ITEM_BONUS) / 100;
         }
+
+        deltaPercentage = _events.ItemDrop.Apply(deltaPercentage, new(player, monster));
 
         const int UNIQUE_GROUP_DOUBLE_ITEM = 10002; // todo: magic numbers
         const int UNIQUE_ITEM_DOUBLE_ITEM = 70043; // todo: magic numbers

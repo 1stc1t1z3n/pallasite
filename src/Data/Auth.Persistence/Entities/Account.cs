@@ -35,6 +35,15 @@ public class Account
     /// <summary>When the account is deleted, if its owner asked: it does not enter the game meanwhile (UTC)</summary>
     public DateTime? DeletionDueAt { get; set; }
 
+    /// <summary>
+    /// When the account was erased (UTC). An erased account stays as a row with no name, no email, no password and no way in, so what
+    /// the audit needs (sanctions, what was done through the site) keeps pointing at something; null: not erased
+    /// </summary>
+    public DateTime? DeletedAt { get; set; }
+
+    /// <summary>The process that is erasing the account holds it until this moment (UTC); another one waits for it to pass</summary>
+    public DateTime? DeletionClaimedUntil { get; set; }
+
     public AccountStatus AccountStatus { get; init; } = null!;
 
     internal static void Configure(EntityTypeBuilder<Account> builder, DatabaseFacade database)
@@ -44,6 +53,7 @@ public class Account
             .WithMany(x => x.Accounts)
             .HasForeignKey(x => x.Status)
             .IsRequired();
+        builder.HasIndex(x => x.DeletionDueAt); // what the erasure job looks for
         if (database.IsSqlite() || database.IsNpgsql())
         {
             builder.Property(x => x.CreatedAt).HasDefaultValueSql("current_timestamp");

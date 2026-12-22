@@ -37,8 +37,13 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
         if (entity is PlayerEntity { OwnShop: { } shop } seller && player is PlayerEntity visitor)
         {
             // a click on a player who sells: his shop window (S2-62); asked at most so often, and never in a trade
-            if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute) && visitor.CanKeepTrade &&
-                visitor.CurrentQuest is null && visitor.OwnShop is null)
+            if (ReferenceEquals(visitor, seller))
+            {
+                // the owner on his own shop: the window with what is left (no visit, no pace: it asks nothing of anyone)
+                if (visitor.CanKeepTrade && visitor.CurrentQuest is null) shop.ShowToOwner();
+            }
+            else if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute) && visitor.CanKeepTrade &&
+                     visitor.CurrentQuest is null && visitor.OwnShop is null)
             {
                 shop.Visit(visitor);
             }
