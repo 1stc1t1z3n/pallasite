@@ -41,6 +41,11 @@ Status: **accepted** (December 2026). It rests on [ADR-001](ADR-001-execution-mo
    of that event until the restart**, and a critical line says so: on `TradeStart` it would refuse every trade of the server.
    Its other events, commands and packets go on. A question left out no longer refuses, so a feature is never the only thing
    that stops something harmful: that is refused by the core.
+   - It is left out **per event, not per feature**. A feature that keeps state between two events (`PlayerEntered` and
+     `PlayerLeft`) has to cope with one that never comes. A restart is the cure.
+   - A listener or a packet handler **never throws on what a client sends**, or a player could turn it off for everybody. The
+     security review of the feature (point 10) checks that.
+   - **The operator should have an alert on that critical line**: until the restart, part of a feature is off.
 5. **A slow listener is told, never removed**, unlike one that throws: it still gives the right answer. Each call is timed
    against the budget of its event. Ten calls over it, or one above 10 ms, write a warning with the feature, at most one a
    second. Turning it off would leave half a feature running because of a pause of the garbage collector. A listener that never

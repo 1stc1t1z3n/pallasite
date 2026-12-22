@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Game.Tests\FixedRandom.cs" Link="FixedRandom.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\Executables\Single\Single.csproj" />
     <ProjectReference Include="..\..\Tools\Pallasite.HeadlessClient\Pallasite.HeadlessClient.csproj" />
   </ItemGroup>

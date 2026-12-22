@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <AssemblyName>Pallasite.Features.DailyEvent</AssemblyName>
+        <RootNamespace>Pallasite.Features.DailyEvent</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- the contract, and nothing of the server: what is missing here is missing in the contract -->
+        <ProjectReference Include="..\..\CorePluginAPI\CorePluginAPI.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- [Value] on the arguments of a command -->
+        <PackageReference Include="CommandLineParser" Version="2.9.1"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Game.Tests"/>
+    </ItemGroup>
+
+</Project>
