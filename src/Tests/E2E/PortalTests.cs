@@ -1,0 +1,129 @@
+using System.Collections.Immutable;
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Packets;
+using Pallasite.Game;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>CT-09: a bot walks into a portal and is on the other map, or elsewhere on its own</summary>
+public sealed class PortalTests
+{
+    private const uint ToTheOther = 10_001, Back = 10_002, Inside = 10_003, Nowhere = 10_004;
+    private const string Other = "metin2_map_other";
+    private const int OtherX = 0, OtherY = 0; // the corner of the other map
+    private const int ArriveX = 50_000, ArriveY = 60_000; // 400 units from the portal back, as in the usual data
+    private const int InsideX = 409_600 + 70_000, InsideY = 896_000 + 75_000;
+
+    /// <summary>The monsters of the seed and the portals of these tests</summary>
+    private sealed class WithPortals(IMonsterManager monsters) : IMonsterManager, ILoadable
+    {
+        private static MonsterData Portal(uint id, EEntityType type, string name) => new()
+        {
+            Id = id, Name = name, TranslatedName = name, Type = type, Level = 70, Hp = 1, DamageRange = [1, 1], Enchantments = new byte[6],
+            Resists = new byte[11]
+        };
+
+        private readonly MonsterData[] _portals =
+        [
+            Portal(ToTheOther, EEntityType.WARP, "a.500  600"), Portal(Back, EEntityType.WARP, "b 4750 9661"),
+            Portal(Inside, EEntityType.GOTO, "c 700 750"), Portal(Nowhere, EEntityType.WARP, "d 90000 1"),
+        ];
+
+        public Task LoadAsync(CancellationToken token = default) => monsters.LoadAsync(token);
+        public MonsterData? GetMonster(uint id) => _portals.FirstOrDefault(x => x.Id == id) ?? monsters.GetMonster(id);
+        public ImmutableArray<MonsterData> GetMonsters() => [.. monsters.GetMonsters(), .. _portals];
+    }
+
+    private static async Task<TestServer> StartAsync()
+    {
+        var server = new TestServer
+        {
+            MoreMaps = [$"{Other} {OtherX} {OtherY} 4 4"],
+            ReplaceServices = services =>
+            {
+                var monsters = services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
+                services.Remove(monsters);
+                services.AddSingleton<IMonsterManager>(provider =>
+                    new WithPortals((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!)));
+            }
+        };
+        await server.InitializeAsync();
+        return server;
+    }
+
+    private static async Task<PlayerEntity> OnTheMapAsync(TestServer server, string name, uint vid, CancellationToken ct)
+    {
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player(name).Map?.GetEntity(vid) is not null);
+            return seen;
+        }, "the portal on the map", ct);
+        return (PlayerEntity)server.Player(name);
+    }
+
+    [Fact]
+    public async Task WhoWalksIntoAWarp_IsOnTheOtherMap_StaysThere_AndCanComeBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var portal = server.SpawnMonster(ToTheOther, TestServer.StartX + 2_000, TestServer.StartY);
+        server.SpawnMonster(Back, ArriveX + 400, ArriveY);
+        server.SpawnMonster(Nowhere, TestServer.StartX, TestServer.StartY + 2_000);
+        var (bot, _) = await server.EnterGameAsync("portal1", "Portal1", ct);
+        await using var _ = bot;
+        var (far, _) = await server.EnterGameAsync("portal2", "Portal2", ct);
+        await using var __ = far;
+        await OnTheMapAsync(server, "Portal1", portal.Vid, ct);
+
+        await far.MoveToAsync(TestServer.StartX + 1_600, TestServer.StartY, ct); // 400 units from it
+        await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
+        var warp = await server.FollowWarpAsync("portal1", bot, "Portal1", ct);
+
+        (warp.PositionX, warp.PositionY).Should().Be((ArriveX, ArriveY));
+        var player = (PlayerEntity)server.Player("Portal1");
+        player.SpawnedOn!.Name.Should().Be(Other);
+        (player.PositionX, player.PositionY).Should().Be((ArriveX, ArriveY));
+        await bot.MoveToAsync(ArriveX - 300, ArriveY, ct); // away from the portal back
+        await bot.SyncAsync(ct);
+        player.WarpTo.Should().BeNull("the arrival does not send him back");
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.Player("Portal2").PositionX == TestServer.StartX + 1_600), "the other bot arrived", ct);
+        await far.SyncAsync(ct);
+        far.PacketLog.Should().NotContain(x => x.Packet is Warp);
+        server.Player("Portal2").Map!.Name.Should().Be(TestServer.MapName);
+
+        await bot.MoveToAsync(ArriveX + 400, ArriveY, ct);
+        await server.FollowWarpAsync("portal1", bot, "Portal1", ct);
+        ((PlayerEntity)server.Player("Portal1")).SpawnedOn!.Name.Should().Be(TestServer.MapName);
+        server.Logs.Should().ContainSingle(x => x.Contains("(d 90000 1)") && x.Contains(TestServer.MapName) && x.Contains("is closed"));
+    }
+
+    [Fact]
+    public async Task WhoWalksIntoAGoto_IsElsewhereOnTheSameMap_WithNoReconnectionAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        var portal = server.SpawnMonster(Inside, TestServer.StartX + 2_000, TestServer.StartY);
+        var (bot, _) = await server.EnterGameAsync("portal3", "Portal3", ct);
+        await using var _ = bot;
+        var player = await OnTheMapAsync(server, "Portal3", portal.Vid, ct);
+
+        await bot.MoveToAsync(TestServer.StartX + 2_000, TestServer.StartY, ct);
+
+        var shown = await bot.WaitForAsync<SpawnCharacter>(x => x.Vid == player.Vid && x.PositionX == InsideX, HeadlessClient.DefaultTimeout, ct);
+        shown.PositionY.Should().Be(InsideY);
+        await bot.SyncAsync(ct);
+        (player.PositionX, player.PositionY, player.Map!.Name).Should().Be((InsideX, InsideY, TestServer.MapName));
+        bot.PacketLog.Should().NotContain(x => x.Packet is Warp);
+        await bot.MoveToAsync(InsideX + 300, InsideY, ct); // the server and the client agree on where he is
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.PositionX == InsideX + 300), "he walks on from there", ct);
+    }
+}

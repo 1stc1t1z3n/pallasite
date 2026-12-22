@@ -441,6 +441,10 @@ public class Map : IMap, IMovementTerrain
             AddToViews(entity, e);
         }
 
+        // the world is whole by now (every map and its ground), so a portal knows if its destination exists
+        if (entity is MonsterEntity { Portal: null } portal) portal.Portal = Portal.Open(portal, this, _serviceProvider, _logger);
+        if (entity is PlayerEntity arriving) arriving.ArriveOn(PortalUnder(arriving, arriving.NearbyEntities));
+
         _entities.Add(entity);
         if (entity is IPlayerEntity)
         {
@@ -462,6 +466,7 @@ public class Map : IMap, IMovementTerrain
         // Update entities nearby
         _quadTree.QueryAround(_nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE);
 
+        Portal? portal = null;
         // Check nearby entities and mark all entities which are too far away now
         foreach (var e in entity.NearbyEntities)
         {
@@ -470,7 +475,11 @@ public class Map : IMap, IMovementTerrain
             {
                 // still in view: an aggressive monster, which only sees what enters its view, notices the player
                 // coming close (LookAt only sets its target: nothing here changes the list being walked)
-                if (e is MonsterEntity monster) monster.LookAt(entity);
+                if (e is MonsterEntity monster)
+                {
+                    if (monster.Portal is null) monster.LookAt(entity);
+                    else portal ??= PortalUnder(entity, monster);
+                }
             }
             else
             {
@@ -495,11 +504,27 @@ public class Map : IMap, IMovementTerrain
             }
 
             AddToViews(e, entity);
+            if (e is MonsterEntity { Portal: not null } monster) portal ??= PortalUnder(entity, monster);
         }
 
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
+
+        (entity as PlayerEntity)?.StepOn(portal); // last: it may move the player or take it out of the world
+    }
+
+    private static Portal? PortalUnder(IEntity player, MonsterEntity monster) =>
+        monster.Portal is { } portal && portal.Contains(monster.PositionX, monster.PositionY, player.PositionX, player.PositionY) ? portal : null;
+
+    private static Portal? PortalUnder(IEntity player, NearbyEntityList nearby)
+    {
+        foreach (var entity in nearby)
+        {
+            if (entity is MonsterEntity monster && PortalUnder(player, monster) is { } portal) return portal;
+        }
+
+        return null;
     }
 
     /// <summary>

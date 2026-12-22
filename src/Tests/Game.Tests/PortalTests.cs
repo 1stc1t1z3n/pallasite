@@ -1,0 +1,404 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.API.PluginTypes;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Services;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+
+namespace Game.Tests;
+
+/// <summary>CT-09: what a portal reads, when it takes a player and when it does not (docs/design/portals.md)</summary>
+public sealed class PortalTests : IDisposable
+{
+    private const int X = 50_000, Y = 50_000; // where the portal stands
+    private const int THERE = 70_000;
+    private const int RADIUS = 300;
+
+    /// <summary>All free but for the ground from 90,000 on</summary>
+    private sealed class Ground : IMapAttributeProvider, IMapAttributeSet
+    {
+        public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
+            CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
+
+        public EMapAttributes GetAttributesAt(Coordinates coords) => coords.X >= 90_000 ? EMapAttributes.BLOCK : EMapAttributes.NONE;
+    }
+
+    private sealed class Lines(List<string> lines) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception));
+    }
+
+    private readonly TickWorld _tick = new(0, 0, ground: new Ground());
+    private uint _nextId = 100;
+
+    public PortalTests() => ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp
+
+    public void Dispose() => _tick.Dispose();
+
+    private PortalOptions Options => _tick.Get<IOptions<GameOptions>>().Value.Portals;
+    private Map Real => (Map)_tick.World.GetMapAt(0, 0)!;
+
+    private MonsterEntity Stands(EEntityType type = EEntityType.GOTO, string name = "gate 700 700", Map? on = null,
+        EEmpire empire = EEmpire.NEUTRAL, int x = X, int y = Y)
+    {
+        var id = _nextId++;
+        _tick.Get<IMonsterManager>().GetMonster(id).Returns(new MonsterData
+        {
+            Id = id, Name = name, TranslatedName = "Gate 1 1", Type = type, Empire = empire, Level = 70, Hp = 1, DamageRange = [1, 1],
+            Enchantments = new byte[6], Resists = new byte[11]
+        });
+        var portal = new MonsterEntity(_tick.Get<IMonsterManager>(), _tick.Get<IDropProvider>(), _tick.Get<IAnimationManager>(),
+            _tick.Get<IServiceProvider>(), on ?? Real, Substitute.For<ILogger>(), id, x, y);
+        _tick.World.SpawnEntity(portal);
+        _tick.Tick();
+        return portal;
+    }
+
+    private PlayerEntity Player(int x = X + 1_000, int y = Y, byte level = 1, EEmpire empire = EEmpire.SHINSOO, bool spawn = true)
+    {
+        var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
+        var data = new PlayerData
+        {
+            Id = _nextId++, Name = $"P{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = x, PositionY = y, Level = level,
+            Empire = empire
+        };
+#pragma warning disable CA2000 // the world owns it from here
+        var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
+#pragma warning restore CA2000
+        connection.Player = player;
+        player.Health = 1_000_000;
+        if (spawn)
+        {
+            _tick.World.SpawnEntity(player);
+            _tick.Tick();
+        }
+
+        return player;
+    }
+
+    /// <summary>He walks: the position changes by the tick, not by being put there</summary>
+    private void WalkTo(PlayerEntity player, int x, int y = Y)
+    {
+        player.Goto(x, y, _tick.Now);
+        for (var i = 0; i < 1_000 && player.State == EEntityState.MOVING; i++) _tick.Tick(50);
+        _tick.Tick();
+    }
+
+    private static List<object> Packets(PlayerEntity player) => ((FakeConnection)player.Connection).Packets!;
+    private static List<string> Texts(PlayerEntity player) => [.. Packets(player).OfType<ChatOutcoming>().Select(x => x.Message)];
+    private static bool Travelled(PlayerEntity player) => (player.PositionX, player.PositionY) == (THERE, THERE);
+
+    [Theory]
+    [InlineData("gate 700 25", 70_000, 2_500)]
+    [InlineData("gate  700  25 ", 70_000, 2_500)]
+    [InlineData("old gate.700 25", 70_000, 2_500)] // no space after the dot
+    [InlineData("gate 3 700 25", 70_000, 2_500)]
+    [InlineData("\u00c7\u00d1?? 0 0", 0, 0)] // a label in another encoding
+    [InlineData("gate 21474836 1", 2_147_483_600, 100)]
+    [InlineData("700 25", 70_000, 2_500)]
+    public void TheDestination_IsTheLastTwoNumbersOfTheName(string name, int x, int y)
+    {
+        Portal.TryParse(name, out var px, out var py).Should().BeTrue();
+        (px, py).Should().Be((x, y));
+    }
+
+    [Theory]
+    [InlineData("gate 21474837 1")]
+    [InlineData("gate 99999999999 1")]
+    [InlineData("gate -700 25")]
+    [InlineData("gate 700 -25")]
+    [InlineData("gate 700")]
+    [InlineData("gate 700 25 a")]
+    [InlineData("gate")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void AnythingElse_IsNoDestination(string? name) => Portal.TryParse(name, out _, out _).Should().BeFalse();
+
+    [Theory]
+    [InlineData(EEntityType.GOTO, "gate 700 700", true)]
+    [InlineData(EEntityType.WARP, "gate 700 700", true)]
+    [InlineData(EEntityType.NPC, "gate 700 700", false)]
+    [InlineData(EEntityType.GOTO, "gate", false)]
+    [InlineData(EEntityType.GOTO, "gate 900 700", false)] // blocked
+    [InlineData(EEntityType.WARP, "gate 900 700", false)]
+    [InlineData(EEntityType.GOTO, "gate 9000000 700", false)] // outside the map
+    [InlineData(EEntityType.WARP, "gate 9000000 700", false)] // no map
+    public void AnOpenPortal_HasADestinationWhereOneCanStand(EEntityType type, string name, bool open)
+    {
+        (Stands(type, name).Portal is not null).Should().Be(open);
+        _tick.LoggedErrors.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("gate 900 700", "blocked ground")]
+    [InlineData("gate 9000000 700", "no map is at its destination")]
+    [InlineData("gate", "does not end in two whole numbers")]
+    public void AClosedPortal_IsNamedWithItsMapAndPoint(string name, string why)
+    {
+        var closed = Stands(name: name);
+        var lines = new List<string>();
+
+        Portal.Open(closed, Real, _tick.Get<IServiceProvider>(), new Lines(lines)).Should().BeNull();
+
+        lines.Should().ContainSingle().Which.Should().Contain($"({name}) on test_map at 50000|50000 is closed").And.Contain(why);
+        var player = Player();
+        WalkTo(player, X);
+        player.PositionX.Should().Be(X, "it does nothing");
+        Texts(player).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void WhoWalksIn_IsMoved_AndWhoStaysOutsideIsNot()
+    {
+        Stands();
+        var (walks, near) = (Player(), Player());
+
+        WalkTo(near, X + RADIUS + 1);
+        near.PositionX.Should().Be(X + RADIUS + 1);
+        WalkTo(walks, X);
+
+        Travelled(walks).Should().BeTrue();
+        Travelled(near).Should().BeFalse();
+        Packets(walks).Should().NotContain(x => x is Warp, "a GOTO needs no reconnection");
+        Packets(walks).OfType<RemoveCharacter>().Should().Contain(x => x.Vid == walks.Vid, "the client is shown the new place");
+        Packets(walks).OfType<SpawnCharacter>().Should().Contain(x => x.Vid == walks.Vid && x.PositionX == THERE);
+        near.NearbyEntities.Contains(walks).Should().BeFalse("he is out of view");
+    }
+
+    [Fact]
+    public void TwoPortalsThatPointToEachOther_DoNotSendAnyoneBack()
+    {
+        Stands();
+        Stands(name: "back 500 500", x: THERE, y: THERE);
+        var player = Player();
+
+        WalkTo(player, X);
+        Travelled(player).Should().BeTrue();
+        for (var i = 0; i < 100; i++) _tick.Tick(50);
+        WalkTo(player, THERE + 100, THERE);
+        player.PositionX.Should().Be(THERE + 100, "he moves inside the radius and stays");
+
+        WalkTo(player, THERE + 1_000, THERE);
+        WalkTo(player, THERE, THERE);
+        (player.PositionX, player.PositionY).Should().Be((X, Y), "he left the radius and came back");
+    }
+
+    [Fact]
+    public void WhoComesIntoTheWorldOnAPortal_OrIsPutOrPushedOnOne_Stays()
+    {
+        Stands();
+        var (enters, put, pushed) = (Player(X), Player(), Player());
+        put.Move(X, Y);
+        pushed.Sync(X + 100, Y);
+
+        for (var i = 0; i < 20; i++) _tick.Tick(50);
+        WalkTo(enters, X + 100);
+        WalkTo(put, X + 200);
+        WalkTo(pushed, X);
+
+        new[] { enters, put, pushed }.Should().NotContain(x => Travelled(x));
+        WalkTo(pushed, X + 1_000);
+        WalkTo(pushed, X);
+        Travelled(pushed).Should().BeTrue("he walked out and in");
+    }
+
+    [Fact]
+    public void AWarp_SendsThePlayerToThePointOfTheWorld()
+    {
+        Stands(EEntityType.WARP);
+        var player = Player();
+
+        WalkTo(player, X);
+
+        player.WarpTo.Should().Be((THERE, THERE));
+    }
+
+    [Fact]
+    public void InACopy_AGotoStaysInTheCopy_AndAWarpIsAWayOut()
+    {
+        var copy = _tick.World.MakeCopy("test_map")!;
+        Stands(on: copy);
+        Stands(EEntityType.WARP, "out 600 600", copy, x: THERE, y: THERE + 2_000);
+        var player = Player(spawn: false);
+        _tick.World.Enter(player.Player.Id, copy, (X + 1_000, Y), (60_000, 60_000)).Should().NotBeNull();
+        _tick.World.SpawnEntity(player);
+        _tick.Tick();
+
+        WalkTo(player, X);
+        Travelled(player).Should().BeTrue();
+        player.Map.Should().BeSameAs(copy);
+
+        WalkTo(player, THERE, THERE + 2_000);
+        player.WarpTo.Should().Be((60_000, 60_000));
+    }
+
+    private void Refused(PlayerEntity player, Text text, int argument = 0)
+    {
+        WalkTo(player, X);
+        Travelled(player).Should().BeFalse();
+        player.WarpTo.Should().BeNull();
+        WalkTo(player, X + 100);
+        Texts(player).Should().Equal([text.Format(player.Language, argument)], "told once, not at every step");
+    }
+
+    [Fact]
+    public void OfAnotherKingdom_Refused()
+    {
+        Stands(empire: EEmpire.JINNO);
+        Refused(Player(), Pallasite.Game.Texts.Travel.OtherKingdom);
+        var own = Player(empire: EEmpire.JINNO);
+        WalkTo(own, X);
+        Travelled(own).Should().BeTrue();
+    }
+
+    [Fact]
+    public void BelowTheLevelOfTheMap_Refused_AndTheLevelOfThePortalItselfIsNoLimit()
+    {
+        Stands(EEntityType.WARP); // of level 70
+        var free = Player(level: 1);
+        WalkTo(free, X);
+        free.WarpTo.Should().NotBeNull();
+
+        Options.MinLevel["TEST_MAP"] = 30;
+        Refused(Player(level: 29), Pallasite.Game.Texts.Travel.Level, 30);
+        var high = Player(level: 30);
+        WalkTo(high, X);
+        high.WarpTo.Should().NotBeNull();
+        var npc = Player(X + 5_000, level: 40);
+        npc.TryTravel(THERE, THERE, minLevel: 41).Should().BeFalse("the higher of the two");
+        npc.TryTravel(THERE, THERE, minLevel: 20).Should().BeTrue();
+        npc.TryTravel(THERE, THERE).Should().BeFalse("one warp at a time");
+    }
+
+    [Fact]
+    public void Dead_Refused_WithNoText()
+    {
+        Stands();
+        var player = Player();
+        player.Die();
+
+        player.WhyNotTravel().Should().Be(((Text?)null, 0));
+        player.TryTravel(THERE, THERE).Should().BeFalse();
+        player.WarpTo.Should().BeNull();
+        Texts(player).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("shop")]
+    [InlineData("trade written")]
+    [InlineData("market")]
+    [InlineData("reward")]
+    [InlineData("dialog")]
+    public void WithSomethingOpen_Refused(string what)
+    {
+        Stands();
+        var player = Player();
+        switch (what)
+        {
+            case "shop": player.Shop = Substitute.For<IShop>(); break;
+            case "trade written": player.PendingTrades = 1; break;
+            case "market": player.MarketBusy = true; break;
+            case "reward": player.RewardPending = true; break;
+            default: player.CurrentQuest = Substitute.For<IQuest>(); break;
+        }
+
+        Refused(player, Pallasite.Game.Texts.Travel.CloseWindow);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AfterAHit_APortalTakesHim_AndAnNpcMakesHimWait(bool ofAPlayer)
+    {
+        Stands();
+        var (hurt, striker) = (Player(), Player(empire: EEmpire.JINNO));
+        IEntity monster = Stands(EEntityType.MONSTER, "dog", x: X + 9_000);
+        hurt.Damage(ofAPlayer ? striker : monster, EDamageType.NORMAL, 1);
+        (ofAPlayer ? hurt : (Entity)monster).Damage(striker, EDamageType.NORMAL, 1);
+
+        foreach (var player in new[] { hurt, striker })
+        {
+            player.WhyNotTravel(afterFight: true)!.Value.Should().Be((Pallasite.Game.Texts.Travel.InAFight, 10));
+            player.TryTravel(THERE, THERE, afterFight: true).Should().BeFalse();
+            player.WarpTo.Should().BeNull();
+            WalkTo(player, X);
+            Travelled(player).Should().BeTrue();
+        }
+
+        for (var i = 0; i < 10; i++) _tick.Tick(1_000);
+        striker.WhyNotTravel(afterFight: true).Should().BeNull();
+    }
+
+    [Fact]
+    public void WithAnEnemyOfAGuildWarInSight_Refused()
+    {
+        var wars = Substitute.For<Pallasite.Game.GuildWars.IGuildWarRules>();
+        var pvp = _tick.Get<PvpManager>();
+        typeof(PvpManager).GetField("_wars", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(pvp, wars);
+        Stands();
+        var (one, enemy) = (Player(), Player(X + 9_000));
+        one.Player.GuildId = 1;
+        enemy.Player.GuildId = 2;
+        wars.AreEnemies(one, enemy).Returns(true);
+
+        Refused(one, Pallasite.Game.Texts.Travel.InAWar);
+        WalkTo(enemy, X + 30_000);
+        WalkTo(one, X + 1_000);
+        WalkTo(one, X);
+        Travelled(one).Should().BeTrue("nobody of the other guild is there");
+    }
+
+    [Fact]
+    public void InADuel_Refused()
+    {
+        Stands();
+        var (one, other) = (Player(), Player());
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(one, other);
+        pvp.Request(other, one);
+        pvp.IsDueling(one).Should().BeTrue();
+
+        one.WhyNotTravel()!.Value.Text.Should().BeSameAs(Pallasite.Game.Texts.Travel.InADuel);
+        WalkTo(one, X);
+        Travelled(one).Should().BeFalse();
+    }
+
+    [Fact]
+    public void WalkingBesideAPortal_AllocatesNothing()
+    {
+        Stands();
+        var player = Player(X + 2_000);
+        ((FakeConnection)player.Connection).Packets = null;
+        var best = long.MaxValue;
+        for (var round = 0; round < 20 && best > 0; round++)
+        {
+            player.Goto(X + 2_000 + (round % 2 == 0 ? 1_000 : 0), Y, _tick.Now);
+            _tick.Tick(50);
+            best = Math.Min(best, AllocationProbe.Bytes(() =>
+            {
+                for (var i = 0; i < 10; i++) _tick.Tick(10);
+            }));
+        }
+
+        best.Should().Be(0);
+    }
+}

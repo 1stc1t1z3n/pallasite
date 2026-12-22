@@ -81,9 +81,11 @@ internal sealed class TickWorld : IDisposable
     /// <param name="dice">Every roll of the game, instead of the crypto one</param>
     /// <param name="mobAttack">The monsters' attack motion, with the run of <paramref name="spreadMobs"/> (none: they hit every 2 s)</param>
     /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
+    /// <param name="ground">The attributes of the map (none: it has none, all of it is free)</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
-        bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100)
+        bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
+        IMapAttributeProvider? ground = null)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -181,6 +183,8 @@ internal sealed class TickWorld : IDisposable
             collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun(mobAttack)));
             collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround()));
         }
+
+        if (ground is not null) collection.Replace(ServiceDescriptor.Singleton(ground));
 
         var services = collection.BuildServiceProvider();
         _services = services;
@@ -359,7 +363,7 @@ internal sealed class FakeServer(ServerClock clock) : IServerBase
     public ServerClock Clock { get; } = clock;
     public IPAddress IpAddress => IPAddress.Loopback;
     public IPAddress AdvertisedIpAddress => IPAddress.Loopback;
-    public ushort Port => 0;
+    public ushort Port { get; set; } // 0: a warp finds nobody to serve its destination
     public Task Listening => Task.CompletedTask;
     public void RemoveConnection(IConnection connection) { }
     public Task CallListenerAsync(IConnection connection, IPacketSerializable packet) => Task.CompletedTask;
