@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.Core.Networking;
 using Pallasite.Auth.Persistence;
 using Pallasite.Auth.Persistence.Entities;
 using Pallasite.Cache;
@@ -162,7 +163,7 @@ public sealed partial class EmailOutboxWorker(IServiceScopeFactory scopes, IEmai
             {
                 if (await AccountCodes.FindAsync(db, request.Identifier, token) is { } account && AccountCodes.IsAddress(account.Email) &&
                     await staff.IsStaffAsync(account.Id, token) is false &&
-                    await shared.IncrAsync($"site-cap:forgot-account:{account.Id:N}", TimeSpan.FromHours(1)) <= AuthSiteAccountsModule.ResetMailsPerAccountPerHour)
+                    await CountWindow.CountAsync(shared, $"site-cap:forgot-account:{account.Id:N}", TimeSpan.FromHours(1), new DateTimeOffset(now, TimeSpan.Zero)) <= AuthSiteAccountsModule.ResetMailsPerAccountPerHour)
                 {
                     var language = request.Language is "pt" or "en" ? request.Language : account.Language;
                     var code = AccountCodes.Issue(db, account.Id, AccountCode.ResetPassword, AuthSiteAccountsModule.ResetLife, now);

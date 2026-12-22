@@ -105,13 +105,14 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
 
     /// <summary>
     /// A cap that does not depend on what the site says (the address is declared by the site): per account and for the whole credential,
-    /// per hour. False when it is over.
+    /// per hour (<see cref="CountWindow"/>). False when it is over.
     /// </summary>
     private static async Task<bool> WithinCapsAsync(ManagementCall call, string purpose, string subject, int perCredential = PerCredentialPerHour)
     {
         var shared = call.Services.GetRequiredService<ICacheManager>().Shared;
-        var one = await shared.IncrAsync($"site-cap:{purpose}:{subject}", TimeSpan.FromHours(1));
-        var all = await shared.IncrAsync($"site-cap:{purpose}:all", TimeSpan.FromHours(1));
+        var now = call.Services.GetRequiredService<TimeProvider>().GetUtcNow();
+        var one = await CountWindow.CountAsync(shared, $"site-cap:{purpose}:{subject}", TimeSpan.FromHours(1), now);
+        var all = await CountWindow.CountAsync(shared, $"site-cap:{purpose}:all", TimeSpan.FromHours(1), now);
         return one <= PerAccountPerHour && all <= perCredential;
     }
 
@@ -140,7 +141,8 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         var token = call.Token;
         var shared = call.Services.GetRequiredService<ICacheManager>().Shared;
         var pair = $"code-tries:{account:N}:{purpose}:{LoginFailures.IpKey(address)}";
-        if (await shared.IncrAsync(pair, TimeSpan.FromHours(1)) > MaxCodeAttempts) return false;
+        var started = _time.GetUtcNow();
+        if (await CountWindow.CountAsync(shared, pair, TimeSpan.FromHours(1), started) > MaxCodeAttempts) return false;
         var now = _time.GetUtcNow().UtcDateTime;
         var row = await db.AccountCodes.AsNoTracking().Where(x => x.AccountId == account && x.Purpose == purpose && x.UsedAt == null && x.ExpiresAt > now)
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(token);
@@ -149,7 +151,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Attempts, x => (short)(x.Attempts + 1)), token) == 0) return false;
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row.CodeHash), Encoding.ASCII.GetBytes(AccountCodes.Hash(account, purpose, code)))) return false;
         if (await db.AccountCodes.Where(x => x.Id == row.Id && x.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedAt, now), token) != 1) return false;
-        await shared.DelAsync(pair);
+        await shared.DelAsync(CountWindow.Key(pair, TimeSpan.FromHours(1), started));
         return true;
     }
 
@@ -165,8 +167,8 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (!EmailAvailable) return Reply("email-unavailable");
         var shared = call.Services.GetRequiredService<ICacheManager>().Shared;
         // by address (IPv6 by /64, like the logins), and for the whole credential whatever address the site says
-        if (await shared.IncrAsync("register:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1)) > RegistrationsPerHourPerAddress ||
-            await shared.IncrAsync("site-cap:register:all", TimeSpan.FromHours(1)) > 200) return Reply("too-many-attempts");
+        if (await CountWindow.CountAsync(shared, "register:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1), _time.GetUtcNow()) > RegistrationsPerHourPerAddress ||
+            await CountWindow.CountAsync(shared, "site-cap:register:all", TimeSpan.FromHours(1), _time.GetUtcNow()) > 200) return Reply("too-many-attempts");
         // the hash before the rest, always: the time says nothing about the name or the email being taken
         if (await HashAsync(PasswordOk(body.Password) ? body.Password : "refused-password", call.Token) is not { } hash)
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
@@ -362,8 +364,8 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (!EmailAvailable) return Reply("email-unavailable");
         if (await StaffAsync(call, Guid.Empty) is null) return Reply("unavailable"); // the same for every identifier: nothing to learn from it
         var shared = call.Services.GetRequiredService<ICacheManager>().Shared;
-        if (await shared.IncrAsync("site-cap:forgot-address:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1)) > PerAccountPerHour) return Reply("too-many-attempts");
-        if (await shared.IncrAsync("site-cap:forgot:all", TimeSpan.FromHours(1)) == PerCredentialPerHour + 1)
+        if (await CountWindow.CountAsync(shared, "site-cap:forgot-address:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1), _time.GetUtcNow()) > PerAccountPerHour) return Reply("too-many-attempts");
+        if (await CountWindow.CountAsync(shared, "site-cap:forgot:all", TimeSpan.FromHours(1), _time.GetUtcNow()) == PerCredentialPerHour + 1)
             call.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pallasite.Auth.Management")
                 .LogWarning("The site asked for more than {Cap} password recoveries in an hour: check it (requests are still taken)", PerCredentialPerHour);
         var db = call.Services.GetRequiredService<AuthDbContext>();
@@ -384,8 +386,8 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
             return Results.BadRequest();
         if (await StaffAsync(call, Guid.Empty) is null) return Reply("unavailable");
         // per address, never per identifier: a stranger must not be able to use up the owner's tries. Each code has its own limits too
-        if (await call.Services.GetRequiredService<ICacheManager>().Shared
-                .IncrAsync("site-cap:reset-address:" + LoginFailures.IpKey(address), TimeSpan.FromHours(1)) > PerAccountPerHour) return Reply("too-many-attempts");
+        if (await CountWindow.CountAsync(call.Services.GetRequiredService<ICacheManager>().Shared, "site-cap:reset-address:" + LoginFailures.IpKey(address),
+                TimeSpan.FromHours(1), _time.GetUtcNow()) > PerAccountPerHour) return Reply("too-many-attempts");
         var db = call.Services.GetRequiredService<AuthDbContext>();
         var a = await AccountCodes.FindAsync(db, body.Identifier, call.Token);
         // not found, staff, wrong, expired, used: the same word
