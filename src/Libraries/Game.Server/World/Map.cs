@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using EnumsNET;
@@ -53,6 +54,9 @@ public class Map : IMap, IMovementTerrain
     private readonly List<Entity> _withStatus = new();
     private readonly QuadTree _quadTree;
     private readonly List<SpawnPoint> _spawnPoints = new();
+
+    /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
+    private int _spawnFailures;
 
     private readonly List<IEntity> _nearby = new();
     private readonly List<IEntity> _remove = new();
@@ -140,10 +144,16 @@ public class Map : IMap, IMovementTerrain
         _logger.LogDebug("Loaded {SpawnPointsCount} spawn points for map {MapName}", _spawnPoints.Count, Name);
 
         // Populate map
+        _spawnFailures = 0;
         foreach (var spawnPoint in _spawnPoints)
         {
             var monsterGroup = new MonsterGroup { SpawnPoint = spawnPoint };
             SpawnGroup(monsterGroup);
+        }
+
+        if (_spawnFailures > 0)
+        {
+            _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
         }
     }
 
@@ -410,6 +420,19 @@ public class Map : IMap, IMovementTerrain
 
         if (spawnPoint is null) return;
 
+        var failures = _spawnFailures;
+        SpawnGroupCore(groupInstance, spawnPoint);
+        // nothing of it stands (a single monster or a leader found no ground): it is tried again after its respawn time, not only at the next start
+        if (groupInstance.Monsters.Count == 0 && _spawnFailures != failures)
+        {
+            groupInstance.EntryFailed = true;
+            EnqueueGroupRespawn(groupInstance);
+        }
+    }
+
+    private void SpawnGroupCore(MonsterGroup groupInstance, SpawnPoint spawnPoint)
+    {
+
         switch (spawnPoint.Type)
         {
             case ESpawnPointType.GROUP_COLLECTION:
@@ -473,54 +496,49 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
-    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, out MonsterEntity monster)
+    /// <summary>
+    /// Finds ground for a monster before it exists: up to 16 draws inside the spawn point, each asked of this map (the monster has no map
+    /// until the tick lets it in, so it cannot be asked). Nothing is allocated on a try (one monster object per call, whatever the tries).
+    /// NPCs, warps and gotos take the first draw; metins and monsters need ground that is free of block, object and no-PvP flags.
+    /// </summary>
+    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, [NotNullWhen(true)] out MonsterEntity? monster)
     {
-        monster = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this,
-            _logger,
-            id,
-            0,
-            0
-        );
-
-        var ignoreAttrCheck =
-            (EEntityType)monster.Proto.Type is EEntityType.NPC or EEntityType.WARP
-            or EEntityType.GOTO or EEntityType.STONE; // TODO: mining ore
-
-        var foundValidPositionAttr = ignoreAttrCheck;
+        monster = null;
+        var candidate = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, id, 0, 0);
+        var ignoreAttrCheck = (EEntityType)candidate.Proto.Type is EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO;
+        var noMove = (candidate.Proto.AiFlag & EAiFlags.NO_MOVE) == EAiFlags.NO_MOVE;
 
         const int MAX_SPAWN_ATTEMPTS = 16;
-        for (var attempt = 0; attempt < MAX_SPAWN_ATTEMPTS; attempt++)
+        var x = 0;
+        var y = 0;
+        var found = false;
+        for (var attempt = 0; attempt < MAX_SPAWN_ATTEMPTS && !found; attempt++)
         {
             var baseX = RandomizeWithinRange(spawnPoint.X, spawnPoint.RangeX);
             var baseY = RandomizeWithinRange(spawnPoint.Y, spawnPoint.RangeY);
 
-            if ((monster.Proto.AiFlag & EAiFlags.NO_MOVE) != EAiFlags.NO_MOVE)
+            if (!noMove)
             {
                 baseX = RandomizeWithinRange(baseX, SPAWN_BASE_OFFSET);
                 baseY = RandomizeWithinRange(baseY, SPAWN_BASE_OFFSET);
             }
 
-            monster.PositionX = (int)Position.X + baseX * SPAWN_POSITION_MULTIPLIER;
-            monster.PositionY = (int)Position.Y + baseY * SPAWN_POSITION_MULTIPLIER;
-
-            if (ignoreAttrCheck ||
-                !monster.PositionIsAttr(EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP))
-            {
-                foundValidPositionAttr = true;
-                break;
-            }
+            x = (int)Position.X + baseX * SPAWN_POSITION_MULTIPLIER;
+            y = (int)Position.Y + baseY * SPAWN_POSITION_MULTIPLIER;
+            found = ignoreAttrCheck || (IsPositionInside(x, y) &&
+                                        !IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP));
         }
 
-        if (!foundValidPositionAttr)
+        if (!found)
         {
-            _logger.LogWarning(
-                "Cannot spawn mob on {Map}: failed to find spawn position with valid attr for {MonsterName} (id={MonsterId} {SpawnPointSummary})",
-                Name, monster.Proto.TranslatedName, id,
-                $"x={spawnPoint.X} y={spawnPoint.Y}, rangeX={spawnPoint.RangeX} rangeY={spawnPoint.RangeY}");
+            _spawnFailures++; // one line per map at the start, see InitializeAsync
             return false;
         }
 
-        if ((monster.Proto.AiFlag & EAiFlags.NO_MOVE) == EAiFlags.NO_MOVE)
+        monster = candidate;
+        monster.PositionX = x;
+        monster.PositionY = y;
+        if (noMove)
         {
             var compassDirection = (int)spawnPoint.Direction - 1;
             if (compassDirection < 0 || compassDirection > (int)Enum.GetValues<ESpawnPointDirection>().Last())

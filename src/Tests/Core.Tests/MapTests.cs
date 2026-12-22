@@ -9,6 +9,7 @@ using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Monsters;
@@ -27,6 +28,7 @@ namespace Core.Tests;
 public class MapTests
 {
     private SpawnPoint[] _spawnPoints = [];
+    private Func<Coordinates, EMapAttributes> _ground = _ => EMapAttributes.NONE; // what the map says of each cell
     private int _failingMonster; // the n-th monster to spawn from now on throws, once
     private readonly FakeTimeProvider _timeProvider = new();
     private readonly ServerClock _clock;
@@ -49,7 +51,7 @@ public class MapTests
                 var mock = Substitute.For<IMonsterManager>();
                 mock.GetMonster(Arg.Any<uint>()).Returns(call => _failingMonster > 0 && --_failingMonster == 0
                     ? throw new InvalidOperationException("no proto")
-                    : new MonsterData { Id = call.Arg<uint>(), TranslatedName = "TestMonster" });
+                    : new MonsterData { Id = call.Arg<uint>(), TranslatedName = "TestMonster", Type = call.Arg<uint>() == Metin ? EEntityType.STONE : EEntityType.MONSTER });
                 return mock;
             })
             .AddSingleton(Substitute.For<IAnimationManager>())
@@ -132,6 +134,8 @@ public class MapTests
         var cacheManager = provider.GetRequiredService<ICacheManager>();
         var spawnPointProvider = provider.GetRequiredService<ISpawnPointProvider>();
         var attributeProvider = provider.GetRequiredService<IMapAttributeProvider>();
+        attributeProvider.GetAttributesAsync(Arg.Any<string>(), Arg.Any<Coordinates>(), Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult<IMapAttributeSet?>(new Ground(c => _ground(c))));
         var dropProvider = provider.GetRequiredService<IDropProvider>();
         var server = provider.GetRequiredService<IServerBase>();
         server.Clock.Returns(_clock);
@@ -644,6 +648,107 @@ public class MapTests
         var entity = Substitute.For<IEntity>();
         entity.Vid.Returns(vid);
         return entity;
+    }
+
+    private const uint Metin = 8001;
+
+    private sealed class Ground(Func<Coordinates, EMapAttributes> at) : IMapAttributeSet
+    {
+        public EMapAttributes GetAttributesAt(Coordinates coords) => at(coords);
+    }
+
+    private async Task StartAsync(params SpawnPoint[] points)
+    {
+        _spawnPoints = points;
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        await _world.InitAsync();
+        _world.Update(Tick());
+    }
+
+    private void Wave(int seconds)
+    {
+        var ctx = Tick(seconds * 1000);
+        _events.Update(ctx);
+        _world.Update(ctx);
+    }
+
+    private int Warnings() => _logger.ReceivedCalls().Count(c => c.GetMethodInfo().Name == "Log" && c.GetArguments()[0] is LogLevel.Warning);
+
+    /// <summary>S2-73: blocked ground is refused where the monster would stand; with no free ground nothing is born and the map says so once</summary>
+    [Fact]
+    public async Task Spawn_OnlyBlockedGround_NothingIsBorn_AndTheMapLogsOneLineAsync()
+    {
+        _ground = _ => EMapAttributes.BLOCK;
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = 101, X = 500, Y = 500 },
+            new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = 101, X = 600, Y = 600 });
+
+        _map.Entities.Should().BeEmpty();
+        Warnings().Should().Be(1, "one line per map at the start, not one per spawn point");
+    }
+
+    [Theory]
+    [InlineData(EMapAttributes.BLOCK)]
+    [InlineData(EMapAttributes.OBJECT)]
+    [InlineData(EMapAttributes.NON_PVP)] // a safe zone
+    public async Task Spawn_HalfTheGroundIsNotFree_TheMonsterStandsOnTheFreeHalfAsync(EMapAttributes flag)
+    {
+        _ground = c => c.X < 50000 ? flag : EMapAttributes.NONE;
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = 101, X = 500, Y = 500 });
+
+        _map.Entities.OfType<MonsterEntity>().Should().NotBeEmpty().And.OnlyContain(x => x.PositionX >= 50000);
+    }
+
+    [Fact]
+    public async Task Spawn_AMetin_NeedsFreeGroundTooAsync()
+    {
+        _ground = _ => EMapAttributes.BLOCK;
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = Metin, X = 500, Y = 500 });
+        _map.Entities.Should().BeEmpty("a metin on blocked ground cannot be reached by a sword");
+    }
+
+    [Fact]
+    public async Task Spawn_AMetinOnFreeGround_IsBornAsync()
+    {
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = Metin, X = 500, Y = 500 });
+
+        _map.Entities.OfType<MonsterEntity>().Should().ContainSingle().Which.IsStone.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Spawn_ASingleMonsterThatFoundNoPlace_IsTriedAgainAfterItsRespawnTimeAsync()
+    {
+        _ground = _ => EMapAttributes.BLOCK;
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = 101, X = 500, Y = 500, RespawnTime = 5 });
+        _map.Entities.Should().BeEmpty();
+
+        _ground = _ => EMapAttributes.NONE; // the retry only needs the ground
+        Wave(4);
+        _map.Entities.Should().BeEmpty("not before its respawn time");
+        Wave(2);
+        _map.Entities.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Spawn_AGroupWhoseLeaderFoundNoPlace_IsTriedAgain_AndNotTwiceAsync()
+    {
+        _ground = _ => EMapAttributes.BLOCK;
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.GROUP, Monster = 101, X = 500, Y = 500, RespawnTime = 5 });
+        _map.Entities.Should().BeEmpty();
+
+        _ground = _ => EMapAttributes.NONE;
+        Wave(6);
+        _map.Entities.Should().HaveCount(3, "the leader and its two members");
+        Wave(20);
+        _map.Entities.Should().HaveCount(3, "a group that stands is not spawned again");
+    }
+
+    [Fact]
+    public async Task Spawn_FreeGround_ChangesNothing_AndNothingIsLoggedAsync()
+    {
+        await StartAsync(new SpawnPoint { Type = ESpawnPointType.GROUP, Monster = 101, X = 500, Y = 500 });
+
+        _map.Entities.Should().HaveCount(3);
+        Warnings().Should().Be(0);
     }
 
     private TickContext Tick(double elapsedMilliseconds = 0)
