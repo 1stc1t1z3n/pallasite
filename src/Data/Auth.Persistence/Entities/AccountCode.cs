@@ -65,6 +65,29 @@ public class AccountEvent
     {
         builder.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(x => new { x.AccountId, x.At });
+        builder.HasIndex(x => x.At); // the purge by time
+    }
+}
+
+/// <summary>
+/// A login of an account, for its owner to see (ADR-007, accesses): when, and whether the password was right. No address: nothing
+/// that identifies where from is kept or shown. Rows older than <see cref="KeepDays"/> are deleted by time.
+/// </summary>
+[Table("account_logins")]
+public class AccountLogin
+{
+    public const int KeepDays = 90;
+
+    public Guid Id { get; init; }
+    public Guid AccountId { get; init; }
+    public DateTime At { get; init; }
+    public bool Succeeded { get; init; }
+
+    internal static void Configure(EntityTypeBuilder<AccountLogin> builder, DatabaseFacade database)
+    {
+        builder.HasOne<Account>().WithMany().HasForeignKey(x => x.AccountId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.AccountId, x.At });
+        builder.HasIndex(x => x.At); // the purge by time
     }
 }
 

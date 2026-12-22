@@ -402,7 +402,7 @@ public partial class ItemDropPersistenceTests
     // ---- the last step looks at the real state
 
     [Fact]
-    public async Task NoRoom_ForTheRealSizeOfTheItems_TheTradeIsCancelled_NothingChanges()
+    public async Task NoRoom_ForTheRealSizeOfTheItems_TheTradeStaysOpen_NothingChanges()
     {
         await GetReadyToTradeAsync(gold: 10);
         var big = await HoldAsync(_player, THREE);
@@ -413,8 +413,11 @@ public partial class ItemDropPersistenceTests
 
         await BothAcceptAsync();
 
-        TradeIsOver();
-        ChatsOf(_connection).Should().Contain("A troca foi cancelada: Other não tem espaço no inventário.");
+        _player.Trade.Should().NotBeNull("the window stays open");
+        _other.Trade.Should().NotBeNull();
+        RepliesOf(_connection).Should().NotContain(r => r.Event == ExchangeEvent.End);
+        RepliesOf(_connection).Last().Event.Should().Be(ExchangeEvent.Accept, "the acceptances are taken back");
+        ChatsOf(_connection).Should().Contain(c => c.StartsWith("A troca continua aberta: Other não tem espaço", StringComparison.Ordinal));
         await NothingChangedAsync(big, big.Position, 10, 0);
         _other.Inventory.Items.Should().NotContain(big);
     }

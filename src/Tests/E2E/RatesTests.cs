@@ -1,4 +1,4 @@
-using System.Net.Http.Headers;
+﻿using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using AwesomeAssertions;
@@ -57,9 +57,9 @@ public sealed class RatesTests
 
         await TestServer.KillAsync(bot, player, dog, ct, 0);
 
-        // 15 XP of the dog x2.5, cut: 37
+        // 15 XP of the dog x2.5 is 37, and a kill gives at most a tenth of the 300 that level 1 needs (BAL-04)
         var points = await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, HeadlessClient.DefaultTimeout, ct);
-        points.Points[(int)EPoint.EXPERIENCE].Should().Be(37);
+        points.Points[(int)EPoint.EXPERIENCE].Should().Be(30);
 
         Bands(await StatusAsync(server, ct)).Should().Equal((1, 250), (70, 200), (99, 100));
     }
@@ -72,6 +72,9 @@ public sealed class RatesTests
         await server.InitializeAsync();
         var status = await StatusAsync(server, ct);
         Bands(status).Should().Equal((0, 100));
+        var rates = status.GetProperty("rates");
+        (rates.GetProperty("item").GetInt32(), rates.GetProperty("goldDrop").GetInt32(), rates.GetProperty("goldAmount").GetInt32())
+            .Should().Be((100, 100, 100), "no configuration: x1");
         status.GetProperty("sash").GetProperty("maxAbsorption").GetInt32().Should().Be(20);
     }
 

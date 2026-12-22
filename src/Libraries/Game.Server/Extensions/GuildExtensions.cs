@@ -52,4 +52,20 @@ public static class GuildExtensions
         return allPlayers
             .Where(p => p.Player.GuildId == guildId);
     }
+
+    /// <summary>
+    /// The row of the database decides: a message of another process can be lost, so a guild action asks whether the
+    /// player is still in the guild the memory says. If not, the player is refreshed and the action stops.
+    /// </summary>
+    public static async Task<bool> IsStillMemberAsync(this IPlayerEntity player, IGuildManager guilds,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(guilds);
+        var row = await guilds.GetGuildForPlayerAsync(player.Player.Id, token);
+        if (row?.Id == player.Player.GuildId) return true;
+        await player.RefreshGuildAsync();
+        player.SendText(Texts.GuildNotMember);
+        return false;
+    }
 }

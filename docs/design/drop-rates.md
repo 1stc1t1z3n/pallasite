@@ -1,0 +1,38 @@
+# Server rates of items and yang (BAL-01)
+
+`Game:Rates:Item`, `GoldDrop` and `GoldAmount`, in percent, each 100 (x1) unless configured, 0 to 100000, checked at start,
+shown in the management API's `GET /status` under `rates` next to `exp` (ADR-007). They are plain numbers, not per level range:
+the backlog asks for level ranges only for experience. The launch values are the owner's; the code and the launch profile
+change nothing.
+
+## Where each rate is applied (one function each)
+
+| Rate | Function | What it multiplies |
+|---|---|---|
+| `Item` | `DropProvider.CalculateDropPercentages` | The drop percentage of the kill (`delta`) that every item table reads: common, by monster group, level and etc drops, and the spirit stones of a metin. It is the last step of that chance, after the level difference, the premium, the gloves and the mall bonus; the range of the dice is untouched |
+| `GoldDrop` | `DropProvider.GoldDropPercent` | The chance that a kill drops yang, after the rank, the bonuses, the cap of 100 and the level difference. It is not capped again: the roll is 1 to 100 |
+| `GoldAmount` | `DropProvider.CalculateGoldDrops` (the pile) | The amount of each pile, after the lucky multipliers and the split into piles |
+
+All three go through `RatesOptions.Scale` (long, never negative, never wraps).
+
+## Places that create yang or items by chance, and the rate
+
+| Place | Rate |
+|---|---|
+| Monster kills (item tables, metin spirit stones) | `Item` |
+| Metin stone kills (they are monsters: the same tables and the stone's spirit stones) | `Item` |
+| Yang of a kill (monsters, stones, bosses) | `GoldDrop` and `GoldAmount` |
+| Chests and boxes | None exist in the core today; when one does it must go through the same function as a drop |
+| Quest rewards | Not chance: fixed items and yang. Not touched, on purpose: a rate would change what a quest promises |
+| Refine, sockets and skill books (random outcomes) | Not drops: they change an item or consume one. Not touched |
+| Yang a player drops, the shop, trades | Not created by chance. Not touched |
+| Experience | Its own rate, `Exp`, by level range |
+
+## Order with the daily event's percentage
+
+The features contract (ADR-008, not merged yet) lets a feature add a percentage to the chance of an item drop
+(`ItemDropChance`: the listeners' percentages are added, then limited). The order to keep when it is wired is: the chance of the
+kill with the player's bonuses, then the **server rate `Item`**, then the **percentage of the features** on that result, as
+`delta + delta * percentage / 100`. So a rate of x2 and an event of +50 % make x3 over the base chance. The experience (the
+`ExperienceGain` hook) follows the same order: the rate of `Exp`, then the event's percentage, the cap of a tenth of the level
+last.

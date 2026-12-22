@@ -37,6 +37,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private readonly IParserService _parserService;
     private readonly IFileProvider _fileProvider;
     private readonly DropOptions _options;
+    private readonly RatesOptions _rates;
     private readonly Random _random; // the DI's Random: SecureRandom in production, a fixed one in tests
 
     public DropProvider(ILogger<DropProvider> logger, IOptions<GameOptions> gameOptions, IItemManager itemManager,
@@ -46,6 +47,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         _random = random;
         _logger = logger;
         _options = gameOptions.Value.Drops;
+        _rates = gameOptions.Value.Rates;
         _itemManager = itemManager;
         _parserService = parserService;
         _fileProvider = fileProvider;
@@ -281,6 +283,10 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             _logger.LogDebug("Player has irremovable gloves OR removeable gloves and mall item bonus");
         }
 
+        // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
+        // item a monster or a stone drops by chance (docs/design/drop-rates.md)
+        deltaPercentage = RatesOptions.Scale(deltaPercentage, _rates.Item);
+
         var itemDropBonus = (int)Math.Min(100, player.GetPoint(EPoint.ITEM_DROP_BONUS));
 
         var empireBonusDrop = 0; // todo: implement server / empire rates
@@ -288,7 +294,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var dropRange = 4_000_000;
         dropRange = dropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
 
-        return ((int)Math.Clamp(deltaPercentage, 0, int.MaxValue), dropRange);
+        return ((int)Math.Clamp(deltaPercentage, 0, MaxDelta), dropRange);
     }
 
     /// <summary>
@@ -313,7 +319,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// <summary>
     /// Chance (1-100) that a kill drops gold, like the original's gold reward: the rank's percentage, the mall
     /// gold bonus, doubled by premium gold or the lucky gold ring, at most 100, then the level-difference table.
-    /// No empire gold privilege and no server rate here yet: both are 100% in the original's default.
+    /// Then the server rate of the chance (<c>Game:Rates:GoldDrop</c>). No empire gold privilege here yet.
     /// </summary>
     internal int GoldDropPercent(IPlayerEntity player, MonsterEntity monster)
     {
@@ -329,7 +335,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         }
 
         percent = Math.Min(percent, 100);
-        return (int)(percent * LevelDeltaPercent(player, monster, monster.Rank >= EMonsterLevel.BOSS) / 100);
+        percent = percent * LevelDeltaPercent(player, monster, monster.Rank >= EMonsterLevel.BOSS) / 100;
+        return (int)Math.Min(int.MaxValue, RatesOptions.Scale(percent, _rates.GoldDrop)); // the server rate: Game:Rates:GoldDrop
     }
 
     public ImmutableArray<GoldDrop> CalculateGoldDrops(IPlayerEntity player, MonsterEntity monster)
@@ -357,6 +364,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         void Add(long amount, int offsetX, int offsetY)
         {
+            amount = RatesOptions.Scale(amount, _rates.GoldAmount); // the server rate of the pile: Game:Rates:GoldAmount
             if (amount > 0)
             {
                 // gold needs no proto: it never becomes an inventory item, the pickup adds the amount to the gold
@@ -415,6 +423,17 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     #region Drop Calculations
 
+    /// <summary>
+    /// The one place where a chance of a table is multiplied by <paramref name="delta"/>: in <c>double</c>, cut down, and kept
+    /// between 0 and <see cref="int.MaxValue"/>, so a big server rate (<c>Game:Rates:Item</c>) saturates instead of wrapping to a
+    /// negative chance. A chance of 1 or more already passes every roll at <see cref="MaxDelta"/>.
+    /// </summary>
+    internal static int Chance(double tableChance, int delta, double factor) =>
+        (int)Math.Clamp(Math.Floor(tableChance * delta * factor), 0, int.MaxValue);
+
+    /// <summary>The dice range is 4,000,000 and a table chance is at least 1: past this delta every roll passes, so it is the most that counts</summary>
+    internal const int MaxDelta = 400_000_000;
+
     public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta,
         int range)
     {
@@ -425,12 +444,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var commonDrops = this.GetPossibleCommonDropsForPlayer(player, monster.Rank);
         foreach (var drop in commonDrops)
         {
-            var percent = (drop.Chance * delta) / 100;
+            var percent = Chance(drop.Chance, delta, 1.0 / 100);
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                var realPercent = percent / range * 100;
+                var realPercent = (double)percent / range * 100;
                 _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                     monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
             }
@@ -474,12 +493,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         {
             foreach (var drop in mobItemGroupDrops.Drops)
             {
-                var percent = drop.Chance * delta / 100;
+                var percent = Chance(drop.Chance, delta, 1.0 / 100);
                 var target = _random.Next(1, range + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
-                    var realPercent = percent / range * 100;
+                    var realPercent = (double)percent / range * 100;
                     _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                         monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
                 }
@@ -522,7 +541,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         if (mobDrops is not { IsEmpty: false }) return [];
 
         var items = new List<ItemInstance>();
-        var percent = 40000 * delta / mobDrops.MinKillCount;
+        var percent = Chance(40000.0 / mobDrops.MinKillCount, delta, 1);
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -569,7 +588,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
-                    var realPercent = percent / range * 100;
+                    var realPercent = (double)percent / range * 100;
                     _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                         monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
                 }
@@ -602,12 +621,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         var etcDrops = EtcDrops.Where(x => x.ItemProtoId == monster.Proto.DropItemId);
         foreach (var drop in etcDrops)
         {
-            var percent = drop.Multiplier * delta / 100;
+            var percent = Chance(drop.Multiplier, delta, 1.0 / 100);
             var target = _random.Next(1, range + 1);
 
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                var realPercent = percent / range * 100;
+                var realPercent = (double)percent / range * 100;
                 _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                     monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
             }
@@ -687,12 +706,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         if (spiritStoneId == 0) return [];
 
-        var percent = chance * delta * 400;
+        var percent = Chance(chance, delta, 400);
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))
         {
-            var realPercent = percent / range * 100;
+            var realPercent = (double)percent / range * 100;
             _logger.LogDebug("Drop chance for {Name} ({MobProtoId}) is {RealPercent}%",
                 monster.Proto.TranslatedName, monster.Proto.Id, realPercent);
         }

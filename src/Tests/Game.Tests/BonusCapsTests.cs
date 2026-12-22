@@ -23,6 +23,11 @@ public class BonusCapsTests
     [InlineData(EPoint.RESIST_SURA, 31, 30u)]
     [InlineData(EPoint.RESIST_SHAMAN, 31, 30u)]
     [InlineData(EPoint.RESIST_SHAMAN, 12, 12u)]
+    [InlineData(EPoint.BLOCK, 49, 49u)] // block and dodge: 50
+    [InlineData(EPoint.BLOCK, 50, 50u)]
+    [InlineData(EPoint.BLOCK, 100, 50u)]
+    [InlineData(EPoint.DODGE, 51, 50u)]
+    [InlineData(EPoint.DODGE, 15, 15u)]
     // not in the cap: races, monsters, stones, bosses, elements, penetration, critical
     [InlineData(EPoint.ATTACK_BONUS_ANIMAL, 80, 80u)]
     [InlineData(EPoint.ATTACK_BONUS_MONSTER, 80, 80u)]

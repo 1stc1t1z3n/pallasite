@@ -16,6 +16,26 @@ public static class Texts
         "Idioma: português.",
         "Language: English.");
 
+    public static readonly Text RefineOutcomeUnknown = new("refine.outcome-unknown",
+        "Não foi possível confirmar a melhoria: ela pode ter sido gravada. Vais ser desligado; ao entrares vês o resultado.",
+        "The upgrade could not be confirmed: it may have been saved. You will be disconnected; log in again to see the result.");
+
+    public static readonly Text TradesRefusedOn = new("trade.refuse-on",
+        "Recusas trocas: ninguém te pode abrir uma janela de troca.",
+        "You refuse trades: nobody can open a trade window with you.");
+
+    public static readonly Text TradesRefusedOff = new("trade.refuse-off",
+        "Voltas a aceitar trocas.",
+        "You accept trades again.");
+
+    public static readonly Text TradeRefusedBy = new("trade.refused-by",
+        "{0} não aceita trocas.",
+        "{0} does not accept trades.");
+
+    public static readonly Text TradeNoSpace = new("trade.no-space",
+        "A troca continua aberta: {0} não tem espaço no inventário. Tirem itens ou libertem espaço e aceitem de novo.",
+        "The trade stays open: {0} has no room in the bag. Take items out or make room, and accept again.");
+
     public static readonly Text BagFull = new("bag.full",
         "Não tens espaço no inventário.",
         "You have no room in your bag.");
@@ -94,6 +114,51 @@ public static class Texts
         "A pesquisa de lojas privadas ainda não está disponível.",
         "The private shop search is not available yet.");
 
+    // The storage (safebox) of the account (S2-60)
+    public static readonly Text StorageConflict = new("storage.conflict",
+        "O armazém mudou noutro sítio: o movimento foi recusado. Abre-o outra vez.",
+        "The storage changed elsewhere: the move was refused. Open it again.");
+
+    public static readonly Text StorageOpenElsewhere = new("storage.open-elsewhere",
+        "O armazém já está aberto noutra personagem da tua conta.",
+        "Your storage is already open on another character of your account.");
+
+    public static readonly Text StorageNotNow = new("storage.not-now",
+        "Não podes abrir o armazém agora.",
+        "You cannot open the storage now.");
+
+    public static readonly Text StorageLocked = new("storage.locked",
+        "Demasiadas palavras-passe erradas. O armazém fica bloqueado durante {0} minutos.",
+        "Too many wrong passwords. The storage is locked for {0} minutes.");
+
+    public static readonly Text StorageCannotStore = new("storage.cannot-store",
+        "Este item não pode ser guardado no armazém.",
+        "This item cannot be stored in the storage.");
+
+    public static readonly Text StorageBagFull = new("storage.bag-full",
+        "Não tens espaço no inventário.",
+        "You have no room in your inventory.");
+
+    public static readonly Text StorageBadPassword = new("storage.bad-password",
+        "A palavra-passe do armazém tem de ter entre 1 e {0} caracteres, sem espaços.",
+        "The storage password must be 1 to {0} characters, without spaces.");
+
+    public static readonly Text StoragePasswordChanged = new("storage.password-changed",
+        "A palavra-passe do armazém foi alterada.",
+        "The storage password was changed.");
+
+    public static readonly Text StorageFailed = new("storage.failed",
+        "O armazém não pôde ser gravado. Tenta outra vez mais tarde.",
+        "The storage could not be saved. Try again later.");
+
+    public static readonly Text MallNotAvailable = new("mall.not-available",
+        "A loja de itens ainda não está disponível.",
+        "The item shop storage is not available yet.");
+
+    public static readonly Text ShopStorageOpen = new("private-shop.storage-open",
+        "Fecha o armazém antes de visitar uma loja.",
+        "Close the storage before visiting a shop.");
+
     public static readonly Text ShopCannotOpen = new("private-shop.cannot-open",
         "Não podes abrir uma loja agora.",
         "You cannot open a shop now.");
@@ -170,6 +235,82 @@ public static class Texts
         "A loja fechou porque os itens mudaram.",
         "The shop closed because the items changed.");
 
+    // Duels by /pvp (S2-53)
+    public static readonly Text PvpNotFound = new("pvp.not-found",
+        "Jogador não encontrado.",
+        "Player not found.");
+
+    public static readonly Text PvpTooFar = new("pvp.too-far",
+        "{0} está longe de mais para um duelo: tem de estar no mesmo mapa e à vista.",
+        "{0} is too far away for a duel: they must be on the same map and in view.");
+
+    public static readonly Text PvpSameParty = new("pvp.same-party",
+        "Não podes desafiar {0} para um duelo: estão no mesmo grupo.",
+        "You cannot challenge {0} to a duel: you are in the same party.");
+
+    public static readonly Text PvpTargetBusy = new("pvp.target-busy",
+        "Já desafiaste {0} há pouco. Tenta outra vez daqui a pouco.",
+        "You challenged {0} a moment ago. Try again in a moment.");
+
+    public static readonly Text PvpAskerBusy = new("pvp.asker-busy",
+        "Aguarda alguns segundos antes de desafiar outra vez.",
+        "Wait a few seconds before challenging again.");
+
+    public static readonly Text PvpTooMany = new("pvp.too-many",
+        "Já tens {0} desafios à espera de resposta. Aguarda ou retira um com /pvp_refuse.",
+        "You already have {0} challenges waiting for an answer. Wait, or take one back with /pvp_refuse.");
+
+    public static readonly Text PvpBlocked = new("pvp.blocked",
+        "{0} não aceita duelos.",
+        "{0} takes no duels.");
+
+    public static readonly Text PvpBlockOn = new("pvp.block-on",
+        "Já não recebes desafios para duelos. /pvp_block volta a ativá-los.",
+        "You no longer get duel challenges. /pvp_block turns them back on.");
+
+    public static readonly Text PvpBlockOff = new("pvp.block-off",
+        "Voltas a receber desafios para duelos.",
+        "You get duel challenges again.");
+
+    public static readonly Text PvpAlreadyAsked = new("pvp.already-asked",
+        "Já desafiaste {0}. Aguarda a resposta.",
+        "You already challenged {0}. Wait for the answer.");
+
+    public static readonly Text PvpChallenged = new("pvp.challenged",
+        "{0} desafiou-te para um duelo. Usa /pvp {0} para aceitar ou /pvp_refuse {0} para recusar. O pedido expira em {1} segundos.",
+        "{0} challenged you to a duel. Use /pvp {0} to accept or /pvp_refuse {0} to refuse. The request expires in {1} seconds.");
+
+    public static readonly Text PvpChallengeSent = new("pvp.challenge-sent",
+        "Desafiaste {0} para um duelo.",
+        "You challenged {0} to a duel.");
+
+    public static readonly Text PvpStarted = new("pvp.started",
+        "O duelo com {0} começou!",
+        "The duel with {0} has begun!");
+
+    public static readonly Text PvpRefused = new("pvp.refused",
+        "{0} recusou o teu desafio.",
+        "{0} refused your challenge.");
+
+    public static readonly Text PvpRefusedYou = new("pvp.refused-you",
+        "Recusaste o desafio de {0}.",
+        "You refused the challenge of {0}.");
+
+    public static readonly Text PvpWithdrawn = new("pvp.withdrawn",
+        "{0} retirou o desafio.",
+        "{0} withdrew the challenge.");
+
+    public static readonly Text PvpWithdrawnYou = new("pvp.withdrawn-you",
+        "Retiraste o desafio a {0}.",
+        "You withdrew your challenge to {0}.");
+
+    public static readonly Text PvpNothingToRefuse = new("pvp.nothing-to-refuse",
+        "Não há nenhum desafio pendente com {0}.",
+        "There is no waiting challenge with {0}.");
+
+    public static readonly Text PvpExpired = new("pvp.expired",
+        "O desafio com {0} expirou.",
+        "The challenge with {0} expired.");
     // The guild manager: founding a guild and disbanding it (dialogue and the chat lines after the name window)
     public static readonly Text GuildManagerHello = new("guild.manager.hello",
         "Sou o responsável pelas guilds desta aldeia.\nFundar uma guild exige nível {0} e {1} Yang.",
@@ -214,11 +355,18 @@ public static class Texts
         "[Guild] Não foi possível fundar a guild. Não pagaste nada.",
         "[Guild] The guild could not be founded. You paid nothing.");
 
+    public static readonly Text GuildFoundBusy = new("guild.found.busy",
+        "[Guild] Não podes fundar uma guild durante uma troca ou numa loja.",
+        "[Guild] You cannot found a guild during a trade or in a shop.");
+
     public static readonly Text GuildFounded = new("guild.found.done",
         "[Guild] A guild {0} foi fundada. És o líder.", "[Guild] The guild {0} was founded. You are its leader.");
 
     public static readonly Text GuildDisbandNotLeader = new("guild.disband.not-leader",
         "Só o líder pode dissolver a guild.", "Only the leader can disband the guild.");
+
+    public static readonly Text GuildNotMember = new("guild.not-member",
+        "Já não pertences a essa guild.", "You are no longer in that guild.");
 
     public static readonly Text GuildDisbandNoGuild = new("guild.disband.no-guild",
         "Não pertences a nenhuma guild.", "You are not in a guild.");

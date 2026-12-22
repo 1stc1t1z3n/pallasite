@@ -43,4 +43,7 @@ public sealed class CacheManager : ICacheManager
         _defaultRedisStore.DelIfEqualsAsync(key, value, dependentKey, dependentValue);
     public ValueTask<string> SetAsync(string key, object item, TimeSpan expiry) =>
         _defaultRedisStore.SetAsync(key, item, expiry);
+
+    public ValueTask<bool> SetIfAbsentAsync(string key, object item, TimeSpan expiry) =>
+        _defaultRedisStore.SetIfAbsentAsync(key, item, expiry);
 }

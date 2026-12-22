@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222013220_AddFriends";
+    public override string LastMigrationId => "20261222042117_AddRankingIndexes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,33 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.AccountStorage", b =>
+            {
+                b.Property<Guid>("AccountId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<int>("FailedTries")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<byte>("Pages")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("PasswordHash")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("AccountId");
+
+                b.ToTable("AccountStorages");
+            });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.DeletedPlayer", b =>
             {
@@ -203,6 +230,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerId");
+
+                b.HasIndex("Level", "Experience", "Id")
+                    .IsDescending(true, true, false);
 
                 b.ToTable("Guilds");
             });
@@ -708,6 +738,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("GuildId");
 
+                b.HasIndex("Level", "Experience", "Id")
+                    .IsDescending(true, true, false);
+
                 b.ToTable("Players");
 
                 b.HasData(
@@ -892,6 +925,88 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("PlayerSkills");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.StorageItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<byte>("AttrType0")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType1")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType2")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType3")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType4")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType5")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("AttrType6")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue0")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue1")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue2")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue3")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue4")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue5")
+                    .HasColumnType("smallint");
+
+                b.Property<short>("AttrValue6")
+                    .HasColumnType("smallint");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("smallint");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("ItemId")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Position")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("Socket0")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Socket1")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Socket2")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId", "Position");
+
+                b.ToTable("StorageItems");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.YangMovement", b =>

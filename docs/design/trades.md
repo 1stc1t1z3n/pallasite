@@ -46,3 +46,10 @@ Window and cells, distance, no request step, yang that replaces the value, `Acce
 - `Troca concluída com {nome}.`
 
 Out of scope: won (F2-12).
+
+## After the first version (S2-42)
+
+- Setting the yang to 0 takes the offer back and tells the other player (it was ignored).
+- An item that leaves the bag in a trade takes its quick bar shortcut with it (`PlayerEntity.ClearShortcutsOf`, called where the clients are told).
+- With no room in a bag the window stays open: nothing moves, the acceptances are taken back and both players are told who has no room, so they can take something out and accept again (it was closed).
+- `/refuse_trade` toggles refusing to be asked for a trade, for the session. The options window of F2-25 will keep it with the character.

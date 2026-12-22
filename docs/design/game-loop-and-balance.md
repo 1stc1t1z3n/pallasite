@@ -17,7 +17,7 @@ formulas below are described in words.
    above level 100: the reference client's 120 is unreachable (more than 100,000 h).
 2. **Our server does not have an economy yet.** Monsters do not give gold (`MinGold`/`MaxGold` are
    in the model but not used). Selling to an NPC pays 5.15 times more than in the original and ignores the
-   stack amount. `GetMobItemRate` returns `100_000_000`, which overflows the `int` in the drop
+   stack amount. `GetMobItemRate` returned `100_000_000` (fixed in S1-68: it is 100 now), which overflowed the `int` in the drop
    calculation. Before opening a beta, this has to be fixed.
 3. **The original's drop data comes empty.** In the extracted package, `common_drop_item`,
    `etc_drop_item` and `drop_item_group` have 0 bytes. Spirit stones only drop from metins of
@@ -36,6 +36,10 @@ formulas below are described in words.
    - **Launch XP rate: ×2.5 from 1 to 69 and ×2 from 70 to 98** ("Yes, I accept the XP rate",
      2026-12-20): ~163 h to 75 and ~1,300 h of dedicated play to 99. It goes in the launch profile of
      `Game:Rates` (BAL-01); the code default stays ×1.
+6. **Experience rules worked out on 22 Dec 2026** (sections 2.4, 2.5 and 3.5): one level-difference table for every
+   monster, the one these hours were computed with; a death by a monster costs 3 % of the level, one time in three, with a
+   cap that follows the rate; and a +9 from level 45 up is rare by the original's chances, so what we tune is how many
+   scrolls drop.
 
    **Recommendation:** gold and drops at ×1 until there is telemetry. Metrics of yang and item inflow and outflow
    by source from the first day of the beta.
@@ -123,12 +127,12 @@ pass all the levels of the band):
 
 The XP of each kill follows these rules of the original (in words):
 - Mob XP × percentage by level difference. The table goes from 1 % (the mob is 15 or more
-  levels below) to 180 % (15 or more above); it is worth 100 % at the same level and at the two levels
-  immediately below. Bosses have a table of their own, harsher below the player's level.
+  levels below) to 180 % (15 or more above); it is worth 100 % at the same level and one level
+  below. The same table is used for bosses: the harsher boss table only counts for gold and item drops.
 - Premium, ring and event multipliers, and then the server rate (100 % by default).
 - **Cap per kill:** at most 1/10 of the XP missing for the next level.
 - Split among the attackers according to damage and by party (distribution table by level).
-- Dying takes away a percentage of the level's XP (table per level).
+- Dying to a monster may take away a percentage of the level's XP (section 2.5).
 - Status points: 1 for every quarter of the level, 3 per level, **only up to 90**.
 
 ### 2.2 Model of hours to 99
@@ -191,6 +195,169 @@ also computes (`--exp-rates`): ×2 on everything gives 187 h and 1,323 h; ×2.5 
 150 h and 1,256 h.
 
 It is still old-school: 99 is rare and 90–99 is the longest phase, but it fits in a year of play.
+
+### 2.4 Experience by level difference: which table
+
+Computed on 22 Dec 2026 with `docs/design/experience_model.py`, the hunting model of section 2.2 reduced to experience.
+It gives the same 1,299 h (dedicated) and 2,206 h (casual) as the study.
+
+**What the approved hours assumed.** Three tables were going around, and they only differ in part:
+
+| Monster against the player | Today's code (every monster) | Study (the reference server) | Public wiki of today's game |
+|---|---:|---:|---:|
+| 15 or more below | 1 % | 1 % | 1 % |
+| −11 | 15 % | 30 % | 30 % |
+| −10 | 30 % | 50 % | 50 % |
+| −8 | 90 % | 80 % | 80 % |
+| −5 | 93 % | 92 % | 92 % |
+| −1 and 0 | 99 % and 100 % | 100 % | 100 % |
+| +5 | 125 % | 125 % | 110 % |
+| +10 | 150 % | 150 % | 120 % |
+| 15 or more above | 180 % | 180 % | 130 % |
+
+The study used the middle one for all monsters. Below the player it is the wiki's; above the player it is today's code.
+It is already in our code as the normal table of the item drops (`Game:Drops:Delta`).
+
+**Hours by level range, alone, dedicated**, with the approved rates (×2.5 from 1 to 69, ×2 from 70 to 98). The wiki column
+is the same with the boss table for bosses, because bosses do not weigh (below):
+
+| Levels | Study's table (approved) | Today's code | Wiki's table |
+|---|---:|---:|---:|
+| 1–9 | 0.2 | 0.2 (0 %) | 0.2 (+8 %) |
+| 10–19 | 2.0 | 2.0 (+1 %) | 2.2 (+13 %) |
+| 20–29 | 5.2 | 5.2 (0 %) | 5.8 (+12 %) |
+| 30–39 | 9.8 | 9.8 (0 %) | 11.1 (+14 %) |
+| 40–49 | 18.8 | 18.8 (0 %) | 20.7 (+11 %) |
+| 50–59 | 23.1 | 23.2 (0 %) | 25.5 (+10 %) |
+| 60–69 | 39.4 | 39.4 (0 %) | 40.9 (+4 %) |
+| 70–79 | 212.0 | 224.7 (**+6 %**) | 221.5 (+5 %) |
+| 80–89 | 246.4 | 246.4 (0 %) | 280.2 (**+14 %**) |
+| 90–98 | 741.9 | 743.1 (0 %) | 752.1 (+1 %) |
+| **1 to 99** | **1,299** | **1,313 (+1.1 %)** | **1,360 (+4.7 %)** |
+
+The casual profile moves by about the same percentages (2,206, 2,230 and 2,313 h).
+
+**In a party**, total hours from 1 to 99 for each member, all of the same level, with the party bonus of
+`party-experience.md` (without its 5 points after 30 minutes):
+
+| Members | How they hunt | Study's table | Today's code | Wiki's table |
+|---:|---|---:|---:|---:|
+| 2 | each on a pack, in range of each other | 1,159 | 1,172 | 1,214 |
+| 4 | same | 1,031 | 1,042 | 1,080 |
+| 8 | same | 649 | 656 | 680 |
+| 4 | same, monsters up to 15 levels above | 878 | 879 | 940 (+7 %) |
+| 2 | all on the same pack | 1,782 | 1,800 | 1,866 |
+| 4 | all on the same pack | 2,688 | 2,714 | 2,815 |
+| 8 | all on the same pack | 3,036 | 3,049 | 3,176 |
+
+A real party is somewhere between the two ways of hunting. On the same pack the monsters die so fast that walking takes
+most of the time, so against ordinary monsters a party only pays if it spreads. At best, a full party halves the approved
+hours: that comes from the bonus table, not from the level difference. With everybody at one level, sharing by level and
+in equal parts give the same.
+
+**Bosses do not move the pace.** A boss of the player's level is worth about 0.3 to 3 minutes of hunting (the median of
+each range from 40 up; the best one, 28 minutes). The two tables differ only below the player, by at most 20 points.
+
+**Decision.**
+1. Experience uses **the study's table for every monster, bosses included**. It keeps the approved pace, it corrects the
+   6 % that 70–79 is slower today, and it is what the reference server does. BAL-04 asked for a boss table on experience
+   too: that was a mistake of this study, the boss table is for gold and drops.
+2. **Not the wiki's table above the player.** It describes today's game, whose maximum is 120. It would make 10 to 59 and
+   80 to 89 more than 10 % slower. If it were wanted anyway, ×2.7 up to 69 and ×2.1 from 70 bring the total back
+   (1,293 h), but 80–89 stays 8 % slower; to correct every range it takes about ×2.8 up to 59, ×2.6 at 60–69, ×2.1 at
+   70–79, ×2.3 at 80–89 and ×2.03 at 90–98.
+3. **Cap per kill: a tenth of the level, applied last**, after the server rate and on each member's share. The approved
+   hours already had it there. From 1 to 99 it costs less than 0.1 h.
+4. **Status points up to level 90**, as in the original. They do not touch the hours: the model's attributes already stop
+   at 90.
+
+**The cap on the first maps.** With the real monsters there, a monster of level 1 at ×2.5 is already cut (37 becomes 30), so level
+1 takes at least 10 kills instead of 8. Minutes to go from level 1 to 16, hunting only, on monsters up to 5 levels away
+(in brackets, levels 1 to 3):
+
+| | No cap | Cap after the rate | Cap before the rate |
+|---|---:|---:|---:|
+| Alone | 70.5 (1.1) | 71.4 (1.9) | 70.7 (1.2) |
+| Party of 2 | 63.0 (1.0) | 63.2 (1.2) | 63.0 (1.0) |
+| Party of 8, bonus of 100 % | 35.3 (0.5) | 35.3 (0.6) | 35.3 (0.5) |
+
+Alone it costs one minute, all of it in levels 1 to 5; a party of eight loses nothing, because each share is a
+quarter of the monster. Hunting monsters up to 10 levels away the cost alone is 1.7 minutes (3 %). The order matters little
+to the pace and a lot to the abuse: before the rate, one kill could give a quarter of a level up to 69 and a fifth from 70,
+and a character carried by strong friends would level in 4 or 5 kills instead of 10. **It stays after the rate.**
+
+### 2.5 Losing experience on death
+
+**In the original:** when a monster kills the player there is one chance in three of losing a share of the experience the
+next level needs. The wiki says 3 %; in the reference server it goes down with the level, from 5 % to 1 %. The cap is
+800,000. Nothing is lost below level 10, when another player kills, or when reviving in the city.
+
+**Does 800,000 still mean anything?** Yes: 3 % reaches it at level 58, and before that it never applies. But with our rates
+the same 800,000 is earned in half the time or less, so the cap has to grow with the rate to cost what it did.
+
+**Rule for us:**
+
+| Point | Value |
+|---|---|
+| When | A monster (or its poison or fire) kills a player of level 10 or more, and they **revive on the spot** |
+| Chance | 1 in 3 |
+| Share | 3 % of the experience the next level needs |
+| Cap | 800,000 × the server rate of that level: 2,000,000 up to 69 (reached at 68), 1,600,000 from 70 |
+| Floor | The experience of the level goes down to 0 at most: **a level is never lost**, nor status points already spent |
+| Never | Reviving in the city; killed by a player; in a duel, a guild war or the arena, even if a monster gives the last hit; at the maximum level |
+| Items | One halves the loss; the other avoids it and is only spent when there would have been one |
+| Leaving the game while dead | Counts as reviving on the spot. Otherwise logging out is the free way out |
+| Message | The player is always told: how much was lost, or that nothing was |
+
+**What it costs**, in minutes of hunting alone (dedicated). "On average" already counts the one in three:
+
+| Level | Hours of the level | Loss | When it happens | On average per death | Average with 800,000 fixed | Average with no cap |
+|---:|---:|---:|---:|---:|---:|---:|
+| 20 | 0.7 | 14,160 | 1.3 min | 0.4 min | 0.4 min | 0.4 min |
+| 50 | 1.9 | 460,200 | 3.5 min | 1.2 min | 1.2 min | 1.2 min |
+| 75 | 25.4 | 1,600,000 | 17.8 min | 5.9 min | 3.0 min | 15.3 min |
+| 95 | 87.0 | 1,600,000 | 5.5 min | 1.8 min | 0.9 min | 52.2 min |
+
+It is a real choice: a few minutes at risk, or the walk back from the city. Without a cap, a loss at 95 would cost 2.6 h
+and nobody would revive on the spot. Level 75 is the dearest because it is in the content hole (section 2.2); it goes down
+when BAL-12 fills it. The approved hours do not count deaths. One death per hour, always revived on the spot, adds 2 % at
+level 50, 10 % at 75 and 3 % at 95; whoever revives in the city loses no experience.
+
+### 2.6 The launch curve: `exp.csv`
+
+The file the server ships with is `src/Libraries/Game.Server/Data/exp.csv`, 99 levels, written by `docs/design/experience_curve.py`
+(BAL-10). The curve is our own: level 1 needs 300 and each level needs a fixed percentage more than the one before. The
+percentage changes every ten levels, and the numbers are rounded to three digits:
+
+| Levels | 2–9 | 10–19 | 20–29 | 30–39 | 40–49 | 50–59 | 60–69 | 70–79 | 80–89 | 90–99 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| More per level | 78 % | 28 % | 19.5 % | 11.5 % | 9 % | 7.5 % | 9.5 % | 11.5 % | 12.5 % | 8.5 % |
+
+Level 90 adds a step of 25 %, once: the last stretch is meant to be felt, and without it the last levels would not fit in a
+signed 32-bit number (the largest is 2.07 billion).
+
+| Levels | Total against the original | Hours with the original's curve | Hours with ours |
+|---|---:|---:|---:|
+| 1–9 | 0.0 % | 0.2 | 0.2 (0 %) |
+| 10–19 | +1.2 % | 2.0 | 2.0 (+1 %) |
+| 20–29 | +0.4 % | 5.2 | 5.0 (−3 %) |
+| 30–39 | +1.5 % | 9.8 | 10.0 (+3 %) |
+| 40–49 | +0.9 % | 18.8 | 18.8 (0 %) |
+| 50–59 | +1.2 % | 23.1 | 23.3 (+1 %) |
+| 60–69 | +0.2 % | 39.4 | 39.5 (0 %) |
+| 70–79 | −1.1 % | 212.0 | 217.7 (+3 %) |
+| 80–89 | 0.0 % | 246.4 | 242.9 (−1 %) |
+| 90–98 | +0.3 % | 741.9 | 739.4 (0 %) |
+| **1 to 99** | **+0.1 %** | **1,299** | **1,299 (0 %)** |
+
+Hours alone, dedicated, approved rates and the table of section 2.4. Level 75 takes 165 h (163 before), 90 takes 559 h (557), and
+the casual profile 2,203 h (2,206). Only the totals follow the original: a single level can be up to 37 % below (level 3)
+or 34 % above (level 90). The loss on death of section 2.5 keeps its cost: 1.2, 3.6, 17.8 and 5.5 minutes at levels 20, 50, 75 and 95.
+
+**Where the server takes it.** Today, only from `exp.csv` in the operator's data folder, which git ignores; without it there
+are no levels. Until that changes, copy the file there, as with the bonus tables. Proposal for the `gameplay-engineer`: build
+this file into the server and use it when the data folder has none, so that a new installation has levels from the start and
+the operator's own file still wins.
 
 ---
 
@@ -280,15 +447,57 @@ fix goes in a separate PR; items BAL-01 to BAL-06 keep the rest (configuration a
 | Gold from monsters | **Does not exist.** `MonsterData.MinGold`/`MaxGold` are loaded and never used |
 | Sale to NPC | `Shop.SellAsync` pays `proto.SellPrice` (the shop price column) once per stack: **5.15 times the original** on single items (+0 weapon of 61–90: 576,000 against 112,000) and **amount ignored** on stacks (200 potions are worth one) |
 | Purchase from NPC | `BuyPrice × count` or the shop price: correct |
-| Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returns **100,000,000** without premium (and 100 with premium, the wrong way round). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
+| Drop formula | The same as the original in structure (`DropProvider`), but `PlayerEntity.GetMobItemRate()` returned **100,000,000** without premium (fixed in S1-68: it is 100 now). `delta × 100,000,000` overflows the `int`: with delta 100 it gives ~14 M (always passes); with delta 85 it gives a negative number (never passes). The `Game:Drops:Delta` tables come empty by default and no configuration in the repo defines them: `MinMax(0, x, -1)` gives −1 and every mob kill throws `ArgumentOutOfRangeException` in `CalculateDrops` |
 | Metin stones | Implemented like the original; `MetinStones`/`SpiritStones` empty by default |
 | Server rates (XP, gold, items) | The XP rate by level range exists (`Game:Rates:Exp`, BAL-01); gold and item rates do not (`// todo: implement server rates`) |
-| XP table | `exp.csv` outside the repo; the maximum level is the number of rows |
-| XP % by level difference | `ExperienceConstants` uses **the boss table** for all mobs (from −5 to −15 it gives less than the original for normal mobs, for example 30 % instead of 50 % at −10) |
-| XP cap per kill (1/10 of the level) | Does not exist |
+| XP table | `exp.csv` in the data folder; the maximum level is the number of rows. Ours for launch is `src/Libraries/Game.Server/Data/exp.csv` (section 2.6) |
+| XP % by level difference | One table for every monster, bosses included, the same as the item drops (BAL-04, `docs/design/exp-rules.md`; 50 % at −10) |
+| XP cap per kill (1/10 of the level) | Done (BAL-04, `docs/design/exp-rules.md`): after the rate, per member's share |
 | XP sharing (damage, party) | Party half: see `docs/design/party-experience.md`; the split by damage between attackers does not exist: the last attacker takes everything |
-| Status points | 3 per level **without the cap at 90** |
+| Status points | Capped at level 90 (BAL-04); a character above it keeps what it has |
 | Refining, sash, trades, private shops | Do not exist (Phase 2, F2-04, F2-10) |
+
+### 3.5 What an upgrade costs
+
+The chances are the original's and are not changed. The figures come from the server's private data
+(`refine_proto.txt`) with the same script. The website's calculator is right: a weapon like the Poison Sword from +0 to
++9 takes on average **2,756 swords** at the blacksmith, where a failure destroys the item, or **1,184 blessing scrolls**,
+where it takes one level. Most weapons and armors from about level 45 to 75 have these chances. Those below are far easier.
+
+Average from +0, counting the item that succeeds:
+
+| Up to | Items of level 45–75 at the blacksmith | Yang | Blessing scrolls | Yang (without the scrolls) | Items of level 25–42: blacksmith / scrolls |
+|---|---:|---:|---:|---:|---:|
+| +5 | 7 | 0.12 M | 13 | 0.10 M | 2 / 7 |
+| +6 | 17 | 0.37 M | 23 | 0.27 M | 4 / 10 |
+| +7 | 55 | 1.4 M | 50 | 0.8 M | 8 / 15 |
+| +8 | 276 | 7.4 M | 162 | 3.4 M | 20 / 25 |
+| +9 | **2,756** | **76 M** | **1,184** | **28.5 M** | 68 / 52 |
+
+- It is an average, not a promise: 37 % of those who spend 2,756 swords still have no +9.
+- With scrolls, 1,022 of the 1,184 go on the last step, from +8 to +9.
+- The scrolls with chances of their own change everything: 96 of the better type are enough for the +9, and 480 of the
+  other. One of the better type is worth about 12 blessing scrolls, so it has to be rarer in that proportion.
+
+**Time for one player alone** (dedicated), with the 135,000 yang per hour of level 71–80 and the scrolls of section 5.2:
+
+| Up to | Hours for the scrolls at 1 every 3 h | At 1 per hour (proposal) | Hours for the yang |
+|---|---:|---:|---:|
+| +7 | 149 | 50 | 6 |
+| +8 | 487 | 162 | 25 |
+| +9 | **3,553** | **1,184** | 211 |
+
+At the blacksmith the yang alone takes 563 h, and with one sword found per hour (an assumption) the swords take 2,756 h.
+
+**Is it a sensible target for a launch?** As something rare for the whole server, yes. As a personal goal, not with one
+scroll every 3 h: 3,553 h is almost three times the way to 99, about two and a half years at 4 h per day. A normal player,
+at 2 h per day and finding scrolls at the same pace, would need almost five years.
+
+**Proposal for the drop table (BAL-09): one blessing scroll per hour from level 45, instead of one every 3 h.** Then +7 is
+a goal of about 50 h, +8 of about 160 h, and a +9 made alone takes about as long as the way from 75 to 99 (1,135 h). With
+200 players hunting 3 h per day, the whole server finds the scrolls for about one +9 every two days, if all go on that.
+The better scrolls stay out of the ordinary drops: only events and hard bosses. All of it is measured from the first day of
+the beta (section 5.4) before it goes up again.
 
 ---
 
@@ -463,7 +672,8 @@ To get there, when the systems are implemented:
 | Sale to NPC | price ÷ 5 − 3 % | **same as the original** | It is today the only source on our server, and at 5× it inflates before sinks exist |
 | Item drops | ×1 (no data) | **×1 over the new table** (5.2) | The new table is already designed for the intended pace |
 | Metin stones | 60 % from 25 to 70 | **60 %, extended to the metins from 75 to 105** (grade +2 to +4) | High-level metins give nothing in the reference client data; they are the best place to put the end-game stone source |
-| XP penalty on death | table per level | **same, and 0 in consented PvP** (`/pvp`, duel, arena) | Nobody should refuse a duel for fear of losing XP |
+| XP by level difference | normal table for every mob | **the same** (today: the boss table for every mob) | The approved hours were computed with it (section 2.4) |
+| XP penalty on death | table per level, cap of 800,000 | **1 in 3, 3 % of the level, cap of 800,000 × the rate; 0 in the city, to a player, in a duel, guild war or arena** (section 2.5) | It costs minutes, not hours; nobody should refuse a duel for fear of losing XP |
 
 ### 5.2 Drop targets per hour (for the new table, BAL-09)
 
@@ -476,14 +686,14 @@ delta 100, an entry of x % in the file gives x/400 per kill.
 | Skill book (of the class) | 20–60 | 1 every 2 h | ~1/1,800 | 1/40 on the map boss |
 | Skill book | 60–90 | 1 every 1.5 h | ~1/1,000 | 1/25 |
 | Soul stone (G → P) | 75+ | 1 every 25 h | ~1/17,500 | 1/200 on the dungeon boss |
-| Blessing scroll | 30+ | 1 every 3 h | ~1/2,500 | 1/50 |
+| Blessing scroll | 30+ | 1 every 3 h; **proposed on 22 Dec 2026: 1 per hour from 45** (section 3.5, waits for the owner) | ~1/2,500 (proposal: ~1/600 to 1/800) | 1/50 |
 | Refining materials (mob parts) | per map | 4 to 6 per hour | ~1/180 | 3 per boss |
 | Spirit stones | metins 25–105 | 1 every ~6 metins | — | 60 % per metin (the grade rises with the level) |
 
 When implementing each system:
-- **Refining (Phase 2 item 2):** the yang cost of +0 → +9 of a weapon of 75 should add up to ~8–12 h of
-  hunting gold of the band (1.1 to 1.6 M at 135,000/h), plus the scrolls and the materials above. The
-  +7 → +9 with a failure that destroys is the main mid-game sink.
+- **Refining (Phase 2 item 2):** ~8–12 h of hunting gold of the band (1.1 to 1.6 M at 135,000/h) is what a weapon of 75
+  costs from +0 to **+7** at the blacksmith, with the original's table. The +9 costs 28.5 M with blessing scrolls and
+  76 M at the blacksmith (section 3.5): it is the main sink of yang and is not to be lowered.
 - **Sash (F2-04):** keep the original's prices. The first grade 4 sash, from 12 % to 19 %, costs
   ~16 grade 1 sashes and ~2.4 M yang, about 11 h of gold of the 81–90 band. **With the decided 20 % cap**,
   the maximum sash costs ~139 grade 1 sashes and ~24 M yang (a 25 % one would cost ~230
@@ -503,7 +713,7 @@ When implementing each system:
 2. `ATTACK_BONUS` and `MAGIC_ATTACK_BONUS` in real percentage (multiply and then divide).
 3. The victim's hit rate with the attacker's level, as in the original, with a test and a comment
    explaining the choice.
-4. XP: the normal mobs' table for normal ones and the boss table for bosses; the 1/10 cap.
+4. XP: the normal table for every monster, bosses included (section 2.4); the 1/10 cap; the loss on death (section 2.5).
 
 ### 5.4 Economy metrics (telemetry, linked to S0-06)
 
@@ -537,13 +747,13 @@ Provisional ids (BAL-xx). The `producer` assigns the final ones and the sprint.
 | BAL-01 | Configurable server rates (`Game:Rates`, in %, documented in `game.md`): XP **per level band** (list of pairs starting level → rate, for example `Exp: [{From: 1, Rate: 250}, {From: 70, Rate: 200}]`), `GoldDrop`, `GoldAmount` and `Item`. The code default is 100 (×1) for everything; the launch profile (the `Game`'s `appsettings`) carries the XP rate decided on 2026-12-20 (×2.5 from 1 to 69, ×2 from 70 to 98). It includes the fix of `GetMobItemRate` (100 without premium; sums in `long`, no overflow); `Game:Drops:Delta` tables with default values so as not to index −1 | gameplay-engineer | S | Tests: with delta 85 and 100 the drop probability is the formula's (no overflow); premium does not reduce the rate; without `Delta` configured the kill does not throw; without configuration the XP of a kill is the ×1 one; with the launch profile, a kill at level 69 gives ×2.5 and at 70 gives ×2 (the 1/10 level cap applies after the rate) |
 | BAL-02 | Mob gold like the original: probability by rank × level difference × rate, amount between `GOLD_MIN` and `GOLD_MAX`, boss piles, 1 % of ×10; gold without an owner, as `AddGroundItem` already does. Depends on BAL-01 | gameplay-engineer | S | Tests by table (rank, level difference) with fixed random; 10,000 kills of a pawn of the same level give 20 % ± 1 % gold drops and the right average amount; E2E scenario: killing mobs drops yang that can be picked up |
 | BAL-03 | Sale to NPC like the original: shop price × amount (or amount ÷ price for items counted per unit), ÷ 5, − 3 % | gameplay-engineer | S | Tests: selling a weapon of price 1,000 gives 194; selling a stack of 200 pays for the 200; the S1-42 path (DB failure) stays green |
-| BAL-04 | XP like the original: normal vs boss table, cap of 1/10 of the level, status points only up to 90, XP penalty on death, 0 in consented PvP | gameplay-engineer | S | Tests by table: −10 levels gives 50 % on a normal mob and 30 % on a boss; a kill never gives more than 1/10 of the level; at level 91 there are no new points; dying in `/pvp` does not take XP |
+| BAL-04 | XP like the original: the normal level-difference table for every monster (section 2.4), cap of 1/10 of the level per kill, status points only up to 90, XP loss on death (section 2.5) | gameplay-engineer | S | Tests by table: −10 levels gives 50 %, −1 gives 100 % and +15 gives 180 %, on a normal mob and on a boss; a kill never gives more than 1/10 of the level, after the rate and per party member; at level 91 there are no new points; with a fixed draw, reviving on the spot takes 3 % up to 800,000 × the rate, never below 0 in the level, and losing and regaining it gives no extra status points; nothing is lost in the city, below level 10, to a player, in a duel, guild war or arena; logging out dead counts as reviving on the spot |
 | BAL-05 | XP split by damage and by party (party bonus by number of members and distribution by level), with the `game-designer`'s spec | gameplay-engineer (with game-designer) | M | Spec in the PR; tests: two attackers at 50/50 damage take half each; a party of 3 of the same level receives the spec's bonus; whoever is not near (outside the field of view) does not receive; E2E scenario with 2 bots in a party |
 | BAL-06 | Combat aligned with the original: raw critical on normal hits (penetration is already raw; the penetration resistance passive is added), `ATTACK_BONUS` in real percentage, hit rate with the attacker's level (written decision); soft cap on hits and magic defense behind options (`Game:Combat`), off by default. Together with S1-39 | gameplay-engineer (with game-designer) | M | Tests by table with values computed by the original formula: 30 % critical gives 30 % on normal hits; +30 % attack raises damage 30 %; with the options on, the cap and the magic reduction give the values of section 4.4 |
 | BAL-07 | Economy telemetry (table of section 5.4) in `GameServer.Meter`, without allocations on the tick, and inflation and concentration alerts | devops-sre (with gameplay-engineer) | M | The metrics show up in Prometheus/Aspire; a tick benchmark with the metrics does not regress more than 5 %; test: buying, selling and picking up gold moves the right counters; the alerts are documented |
 | BAL-08 | Extract the missing reference client data to the resources folder (outside the repo): `shop`, `shop_item`, `refine_proto` and `skill_proto` tables from the MySQL dump (part 002) and the server's drop files from the VM, if they are full there | persistence-engineer | S | Files in the reference server data (kept outside the repository)db/` with a note in the resources' `README`; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs |
 | BAL-09 | Own drop table (written by us, not copied): books, soul stone, scrolls, materials per map and metin stones from 75 to 105, with the targets of section 5.2, in the formats `DropProvider` reads. Depends on BAL-01 | balance-designer (with gameplay-engineer) | M | The files load without warnings; a simulation of 100,000 kills per band (script or test) stays within ±10 % of the targets per hour; no line copied from the original |
-| BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `exp.csv` with 99 rows generated by a script in `tools/analysis/`; the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
+| BAL-10 | Server `exp.csv` for launch: 99 levels with the original's curve (the numbers are a game curve, but they are generated by a formula of ours that approximates it to ±2 % per band) and the rates of section 5.1 by configuration. Maximum level 99 and XP rate decided by the owner on 2026-12-20 (record in the ROADMAP) | balance-designer (with game-designer) | S | `src/Libraries/Game.Server/Data/exp.csv` with 99 rows, generated by `docs/design/experience_curve.py` (section 2.6); the total per band stays within ±2 % of the table in section 2.1; with the rates, the model gives 75/90/99 within the targets of section 2.3 |
 | BAL-11 | Sash cap in F2-04: maximum absorption of 20 % (owner's decision, 2026-12-20) applied **on the server** (rule 3): on creating grade 4, on combining (no upgrades above 20 %) and on loading the item (a socket with more than 20 % becomes 20 %, with a log warning). The value stays in configuration (`Game:Sash:MaxAbsorption`, 20 by default). It goes into the F2-04 criteria | gameplay-engineer (with game-designer) | S | Tests: the grade 4 created never goes over 20 %; combining a 20 % sash is refused without charging yang; an item with 25 % in the DB loads at 20 %; the client receives the capped value; sash E2E scenario with the combination stopping at 20 % |
 | BAL-12 | Content hole at 70–78 (section 2.2): spiders 2 (mobs of level ~64) are below the player and the Exile caves 1 (~85) still 8 or more levels above; the 71–80 band takes 456 h against 110 h at 61–70. A map or dungeon around level 75 (mobs of 72 to 78), with a `game-designer` spec and `quest-designer` quests | game-designer (with quest-designer and balance-designer) | M | Spec with map or dungeon, mobs and levels; with the proposed spawns, the script's model gives the 71–80 band at most 1.5 times the hours of the 61–70 band (today 4.1 times) |
 
@@ -578,7 +788,9 @@ BAL-12 (map or dungeon of ~75, before the open beta)
   give the range. The `LevelReached` metric (5.4) replaces the model as soon as there are players.
 - The PvP model has no item bonuses, critical, control, movement or party buffs. It serves
   to compare rules and classes among themselves, not to predict real duels.
-- Refining costs and NPC shop prices: to be extracted (BAL-08).
+- Sections 2.4 and 2.5 are for hunting alone or in a party of one level, without quests, XP items or the 70–78 content of
+  BAL-12. In 3.5, how often a scroll or a sword is found is an assumption: there is no drop table yet.
+- NPC shop prices: to be extracted (BAL-08).
 - The skill formulas come from the client's skill table (read-only, evaluated by an evaluator
   with an allow list in the script). The server's `skill_proto` may have different cooldowns (see the note
   on Berserk in `docs/qa/reference-client-validation.md`).

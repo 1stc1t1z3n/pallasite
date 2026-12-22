@@ -105,6 +105,21 @@ public class RatesOptions
         return list[Math.Min(members - 2, list.Count - 1)];
     }
 
+    /// <summary>
+    /// The rate of the items that fall by chance, in percent (100 = x1): it multiplies the chance of every item drop of a
+    /// monster or a stone (<c>DropProvider.CalculateDropPercentages</c> is the one place). Not the experience: that is <see cref="Exp"/>.
+    /// </summary>
+    public int Item { get; set; } = 100;
+
+    /// <summary>The rate of the chance that a kill drops yang, in percent (100 = x1): <c>DropProvider.GoldDropPercent</c></summary>
+    public int GoldDrop { get; set; } = 100;
+
+    /// <summary>The rate of the amount of each pile of yang a kill drops, in percent (100 = x1): the pile in <c>DropProvider.CalculateGoldDrops</c></summary>
+    public int GoldAmount { get; set; } = 100;
+
+    /// <summary>A value times a rate in percent; in long, so a big rate cannot wrap around, and never below 0</summary>
+    public static long Scale(long value, int rate) => Math.Max(0, value) * Math.Clamp(rate, 0, MaxRate) / 100;
+
     /// <summary>The experience rate in percent for a character of this level</summary>
     public int ExpRateFor(uint level)
     {
@@ -122,7 +137,8 @@ public class RatesOptions
     public int ScaleExp(int exp, uint level) => (int)Math.Clamp(exp * (long)ExpRateFor(level) / 100, int.MinValue, int.MaxValue);
 
     /// <summary>Startup check: no negative rate or level</summary>
-    public bool IsValid => Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
+    public bool IsValid => Item is >= 0 and <= MaxRate && GoldDrop is >= 0 and <= MaxRate && GoldAmount is >= 0 and <= MaxRate &&
+                           Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
                            PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
 
@@ -318,13 +334,8 @@ public class DeltaChances
         105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180, // +1 .. +15
     ];
 
-    /// <summary>The original's table for the other monsters</summary>
-    public static readonly IReadOnlyList<uint> OriginalNormal =
-    [
-        1, 5, 10, 20, 30, 50, 70, 80, 85, 90, 92, 94, 96, 98, 100, // -15 .. -1
-        100, // 0
-        105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180, // +1 .. +15
-    ];
+    /// <summary>The table for the other monsters: the one of the experience of a kill too (<see cref="Pallasite.Core.Constants.ExperienceConstants.Table"/>)</summary>
+    public static readonly IReadOnlyList<uint> OriginalNormal = Pallasite.Core.Constants.ExperienceConstants.Table;
 
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<uint> Boss { get; set; } = [];
