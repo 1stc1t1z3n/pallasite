@@ -21,34 +21,32 @@ public class GuildCreateCommand : ICommandHandler<GuildCreateCommandOptions>
     {
         if (!Names.IsValid(context.Arguments.Name, 2, 12))
         {
-            context.Player.SendChatInfo("Guild name must be 2 to 12 letters or digits");
+            context.Player.SendText(Texts.Guild.InvalidName);
             return;
         }
 
         var penalty = await _guildManager.GetJoinPenaltyAsync(context.Player.Player.Id);
         if (penalty.DisbandDays > 0)
         {
-            context.Player.SendChatInfo(
-                $"[Guild] After disbanding a guild, you cannot create a new one for {penalty.DisbandDays} days.");
+            context.Player.SendText(Texts.Guild.CreateAfterDisband, penalty.DisbandDays);
             return;
         }
 
         if (penalty.WithdrawDays > 0)
         {
-            context.Player.SendChatInfo(
-                $"[Guild] After leaving a guild, you cannot create a new one for {penalty.WithdrawDays} days.");
+            context.Player.SendText(Texts.Guild.CreateAfterLeave, penalty.WithdrawDays);
             return;
         }
 
         if (await _guildManager.GetGuildByNameAsync(context.Arguments.Name) is not null)
         {
-            context.Player.SendChatInfo("Guild name already in use");
+            context.Player.SendText(Texts.Guild.NameInUse);
             return;
         }
 
         if (context.Player.Player.GuildId is not null)
         {
-            context.Player.SendChatInfo("Player already in a guild");
+            context.Player.SendText(Texts.Guild.AlreadyInAGuild);
             return;
         }
 
@@ -61,7 +59,7 @@ public class GuildCreateCommand : ICommandHandler<GuildCreateCommandOptions>
         catch (NameInUseException)
         {
             // the same answer as the name check: another create took it in between (the database decided)
-            context.Player.SendChatInfo("Guild name already in use");
+            context.Player.SendText(Texts.Guild.NameInUse);
             return;
         }
 

@@ -24,21 +24,20 @@ public class GuildLeaveCommand : ICommandHandler
 
         if (guildId is null)
         {
-            context.Player.SendChatInfo("You aren't member in any guild.");
+            context.Player.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
         var guild = await _guildManager.GetGuildByIdAsync(guildId.Value);
         if (guild is null)
         {
-            context.Player.SendChatInfo("Guild not found.");
+            context.Player.SendText(Texts.Guild.NotFound);
             return;
         }
 
         if (guild.OwnerId == playerId)
         {
-            context.Player.SendChatInfo(
-                "You can't leave the guild if you are the owner. You must disband the guild or transfer ownership.");
+            context.Player.SendText(Texts.Guild.OwnerCannotLeave);
             return;
         }
 

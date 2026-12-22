@@ -24,20 +24,20 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
 
         if (inviter.Player.GuildId is null)
         {
-            inviter.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+            inviter.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
         if (invitee is null)
         {
-            inviter.SendChatInfo("[Guild] Esse jogador não foi encontrado.");
+            inviter.SendText(Texts.Guild.PlayerNotFound);
             return;
         }
 
         // the original's message, though it is the inviter who is busy with a quest
         if (inviter.CurrentQuest is not null)
         {
-            inviter.SendChatInfo("[Guild] O outro jogador não pode receber convites neste momento.");
+            inviter.SendText(Texts.Guild.CannotReceiveInvites);
             return;
         }
 
@@ -48,13 +48,13 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
         if (!await _guildManager.HasPermissionAsync(inviter.Player.Id, GuildRankPermissions.ADD_MEMBER,
                 token))
         {
-            inviter.SendChatInfo("[Guild] Não tens permissão para convidar membros.");
+            inviter.SendText(Texts.Guild.NoInvitePermission);
             return;
         }
 
         if (inviter.Player.Empire != invitee.Empire)
         {
-            inviter.SendChatInfo("[Guild] Não podes convidar jogadores de outro império.");
+            inviter.SendText(Texts.Guild.OtherEmpire);
             return;
         }
 
@@ -65,7 +65,7 @@ public class GuildInviteHandler : IGamePacketHandler<GuildInviteIncoming>
         var penalty = await _guildManager.GetJoinPenaltyAsync(invitee.Player.Id, token);
         if (guild.GetJoinRefusal(invitee, penalty) is { } refusal)
         {
-            inviter.SendChatInfo(refusal);
+            inviter.SendText(refusal.Text, refusal.Days);
             return;
         }
 

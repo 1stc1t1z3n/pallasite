@@ -21,7 +21,7 @@ public class GuildRefreshCommentsHandler : IGamePacketHandler<GuildRefreshCommen
 
         if (guildId is null)
         {
-            ctx.Connection.Player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
+            ctx.Connection.Player.SendText(Texts.Guild.NotInGuild);
             return;
         }
 
