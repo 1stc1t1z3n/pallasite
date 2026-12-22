@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using Pallasite.Game;
 using Pallasite.Game.PlayerUtils;
 using Xunit;
 
@@ -49,6 +50,38 @@ public class ExperienceCurveTests
         {
             dir.Delete(true);
         }
+    }
+
+    [Theory]
+    [InlineData("100\n20x\n300\n", "line 2")]
+    [InlineData("100\n\n300\n", "line 2")]
+    [InlineData("", "no lines")]
+    public async Task AWrongFileInTheDataFolder_StopsTheStart_AndSaysWhichLine(string content, string expected)
+    {
+        var dir = Directory.CreateTempSubdirectory("exp");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(dir.FullName, "exp.csv"), content, TestContext.Current.CancellationToken);
+            using var files = new PhysicalFileProvider(dir.FullName);
+
+            var load = () => LoadAsync(files);
+
+            (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain(expected);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void TheFatalLoadError_IsFoundInsideTheExceptionsTheHostThrows()
+    {
+        var fatal = new FatalLoadException("wrong on line 2");
+        var wrapped = new AggregateException(new InvalidOperationException("x", new AggregateException(fatal)));
+
+        FatalLoadException.Find(wrapped).Should().BeSameAs(fatal);
+        FatalLoadException.Find(new InvalidOperationException("other")).Should().BeNull();
     }
 
     private sealed class ListLogger : ILogger<ExperienceManager>
