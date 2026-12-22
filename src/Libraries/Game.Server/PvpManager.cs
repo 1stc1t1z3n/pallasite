@@ -74,13 +74,30 @@ public sealed class PvpManager
     private readonly HashSet<uint> _blocked = []; // players who take no duels: kept while the process runs (ponytail: not saved, add it to the account if players ask)
 
     private readonly GuildWars.IGuildWarRules? _wars;
+    private readonly Matches.IMatches? _matches;
 
-    public PvpManager(IWorld world, EventSystem events, TimeProvider time, GuildWars.IGuildWarRules? wars = null)
+    public PvpManager(IWorld world, EventSystem events, TimeProvider time, GuildWars.IGuildWarRules? wars = null, Matches.IMatches? matches = null)
     {
+        _matches = matches;
         _world = world;
         _events = events;
         _time = time;
         _wars = wars;
+    }
+
+    /// <summary>In a match (any state): no duel, war point, murder or alignment comes of a death there</summary>
+    public bool InMatch(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return _matches?.Of(player.Player.Id) is not null;
+    }
+
+    /// <summary>Null if neither is in a match; else whether they are on one team of one</summary>
+    public bool? Teammates(IPlayerEntity a, IPlayerEntity b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return Matches.MatchRules.Teammates(_matches, a, b);
     }
 
     /// <summary>A kill in a guild war (a duel death is no war kill): the killer's guild scores. <c>true</c> if it was one.</summary>
@@ -283,6 +300,7 @@ public sealed class PvpManager
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(victim);
         if (attacker == victim) return false;
+        if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
         if (attacker.Empire != victim.Empire) return true;
 
