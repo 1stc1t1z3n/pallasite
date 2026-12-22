@@ -9,7 +9,7 @@ internal static class FinderPackets
     /// <summary>Sends to a connection that sent a packet of the finder, and to no other</summary>
     public static void Send<T>(PlayerEntity player, T packet) where T : Pallasite.Networking.IPacketSerializable
     {
-        if (player.Connection is GameConnection { UsesPartyFinder: true } connection) connection.Send(packet);
+        if (player.Connection is GameConnection { KnowsNewerPackets: true } connection) connection.Send(packet);
     }
 
     /// <summary>An ask of this player ended: told without a question, with request 0</summary>

@@ -96,7 +96,7 @@ internal sealed class PartyFinderHandler(PartyFinder finder) : IGamePacketHandle
     private static PlayerEntity? Begin(IGameConnection connection)
     {
         if (connection is not GameConnection game || connection.Player is not PlayerEntity player) return null;
-        game.UsesPartyFinder = true;
+        game.KnowsNewerPackets = true;
         return player;
     }
 
