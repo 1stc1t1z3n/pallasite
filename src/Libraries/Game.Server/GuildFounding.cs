@@ -84,6 +84,8 @@ internal static class GuildFounding
             return;
         }
 
+        // taken now: a refused write ends the session, which disposes its scope before the clean-up below runs
+        var scopes = player.Services.GetRequiredService<IServiceScopeFactory>();
         var guilds = player.Services.GetRequiredService<IGuildManager>();
         GuildData guild;
         try
@@ -148,7 +150,8 @@ internal static class GuildFounding
             {
                 try
                 {
-                    await guilds.AbandonGuildAsync(guild.Id, CancellationToken.None);
+                    using var scope = scopes.CreateScope(); // the player's own scope may be gone already
+                    await scope.ServiceProvider.GetRequiredService<IGuildManager>().AbandonGuildAsync(guild.Id, CancellationToken.None);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
