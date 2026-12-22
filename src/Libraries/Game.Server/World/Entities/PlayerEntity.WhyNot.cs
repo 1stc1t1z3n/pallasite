@@ -23,6 +23,9 @@ internal enum Activity
 
     /// <summary>Listing a party in the party finder, or asking to join one</summary>
     FindParty,
+
+    /// <summary>Being put in an arena match</summary>
+    Arena,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
@@ -33,6 +36,9 @@ internal enum Reason
 
     /// <summary>Not on a map, leaving, warping, the session or the connection ends: nobody is there to read a text</summary>
     Gone,
+
+    /// <summary>In an arena match: nothing else is done there</summary>
+    Match,
 
     /// <summary>A market request is in flight</summary>
     MarketBusy,
@@ -70,6 +76,7 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
     {
         Reason.Gone => null,
         Reason.Dead => Texts.Refusal.Dead,
+        Reason.Match => Texts.Refusal.Match,
         Reason.Trade => Texts.Refusal.Trade,
         Reason.Pending or Reason.MarketBusy or Reason.YangBusy => Texts.Refusal.Pending,
         _ => Texts.Refusal.Window,
@@ -88,6 +95,7 @@ public partial class PlayerEntity
     {
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
+        if (InMatch) return new Refusal(Reason.Match);
         if (MarketBusy) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);

@@ -10,6 +10,9 @@ public static partial class Texts
         public static readonly Text Dead = new("refusal.dead",
             "Não podes fazer isso enquanto estás morto.", "You cannot do that while you are dead.");
 
+        public static readonly Text Match = new("refusal.match",
+            "Não podes fazer isso durante um combate de arena.", "You cannot do that during an arena match.");
+
         public static readonly Text Trade = new("refusal.trade",
             "Acaba primeiro a troca.", "Finish the trade first.");
 
