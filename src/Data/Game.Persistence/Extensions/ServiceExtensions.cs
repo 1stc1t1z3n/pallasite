@@ -12,7 +12,19 @@ namespace Pallasite.Game.Persistence.Extensions;
 
 public static class ServiceExtensions
 {
-    public static IServiceCollection AddGameDatabase(this IServiceCollection services)
+    /// <summary>
+    /// Only the game's database context and the erasure of an account (the login server reaches the game's tables when it erases one): no save
+    /// queue, no staff log, no cleanup, which are the game server's own
+    /// </summary>
+    public static IServiceCollection AddGameErasure(this IServiceCollection services)
+    {
+        services.AddGameContext();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<GameAccountEraser>();
+        return services;
+    }
+
+    private static IServiceCollection AddGameContext(this IServiceCollection services)
     {
         services.AddPallasiteDatabase(HostingOptions.MODE_GAME);
         services.AddDbContext<MySqlGameDbContext>();
@@ -31,7 +43,14 @@ public static class ServiceExtensions
                     $"Cannot create db context for out of range provider: {options.Provider}")
             };
         });
+        return services;
+    }
+
+    public static IServiceCollection AddGameDatabase(this IServiceCollection services)
+    {
+        services.AddGameContext();
         services.AddScoped<IDbPlayerRepository, DbPlayerRepository>();
+        services.AddScoped<GameAccountEraser>();
         services.AddOptions<GmCommandLogOptions>().BindOptions(GmCommandLogOptions.CONFIG_SECTION)
             .ValidateDataAnnotations();
         services.TryAddSingleton(TimeProvider.System);

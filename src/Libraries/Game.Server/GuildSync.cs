@@ -1,3 +1,4 @@
+using Pallasite.Game.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -26,22 +27,13 @@ public interface IGuildSync
 internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes, ILogger<GuildSync> logger,
     SimulationThread? simulation = null, IWorld? world = null) : IGuildSync, ILoadable
 {
-    private const string Channel = "guild:changed";
+    private const string Channel = GuildChangedMessage.Channel;
     private readonly Guid _id = Guid.NewGuid();
-
-    internal sealed class Message
-    {
-        public Guid OwnerCore { get; set; }
-        public uint GuildId { get; set; }
-
-        /// <summary>The member to refresh; 0 for every member of the guild</summary>
-        public uint PlayerId { get; set; }
-    }
 
     public async Task LoadAsync(CancellationToken token = default)
     {
         var subscriber = cache.Shared.Subscribe();
-        subscriber.Register<Message>(Channel, OnMessage);
+        subscriber.Register<GuildChangedMessage>(Channel, OnMessage);
         subscriber.Listen();
         try
         {
@@ -60,9 +52,9 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
 
     /// <inheritdoc />
     public async Task AnnounceChangedAsync(uint guildId, uint playerId) =>
-        await cache.Shared.PublishAsync(Channel, new Message { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
+        await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
 
-    private void OnMessage(Message message)
+    private void OnMessage(GuildChangedMessage message)
     {
         if (message.OwnerCore == _id || world is null) return;
         void Refresh()
