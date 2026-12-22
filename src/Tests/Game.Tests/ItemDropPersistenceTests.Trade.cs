@@ -933,6 +933,46 @@ public partial class ItemDropPersistenceTests
     }
 
     private bool _overlapped;
+
+    // Two answers that change one player's yang at once lost one of them in the box test (PR 104). A refused trade
+    // with yang and the player's own refused yang write, answered together: the trade's answer changes no yang, a
+    // drop waits for the trade (refused at once), and the pickup's taking back is the only one left
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARefusedTradeWithYang_AndARefusedYangWrite_AnsweredTogether_LoseNothing(bool pickup)
+    {
+        await GetReadyToTradeAsync(gold: 1_000, otherGold: 100);
+        await Queue.FlushAsync();
+        await StartTradeAsync();
+        await SendAsync(_player, ExchangeAction.GoldAdd, 100);
+        await SendAsync(_other, ExchangeAction.GoldAdd, 30);
+        await SendAsync(_player, ExchangeAction.Accept);
+        var hold = HoldWrites("UPDATE", "Players", fail: true);
+        await SendAsync(_other, ExchangeAction.Accept);
+        await ReachedAsync(hold);
+        (_player.Player.Gold, _other.Player.Gold).Should().Be((930u, 170u), "the trade is in memory while it is written");
+
+        _player.Map = NewMap();
+        var other = pickup ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        hold.Gate.Set();
+#pragma warning disable VSTHRD003 // the task of this test, started above
+        try
+        {
+            await other;
+        }
+        catch (Exception e) when (e is DeadLetterException or WriteOutcomeUnknownException)
+        {
+        }
+#pragma warning restore VSTHRD003
+        await StopFailingAsync();
+        await Queue.FlushAsync();
+
+        (_player.Player.Gold + _other.Player.Gold).Should().Be(1_100u, "memory: the trade moves yang, the refused write is taken back once");
+        ((long)await GoldOfAsync(PLAYER_ID) + await GoldOfAsync(SECOND_PLAYER)).Should().Be(1_100, "the database: nothing of either");
+    }
+
     private readonly TaskCompletionSource _answered = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private sealed record TAwaitAnswer : TradeOp; // until the refused trade's answer has been held beside the steps
