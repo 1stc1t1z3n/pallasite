@@ -176,7 +176,9 @@ They can be on two processes, so the database decides. A purchase has three part
   (ADR-003, point 6). That is right for an error and wrong for "somebody was faster". The hold keeps the normal case away
   from the queue.
 - If the database takes longer than the hold and another buyer takes the listing, the seal of the first one changes no row
-  and the unit is refused: that session ends and the next login reads the database. Nothing is doubled.
+  and the unit is refused with the conflict that **keeps the session**, as the storage does (`StorageConflictException`): the
+  buyer gets a text, the yang and the item in memory go back as they were, and nothing is doubled. A lost hold never ends a
+  session; only a write whose outcome is unknown does.
 - **Withdrawing uses the same hold**, so a withdrawal and a purchase at the same moment have one winner.
 - A crash before the seal leaves everything as it was; after it, everything is done.
 
