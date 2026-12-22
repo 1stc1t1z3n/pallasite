@@ -820,6 +820,8 @@ In the "Pallasite:Game" `Meter`, which already exists (`GameServer.Meter`) and w
 | `Kills` | Counter | `map`, `rank` | Kills per hour and per map (validates the model) |
 | `PvpFightDuration` | Histogram (s) | `attacker_job`, `victim_job` | Real time to kill, against the targets of 4.4 |
 
+**As built (BAL-07).** The four counters are `YangCreated`, `YangDestroyed`, `ItemsCreated` and `ItemsDestroyed`, tagged only by `reason` (a `MoveReason`; no categories until somebody needs them), and the gauge is `YangOnline`: the yang of the players online now, the offline ones are not in it, so the alert of 1 % of the money supply stays out (it needs the database). `EconomyMeter` (`CorePluginAPI/Core/Models`) holds fixed `long[]` totals, one `Interlocked.Add` per count, nothing allocated. The lines of the movement log feed it when their batch is committed: a line with no owner before is made, with no owner after is destroyed, a transfer is neither; yang changes count by sign, except `Trade` and `PrivateShop`, where only what is left over in the operation (a fee) counts. The ground is part of the supply: a monster's drops are made at its death (`MobDrop`), what nobody picks up is destroyed when its time ends (`GroundExpired`), and what a player drops and another picks up is not counted (`Dropped`, `PickedUp`, `YangDropped`, `YangPickedUp` are left out). Measured: 20,000 kills of 7 counts each, median of 60 alternating pairs, 0.1 us more per kill, no allocation (`EconomyMeterTests`).
+
 Rules: the counters are incremented on the tick (without allocating: tags from a fixed set, like pre-created
 `TagList`s), and player names never go in the tags. The `devops-sre` alerts:
 weekly inflation (`YangCreated − YangDestroyed`) / `YangSupply` > 5 %; a source with
