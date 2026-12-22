@@ -440,11 +440,19 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         if (a.DeletionDueAt is not null)
         {
             var db = call.Services.GetRequiredService<AuthDbContext>();
-            a.DeletionDueAt = null;
+            if (!await TryCancelAsync(db, a.Id, call.Token)) return Reply("deletion-claimed");
             Event(db, a.Id, "deletion-cancelled");
             await db.SaveChangesAsync(call.Token);
         }
 
         return Reply("cancelled");
+    }
+
+    /// <summary>One conditional update: a claim taken after the account was read is not overridden. False when it changed nothing because of a claim</summary>
+    internal static async Task<bool> TryCancelAsync(AuthDbContext db, Guid id, CancellationToken token)
+    {
+        var changed = await db.Accounts.Where(x => x.Id == id && x.DeletionClaimedUntil == null && x.DeletionDueAt != null)
+            .ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionDueAt, (DateTime?)null), token);
+        return changed == 1 || !await db.Accounts.AnyAsync(x => x.Id == id && x.DeletionClaimedUntil != null, token);
     }
 }

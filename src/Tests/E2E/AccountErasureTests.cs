@@ -180,6 +180,48 @@ public sealed class AccountErasureTests : IAsyncLifetime
         command.Detail.Should().Be("(erased) not found");
     }
 
+    /// <summary>Whole names only and no matter the case: Gone10 and Banana stay when Gone1 and Ana go; 450 rows go through more than one batch; a repeat changes nothing more</summary>
+    [Fact]
+    public async Task TheNames_AreReplacedWholeAndInBatches_AndARepeatIsHarmlessAsync()
+    {
+        await SeedAsync();
+        await using (var scope = _server.Services.CreateAsyncScope())
+        {
+            var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "kick", Arguments = "gone1 and Gone10, GONE1.", Target = "Gone10", Detail = "Banana" });
+            for (var i = 0; i < 450; i++)
+                game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "say", Arguments = "x Gone1 y" });
+            await game.SaveChangesAsync();
+        }
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+
+        await using var check = _server.Services.CreateAsyncScope();
+        var db = check.ServiceProvider.GetRequiredService<GameDbContext>();
+        var first = await db.GmCommandLog.AsNoTracking().OrderBy(x => x.Id).FirstAsync();
+        first.Arguments.Should().Be("(erased) and Gone10, (erased).", "Gone10 is another name, whatever the case of the one that went");
+        first.Target.Should().Be("Gone10");
+        first.Detail.Should().Be("Banana");
+        (await db.GmCommandLog.AsNoTracking().CountAsync(x => x.Arguments == "x (erased) y")).Should().Be(450);
+
+        var eraser = check.ServiceProvider.GetRequiredService<GameAccountEraser>();
+        await eraser.ScrubNamesAsync(["Gone1", "Gone2"]);
+        (await db.GmCommandLog.AsNoTracking().OrderBy(x => x.Id).FirstAsync()).Arguments.Should().Be("(erased) and Gone10, (erased).");
+    }
+
+    /// <summary>The cancel is one conditional update: a claim taken after the account was read is not overridden</summary>
+    [Fact]
+    public async Task ACancel_NeverOverridesAClaimAsync()
+    {
+        var (gone, _) = await SeedAsync();
+        await using var scope = _server.Services.CreateAsyncScope();
+        var auth = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        await auth.Accounts.Where(x => x.Id == gone).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, DateTime.UtcNow.AddMinutes(10)));
+
+        (await Pallasite.Auth.AuthSiteAccountsModule.TryCancelAsync(auth, gone, CancellationToken.None)).Should().BeFalse();
+        (await auth.Accounts.AsNoTracking().SingleAsync(x => x.Id == gone)).DeletionDueAt.Should().NotBeNull("the claim wins");
+    }
+
     [Fact]
     public async Task ACutBetweenTheTwoDatabases_IsFinishedByTheNextRunAsync()
     {

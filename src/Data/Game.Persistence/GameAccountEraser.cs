@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
@@ -27,12 +28,76 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
     /// <summary>The guilds whose leader changed in the last <see cref="EraseAsync"/>: announce them once it has committed</summary>
     public System.Collections.ObjectModel.Collection<uint> LeadershipMoved { get; } = [];
 
+    /// <summary>Called after each batch of <see cref="ScrubNamesAsync"/>: the caller keeps its claim on the account alive while the step runs</summary>
+    public Func<CancellationToken, Task>? Heartbeat { get; set; }
+
+    private const int NameBatch = 200;
+
+    /// <summary>
+    /// The names of erased characters leave the staff logs: the target of a command, and the text of the commands and of the management
+    /// commands. Whole names only (Ana stays in Banana, Gone1 in Gone10), upper and lower case ignored, the same on every database: the
+    /// query only finds candidate rows (lower-cased on both sides) and the replacing is done here. Batches by id, each saved on its own,
+    /// and a row already done is left as it is, so it is safe to repeat after a cut.
+    /// </summary>
+#pragma warning disable CA1862 // ToLower() is the form that translates to SQL on the three databases; the StringComparison overloads do not
+    public async Task ScrubNamesAsync(IReadOnlyCollection<string> names, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Count == 0) return;
+        var whole = new Regex(@"(?<![\p{L}\p{N}_])(?:" + string.Join('|', names.OrderByDescending(x => x.Length).Select(Regex.Escape)) + @")(?![\p{L}\p{N}_])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        foreach (var name in names.Select(x => x.ToLowerInvariant()))
+        {
+            await db.GmCommandLog.Where(x => x.Target != null && x.Target.ToLower() == name).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
+
+            long last = 0;
+            while (true)
+            {
+                var rows = await db.GmCommandLog.Where(x => x.Id > last && (x.Arguments.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))))
+                    .OrderBy(x => x.Id).Take(NameBatch).ToListAsync(token);
+                if (rows.Count == 0) break;
+                foreach (var row in rows)
+                {
+                    row.Arguments = whole.Replace(row.Arguments, "(erased)");
+                    if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
+                }
+
+                last = rows[^1].Id;
+                await SaveBatchAsync(token);
+            }
+
+            var ids = await db.ManagementCommands.Where(x => x.Reason.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))).Select(x => x.Id).ToListAsync(token);
+            foreach (var chunk in ids.Chunk(NameBatch))
+            {
+                foreach (var row in await db.ManagementCommands.Where(x => chunk.Contains(x.Id)).ToListAsync(token))
+                {
+                    row.Reason = whole.Replace(row.Reason, "(erased)");
+                    if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
+                }
+
+                await SaveBatchAsync(token);
+            }
+        }
+    }
+
+#pragma warning restore CA1862
+
+    private async Task SaveBatchAsync(CancellationToken token)
+    {
+        await db.SaveChangesAsync(token);
+        db.ChangeTracker.Clear();
+        if (Heartbeat is { } beat) await beat(token);
+    }
+
     public async Task<GameErasure> EraseAsync(Guid accountId, CancellationToken token = default)
     {
         LeadershipMoved.Clear();
         var characters = await db.Players.AsNoTracking().Where(x => x.AccountId == accountId).Select(x => new { x.Id, x.Name, x.Gold }).ToListAsync(token);
         var ids = characters.Select(x => x.Id).ToList();
         if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token)) return GameErasure.Staff;
+
+        // the names first, in steps of their own (the transaction below stays short): a cut here is repeated by the next run, which still finds the characters
+        await ScrubNamesAsync(characters.Select(x => x.Name).ToList(), token);
 
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         var now = time.GetUtcNow().UtcDateTime;
@@ -69,19 +134,6 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
             db.YangMovements.Add(new YangMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, PlayerId = character.Id, Delta = -(long)character.Gold, BalanceAfter = 0 });
         await db.SaveChangesAsync(token);
 
-        // what a GM log names (the target of a command) loses the name
-        var names = characters.Select(x => x.Name).ToList();
-        await db.GmCommandLog.Where(x => x.Target != null && names.Contains(x.Target)).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
-        // and the name inside the text of the commands (what the GM typed, what the result said) and in the reasons of the management commands
-        foreach (var name in names)
-        {
-            await db.GmCommandLog.Where(x => x.Arguments.Contains(name) || (x.Detail != null && x.Detail.Contains(name)))
-                .ExecuteUpdateAsync(x => x.SetProperty(e => e.Arguments, e => e.Arguments.Replace(name, "(erased)"))
-                    .SetProperty(e => e.Detail, e => e.Detail == null ? null : e.Detail.Replace(name, "(erased)")), token);
-            await db.ManagementCommands.Where(x => x.Reason.Contains(name) || (x.Detail != null && x.Detail.Contains(name)))
-                .ExecuteUpdateAsync(x => x.SetProperty(e => e.Reason, e => e.Reason.Replace(name, "(erased)"))
-                    .SetProperty(e => e.Detail, e => e.Detail == null ? null : e.Detail.Replace(name, "(erased)")), token);
-        }
 
         await db.GuildNews.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);

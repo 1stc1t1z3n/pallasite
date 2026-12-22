@@ -113,6 +113,8 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
         }
 
         var eraser = scope.ServiceProvider.GetRequiredService<GameAccountEraser>();
+        // the claim must not end while the names are being scrubbed in batches
+        eraser.Heartbeat = t => db.Accounts.Where(x => x.Id == id).ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionClaimedUntil, _time.GetUtcNow().UtcDateTime + Claim), t);
         if (await eraser.EraseAsync(id, token) == GameErasure.Staff)
         {
             await ReleaseAsync(db, id, token);
