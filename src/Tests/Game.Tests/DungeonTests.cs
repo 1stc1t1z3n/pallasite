@@ -317,6 +317,28 @@ public sealed class DungeonTests : IDisposable
 
         player.WarpTo.Should().BeNull("the base map is only copied");
         staff.WarpTo.Should().Be((70_000, 70_000));
+
+        // inside a copy it is the same: the exemption of who has a place is gone
+        var (inside, _) = NewPlayer();
+        var copy = _tick.World.MakeCopy("test_map", 99)!;
+        _tick.World.Enter(inside.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        inside.Teleport(70_000, 70_000);
+        _tick.Tick(100);
+        inside.WarpTo.Should().BeNull("a place in a copy does not open the base map");
+    }
+
+    [Fact]
+    public void AnExitOnTheBaseMapOfADungeon_StopsTheStart()
+    {
+        // every name is the one map of the fixture: the base map is "base", the guard stands on "town", and the exit is on "base"
+        var world = Substitute.For<Pallasite.API.Game.World.IWorld>();
+        world.GetMapByName(Arg.Any<string>()).Returns(_ => _tick.World.GetMapByName("test_map"));
+        Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"map\": \"base\"")
+            .Replace("\"entry\": {", "\"entry\": { \"map\": \"town\",").Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"base\""))]);
+
+        var act = () => Manager.Validate(world);
+
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("base map");
     }
 
     [Fact]

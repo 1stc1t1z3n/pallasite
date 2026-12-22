@@ -956,8 +956,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         // the one place where every way to another map ends (a portal, an NPC, a quest, an item, /goto, a teleport): the base map of a dungeon only exists
-        // to be copied. Staff go anywhere; the way into a copy and out of it are the server's own
-        if (!entering && Groups.Count == 0 && CopyPlace is null && _onlyCopied is { } copied &&
+        // to be copied. Staff go anywhere; the way into a copy is the server's own (entering). It works where the map is on this process (another
+        // process is a RemoteMap here): the login of a character saved on a base map is what holds there (World.SpawnEntity). Who is in a copy is
+        // asked as everybody: the exit of a dungeon is never on a base map (DungeonManager.Validate)
+        if (!entering && Groups.Count == 0 && _onlyCopied is { } copied &&
             _world.GetMapAt((uint)x, (uint)y) is Map target && copied.IsOnlyCopied(target.Name))
         {
             _logger.LogWarning("Warp of {Name} to {Map} refused: it only exists to be copied", Name, target.Name);
