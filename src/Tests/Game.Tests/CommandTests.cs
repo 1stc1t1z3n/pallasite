@@ -190,6 +190,10 @@ public class CommandTests : IAsyncLifetime
             .Returns([PermGroup.OperatorGroup]);
         cacheManagerMock.KeysAsync(Arg.Any<string>()).Returns([]);
         cacheManagerMock.Shared.KeysAsync(Arg.Any<string>()).Returns([]);
+        // free: the core id of this test's server is taken at its start (S2-55)
+#pragma warning disable CA2012 // NSubstitute's setup, not a use of the ValueTask
+        cacheManagerMock.Shared.SetIfAbsentAsync(default!, default!, default).ReturnsForAnyArgs(true);
+#pragma warning restore CA2012
         cacheManagerMock.CreateList<Guid>(Arg.Any<string>()).Returns(redisListWrapperMock);
         cacheManagerMock.Subscribe().Returns(redisSubscriberWrapperMock);
         _skillManager = Substitute.For<ISkillManager, ILoadable>();
