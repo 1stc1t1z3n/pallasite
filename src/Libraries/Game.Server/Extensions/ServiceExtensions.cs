@@ -39,6 +39,8 @@ public static class ServiceExtensions
             .Validate(o => o.Drops.Delta.IsValid,
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
+            .Validate(o => o.Rates.IsValid,
+                $"Game:Rates:Exp needs a level (From) of 0 or more and a Rate between 0 and {RatesOptions.MaxRate}")
             .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0,
                 "Game:Battle:MobDamageRate and Game:Battle:ElementApplyCap cannot be negative")
             .Validate(o => o.Battle.RefusedAttacksToKick > 0, "Game:Battle:RefusedAttacksToKick must be above 0")

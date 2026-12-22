@@ -238,6 +238,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     // S2-10: on the tick only (since #160 the chat and whisper handlers run there, one packet after the other)
     private readonly ChatOptions _chat;
+    private readonly RatesOptions _rates;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
     private int _chatInWindow;
@@ -374,6 +375,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
+        _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
@@ -2655,6 +2657,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     internal IItemManager ItemManager => _itemManager;
+
+    /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
+    internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
 
     internal ILogger PlayerLogger => _logger;
 
