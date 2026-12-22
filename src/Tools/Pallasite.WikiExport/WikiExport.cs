@@ -13,6 +13,7 @@ using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Services;
 using Pallasite.Game.Skills;
 using Pallasite.Game.World;
+using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.WikiExportTool;
@@ -22,7 +23,7 @@ internal sealed record WikiMap(uint Id, uint Width, uint Height, SpawnPoint[] Sp
 
 /// <summary>What the server's own loaders read, before anything is left out</summary>
 internal sealed record WikiSource(
-    IItemManager ItemManager, IReadOnlyList<ItemData> Items, IReadOnlyList<MonsterData> Monsters, IReadOnlyList<SkillData> Skills,
+    IItemManager ItemManager, IReadOnlyList<ItemData> Items, IReadOnlyList<MonsterData> Monsters, IAnimationManager Animations, IReadOnlyList<SkillData> Skills,
     IDropProvider Drops, RefineTables Refine, ItemAttributeTables Bonuses, INpcShopProvider Shops, IExperienceManager Experience,
     IReadOnlyList<WikiMap> Maps, IReadOnlyDictionary<uint, SpawnGroup> Groups, IReadOnlyDictionary<uint, SpawnGroupCollection> Choices,
     GameOptions Options);
@@ -81,7 +82,7 @@ internal static class WikiExport
         IReadOnlyList<(string, IReadOnlyList<object>)> files =
         [
             ("items", [.. items.Select(i => Item(i, obtainable.Contains(i.Id), GoesOut(i.UpgradeId)))]),
-            ("monsters", [.. monsters.Select(m => Monster(m, source.Options.Rates.GoldAmount))]),
+            ("monsters", [.. monsters.Select(m => Monster(m, source))]),
             ("skills", [.. skills.Select(s => Skill(s, learnable.Contains(s.Id)))]),
             ("maps", [.. source.Maps.OrderBy(m => m.Id).Select(m => new { m.Id, m.Width, m.Height })]),
             ("places", places),
@@ -116,18 +117,26 @@ internal static class WikiExport
         UpgradesTo = hasNext ? item.UpgradeId : 0, UpgradeSet = hasNext ? item.UpgradeSet : 0, Obtainable = obtainable
     };
 
-    private static object Monster(MonsterData monster, int yangRate) => new
+    private static object Monster(MonsterData monster, WikiSource source) => new
     {
         monster.Id, Name = monster.TranslatedName, Kind = monster.Type, Rank = (EMonsterLevel)monster.Rank, monster.Level, Health = monster.Hp,
         Damage = new { Min = monster.DamageRange.ElementAtOrDefault(0), Max = monster.DamageRange.ElementAtOrDefault(1) },
-        Defence = monster.Defence, monster.Experience, Yang = new { Min = RatesOptions.Scale(monster.MinGold, yangRate), Max = RatesOptions.Scale(monster.MaxGold, yangRate) },
+        Defence = monster.Defence, monster.Experience, Yang = new { Min = RatesOptions.Scale(monster.MinGold, source.Options.Rates.GoldAmount), Max = RatesOptions.Scale(monster.MaxGold, source.Options.Rates.GoldAmount) },
         Recovery = new { Seconds = monster.RegenDelay, Percent = monster.RegenPercentage }, Fights = monster.BattleType,
+        // how it fights: only a monster walks and hits
+        AttackSeconds = monster.Type == EEntityType.MONSTER ? AttackSeconds(monster, source) : null, Movement = monster.Type == EEntityType.MONSTER ? Entity.LimitPoint(monster.MoveSpeed, Entity.MONSTER_SPEED_LIMIT) : (int?)null,
+        Reach = monster.Type == EEntityType.MONSTER ? monster.AttackRange : (int?)null, Sight = monster.AiFlag.HasFlag(EAiFlags.AGGRESSIVE) ? SimpleBehaviour.SightOf(monster) : (int?)null,
         Races = Words((ERaceFlags)monster.RaceFlag), Behaviour = Words(monster.AiFlag),
         // only what the server does something with
         Immunities = new[] { (Entity.ImmuneStun, "STUN"), (Entity.ImmuneSlow, "SLOW") }.Where(i => (monster.ImmuneFlag & i.Item1) != 0).Select(i => i.Item2),
         // a weakness is a negative number in a byte
         Resistances = Resistances.Zip(monster.Resists, (name, value) => (name, value)).Where(r => r.value != 0).ToDictionary(r => r.name, r => (int)(sbyte)r.value)
     };
+
+    /// <summary>The time between two hits, as <see cref="MonsterEntity.AttackInterval"/>: without its attack motion in the data, the server's own default</summary>
+    private static double? AttackSeconds(MonsterData monster, WikiSource source) => Math.Round((source.Options.Battle.MobAttackSpeed
+        ? MonsterEntity.AttackIntervalOf(source.Animations.GetAnimation(monster.Id, AnimationType.ATTACK, AnimationSubType.GENERAL), monster.AttackSpeed, out _)
+        : MonsterEntity.DefaultAttackInterval).TotalSeconds, 2);
 
     private static object Skill(SkillData skill, bool obtainable) => new
     {

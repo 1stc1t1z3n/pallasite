@@ -93,7 +93,7 @@ public partial class PlayerEntity
     internal void QueueYangSnapshot(long add)
     {
         if (_deadLettered || _handedOver) return;
-        SyncPosition();
+        SyncRow();
         var memory = Player.Gold;
         Player.Gold = (uint)Math.Clamp(memory + add, 0, uint.MaxValue);
         _writeBehind?.SavePlayer(Player, _session);

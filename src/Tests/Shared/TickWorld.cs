@@ -134,6 +134,8 @@ internal sealed class TickWorld : IDisposable
             {
                 var mock = Substitute.For<ICacheManager>();
                 mock.KeysAsync("maps:*").Returns(returnThis);
+                mock.KeysAsync("ch1:maps:*").Returns([]);
+                mock.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(true); // the claim of a map
                 mock.Subscribe().Returns(Substitute.For<IRedisSubscriber>());
                 return mock;
             }, ServiceLifetime.Singleton))

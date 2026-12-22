@@ -120,7 +120,7 @@ public sealed class SyncPositionTests(TestServer server) : IClassFixture<TestSer
 
         server.World.GetPlayer("Arrasta").Should().NotBeNull();
         (owner.PositionX, owner.PositionY).Should().Be((ownerX, ownerY));
-        (victim.PositionX - startX).Should().Be(2400, "one hit, one knockback");
+        (victim.PositionX - startX).Should().Be(1000, "one hit, one knockback, cut to the longest the server takes");
 
         async Task DragAsync()
         {
