@@ -26,7 +26,7 @@ public static class SessionKeys
         await cacheManager.Server.SetAsync(key, new Token
         {
             Username = connection.Username, AccountId = accountId, Ip = connection.RemoteIpAddress.ToString(),
-            Language = connection.Locale,
+            Language = connection.Locale, Warp = true,
         }, ExpiresIn.ThirtySeconds);
     }
 

@@ -129,6 +129,9 @@ public class Map : IMap, IMovementTerrain
 
     private bool _emptied;
 
+    /// <summary>The open portals of this map: a few, looked at for each player that moved</summary>
+    private readonly List<Portal> _portals = new();
+
     /// <summary>
     /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
     /// object), its own entities, view and queues. It reads no file, takes no spawn point, writes nothing to the cache and adds no
@@ -356,6 +359,7 @@ public class Map : IMap, IMovementTerrain
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
             if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
+            if (_portals.Count > 0 && entity is MonsterEntity gone) RemovePortal(gone);
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
@@ -512,6 +516,15 @@ public class Map : IMap, IMovementTerrain
             AddToViews(entity, e);
         }
 
+        // the world is whole by now (every map and its ground), so a portal knows if its destination exists
+        if (entity is MonsterEntity monster && Portal.Open(monster, this, _serviceProvider, _logger) is { } portal)
+        {
+            RemovePortal(monster); // the same one placed again: once in the list
+            _portals.Add(portal);
+        }
+
+        if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving));
+
         _entities.Add(entity);
         if (entity is IPlayerEntity)
         {
@@ -571,6 +584,26 @@ public class Map : IMap, IMovementTerrain
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
+
+        (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
+    }
+
+    private void RemovePortal(MonsterEntity gone)
+    {
+        for (var i = _portals.Count - 1; i >= 0; i--)
+        {
+            if (_portals[i].Stands == gone) _portals.RemoveAt(i);
+        }
+    }
+
+    private Portal? PortalUnder(IEntity player)
+    {
+        foreach (var portal in _portals)
+        {
+            if (portal.Contains(player.PositionX, player.PositionY)) return portal;
+        }
+
+        return null;
     }
 
     /// <summary>

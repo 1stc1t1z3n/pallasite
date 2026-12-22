@@ -174,6 +174,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
 
+    /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
+    internal string[] MoreMaps { get; init; } = [];
+
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
@@ -206,7 +209,8 @@ public sealed class TestServer : IAsyncLifetime
         // - an experience table, without which kills give no XP;
         // - one drop group for the dog (target info).
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
-            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")));
+            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
+            string.Concat(MoreMaps.Select(x => x + "\n")));
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
@@ -312,6 +316,7 @@ public sealed class TestServer : IAsyncLifetime
         // The appsettings.json of Single (copied to bin) also lists b1 and c1; only the maps in atlasinfo.txt
         // are created, so this server hosts a1 alone. Set here so it does not depend on that file.
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        builder.Configuration.AddInMemoryCollection(MoreMaps.Select((x, i) => KeyValuePair.Create($"maps:{i + 1}", (string?)x.Split(' ')[0])));
         builder.Configuration.AddInMemoryCollection(Configuration);
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>
         {
@@ -550,6 +555,19 @@ public sealed class TestServer : IAsyncLifetime
             await bot.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The bot answers a Warp (<see cref="HeadlessClient.FollowWarpAsync"/>) and the account is now served by the new connection: a later
+    /// login of the account waits for the end of that one
+    /// </summary>
+    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(bot);
+        var warp = await bot.FollowWarpAsync(cancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
+        _sessions[username] = (bot, (Connection)Player(characterName).Connection);
+        return warp;
     }
 
     /// <summary>The last session that <see cref="EnterGameAsync"/> opened for each account</summary>

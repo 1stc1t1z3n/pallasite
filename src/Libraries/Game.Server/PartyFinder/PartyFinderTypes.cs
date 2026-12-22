@@ -47,6 +47,9 @@ internal enum FinderCode : ushort
     /// <summary>The leader accepts and the one who asked cannot join: one answer, whatever the reason, so that his state is not told</summary>
     NotNow = 123,
 
+    /// <summary>A kind, a page or a field that means nothing: counts as abuse, like an invented number</summary>
+    BadRequest = 124,
+
     // how an ask ends, told to who asked
     Refused = 130,
     TimedOut = 131,
@@ -59,7 +62,7 @@ internal readonly record struct FinderResult(FinderCode Code, uint Number = 0, s
     public bool Ok => Code == FinderCode.Ok;
 
     /// <summary>A number or a target that never existed counts against the connection (section 6); a refusal by the rules or a late click does not</summary>
-    public bool CountsAsAbuse => Code is FinderCode.NotFound or FinderCode.NoTarget;
+    public bool CountsAsAbuse => Code is FinderCode.NotFound or FinderCode.NoTarget or FinderCode.BadRequest;
 }
 
 /// <summary>What the finder knows of a player now: read from the player on the tick, never kept</summary>
@@ -77,6 +80,12 @@ internal enum FinderNoteKind : byte
 
 /// <summary>The line of chat a member reads</summary>
 internal readonly record struct FinderNote(FinderNoteKind Kind, string Target, string Leader);
+
+/// <summary>A line of <see cref="MineView"/>: kind 0 leader, 1 member, 2 asks to join, 3 member with the name hidden. The number is the ask's, 0 for a member</summary>
+internal readonly record struct MineLine(byte Kind, uint Number, string Name, byte Class, byte Level);
+
+/// <summary>What a player reads of his own party's listing: its number and target (0: not listed), the listing of his own open ask, the members and, for the leader, the asks</summary>
+internal sealed record MineView(uint Listing, ushort Target, uint OwnAsk, IReadOnlyList<MineLine> Lines);
 
 /// <summary>A member of a listed party as the others see it: the name is null when he hid it, or was not told yet</summary>
 internal readonly record struct MemberView(string? Name, byte Class, byte Level);

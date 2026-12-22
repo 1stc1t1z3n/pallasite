@@ -19,7 +19,10 @@ internal static class PartyFinderHost
     // The affects that hide a player from the others: the ninja's camouflage, the invisibility of the staff and of a revive
     private const ulong Hidden = (ulong)(EAffectFlags.INVISIBILITY | EAffectFlags.EUNHYUNG | EAffectFlags.REVIVE_INVISIBLE);
 
-    public static PartyFinder Create(IServiceProvider services)
+    public static PartyFinder Create(IServiceProvider services) => Create(services, null);
+
+    /// <param name="fixedTargets">A catalogue of its own, for the tests: none reads the bosses of the maps</param>
+    public static PartyFinder Create(IServiceProvider services, IReadOnlyList<FinderTarget>? fixedTargets)
     {
         var world = new Lazy<World.World>(() => (World.World)services.GetRequiredService<IWorld>());
         var parties = services.GetRequiredService<IPartyManager>();
@@ -39,7 +42,11 @@ internal static class PartyFinderHost
                 : PartyJoinError.AlreadyInParty,
             Drops = (monster, level) => monsters.GetMonster(monster) is { } data ? DropChances.Rows(dropProvider, gameOptions, data, level) : [],
             Item = items.GetItem,
-            Targets = () => BossesOf(world.Value, services, log),
+            Targets = () => fixedTargets ?? BossesOf(world.Value, services, log),
+            AskEnded = (pid, code) =>
+            {
+                if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.AskEnded(player, code);
+            },
             Tell = (pid, note) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is not { } player) return;
