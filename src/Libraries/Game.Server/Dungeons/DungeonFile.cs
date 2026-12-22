@@ -1,0 +1,69 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Pallasite.Game.Dungeons;
+
+/// <summary>
+/// A dungeon, as <c>dungeons/&lt;id&gt;.json</c> says it (docs/design/instances.md section 5). This step knows the way in, the way out and the
+/// longest life of the copy; the phases come with DG-05. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map.
+/// </summary>
+internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds)
+{
+    public const int MaxTimeLimitSeconds = 6 * 3600;
+
+    /// <summary>The seconds before the end at which the players are told (and a half of the whole, when the whole is shorter)</summary>
+    public const int WarnSeconds = 60;
+
+    private static readonly Regex IdPattern = new("^[a-z0-9_.]{1,28}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    /// <summary>Reads and checks one file. Anything that is wrong stops the start (<see cref="FatalLoadException"/>), with the file, the line and the reason</summary>
+    public static DungeonFile Parse(string fileName, string json)
+    {
+        DungeonFile? file;
+        try
+        {
+            file = JsonSerializer.Deserialize<DungeonFile>(json, Options);
+        }
+        catch (JsonException e)
+        {
+            var line = e.LineNumber is { } n ? $" line {n + 1}" : "";
+            throw new FatalLoadException($"dungeons/{fileName}{line}: {e.Message}");
+        }
+
+        if (file is null) throw new FatalLoadException($"dungeons/{fileName}: the file is empty");
+        return file.Check(fileName);
+    }
+
+    private DungeonFile Check(string fileName)
+    {
+        void Fail(string why) => throw new FatalLoadException($"dungeons/{fileName}: {why}");
+        if (Id is null || !IdPattern.IsMatch(Id)) Fail("id is lower case letters, digits, _ or ., up to 28 characters");
+        if (string.IsNullOrWhiteSpace(Map)) Fail("map is missing");
+        if (Entry is null) Fail("entry is missing");
+        if (Exit is null) Fail("exit is missing");
+        if (string.IsNullOrWhiteSpace(Exit!.Map)) Fail("exit.map is missing");
+        if (Entry!.Npc == 0) Fail("entry.npc is the vnum of the guard");
+        if (Entry.MinLevel is < 1 or > 250 || Entry.MaxLevel is < 1 or > 250 || Entry.MinLevel > Entry.MaxLevel)
+            Fail("entry.minLevel and maxLevel are 1 to 250, the first not above the second");
+        if (Entry.MinPlayers is < 1 or > 8 || Entry.MaxPlayers is < 1 or > 8 || Entry.MinPlayers > Entry.MaxPlayers)
+            Fail("entry.minPlayers and maxPlayers are 1 to 8, the first not above the second");
+        if (Entry.X < 0 || Entry.Y < 0 || Exit.X < 0 || Exit.Y < 0) Fail("a coordinate is not negative");
+        if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
+            Fail($"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
+        if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
+        return this;
+    }
+}
+
+internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y);
+
+internal sealed record DungeonExit(string Map, int X, int Y);

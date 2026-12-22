@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using DungeonManager = Pallasite.Game.Dungeons.DungeonManager;
 using System.Diagnostics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
@@ -135,6 +136,7 @@ public partial class World : IWorld
         }
 
         LoadShops();
+        _serviceProvider.GetService<DungeonManager>()?.Validate(this);
     }
 
     private void LoadShops()
@@ -225,6 +227,21 @@ public partial class World : IWorld
 
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
+        DungeonGuards?.Update(ctx);
+    }
+
+    private DungeonManager? _dungeonManager;
+    private bool _dungeonManagerLooked;
+
+    /// <summary>The dungeons of the data folder, null where the server has none registered (a world of a test)</summary>
+    private DungeonManager? DungeonGuards
+    {
+        get
+        {
+            if (_dungeonManagerLooked) return _dungeonManager;
+            _dungeonManagerLooked = true;
+            return _dungeonManager = _serviceProvider.GetService<DungeonManager>();
+        }
     }
 
     private readonly List<Map> _copies = new(); // tick thread only
@@ -496,6 +513,11 @@ public partial class World : IWorld
         {
             spawned.SpawnedOn = map;
             spawned.CopyPlace = place; // none: the character has none (any more)
+            if (place is { Told: false })
+            {
+                place.Told = true;
+                spawned.SendText(Texts.Dungeons.GroundLost);
+            }
         }
 
         map.SpawnEntity(e);

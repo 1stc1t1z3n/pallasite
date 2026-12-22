@@ -1,0 +1,154 @@
+using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Packets;
+using Pallasite.API.Packets.Party;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>DG-03b: the guard, the entry with a party, two copies at the same coordinates, a lost connection, and the way out</summary>
+public sealed class DungeonEntryTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    // the corner of the map is (409600, 896000); the file counts in units of 100 from it, as /goto does
+    private const int ENTRY_X = 409600 + 800 * 100, ENTRY_Y = 896000 + 800 * 100;
+    private const int EXIT_X = 409600 + 654 * 100, EXIT_Y = 896000 + 701 * 100;
+
+    private const string File = """
+        {
+          // the one dungeon of the tests: the guard is the Wild Dog
+          "id": "test_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600
+        }
+        """;
+
+    private static TestServer NewServer(string file = File) => new()
+    {
+        Dungeons = new Dictionary<string, string> { ["test_cave.json"] = file },
+        GameSettings = o => o.Dungeons.EntryEverySeconds = 0,
+    };
+
+    [Fact]
+    public async Task TwoPartiesEnterTheirOwnCopies_AtTheSameCoordinates_OneComesBackAfterALostConnection_AllLeaveAtTheExitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnMonster(101, TestServer.StartX + 6000, TestServer.StartY);
+
+        var (a, _) = await server.EnterGameAsync("masmorra1", "Masmorra1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("masmorra2", "Masmorra2", ct);
+        await using var _b = b;
+        var (c, _) = await server.EnterGameAsync("masmorra3", "Masmorra3", ct);
+        await using var _c = c;
+        var (d, _) = await server.EnterGameAsync("masmorra4", "Masmorra4", ct);
+        await using var _d = d;
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player("Masmorra1").Map?.GetEntity(guard.Vid) is not null);
+            return seen;
+        }, "the guard on the map", ct);
+        await JoinAsync(a, server.Player("Masmorra1"), b, server.Player("Masmorra2"), ct);
+        await JoinAsync(c, server.Player("Masmorra3"), d, server.Player("Masmorra4"), ct);
+
+        // the first party: the leader talks to the guard and both go in together
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("masmorra1", a, "Masmorra1", ct), server.FollowWarpAsync("masmorra2", b, "Masmorra2", ct));
+        var (pa, pb) = ((PlayerEntity)server.Player("Masmorra1"), (PlayerEntity)server.Player("Masmorra2"));
+        pa.SpawnedOn.Should().BeSameAs(pb.SpawnedOn);
+        var first = (Map)pa.SpawnedOn!;
+        first.IsCopy.Should().BeTrue();
+        (pa.PositionX, pa.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the client was told the entry, not the exit the row has");
+        await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
+        await b.WaitForAsync<SpawnCharacter>(s => s.Vid == pa.Vid, Timeout, ct);
+        var row = await RowAsync(server, pa, ct);
+        (row.PositionX, row.PositionY).Should().Be((EXIT_X, EXIT_Y), "the database has the exit");
+
+        // the second party: its own copy at the same coordinates, and neither sees the other
+        await c.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("masmorra3", c, "Masmorra3", ct), server.FollowWarpAsync("masmorra4", d, "Masmorra4", ct));
+        var (pc, pd) = ((PlayerEntity)server.Player("Masmorra3"), (PlayerEntity)server.Player("Masmorra4"));
+        pc.SpawnedOn.Should().BeSameAs(pd.SpawnedOn);
+        pc.SpawnedOn.Should().NotBeSameAs(first);
+        (pc.PositionX, pc.PositionY).Should().Be((pa.PositionX, pa.PositionY), "the same coordinates");
+        await c.WaitForAsync<SpawnCharacter>(s => s.Vid == pd.Vid, Timeout, ct);
+        await a.SyncAsync(ct);
+        a.TryTake<SpawnCharacter>(s => s.Vid == pc.Vid || s.Vid == pd.Vid, out _).Should().BeFalse("another copy: no packet of it reaches this one");
+        var elsewhere = false;
+        await server.OnTheTickAsync(() => elsewhere = first.Entities.Any(e => e == pc || e == pd));
+        elsewhere.Should().BeFalse();
+
+        // one loses the connection and comes back in: the copy is still there, at the entry
+        await b.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("masmorra2", ct);
+        var (b2, _) = await server.EnterGameAsync("masmorra2", "Masmorra2", ct);
+        await using var _b2 = b2;
+        pb = (PlayerEntity)server.Player("Masmorra2");
+        pb.SpawnedOn.Should().BeSameAs(first);
+        (pb.PositionX, pb.PositionY).Should().Be((ENTRY_X, ENTRY_Y));
+        await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
+
+        // the way out: one by the leave of the staff, the others when their copy closes
+        await server.OnTheTickAsync(() => pa.LeaveCopy()).WaitAsync(Timeout, ct);
+        await server.FollowWarpAsync("masmorra1", a, "Masmorra1", ct);
+        pa = (PlayerEntity)server.Player("Masmorra1");
+        (pa.PositionX, pa.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        pa.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName));
+        pa.CopyPlace.Should().BeNull();
+
+        await server.OnTheTickAsync(() =>
+        {
+            first.Closing = true; // what is left of the first copy: the one that came back
+            ((Map)pc.SpawnedOn!).Closing = true;
+        });
+        await Task.WhenAll(server.FollowWarpAsync("masmorra2", b2, "Masmorra2", ct), server.FollowWarpAsync("masmorra3", c, "Masmorra3", ct),
+            server.FollowWarpAsync("masmorra4", d, "Masmorra4", ct));
+        foreach (var name in new[] { "Masmorra2", "Masmorra3", "Masmorra4" })
+        {
+            var p = (PlayerEntity)server.Player(name);
+            (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+            p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
+        }
+
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var copies = -1;
+            await server.OnTheTickAsync(() => copies = ((Pallasite.Game.World.World)server.World).Copies.Count);
+            return copies == 0;
+        }, "the copies gone", ct);
+        ((Pallasite.Game.World.World)server.World).PlaceCount.Should().Be(0);
+        foreach (var name in new[] { "Masmorra1", "Masmorra2", "Masmorra3", "Masmorra4" })
+        {
+            var saved = await RowAsync(server, (PlayerEntity)server.Player(name), ct);
+            (saved.PositionX, saved.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+        }
+    }
+
+    private static async Task<Pallasite.Game.Persistence.Entities.Player> RowAsync(TestServer server, PlayerEntity player, CancellationToken ct)
+    {
+        await server.Services.GetRequiredService<WriteBehindQueue>().FlushAsync();
+        await using var scope = server.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        return await db.Players.AsNoTracking().SingleAsync(x => x.Id == player.Player.Id, ct);
+    }
+
+    private static async Task JoinAsync(HeadlessClient leader, Pallasite.API.Game.World.IPlayerEntity lead, HeadlessClient guest,
+        Pallasite.API.Game.World.IPlayerEntity guestPlayer, CancellationToken ct)
+    {
+        await leader.SendAsync(new PartyInviteRequest { Vid = guestPlayer.Vid }, ct);
+        await guest.WaitForAsync<PartyInvite>(p => p.LeaderVid == lead.Vid, Timeout, ct);
+        await guest.SendAsync(new PartyInviteAnswer { LeaderVid = lead.Vid, Accept = 1 }, ct);
+        await guest.WaitForAsync<PartyAdd>(p => p.Pid == lead.Player.Id, Timeout, ct);
+        await leader.WaitForAsync<PartyLink>(p => p.Pid == guestPlayer.Player.Id, Timeout, ct);
+    }
+}

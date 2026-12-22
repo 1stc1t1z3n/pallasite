@@ -23,6 +23,23 @@ public partial class World
     internal int PlaceCount => _places.Count;
 
     /// <summary>
+    /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
+    /// says (the row has the exit). Runs on the tick, which owns the position.
+    /// </summary>
+    internal Task PutAtTheEntryAsync(PlayerEntity player) => _simulation is null ? PutAtTheEntryOnTheTickAsync(player) : _simulation.RunAsync(() => PutAtTheEntryOnTheTickAsync(player));
+
+    private Task PutAtTheEntryOnTheTickAsync(PlayerEntity player)
+    {
+        if (_places.TryGetValue(player.Player.Id, out var place) && !place.Map.Closing)
+        {
+            player.PositionX = place.Entry.X;
+            player.PositionY = place.Entry.Y;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
     /// Gives a character a place on a copy of this world, from now: the copy counts it as somebody (it does not close for want of players while
     /// the character is on its way), and the saves of the character write the exit. The character comes in through <see cref="SpawnEntity"/>,
     /// which puts it on the map of its place. Null, and nothing changes: not a copy of this world (or one that closes), the character has a
@@ -55,6 +72,9 @@ public partial class World
         _simulation?.AssertTick();
         if (!_places.Remove(characterId, out var place)) return false;
         place.Map.PlaceCount--;
+        // not on that copy (it left by another way, or never came): its saves write where it is. On the copy it keeps the place until its warp
+        // sets the destination, which is what the closing of the copy and a staff warp do
+        if (GetPlayerByPid(characterId) is PlayerEntity player && player.CopyPlace == place && player.SpawnedOn != place.Map) player.CopyPlace = null;
         return true;
     }
 

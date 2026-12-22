@@ -174,6 +174,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
 
+    /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
+    internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
@@ -208,6 +211,11 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
+        if (Dungeons.Count > 0)
+        {
+            Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
+            foreach (var (name, content) in Dungeons) await File.WriteAllTextAsync(Path.Combine(_dataDir, "dungeons", name), content);
+        }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
@@ -546,6 +554,19 @@ public sealed class TestServer : IAsyncLifetime
             await bot.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>
+    /// The bot answers a Warp (<see cref="HeadlessClient.FollowWarpAsync"/>) and the account is now served by the new connection: a later
+    /// login of the account waits for the end of that one
+    /// </summary>
+    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(bot);
+        var warp = await bot.FollowWarpAsync(cancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
+        _sessions[username] = (bot, (Connection)Player(characterName).Connection);
+        return warp;
     }
 
     /// <summary>The last session that <see cref="EnterGameAsync"/> opened for each account</summary>
