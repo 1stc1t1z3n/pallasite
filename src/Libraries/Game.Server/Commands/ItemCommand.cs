@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using CommandLine;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
@@ -72,14 +73,11 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
         {
             ItemId = item.Id, Count = context.Arguments.Count, PlayerId = context.Player.Player.Id,
         };
-        if (!await context.Player.Inventory.PlaceItemAsync(instance))
+        if (!await PlayerEntity.GiveAsync(context.Player, instance))
         {
             context.Player.SendChatInfo("No place in inventory");
             return;
         }
-
-        await instance.PersistAsync(_itemRepository);
-        context.Player.SendItem(instance);
     }
 }
 

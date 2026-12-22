@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
 using Pallasite.Game.World.Entities;
@@ -38,6 +39,26 @@ public class ItemMoveHandler : IGamePacketHandler<ItemMove>
         if (player is PlayerEntity worn && !worn.CanUnequip(item))
         {
             return; // the weapon stays on under a weapon costume (F2-05)
+        }
+
+        // A stack moved over another of its kind joins it; a part of a stack moved to a free slot splits it (the bag's
+        // stacks: PlayerEntity.Stacks.cs). Anything else is a plain move.
+        if (player is PlayerEntity bag && ctx.Packet.FromWindow == WindowType.INVENTORY && ctx.Packet.ToWindow == WindowType.INVENTORY)
+        {
+            var target = player.GetItem(ctx.Packet.ToWindow, ctx.Packet.ToPosition);
+            if (target is not null)
+            {
+                if (bag.CanJoinStacks(item, target))
+                {
+                    await bag.JoinStacksAsync(item, target, ctx.Packet.Count);
+                    return;
+                }
+            }
+            else if (ctx.Packet.Count > 0 && ctx.Packet.Count < item.Count &&
+                     await bag.SplitStackAsync(item, ctx.Packet.ToPosition, ctx.Packet.Count))
+            {
+                return;
+            }
         }
 
         // Check if target space is available

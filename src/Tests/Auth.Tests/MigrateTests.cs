@@ -54,6 +54,7 @@ public class MigrateTests(TestDatabases databases)
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
         await db.Database.MigrateAsync(TestContext.Current.CancellationToken);
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
 
         // The rollback plan of AddAccountSanctions: down to the first migration (the tables go, the accounts stay), and up again
         var migrator = db.GetService<IMigrator>();
