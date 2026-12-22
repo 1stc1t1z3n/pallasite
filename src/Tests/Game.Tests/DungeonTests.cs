@@ -459,4 +459,22 @@ public sealed class DungeonTests : IDisposable
 
         _tick.World.Copies.Should().BeEmpty();
     }
+
+    [Fact]
+    public void AMemberWhoJoinsWhileTheQuestionIsOpen_WasNotAsked_SoNobodyEnters()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        var (late, _) = NewPlayer();
+        (late.PositionX, late.PositionY) = (leader.PositionX, leader.PositionY);
+        Mine.TryEnter(leader, file).Should().BeTrue();
+
+        var party = leader.Party!;
+        party.Members = [.. party.Members, new(late.Player.Id, late.Name)];
+        late.SetParty(party);
+        ask.Answer(0);
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty("the new member was not asked");
+    }
 }

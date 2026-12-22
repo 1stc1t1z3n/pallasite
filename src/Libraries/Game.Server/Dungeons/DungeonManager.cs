@@ -431,6 +431,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private (bool Go, Pallasite.API.Text? Text, string Name, bool Refused)? Verdict(Waiting waiting, ServerTimestamp now)
     {
         var leader = waiting.Leader;
+        // somebody who joined the party since the question was asked was not asked: nobody goes in (the leader reads it)
+        if (leader.Party is { } now0 && now0.Members.Any(m => waiting.Members.All(a => a.Player.Player.Id != m.Id)))
+            return (false, Texts.Dungeons.PartyChanged, leader.Name, false);
         foreach (var asked in waiting.Members)
         {
             var p = asked.Player;
