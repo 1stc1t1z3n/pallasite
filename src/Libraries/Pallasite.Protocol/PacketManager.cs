@@ -29,7 +29,7 @@ public class PacketManager : IPacketManager
         {
             var (header, subHeader) = GetHeaders(packetType);
 
-            // last or default so it can be overriden via plugins - last one is chosen
+            // the last one: the features' handlers come after the core's placeholders (AddPacketProvider)
             var candidates = packetHandlerTypes?
                 .Where(x =>
                     x is { IsAbstract: false, IsInterface: false } &&

@@ -15,9 +15,10 @@ nothing here is copied from the client or from any other server.
 - **Closes the connection**: the header is unknown. The reader cannot find the next header, so it ends the
   connection, as the original does. These are packets the client never sends in a game session.
 
-A feature that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`MallNotAvailableHandler`,
-`PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
-handler: the packet manager picks the last handler it finds for a packet, so a packet must not have two.
+A system of the core that arrives takes its packets out of `NotAvailableYetHandlers.cs` (`MallNotAvailableHandler`, `PrivateShopNotAvailableHandler`, `IgnoredClientPacketsHandler`) and gets its own
+handler: the packet manager picks the last handler it finds for a packet, so a packet must not have two. A feature of
+[ADR-008](../plan/ADR-008-features-as-modules.md) leaves them there: they are placeholders (`[PlaceholderHandler]`), and
+its own handler takes over while it is on.
 
 ## Wire rules of the client
 
