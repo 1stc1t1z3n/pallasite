@@ -94,6 +94,7 @@ internal sealed class MovementValidator
     private double _score;
     private double _scoreAtMs;
     private double _correctedAtMs = double.NegativeInfinity;
+    private double _pushedUntilMs = double.NegativeInfinity;
 
     // the tick counts the moves and attacks, the connection's thread the dropped chat lines (S2-10)
     private readonly Lock _scoreLock = new();
@@ -124,6 +125,21 @@ internal sealed class MovementValidator
         AnchorX = x;
         AnchorY = y;
         _started = false;
+    }
+
+    /// <summary>After a push the client may still report positions from before it reached it: a refused one inside this window (ms) is dropped without counting</summary>
+    public const double PushGraceMs = 1500;
+
+    /// <summary>
+    /// The server pushed the character (a crush): the check goes on from the pushed place and keeps the budget as it is, so a push
+    /// is no free movement and a hit that repeats is no way to speed or to cross a wall. Positions the client sent before it
+    /// got the push are measured from here: the plausible ones are accepted as any walk, the others dropped for a while.
+    /// </summary>
+    public void Pushed(int x, int y, double nowMs)
+    {
+        AnchorX = x;
+        AnchorY = y;
+        _pushedUntilMs = nowMs + PushGraceMs;
     }
 
     /// <param name="x">Reported position</param>
@@ -177,7 +193,7 @@ internal sealed class MovementValidator
         }
 
         LastViolation = violation;
-        if (nowMs - _correctedAtMs < GraceMs)
+        if (nowMs - _correctedAtMs < GraceMs || nowMs < _pushedUntilMs)
         {
             return MovementVerdict.Ignored;
         }

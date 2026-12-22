@@ -246,8 +246,12 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>How many ticks this map has run: "once in a tick" rules (the push) count with it</summary>
+    internal long Ticks { get; private set; }
+
     public void Update(TickContext ctx)
     {
+        Ticks++;
         while (_pendingSpawns.TryDequeue(out var entity))
         {
             try
