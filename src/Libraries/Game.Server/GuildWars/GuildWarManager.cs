@@ -7,6 +7,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Guild;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities.Guilds;
+using Pallasite.Game.World;
 
 namespace Pallasite.Game.GuildWars;
 
@@ -21,6 +22,9 @@ public interface IGuildWarRules
     /// <c>true</c> when it was a war kill (which costs no alignment).
     /// </summary>
     bool Killed(IPlayerEntity killer, IPlayerEntity victim);
+
+    /// <summary>How a player killed in a war restarts, from the rule it had (<c>Game:Guild:WarRestart*</c>)</summary>
+    RestartRule Restart(RestartRule rule);
 }
 
 /// <summary>
@@ -256,6 +260,13 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         ApplyPoint(war, mine, scored, fresh);
         Announce(Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (mine, scored, fresh)));
         return true;
+    }
+
+    public RestartRule Restart(RestartRule rule)
+    {
+        var wait = TimeSpan.FromSeconds(_options.WarRestartSeconds);
+        if (wait > TimeSpan.Zero) rule = rule with { HereWait = wait, TownWait = wait };
+        return _options.WarRestartHere ? rule : rule with { HereAllowed = false };
     }
 
     private void PublishRunning() =>

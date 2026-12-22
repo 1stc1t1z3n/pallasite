@@ -945,6 +945,7 @@ public class CommandTests : IAsyncLifetime
         _player.PositionX.Should().Be(256000);
         _player.PositionY.Should().Be(665600);
         _player.Die();
+        _timeProvider.Advance(TimeSpan.FromSeconds(10)); // the wait after a death (RestartRulesTests)
 
         await _commandManager.HandleAsync(_connection, "/restart_here");
 
@@ -968,6 +969,7 @@ public class CommandTests : IAsyncLifetime
         _player.PositionX.Should().Be(256000);
         _player.PositionY.Should().Be(665600);
         _player.Die();
+        _timeProvider.Advance(TimeSpan.FromSeconds(7)); // the wait after a death (RestartRulesTests)
 
         await _commandManager.HandleAsync(_connection, "/restart_town");
 
@@ -2514,6 +2516,7 @@ public class CommandTests : IAsyncLifetime
         {
             foreach (var command in commands)
             {
+                if (command.StartsWith("/restart", StringComparison.Ordinal)) _timeProvider.Advance(TimeSpan.FromSeconds(10));
                 await _commandManager.HandleAsync(_connection, string.Format(null, command, $"\"{_player.Name}\""));
             }
         });

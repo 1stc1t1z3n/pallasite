@@ -86,6 +86,9 @@ public sealed class PvpManager
     /// <summary>A kill in a guild war (a duel death is no war kill): the killer's guild scores. <c>true</c> if it was one.</summary>
     public bool WarKill(IPlayerEntity killer, IPlayerEntity victim) => _wars?.Killed(killer, victim) == true;
 
+    /// <summary>The restart of a war death: the war's rule (<see cref="GuildWars.IGuildWarRules.Restart"/>)</summary>
+    public World.RestartRule WarRestart(World.RestartRule rule) => _wars?.Restart(rule) ?? rule;
+
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));
 
     /// <summary>/pvp: asks for a duel, or accepts the one the other player asked for (or takes revenge)</summary>
