@@ -57,7 +57,7 @@ public class GroupCommand : ICommandHandler<GroupCommandOptions>
 
             var map = context.Player.Map; // the map he stands in, which a copy shares the coordinates of
 
-            if (map is null)
+            if (map is null || !map.IsPositionInside(x, y)) // near an edge the random point can fall outside it
             {
                 context.Player.SendText(Texts.Gm.MapNotFound);
                 return Task.CompletedTask;

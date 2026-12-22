@@ -1002,6 +1002,7 @@ public class CommandTests : IAsyncLifetime
         offTheGrid.World.Returns(world);
         offTheGrid.Name.Returns("copy");
         offTheGrid.Position.Returns(new Coordinates(0, 0));
+        offTheGrid.IsPositionInside(Arg.Any<int>(), Arg.Any<int>()).Returns(true);
         _player.Map = offTheGrid;
 
         await _commandManager.HandleAsync(_connection, "/spawn 101");

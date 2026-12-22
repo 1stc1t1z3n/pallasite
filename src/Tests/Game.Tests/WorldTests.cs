@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Pallasite;
@@ -296,6 +297,158 @@ public class WorldTests : IAsyncLifetime
             new Coordinates(), 1, 1, null, _services);
 
         gauges.Should().BeEmpty();
+    }
+
+    private MonsterEntity MonsterOn(IMap map, int x = 1, int y = 1) =>
+        new(_services.GetRequiredService<IMonsterManager>(), _services.GetRequiredService<IDropProvider>(),
+            _services.GetRequiredService<IAnimationManager>(), _services, map,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, 42, x, y);
+
+    private PlayerEntity PlayerOn(string name)
+    {
+        var conn = Substitute.For<IGameConnection>();
+        conn.BoundIpAddress.Returns(IPAddress.Loopback);
+        conn.Server.Returns(_gameServer);
+        var data = new PlayerData { Name = name, PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 1, PositionY = 1 };
+        return ActivatorUtilities.CreateInstance<PlayerEntity>(_services, _world, data, conn);
+    }
+
+    [Fact]
+    public async Task TwoCopiesAndTheOriginal_AtTheSamePoint_EachPlayerSeesOnlyHisMonsterAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var original = (Map)_world.GetMapByName("test_map")!;
+        var a = _world.MakeCopy("test_map")!;
+        var b = _world.MakeCopy("test_map")!;
+        var (pa, pb, po) = (PlayerOn("A"), PlayerOn("B"), PlayerOn("O"));
+        var (ma, mb, mo) = (MonsterOn(a), MonsterOn(b), MonsterOn(original));
+
+        foreach (var (map, entity) in new (Map, IEntity)[] { (a, pa), (a, ma), (b, pb), (b, mb), (original, po), (original, mo) })
+            map.SpawnEntity(entity);
+        _world.Update(Tick(0.2));
+
+        pa.NearbyEntities.Should().Contain(ma).And.NotContain(mb).And.NotContain(mo);
+        pb.NearbyEntities.Should().Contain(mb).And.NotContain(ma).And.NotContain(mo);
+        po.NearbyEntities.Should().Contain(mo).And.NotContain(ma).And.NotContain(mb);
+        (pa.Map, pb.Map).Should().Be((a, b));
+        a.Number.Should().NotBe(b.Number);
+        _world.GetMapAt(1, 1).Should().BeSameAs(original, "a copy is not on the grid");
+        _world.GetMapByName("test_map").Should().BeSameAs(original);
+        foreach (var p in new[] { pa, pb, po }) p.Dispose();
+    }
+
+    [Fact]
+    public async Task MakingACopy_ReadsNothingAndAddsNoGauge_AndSharesTheTerrainAsync()
+    {
+        var attributes = Substitute.For<IMapAttributeSet>();
+        attributes.GetAttributesAt(Arg.Any<Coordinates>()).Returns(EMapAttributes.BLOCK);
+        var provider = Substitute.For<IMapAttributeProvider>();
+        provider.GetAttributesAsync(Arg.Any<string>(), Arg.Any<Coordinates>(), Arg.Any<uint>(), Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(attributes);
+        var spawns = Substitute.For<ISpawnPointProvider>();
+        spawns.GetSpawnPointsForMapAsync(Arg.Any<string>()).Returns([]);
+        var cache = Substitute.For<ICacheManager>();
+        var original = new Map(_services.GetRequiredService<IMonsterManager>(), _services.GetRequiredService<IAnimationManager>(), cache,
+            _world, _services.GetRequiredService<ILogger<Map>>(), spawns, provider, _services.GetRequiredService<IDropProvider>(),
+            _services.GetRequiredService<IServerBase>(), "gauge_map", new Coordinates(), 1, 1, null, _services);
+        await original.InitializeAsync(); // no token
+        provider.ClearReceivedCalls();
+        spawns.ClearReceivedCalls();
+        cache.ClearReceivedCalls();
+        var gauges = new List<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Name.StartsWith("Map:gauge_map:", StringComparison.Ordinal)) gauges.Add(instrument.Name);
+        };
+        listener.Start();
+        var known = gauges.Count; // the gauge of the original, found when the listener starts
+
+        var copy = Map.CopyOf(original, 1);
+
+        provider.ReceivedCalls().Should().BeEmpty();
+        spawns.ReceivedCalls().Should().BeEmpty();
+        cache.ReceivedCalls().Should().BeEmpty();
+        gauges.Should().HaveCount(known, "a gauge is never removed, so a copy brings none");
+        copy.IsAttr(new Coordinates(5, 5), EMapAttributes.BLOCK).Should().BeTrue("blocked ground is blocked in it");
+        (copy.Name, copy.Position, copy.Width, copy.Height, copy.IsCopy).Should().Be(("gauge_map", original.Position, 1u, 1u, true));
+        copy.TownCoordinates.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ClosingACopy_WithMonstersAndItemsOnTheGround_LeavesNoEntityAndNoEvent_InTheSameTickAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var events = _services.GetRequiredService<EventSystem>();
+        _world.Update(Tick(0.2));
+        var eventsBefore = events.Count;
+        var copy = _world.MakeCopy("test_map")!;
+        for (var i = 0; i < 20; i++) copy.SpawnEntity(MonsterOn(copy, i, i));
+        for (var i = 0; i < 5; i++)
+            copy.AddGroundItem(new ItemInstance { ItemId = 1, Count = 1 }, 10 + i, 10, lifetime: TimeSpan.FromMinutes(5));
+        _world.Update(Tick(0.2));
+        copy.Entities.Count.Should().Be(25);
+        events.Count.Should().BeGreaterThan(eventsBefore, "the items on the ground have timers");
+
+        copy.Closing = true; // asked meanwhile
+        _world.Update(Tick(0.2));
+
+        copy.Entities.Should().BeEmpty();
+        _world.Copies.Should().BeEmpty("gone at the end of the tick");
+        events.Count.Should().Be(eventsBefore);
+        copy.SpawnEntity(MonsterOn(copy)); // a closing copy takes nothing
+        _world.Update(Tick(0.2));
+        copy.Entities.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ACopyWithNobody_EndsByItself_AfterTheIdleTime_AndTheLimitHoldsAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var options = _services.GetRequiredService<IOptions<GameOptions>>().Value.Dungeons;
+        (options.MaxCopies, options.IdleSeconds) = (2, 10);
+        _world.MakeCopy("test_map").Should().NotBeNull();
+        var withPlayer = _world.MakeCopy("test_map")!;
+        _world.MakeCopy("test_map").Should().BeNull("Game:Dungeons:MaxCopies");
+        _world.MakeCopy("nowhere").Should().BeNull();
+        var player = PlayerOn("Idle");
+        withPlayer.SpawnEntity(player);
+        _world.Update(Tick(0.2));
+
+        _world.Update(Tick(9_000));
+        _world.Copies.Should().HaveCount(2, "not yet");
+        _world.Update(Tick(2_000));
+
+        _world.Copies.Should().ContainSingle().Which.Should().BeSameAs(withPlayer, "the one with a player stays");
+        _world.MakeCopy("test_map").Should().NotBeNull("there is room again");
+        player.Dispose();
+        (options.MaxCopies, options.IdleSeconds) = (30, 300);
+    }
+
+    [Fact]
+    public async Task FiveHundredCopiesMadeAndClosed_LeaveTheFirstToTheCollectorAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var first = MakeAndClose();
+        for (var i = 0; i < 499; i++) MakeAndClose();
+
+        for (var i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        first.IsAlive.Should().BeFalse();
+
+        WeakReference MakeAndClose()
+        {
+            var copy = _world.MakeCopy("test_map")!;
+            copy.SpawnEntity(MonsterOn(copy));
+            _world.Update(Tick(0.2));
+            copy.Closing = true;
+            _world.Update(Tick(0.2));
+            _world.Copies.Should().BeEmpty();
+            return new WeakReference(copy);
+        }
     }
 
     private TickContext Tick(double elapsedMilliseconds)
