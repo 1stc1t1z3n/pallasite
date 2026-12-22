@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -44,7 +45,12 @@ public partial class PlayerEntity
         var yang = rolled.Where(r => r.Kind == BoxKind.Yang).Sum(r => (long)r.Count);
         var experience = rolled.Where(r => r.Kind == BoxKind.Experience).Sum(r => (long)r.Count);
         var undo = TryStage(rolled.Where(r => r.Kind == BoxKind.Item), out var placed, out var joins);
-        if (undo is null) return BoxResult.NoSpace; // the roll fits less well than the worst case: nothing was touched
+        if (undo is null)
+        {
+            // the worst case fitted, so a roll of it cannot fail: if it does the staging is not monotonic. Nothing was touched, and it is told
+            _logger.LogWarning("A box {Box} of {Player} found no room for a roll after the worst case fitted: refused", box.ItemId, Player.Id);
+            return BoxResult.NoSpace;
+        }
         var joined = joins.Select(j => j.Stack).Distinct().ToList();
         foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
 

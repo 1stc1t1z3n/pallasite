@@ -182,7 +182,7 @@ internal sealed class SpecialItemGroups(ILogger<SpecialItemGroups> logger, IFile
             return null;
         }
 
-        var stacks = (proto.Flags & 1u << 2) != 0;
+        var stacks = (proto.Flags & Inventory.StackableFlag) != 0;
         if (count > (stacks ? Inventory.MaxStack : 1))
         {
             logger.LogWarning("Box {Box}: {Count} of the item {Item} is more than one stack ({Max}): line left out", box, count, vnum,
