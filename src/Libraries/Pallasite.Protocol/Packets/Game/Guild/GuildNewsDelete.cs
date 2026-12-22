@@ -1,0 +1,11 @@
+﻿using Pallasite.Networking;
+
+namespace Pallasite.API.Packets.Guild;
+
+[Packet(0x50, EDirection.INCOMING, Sequence = true)]
+[SubPacket(0x06, 0)]
+[PacketGenerator]
+public partial class GuildNewsDelete
+{
+    [Field(0)] public uint Id { get; set; }
+}

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>Pallasite.LoadTest</RootNamespace>
+        <AssemblyName>Pallasite.LoadTest</AssemblyName>
+        <!-- the "serve" child is this same exe hosting Single: same GC as Single (Web SDK default) -->
+        <ServerGarbageCollection>true</ServerGarbageCollection>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Executables\Single\Single.csproj"/>
+        <ProjectReference Include="..\Pallasite.HeadlessClient\Pallasite.HeadlessClient.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- the one-entry protos of the tests (wild dog, Sword+0), for the monsters and the shop of the scenario -->
+        <None Include="..\..\Tests\Game.Tests\Fixtures\item_proto;..\..\Tests\Game.Tests\Fixtures\mob_proto" LinkBase="Seed" CopyToOutputDirectory="PreserveNewest" />
+        <InternalsVisibleTo Include="LoadTest.Tests"/>
+    </ItemGroup>
+
+</Project>

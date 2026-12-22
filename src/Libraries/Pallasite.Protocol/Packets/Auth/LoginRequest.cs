@@ -1,0 +1,14 @@
+using Pallasite.Networking;
+
+namespace Pallasite.Auth.Packets;
+
+[Packet(0x6f, EDirection.INCOMING, Sequence = true)]
+[PacketGenerator]
+public partial class LoginRequest : ISensitivePacket
+{
+    [Field(0, Length = 31)] public string Username { get; set; } = "";
+
+    [Field(1, Length = 17)] public string Password { get; set; } = "";
+
+    [Field(2, ArrayLength = 4)] public uint[] EncryptKey { get; set; } = new uint[4];
+}

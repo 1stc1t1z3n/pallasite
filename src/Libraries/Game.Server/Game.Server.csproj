@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <AssemblyName>Pallasite.Game.Server</AssemblyName>
+        <RootNamespace>Pallasite.Game</RootNamespace>
+        <!-- LibraryImport (high resolution timer of the tick thread, TickLoop.cs) -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="CsvCSharp" Version="1.0.3"/>
+        <PackageReference Include="Enums.NET" Version="5.0.0"/>
+        <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
+        <PackageReference Include="Microsoft.VisualStudio.Threading.Only" Version="18.13.4" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Game.Tests"/>
+        <InternalsVisibleTo Include="Core.Tests"/>
+        <InternalsVisibleTo Include="E2E"/>
+        <InternalsVisibleTo Include="Game.Benchmarks"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Core\Core.csproj"/>
+        <ProjectReference Include="..\Management\Management.csproj"/>
+        <ProjectReference Include="..\..\Data\Game.Caching\Game.Caching.csproj"/>
+        <ProjectReference Include="..\..\Data\Game.Persistence\Game.Persistence.csproj"/>
+        <ProjectReference Include="..\..\Libraries\Game.Commands\Game.Commands.csproj"/>
+    </ItemGroup>
+
+</Project>

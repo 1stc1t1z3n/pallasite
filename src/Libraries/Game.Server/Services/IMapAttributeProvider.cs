@@ -1,0 +1,15 @@
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+
+namespace Pallasite.Game.Services;
+
+public interface IMapAttributeProvider
+{
+    Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IMapAttributeSet
+{
+    EMapAttributes GetAttributesAt(Coordinates coords);
+}

@@ -1,0 +1,459 @@
+# Differences for plugins written for Quantum Core X
+
+This document records what changed in the API that plugins use: the `src/CorePluginAPI` project, namespace
+`Pallasite.API`. Anything that forces a plugin to change its code or to be recompiled counts as a break. That
+includes:
+
+- a member removed or renamed;
+- a different signature or type;
+- a new member on an interface that plugins implement;
+- a new optional parameter (the source still compiles, but the old binary no longer finds the method).
+
+The entries start at the merge of the upstream project (#1) and run from the newest to the oldest. Numbers such as
+"#187" or "PR 253" are pull requests of the old public repository,
+[1stc1t1z3n/quantum-core-x](https://github.com/1stc1t1z3n/quantum-core-x), where this work was done before the project
+became Pallasite. A PR that changes `CorePluginAPI` adds its entry here.
+
+The names are the ones of Pallasite (`Pallasite.API`, `Pallasite.Protocol`, `Pallasite.Networking`, ...). A plugin
+written for Quantum Core X replaces `QuantumCore` with `Pallasite` in its namespaces, project references and assembly
+names, and then follows the entries below.
+
+**General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
+against an old version can fail to load or throw `MissingMethodException` at runtime.
+
+## Player language (PR 253)
+
+The default of `GameConnection.Locale` goes from `en` to `pt` (it is set at login from the account, `Game:DefaultLanguage` when it never chose one), and the `/locale` command is gone: `/language pt|en` replaces it and is kept with the account.
+
+## Management API (ADR-007): `ISanctionService`
+
+- `ISanctionService.ApplyAsync` and `LiftAsync` gained the optional parameter `Guid? commandId`, **before** the `CancellationToken` (which is
+  still the last one). The same `commandId` returns the same sanction, or `true` again, without repeating the effect. Whoever passes the
+  token by position has to pass it by name (`token: ct`).
+- New member on the interface: `ISanctionService.FindByCommandAsync(Guid commandId, CancellationToken)`, which returns the sanction given or
+  lifted by that command, or null. Whoever implements the interface has to add it.
+- `ApplyAsync` throws `KeyNotFoundException` for an account that does not exist (it used to fail with a `DbUpdateException`).
+
+- `AccountData` gained `EmailConfirmed` (default `true`) and `DeletionDueAt`.
+- New service `IStaffAccounts` (`CorePluginAPI`): the game server provides it, the auth server asks it.
+
+## Persistent quest state (QM-03)
+
+`QuestState` becomes `sealed`: a plugin that extended it no longer compiles. It is no longer an empty class: it has a state name and integer
+flags (`SetName`, `TryTransition`, `GetFlag`, `SetFlag`, `AddFlag`...), and `QuestStateData` is new. `QuestState` gains a constructor
+`(string questId, QuestFlagBudget? budget = null)`; the parameterless one stays and gives a state that is not saved. `QuestAttribute` gains the
+id (`[Quest("sino_01")]`) and `Aliases`; without an id the quest works and its state only lives in the session. `IQuestManager` gains
+`InitializePlayer(IPlayerEntity, IReadOnlyCollection<QuestStateData>?)` with a default implementation (whoever implements the interface does
+not have to change). `WriteBehindQueue.SaveQuestState` and `IQuestStateRepository` are new; the tables `PlayerQuests` and `PlayerQuestFlags`
+(migration `AddPlayerQuests`) arrive on SQLite, MySQL and PostgreSQL. See `docs/design/quests/persistent-state.md`.
+
+## Trades between players
+
+No binary break. `EAntiFlags.GIVE` (`1 << 13`) now exists in `CorePluginAPI`: an item with this flag does not go into the trade window.
+The packets CG 0x1B (`ExchangeRequest`) and GC 0x2A (`ExchangeReply`) are now defined. `PlayerEntity.IsHeld` now includes items with a
+write in flight (use, drop, sell, place): a plugin that moves or deletes items outside those flows should ask `IsHeld` first.
+
+## Item upgrading
+
+No binary break. An item handed to the blacksmiths 20016, 20044, 20045, 20046 and 20091 opens the upgrade window and no longer reaches
+the quests' hand-over event, even when upgrading is turned off. The packets CG 0x60 (`RefineRequest`) and GC 0x77
+(`RefineInformation`) are now defined.
+
+## Headers 0xF6 and 0xF7 reserved for the cipher (ADR-005)
+
+The headers `0xF6` (`CipherHello`, client to server) and `0xF7` (`CipherAccept`, server to client) belong to the negotiation of the
+connection cipher and are registered on the auth and game servers. A plugin that registers a packet with one of these headers no longer
+receives it: the server handles them before any handler (with the cipher `Off`, `0xF6` closes the connection like an unknown header). If
+your plugin uses one of them, change the header. No signature changes in `CorePluginAPI`.
+
+## Experience donated to the guild
+
+`IGuildManager.AddExperienceAsync(spenderId, guildId, amount)` now takes the guild id and returns `Task<uint>` (the experience the guild
+took) instead of `Task<GuildData>`. If the transaction fails to commit it throws `WriteOutcomeUnknownException`. The guild takes only what
+fits up to the maximum level and the caller charges only that; a player without a guild gives 0. For the guild data afterwards, use
+`GetGuildByIdAsync`. Reading and writing are one transaction, so two donations at the same time both count.
+
+## Character session number (ADR-003)
+
+The database only accepts the writes of a character that come from the last session that selected it, with one core or several. The
+column `Players.SessionNumber` (migration `AddPlayerSessionNumber`) goes up by one on each character selection and nothing else changes it.
+**Update all cores at the same time, with the server stopped:** do not start a new core next to an old one.
+
+- `IPlayerManager.BeginSessionAsync(uint)` and `IDbPlayerRepository.BeginSessionAsync(uint)` are new: whoever implements these interfaces
+  has to add them. Only `SelectGameCharacterHandler` calls them, before it reads the character.
+- `IPlayerFactory.CreatePlayerAsync` gains the optional parameter `sessionNumber`: the old binary no longer finds the method. `PlayerEntity`
+  gains the same optional parameter at the end of the constructor.
+- `WriteBehindQueue`: every `Save*`/`Delete*` gains the optional parameter `PlayerSession? session` (same warning: old binary).
+  `PlayerSession` is new, a `scoped` service: `PlayerEntity` binds it to its scope, and `ItemRepository`, `DbPlayerRepository` and
+  `QuickSlotBar` use the one of the scope where they were created. Whoever writes without a session (a GM command, a plugin) is treated as
+  the last session of that player on this core, or as session 0 if the player is not here, and session 0 only passes on a character that was
+  never selected. The commands `/item`, `/give` and `/fullset` only act on players of this core, so they do not change.
+- The event `WriteBehindQueue.PlayerDeadLettered` goes from `Action<uint>` to `Action<uint, long>` (player and session number), and
+  `ForgetDeadLetter(uint)` to `ForgetDeadLetter(uint, long = 0)`. There is a new event, `SessionSuperseded`, for the session whose write
+  was refused because a more recent selection exists.
+- A write from an old session throws `DeadLetterException` to whoever waits for the commit (nothing was written, it is safe to undo in
+  memory), and the session is disconnected without saving. If the connection to the database drops during a commit and the retry is
+  refused, it throws the new `WriteOutcomeUnknownException`: it is not known whether the first attempt was written, so whoever undoes in
+  memory when it catches `DeadLetterException` (the item pick-up, for example) does not catch it and the item stays held.
+- A `Teleport` called inside `PlayerEntity.BeginWriteUnit` no longer takes the unit into the exit save.
+
+## No break, but behavior changes
+
+These PRs do not force a change of code or a recompile, but a plugin that depends on the old behavior sees the difference.
+
+- **S1-141: a single exit from the world per player.** `IWorld.DespawnPlayerAsync` runs once per player: whoever calls it again gets the
+  same `Task`, which ends with the player saved and off the map. A player that is not in the world (still loading, for example) is not
+  saved. If the save fails, the player leaves the map anyway, the connection is closed and the `Task` ends with the exception.
+- **Warp: save first, travel after.** `IPlayerEntity.Teleport` (and `Move` to outside the map) no longer changes `PositionX`/`PositionY`:
+  the player stays where they are seen until they leave the world, and what is saved is the destination. The `Warp` packet is only sent
+  after everything is in the database; if the save fails, the session closes without a `Warp`. A second warp while the first is running is
+  ignored. `IGameConnection.WarpPending` is only `true` during that send. What a quest or a plugin gives to or takes from the player after
+  `Teleport` may not be saved: make those changes before calling it.
+- **#187: speeds as in the original.** The base movement speed of a player goes from 150 to 100, like the original's `POINT_MOV_SPEED`: the
+  client walks at 100/100 and not at 150/100. The `MOV_SPEED`/`ATTACK_SPEED` bonuses add up in points (+10 gives 110) instead of being a
+  percentage of the base.
+  - The constant `PlayerConstants.DEFAULT_MOVEMENT_SPEED` becomes 100. A plugin compiled against the old version keeps seeing 150 (it is a
+    `const`, copied into the plugin) until it is recompiled.
+- **#176: `GetPoint` of the speeds without a cap.** `IPlayerEntity.GetPoint(EPoint.ATTACK_SPEED)` and `GetPoint(EPoint.MOVE_SPEED)` return
+  the whole sum, like the original's `GetPoint`. The capped value (170 for attack, 200 for movement) sent to the client is in
+  `AttackSpeed`/`MovementSpeed`. A plugin that read `GetPoint` as the effective speed now uses those properties.
+- **#157: unique names in the database, ignoring case.**
+  - There is a new type, `Pallasite.API.NameInUseException`.
+  - `IGuildManager.CreateGuildAsync` throws it when another guild has the same name ignoring case (a creation race that the database
+    refused). The same goes for the server's `IPlayerManager.CreateAsync`.
+  - The migration `UniqueNamesIgnoreCase` renames names that were already duplicated to `name~id` and keeps the lowest id. Whoever kept an
+    old name outside the database sees the new name.
+- **#152: packet strings in Windows-1252.** All packet strings (and `WriteString` and `ReadNullTerminatedString` of `Pallasite.Networking`)
+  go from ASCII to cp1252, the client's code page: "olá" no longer arrives as "ol?". A char that cp1252 does not have goes as '?'.
+  `IGuildManager.GetGuildByNameAsync` now ignores case on every provider (MySQL already did through its collation; SQLite and Postgres did not).
+- **#90: bytes on the wire of `ServerStatusPacket` (0xD2).** The first field (`Size`) now carries the number of channels, like the original
+  (`IsCount = true`), and not the size of the packet. The source does not change, because `Size` is still calculated. Whoever read or built
+  these bytes by hand now sees another value.
+- **#8: toggle skills.** `IPlayerSkills.UseActiveSkill` on a toggle skill that is already active turns it off with no SP cost and no
+  cooldown. Before, it cast it again and never spent SP. It also returns `false` when the skill cannot be paid for or when the buff would
+  give nothing, and in that case it spends no SP.
+
+## Saves through the write-behind queue: skills and quick bar
+
+- `IPlayerSkills.PersistAsync()` was replaced by `void Save()`: it queues a copy of each skill, with no I/O, and inside a write unit it
+  saves with it. Whoever called `await Skills.PersistAsync()` calls `Skills.Save()`.
+- `IQuickSlotBar.PersistAsync()` keeps its signature, but no longer uses the cache or a player `DbContext`: it queues the bar and ends when it
+  is saved, or throws `DeadLetterException` if the database refused it. `LoadAsync` always reads from the database; the key
+  `player:quickbar:{id}` is no longer read and can be deleted from Redis.
+- `Skill.Clone()` is new (no break). `IDbPlayerSkillsRepository.SavePlayerSkillAsync` was removed: save with `WriteBehindQueue.SaveSkill`.
+
+## #203 (S1-137): generic name for the stone entity type
+
+- Member 2 of the enum `EEntityType` went from `METIN_STONE` to `STONE`. The numeric value does not change, nor do the bytes of the packets.
+- **Plugins:** in source, replace the old name with `EEntityType.STONE`. A plugin already compiled that only uses the enum member keeps
+  working, because it stores the value and not the name. Whoever uses the name as text (`Enum.Parse`, `ToString()`, configuration) has to
+  change it there too: it is not a compile error and only fails at runtime.
+
+## S2-26: minimum client version
+
+- **`IAuthConnection`** gained the property `Version? ClientVersion { get; set; }`: the version that one of our clients sends before login,
+  or null for the original client. A plugin that implements `IAuthConnection` has to add it.
+- No break, but behavior changes: `AuthConnection` refuses the `LoginRequest` of a version below `Hosting:MinClientVersion` before any
+  handler, including the handler of a plugin that replaces `LoginRequestHandler`.
+
+## #177: alignment (rank)
+
+- New members on `IPlayerEntity`: `Alignment` (`int`, the internal value, between −200000 and 200000) and `AddAlignment(int amount)`.
+  Whoever implements the interface has to add them.
+- New property `PlayerData.Alignment` (`int`).
+- New extension `PlayerExtensions.ShownAlignment()`, which returns the value the client sees (a tenth of the internal one).
+
+## #169 (S1-10): expiry of the party invite
+
+- `TryAddPendingInvite` gained `out long invite`, which identifies the invite. `IPartyManager` gained
+  `ExpireInvite(inviteeId, leaderId, invite)`. It is the timer of that invite: it removes the invite when it is 10 s old and returns
+  `TimeSpan.Zero`; when it is newer, it returns the time that is left; when it no longer exists (answered, logout or replaced by a new
+  invite), it returns `null`.
+- The constructor of `PartyInviteHandler` gained the `EventSystem`.
+- **Behavior changes:** the party messages go to Portuguese, with the prefix `<Grupo>`. An invite with no answer warns the leader at 10 s,
+  as in the original.
+- **Plugins:** whoever implements `IPartyManager` adds `ExpireInvite` and the `out` of `TryAddPendingInvite`; whoever calls it passes the `out`.
+
+## #185 (S2-04): bow and skill range
+
+- `IPlayerSkills.UseActiveSkill` gained the optional parameter `IEntity? target = null`, the target of the skill. With it, a skill with
+  `TargetRange` is refused (at no cost) when the target is at `TargetRange + 50` or more, as in the original. The source compiles without
+  changes, but a compiled plugin has to be recompiled.
+- `IEquipment` gained `Arrow` (slot 9, `EquipmentSlot.ARROW`).
+- **Behavior changes:** `GetWearSlot` returns `EquipmentSlot.ARROW` for an item with the wear flag `ARROW`. Before, arrows could not be worn.
+- There is a new packet, `AddProjectilePacket` (0x45, `HEADER_GC_ADD_FLY_TARGETING`).
+- **Plugins:** whoever implements `IEquipment` adds `Arrow`.
+
+## #162 (SB-04): packets in the `Pallasite.Protocol` library
+
+The packets, the serializer and the types the packets carry moved to a new assembly, `Pallasite.Protocol`
+(`src/Libraries/Pallasite.Protocol`), which the server and the clients share. **The namespaces do not change** and neither do the bytes of
+each packet.
+
+- **Left the `CorePluginAPI` assembly:**
+  - the game packets (`Pallasite.API.Packets` and sub-namespaces, `Pallasite.Game.Packets.General`);
+  - `PlayerConstants` and `GuildConstants`;
+  - `WhisperType`;
+  - these enums of `Pallasite.API.Game.Types.*`: `WindowType`, `EPlayerClassGendered`, `CharacterMovementType`, `ENameChangeStatus`,
+    `EEmpire`, `ChatMessageType`, `EServerStatus`, `EPhase`, `GuildRankPermissions`, `ESkill`, `ESkillGroup`, `ESkillLevel`,
+    `ESkillMasterType`, `EEntityType`, `ESpawnStateFlags`, `EPvpMode`, `EDamageFlags`.
+- **Left other assemblies:**
+  - the login packets (`Pallasite.Auth.Packets`) left `Pallasite.Auth.Server`;
+  - `GcHandshake`, `GcPhase` (`Pallasite.Core.Packets`) and `Xtea` (`Pallasite.Core.Utils`) left `Core`.
+- **The assembly `Core.Networking` became `Pallasite.Protocol`** (namespace `Pallasite.Networking`, unchanged). The generator went from
+  `Core.Networking.Generators` to `Pallasite.Protocol.Generators`.
+- **Plugins:** the source compiles without changes, because `CorePluginAPI` references `Pallasite.Protocol`. A compiled plugin has to be
+  recompiled (the types changed assembly), and whoever references DLLs by hand adds `Pallasite.Protocol.dll`.
+- **Outside `CorePluginAPI`:** `IPacketLocationProvider` (in `Core`) gained `GetPacketTypes(EDirection)`. The packets of each server now come
+  from `ProtocolPackets` and not from scanning the assemblies; `GetPacketAssemblies()` stays for the handlers only.
+
+## #167 (S2-07): guild invites with a deadline
+
+- `IGuildManager.TrackInvite` now returns `bool`: `false` when the guild already has a live invite for the player (nothing changes).
+- `IGuildManager.ClearInvite(inviteeId)` becomes `ClearInvite(inviteeId, guildId)`: there is one invite per guild and per player, as in the
+  original.
+- `IGuildManager.AddMemberAsync` now returns `Task<bool>`: `false` when the guild is full (counted in the same transaction as the write,
+  with the guild row locked) or no longer exists; nothing changes in that case.
+- **Behavior changes:** `GetPendingInvite` no longer finds an invite older than `GuildConstants.INVITE_TIMEOUT` (10 s, a new constant).
+- **Plugins:** whoever implements `IGuildManager` adjusts the three methods; whoever calls `ClearInvite` passes the guild; whoever calls
+  `AddMemberAsync` handles the `false` (guild full).
+
+## #137 (F2-04): sash in slot 21
+
+- `IEquipment` gained `Sash` (slot 21, `EquipmentSlot.COSTUME_SASH`).
+- **Behavior changes:** the 5th part of `Parts()` (the appearance others see) is no longer always 0. With a sash worn it is the vnum − 85000,
+  plus 1000 from 19 % absorption.
+- **Plugins:** whoever implements `IEquipment` adds `Sash`.
+
+## #133 (F2-05): duration of costumes
+
+- New values in `ELimitType`: `PCBANG` 6, `REAL_TIME` 7, `REAL_TIME_START_FIRST_USE` 8 and `TIMER_BASED_ON_WEAR` 9, as in the original's
+  item limits.
+- **Behavior changes:** an item with `REAL_TIME` or `REAL_TIME_START_FIRST_USE` in its proto now has a duration. The server writes the end
+  in socket 0 (in unix seconds) and the number of uses in socket 1. After the end it deletes the item by itself, in the inventory or on
+  the body.
+- **Plugins:** a plugin that uses sockets 0 and 1 of these items for something else loses those values. `TIMER_BASED_ON_WEAR` is not handled yet.
+
+## #126 (F2-05): body, hair and weapon costumes
+
+- `IEquipment` gained `CostumeWeapon` (slot 22, `EquipmentSlot.COSTUME_WEAPON`).
+- The extension `ItemInstance?.GetHairPartOffsetForClient(EPlayerClass)` and the class `ItemConstants` (with the `HairPartIdOffsets`) are
+  gone. The costume's hair is now the shape from the proto's VALUE3, as in the original, and is kept in `PlayerData.HairPart`.
+- New: `IPlayerEntity.Parts()` (an extension in `PlayerExtensions`), with the appearance others see: the body costume over the armor, the
+  weapon costume over the weapon and the hair by shape.
+- New values in the enums: `EItemSubtype` (2 to 4), `ELimitType` (2 to 5) and `EItemType` (`ROD` 13, `PICK` 24).
+- **Plugins:** whoever implements `IEquipment` adds `CostumeWeapon`. Whoever used `GetHairPartOffsetForClient` reads `Player.HairPart` or
+  `Parts()[3]`.
+
+## #115 (S1-39): `CalculateAttackDamage` and `GetHitRate` removed
+
+- `IPlayerEntity` lost `CalculateAttackDamage(uint)` and `GetHitRate()`. No code called them, and the formulas were not the original's.
+  The attack grade is in `GetPoint(EPoint.ATTACK_GRADE)`, calculated per job as in the original.
+- `Job.AttackStatus` now comes configured in the defaults: ST, DX, ST and IQ for warrior, ninja, sura and shaman.
+- **Plugins:** whoever called one of these methods uses `GetPoint(EPoint.ATTACK_GRADE)`. The mocks of `IPlayerEntity` no longer configure them.
+
+## #105: sessions per core
+
+- `IRedisStore` (and with it `ICacheManager`) gained two overloads:
+  - `SetAsync(string key, object item, TimeSpan expiry)`, which writes the value and the TTL in one command (Redis `SET` with an expiry);
+  - `DelIfEqualsAsync(string key, object value, string dependentKey, object dependentValue)`, which in one step, and only while `key` has
+    `value`, deletes it and also deletes `dependentKey` if it has `dependentValue`. It returns 0 if the first does not match, 1 if only
+    it was deleted and 2 if both were.
+- **Whoever implements `IRedisStore` or `ICacheManager`:** add both, with the same JSON comparison as `ExpireIfEqualsAsync` of #100.
+- **Mocks:** a substitute returns 0 on the new `DelIfEqualsAsync` overload and `null` on `SetAsync` with a TTL. If the test needs the
+  effect, configure them.
+
+## #102: `IEntity.NearbyEntities` without boxing
+
+- `IEntity.NearbyEntities` went from `IReadOnlyCollection<IEntity>` to `NearbyEntityList`, a `readonly struct` that also implements
+  `IReadOnlyCollection<IEntity>`. `foreach` uses the struct enumerator of the list and no longer allocates.
+- **Compiled plugins:** recompile. The return type of the getter changed, so the old binary does not find it.
+- **Source:** `foreach`, `Count`, `Contains` and LINQ keep working. Assigning the value to an `IReadOnlyCollection<IEntity>` variable also
+  compiles, with boxing. What only makes sense with a class no longer compiles:
+  - comparing with `null` (`NearbyEntities == null`);
+  - using `??`;
+  - `as` or a cast to a class (`as List<IEntity>`, `(List<IEntity>)NearbyEntities`).
+- **Mocks (NSubstitute):** `entity.NearbyEntities.Returns(new NearbyEntityList(list))`, where `list` is a `List<IEntity>`.
+
+## #100: compare-and-act on the cache
+
+- `IRedisStore` gained two members, `ExpireIfEqualsAsync(string key, object value, TimeSpan expiry)` and
+  `DelIfEqualsAsync(string key, object value)`. They are also on `ICacheManager`, which inherits from `IRedisStore`.
+- **Whoever implements `IRedisStore` or `ICacheManager`** (own stores, test decorators):
+  - add both members;
+  - compare the value the way `SetAsync` writes it (in JSON);
+  - do the comparison and the action in one step;
+  - return 1 when the action is done and 0 when it is not.
+- **Mocks:** a substitute returns 0 by default, which reads as "the key was not the expected one". If the test needs the key to be deleted
+  or renewed, configure these two members.
+
+## #98: inventory in one query
+
+- `IItemRepository.GetItemIdsForPlayerAsync(uint, WindowType)`, which returned `Task<IEnumerable<Guid>>`, was replaced by
+  `GetItemsForPlayerAsync(uint, WindowType)`, which returns `Task<IReadOnlyList<ItemInstance>>`: the rows of the window in one query.
+- Removed:
+  - the extension `GetItemsAsync(ICacheManager, uint player, WindowType)`, which read item by item from the cache;
+  - `ItemExtensions.ItemListKey`, added in #88. The cached list `items:<player>:<window>` no longer exists.
+- **Migration:** call `itemRepository.GetItemsForPlayerAsync(playerId, window)`. Whoever implements `IItemRepository` implements this
+  method instead of the old one.
+
+## #95: the tick only deletes the item cache
+
+- The extension `ItemInstance.CacheAsync(ICacheManager)`, added in #43, was removed. The tick no longer writes `item:<id>` (it only deletes
+  it), and the write-behind queue writes it after the commit.
+- **Migration:** do not write `item:<id>` from a plugin. After changing an item, use the persistence extensions (which delete the entry) or
+  the queue.
+
+## #81: selling in quantity
+
+- `IShop.SellAsync(IPlayerEntity player, byte position)` gained `byte count = 0`. Recompile. Whoever implements `IShop` adds the parameter.
+- New value in the enum: `EPoint.GOLD_DOUBLE_BONUS = 84`.
+
+## #79: quest dialogues
+
+- New members:
+  - `IPlayerEntity.TakeItemAsync(ItemInstance item, byte count)`, which returns `Task<bool>`;
+  - `IQuest.Cancel()`.
+- Whoever implements these interfaces adds them.
+
+## #75: quest engine
+
+- `IQuest.Answer(byte answer)` now returns `bool` instead of `void`. Recompile. Whoever implements `IQuest` returns whether the answer was
+  accepted.
+- New packet `ScriptButton` (0x42, incoming).
+
+## #74: item sockets and bonuses
+
+- `ItemInstance` gained:
+  - `Sockets`, an `int[]` with `SOCKET_COUNT = 3` positions;
+  - `Attributes`, an `ItemAttribute[]` with `ATTRIBUTE_COUNT = 7` positions;
+  - the type `ItemAttribute(byte Type, short Value)`.
+- **Packet types:**
+  - `SetItem.Sockets` and `ShopItem.Sockets` went from `uint[]` to `int[]`;
+  - `ItemBonus.Value` went from `ushort` to `short`.
+- The bytes on the wire do not change, but the code that fills these fields has to use the new types.
+
+## #77: guild and shop packets
+
+- `GuildMemberAddPacket` no longer has `Sequence = true`, and the field `Unused` went from `byte` to `ushort`.
+- `ShopItem.Price` went from `ulong` to `uint`, as in the client.
+- `GuildNewsAddPacket` gained `SubHeaderOffset`.
+
+## #71: shop sub-packets
+
+- The sub-header of `ShopNoSpaceLeft` and `ShopNotEnoughMoney` moved to offset 1. In both, `Size` is now calculated (`GetSize()`) and has no
+  setter.
+- **Migration:** do not assign `Size`.
+
+## #68: `ItemDrop` with `Won`
+
+- `ItemDrop` gained `Won` (`uint`) in field 3, and `Count` moved to field 4. The order of the fields changed: an initializer by name still
+  compiles, but code that builds this packet should be reviewed.
+
+## #66: asynchronous gold drop
+
+- `IPlayerEntity.DropGold(uint)` became `Task DropGoldAsync(uint)`.
+- **Migration:** `await player.DropGoldAsync(amount)`.
+
+## #56
+
+- New member `IPlayerEntity.RecalculateMaxHpSp()`.
+
+## #43: atomic sale
+
+- New member `IItemRepository.SaveItemToDatabaseAsync(ItemInstance)`.
+- The `PersistAsync` of items restores the owner, the window and the position when the save fails.
+
+## #41: HP and SP per level
+
+- In `Job`, the fields `HpPerLevel` and `SpPerLevel` were split into `HpPerLevelMin`/`HpPerLevelMax` and
+  `SpPerLevelMin`/`SpPerLevelMax`.
+- `PlayerData` gained `RandomHp` and `RandomSp`.
+
+## #39: write-behind
+
+- `IItemRepository.DeleteItemAsync(Guid id)` became `DeleteItemAsync(ItemInstance item)`.
+- `PlayerData` gained `Clone()`.
+
+## #38: shop visitors
+
+- `IShop.Visitors` went from `List<IPlayerEntity>` to `IReadOnlyCollection<IPlayerEntity>`.
+- **Migration:** do not add or remove entries from outside the shop.
+
+## #37: time and ownership of drops
+
+- `IMap.AddGroundItem(...)` gained `TimeSpan? lifetime = null`. Recompile. Whoever implements `IMap` adds the parameter.
+
+## #32 and #26: handler phases
+
+- These are additions only: `PacketPhaseAttribute(params EPhase[])` and, later, its property `IgnoredIn`.
+- **Behavior change:** a plugin handler without `[PacketPhase]` inherits the phases of the handler it replaces. If it replaces none, it only
+  runs in the `GAME` phase. A handler for another phase (login, selection) has to declare the attribute.
+
+## #27: delay to join a guild
+
+- New member `IGuildManager.GetJoinPenaltyAsync(uint playerId, CancellationToken)`, which returns `GuildJoinPenalty`.
+
+## #23
+
+- `IWorld.RemovePlayer(IPlayerEntity)` was removed.
+- **Migration:** `await world.DespawnPlayerAsync(player)`.
+
+## #22: pick up items only once
+
+- New members `IGroundItem.TryClaim()` and `IGroundItem.ReleaseClaim()`.
+
+## #21: guild news
+
+- `IGuildManager.DeleteNewsAsync(guildId, newsId, token)` gained `uint? authorId` before the token.
+
+## #19: IP of the token
+
+- New member `IConnection.RemoteIpAddress`, of type `IPAddress`.
+
+## #15: guild leadership
+
+- `IGuildManager.SetLeaderAsync(uint playerId, bool toggle, ...)` became `Task<bool> SetLeaderAsync(uint guildId, uint playerId, bool toggle, ...)`.
+
+## #13: session token
+
+- New members `IGameConnection.SessionKey` (`uint`) and `IGameConnection.WarpPending` (`bool`).
+- `TokenLogin` now implements `ISensitivePacket`, and `ToString` no longer shows the user and the key.
+
+## #10: delete items by instance
+
+- `IItemRepository.DeletePlayerItemAsync(uint playerId, uint itemId)` and the extension with the same name were removed.
+- **Migration:** `DeleteItemAsync`, which since #39 takes the `ItemInstance`.
+
+## #9: party rules
+
+- `IPartyManager` was redone. These members are gone:
+  - `CreateParty`;
+  - `AddMember`;
+  - `RemoveMember(uint)`;
+  - `SetDistributeMode`;
+  - `SetPendingInvite`;
+  - `GetPendingInvite`;
+  - `ClearPendingInvite`.
+- These came in:
+  - `Join(leaderId, leaderName, guestId, guestName, out bool created)`;
+  - `RemoveMember(PartyData, uint)`, which returns `(Before, Disbanded)`;
+  - `TryAddPendingInvite`;
+  - `TakePendingInvite`;
+  - `ClearPendingInvites`.
+- **`PartyData`:**
+  - lost `Id`;
+  - `LeaderId` became `init`;
+  - `MemberIds` was replaced by `Members`, of type `IReadOnlyList<PartyMember>`;
+  - gained `MaxMembers = 8`.
+
+## Item and yang movement log (S2-48)
+
+Nothing that existed stops compiling: `MoveScope` and `MoveReason` (`Pallasite.API.Core.Models`) are new. A plugin that gives, takes or
+changes items or yang outside the server's own flows (shop, trade, quest, GM command, refine...) should open
+`using var _ = MoveScope.Begin(MoveReason.X);` where the flow starts; without it the change is still written, but with reason 0
+(`Unspecified`) and a warning in the log. The commands of a plugin already run in a scope: `GmCommand`, or `PlayerCommand` for those marked
+`[CommandNoPermission]`.
+
+Additions of the same item, not breaking: `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
+total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/item-history.md`.

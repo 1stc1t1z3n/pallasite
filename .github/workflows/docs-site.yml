@@ -1,0 +1,39 @@
+name: Documentation site
+
+# By hand only. The repository is private, so nothing is deployed: the built site is kept as an artifact of the run
+on:
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: docs
+
+jobs:
+  build:
+    name: Build Docusaurus
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: docs/.nvmrc
+          cache: npm
+          cache-dependency-path: docs
+      # .NET builds the packet and command pages
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: src/global.json
+      - name: Generate the packet and command pages
+        run: dotnet run --verbosity:quiet
+        working-directory: src/Executables/DocsGenerator
+      - name: Install dependencies
+        run: npm ci
+      - name: Build the site
+        run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: docs-site
+          path: docs/build

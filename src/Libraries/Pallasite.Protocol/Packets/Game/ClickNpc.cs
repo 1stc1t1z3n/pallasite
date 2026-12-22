@@ -1,0 +1,10 @@
+﻿using Pallasite.Networking;
+
+namespace Pallasite.API.Packets;
+
+[Packet(0x1a, EDirection.INCOMING, Sequence = true)]
+[PacketGenerator]
+public partial class ClickNpc
+{
+    [Field(0)] public uint Vid { get; set; }
+}

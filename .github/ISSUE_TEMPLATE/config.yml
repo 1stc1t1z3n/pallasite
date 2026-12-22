@@ -1,0 +1,7 @@
+contact_links:
+  - name: Documentation
+    url: https://github.com/1stc1t1z3n/pallasite#documentation
+    about: Guides, configuration and design documents.
+  - name: Security
+    url: https://github.com/1stc1t1z3n/pallasite/blob/main/SECURITY.md
+    about: How to report a vulnerability or an item duplication in private.

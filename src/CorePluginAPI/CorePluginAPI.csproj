@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <RootNamespace>Pallasite.API</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BinarySerializer" Version="10.2.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <!-- the packets and the types they carry: plugins see them through this reference -->
+      <ProjectReference Include="..\Libraries\Pallasite.Protocol\Pallasite.Protocol.csproj" />
+    </ItemGroup>
+
+</Project>

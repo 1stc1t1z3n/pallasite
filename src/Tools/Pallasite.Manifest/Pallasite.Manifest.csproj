@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>Pallasite.ManifestTool</RootNamespace>
+        <AssemblyName>pallasite-manifest</AssemblyName>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Libraries\Pallasite.Protocol\Pallasite.Protocol.csproj"/>
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,151 @@
+# User Guide
+
+> :warning: This setup is currently only designed for testing!
+
+In this guide a _User_ refers to someone who wants to run a server with Pallasite.
+
+## Prerequisites
+
+* A Metin2 client compatible with version 40250, with its files unpacked. You have to provide it: this project does not
+  distribute or link to one
+* The `Pallasite.Single` executable. There is no release yet, so build it with the
+  [.NET SDK 11](https://dotnet.microsoft.com/en-us/download), from `src` (use `linux-x64` on Linux):
+
+    ```sh
+    dotnet publish Executables/Single -r win-x64 --self-contained -p:PublishSingleFile=true
+    ```
+
+  The result is in `Executables/Single/bin/Release/net11.0/win-x64/publish`
+
+## Quickstart
+
+1. execute the `Eternexus\--dump_proto--\dump_proto.exe` in the (TMP4) client's directory. This should create two files
+   directly next to the `dump_proto.exe`:
+
+    * `item_proto`
+    * `mob_proto`
+
+   Put these files into the `data` folder next to `Pallasite.Single.exe`
+
+2. Add an `atlasinfo.txt` with the maps of your server ([format](../Configuration/atlasinfo.md)). Without it the default
+   positions may not match your maps, and a new character does not enter the world
+
+3. Your folder should look like this now:
+  
+    ```txt
+    appsettings.json
+    Pallasite.Single.exe
+    data/
+      atlasinfo.txt
+      item_proto
+      mob_proto
+    [...some other files]
+    ```
+
+### Setup client
+
+Replace the contents of the `serverinfo.py` from your client with this:
+
+```py
+SERVER_NAME			= "Pallasite"
+SERVER_IP			= "localhost"
+CH1_NAME			= "CH1"
+PORT_1				= 13001
+PORT_AUTH			= 11002
+PORT_MARK			= 13000
+
+STATE_NONE = "..."
+
+STATE_DICT = {
+	0 : "....",
+	1 : "NORM",
+	2 : "BUSY",
+	3 : "FULL"
+}
+
+SERVER01_CHANNEL_DICT = {
+	1:{"key":11,"name":CH1_NAME,"ip":SERVER_IP,"tcp_port":PORT_1,"udp_port":PORT_1,"state":STATE_NONE,},
+}
+
+REGION_NAME_DICT = {
+	0 : "",		
+}
+
+REGION_AUTH_SERVER_DICT = {
+	0 : {
+		1 : { "ip":SERVER_IP, "port":PORT_AUTH, },
+
+	}		
+}
+
+REGION_DICT = {
+	0 : {
+		1 : { "name" :SERVER_NAME, "channel" : SERVER01_CHANNEL_DICT, },						
+	},
+}
+
+MARKADDR_DICT = {
+	10 : { "ip" : SERVER_IP, "tcp_port" : PORT_MARK, "mark" : "10.tga", "symbol_path" : "10", },
+}
+```
+
+For more information see [Client](client.md)
+
+### Startup
+
+```sh
+./Pallasite.Single.exe
+```
+
+Once you see
+
+```
+Start listening for connections on 127.0.0.1:11002 (auth)
+Start listening for connections on 127.0.0.1:13001 (game)
+```
+
+you can connect to the game & auth server from the same machine. To accept players from other machines, set
+[`Hosting:IpAddress`](../Configuration/common.md#hosting) (for example `0.0.0.0`). The migrations create a default account in every environment:
+
+```txt
+username: admin
+password: admin
+```
+
+It only works in `Development`. Its password is public, so outside `Development` `Pallasite.Single` and
+`Pallasite.Auth` (also the Docker image) replace it on every start by the hash of a random secret nobody knows:
+`admin`/`admin` is refused with a wrong password. Only a row that still has the seeded hash is touched, so the
+account, its character `Admin` and its items are kept, and a password you set yourself stays.
+
+Its character `Admin` (PID 1) is seeded in the `Operator` group, i.e. a GM with a known password. Outside the
+`Development` environment, `Pallasite.Single` and `Pallasite.Game` (also the Docker image) remove that grant on
+every start, so the published executables run in `Production` without it: `admin` is then a normal player. Granting
+`Operator` to PID 1 again (in `PermissionUsers`) does not last, it is removed at the next start.
+`Development` (`DOTNET_ENVIRONMENT=Development`, or `--environment=Development` on the command line) keeps it;
+`dotnet run`, Aspire and the E2E tests use it.
+
+### First admin account in production
+
+There is no registration in the server yet, so the first account is made in the database:
+
+1. Make a bcrypt hash of your password (any bcrypt tool, e.g. `htpasswd -nBC 12 "" | cut -d: -f2`, which asks for
+   the password without showing it; do not pass it on the command line, it ends up in the shell history and `ps`).
+   Do not reuse `admin`.
+2. Insert the account in the auth database (`accounts`): a new `Id` (GUID), `Username`, `Password` (the hash),
+   `Email`, `Status` = `1`, `DeleteCode` (7 characters). `CreatedAt`/`UpdatedAt` have defaults.
+   Alternatively set your hash as the `Password` of the `admin` account: it then stays as you set it.
+3. Log in, create a character and note its PID (`players.Id`).
+4. To make that character a GM, add a row with its PID (not 1) and the `Operator` group id
+   (`45bff707-1836-42b7-956d-00b9b69e0ee0`) to `PermissionUsers` and restart (or run `/reload_perms` as a GM).
+
+If you copy a development database to production, the `admin` account is locked at the first start there (and
+PID 1 loses `Operator`): `admin`/`admin` stops working. To use it again, set your own bcrypt hash as its `Password`
+(`UPDATE accounts SET Password = '<hash>' WHERE Username = 'admin'`); it is then kept on the next starts.
+
+Note: the character `Admin` (PID 1, level 99, gold and items) stays in the database, without GM and without a
+usable password; delete it with its items if you do not want it.
+
+## Next steps
+
+By default, the server will start fine but many configurations may be missing. Please add them to add additional
+features / data: [Configurations](../Configuration/index.md)

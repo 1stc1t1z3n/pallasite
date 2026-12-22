@@ -1,0 +1,91 @@
+using CommandLine;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.Core.Utils;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game.Commands;
+
+[Command("item", "Puts the given item in the inventory")]
+internal class ItemCommand : ICommandHandler<ItemCommandOptions>
+{
+    private readonly IItemManager _itemManager;
+    private readonly IItemRepository _itemRepository;
+    private readonly ISkillManager _skillManager;
+    private readonly SkillsOptions _skillsOptions;
+
+    public ItemCommand(IItemManager itemManager, IItemRepository itemRepository, ISkillManager skillManager,
+        IOptions<GameOptions> gameOptions)
+    {
+        _itemManager = itemManager;
+        _itemRepository = itemRepository;
+        _skillManager = skillManager;
+        _skillsOptions = gameOptions.Value.Skills;
+    }
+
+    public async Task ExecuteAsync(CommandContext<ItemCommandOptions> context)
+    {
+        var item = _itemManager.GetItem(context.Arguments.ItemId);
+        if (item is null)
+        {
+            context.Player.SendChatInfo("Item not found");
+            return;
+        }
+
+        // todo: Move to "instantiation of item" logic ?
+        if (item.Id == _skillsOptions.GenericSkillBookId)
+        {
+            var skillBookId = 0U;
+            do
+            {
+                skillBookId = CoreRandom.GenerateUInt32(1, 112);
+
+                if (!Enum.TryParse<ESkill>(skillBookId.ToString(), out var skillId))
+                {
+                    continue;
+                }
+
+                var skill = _skillManager.GetSkill(skillId);
+                if (skill is null)
+                {
+                    continue;
+                }
+
+                break;
+            } while (true);
+
+            var bookId = _skillsOptions.SkillBookStartId + skillBookId;
+
+            item = _itemManager.GetItem(bookId);
+            if (item is null)
+            {
+                context.Player.SendChatInfo($"Skillbook ({bookId}) not found");
+                return;
+            }
+        }
+
+        var instance = new ItemInstance
+        {
+            ItemId = item.Id, Count = context.Arguments.Count, PlayerId = context.Player.Player.Id,
+        };
+        if (!await context.Player.Inventory.PlaceItemAsync(instance))
+        {
+            context.Player.SendChatInfo("No place in inventory");
+            return;
+        }
+
+        await instance.PersistAsync(_itemRepository);
+        context.Player.SendItem(instance);
+    }
+}
+
+public class ItemCommandOptions
+{
+    [Value(0)] public uint ItemId { get; set; }
+
+    [Value(1)] public byte Count { get; set; } = 1;
+}

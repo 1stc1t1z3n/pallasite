@@ -1,0 +1,80 @@
+﻿using AwesomeAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.World;
+using Pallasite.Game;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest;
+using Pallasite.Game.Services;
+using Pallasite.Game.Shops;
+using Pallasite.Game.World;
+
+namespace Game.Tests;
+
+public class ServiceTests
+{
+    [Fact]
+    public async Task LoadableTests()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton(Substitute.For<IGameServer>())
+            .AddSingleton(Substitute.For<IServerBase>())
+            .AddSingleton(Substitute.For<IConfiguration>())
+            .AddSingleton(Substitute.For<ICacheManager>())
+            .AddSingleton(Substitute.For<IFileProvider>())
+            .AddSingleton(Substitute.For<ISpawnGroupProvider>())
+            .AddSingleton(Substitute.For<IParserService>())
+            .AddSingleton(Substitute.For<IStructuredFileProvider>())
+            .AddLogging()
+            .AddSingleton<Random>(Pallasite.Core.Utils.SecureRandom.Instance)
+            .AddLoadable<IAnimationManager, AnimationManager>()
+            .AddLoadable<IChatManager, ChatManager>()
+            .AddLoadable<IItemManager, ItemManager>()
+            .AddLoadable<IMonsterManager, MonsterManager>()
+            .AddLoadable<IExperienceManager, ExperienceManager>()
+            .AddLoadable<IQuestManager, QuestManager>()
+            .AddLoadable<IDropProvider, DropProvider>()
+            .AddLoadable<INpcShopProvider, TsvShopProvider>()
+            .AddLoadable<ISkillManager, SkillManager>()
+            .AddLoadable<IWorld, World>()
+            .AddSingleton(Substitute.For<Pallasite.API.Game.Party.IPartyManager>())
+            .AddSingleton<ILoadable, SessionManager>()
+            .BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateOnBuild = true,
+                ValidateScopes = true
+            });
+
+        ILoadable[] loadables = [];
+        var delay = Task.Delay(2000, TestContext.Current.CancellationToken);
+        var result = await Task.WhenAny(Task.Run(() =>
+        {
+            loadables = [.. services.GetServices<ILoadable>()];
+            return Task.CompletedTask;
+        }, TestContext.Current.CancellationToken), delay);
+        if (result == delay)
+        {
+            Assert.Fail("Timeout reached while resolving dependencies. This is likely a dependency loop");
+        }
+
+        var itemManager = services.GetService<IItemManager>();
+        var dropProvider = services.GetService<IDropProvider>();
+
+        loadables.Should().HaveCount(11);
+        itemManager.Should().NotBeNull();
+        dropProvider.Should().NotBeNull();
+
+        loadables.Should().ContainSingle(x => ReferenceEquals(x, itemManager));
+        loadables.Should().ContainSingle(x => ReferenceEquals(x, dropProvider));
+    }
+
+    [Fact]
+    public void InvalidRegistration()
+    {
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddLoadable<ILoadable, SessionManager>());
+    }
+}

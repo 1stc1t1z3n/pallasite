@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report an issue or bug in Pallasite, the Metin2 server engine.
+title: "bug: "
+labels: [ "bug" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please fill out the sections below to help us diagnose and fix the issue. Before submitting a bug report, please check the [Reporting bugs](https://github.com/1stc1t1z3n/pallasite/blob/main/CONTRIBUTING.md#reporting-bugs) section in the contributing guidelines. Do not report vulnerabilities or item duplication here: see [SECURITY.md](https://github.com/1stc1t1z3n/pallasite/blob/main/SECURITY.md).
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear and concise description of what actually happened.
+      placeholder: Describe the bug you encountered.
+    validations:
+      required: true
+
+  - type: textarea
+    id: how-to-reproduce
+    attributes:
+      label: How to reproduce?
+      description: Steps to reproduce the behavior.
+      placeholder: Steps to reproduce the behavior.
+
+  - type: markdown
+    attributes:
+      value: |
+        > [!NOTE]
+        > You can change the minimum log level to debug in the `appsettings.json` with `"Serilog:MinimumLevel:Default": "Debug"`
+
+  - type: textarea
+    id: stacktrace
+    attributes:
+      label: Stacktrace
+      description: If applicable, paste the full stacktrace here.
+      placeholder: Paste the full stacktrace here.
+
+  - type: dropdown
+    id: os-platform
+    attributes:
+      label: OS Platform
+      description: Which OS platform are you using?
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Other (please specify in the additional information)
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-info-and-notes
+    attributes:
+      label: Additional Information and Notes
+      description: Add any other context about the problem here such as the commit, the .NET SDK version, the database and the client you use.
+      placeholder: Add any other context about the problem here.
+    

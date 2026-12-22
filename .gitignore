@@ -1,0 +1,25 @@
+.vs/
+.vscode/
+bin/
+obj/
+examples/
+*.user
+.DS_Store
+**/logs/*
+
+# Generated
+ItemProto.cs
+MobProto.cs
+packages.lock.json
+
+appsettings.*.json
+
+docs/docs/Packets/Pallasite.*/*.md
+docs/docs/Commands/*.md
+!docs/docs/Commands/Index.md
+
+src/Executables/**/data
+src/.idea/
+
+# BenchmarkDotNet output (the reference results live in docs/perf/)
+BenchmarkDotNet.Artifacts/

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <RootNamespace>Single.Tests</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="coverlet.collector" Version="10.1.1">
+        <PrivateAssets>all</PrivateAssets>
+        <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      </PackageReference>
+      <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+      <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+      <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+      <PackageReference Include="Testcontainers.Redis" Version="4.17.0" />
+      <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+        <PrivateAssets>all</PrivateAssets>
+        <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      </PackageReference>
+        <PackageReference Include="xunit.v3" Version="4.0.4" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Xunit"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Data\Core.Caching\Core.Caching.csproj"/>
+    </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\LoopbackContainers.cs" Link="LoopbackContainers.cs" />
+  </ItemGroup>
+
+</Project>
