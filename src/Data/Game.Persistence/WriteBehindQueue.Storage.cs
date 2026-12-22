@@ -74,6 +74,7 @@ public sealed partial class WriteBehindQueue
         foreach (var e in expects)
         {
             if (e.Hold is { } hold && !await MarketHoldsAsync(db, hold, token)) return false;
+            if (e.Take is { } take && !await MarketTakeHoldsAsync(db, take, token)) return false;
 
             foreach (var row in e.InStorage)
             {

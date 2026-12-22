@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222183640_AddNameScrubs";
+    public override string LastMigrationId => "20261222205505_AddPlayerScores";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -702,6 +702,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("HeldUntil")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid?>("HolderAccountId")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("ItemId")
                     .HasColumnType("uuid");
 
@@ -755,6 +758,69 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("State", "EndsAt");
 
                 b.ToTable("MarketListings");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketSale", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("BuyerAccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("smallint");
+
+                b.Property<long>("Fee")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("SellerAccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<byte>("Source")
+                    .HasColumnType("smallint");
+
+                b.Property<long>("Vnum")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Vnum", "At");
+
+                b.ToTable("MarketSales");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketTake", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId");
+
+                b.HasIndex("EndsAt");
+
+                b.ToTable("MarketTakes");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
@@ -1120,6 +1186,32 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PlayerQuickSlots");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.Property<string>("Feature")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("List")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<long>("PlayerId")
+                    .HasColumnType("bigint");
+
+                b.Property<int>("Value")
+                    .HasColumnType("integer");
+
+                b.HasKey("Feature", "List", "PlayerId");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("Feature", "List", "Value", "PlayerId")
+                    .IsDescending(false, false, true, false);
+
+                b.ToTable("PlayerScores");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerSkill", b =>
             {
                 b.Property<Guid>("Id")
@@ -1475,6 +1567,17 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
                     .WithMany("QuickSlots")
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
                     .HasForeignKey("PlayerId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();

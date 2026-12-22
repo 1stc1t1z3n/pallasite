@@ -89,6 +89,9 @@ public sealed class PvpManager
     /// <summary>The restart of a war death: the war's rule (<see cref="GuildWars.IGuildWarRules.Restart"/>)</summary>
     public World.RestartRule WarRestart(World.RestartRule rule) => _wars?.Restart(rule) ?? rule;
 
+    /// <summary>Their guilds fight a running war with each other</summary>
+    public bool AtWar(IPlayerEntity a, IPlayerEntity b) => _wars?.AreEnemies(a, b) == true;
+
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));
 
     /// <summary>/pvp: asks for a duel, or accepts the one the other player asked for (or takes revenge)</summary>

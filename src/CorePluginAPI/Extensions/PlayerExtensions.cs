@@ -81,6 +81,18 @@ public static class PlayerExtensions
             player.Connection.Send(points);
         }
 
+        /// <summary>
+        /// One point that changed by <paramref name="amount"/>, its new value from <c>GetPoint</c>: a 17-byte packet
+        /// in place of all the points (1 KB) when only this one moved
+        /// </summary>
+        public void SendPointChange(EPoint point, long amount)
+        {
+            player.Connection.Send(new CharacterPointChange
+            {
+                Vid = player.Vid, Type = (byte)point, Amount = (int)amount, Value = (int)player.GetPoint(point)
+            });
+        }
+
         public void SendInventory()
         {
             foreach (var item in player.Inventory.Items)

@@ -44,6 +44,27 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
+    // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
+    public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
+
+    public bool ChannelsAreValid => Channels.Count == 0 ||
+        Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
+
+    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
+
+    public RespawnOptions Respawn { get; set; } = new();
+
+    /// <summary>How long a logout or a committed save waits for a yang unit of the market whose outcome is not known; then it goes on without writing the row</summary>
+    public int YangUnitWaitSeconds { get; set; } = 30;
+
+    public const int MinYangUnitWaitSeconds = 1;
+    public const int MaxYangUnitWaitSeconds = 300;
+    public static string YangUnitWaitError => $"Game:YangUnitWaitSeconds must be between {MinYangUnitWaitSeconds} and {MaxYangUnitWaitSeconds}";
+    public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
+
+    public PortalOptions Portals { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -66,6 +87,57 @@ public class GameOptions
 
     /// <summary>10 ms: the sleep of the tick thread is ~1 ms precise</summary>
     public const int MaxTickRate = 100;
+}
+
+/// <summary>
+/// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
+/// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
+/// </summary>
+public class RespawnOptions
+{
+    /// <summary>On or off for the maps that <see cref="DynamicMaps"/> does not name. Off by default: the times are those of the files</summary>
+    public bool Dynamic { get; set; }
+
+    /// <summary>
+    /// The lowest factor of the respawn time (the time of a point times the share of the map's monsters that stand, never under this).
+    /// 1/3: a map nearly empty brings them back in a third of the time
+    /// </summary>
+    public double MinFactor { get; set; } = 1.0 / 3.0;
+
+    /// <summary>Maps that switch it off or on, or have another lowest factor; the others follow <see cref="Dynamic"/> and <see cref="MinFactor"/></summary>
+    public Dictionary<string, DynamicMapOptions> DynamicMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>No lower: a factor of 0.01 would bring them back a hundred times as fast</summary>
+    public const double LowestFactor = 0.1;
+
+    public bool IsValid => ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
+                                                                         (m.Value.MinFactor is not { } f || ValidFactor(f)));
+
+    private static bool ValidFactor(double f) => f is >= LowestFactor and <= 1;
+
+    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are 0.1 to 1, and DynamicMaps has names of maps";
+}
+
+/// <summary>One map's own say in <see cref="RespawnOptions"/> (a value that is left out follows the general one)</summary>
+public class DynamicMapOptions
+{
+    public bool? Enabled { get; set; }
+
+    public double? MinFactor { get; set; }
+}
+
+/// <summary>One channel of <c>Game:Channels</c>: <c>Host</c> and <c>Port</c> are where the client reaches it (the release tools write them in the manifest and in the client's list)</summary>
+public class ChannelEntry
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string? Host { get; set; }
+    public int Port { get; set; }
+    public int MaxPlayers { get; set; } = 500;
+    public int BusyPercent { get; set; } = 70;
+
+    public bool IsValid => Id is >= 1 and <= 99 && Name.Length is >= 1 and <= 32 && Port is >= 0 and <= 65535 &&
+                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
@@ -244,6 +316,12 @@ public class BattleOptions
     /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
     /// </summary>
     public bool MobAttackSpeed { get; set; } = true;
+
+    /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
+    public int MaxKnockbackUnits { get; set; } = 1000;
+
+    /// <summary>The same for a monster as the victim (game units). Read at start</summary>
+    public int MaxKnockbackMonsterUnits { get; set; } = 1300;
 
     /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
@@ -610,6 +688,34 @@ public class SkillsOptions
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
 }
 
+/// <summary>The portals between and inside the maps (CT-09)</summary>
+public class PortalOptions
+{
+    /// <summary>How near a player has to walk to go through. Many arrivals of the usual data are 400 units from the portal back: more than 300 makes them start inside it</summary>
+    public int Radius { get; set; } = 300;
+
+    /// <summary>Seconds after the last hit given or taken, of a player or a monster, in which no NPC takes him to another place (0: no wait). The portals do not ask it</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Seconds a player has to be in the world before he may travel to another map, by a portal or an NPC (0: no wait). Every warp is a save, a
+    /// session key and a new connection, and the arrival is a step from the way back
+    /// </summary>
+    public int WarpSeconds { get; set; } = 5;
+
+    /// <summary>Seconds between two portals inside one map (0: no wait)</summary>
+    public int GotoSeconds { get; set; } = 1;
+
+    /// <summary>The lowest level that may travel to a map (by a portal or an NPC), by the name of that map; a map that is not here takes any</summary>
+    public Dictionary<string, byte> MinLevel { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal byte MinLevelOf(string map) => MinLevel.GetValueOrDefault(map);
+
+    internal const int MaxRadius = 1000;
+    internal bool IsValid => Radius is >= 1 and <= MaxRadius && FightSeconds is >= 0 and <= 600 &&
+                             WarpSeconds is >= 0 and <= 600 && GotoSeconds is >= 0 and <= 600;
+}
+
 /// <summary>The private shops (S2-62)</summary>
 public class PrivateShopOptions
 {
@@ -649,6 +755,9 @@ public class MonsterSkillsOptions
     /// </summary>
     public double FallbackWarningSeconds { get; set; } = 0.6;
 
+    /// <summary>A player is pushed by a boss at most once in this many seconds, whoever the boss: hit again and again he does not slide on (not for the players' skills)</summary>
+    public double PushCooldownSeconds { get; set; } = 1;
+
     /// <summary>Cooldown in seconds when the skill's row has no formula for it</summary>
     public double FallbackCooldownSeconds { get; set; } = 4;
 
@@ -657,11 +766,11 @@ public class MonsterSkillsOptions
 
     public const string Error = "Game:MonsterSkills: FallbackWarningSeconds is 0.1 to 10, FallbackCooldownSeconds 1 to 600; in a row Slot is 0 to 4, " +
                                 "FirstUseMinSeconds is 0 to 60 and not above FirstUseMaxSeconds (up to 60), ChancePercent 0 to 100, WarningSeconds 0 to 10, " +
-                                "StunSeconds 0 to 10";
+                                "StunSeconds 0 to 10, PushUnits 0 to 1000; PushCooldownSeconds 0 to 60";
 
     /// <summary>The bounds of what the options say (the data of the skills is clamped to the same bounds where it is read)</summary>
     public bool IsValid => FallbackWarningSeconds is >= MinWarningSeconds and <= MaxWarningSeconds &&
-                           FallbackCooldownSeconds is >= MinCooldownSeconds and <= MaxCooldownSeconds &&
+                           FallbackCooldownSeconds is >= MinCooldownSeconds and <= MaxCooldownSeconds && PushCooldownSeconds is >= 0 and <= 60 &&
                            Monsters.Values.All(row => row is not null && row.IsValid);
 
     public const double MinWarningSeconds = 0.1, MaxWarningSeconds = 10, MinCooldownSeconds = 1, MaxCooldownSeconds = 600;
@@ -691,14 +800,16 @@ public class MonsterSkillRow
     /// <summary>Seconds the main target is stunned (the skill of a player stuns); 0: not at all, as a stun every few seconds takes the game out of the player's hands</summary>
     public double StunSeconds { get; set; }
 
+    /// <summary>Units the blow throws each victim away from the boss (the server decides where it ends: not over a wall, not into a safe zone, not out of a copy); 0: not at all</summary>
+    public int PushUnits { get; set; }
+
     public bool IsValid => Slot is >= 0 and <= 4 && FirstUseMinSeconds is >= 0 and <= 60 && FirstUseMaxSeconds is >= 0 and <= 60 &&
                            FirstUseMinSeconds <= FirstUseMaxSeconds && ChancePercent is >= 0 and <= 100 &&
-                           WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10;
+                           WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10 && PushUnits is >= 0 and <= 1000;
 }
 
 /// <summary>
-/// The player market (docs/design/player-market.md): off until it is finished. <b>Do not turn <see cref="Enabled"/> on before ME3 has the
-/// collection of yang</b>: until then a refund that the character cannot hold goes to a balance nobody can collect.
+/// The player market (docs/design/player-market.md): off until the server settings turn it on.
 /// </summary>
 public class MarketOptions
 {
@@ -730,6 +841,12 @@ public class MarketOptions
     public const int MaxHoldSeconds = 300;
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
+
+    /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
+    public int MaxHoldsOpen { get; set; } = 3;
+
+    /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
+    public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;

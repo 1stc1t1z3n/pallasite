@@ -1,0 +1,37 @@
+# The question "why not now" (AR-01)
+
+`PlayerEntity.WhyNot(Activity)` answers one question for the market, the trade and the private shops, the storage, the sorting of the bag, the founding of a guild and the
+visits to a shop: may this player do it now, and if not, why? Null is yes. The answer is a `Refusal` (a `Reason` and an argument), not a text: a portal NPC has nobody
+to read one, and a test wants the reason. `Refusal.Text` is the default text of the reason (PT and EN, `Texts.Refusal`); a module with a wording of its own keeps it.
+
+The first reason in this order wins, so the same state gives the same answer everywhere:
+`Dead` (it has a text), `Gone` (not on a map, leaving, warping, the session ends: silent), `MarketBusy`, `Trade`, `Shop` (an NPC's, his own, or one he visits), `Storage`, `Sash`, `Dialog`, `Pending`
+(a write of a trade in flight, or the reward of a quest being given).
+
+The only difference between activities is that opening the storage comes from the NPC's dialog and is the storage itself, so `Storage` skips `Dialog` and `Storage`.
+
+## What the old lists allowed that this one refuses
+
+`WhyNotTests` writes out each old list and checks that the new one never allows what an old one refused, and that the states where it refuses more are exactly these
+(a flag alone, the others off). The lists differ for no reason that I could find, so the new one has all of them for all; the first column is what the old one ignored.
+
+| Activity (old list) | Ignored by the old list |
+|---|---|
+| Trade and own shop (`CanStartTrade`) | a market request in flight, a trade in progress, a write of a trade, a reward being given |
+| Storage (`StorageWindow.CanStart`) | a market request in flight |
+| Market (`MarketService.Gate`) | a dialog open, a reward being given |
+| Sort (`CanSortBag`) | a market request in flight, a reward being given |
+| Found a guild (`GuildFounding`) | a market request, a shop visited, a dialog, a write of a trade, a reward |
+| Visit a shop (`ClickNpcHandler`) | a market request, a trade, an NPC's shop, a write of a trade, a reward |
+
+I would keep the new one in every row: each state in the table is a window or a write in flight, and the activities in the column move items or yang. The storage
+window and the sash window are not in the table (they cannot be opened in the test world); they are the same in the old and the new lists.
+
+## Next
+
+Each module moves to it in its own PR: the portals (`WhyNotTravel`, which keeps the level, the kingdom and the fight timer and adds the duel and the war), the dungeons
+(`DungeonManager`, the `Busy` line), the market (`Gate`, `WhyNot`, the copy of the list in the box), then the rest of main. The market's `YangBusy` (ME3) is a reason of
+its own and goes after `MarketBusy` when ME3 is in main. The arenas add `InMatch` and `Queued`.
+
+Not moved on purpose: the push's guard (`Entity.Push`: trade, own shop, visiting) and the yang-only refusals of the NPC shop, the refine, the sash combine, the dropped yang, the rewards and the boxes ask a narrower question than `WhyNot` (the first reason of a list, and windows that are open on purpose); do not move them.
+A visit to a private shop is not refused by another visit: the new one ends the first, as it always did.

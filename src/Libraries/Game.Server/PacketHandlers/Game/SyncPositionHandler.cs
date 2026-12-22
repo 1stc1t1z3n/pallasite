@@ -29,21 +29,26 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
 
     private readonly ILogger<SyncPositionHandler> _logger;
     private readonly PvpManager _pvp;
+    private readonly int _maxKnockback, _maxKnockbackMonster;
 
-    public SyncPositionHandler(ILogger<SyncPositionHandler> logger, PvpManager pvp)
+    public SyncPositionHandler(ILogger<SyncPositionHandler> logger, PvpManager pvp,
+        Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions> options)
     {
         _logger = logger;
         _pvp = pvp;
+        ArgumentNullException.ThrowIfNull(options);
+        _maxKnockback = options.Value.Battle.MaxKnockbackUnits;
+        _maxKnockbackMonster = options.Value.Battle.MaxKnockbackMonsterUnits;
     }
 
     public Task ExecuteAsync(GamePacketContext<SyncPosition> ctx, CancellationToken token = default)
     {
-        Apply(ctx.Connection, ctx.Packet, _logger, _pvp);
+        Apply(ctx.Connection, ctx.Packet, _logger, _pvp, _maxKnockback, _maxKnockbackMonster);
         return Task.CompletedTask;
     }
 
     /// <summary>On the tick once it runs (S1-60, see <see cref="TickPacketHandlers"/>), here otherwise</summary>
-    internal static void Apply(IGameConnection connection, SyncPosition packet, ILogger logger, PvpManager pvp)
+    internal static void Apply(IGameConnection connection, SyncPosition packet, ILogger logger, PvpManager pvp, int maxKnockback = 1000, int maxKnockbackMonster = 1300)
     {
         if (connection.Player is not PlayerEntity owner || owner.Map is not { } map) return;
 
@@ -55,8 +60,6 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
         }
 
         var now = connection.Server.Clock.Elapsed;
-        var synced = new byte[count * ElementSize];
-        var length = 0;
         for (var i = 0; i < count; i++)
         {
             var element = packet.Data.AsSpan(i * ElementSize, ElementSize);
@@ -96,19 +99,49 @@ public class SyncPositionHandler : IGamePacketHandler<SyncPosition>
 
             victim.LastSyncAt = now;
             victim.KnockbackPending = false; // one sync for each hit
-            victim.Sync(x, y);
-            element.CopyTo(synced.AsSpan(length));
-            length += ElementSize;
-        }
-
-        if (length == 0) return;
-
-        var around = new SyncPositionOut { Data = synced[..length] };
-        foreach (var entity in owner.NearbyEntities)
-        {
-            if (entity is PlayerEntity player) player.Connection.Send(around);
+            Knock(victim, owner, x, y, victim is PlayerEntity ? maxKnockback : maxKnockbackMonster, logger);
         }
     }
+
+    /// <summary>
+    /// The end of a knockback is the server's, not the client's claim: from the claim only the direction is taken (the claim must lie roughly
+    /// on the line from the attacker through the victim, else that line is the direction), and the server marches the free ground from its own
+    /// position of the victim, as far as the claim says but never farther than <paramref name="maxKnockback"/>. Walls, safe zones and the entry
+    /// of a copy stop it (<see cref="Entity.Push"/>). The others get the server's end; the attacker too if it is far from what his client drew.
+    /// </summary>
+    private static void Knock(Entity victim, PlayerEntity owner, int x, int y, int maxKnockback, ILogger logger)
+    {
+        double cx = x - victim.PositionX, cy = y - victim.PositionY;
+        var claimed = Math.Sqrt(cx * cx + cy * cy);
+        if (claimed >= 1)
+        {
+            double lx = victim.PositionX - owner.PositionX, ly = victim.PositionY - owner.PositionY;
+            var line = Math.Sqrt(lx * lx + ly * ly);
+            var (dx, dy) = (cx / claimed, cy / claimed);
+            if (line >= 1 && (lx * dx + ly * dy) / line < OffLineCosine) (dx, dy) = (lx / line, ly / line);
+            if (claimed > maxKnockback && logger.IsEnabled(LogLevel.Debug))
+                logger.LogDebug("Knockback claim of {Claimed} units cut to {Max} ({Name}, victim {Victim})", (int)claimed, maxKnockback, owner.Name, victim.Vid);
+            var units = (int)Math.Min(claimed, maxKnockback);
+            victim.Push(victim.PositionX - (int)Math.Round(dx * 1000), victim.PositionY - (int)Math.Round(dy * 1000), units, except: owner);
+        }
+
+        // what the attacker's client drew is not what the server did: he is told the real place (a push tells the others)
+        double ex = victim.PositionX - x, ey = victim.PositionY - y;
+        if (Math.Sqrt(ex * ex + ey * ey) > TellOwnerFrom)
+        {
+            var data = new byte[ElementSize];
+            BinaryPrimitives.WriteUInt32LittleEndian(data, victim.Vid);
+            BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), victim.PositionX);
+            BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), victim.PositionY);
+            owner.Connection.Send(new SyncPositionOut { Data = data });
+        }
+    }
+
+    /// <summary>The claim's direction must be within 60 degrees of the line attacker to victim</summary>
+    private const double OffLineCosine = 0.5;
+
+    /// <summary>The attacker is told the real end when it is farther than this from his claim (units)</summary>
+    private const int TellOwnerFrom = 100;
 
     /// <summary>
     /// Not in the original, which trusts the client here: a knockback comes from a hit, so only a victim the owner hit

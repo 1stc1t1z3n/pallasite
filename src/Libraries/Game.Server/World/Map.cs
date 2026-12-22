@@ -59,6 +59,15 @@ public class Map : IMap, IMovementTerrain
     /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
     private int _spawnFailures;
     private bool _populating;
+
+    /// <summary>
+    /// The respawn times that follow the share of the map that stands (<see cref="RespawnOptions"/>): the lowest factor, or 0 when it is off
+    /// here. A copy has the same rule and its own counters
+    /// </summary>
+    private readonly double _dynamicMinFactor;
+
+    /// <summary>The monsters that count and stand now, and the most that have stood at once (the map when it is full). Changed on the tick</summary>
+    private int _standing, _full;
     private const int AROUND_LEADER = 5; // in the units of a spawn point: the missing members are put this close to the leader first
     private static readonly TimeSpan NoGroundLogEvery = TimeSpan.FromHours(1);
 
@@ -120,6 +129,9 @@ public class Map : IMap, IMovementTerrain
 
     private bool _emptied;
 
+    /// <summary>The open portals of this map: a few, looked at for each player that moved</summary>
+    private readonly List<Portal> _portals = new();
+
     /// <summary>
     /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
     /// object), its own entities, view and queues. It reads no file, takes no spawn point, writes nothing to the cache and adds no
@@ -141,6 +153,7 @@ public class Map : IMap, IMovementTerrain
         Simulation = original.Simulation;
         _events = original._events;
         _ownershipTime = original._ownershipTime;
+        _dynamicMinFactor = original._dynamicMinFactor;
         Name = original.Name;
         Position = original.Position;
         Width = original.Width;
@@ -196,6 +209,7 @@ public class Map : IMap, IMovementTerrain
         Position = position;
         Width = width;
         Height = height;
+        _dynamicMinFactor = DynamicFactor(serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn ?? new RespawnOptions(), name);
 
         TownCoordinates = townCoordinates is not null
             ? new TownCoordinates
@@ -220,8 +234,17 @@ public class Map : IMap, IMovementTerrain
         GameServer.Meter.CreateObservableGauge($"Map:{Name}:EntityCount", () => Entities.Count);
         _logger.LogDebug("Load map {Name} at {Position} (size {Width}x{Height})", Name, Position, Width, Height);
 
-        await _cacheManager.SetAsync($"maps:{Name}", $"{_server.AdvertisedIpAddress}:{_server.Port}");
-        await _cacheManager.PublishAsync("maps", $"{Name} {_server.AdvertisedIpAddress}:{_server.Port}");
+        var channel = _serviceProvider.GetService<Channels.ChannelInfo>() ?? Channels.ChannelInfo.Default;
+        var core = $"{_server.AdvertisedIpAddress}:{_server.Port}";
+        if (_serviceProvider.GetService<Channels.MapClaims>() is { } claims) await claims.ClaimAsync(channel, Name);
+        await _cacheManager.SetAsync(channel.MapKey(Name), core);
+        await _cacheManager.PublishAsync(channel.MapsTopic, $"{Name} {core}");
+        if (channel.KeepsLegacyKeys)
+        {
+            // for a process of the version before channels, which reads only these (a rolling upgrade)
+            await _cacheManager.SetAsync($"maps:{Name}", core);
+            await _cacheManager.PublishAsync("maps", $"{Name} {core}");
+        }
 
         var loadAttributesTask = _attributeProvider.GetAttributesAsync(Name, Position, Width, Height);
         var loadSpawnPointsTask = _spawnPointProvider.GetSpawnPointsForMapAsync(Name);
@@ -249,6 +272,9 @@ public class Map : IMap, IMovementTerrain
             _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
         }
     }
+
+    /// <summary>How many ticks this map has run: "once in a tick" rules (the push) count with it</summary>
+    internal long Ticks { get; private set; }
 
     /// <summary>
     /// A town point on blocked ground or outside the map is named once, with its map, and takes the nearest one that serves;
@@ -295,6 +321,7 @@ public class Map : IMap, IMovementTerrain
 
     public void Update(TickContext ctx)
     {
+        Ticks++;
         while (_pendingSpawns.TryDequeue(out var entity))
         {
             try
@@ -332,6 +359,7 @@ public class Map : IMap, IMovementTerrain
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
             if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
+            if (_portals.Count > 0 && entity is MonsterEntity gone) RemovePortal(gone);
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
@@ -488,6 +516,15 @@ public class Map : IMap, IMovementTerrain
             AddToViews(entity, e);
         }
 
+        // the world is whole by now (every map and its ground), so a portal knows if its destination exists
+        if (entity is MonsterEntity monster && Portal.Open(monster, this, _serviceProvider, _logger) is { } portal)
+        {
+            RemovePortal(monster); // the same one placed again: once in the list
+            _portals.Add(portal);
+        }
+
+        if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving));
+
         _entities.Add(entity);
         if (entity is IPlayerEntity)
         {
@@ -547,6 +584,26 @@ public class Map : IMap, IMovementTerrain
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
+
+        (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
+    }
+
+    private void RemovePortal(MonsterEntity gone)
+    {
+        for (var i = _portals.Count - 1; i >= 0; i--)
+        {
+            if (_portals[i].Stands == gone) _portals.RemoveAt(i);
+        }
+    }
+
+    private Portal? PortalUnder(IEntity player)
+    {
+        foreach (var portal in _portals)
+        {
+            if (portal.Contains(player.PositionX, player.PositionY)) return portal;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -590,6 +647,46 @@ public class Map : IMap, IMovementTerrain
             entity, entity.Vid, step, Name, other, other?.Vid, suppressed);
     }
 
+    /// <summary>The lowest factor of this map, or 0 when its respawn times stay those of the files</summary>
+    internal static double DynamicFactor(RespawnOptions options, string map)
+    {
+        options.DynamicMaps.TryGetValue(map, out var own);
+        return (own?.Enabled ?? options.Dynamic) ? own?.MinFactor ?? options.MinFactor : 0;
+    }
+
+    /// <summary>
+    /// A monster joins its group. A monster counts for the share of the map that stands (until its whole group is gone) when it is a monster (not an NPC, a portal, a
+    /// metin or a boss, whatever its rank says); the most that stood at once is the map when it is full
+    /// </summary>
+    internal void Join(MonsterGroup group, MonsterEntity monster)
+    {
+        group.Monsters.Add(monster);
+        monster.Group = group;
+        if (_dynamicMinFactor == 0 || monster.IsStone || monster.IsBoss || (EEntityType)monster.Proto.Type != EEntityType.MONSTER) return;
+        group.Counted = true;
+        group.CountedMembers++;
+        if (++_standing > _full) _full = _standing;
+    }
+
+    /// <summary>
+    /// The last monster of a group is gone (<see cref="MonsterEntity.OnDespawn"/>): all that it counted leave together. A member that dies
+    /// before the last one changes nothing, so whoever kills all but one of many groups does not make the map look thin
+    /// </summary>
+    internal void Left(MonsterGroup group)
+    {
+        _standing = Math.Max(0, _standing - group.CountedMembers);
+        group.CountedMembers = 0;
+    }
+
+    /// <summary>The time a group that died takes to come back: the time of its point times the share of the map that stands, not under the lowest factor</summary>
+    internal TimeSpan RespawnAfter(MonsterGroup group, SpawnPoint spawnPoint)
+    {
+        var time = TimeSpan.FromSeconds(spawnPoint.RespawnTime);
+        if (_dynamicMinFactor == 0 || !group.Counted || _full <= 0) return time;
+        var share = Math.Clamp((double)_standing / _full, _dynamicMinFactor, 1.0);
+        return share >= 1.0 ? time : TimeSpan.FromSeconds(spawnPoint.RespawnTime * share);
+    }
+
     private void SpawnGroup(MonsterGroup groupInstance)
     {
         var spawnPoint = groupInstance.SpawnPoint;
@@ -597,6 +694,8 @@ public class Map : IMap, IMovementTerrain
         if (spawnPoint is null) return;
 
         CancelMembersRetry(groupInstance); // the group starts over: what was missing is part of it again
+        groupInstance.Counted = false;
+        groupInstance.CountedMembers = 0;
         var failures = _spawnFailures;
         SpawnGroupCore(groupInstance, spawnPoint);
         // nothing of it stands (a single monster or a leader found no ground): it is tried again after its respawn time, not only at the next start
@@ -665,8 +764,7 @@ public class Map : IMap, IMovementTerrain
         for (var i = missing.Count - 1; i >= 0; i--)
         {
             if (!TrySpawnMonster(missing[i], spawnPoint, out var monster, leader)) continue;
-            group.Monsters.Add(monster);
-            monster.Group = group;
+            Join(group, monster);
             missing.RemoveAt(i);
         }
 
@@ -726,8 +824,7 @@ public class Map : IMap, IMovementTerrain
                     break;
 
                 spawnPoint.CurrentGroup = groupInstance;
-                groupInstance.Monsters.Add(monster);
-                monster.Group = groupInstance;
+                Join(groupInstance, monster);
 
                 break;
             }
@@ -743,8 +840,7 @@ public class Map : IMap, IMovementTerrain
 
         if (!TrySpawnMonster(group.Leader, spawnPoint, out var leader))
             return;
-        groupInstance.Monsters.Add(leader);
-        leader.Group = groupInstance;
+        Join(groupInstance, leader);
 
         foreach (var member in group.Members)
         {
@@ -755,8 +851,7 @@ public class Map : IMap, IMovementTerrain
                 continue;
             }
 
-            groupInstance.Monsters.Add(monster);
-            monster.Group = groupInstance;
+            Join(groupInstance, monster);
         }
 
         if (groupInstance.MissingMembers is { Count: > 0 }) ScheduleMembersRetry(groupInstance, spawnPoint);
@@ -861,8 +956,8 @@ public class Map : IMap, IMovementTerrain
 
         var respawnTime = TimeSpan.FromSeconds(group.SpawnPoint.RespawnTime);
         var retryTime = respawnTime > MinRespawnRetry ? respawnTime : MinRespawnRetry;
-        // an entry that always fails, at a point with no respawn time, would come back and fail on every tick
-        var firstTime = group.EntryFailed ? retryTime : respawnTime;
+        // an entry that always fails, at a point with no respawn time, would come back and fail on every tick; one that failed keeps its time
+        var firstTime = group.EntryFailed ? retryTime : RespawnAfter(group, group.SpawnPoint);
         group.EntryFailed = false;
         var id = 0L;
         id = _events.EnqueueEvent(() =>

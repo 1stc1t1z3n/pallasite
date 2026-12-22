@@ -31,7 +31,7 @@ exports shows what changed.
 |---|---|
 | `export.json` | One object: `format` (1), `serverVersion`, `atUtc`, `includesUnobtainable` and, in `files`, the number of rows of each file, for the importer to compare |
 | `items` | `id`, `name`, `type`, `subtype`, `size`, `restrictions`, `wearSlots`, `limits`, `bonuses`, `values`, `buyPrice` and `sellPrice` (of the table, for one; `unitsPerYang` turns them around), `upgradesTo`, `upgradeSet`, `obtainable` |
-| `monsters` | `id`, `name`, `kind`, `rank`, `level`, `health`, `damage`, `defence`, `experience` (without the rate), `yang` (of the table, with `Game:Rates:GoldAmount`), `recovery`, `fights`, `races`, `behaviour`, `immunities`, `resistances` (negative is a weakness) |
+| `monsters` | `id`, `name`, `kind`, `rank`, `level`, `health`, `damage`, `defence`, `experience` (without the rate), `yang` (of the table, with `Game:Rates:GoldAmount`), `recovery`, `fights`, `attackSeconds` (between two hits, from its attack motion and speed), `movement` (100 is the pace of its walking motion), `reach` and, if it is aggressive, `sight` (game units; these four only for what walks and hits), `races`, `behaviour`, `immunities`, `resistances` (negative is a weakness) |
 | `skills` | `id`, `name`, `category`, the formulas as text, `flags`, `maxHits`, `range`, `requiredSkill`, `requiredLevel`, `obtainable` |
 | `maps` | `id`, `width`, `height` |
 | `places` | `map`, `monster`, `count` (at the same time, on average), `respawnMin`, `respawnMax` (seconds), `areas` (up to three of nine parts of the map, the fullest first; empty for a monster with a single place on the map) |
@@ -40,7 +40,7 @@ exports shows what changed.
 | `shops` | `npc`, `items` with the price of the whole stack |
 | `upgrades`, `scrolls` | The sets of the blacksmith, with chance and materials; what each scroll does |
 | `bonuses` | `type`, `rare`, `weight`, `values` (5 levels), `maxLevels` by piece |
-| `rules` | One row: experience table, experience rates, `yangChanceRate` (% over the chance of a kill giving yang), bonus of a party, the tables by level difference, sash cap, chances of adding and changing bonuses, blacksmiths |
+| `rules` | One row: experience table, experience rates, `yangChanceRate` (% over the chance of a kill giving yang), bonus of a party, the tables by level difference, sash cap, chances of adding and changing bonuses, blacksmiths and, only with `Game:Battle:MonsterRegen` on, `monsterRecovery` (`idleSeconds` without a hit before a monster recovers, and whether the metin `stones` do). Without it, the `recovery` of `monsters` is only what the table says, and no monster recovers |
 
 `rule` of a drop: `each` is drawn on its own; `oneOf` is one item of a list, so only one of them comes out; `fromLevel` is only for players from
 `minLevel` and does not change with the level difference; `common` is any monster of the rank, for players between two levels.

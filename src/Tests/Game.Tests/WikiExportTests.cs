@@ -17,6 +17,8 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Services;
 using Pallasite.Game.Shops;
+using Pallasite.Game.World.AI;
+using Pallasite.Game.World.Entities;
 using Pallasite.WikiExportTool;
 
 namespace Game.Tests;
@@ -51,7 +53,7 @@ public sealed class WikiExportTests : IDisposable
     private static MonsterData Monster(uint id, EEntityType type = EEntityType.MONSTER, uint dropItem = 0) => new()
     {
         Id = id, Name = "internal" + id, TranslatedName = "Monster " + id, Folder = "model_folder", Type = type, Rank = (byte)EMonsterLevel.KNIGHT, Level = 20,
-        Hp = 1000, MinGold = 10, MaxGold = 20, DamageRange = [5, 9], BattleType = EBattleType.MELEE, AiFlag = EAiFlags.AGGRESSIVE, RaceFlag = (uint)ERaceFlags.ORC, ImmuneFlag = 1 | 4,
+        Hp = 1000, MinGold = 10, MaxGold = 20, DamageRange = [5, 9], BattleType = EBattleType.MELEE, AiFlag = EAiFlags.AGGRESSIVE, AttackSpeed = 120, MoveSpeed = 300, AttackRange = 175, RaceFlag = (uint)ERaceFlags.ORC, ImmuneFlag = 1 | 4,
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
@@ -65,7 +67,7 @@ public sealed class WikiExportTests : IDisposable
             Skill(ESkill.COMBO, ESkillCategoryType.PASSIVE_SKILLS, ESkillFlags.DISABLE_BY_POINT_UP), Skill(ESkill.HORSE_CHARGE, ESkillCategoryType.HORSE_SKILLS), Skill(ESkill.MINING, ESkillCategoryType.PASSIVE_SKILLS)];
         var manager = Substitute.For<IItemManager>();
         manager.GetItem(Arg.Any<uint>()).Returns(c => items.FirstOrDefault(i => i.Id == c.Arg<uint>()));
-        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate } };
+        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop(8001, 50, [60, 40])], SpiritStones = [28030] }, Rates = { Exp = [new() { From = 1, Rate = 250 }], Item = itemRate, GoldAmount = yangRate, GoldDrop = yangRate }, Battle = { MonsterRegen = _recovers } };
         var parser = new ParserService(NullLoggerFactory.Instance, files);
         var drops = new DropProvider(NullLogger<DropProvider>.Instance, Options.Create(options), manager, parser, files, new Random(1));
         await drops.LoadAsync(token);
@@ -78,8 +80,10 @@ public sealed class WikiExportTests : IDisposable
         var experience = new ExperienceManager(NullLogger<ExperienceManager>.Instance, files);
         await experience.LoadAsync(token);
         var groups = new SpawnGroupProvider(parser, files);
+        var animations = Substitute.For<IAnimationManager>();
+        animations.GetAnimation(101, AnimationType.ATTACK, AnimationSubType.GENERAL).Returns(new Animation(1.5f, 0, 0, 0));
         var source = new WikiSource(manager, items,
-            [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP)], skills, drops, refine, bonuses, shops, experience,
+            [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP)], animations, skills, drops, refine, bonuses, shops, experience,
             [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
             (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options);
         var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all, spots);
@@ -212,6 +216,36 @@ public sealed class WikiExportTests : IDisposable
         rules.GetProperty("experience").ToString().Should().Be("[300,800]");
         rules.GetProperty("rates").ToString().Should().Be("""[{"from":1,"percent":250}]""");
         rules.GetProperty("partyBonus").ToString().Should().Be("[12,18,26,40,53,70,100]");
+    }
+
+    private bool _recovers;
+
+    /// <summary>The table has a recovery for every monster, and the server only does it with the option on: the export says which it is.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhetherMonstersRecoverIsInTheRulesAsync(bool on)
+    {
+        Fill();
+        _recovers = on;
+        var found = (await BuildAsync())["rules"].Single().TryGetProperty("monsterRecovery", out var recovery);
+        found.Should().Be(on);
+        if (on) (recovery.GetProperty("idleSeconds").GetInt32(), recovery.GetProperty("stones").GetBoolean()).Should().Be((10, false));
+    }
+
+    /// <summary>As the server hits, walks and sees: its limits and its defaults are in the numbers, and what stands still has none of them.</summary>
+    [Fact]
+    public async Task HowAMonsterFightsIsWhatTheServerDoesAsync()
+    {
+        Fill();
+        var monsters = (await BuildAsync())["monsters"].ToDictionary(m => m.GetProperty("id").GetUInt32());
+        var wolf = monsters[101];
+        wolf.GetProperty("attackSeconds").GetDouble().Should().Be(1.25); // a motion of 1.5 s at 120 %
+        wolf.GetProperty("movement").GetInt32().Should().Be(Entity.MONSTER_SPEED_LIMIT);
+        wolf.GetProperty("reach").GetInt32().Should().Be(175);
+        wolf.GetProperty("sight").GetInt32().Should().Be(SimpleBehaviour.SightOf(new MonsterData()));
+        foreach (var still in new uint[] { 8001, 9001 })
+            foreach (var field in new[] { "attackSeconds", "movement", "reach" }) monsters[still].TryGetProperty(field, out _).Should().BeFalse();
     }
 
     /// <summary>

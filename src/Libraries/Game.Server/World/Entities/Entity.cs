@@ -734,6 +734,9 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
+        (attacker as PlayerEntity)?.NoteFight();
+        (this as PlayerEntity)?.NoteFight();
+
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;
@@ -825,8 +828,6 @@ public abstract partial class Entity : IEntity
 
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
-        victimPlayer?.MarkFight();
-        attackerPlayer?.MarkFight();
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
         {
@@ -837,13 +838,14 @@ public abstract partial class Entity : IEntity
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
         if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
-        Health -= damage;
+        // The life stops at 0: the client reads it unsigned (-15 showed as 4,294,967,281). What the overkill was is
+        // not needed after this: the shares count the hit up to the life it had (OnDamageDealt, above)
+        var before = Health;
+        Health = Math.Max(0, before - damage);
         (attacker as MonsterEntity)?.NoteFight();
         if (damage > 0) OnHurt();
-        if (victimPlayer is not null)
-        {
-            victimPlayer.SendPoints();
-        }
+        // only the life moved: its own packet, not all the points (1 KB on each hit)
+        victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
         foreach (var playerEntity in TargetedBy)
         {

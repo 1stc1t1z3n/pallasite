@@ -595,6 +595,7 @@ public sealed class MonsterEntity : Entity
             Group.Monsters.Remove(this);
             if (Group.Monsters.Count == 0)
             {
+                (Map as Map)?.Left(Group); // the whole group leaves the count now, before its respawn is set
                 (Map as Map)?.EnqueueGroupRespawn(Group);
             }
         }

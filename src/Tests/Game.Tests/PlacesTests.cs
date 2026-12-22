@@ -5,10 +5,13 @@ using Pallasite;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Features;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Features;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -44,12 +47,28 @@ public sealed class PlacesTests : IDisposable
         {
             Id = _nextId++, Name = $"P{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
         };
+        if (saved is null) AddRow(on, data);
         var connection = new FakeConnection(on.Get<IServerBase>());
 #pragma warning disable CA2000 // the world owns it from here
         var player = ActivatorUtilities.CreateInstance<PlayerEntity>(on.Get<IServiceProvider>(), on.World, data, connection);
 #pragma warning restore CA2000
         connection.Player = player;
         return (player, connection);
+    }
+
+    // without its row the write-behind refuses the first save ("selected again") and the player writes nothing more: a race with the test
+    private static void AddRow(TickWorld on, PlayerData data)
+    {
+        using var scope = on.Get<IServiceProvider>().CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        db.Players.Add(new Player
+        {
+            Id = data.Id, AccountId = Guid.NewGuid(), Name = data.Name, Empire = EEmpire.CHUNJO, CreatedAt = default,
+            UpdatedAt = default, PlayerClass = (byte)data.PlayerClass, SkillGroup = 0, PlayTime = 0, Level = 1, Experience = 0,
+            Gold = 0, St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = data.PositionX, PositionY = data.PositionY, Health = 1, Mana = 1,
+            Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0
+        });
+        db.SaveChanges();
     }
 
     /// <summary>The connection ended and the logout ran: the world has no entity of the character</summary>

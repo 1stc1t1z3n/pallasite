@@ -189,6 +189,7 @@ public class CommandTests : IAsyncLifetime
         redisListWrapperMock.RangeAsync(Arg.Any<int>(), Arg.Any<int>())
             .Returns([PermGroup.OperatorGroup]);
         cacheManagerMock.KeysAsync(Arg.Any<string>()).Returns([]);
+        cacheManagerMock.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(true); // the claim of a map
         cacheManagerMock.Shared.KeysAsync(Arg.Any<string>()).Returns([]);
         // free: the core id of this test's server is taken at its start (S2-55)
 #pragma warning disable CA2012 // NSubstitute's setup, not a use of the ValueTask
