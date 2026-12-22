@@ -55,7 +55,7 @@ public partial class PlayerEntity
         foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
 
         var boxCount = box.Count;
-        var levelBefore = GetPoint(EPoint.LEVEL);
+        var (levelBefore, experienceBefore, experienceAdded) = (GetPoint(EPoint.LEVEL), Player.Experience, 0u);
         using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
         bag.Mark(box);
         foreach (var item in placed) bag.Mark(item);
@@ -67,7 +67,12 @@ public partial class PlayerEntity
             using var unit = BeginCommitUnit();
             try
             {
-                if (experience > 0) AddPoint(EPoint.EXPERIENCE, (int)Math.Min(experience, int.MaxValue)); // first: it does the most (a level up)
+                if (experience > 0)
+                {
+                    AddPoint(EPoint.EXPERIENCE, (int)Math.Min(experience, int.MaxValue)); // first: it does the most (a level up)
+                    experienceAdded = Player.Experience - experienceBefore; // what was really added, in one step
+                }
+
                 if (boxCount == 1) QueueItemDelete(box);
                 else
                 {
@@ -91,7 +96,7 @@ public partial class PlayerEntity
                     // only what this opening added: the yang may have changed while the write was awaited (a flow behind it is refused
                     // with it and takes back its own)
                     Player.Gold -= Math.Min(Player.Gold, (uint)yang);
-                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience = AddedExperience(Player.Experience, -(int)Math.Min(experience, int.MaxValue)); // as the yang: what it added
+                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience -= Math.Min(Player.Experience, experienceAdded); // as the yang: what it added
                     else AbortSession("a box gave a level that the database refused"); // the level up cannot be taken back here
                 }
 

@@ -328,6 +328,10 @@ public abstract class Quest : IQuest
 
             await commit;
         }
+        // Once the commit was asked for, a refusal (dead letter, stopped queue, superseded session) ends the session at once, before this
+        // throw reaches the caller (PlayerEntity.OnDeadLettered closes the connection and nothing of the player is written again), so the
+        // yang, the experience and the state that are ahead of the database in memory are never saved nor shown: nothing is taken back
+        // here. Complete_DatabaseRefuses_TheSessionEnds... holds it
         catch when (commit is null)
         {
             Undo(); // the step did not end: the bag does not keep its items

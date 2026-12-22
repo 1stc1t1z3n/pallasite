@@ -311,4 +311,24 @@ public partial class ItemDropPersistenceTests
         back.GetFlag("kills").Should().Be(5);
         back.QuestId.Should().Be(REWARD_ID);
     }
+
+    /// <summary>Refused after the commit started: the session ends and nothing of the yang that is ahead in memory is written later</summary>
+    [Fact]
+    public async Task Complete_DatabaseRefuses_TheSessionEnds_AndTheYangAheadInMemoryIsNeverWrittenAsync()
+    {
+        var quest = NewRewardQuest();
+        await Queue.FlushAsync();
+        var gold = await DbGoldAsync();
+        var inMemory = _player.Player.Gold;
+        await FailOnAsync(FAIL_INSERT);
+
+        await quest.Awaiting(x => x.CompleteStepAsync("open", "done", Reward(1_000))).Should().ThrowAsync<DeadLetterException>();
+
+        _connection.Received().Close(Arg.Any<bool>());
+        _player.Player.Gold.Should().Be(inMemory + 1_000, "memory is ahead of the database: the session is the one that ends");
+        _player.SavePlayerSnapshot(); // nothing of this session is written any more
+        await StopFailingAsync();
+        await Queue.FlushAsync();
+        (await DbGoldAsync()).Should().Be(gold);
+    }
 }
