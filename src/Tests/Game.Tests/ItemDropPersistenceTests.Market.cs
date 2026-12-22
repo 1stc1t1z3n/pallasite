@@ -150,6 +150,45 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task TheErasureOfTheAccount_TakesItsMarketRows_WithLines_AndBlanksTheNameInAnotherBox()
+    {
+        await MarketSceneAsync();
+        var other = Guid.NewGuid();
+        var token = TestContext.Current.CancellationToken;
+        MarketListing Row(Guid seller, MarketState state, Guid? owner, uint number) => new()
+        {
+            ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 1_000, SellerAccountId = seller, SellerPlayerId = PLAYER_ID, SellerName = "Seller",
+            State = state, OwnerAccountId = owner, EndsAt = DateTime.UtcNow.AddHours(5), VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
+            Socket0 = 0, Socket1 = 0, Socket2 = 0,
+        };
+        var open = Row(STORAGE_ACCOUNT, MarketState.Open, null, 1);
+        var mine = Row(STORAGE_ACCOUNT, MarketState.Box, STORAGE_ACCOUNT, 2);
+        var bought = Row(STORAGE_ACCOUNT, MarketState.Box, other, 3); // the box of a buyer: stays, without the seller's name
+        var held = Row(STORAGE_ACCOUNT, MarketState.Held, null, 4);
+        held.HeldBy = Guid.NewGuid();
+        held.HeldUntil = DateTime.UtcNow.AddMinutes(5);
+        _db.MarketListings.AddRange(open, mine, bought, held);
+        _db.MarketBalances.Add(new MarketBalance { AccountId = STORAGE_ACCOUNT, Yang = 7_000, UpdatedAt = DateTime.UtcNow });
+        await _db.SaveChangesAsync(token);
+        await _db.Players.Where(x => x.Id == PLAYER_ID).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, STORAGE_ACCOUNT), token);
+        _time.SetUtcNow(DateTimeOffset.UtcNow);
+        await _db.PermissionUsers.Where(x => x.PlayerId == PLAYER_ID).ExecuteDeleteAsync(token); // the seed player is staff: not erased
+        var eraser = new GameAccountEraser(_db, _time);
+
+        (await eraser.EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Waiting);
+        (await _db.MarketListings.CountAsync(token)).Should().Be(4); // nothing changed while a row is held
+
+        await _db.MarketListings.Where(x => x.ItemId == held.ItemId).ExecuteUpdateAsync(x => x.SetProperty(l => l.HeldUntil, DateTime.UtcNow.AddMinutes(-1)), token);
+        (await eraser.EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Done);
+
+        (await _db.MarketListings.AsNoTracking().ToListAsync(token)).Should().ContainSingle().Which.Should()
+            .Match<MarketListing>(x => x.ItemId == bought.ItemId && x.SellerName == "");
+        (await _db.MarketBalances.CountAsync(token)).Should().Be(0);
+        (await _db.ItemMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Vnum == MARKET_OK).CountAsync(token)).Should().BeGreaterThanOrEqualTo(3);
+        (await _db.YangMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -7_000).CountAsync(token)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task AListingThatWasNotWritten_DoesNotCountForTheDay()
     {
         await MarketSceneAsync();

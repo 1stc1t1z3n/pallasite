@@ -113,10 +113,11 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
         }
 
         var eraser = scope.ServiceProvider.GetRequiredService<GameAccountEraser>();
-        if (await eraser.EraseAsync(id, token) == GameErasure.Staff)
+        var erased = await eraser.EraseAsync(id, token);
+        if (erased != GameErasure.Done)
         {
-            await ReleaseAsync(db, id, token);
-            LogStaff(logger, id);
+            await ReleaseAsync(db, id, token); // a held market row ends by time: the next run asks again
+            if (erased == GameErasure.Staff) LogStaff(logger, id);
             return false;
         }
 
