@@ -14,7 +14,7 @@ namespace Core.Tests;
 /// </summary>
 public class GuildHeaderSizeTests
 {
-    private static readonly Dictionary<Type, byte[]> Samples = new()
+    private static readonly Dictionary<Type, (object Packet, byte[] Bytes)> Samples = new()
     {
         [typeof(GuildMemberOnlinePacket)] = Wire(new GuildMemberOnlinePacket { PlayerId = 1 }),
         [typeof(GuildMemberOfflinePacket)] = Wire(new GuildMemberOfflinePacket { PlayerId = 1 }),
@@ -35,11 +35,11 @@ public class GuildHeaderSizeTests
         [typeof(GuildWarPoint)] = Wire(new GuildWarPoint { Gaining = 1, Other = 2, Points = -2 }),
     };
 
-    private static byte[] Wire<T>(T packet) where T : IPacketSerializable
+    private static (object, byte[]) Wire<T>(T packet) where T : IPacketSerializable
     {
         var bytes = new byte[packet.GetSize()];
         packet.Serialize(bytes);
-        return bytes;
+        return (packet, bytes);
     }
 
     private static IEnumerable<Type> SubPackets() => typeof(GuildInfo).Assembly.GetTypes()
@@ -54,10 +54,12 @@ public class GuildHeaderSizeTests
     {
         var type = SubPackets().Single(t => t.Name == name);
         Samples.Should().ContainKey(type, "a new 0x4B sub packet needs a sample here");
-        var bytes = Samples[type];
+        var (packet, bytes) = Samples[type];
 
         bytes[0].Should().Be(0x4B);
         BitConverter.ToUInt16(bytes, 1).Should().Be((ushort)bytes.Length, "the size field is the whole packet");
+        // the property says what the wire says, so nobody reads a wrong number from it
+        ((ushort)type.GetProperty("Size")!.GetValue(packet)!).Should().Be((ushort)bytes.Length);
         bytes[3].Should().Be(type.GetProperty(nameof(IPacketSerializable.SubHeader))!.GetValue(null) is byte sub ? sub : (byte)0xFF);
     }
 }
