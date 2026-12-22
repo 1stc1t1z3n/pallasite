@@ -146,6 +146,7 @@ public partial class World : IWorld
         }
 
         LoadShops();
+        _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
         var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         foreach (var name in portals.MinLevel.Keys)
         {
