@@ -587,6 +587,111 @@ public class MapTests
         _map.Entities.Should().Equal(first);
     }
 
+    private int EmptyPointLogs() => _logger.ReceivedCalls().Count(x =>
+        x.GetMethodInfo().Name == nameof(ILogger.Log) && x.GetArguments()[0] is LogLevel.Warning &&
+        x.GetArguments()[2]?.ToString()?.Contains("found no free ground and is empty", StringComparison.Ordinal) == true);
+
+    private async Task RunAsync(double milliseconds)
+    {
+        var ctx = Tick(milliseconds);
+        _events.Update(ctx);
+        _world.Update(ctx);
+        await Task.CompletedTask;
+    }
+
+    private static SpawnPoint WideGroupPoint() =>
+        new() { Type = ESpawnPointType.GROUP, Monster = 101, X = 500, Y = 500, RangeX = 200, RangeY = 200, RespawnTime = 5 };
+
+    [Fact]
+    public async Task AMemberThatFindsNoGroundAtThePoint_IsPlacedAroundTheLeaderAsync()
+    {
+        Coordinates? leader = null;
+        _ground = c =>
+        {
+            leader ??= c; // the leader's first draw is free; after it only the ground next to the leader is
+            return Math.Abs((long)c.X - leader.Value.X) <= 600 && Math.Abs((long)c.Y - leader.Value.Y) <= 600
+                ? EMapAttributes.NONE
+                : EMapAttributes.BLOCK;
+        };
+
+        await StartAsync(WideGroupPoint());
+
+        _map.Entities.Should().HaveCount(3, "the two members were put next to the leader: none is skipped for ever");
+    }
+
+    [Fact]
+    public async Task AMemberThatFindsNoGroundAnywhere_IsTriedAgainAfterTheTimeOfTheGroup_NeverAsASecondGroupAsync()
+    {
+        var calls = 0;
+        _ground = _ => calls++ == 0 ? EMapAttributes.NONE : EMapAttributes.BLOCK; // the leader's first draw is free, then nothing is
+        _spawnPoints = [WideGroupPoint()];
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        await _map.InitializeAsync();
+        _world.Update(Tick());
+        _map.Entities.Should().HaveCount(1, "only the leader stands");
+        var point = _spawnPoints[0];
+
+        _ground = _ => EMapAttributes.NONE;
+        await RunAsync(5000);
+        await RunAsync(10);
+
+        _map.Entities.Should().HaveCount(3, "the members came after the time of the group");
+        point.CurrentGroup!.Monsters.Should().HaveCount(3);
+        _events.Count.Should().Be(0, "nothing is left to try");
+    }
+
+    [Fact]
+    public async Task ClosingTheMap_StopsTheTriesOfTheMissingMembersAsync()
+    {
+        var calls = 0;
+        _ground = _ => calls++ == 0 ? EMapAttributes.NONE : EMapAttributes.BLOCK;
+        _spawnPoints = [WideGroupPoint()];
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        await _map.InitializeAsync();
+        _world.Update(Tick());
+        _events.Count.Should().BeGreaterThan(0);
+
+        _map.StopSpawning();
+        _ground = _ => EMapAttributes.NONE;
+        await RunAsync(20_000);
+
+        _events.Count.Should().Be(0);
+        _map.Entities.Should().HaveCount(1, "nothing spawned after it stopped");
+    }
+
+    [Fact]
+    public async Task APointThatKeepsFindingNoGround_SaysSoOncePerHour_AndCountsOnceInTheMetricAsync()
+    {
+        _ground = _ => EMapAttributes.BLOCK;
+        var counted = 0;
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Name == "SpawnPointsWithoutGround") l.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<int>((_, value, _, _) => Interlocked.Add(ref counted, value));
+        listener.Start();
+        _spawnPoints = [new SpawnPoint { Type = ESpawnPointType.MONSTER, Monster = 101, X = 500, Y = 500, RespawnTime = 5 }];
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        await _map.InitializeAsync();
+        EmptyPointLogs().Should().Be(0, "the start has one line for the whole map");
+
+        for (var i = 0; i < 100; i++) await RunAsync(5000); // many tries inside the hour
+        EmptyPointLogs().Should().Be(0);
+        Volatile.Read(ref counted).Should().Be(1, "the point counts once, however many tries");
+
+        for (var i = 0; i < 720; i++) await RunAsync(5000); // an hour passed
+        EmptyPointLogs().Should().Be(1, "the point speaks once an hour at most, with a line of its own");
+        for (var i = 0; i < 100; i++) await RunAsync(5000);
+        EmptyPointLogs().Should().Be(1);
+
+        _ground = _ => EMapAttributes.NONE;
+        await RunAsync(5000);
+        await RunAsync(10);
+        _map.Entities.Should().HaveCount(1);
+        Volatile.Read(ref counted).Should().Be(0, "found ground: it no longer counts");
+    }
+
     private int ErrorLogs() => _logger.ReceivedCalls().Count(x =>
         x.GetMethodInfo().Name == nameof(ILogger.Log) && x.GetArguments()[0] is LogLevel.Error);
 

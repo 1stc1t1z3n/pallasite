@@ -57,6 +57,16 @@ public class Map : IMap, IMovementTerrain
 
     /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
     private int _spawnFailures;
+    private bool _populating;
+    private const int AROUND_LEADER = 5; // in the units of a spawn point: the missing members are put this close to the leader first
+    private static readonly TimeSpan NoGroundLogEvery = TimeSpan.FromHours(1);
+
+    private static readonly System.Diagnostics.Metrics.UpDownCounter<int> NoGroundPoints =
+        GameServer.Meter.CreateUpDownCounter<int>("SpawnPointsWithoutGround",
+            description: "Spawn points that are empty because no free ground was found for them");
+
+    /// <summary>The events of this map that spawn again (a group, its missing members): cancelled when a copy closes</summary>
+    private HashSet<long>? _spawnEvents;
 
     private readonly List<IEntity> _nearby = new();
     private readonly List<IEntity> _remove = new();
@@ -145,12 +155,14 @@ public class Map : IMap, IMovementTerrain
 
         // Populate map
         _spawnFailures = 0;
+        _populating = true;
         foreach (var spawnPoint in _spawnPoints)
         {
             var monsterGroup = new MonsterGroup { SpawnPoint = spawnPoint };
             SpawnGroup(monsterGroup);
         }
 
+        _populating = false;
         if (_spawnFailures > 0)
         {
             _logger.LogWarning("Map {Map}: {Failed} of {Points} spawn points found no free ground; they are tried again after their respawn time", Name, _spawnFailures, _spawnPoints.Count);
@@ -420,14 +432,97 @@ public class Map : IMap, IMovementTerrain
 
         if (spawnPoint is null) return;
 
+        CancelMembersRetry(groupInstance); // the group starts over: what was missing is part of it again
         var failures = _spawnFailures;
         SpawnGroupCore(groupInstance, spawnPoint);
         // nothing of it stands (a single monster or a leader found no ground): it is tried again after its respawn time, not only at the next start
         if (groupInstance.Monsters.Count == 0 && _spawnFailures != failures)
         {
             groupInstance.EntryFailed = true;
+            NoteNoGround(spawnPoint);
             EnqueueGroupRespawn(groupInstance);
         }
+        else if (groupInstance.Monsters.Count > 0)
+        {
+            ClearNoGround(spawnPoint);
+        }
+    }
+
+    /// <summary>A point that is empty for want of ground counts once, and says so once an hour at most (the line has the point, not the try)</summary>
+    private void NoteNoGround(SpawnPoint spawnPoint)
+    {
+        if (!spawnPoint.NoGround)
+        {
+            spawnPoint.NoGround = true;
+            NoGroundPoints.Add(1);
+        }
+
+        var now = Clock.ElapsedAt(Clock.Now);
+        if (now < spawnPoint.NextNoGroundLog) return;
+        spawnPoint.NextNoGroundLog = now + NoGroundLogEvery;
+        if (_populating) return; // the start has its one line for the map (InitializeAsync); the point speaks after an hour
+        _logger.LogWarning("Map {Map}: the spawn point at {X}|{Y} (monster or group {Monster}) found no free ground and is empty; it is tried again after its respawn time",
+            Name, spawnPoint.X, spawnPoint.Y, spawnPoint.Monster);
+    }
+
+    private static void ClearNoGround(SpawnPoint spawnPoint)
+    {
+        if (!spawnPoint.NoGround) return;
+        spawnPoint.NoGround = false;
+        spawnPoint.NextNoGroundLog = TimeSpan.Zero;
+        NoGroundPoints.Add(-1);
+    }
+
+    private void CancelMembersRetry(MonsterGroup group)
+    {
+        group.MissingMembers = null;
+        if (group.MembersEventId == 0) return;
+        _events.CancelEvent(group.MembersEventId);
+        _spawnEvents?.Remove(group.MembersEventId);
+        group.MembersEventId = 0;
+    }
+
+    /// <summary>
+    /// The members of a group that found no ground, tried again after the time of its point (at least a second): around the leader
+    /// first, then at the point. It only adds to the group that stands, so a point never has two groups; with nobody of it left the
+    /// whole group comes back with its own respawn, and this stops.
+    /// </summary>
+    private void RetryMissingMembers(MonsterGroup group)
+    {
+        var missing = group.MissingMembers;
+        group.MembersEventId = 0;
+        if (missing is null || missing.Count == 0 || group.SpawnPoint is not { } spawnPoint || group.Monsters.Count == 0)
+        {
+            group.MissingMembers = null;
+            return;
+        }
+
+        var leader = group.Monsters[0];
+        for (var i = missing.Count - 1; i >= 0; i--)
+        {
+            if (!TrySpawnMonster(missing[i], spawnPoint, out var monster, leader)) continue;
+            group.Monsters.Add(monster);
+            monster.Group = group;
+            missing.RemoveAt(i);
+        }
+
+        if (missing.Count == 0) group.MissingMembers = null;
+        else ScheduleMembersRetry(group, spawnPoint);
+    }
+
+    private void ScheduleMembersRetry(MonsterGroup group, SpawnPoint spawnPoint)
+    {
+        var wait = TimeSpan.FromSeconds(spawnPoint.RespawnTime);
+        if (wait < MinRespawnRetry) wait = MinRespawnRetry;
+        var id = 0L;
+        id = _events.EnqueueEvent(() =>
+        {
+            _spawnEvents?.Remove(id);
+            RetryMissingMembers(group);
+            return TimeSpan.Zero;
+        }, wait);
+        group.MembersEventId = id;
+        (_spawnEvents ??= []).Add(id);
     }
 
     private void SpawnGroupCore(MonsterGroup groupInstance, SpawnPoint spawnPoint)
@@ -488,12 +583,18 @@ public class Map : IMap, IMovementTerrain
 
         foreach (var member in group.Members)
         {
-            if (!TrySpawnMonster(member.Id, spawnPoint, out var monster))
+            // around the leader first, then at the point; one that finds none is tried again later, never skipped for ever
+            if (!TrySpawnMonster(member.Id, spawnPoint, out var monster, leader))
+            {
+                (groupInstance.MissingMembers ??= []).Add(member.Id);
                 continue;
+            }
 
             groupInstance.Monsters.Add(monster);
             monster.Group = groupInstance;
         }
+
+        if (groupInstance.MissingMembers is { Count: > 0 }) ScheduleMembersRetry(groupInstance, spawnPoint);
     }
 
     /// <summary>
@@ -501,7 +602,7 @@ public class Map : IMap, IMovementTerrain
     /// until the tick lets it in, so it cannot be asked). Nothing is allocated on a try (one monster object per call, whatever the tries).
     /// NPCs, warps and gotos take the first draw; metins and monsters need ground that is free of block, object and no-PvP flags.
     /// </summary>
-    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, [NotNullWhen(true)] out MonsterEntity? monster)
+    private bool TrySpawnMonster(uint id, SpawnPoint spawnPoint, [NotNullWhen(true)] out MonsterEntity? monster, MonsterEntity? around = null)
     {
         monster = null;
         var candidate = new MonsterEntity(_monsterManager, _dropProvider, _animationManager, _serviceProvider, this, _logger, id, 0, 0);
@@ -514,17 +615,27 @@ public class Map : IMap, IMovementTerrain
         var found = false;
         for (var attempt = 0; attempt < MAX_SPAWN_ATTEMPTS && !found; attempt++)
         {
-            var baseX = RandomizeWithinRange(spawnPoint.X, spawnPoint.RangeX);
-            var baseY = RandomizeWithinRange(spawnPoint.Y, spawnPoint.RangeY);
-
-            if (!noMove)
+            if (around is not null && attempt < MAX_SPAWN_ATTEMPTS / 2)
             {
-                baseX = RandomizeWithinRange(baseX, SPAWN_BASE_OFFSET);
-                baseY = RandomizeWithinRange(baseY, SPAWN_BASE_OFFSET);
+                // the first half of the tries: next to the leader (a member that cannot stand at the point still stands with its group)
+                x = around.PositionX + RandomizeWithinRange(0, AROUND_LEADER) * SPAWN_POSITION_MULTIPLIER;
+                y = around.PositionY + RandomizeWithinRange(0, AROUND_LEADER) * SPAWN_POSITION_MULTIPLIER;
+            }
+            else
+            {
+                var baseX = RandomizeWithinRange(spawnPoint.X, spawnPoint.RangeX);
+                var baseY = RandomizeWithinRange(spawnPoint.Y, spawnPoint.RangeY);
+
+                if (!noMove)
+                {
+                    baseX = RandomizeWithinRange(baseX, SPAWN_BASE_OFFSET);
+                    baseY = RandomizeWithinRange(baseY, SPAWN_BASE_OFFSET);
+                }
+
+                x = (int)Position.X + baseX * SPAWN_POSITION_MULTIPLIER;
+                y = (int)Position.Y + baseY * SPAWN_POSITION_MULTIPLIER;
             }
 
-            x = (int)Position.X + baseX * SPAWN_POSITION_MULTIPLIER;
-            y = (int)Position.Y + baseY * SPAWN_POSITION_MULTIPLIER;
             found = ignoreAttrCheck || (IsPositionInside(x, y) &&
                                         !IsAttr(new Coordinates((uint)x, (uint)y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP));
         }
@@ -563,6 +674,21 @@ public class Map : IMap, IMovementTerrain
         }
     }
 
+    /// <summary>
+    /// What would spawn again stops: the events of the groups and of their missing members are cancelled and the points that were empty
+    /// for want of ground no longer count. Called when a copy closes, so nothing keeps a closed copy alive.
+    /// </summary>
+    internal void StopSpawning()
+    {
+        if (_spawnEvents is not null)
+        {
+            foreach (var id in _spawnEvents) _events.CancelEvent(id);
+            _spawnEvents = null;
+        }
+
+        foreach (var spawnPoint in _spawnPoints) ClearNoGround(spawnPoint);
+    }
+
     public void EnqueueGroupRespawn(MonsterGroup group)
     {
         ArgumentNullException.ThrowIfNull(group);
@@ -573,13 +699,15 @@ public class Map : IMap, IMovementTerrain
         // an entry that always fails, at a point with no respawn time, would come back and fail on every tick
         var firstTime = group.EntryFailed ? retryTime : respawnTime;
         group.EntryFailed = false;
-        _events.EnqueueEvent(() =>
+        var id = 0L;
+        id = _events.EnqueueEvent(() =>
         {
-            // TODO
+            _spawnEvents?.Remove(id);
             // a try that failed halfway: the ones it did spawn bring the group back when they die
             if (group.Monsters.Count == 0) SpawnGroup(group);
             return TimeSpan.Zero;
         }, firstTime, retryAfter: retryTime);
+        (_spawnEvents ??= []).Add(id);
     }
 
     public bool IsPositionInside(int x, int y)
