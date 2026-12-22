@@ -1,0 +1,59 @@
+using System.Text.Json;
+
+namespace Pallasite.Game.Dungeons;
+
+/// <summary>
+/// A step of a dungeon (docs/design/instances.md section 5). <c>At</c> is where the floor starts (units of 100, as <c>/goto</c>): a phase whose <c>At</c> is not the
+/// one before moves the players there. <c>Spawn</c> is put when the phase begins; <c>Waves</c> are put again and again until it ends. It ends by <c>Until</c>:
+/// <c>{"killed":"all"}</c> (what it put at the start), <c>{"killed":vnum}</c> (every monster of that vnum), or <c>{"kills":[min,max]}</c> (any kills,
+/// the number drawn when the phase begins). <c>RestSeconds</c> pass before the next one.
+/// </summary>
+internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0)
+{
+    /// <summary>What is wrong with this phase, or null</summary>
+    public string? Why()
+    {
+        if (At is null) return "at is missing";
+        if (At.X < 0 || At.Y < 0) return "at is not negative";
+        if (Until is null) return "until is missing";
+        if (RestSeconds is < 0 or > DungeonFile.MaxRestSeconds) return $"restSeconds is 0 to {DungeonFile.MaxRestSeconds}";
+        foreach (var s in (IEnumerable<PhaseSpawn>)(Spawn ?? []).Concat(Waves?.Spawn ?? []))
+        {
+            if (s is null || s.Monster == 0 || s.Count is < 1 or > DungeonFile.MaxMonstersAtOnce || s.X < 0 || s.Y < 0)
+                return "a spawn needs a monster, a count of 1 to 60 and a place that is not negative";
+        }
+
+        if ((Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce || (Waves?.Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce)
+            return $"more than {DungeonFile.MaxMonstersAtOnce} monsters in one step";
+        if (Spawn is not { Count: > 0 } && Waves is null) return "it puts nothing: spawn or waves";
+        if (Waves is { } w && (w.Spawn is not { Count: > 0 } || w.EverySeconds is < 5 or > 600 || w.MaxAlive is < 1 or > DungeonFile.MaxMonstersAtOnce))
+            return "waves need a spawn, everySeconds 5 to 600 and maxAlive 1 to 60";
+        var kind = Until.Kind;
+        if (kind == PhaseEnd.EndKind.Bad) return "until is {\"killed\":\"all\"}, {\"killed\":vnum} or {\"kills\":[min,max]}";
+        if (Waves is not null && kind != PhaseEnd.EndKind.Kills) return "a phase with waves ends by kills: nothing else could ever come";
+        if (kind == PhaseEnd.EndKind.All && Spawn is not { Count: > 0 }) return "killed all needs a spawn";
+        if (kind == PhaseEnd.EndKind.Vnum && !(Spawn ?? []).Concat(Waves?.Spawn ?? []).Any(s => s.Monster == Until.Vnum))
+            return "killed names a monster that the phase does not put";
+        if (kind == PhaseEnd.EndKind.Kills && (Until.Kills![0] < 1 || Until.Kills[0] > Until.Kills[1] || Until.Kills[1] > 100_000)) return "kills is [min, max], 1 up";
+        return null;
+    }
+}
+
+internal sealed record DungeonPoint(int X, int Y);
+
+internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1);
+
+internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive);
+
+internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null)
+{
+    public enum EndKind { Bad, All, Vnum, Kills }
+
+    public EndKind Kind =>
+        Kills is { Length: 2 } && Killed is null ? EndKind.Kills
+        : Kills is null && Killed is { ValueKind: JsonValueKind.String } k && k.GetString() == "all" ? EndKind.All
+        : Kills is null && Killed is { ValueKind: JsonValueKind.Number } n && n.TryGetUInt32(out var v) && v > 0 ? EndKind.Vnum
+        : EndKind.Bad;
+
+    public uint Vnum => Killed is { ValueKind: JsonValueKind.Number } n && n.TryGetUInt32(out var v) ? v : 0;
+}

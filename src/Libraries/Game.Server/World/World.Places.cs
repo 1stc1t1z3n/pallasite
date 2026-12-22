@@ -22,6 +22,9 @@ public partial class World
 
     internal int PlaceCount => _places.Count;
 
+    /// <summary>The places on a copy, in a list that is the caller's</summary>
+    internal List<Place> PlacesOn(Map copy) => [.. _places.Values.Where(p => p.Map == copy)];
+
     /// <summary>
     /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
     /// says (the row has the exit). Runs on the tick, which owns the position.

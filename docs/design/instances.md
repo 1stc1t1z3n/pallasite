@@ -169,6 +169,10 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 }
 ```
 
+- **As built in DG-05:** `phases[].spawn` and `waves.spawn` are lists of `{monster, x, y, count}` (monster groups come later); `until` is `{"killed":"all"}` (what the phase put at the start),
+  `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
+  `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
+  death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
 - Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
 - **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).

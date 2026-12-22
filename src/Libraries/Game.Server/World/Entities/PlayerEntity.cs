@@ -1737,6 +1737,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
         SashWindow.Close(this);
         Storage.Close(this);
@@ -1815,6 +1816,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        (int X, int Y) standUp = default;
+        if (!town && CopyPlace is not null && Map is Map { Rules: { } rules } && !rules.MayRestartHere(this, out standUp)) return;
+
         Shop?.Close(this);
 
         Dead = false;
@@ -1828,6 +1832,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         else if (town && TryGetTownCoordinates(Player.Empire, Map!, out var coordinates))
         {
             Move(coordinates.Value);
+        }
+
+        else if (!town && CopyPlace is not null)
+        {
+            Move(standUp.X, standUp.Y); // the start of the floor
         }
 
         // todo spawn with invisible affect
@@ -2797,8 +2806,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// of what the level needs (BAL-04): the cut is last, so no feature goes over it
     /// </summary>
     internal int ScaleAndCapExperience(int exp, IEntity monster) =>
-        PartyExperience.Cap((int)Math.Min(int.MaxValue, FeatureEvents.Experience.Apply(ScaleExperience(exp), new(this, monster))),
+        PartyExperience.Cap((int)Math.Min(int.MaxValue, FeatureEvents.Experience.Apply(ScaleExperience(CopyPercent(exp, monster)), new(this, monster))),
             _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
+
+    /// <summary>A copy of a dungeon gives a percent of the experience (the cap of the level comes after it)</summary>
+    private static int CopyPercent(int exp, IEntity monster) =>
+        monster.Map is Map { Rules: { } rules } && rules.ExperiencePercent != 100 ? (int)Math.Min(int.MaxValue, (long)exp * rules.ExperiencePercent / 100) : exp;
 
     internal ILogger PlayerLogger => _logger;
 

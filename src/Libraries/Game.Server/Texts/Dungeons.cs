@@ -43,6 +43,15 @@ public static partial class Texts
         public static readonly Text GroundLost = new("dungeon.ground-lost",
             "O que ficar no chão perde-se quando esta cópia fechar.", "What is left on the ground is lost when this copy closes.");
 
+        public static readonly Text Won = new("dungeon.won",
+            "Vitória! Sais daqui a {0} segundos.", "Victory! You leave in {0} seconds.");
+
+        public static readonly Text OutOfDeaths = new("dungeon.out-of-deaths",
+            "Sem mortes restantes: já não podes recomeçar aqui. Sai pelo guarda.", "No deaths left: you cannot restart here. Leave through the guard.");
+
+        public static readonly Text NextFloor = new("dungeon.next-floor",
+            "O piso seguinte começa.", "The next floor begins.");
+
         public static readonly Text ClosesIn = new("dungeon.closes-in",
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
 

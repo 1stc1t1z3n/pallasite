@@ -15,7 +15,8 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// <summary>The copy</summary>
     public Map Map { get; } = map;
 
-    public (int X, int Y) Entry { get; } = entry;
+    /// <summary>Where the character stands when it comes back: the start of the floor, which a dungeon moves</summary>
+    public (int X, int Y) Entry { get; set; } = entry;
 
     public (int X, int Y) Exit { get; } = exit;
 

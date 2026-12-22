@@ -89,6 +89,13 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
     internal bool Closing { get; set; }
 
+    /// <summary>What the dungeon that made this copy asks of it (null: nothing, as every normal map)</summary>
+    internal ICopyRules? Rules { get; set; }
+
+    /// <summary>Puts a monster of this vnum near (x, y), in units of 100 from the corner of the map, on free ground; null when there is none</summary>
+    internal MonsterEntity? SpawnMonster(uint vnum, int x, int y) =>
+        TrySpawnMonster(vnum, new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y }, out var monster) ? monster : null;
+
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
     internal int PlayerCount { get; private set; }
 

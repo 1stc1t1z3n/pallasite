@@ -1,0 +1,310 @@
+﻿using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.Game;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+
+namespace Game.Tests;
+
+/// <summary>DG-05: the phases of a dungeon, its three ends, the floors, the deaths, the percent of experience and the monsters that drop nothing</summary>
+public sealed class DungeonPhaseTests : IDisposable
+{
+    private const string Head = """
+        { "id": "cave", "map": "test_map",
+          "entry": { "npc": 9000, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
+          "exit": { "map": "test_map", "x": 600, "y": 600 },
+        """;
+
+    private readonly TickWorld _tick = new(0, 0);
+    private uint _nextId = 700;
+
+    public void Dispose() => _tick.Dispose();
+
+    private static string File(string rest) => Head + rest + "}";
+
+    private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
+
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1)
+    {
+        var file = DungeonFile.Parse("cave.json", json);
+        var copy = _tick.World.MakeCopy("test_map", 1)!;
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed));
+        copy.Rules = run;
+        return (run, copy);
+    }
+
+    private PlayerEntity Player(Map copy, int level = 10)
+    {
+        var data = new PlayerData
+        {
+            Id = _nextId++, Name = $"F{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
+        };
+        var connection = new FakeConnection(_tick.Get<IServerBase>());
+#pragma warning disable CA2000 // the world owns it
+        var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
+#pragma warning restore CA2000
+        connection.Player = player;
+        player.SetPoint(EPoint.LEVEL, (uint)level);
+        _tick.World.Enter(data.Id, copy, Corner(copy, 500, 500), (40_000, 40_000));
+        _tick.World.SpawnEntity(player);
+        _tick.Tick();
+        return player;
+    }
+
+    private static (int X, int Y) Corner(Map map, int x, int y) => DungeonManager.Corner(map, x, y);
+
+    /// <summary>One tick that ends with the rules, as <c>DungeonManager.Update</c> does</summary>
+    private bool Step(DungeonRun run, double ms = 100)
+    {
+        var closed = false;
+        _tick.Tick(ms, ctx => closed = run.Step(ctx));
+        return closed;
+    }
+
+    private static void Kill(DungeonRun run, int count)
+    {
+        foreach (var monster in run.AliveMonsters.Take(count).ToList()) monster.Die();
+    }
+
+    [Fact]
+    public void AFileWithPhases_IsRead_AndAWrongOneStopsTheStart()
+    {
+        var file = DungeonFile.Parse("cave.json", File($$"""
+            "timeLimitSeconds": 600, "deaths": 3, "experiencePercent": 300, "noDrops": [42],
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(4)}} ], "until": { "killed": "all" }, "restSeconds": 30 },
+                        { "at": { "x": 520, "y": 500 }, "waves": { "spawn": [ {{Spawn(2)}} ], "everySeconds": 40, "maxAlive": 60 }, "until": { "kills": [10, 12] } } ]
+            """));
+
+        (file.Deaths, file.ExperiencePercent).Should().Be((3, 300));
+        file.NoDrops.Should().Equal(42u);
+        file.PhaseList.Should().HaveCount(2);
+        file.PhaseList[0].Until.Kind.Should().Be(PhaseEnd.EndKind.All);
+        file.PhaseList[1].Until.Kind.Should().Be(PhaseEnd.EndKind.Kills);
+
+        foreach (var bad in new[]
+                 {
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": "none" } } ] """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "waves": { "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "everySeconds": 10, "maxAlive": 5 }, "until": { "killed": "all" } } ] """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1, "count": 61 } ], "until": { "killed": "all" } } ] """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 77 } } ] """,
+                     """ "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "kills": [5, 2] } } ] """,
+                     """ "deaths": 99 """,
+                     """ "experiencePercent": 0 """,
+                 })
+        {
+            var act = () => DungeonFile.Parse("cave.json", File(" \"timeLimitSeconds\": 600, " + bad));
+            act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave.json");
+        }
+    }
+
+    [Fact]
+    public void KilledAll_EndsAtTheLastKill_NotBefore_AndTheNextPhaseBeginsAfterTheRest()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "until": { "killed": "all" }, "restSeconds": 5 },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        Player(copy);
+
+        Step(run);
+        run.Phase.Should().Be(0);
+        run.Alive.Should().Be(3);
+        Kill(run, 2);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Fighting, "one is still alive");
+        Kill(run, 1);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Resting);
+        Step(run, 4_000);
+        run.Phase.Should().Be(0, "the rest is 5 s");
+        Step(run, 1_500);
+        (run.Phase, run.Now, run.Alive).Should().Be((1, DungeonRun.Stage.Fighting, 1));
+    }
+
+    [Fact]
+    public void KillsBetweenNAndM_IsDrawnWhenThePhaseBegins_AndEndsAtThatKill()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60 }, "until": { "kills": [3, 3] } } ]
+            """));
+        Player(copy);
+        Step(run);
+        for (var i = 0; i < 3; i++) Step(run, 5_100); // three waves
+        run.Alive.Should().Be(3);
+
+        Kill(run, 2);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Fighting, "at one kill less nothing ends");
+        Kill(run, 1);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Won, "the third kill ends the only phase");
+    }
+
+    [Fact]
+    public void TheLastKillAndTheEndOfTime_InOneTick_AreAWin()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 10,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        Player(copy);
+        Step(run);
+        Kill(run, 1);
+
+        var closed = Step(run, 11_000); // the kill is noted and the clock is past the limit in the same tick
+
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        closed.Should().BeFalse();
+        copy.Closing.Should().BeFalse("the win has its own time");
+        Step(run, 61_000).Should().BeTrue("a minute after the win everybody is sent out");
+        copy.Closing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheClockClosesTheCopy_WhenNothingWasWon()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 10,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        Player(copy);
+
+        Step(run, 11_000).Should().BeTrue();
+        copy.Closing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ANewFloor_PutsWhoIsThereAtItsStart_StandsTheDeadUp_AndSetsTheEntryOfWhoIsAbsent()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600, "deaths": 3,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1, 450, 450)}} ], "until": { "killed": "all" } } ]
+            """));
+        var alive = Player(copy);
+        var dead = Player(copy);
+        var absent = Player(copy);
+        var third = Player(copy);
+        Step(run);
+        dead.Die();
+        _tick.World.DespawnEntity(absent); // not in the world, the place stays
+        Kill(run, 1);
+
+        Step(run); // the phase ends
+        Step(run); // the rest is 0: the next floor
+
+        var floor = Corner(copy, 450, 450);
+        (alive.PositionX, alive.PositionY).Should().Be(floor);
+        (dead.PositionX, dead.PositionY).Should().Be(floor);
+        dead.Dead.Should().BeFalse("he stands up on the new floor: one death was counted, three are allowed");
+        _tick.World.PlaceOf(absent.Player.Id)!.Entry.Should().Be(floor, "he comes back to the start of the floor");
+        _tick.World.PlaceOf(alive.Player.Id)!.Entry.Should().Be(floor);
+        third.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void TheThirdDeath_RefusesRestartingHere_AndLeavingStaysAllowed()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600, "deaths": 3,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+
+        for (var death = 1; death <= 3; death++)
+        {
+            player.Die();
+            run.DeathsOf(player.Player.Id).Should().Be(death);
+            if (death < 3)
+            {
+                run.MayRestartHere(player, out var at).Should().BeTrue();
+                at.Should().Be(Corner(copy, 500, 500));
+                player.Respawn(false);
+                player.Dead.Should().BeFalse();
+            }
+        }
+
+        run.MayRestartHere(player, out _).Should().BeFalse("out of deaths");
+        player.Respawn(false);
+        player.Dead.Should().BeTrue("he lies there");
+        player.LeaveCopy().Should().BeTrue("and can still leave");
+    }
+
+    [Fact]
+    public void WithNoDeathsLimit_NobodyIsRefused()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        for (var i = 0; i < 10; i++) run.PlayerDied(player);
+
+        run.MayRestartHere(player, out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ThePercentOfExperience_ScalesWhatAKillGives()
+    {
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 600, \"experiencePercent\": 300"));
+        var player = Player(copy);
+        var monster = copy.SpawnMonster(42, 500, 500)!;
+        _tick.Tick(); // the map takes it in
+        copy.Rules = null;
+        var plain = player.ScaleAndCapExperience(1000, monster);
+        copy.Rules = run;
+
+        player.ScaleAndCapExperience(1000, monster).Should().Be(plain * 3);
+        run.ExperiencePercent.Should().Be(300);
+    }
+
+    [Fact]
+    public void AMonsterOfNoDrops_LeavesNothing_AndOneOfAnotherVnumDoes()
+    {
+        var (run, _) = Make(File("\"timeLimitSeconds\": 600, \"noDrops\": [42]"));
+
+        run.NoDrops(42).Should().BeTrue();
+        run.NoDrops(43).Should().BeFalse();
+    }
+
+    [Fact]
+    public void WavesWait_WhileTheFieldIsFull_AndComeWhenThereIsRoom()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(40)}} ],
+                          "waves": { "spawn": [ {{Spawn(30)}} ], "everySeconds": 5, "maxAlive": 60 }, "until": { "kills": [1000, 1000] } } ]
+            """));
+        Player(copy);
+        Step(run);
+        var first = run.Alive;
+        first.Should().BeGreaterThan(30);
+
+        Step(run, 5_500);
+        run.Alive.Should().Be(first, "40 and 30 are more than 60: the wave waits");
+        Kill(run, 15);
+        Step(run, 100);
+
+        run.Alive.Should().BeGreaterThan(first - 15, "now there is room and the wave comes");
+    }
+
+    [Fact]
+    public void ARunThatEnds_LetsTheManagerDropIt_AndTheMapGoesBackToAsNormalOne()
+    {
+        var (_, copy) = Make(File("\"timeLimitSeconds\": 600"));
+
+        copy.Rules.Should().NotBeNull();
+        var normal = _tick.World.GetMapByName("test_map") as Map;
+        normal!.Rules.Should().BeNull("only the copy has rules: the shared map is a normal one");
+    }
+}

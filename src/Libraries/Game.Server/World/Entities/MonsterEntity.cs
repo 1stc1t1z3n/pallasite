@@ -390,6 +390,7 @@ public sealed class MonsterEntity : Entity
 
         Wake();
         base.Die();
+        if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
@@ -405,6 +406,7 @@ public sealed class MonsterEntity : Entity
     {
         // no drops if no killer
         if (LastAttacker is null) return;
+        if (_map is Map { Rules: { } rules } && rules.NoDrops(Proto.Id)) return;
         var owner = DropOwner()!;
 
         var drops = new List<ItemInstance>();

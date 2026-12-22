@@ -1,0 +1,218 @@
+using Pallasite.API;
+using Pallasite.API.Core.Timekeeping;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Dungeons;
+
+/// <summary>
+/// One copy of a dungeon while it lives: its phases, its deaths, the percent of experience and the monsters that give no drops. The map only
+/// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
+/// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
+/// </summary>
+internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice) : ICopyRules
+{
+    /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
+    internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
+
+    /// <summary>After the win, the players are sent out when this passes</summary>
+    internal static readonly TimeSpan WonTime = TimeSpan.FromSeconds(60);
+
+    public enum Stage { Gathering, Fighting, Resting, Won }
+
+    private readonly HashSet<MonsterEntity> _alive = [];
+    private readonly HashSet<MonsterEntity> _first = [];
+    private readonly Dictionary<uint, int> _deaths = new();
+    private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
+    private ServerTimestamp _since = start;
+    private ServerTimestamp _lastWave = start;
+    private int _kills;
+    private int _target;
+    private bool _revive;
+    private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
+
+    public Guid Account { get; } = account;
+    public Map Copy { get; } = copy;
+    public DungeonFile File { get; } = file;
+    public ServerTimestamp Start { get; } = start;
+    public bool Warned { get; set; }
+    public Stage Now { get; private set; } = Stage.Gathering;
+
+    /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
+    public int Phase { get; private set; } = -1;
+
+    public int Alive => _alive.Count;
+
+    internal IEnumerable<MonsterEntity> AliveMonsters => _alive;
+
+    public int Kills => _kills;
+
+    public int DeathsOf(uint character) => _deaths.GetValueOrDefault(character);
+
+    public int ExperiencePercent => File.ExperiencePercent;
+
+    public bool NoDrops(uint vnum) => _noDrops.Contains(vnum);
+
+    public void MonsterDied(MonsterEntity monster)
+    {
+        if (!_alive.Remove(monster)) return;
+        _first.Remove(monster);
+        _kills++;
+    }
+
+    public void PlayerDied(PlayerEntity player) => _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
+
+    private bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
+
+    public bool MayRestartHere(PlayerEntity player, out (int X, int Y) at)
+    {
+        at = _floor;
+        if (_revive || !OutOfDeaths(player.Player.Id)) return true;
+        player.SendText(Texts.Dungeons.OutOfDeaths);
+        return false;
+    }
+
+    /// <summary>
+    /// Once a tick, after the maps. Returns true when the clock ended the copy. The phases go first: a win and the end of time in the
+    /// same tick is a win.
+    /// </summary>
+    public bool Step(TickContext ctx)
+    {
+        StepPhases(ctx);
+        if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= WonTime && End();
+        var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
+        if (left <= TimeSpan.Zero) return End(); // the world sends everybody to the exit, then empties it
+        if (!Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, File.TimeLimitSeconds / 2)))
+        {
+            Warned = true;
+            Tell(Texts.Dungeons.ClosesIn, (int)Math.Ceiling(left.TotalSeconds));
+        }
+
+        return false;
+    }
+
+    private bool End()
+    {
+        Copy.Closing = true;
+        return true;
+    }
+
+    private void StepPhases(TickContext ctx)
+    {
+        var phases = File.PhaseList;
+        if (phases.Count == 0 || Now == Stage.Won) return;
+        switch (Now)
+        {
+            case Stage.Gathering:
+                // everybody who has a place is in, or the time to wait is over
+                if ((Copy.PlaceCount > 0 && Copy.PlayerCount >= Copy.PlaceCount) || ctx.ElapsedSince(Start) >= GatherTime) Begin(0, ctx);
+                break;
+            case Stage.Resting:
+                if (ctx.ElapsedSince(_since) >= TimeSpan.FromSeconds(phases[Phase].RestSeconds)) Begin(Phase + 1, ctx);
+                break;
+            case Stage.Fighting:
+                var phase = phases[Phase];
+                if (Finished(phase.Until))
+                {
+                    Finish(ctx);
+                }
+                else if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
+                {
+                    var count = waves.Spawn!.Sum(s => s.Count);
+                    if (_alive.Count + count <= waves.MaxAlive) // with the field full the wave waits
+                    {
+                        _lastWave = ctx.Timestamp;
+                        Put(waves.Spawn!, first: false);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private bool Finished(PhaseEnd until) => until.Kind switch
+    {
+        PhaseEnd.EndKind.All => _first.Count == 0,
+        PhaseEnd.EndKind.Vnum => !_alive.Any(m => m.Proto.Id == until.Vnum),
+        PhaseEnd.EndKind.Kills => _kills >= _target,
+        _ => false,
+    };
+
+    private void Finish(TickContext ctx)
+    {
+        _since = ctx.Timestamp;
+        if (Phase + 1 >= File.PhaseList.Count)
+        {
+            Now = Stage.Won;
+            Tell(Texts.Dungeons.Won, (int)WonTime.TotalSeconds);
+        }
+        else
+        {
+            Now = Stage.Resting;
+        }
+    }
+
+    private void Begin(int index, TickContext ctx)
+    {
+        var phase = File.PhaseList[index];
+        var floor = DungeonManager.Corner(Copy, phase.At.X, phase.At.Y);
+        Phase = index;
+        Now = Stage.Fighting;
+        _since = _lastWave = ctx.Timestamp;
+        _kills = 0;
+        _first.Clear();
+        _alive.Clear();
+#pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
+        _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
+#pragma warning restore CA5394
+        if (floor != _floor || index > 0) GoTo(floor, index > 0 && floor != _floor);
+        Put(phase.Spawn ?? [], first: true);
+    }
+
+    private void Put(IReadOnlyList<PhaseSpawn> list, bool first)
+    {
+        foreach (var s in list)
+        {
+            for (var i = 0; i < s.Count; i++)
+            {
+                if (Copy.SpawnMonster(s.Monster, s.X, s.Y) is not { } monster) continue; // no free ground: one less
+                _alive.Add(monster);
+                if (first) _first.Add(monster);
+            }
+        }
+    }
+
+    /// <summary>The start of a floor: the places remember it, and who is in the copy is put there; the dead stand up unless they are out of deaths</summary>
+    private void GoTo((int X, int Y) floor, bool announce)
+    {
+        _floor = floor;
+        foreach (var place in world.PlacesOn(Copy))
+        {
+            place.Entry = floor;
+            if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false } player || player.SpawnedOn != Copy) continue;
+            player.Move(floor.X, floor.Y);
+            if (player.Dead && !OutOfDeaths(place.CharacterId))
+            {
+                _revive = true;
+                try
+                {
+                    player.Respawn(false);
+                }
+                finally
+                {
+                    _revive = false;
+                }
+            }
+
+            if (announce) player.SendText(Texts.Dungeons.NextFloor);
+        }
+    }
+
+    private void Tell(Text text, params object[] args)
+    {
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity player) player.SendText(text, args);
+        }
+    }
+}

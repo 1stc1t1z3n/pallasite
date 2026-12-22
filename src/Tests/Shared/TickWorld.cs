@@ -255,6 +255,14 @@ internal sealed class TickWorld : IDisposable
 
     public void Tick(double elapsedMilliseconds = 0.2) => _world.Update(Context(elapsedMilliseconds));
 
+    /// <summary>A tick of the world, and then what runs at the end of it (the rules of a dungeon)</summary>
+    public void Tick(double elapsedMilliseconds, Action<TickContext> atTheEnd)
+    {
+        var ctx = Context(elapsedMilliseconds);
+        _world.Update(ctx);
+        atTheEnd(ctx);
+    }
+
     /// <summary>A whole tick of the server: the timed events (affects, respawns) and then the world</summary>
     /// <param name="elapsedMilliseconds">Since the last tick</param>
     /// <param name="maxDelta">The most game time a late tick counts (500 ms in the server)</param>
