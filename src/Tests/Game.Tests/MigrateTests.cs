@@ -435,8 +435,12 @@ public class MigrateTests(TestDatabases databases)
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(before, ct);
         var seller = Guid.NewGuid();
-        db.MarketBalances.Add(new MarketBalance { AccountId = seller, Yang = 5_000_000_000, UpdatedAt = DateTime.UtcNow });
-        await db.SaveChangesAsync(ct);
+        // by SQL: the model has columns (the staff hold) that this old schema does not have yet
+        var q = provider == DatabaseProvider.MYSQL ? "`" : "\"";
+#pragma warning disable EF1003 // only the quote character differs by provider; the values are parameters
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO " + q + "MarketBalances" + q + " (" + q + "AccountId" + q + ", " + q + "Yang" + q + ", " + q + "UpdatedAt" + q + ") VALUES ({0}, {1}, {2})", [seller, 5_000_000_000, DateTime.UtcNow], ct);
+#pragma warning restore EF1003
         db.ChangeTracker.Clear();
 
         await migrator.MigrateAsync(null, ct);
@@ -448,6 +452,35 @@ public class MigrateTests(TestDatabases databases)
 
         await migrator.MigrateAsync(before, ct);
         Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
+    }
+
+    /// <summary>The notice flag of the box (ME4) goes and comes back on each provider, with the listings kept</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task MarketLimits_UpAndDown_KeepTheListingsAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddMarketLimits", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(null, ct);
+        db.MarketListings.Add(new MarketListing
+        {
+            ItemId = Guid.NewGuid(), Vnum = 1, Count = 1, Price = 100, SellerAccountId = Guid.NewGuid(), SellerName = "S", State = MarketState.Box,
+            EndsAt = DateTime.UtcNow, VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, Announced = true,
+        });
+        db.MarketBalances.Add(new MarketBalance { AccountId = Guid.NewGuid(), Yang = 5, UpdatedAt = DateTime.UtcNow, Frozen = true, HeldBy = Guid.NewGuid(), HeldAt = DateTime.UtcNow, HeldReason = "r" });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(before, ct);
+        await migrator.MigrateAsync(null, ct);
+
+        Assert.Equal(1, await db.MarketListings.CountAsync(ct));
+        Assert.Equal(1, await db.MarketBalances.CountAsync(ct));
     }
 
     [Theory]
