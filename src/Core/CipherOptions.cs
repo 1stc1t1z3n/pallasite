@@ -1,3 +1,4 @@
+using Pallasite.API.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -120,7 +121,7 @@ public sealed class CipherOptions
 
         // the base was bound with Hosting; the section of the mode goes over it
         var own = hosting.GetSection(mode).GetSection("Cipher");
-        if (own.Exists()) own.Bind(target);
+        if (own.Exists()) own.BindOptions(target);
     }
 }
 
