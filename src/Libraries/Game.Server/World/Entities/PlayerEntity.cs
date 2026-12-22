@@ -824,22 +824,30 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>
     /// The attacker role (BAL-13): while the leader is online, alive, on this map and under 5,000 units away, each physical hit gets
-    /// the flat bonus of the leader's leadership level. The role is kept while the leader is away; only the bonus stops.
+    /// the flat bonus of the leader's leadership level, to the first attackers up to what that level allows (two, three at P). The role is
+    /// kept while the leader is away; only the bonus stops.
     /// Looked at on each hit; nothing is allocated.
     /// </summary>
-    internal int PartyBonus => PartyAttackBonus(this);
+    internal int PartyBonus => PartyAttackBonus();
 
-    protected override int PartyAttackBonus(IEntity victim)
+    protected override int PartyAttackBonus()
     {
         var party = Party;
         if (party is null || party.LeaderId == Player.Id) return 0;
         var attackers = party.Attackers;
-        var holds = false;
-        for (var i = 0; i < attackers.Count; i++) holds |= attackers[i] == Player.Id;
-        if (!holds || FindOnline(party.LeaderId) is not { Dead: false } leader || !ReferenceEquals(leader.Map, Map)) return 0;
+        var index = -1;
+        for (var i = 0; i < attackers.Count; i++)
+        {
+            if (attackers[i] == Player.Id) index = i;
+        }
+
+        if (index < 0 || FindOnline(party.LeaderId) is not { Dead: false } leader || !ReferenceEquals(leader.Map, Map)) return 0;
         long dx = leader.PositionX - PositionX, dy = leader.PositionY - PositionY;
         if (dx * dx + dy * dy >= PartyRoles.RangeSquared) return 0;
-        return PartyRoles.AttackBonus(leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED);
+        var leadership = leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
+        // roles are given in order: when the leader's leadership falls below P (or another leads) a third attacker keeps the role
+        // but not the bonus, which goes to the first two only
+        return index < PartyRoles.MaxAttackers(leadership) ? PartyRoles.AttackBonus(leadership) : 0;
     }
 
     /// <summary>A player of this world by its character id (null: not online)</summary>
