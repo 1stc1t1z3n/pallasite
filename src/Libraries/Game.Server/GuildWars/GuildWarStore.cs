@@ -19,13 +19,13 @@ internal sealed record WarEnd(uint? Winner, int Gain, int Loss, int WinnerPoints
 /// </summary>
 internal sealed class GuildWarStore(IServiceScopeFactory scopes)
 {
-    /// <summary>Every war that is not ended, and the ones that ended since <paramref name="endedSince"/></summary>
-    public async Task<StoredWar[]> LoadAsync(DateTime endedSince, CancellationToken token = default)
+    /// <summary>Every war that is not ended</summary>
+    public async Task<StoredWar[]> LoadAsync(CancellationToken token = default)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         return await db.GuildWars.AsNoTracking()
-            .Where(x => x.Status != GuildWarStatus.Ended || x.EndedAt >= endedSince)
+            .Where(x => x.Status != GuildWarStatus.Ended)
             .Select(x => new StoredWar(x.Id, x.GuildAId, x.GuildBId, x.GuildA.Name, x.GuildB.Name, x.DeclaredBy, x.Type,
                 x.Status, x.ExpiresAt, x.StartsAt, x.EndsAt, x.EndedAt, x.ScoreA, x.ScoreB))
             .ToArrayAsync(token);

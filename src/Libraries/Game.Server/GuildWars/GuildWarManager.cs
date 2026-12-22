@@ -74,10 +74,19 @@ internal sealed class GuildWarManager(ILogger<GuildWarManager> logger, IServiceS
 
     public async Task LoadAsync(CancellationToken token = default)
     {
-        foreach (var stored in await _store.LoadAsync(DateTime.MaxValue, token)) _wars.Add(new War(stored));
-        PublishRunning();
+        await LoadWarsAsync(token);
         _ = TickLoopAsync(_stop.Token);
     }
+
+    /// <summary>The wars that are not ended come back into memory; the clock then starts or ends the ones whose time passed</summary>
+    internal async Task LoadWarsAsync(CancellationToken token = default)
+    {
+        foreach (var stored in await _store.LoadAsync(token)) _wars.Add(new War(stored));
+        PublishRunning();
+    }
+
+    /// <summary>A war is being written or sent right now (tests wait for it)</summary>
+    internal bool Working => _wars.Exists(w => w.Busy);
 
     public void Dispose()
     {
