@@ -162,7 +162,12 @@ without a word shows the balance and the five accounts that traded most with thi
 one waits for the write queue.
 
 **Decisions of the review of ME4.**
-- The listing floor is what the NPC shop pays for the item (`Shop.SellPrice`) or `MinPrice`, the higher. Trades are free anyway.
+- The listing floor is what the NPC shop pays for the item (`Shop.SellPrice`) or `MinPrice`, the higher: the NPC's price and nothing more, not a protection
+  against passing value. A listing far below the usual price (10 sales) warns the staff at the listing; it is not held or refused. Trades are free anyway.
+- The hold of a balance also stops the box and withdrawing (they wait, nothing is lost); the player reads the text of a closed market; it keeps who, when and why
+  (`HeldBy`, `HeldAt`, `HeldReason` on `MarketBalance`, in `AddMarketLimits`); `release` shows them and the log says who let it go.
+- The sanctions call may fail: the hold is let go and the buyer is told to try later. The warnings go to the staff who may use `/market_review`, on the tick.
+- Looking at the box and the sales is not paced; acting is.
 - The warnings carry the account ids, at most one for the same pair and kind in an hour, and go to the staff who are playing as well as to the log.
   We do not hold sales for review.
 - A seller under a sanction gets the answer of a plain lost race ("gone") and his listings are hidden from the search (ME5).

@@ -69,7 +69,10 @@ public interface IMarketRepository
     Task<IReadOnlyList<(Guid Other, int Count, long Yang)>> PairsAsync(Guid accountId, DateTime since, int top);
 
     /// <summary>For the staff: holds (or lets go) the balance of the account; false when it has no balance row</summary>
-    Task<bool> FreezeAsync(Guid accountId, bool frozen);
+    Task<bool> FreezeAsync(Guid accountId, bool frozen, string by = "", string reason = "");
+
+    /// <summary>Who holds the balance, since when and why (null when it is not held)</summary>
+    Task<(string By, DateTime At, string Reason)?> HoldOfAsync(Guid accountId);
 
     /// <summary>The balance and whether the staff holds it</summary>
     Task<(long Yang, bool Frozen)> BalanceInfoAsync(Guid accountId);
@@ -217,17 +220,30 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
     public async Task<IReadOnlyList<(Guid Other, int Count, long Yang)>> PairsAsync(Guid accountId, DateTime since, int top)
     {
         var rows = await db.MarketSales.AsNoTracking().Where(x => x.At >= since && (x.BuyerAccountId == accountId || x.SellerAccountId == accountId))
-            .Select(x => new { Other = x.BuyerAccountId == accountId ? x.SellerAccountId : x.BuyerAccountId, x.Price }).ToListAsync();
-        return rows.GroupBy(x => x.Other).Select(g => (g.Key, g.Count(), g.Sum(x => x.Price))).OrderByDescending(x => x.Item2).Take(top).ToList();
+            .GroupBy(x => x.BuyerAccountId == accountId ? x.SellerAccountId : x.BuyerAccountId)
+            .Select(g => new { Other = g.Key, Count = g.Count(), Yang = g.Sum(x => (long)x.Price) })
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Other).Take(top).ToListAsync();
+        return rows.Select(x => (x.Other, x.Count, x.Yang)).ToList();
     }
 
-    public async Task<bool> FreezeAsync(Guid accountId, bool frozen)
+    public async Task<(string By, DateTime At, string Reason)?> HoldOfAsync(Guid accountId)
     {
-        if (await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)) == 1) return true;
+        var row = await db.MarketBalances.AsNoTracking().Where(x => x.AccountId == accountId && x.Frozen).Select(x => new { x.HeldBy, x.HeldAt, x.HeldReason })
+            .SingleOrDefaultAsync();
+        return row is null ? null : (row.HeldBy ?? "", row.HeldAt ?? default, row.HeldReason ?? "");
+    }
+
+    public async Task<bool> FreezeAsync(Guid accountId, bool frozen, string by = "", string reason = "")
+    {
+        var at = frozen ? await NowAsync() : (DateTime?)null;
+        var who = frozen ? by : null;
+        var why = frozen ? reason : null;
+        if (await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)
+                .SetProperty(x => x.HeldBy, who).SetProperty(x => x.HeldAt, at).SetProperty(x => x.HeldReason, why)) == 1) return true;
         if (!frozen) return false;
 
         // a hold makes the row when there is none: a suspect with an empty box can still be stopped from listing and buying
-        db.MarketBalances.Add(new MarketBalance { AccountId = accountId, Yang = 0, UpdatedAt = await NowAsync(), Frozen = true });
+        db.MarketBalances.Add(new MarketBalance { AccountId = accountId, Yang = 0, UpdatedAt = at!.Value, Frozen = true, HeldBy = by, HeldAt = at, HeldReason = reason });
         try
         {
             await db.SaveChangesAsync();
@@ -236,7 +252,8 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         catch (DbUpdateException)
         {
             db.ChangeTracker.Clear(); // the row was made in the meantime
-            return await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, true)) == 1;
+            return await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, true)
+                .SetProperty(x => x.HeldBy, by).SetProperty(x => x.HeldAt, at).SetProperty(x => x.HeldReason, reason)) == 1;
         }
     }
 

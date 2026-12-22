@@ -1,3 +1,6 @@
+using Pallasite.API;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
 using Pallasite.API.Core.Models;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -291,6 +294,85 @@ public partial class ItemDropPersistenceTests
 #pragma warning restore CA2000
         await ok.StartAsync(TestContext.Current.CancellationToken);
         await ok.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AFailingSanctionsService_RefusesThePurchaseForNow_LetsTheHoldGo_AndSaysTryLater()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<Guid>>(new HttpRequestException("down")));
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        buyer.Player.Gold.Should().Be(5_000_000);
+        (await _db.MarketListings.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).HeldBy.Should().BeNull("the hold was let go");
+        SentTo<ChatOutcoming>(buyer).Should().Contain(x => x.Message == Told(buyer, Texts.Market.Later));
+    }
+
+    [Fact]
+    public async Task ASanctionsServiceThatNeverAnswers_IsWaitedForOnlyItsTime()
+    {
+        await MarketSceneAsync();
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0, SanctionWaitSeconds = 1 } }),
+            _itemManager, _world, _time, NullLogger<MarketService>.Instance);
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new TaskCompletionSource<IReadOnlyList<Guid>>().Task);
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        buyer.Player.Gold.Should().Be(5_000_000);
+        (await _db.MarketListings.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).HeldBy.Should().BeNull();
+        SentTo<ChatOutcoming>(buyer).Should().Contain(x => x.Message == Told(buyer, Texts.Market.Later));
+    }
+
+    [Fact]
+    public async Task ABalanceHeldByTheStaff_AlsoStopsTheBoxAndWithdrawing_NothingIsLost_AndTheHoldKnowsWhoAndWhy()
+    {
+        await MarketSceneAsync();
+        var listing = await ListedAsync(1_000_000);
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        await repo.FreezeAsync(STORAGE_ACCOUNT, true, "Gm One", "wash trading");
+        (await repo.HoldOfAsync(STORAGE_ACCOUNT)).Should().Match<(string By, DateTime At, string Reason)?>(x => x!.Value.By == "Gm One" && x.Value.Reason == "wash trading");
+
+        await _market.WithdrawAsync(_player, listing.Number);
+        (await ListingsAsync()).Should().ContainSingle("a held account cannot withdraw");
+        SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Market.Closed), "the text does not say he is watched");
+
+        await repo.FreezeAsync(STORAGE_ACCOUNT, false, "Gm Two", "cleared");
+        (await repo.HoldOfAsync(STORAGE_ACCOUNT)).Should().BeNull();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await _market.WithdrawAsync(_player, listing.Number);
+        (await ListingsAsync()).Should().BeEmpty("it waited, nothing was lost");
+    }
+
+    [Fact]
+    public async Task TheWarningAtAListing_GoesOnlyToWhoMayReview_AndIsQueuedForTheTickWhenNotOnIt()
+    {
+        await MarketSceneAsync();
+        using var other = await BuyerAsync();
+        await SaleRowsAsync(BUYER_ACCOUNT, Guid.NewGuid(), 12, 100_000); // the usual price of the item: 100,000
+        var commands = Substitute.For<ICommandManager>();
+        commands.CanUseCommand(Arg.Any<IPlayerEntity>(), "market_review").Returns(call => ReferenceEquals(call.Arg<IPlayerEntity>(), other));
+        _world.GetPlayers().Returns([_player, other]);
+        var tick = new SimulationThread();
+        await Task.Run(tick.Enter, TestContext.Current.CancellationToken); // the tick is another thread than this one
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time,
+            NullLogger<MarketService>.Instance, commands, tick);
+        var item = await BagItemAsync(MARKET_OK);
+
+        await SellAsync(item, 1_000); // far below
+
+        (await ListingsAsync()).Should().ContainSingle("a low listing is not refused");
+        SentTo<ChatOutcoming>(other).Should().BeEmpty("the world is not touched off the tick: the work waits in its queue");
+        tick.Posted.Should().NotBeEmpty();
+        while (tick.Posted.TryDequeue(out var work)) work();
+        SentTo<ChatOutcoming>(other).Should().NotBeEmpty();
+        SentTo<ChatOutcoming>(_player).Should().NotContain(x => x.Message.Contains("[Mercado]", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -118,17 +118,22 @@ internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScop
                 return;
             }
 
-            if (!await repo.FreezeAsync(account.Value, act == "hold"))
+            var before = await repo.HoldOfAsync(account.Value);
+            if (!await repo.FreezeAsync(account.Value, act == "hold", staff.Name, context.Arguments.Reason.Trim()))
             {
                 staff.SendText(Texts.Market.ReviewNoBalance);
                 return;
             }
 
-            logger.LogWarning("Market: {Staff} did {Action} on account {Account}: {Reason}", staff.Name, act, account.Value, context.Arguments.Reason);
+            // release is not for a higher rank: the log says who let it go, and who had put the hold
+            logger.LogWarning("Market: {Staff} did {Action} on account {Account}: {Reason} (hold before: {Before})", staff.Name, act, account.Value,
+                context.Arguments.Reason, before is { } h ? $"{h.By} {h.At:u} {h.Reason}" : "none");
+            if (act == "release" && before is { } was) staff.SendText(Texts.Market.ReviewHold, was.By, was.At, was.Reason);
         }
 
         var (yang, frozen) = await repo.BalanceInfoAsync(account.Value);
         staff.SendText(Texts.Market.ReviewBalance, yang, frozen);
+        if (frozen && await repo.HoldOfAsync(account.Value) is { } hold) staff.SendText(Texts.Market.ReviewHold, hold.By, hold.At, hold.Reason);
         var since = market.DayStartUtc().AddDays(1 - days);
         foreach (var (other, count, sum) in await repo.PairsAsync(account.Value, since, TopPairs))
             staff.SendText(Texts.Market.ReviewPair, count, other, sum);

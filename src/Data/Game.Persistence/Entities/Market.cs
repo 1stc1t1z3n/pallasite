@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -144,6 +145,13 @@ public class MarketBalance
 
     /// <summary>Held by the staff for a review: nothing can be taken from it, and the account cannot be erased, until the staff lets it go</summary>
     public bool Frozen { get; set; }
+
+    /// <summary>Who put the hold (the name of the staff member), when and why; empty when it is not held</summary>
+    [StringLength(64)] public string? HeldBy { get; set; }
+
+    public DateTime? HeldAt { get; set; }
+
+    [StringLength(255)] public string? HeldReason { get; set; }
 
     internal static void Configure(EntityTypeBuilder<MarketBalance> builder, DatabaseFacade database)
     {

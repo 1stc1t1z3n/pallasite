@@ -120,8 +120,12 @@ public static partial class Texts
         public static readonly Text ReviewReason = new("market.review-reason",
             "Falta o motivo: /market_review <conta> hold|release \"motivo\"", "A reason is needed: /market_review <account> hold|release \"reason\"");
 
-        public static readonly Text Held = new("market.held",
-            "O teu mercado está retido pela equipa para verificação.", "Your market is held by the staff for a check.");
+        public static readonly Text Later = new("market.later",
+            "Não é possível agora. Tenta daqui a pouco.", "Not possible now. Try again in a moment.");
+
+        public static readonly Text WarnListing = new("market.warn-listing",
+            "[Mercado] Anúncio muito abaixo do normal: item {0}, {1} cada, normal {2}, anúncio {3}, conta {4}.",
+            "[Market] Listing far below the usual: item {0}, {1} each, usual {2}, listing {3}, account {4}.");
 
         public static readonly Text WarnPrice = new("market.warn-price",
             "[Mercado] Preço fora do normal: item {0}, {1} cada, normal {2}, anúncio {3}, contas {4} e {5}.",
@@ -133,6 +137,9 @@ public static partial class Texts
 
         public static readonly Text ReviewBalance = new("market.review-balance",
             "Saldo do mercado: {0} yang, retido pela equipa: {1}.", "Market balance: {0} yang, held by the staff: {1}.");
+
+        public static readonly Text ReviewHold = new("market.review-hold",
+            "Retido por {0} desde {1:u}: {2}", "Held by {0} since {1:u}: {2}");
 
         public static readonly Text ReviewPair = new("market.review-pair",
             "{0} vendas com a conta {1} ({2} yang).", "{0} sales with account {1} ({2} yang).");

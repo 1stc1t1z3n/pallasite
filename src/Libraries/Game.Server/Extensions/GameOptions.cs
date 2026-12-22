@@ -718,6 +718,9 @@ public class MarketOptions
     /// </summary>
     public int AttemptWaitMilliseconds { get; set; } = 1000;
 
+    /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
+    public int SanctionWaitSeconds { get; set; } = 5;
+
     /// <summary>Seconds between two collections of one player (items or yang)</summary>
     public int CollectWaitSeconds { get; set; } = 2;
 
