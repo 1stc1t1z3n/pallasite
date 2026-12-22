@@ -8,35 +8,35 @@ public static partial class Texts
     public static class War
     {
         public static readonly Text NoGuild = new("war.no-guild",
-            "N„o pertences a nenhuma guilda.",
+            "N√£o pertences a nenhuma guilda.",
             "You are not in a guild.");
 
         public static readonly Text NotLeader = new("war.not-leader",
-            "SÛ o lÌder da guilda pode declarar guerra ou responder a uma declaraÁ„o.",
+            "S√≥ o l√≠der da guilda pode declarar guerra ou responder a uma declara√ß√£o.",
             "Only the guild leader can declare a war or answer a declaration.");
 
         public static readonly Text TypeUnavailable = new("war.type-unavailable",
-            "Esse tipo de guerra ainda n„o est· disponÌvel.",
+            "Esse tipo de guerra ainda n√£o est√° dispon√≠vel.",
             "That kind of war is not available yet.");
 
         public static readonly Text OwnBusy = new("war.own-busy",
-            "A tua guilda j· est· numa guerra.",
+            "A tua guilda j√° est√° numa guerra.",
             "Your guild is already in a war.");
 
         public static readonly Text UnknownGuild = new("war.unknown-guild",
-            "N„o existe nenhuma guilda chamada {0}.",
+            "N√£o existe nenhuma guilda chamada {0}.",
             "There is no guild called {0}.");
 
         public static readonly Text Self = new("war.self",
-            "N„o podes declarar guerra ‡ tua prÛpria guilda.",
+            "N√£o podes declarar guerra √† tua pr√≥pria guilda.",
             "You cannot declare war on your own guild.");
 
         public static readonly Text TargetBusy = new("war.target-busy",
-            "A guilda {0} j· est· noutra guerra.",
+            "A guilda {0} j√° est√° noutra guerra.",
             "The guild {0} is already in another war.");
 
         public static readonly Text Already = new("war.already",
-            "J· existe uma guerra declarada entre as duas guildas.",
+            "J√° existe uma guerra declarada entre as duas guildas.",
             "There is already a war declared between the two guilds.");
 
         public static readonly Text Cooldown = new("war.cooldown",
@@ -44,19 +44,19 @@ public static partial class Texts
             "Wait {0} minute(s) before declaring war on {1} again.");
 
         public static readonly Text CannotFightOwn = new("war.cannot-fight-own",
-            "A tua guilda precisa de pelo menos {0} membros e de pontos de classificaÁ„o para fazer guerra.",
+            "A tua guilda precisa de pelo menos {0} membros e de pontos de classifica√ß√£o para fazer guerra.",
             "Your guild needs at least {0} members and ladder points to fight a war.");
 
         public static readonly Text CannotFightTheirs = new("war.cannot-fight-theirs",
-            "A guilda {0} precisa de pelo menos {1} membros e de pontos de classificaÁ„o para fazer guerra.",
+            "A guilda {0} precisa de pelo menos {1} membros e de pontos de classifica√ß√£o para fazer guerra.",
             "The guild {0} needs at least {1} members and ladder points to fight a war.");
 
         public static readonly Text LeaderOffline = new("war.leader-offline",
-            "O lÌder da guilda {0} n„o est· online.",
+            "O l√≠der da guilda {0} n√£o est√° online.",
             "The leader of the guild {0} is not online.");
 
         public static readonly Text Declared = new("war.declared",
-            "Declaraste guerra ‡ guilda {0}. ¿ espera da resposta.",
+            "Declaraste guerra √† guilda {0}. √Ä espera da resposta.",
             "You declared war on the guild {0}. Waiting for the answer.");
 
         public static readonly Text Asked = new("war.asked",
@@ -64,7 +64,7 @@ public static partial class Texts
             "The guild {0} declared war on you.");
 
         public static readonly Text NoDeclaration = new("war.no-declaration",
-            "A guilda {0} n„o te declarou guerra.",
+            "A guilda {0} n√£o te declarou guerra.",
             "The guild {0} did not declare war on you.");
 
         public static readonly Text RefusedBy = new("war.refused-by",
@@ -76,19 +76,19 @@ public static partial class Texts
             "You refused the war of the guild {0}.");
 
         public static readonly Text Expired = new("war.expired",
-            "A declaraÁ„o de guerra entre {0} e {1} expirou sem resposta.",
+            "A declara√ß√£o de guerra entre {0} e {1} expirou sem resposta.",
             "The war declaration between {0} and {1} ran out without an answer.");
 
         public static readonly Text Accepted = new("war.accepted",
-            "A guerra entre {0} e {1} comeÁa dentro de {2} segundo(s).",
+            "A guerra entre {0} e {1} come√ßa dentro de {2} segundo(s).",
             "The war between {0} and {1} starts in {2} second(s).");
 
         public static readonly Text Cancelled = new("war.cancelled",
-            "A guerra entre {0} e {1} foi cancelada: uma das guildas j· n„o pode lutar.",
+            "A guerra entre {0} e {1} foi cancelada: uma das guildas j√° n√£o pode lutar.",
             "The war between {0} and {1} was cancelled: one of the guilds can no longer fight.");
 
         public static readonly Text Started = new("war.started",
-            "A guerra contra a guilda {0} comeÁou! Dura {1} minuto(s).",
+            "A guerra contra a guilda {0} come√ßou! Dura {1} minuto(s).",
             "The war against the guild {0} started! It lasts {1} minute(s).");
 
         public static readonly Text Won = new("war.won",
@@ -104,7 +104,7 @@ public static partial class Texts
             "The war against {0} ended in a draw: {1} to {2}.");
 
         public static readonly Text Ladder = new("war.ladder",
-            "Pontos de classificaÁ„o da guilda: {0}.",
+            "Pontos de classifica√ß√£o da guilda: {0}.",
             "Guild ladder points: {0}.");
 
         public static readonly Text Gone = new("war.gone",
@@ -112,31 +112,31 @@ public static partial class Texts
             "The guild {0} no longer exists: the war is over.");
 
         public static readonly Text Failed = new("war.failed",
-            "N„o foi possÌvel tratar da guerra agora. Tenta outra vez mais tarde.",
+            "N√£o foi poss√≠vel tratar da guerra agora. Tenta outra vez mais tarde.",
             "The war could not be handled now. Try again later.");
 
         public static readonly Text BusyNow = new("war.busy-now",
-            "Aguarda: a tua guilda est· a tratar de outra guerra.",
+            "Aguarda: a tua guilda est√° a tratar de outra guerra.",
             "Wait: your guild is handling another war.");
 
         public static readonly Text TooFast = new("war.too-fast",
-            "Aguarda um momento antes do prÛximo comando de guerra.",
+            "Aguarda um momento antes do pr√≥ximo comando de guerra.",
             "Wait a moment before the next war command.");
 
         public static readonly Text AskedTooMuch = new("war.asked-too-much",
-            "A guilda {0} j· tem pedidos de guerra a esperar resposta. Tenta mais tarde.",
+            "A guilda {0} j√° tem pedidos de guerra a esperar resposta. Tenta mais tarde.",
             "The guild {0} already has war requests waiting for an answer. Try later.");
 
         public static readonly Text InviteAtWar = new("war.invite-at-war",
-            "A guilda est· em guerra e n„o pode convidar nem receber membros.",
+            "A guilda est√° em guerra e n√£o pode convidar nem receber membros.",
             "The guild is at war and can neither invite nor take in members.");
 
         public static readonly Text InviteBlocked = new("war.invite-blocked",
-            "Esse jogador n„o aceita convites de guilda.",
+            "Esse jogador n√£o aceita convites de guilda.",
             "That player does not accept guild invites.");
 
         public static readonly Text DisbandAtWar = new("war.disband-at-war",
-            "N„o podes dissolver a guilda enquanto ela est· em guerra.",
+            "N√£o podes dissolver a guilda enquanto ela est√° em guerra.",
             "You cannot disband the guild while it is at war.");
     }
 }
