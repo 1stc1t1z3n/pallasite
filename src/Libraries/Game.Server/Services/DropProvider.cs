@@ -24,13 +24,25 @@ namespace Pallasite.Game.Services;
 
 internal sealed class DropProvider : IDropProvider, ILoadable
 {
-    private static readonly Encoding FileEncoding = Encoding.GetEncoding("EUC-KR");
+    private static readonly Encoding FileEncoding = CodePagesEncodingProvider.Instance.GetEncoding("EUC-KR")!;
     private readonly Dictionary<uint, MonsterItemGroup> _monsterDrops = new();
     private readonly Dictionary<uint, DropItemGroup> _itemDrops = new();
 
     private const string COMMON_DROP_ITEM_FILE = "common_drop_item.txt";
     private const string ETC_DROP_ITEM_FILE = "etc_drop_item.txt";
     private const string MOB_DROP_ITEM_FILE = "mob_drop_item.txt";
+
+    /// <summary>What the chance of a drop is drawn against (1 to this), without bonuses</summary>
+    internal const int DropRange = 4_000_000;
+
+    /// <summary>The same for the drops of a level group, which no bonus and no level difference changes</summary>
+    internal const int LevelDropRange = 1_000_000;
+
+    /// <summary>The chance of a kill group, against <see cref="DropRange"/>, before it is divided by its number of kills</summary>
+    internal const int KillGroupChance = 4_000_000;
+
+    /// <summary>The grade of a spirit stone is drawn from 0 to this, less one; each grade is <see cref="StoneGradeStep"/> item numbers up</summary>
+    internal const int StoneGradeRolls = 101, StoneGradeStep = 100;
 
     private readonly ILogger<DropProvider> _logger;
     private readonly IItemManager _itemManager;
@@ -285,8 +297,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         var empireBonusDrop = 0; // todo: implement server / empire rates
 
-        var dropRange = 4_000_000;
-        dropRange = dropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
+        var dropRange = DropRange * 100 / (100 + empireBonusDrop + bonus + itemDropBonus);
 
         return ((int)Math.Clamp(deltaPercentage, 0, int.MaxValue), dropRange);
     }
@@ -522,7 +533,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         if (mobDrops is not { IsEmpty: false }) return [];
 
         var items = new List<ItemInstance>();
-        var percent = 40000 * delta / mobDrops.MinKillCount;
+        var percent = KillGroupChance / 100 * delta / mobDrops.MinKillCount;
         var target = _random.Next(1, range + 1);
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -565,7 +576,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             foreach (var drop in levelDrop.Drops)
             {
                 var percent = drop.Chance;
-                var target = _random.Next(1, 1_000_000 + 1);
+                var target = _random.Next(1, LevelDropRange + 1);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
@@ -661,21 +672,27 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         // ItemProtoId of the spirit stone
         var spiritStoneId = (int)_options.SpiritStones[_random.Next(0, _options.SpiritStones.Count)];
-        var rank = _random.Next(0, 101);
+        spiritStoneId += StoneGrade(stoneInfo.RankChance, _random.Next(0, StoneGradeRolls)) * StoneGradeStep;
 
-        // determine the rank (+0, +1, +2...)
-        foreach (var rankChance in stoneInfo.RankChance)
+        return (spiritStoneId, stoneInfo.DropChance);
+    }
+
+    /// <summary>The grade (+0, +1, +2...) a roll gives, by the chances of each</summary>
+    internal static int StoneGrade(IReadOnlyList<int> chances, int roll)
+    {
+        var grade = 0;
+        foreach (var chance in chances)
         {
-            if (rank <= rankChance)
+            if (roll <= chance)
             {
                 break;
             }
 
-            rank -= rankChance;
-            spiritStoneId += 100; // each rank is 100+ higher than the previous one
+            roll -= chance;
+            grade++;
         }
 
-        return (spiritStoneId, stoneInfo.DropChance);
+        return grade;
     }
 
     public ImmutableArray<ItemInstance> CalculateMetinDropItems(MonsterEntity monster, int delta, int range)

@@ -10,7 +10,7 @@ public class MonsterDropContainer
 {
 }
 
-public record MetinStoneDrop(int MonsterProtoId, int DropChance, ImmutableArray<int> RankChance);
+public record MetinStoneDrop(int MonsterProtoId, int DropChance, IReadOnlyList<int> RankChance);
 
 public class MonsterItemGroup : MonsterDropContainer
 {
