@@ -166,6 +166,24 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Channels
+
+Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With
+several, each process runs one channel (`Hosting:ChannelId`), and every process of the realm reads the same list.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Id`|`int`||`true`|`1`|1 to 99, not repeated. The client is told this number when it enters the game|
+|`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
+|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
+|`Port`|`int`|`0`|`false`|`13002`|if set, it must be the `Hosting:Port` of that process or the start stops|
+|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (used by the next step)|
+|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy (used by the next step)|
+
+Each channel keeps its own keys in the shared cache: `ch<id>:maps:<map>` and the topic `ch<id>:maps`, so two channels on one cache do not
+overwrite each other's maps. Channel 1 also writes and reads the old `maps:<map>` and `maps`, so a process of the version before channels
+and one after can run together while a realm is upgraded. What the whole realm shares (accounts, friends, guilds, the shout) is not prefixed.
+
 ### Dungeons
 
 Section: `Game:Dungeons`

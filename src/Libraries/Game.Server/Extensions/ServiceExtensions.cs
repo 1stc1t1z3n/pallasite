@@ -42,6 +42,7 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
@@ -69,6 +70,9 @@ public static class ServiceExtensions
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
+        services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
+            provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Channels));
         return services;
     }
 

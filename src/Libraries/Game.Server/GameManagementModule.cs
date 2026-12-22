@@ -63,7 +63,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     private readonly ManagedSash _sash = new((game?.Value ?? new GameOptions()).Sash.MaxAbsorption);
     private readonly ManagedRates _rates = Rates((game?.Value ?? new GameOptions()).Rates);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly string _channel = configuration["Management:ChannelName"] is { Length: > 0 and <= 32 } name ? name : "game";
+    private readonly string _channel = Channels.ChannelInfo.From(configuration, game?.Value.Channels).Name;
     private readonly string _realm = configuration["Management:Realm"] is { Length: > 0 and <= 32 } realm ? realm : "realm";
 
     public void Map(ManagementRoutes routes)
