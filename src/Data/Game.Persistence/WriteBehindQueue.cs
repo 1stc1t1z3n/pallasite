@@ -1230,6 +1230,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             _commitStarted = true;
             await tx.CommitAsync(CancellationToken.None); // once committing, commit: the counters follow it
             CommitAggregates();
+            if (LogMovements) FlushEconomy();
         }
 
         if (cache is not null)

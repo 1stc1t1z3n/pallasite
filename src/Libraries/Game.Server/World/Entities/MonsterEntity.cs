@@ -440,6 +440,7 @@ public sealed class MonsterEntity : Entity
             // todo: if drop is yang, adjust the amount in function below instead of '1'
             // Like the original: the killer owns item drops for a while; monster gold has no owner.
             _map.AddGroundItem(drop, PositionX, PositionY, 1, drop.ItemId == 1 ? null : owner.Name);
+            EconomyMeter.Items(MoveReason.MobDrop, drop.Count); // made here: the ground is in the supply
         }
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original
@@ -447,6 +448,7 @@ public sealed class MonsterEntity : Entity
         foreach (var pile in gold.IsDefault ? [] : gold)
         {
             _map.AddGroundItem(pile.Item, PositionX + pile.OffsetX, PositionY + pile.OffsetY, pile.Amount);
+            EconomyMeter.Yang(MoveReason.MobDrop, pile.Amount);
         }
     }
 
