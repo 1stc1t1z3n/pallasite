@@ -628,7 +628,13 @@ public class MapTests
     private async Task<(Map Map, SpawnPoint[] Points)> StartDynamicAsync(RespawnOptions options, int normal = 10, params uint[] others)
     {
         var points = Points(normal, others);
+        return await StartDynamicAsync(options, points);
+    }
+
+    private async Task<(Map Map, SpawnPoint[] Points)> StartDynamicAsync(RespawnOptions options, SpawnPoint[] points)
+    {
         _spawnPoints = points;
+        await _world.LoadAsync(TestContext.Current.CancellationToken); // the groups
         var map = _mapWith(new WithOptions(_provider, new GameOptions { Respawn = options }));
         await map.InitializeAsync();
         map.Update(Tick(10));
@@ -722,12 +728,40 @@ public class MapTests
         map.Entities.OfType<MonsterEntity>().Should().HaveCount(10);
     }
 
+    /// <summary>
+    /// A group comes back only when its last member is gone, so it counts whole until then: whoever kills all but one of many groups does not
+    /// make the map look thin, and every point keeps the time of the file
+    /// </summary>
+    [Fact]
+    public async Task AGroupCountsWholeUntilItsLastMemberDies()
+    {
+        var points = Enumerable.Range(0, 6).Select(i => new SpawnPoint { Type = ESpawnPointType.GROUP, Monster = 101, X = 500 + i * 20, Y = 500, RespawnTime = 100 }).ToArray();
+        var (map, _) = await StartDynamicAsync(On(), points);
+        foreach (var point in points) point.CurrentGroup!.Monsters.Should().HaveCount(3);
+
+        foreach (var point in points)
+        {
+            foreach (var monster in point.CurrentGroup!.Monsters.Take(2).ToArray()) map.DespawnEntity(monster); // one survivor each
+        }
+
+        map.Update(Tick(10));
+        foreach (var point in points) point.CurrentGroup!.Monsters.Should().HaveCount(1);
+        Time(map, points[0]).Should().Be(TimeSpan.FromSeconds(100), "18 of 18 still count: the groups are whole until the last one dies");
+
+        var last = points[0].CurrentGroup!;
+        map.DespawnEntity(last.Monsters.Single());
+        map.Update(Tick(10));
+        Time(map, points[0]).TotalSeconds.Should().BeApproximately(100.0 * 15 / 18, 1e-6, "its three left together: 15 of 18 stand");
+    }
+
     [Theory]
     [InlineData(0.0, false)]
     [InlineData(-1.0, false)]
     [InlineData(1.5, false)]
     [InlineData(1.0, true)]
-    [InlineData(0.01, true)]
+    [InlineData(0.1, true)]
+    [InlineData(0.09, false)]
+    [InlineData(0.01, false)]
     public void TheLowestFactor_IsAboveZeroAndAtMostOne(double factor, bool valid)
     {
         new RespawnOptions { MinFactor = factor }.IsValid.Should().Be(valid);

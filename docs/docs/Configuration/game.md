@@ -187,7 +187,7 @@ Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`Dynamic`|`bool`|`false`|`false`|`true`|monsters come back sooner when few of the map's stand. Off: the times of the spawn point files, to the millisecond|
-|`MinFactor`|`double`|`0.3333`|`false`|`0.5`|the lowest share of a spawn point's time a monster takes to come back. Above 0, at most 1|
+|`MinFactor`|`double`|`0.3333`|`false`|`0.5`|the lowest share of a spawn point's time a monster takes to come back. 0.1 to 1 (nothing under a tenth: the rate would be ten times as fast)|
 |`DynamicMaps`|`object`|`{}`|`false`|`{ "metin2_map_a1": { "Enabled": false } }`|by map name: `Enabled` switches it on or off for that map, `MinFactor` gives it another floor. A value that is left out follows the general one|
 
 A `MinFactor` out of bounds, or a map entry without a name, stops the start with the name of the key. A name that is no map of this server is warned at the start. The settings are read when the maps are made, at the start.

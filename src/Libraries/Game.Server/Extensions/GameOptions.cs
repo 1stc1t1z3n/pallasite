@@ -94,12 +94,15 @@ public class RespawnOptions
     /// <summary>Maps that switch it off or on, or have another lowest factor; the others follow <see cref="Dynamic"/> and <see cref="MinFactor"/></summary>
     public Dictionary<string, DynamicMapOptions> DynamicMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>No lower: a factor of 0.01 would bring them back a hundred times as fast</summary>
+    public const double LowestFactor = 0.1;
+
     public bool IsValid => ValidFactor(MinFactor) && DynamicMaps.All(m => !string.IsNullOrWhiteSpace(m.Key) && m.Value is not null &&
                                                                          (m.Value.MinFactor is not { } f || ValidFactor(f)));
 
-    private static bool ValidFactor(double f) => f is > 0 and <= 1;
+    private static bool ValidFactor(double f) => f is >= LowestFactor and <= 1;
 
-    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are above 0 and at most 1, and DynamicMaps has names of maps";
+    public const string Error = "Game:Respawn: MinFactor and the MinFactor of each map in DynamicMaps are 0.1 to 1, and DynamicMaps has names of maps";
 }
 
 /// <summary>One map's own say in <see cref="RespawnOptions"/> (a value that is left out follows the general one)</summary>

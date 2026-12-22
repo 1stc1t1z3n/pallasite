@@ -610,7 +610,7 @@ public class Map : IMap, IMovementTerrain
     }
 
     /// <summary>
-    /// A monster joins its group. A monster counts for the share of the map that stands when it is a monster (not an NPC, a portal, a
+    /// A monster joins its group. A monster counts for the share of the map that stands (until its whole group is gone) when it is a monster (not an NPC, a portal, a
     /// metin or a boss, whatever its rank says); the most that stood at once is the map when it is full
     /// </summary>
     internal void Join(MonsterGroup group, MonsterEntity monster)
@@ -618,13 +618,20 @@ public class Map : IMap, IMovementTerrain
         group.Monsters.Add(monster);
         monster.Group = group;
         if (_dynamicMinFactor == 0 || monster.IsStone || monster.IsBoss || (EEntityType)monster.Proto.Type != EEntityType.MONSTER) return;
-        monster.CountsForRespawn = true;
         group.Counted = true;
+        group.CountedMembers++;
         if (++_standing > _full) _full = _standing;
     }
 
-    /// <summary>A monster that counted is gone (<see cref="MonsterEntity.OnDespawn"/>)</summary>
-    internal void Left() => _standing = Math.Max(0, _standing - 1);
+    /// <summary>
+    /// The last monster of a group is gone (<see cref="MonsterEntity.OnDespawn"/>): all that it counted leave together. A member that dies
+    /// before the last one changes nothing, so whoever kills all but one of many groups does not make the map look thin
+    /// </summary>
+    internal void Left(MonsterGroup group)
+    {
+        _standing = Math.Max(0, _standing - group.CountedMembers);
+        group.CountedMembers = 0;
+    }
 
     /// <summary>The time a group that died takes to come back: the time of its point times the share of the map that stands, not under the lowest factor</summary>
     internal TimeSpan RespawnAfter(MonsterGroup group, SpawnPoint spawnPoint)
@@ -643,6 +650,7 @@ public class Map : IMap, IMovementTerrain
 
         CancelMembersRetry(groupInstance); // the group starts over: what was missing is part of it again
         groupInstance.Counted = false;
+        groupInstance.CountedMembers = 0;
         var failures = _spawnFailures;
         SpawnGroupCore(groupInstance, spawnPoint);
         // nothing of it stands (a single monster or a leader found no ground): it is tried again after its respawn time, not only at the next start

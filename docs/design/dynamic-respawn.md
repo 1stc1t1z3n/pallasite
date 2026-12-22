@@ -15,10 +15,12 @@ map's monsters that stand at that moment:
 share = standing / full        time = time of the point x max(share, lowest factor)
 ```
 
-- `standing`: the monsters of the map that count, alive now, the one that just died not included.
+- `standing`: the monsters of the map that count. A group counts whole, as many as it came with, until its last member dies (it comes back
+  only then); then all of them leave the count together. So whoever kills all but one of many groups does not make the map look thin.
 - `full`: the most that have stood at once on that map. A map that has never been full has none to compare with, and nothing changes for it.
 - A full map has a share of 1: nothing changes, nobody hunts faster than the pace of today.
-- The lowest factor is one third by default: a map with almost nothing standing brings each monster back in a third of its time.
+- The lowest factor is one third by default: a map with almost nothing standing brings each monster back in a third of its time. It cannot be set
+  under 0.1 (for the whole server or for a map): a hundredth would be a hundred times the pace.
 - The time is fixed when the respawn is set. A monster that is already waiting does not change when others die or come back.
 
 What does not count, and is not sped up: metins (stones), bosses (by rank, not by what they are called), and everything that is not a monster
@@ -37,8 +39,9 @@ walks the monsters.
 
 ## What it meets
 
-- The events that change rates (experience, drops, the daily event) do not touch the respawn time today. If one does, it changes the time of the
-  point first and this rule applies on top.
+- The events that change rates (experience, drops, the daily event) do not touch the respawn time today. If one ever does, its rate is multiplied
+  after this factor: the floor is on the share only, not on what an event does. Monsters that an event makes are not of a spawn point and never enter
+  the count.
 - A map nobody visits is full: nothing dies there, so nothing changes.
 - A map that loses monsters with no hunter (a command that removes them) sees them come back sooner, as it should: they are missing.
 
