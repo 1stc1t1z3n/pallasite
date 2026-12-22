@@ -373,4 +373,90 @@ public sealed class DungeonTests : IDisposable
         away.CopyPlace.Should().BeNull("it is not on that copy: its saves write where it is");
         inside.CopyPlace.Should().NotBeNull("on the copy it keeps writing the exit until its warp sets the destination");
     }
+
+    private (PlayerEntity Leader, PlayerEntity Member, Pallasite.Game.Quest.InternalQuest Ask) Party()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Dungeons;
+        options.EntryEverySeconds = 0;
+        var (leader, _) = NewPlayer();
+        var (member, _) = NewPlayer();
+        var party = new Pallasite.API.Game.Party.PartyData
+        {
+            LeaderId = leader.Player.Id,
+            Members = [new(leader.Player.Id, leader.Name), new(member.Player.Id, member.Name)]
+        };
+        leader.SetParty(party);
+        member.SetParty(party);
+        (member.PositionX, member.PositionY) = (leader.PositionX, leader.PositionY);
+        var ask = new Pallasite.Game.Quest.InternalQuest(new Pallasite.API.Core.Models.QuestState(), member);
+        member.Quests[typeof(Pallasite.Game.Quest.InternalQuest).FullName!] = ask;
+        return (leader, member, ask);
+    }
+
+    [Fact]
+    public void AParty_IsAsked_AndGoesInWhenEverybodySaidYes_NothingIsMadeBefore()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+
+        Mine.TryEnter(leader, file).Should().BeTrue();
+        member.CurrentQuest.Should().BeSameAs(ask, "the member is asked");
+        _tick.World.Copies.Should().BeEmpty("no copy while the answers are open");
+        Mine.Update(_tick.NextContext(1_000));
+        _tick.World.Copies.Should().BeEmpty();
+
+        ask.Answer(0).Should().BeTrue();
+        member.CurrentQuest.Should().BeNull("the dialogue is no window at the entry");
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void ARefusal_CancelsForTheParty_AndTheLeaderWaitsBeforeAskingAgain()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        Mine.TryEnter(leader, file).Should().BeTrue();
+
+        ask.Answer(1).Should().BeTrue();
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty();
+        member.CurrentQuest.Should().BeNull();
+        Mine.TryEnter(leader, file).Should().BeFalse("30 seconds after a refusal");
+        _tick.World.Copies.Should().BeEmpty();
+        Mine.Update(_tick.NextContext(31_000));
+        Mine.TryEnter(leader, file).Should().BeTrue("asked again after the wait");
+    }
+
+    [Fact]
+    public void NoAnswerInTime_CancelsTheEntry_AndClosesTheQuestion_WithNoWaitToAskAgain()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, _) = Party();
+        Mine.TryEnter(leader, file).Should().BeTrue();
+
+        Mine.Update(_tick.NextContext(19_000));
+        member.CurrentQuest.Should().NotBeNull();
+        Mine.Update(_tick.NextContext(2_000));
+
+        member.CurrentQuest.Should().BeNull();
+        _tick.World.Copies.Should().BeEmpty();
+        Mine.TryEnter(leader, file).Should().BeTrue("a silence is no refusal: no wait");
+    }
+
+    [Fact]
+    public void AMemberWhoLeavesTheParty_StopsTheEntry()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        Mine.TryEnter(leader, file).Should().BeTrue();
+        ask.Answer(0);
+
+        member.SetParty(null);
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty();
+    }
 }

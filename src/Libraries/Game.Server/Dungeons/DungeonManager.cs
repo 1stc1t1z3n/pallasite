@@ -30,6 +30,32 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private Dictionary<uint, DungeonFile> _byNpc = new();
     private readonly List<Running> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
+    private readonly List<Waiting> _waiting = [];
+    private readonly Dictionary<uint, ServerTimestamp> _refusedUntil = new();
+
+    private enum Answer { Pending, Yes, No }
+
+    private sealed class Asked(PlayerEntity player, Answer answer)
+    {
+        public PlayerEntity Player { get; } = player;
+        public Answer Answer { get; set; } = answer;
+        public TimeSpan? FightAt { get; } = player.LastFightAt;
+        public Quest.InternalQuest? Quest { get; set; }
+    }
+
+    /// <summary>An entry that waits for the answers of a party: no copy, no place and no cooldown until it goes in</summary>
+    private sealed class Waiting(PlayerEntity leader, DungeonFile dungeon, long partyId, ServerTimestamp start, TimeSpan time)
+    {
+        public PlayerEntity Leader { get; } = leader;
+        public DungeonFile Dungeon { get; } = dungeon;
+        public long PartyId { get; } = partyId;
+        public ServerTimestamp Start { get; } = start;
+        public TimeSpan Time { get; } = time;
+        public List<Asked> Members { get; } = [];
+    }
+
+    private int Left(Waiting waiting, ServerTimestamp now) =>
+        (int)Math.Ceiling(Math.Max(0, (waiting.Time - clock.ElapsedBetween(waiting.Start, now)).TotalSeconds));
 
     private sealed class Running(Map copy, DungeonFile file, ServerTimestamp start, Guid account)
     {
@@ -174,6 +200,28 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// <summary>The whole entry, in one step of the tick with no await: check everybody, make the copy, give the places, warp. Nothing is half done</summary>
     internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
     {
+        var now = clock.Now;
+        if (_waiting.Find(w => w.Leader == leader) is { } open)
+        {
+            leader.SendText(Texts.Dungeons.StillAsking, Left(open, now));
+            return false;
+        }
+
+        if (_refusedUntil.TryGetValue(leader.Player.Id, out var until) && clock.ElapsedBetween(now, until) > TimeSpan.Zero)
+        {
+            leader.SendText(Texts.Dungeons.AskAgainWait, (int)Math.Ceiling(clock.ElapsedBetween(now, until).TotalSeconds));
+            return false;
+        }
+
+        if (!Check(leader, dungeon, now, out var members)) return false;
+        // a party is asked: the leader's click is his yes and the others say theirs. Alone, or with the question off, it goes in at once
+        return options.Value.Dungeons.ConsentSeconds > 0 && members.Count > 1 ? Begin(leader, dungeon, members, now) : Go(leader, dungeon, members, now);
+    }
+
+    /// <summary>Everything that can refuse the entry, with nothing changed: the leader reads the first reason</summary>
+    private bool Check(PlayerEntity leader, DungeonFile dungeon, ServerTimestamp now, out List<PlayerEntity> members)
+    {
+        members = [];
         var real = (World.World)world;
         var map = real.GetMapByName(dungeon.GuardMap) as Map; // where the guard stands and the party gathers
         if (map is null || leader.SpawnedOn != map || map.IsCopy)
@@ -182,8 +230,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return false;
         }
 
-        var members = Members(real, leader, dungeon);
-        if (members is null) return false;
+        var found = Members(real, leader, dungeon);
+        if (found is null) return false;
+        members = found;
         foreach (var member in members)
         {
             if (!Ready(real, member, leader, map, dungeon)) return false;
@@ -196,7 +245,6 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return false;
         }
 
-        var now = clock.Now;
         var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
         if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
         {
@@ -204,6 +252,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return false;
         }
 
+        return true;
+    }
+
+    /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
+    private bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    {
+        var real = (World.World)world;
+        var account = leader.Connection.AccountId ?? Guid.Empty;
         // never 0: a party id, or the character when it goes alone (below zero, so it is never a party's)
         var owner = leader.Party?.Id ?? -(long)leader.Player.Id;
         var copy = real.MakeCopy(dungeon.Map, owner);
@@ -319,9 +375,98 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         return false;
     }
 
+    private bool Begin(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    {
+        var seconds = options.Value.Dungeons.ConsentSeconds;
+        var waiting = new Waiting(leader, dungeon, leader.Party!.Id, now, TimeSpan.FromSeconds(seconds));
+        foreach (var member in members) waiting.Members.Add(new Asked(member, member == leader ? Answer.Yes : Answer.Pending));
+        _waiting.Add(waiting);
+        leader.SendText(Texts.Dungeons.Asking, seconds);
+        foreach (var asked in waiting.Members.ToList())
+        {
+            if (asked.Answer == Answer.Pending) _ = AskAsync(waiting, asked);
+        }
+
+        return true;
+    }
+
+    /// <summary>The question of the dialogue of a member. The answer comes on the tick, from the packet of the client</summary>
+    private static async Task AskAsync(Waiting waiting, Asked asked)
+    {
+        if (asked.Player.GetQuestInstance<Quest.InternalQuest>() is not { } quest)
+        {
+            asked.Answer = Answer.No; // nothing to ask with: the same as a refusal
+            return;
+        }
+
+        asked.Quest = quest;
+        var language = asked.Player.Language;
+        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.Id)],
+            Texts.Dungeons.AskEnter.Format(language), Texts.Dungeons.AskRefuse.Format(language));
+        if (answer is not { } chosen) return; // cancelled: the entry ended already
+        asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;
+        quest.EndQuest(); // the window goes, and an open dialogue is not a "window" at the entry
+    }
+
+    /// <summary>Once a tick: an entry that waits goes in when all said yes, and ends when somebody said no, did not answer in time, or things changed</summary>
+    private void UpdateWaiting(TickContext ctx)
+    {
+        for (var i = _waiting.Count - 1; i >= 0; i--)
+        {
+            var waiting = _waiting[i];
+            if (Verdict(waiting, ctx.Timestamp) is not { } over) continue;
+            _waiting.RemoveAt(i);
+            if (over.Go)
+            {
+                // everything is asked again: the answers took time (a window opened, somebody walked away)
+                if (Check(waiting.Leader, waiting.Dungeon, ctx.Timestamp, out var members)) Go(waiting.Leader, waiting.Dungeon, members, ctx.Timestamp);
+            }
+            else
+            {
+                Cancel(waiting, over.Text!, over.Name, over.Refused, ctx.Timestamp);
+            }
+        }
+    }
+
+    private (bool Go, Pallasite.API.Text? Text, string Name, bool Refused)? Verdict(Waiting waiting, ServerTimestamp now)
+    {
+        var leader = waiting.Leader;
+        foreach (var asked in waiting.Members)
+        {
+            var p = asked.Player;
+            if (p.LeftTheGame || p.Map is null || p.WarpTo is not null || p.CopyPlace is not null) return (false, Texts.Dungeons.Left, p.Name, false);
+            if (p.Dead) return (false, Texts.Dungeons.Died, p.Name, false);
+            if (p.LastFightAt != asked.FightAt) return (false, Texts.Dungeons.Fought, p.Name, false);
+            if (leader.Party is not { } party || party.Id != waiting.PartyId || p.Party?.Id != waiting.PartyId || party.LeaderId != leader.Player.Id ||
+                !party.Members.Any(m => m.Id == p.Player.Id))
+            {
+                return (false, Texts.Dungeons.PartyChanged, p.Name, false);
+            }
+
+            if (asked.Answer == Answer.No) return (false, Texts.Dungeons.Refused, p.Name, true);
+        }
+
+        if (waiting.Members.All(a => a.Answer == Answer.Yes)) return (true, null, "", false);
+        return clock.ElapsedBetween(waiting.Start, now) >= waiting.Time
+            ? (false, Texts.Dungeons.NoAnswer, waiting.Members.First(a => a.Answer == Answer.Pending).Player.Name, false)
+            : null;
+    }
+
+    private void Cancel(Waiting waiting, Pallasite.API.Text text, string name, bool refused, ServerTimestamp now)
+    {
+        foreach (var asked in waiting.Members)
+        {
+            if (asked.Answer == Answer.Pending) asked.Quest?.CloseAsk(); // the window of whoever did not answer goes
+            if (!asked.Player.LeftTheGame) asked.Player.SendText(text, name);
+        }
+
+        if (refused) _refusedUntil[waiting.Leader.Player.Id] = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.RefusalWaitSeconds));
+    }
+
     /// <summary>Every tick: the copies that were made for a dungeon are told that the end is near, and closed at the end of their longest life</summary>
     internal void Update(TickContext ctx)
     {
+        if (_waiting.Count > 0) UpdateWaiting(ctx);
         for (var i = _running.Count - 1; i >= 0; i--)
         {
             var running = _running[i];
@@ -348,6 +493,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         if (_lastMade.Count > 256) PruneLastMade(ctx);
+        if (_refusedUntil.Count > 256) foreach (var id in _refusedUntil.Where(r => ctx.ElapsedSince(r.Value) >= TimeSpan.Zero).Select(r => r.Key).ToList()) _refusedUntil.Remove(id);
     }
 
     private void PruneLastMade(TickContext ctx)
