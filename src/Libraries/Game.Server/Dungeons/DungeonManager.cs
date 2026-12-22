@@ -99,6 +99,16 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             {
                 var phase = dungeon.PhaseList[i];
                 CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                if (loaded is World.World real)
+                {
+                    foreach (var (what, list) in new[] { ("spawn", phase.Spawn), ("waves.spawn", phase.Waves?.Spawn) })
+                    {
+                        var size = (list ?? []).Sum(s => DungeonRun.SizeOf(real, s));
+                        if (size > DungeonFile.MaxMonstersAtOnce)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    }
+                }
+
                 foreach (var t in phase.Thresholds ?? [])
                 {
                     if (t.Group != 0 && (loaded as World.World)?.GetGroup(t.Group) is null)

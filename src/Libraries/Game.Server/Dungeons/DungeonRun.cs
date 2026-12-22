@@ -118,7 +118,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 }
                 else if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
-                    var count = waves.Spawn!.Sum(s => s.Count);
+                    var count = waves.Spawn!.Sum(s => SizeOf(world, s));
                     if (_alive.Count + count <= waves.MaxAlive) // with the field full the wave waits
                     {
                         _lastWave = ctx.Timestamp;
@@ -129,6 +129,10 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 break;
         }
     }
+
+    /// <summary>The monsters a spawn puts: its count, times the leader and the members when it is a group</summary>
+    internal static int SizeOf(World.World world, PhaseSpawn s) =>
+        s.Count * (s.Group == 0 ? 1 : 1 + (world.GetGroup(s.Group) is { } group ? group.Members.Length : 0));
 
     private bool Finished(PhaseEnd until) => until.Kind switch
     {
