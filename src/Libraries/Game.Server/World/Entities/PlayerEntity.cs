@@ -591,7 +591,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         uint charged = 0;
         try
         {
-            using var unit = BeginWriteUnit();
+            using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
             (target.Sockets, target.Attributes) = (sockets, attributes);
             if (vnum != 0) target.ItemId = vnum;
             await _itemRepository.SaveItemToDatabaseAsync(target);
@@ -645,8 +645,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <param name="affects">the affects as they will be once the item did its work (an affect added or used up),
     /// written in the same unit: a crash never keeps the item's use without its affect, nor the other way</param>
     /// <param name="effect">what the item does to the player (a skill read, a stat reset), in memory: run inside the
-    /// unit, and the player row goes in it too, so the database gets the use and its effect together or neither. It
-    /// must not throw: the unit's Dispose would still queue what is in it while the counts are put back</param>
+    /// unit, and the player row goes in it too, so the database gets the use and its effect together or neither. If it
+    /// throws, the unit is dropped (nothing is written) and the counts and <paramref name="undo"/> put memory back</param>
     /// <param name="undo">puts back what <paramref name="effect"/> changed, when the unit is refused</param>
     internal Task UseOneAsync(ItemInstance used, AffectData[]? affects = null, Action? effect = null,
         Action? undo = null) => UseAsync([(used, 1)], affects, effect, undo);
@@ -695,7 +695,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var effected = false;
         try
         {
-            using var unit = BeginWriteUnit();
+            using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
             foreach (var (item, use) in uses)
             {
                 if (item.Count == use)
@@ -848,6 +848,37 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var share = AlignmentRules.PartyShare(near.Count);
         foreach (var member in near) member.AddAlignment(share);
     }
+
+    /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
+    internal int PartyBonusPercent(int sharing, PartyData? party) =>
+        _rates.PartyBonusFor(sharing) + (party is not null && UtcNow - party.CreatedAt >= PartyExperience.TimeBonusAfter
+            ? PartyExperience.TimeBonusPercent : 0);
+
+    /// <summary>
+    /// Who shares the experience of a kill by this player: the killer and each online party member alive, on the
+    /// same map and within <see cref="PartyExperience.Range"/> of the victim.
+    /// </summary>
+    internal int NearPartyMembers(IEntity victim, PlayerEntity?[] into)
+    {
+        into[0] = this;
+        var count = 1;
+        var members = Party?.Members;
+        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
+        {
+            if (members[i].Id == Player.Id) continue;
+            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
+                >= PartyExperience.Range) continue;
+            into[count++] = other;
+        }
+
+        return count;
+    }
+
+    private PlayerEntity?[]? _nearBuffer;
+
+    /// <summary>The members near a kill, reused by every kill of this player (the tick is one thread)</summary>
+    internal PlayerEntity?[] NearBuffer => _nearBuffer ??= new PlayerEntity?[PartyData.MaxMembers];
 
     public async Task ReloadPermissionsAsync()
     {
