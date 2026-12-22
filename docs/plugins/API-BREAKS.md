@@ -480,3 +480,7 @@ total, but with one line per change and the item id) and `ItemInstance.SplitFrom
 ## Sorting the bag (S2-67)
 
 Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsMoveOnly` list, so a sort never counts in the economy totals. A plugin that switches on every `MoveReason` should handle it like `StackMerged`.
+
+## Boxes with prizes (S2-68)
+
+Not breaking: `MoveReason.BoxOpened` (32) is new; it counts in the economy totals (the prizes are made by the box). A plugin that switches on every `MoveReason` should handle it.
