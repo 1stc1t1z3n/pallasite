@@ -109,7 +109,9 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 
 - `GET /rankings/level` and `GET /rankings/guilds` (game process): lines `{rank, name, level, class, kingdom, guild}` and
   `{rank, name, level, members, leader}`, by level then experience then who came first. `max` (1 to 100, 50 by default) and `offset`
-  (0 to 1000). The pages are cut from one list of the first 1,100 lines, read once for everybody and kept 30 seconds, from an index with the order of the ranking. No id and no account in a line; characters with any permission group and guilds with no
+  (0 to 1000). A character of an account with a ban in force is not listed, and a guild whose leader has one comes with `leader` null; a suspension, which ends by
+  itself, changes nothing. The bans are asked of the auth server once per read of the list; without an answer in 2 seconds the ranking goes out with the bans known from
+  the last time, and the log has a warning. The pages are cut from one list of the first 1,100 lines, read once for everybody and kept 30 seconds, from an index with the order of the ranking. No id and no account in a line; characters with any permission group and guilds with no
   member are not listed.
 - `GET /accounts/mine/{id}/logins?max=` (auth process): the last logins of the account, newest first, `{atUtc, result}` with `result`
   `ok` or `wrong-password`. The table `account_logins` keeps the time and the result only, **no address**, for 90 days; the row is written after
@@ -177,6 +179,10 @@ only slow things down. The routes (all under `/management/v1`, answers are `{"re
 2. **Commands:** signature, receipts, queue, the four types, limits.
 3. **Player account** (this one, on top of 2): register, email, password, forgotten password, delete, characters of an account.
 4. **Rankings, accesses, personal data** (S2-63, above).
+5. **Hiding from the ranking** (design only): a yes or no of each account, off by default, kept by the auth server with the account (a column, like the language of
+   the account), so it covers all its characters and goes when the account is deleted. The owner asks for it in the site (`PUT /accounts/mine/{id}/ranking`, credential `Site`),
+   and in the game when its options window has the box, through the same service. The ranking reads it together with the bans. The page shows nothing in its place:
+   the line is not there and the places close up, because a "hidden player" in third place would tell who it is; a guild keeps its line, without the leader's name.
 5. **Later:** item movements (S2-48).
 
 ## Alternatives

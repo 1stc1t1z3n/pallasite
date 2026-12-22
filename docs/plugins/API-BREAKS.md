@@ -468,3 +468,7 @@ changes items or yang outside the server's own flows (shop, trade, quest, GM com
 
 Additions of the same item, not breaking: `MoveReason.PrivateShop` (22, a sale in a private shop), `EAntiFlags.MYSHOP` (bit 16: the item cannot be sold in a private shop), `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
 total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/item-history.md`.
+
+## Bans in the rankings
+
+`ISanctionService` has a new member, `BannedAmongAsync(accountIds, token)`: only a plugin that implements the interface stops compiling.

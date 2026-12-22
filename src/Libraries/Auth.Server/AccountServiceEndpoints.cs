@@ -98,7 +98,7 @@ public static class AccountServiceEndpoints
         Map<SanctionAccountRequest, SanctionValue<SanctionData>>(SanctionCalls.Mute, small,
             async (r, s, t) => new(await s.GetMuteAsync(r.AccountId, t)), r => r.AccountId != Guid.Empty);
         Map<BlockedAmongRequest, IReadOnlyList<Guid>>(SanctionCalls.BlockedAmong, SanctionCalls.MaxAccounts * 40,
-            (r, s, t) => s.BlockedAmongAsync(r.AccountIds, t),
+            (r, s, t) => r.BansOnly ? s.BannedAmongAsync(r.AccountIds, t) : s.BlockedAmongAsync(r.AccountIds, t),
             r => r.AccountIds is { Count: <= SanctionCalls.MaxAccounts });
         Map<SanctionAccountRequest, IReadOnlyList<SanctionData>>(SanctionCalls.History, small,
             (r, s, t) => s.HistoryAsync(r.AccountId, t), r => r.AccountId != Guid.Empty);
