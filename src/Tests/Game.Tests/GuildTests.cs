@@ -408,6 +408,44 @@ public class GuildTests(TestDatabases databases)
             "no penalty for a guild that still exists");
     }
 
+    [Fact]
+    public async Task NewGuild_NamesItsRanksInTheLanguageOfItsFounderAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var db = services.GetRequiredService<GameDbContext>();
+        foreach (var id in new uint[] { 2, 3 })
+        {
+            db.Players.Add(new Player
+            {
+                Id = id, AccountId = Guid.NewGuid(), Name = "Fundador" + id, Empire = EEmpire.SHINSOO, CreatedAt = default,
+                UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 40, Experience = 0, Gold = 0,
+                St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0,
+                BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+
+        var pt = await gm.CreateGuildAsync("Portuguesa", 2, Pallasite.API.Language.Pt, ct);
+        var en = await gm.CreateGuildAsync("English", 3, Pallasite.API.Language.En, ct);
+
+        var ptRanks = await gm.GetRanksAsync(pt.Id, ct);
+        ptRanks[0].Name.Should().Be("Líder");
+        ptRanks.Skip(1).Should().OnlyContain(r => r.Name == "Membro");
+        (await gm.GetRanksAsync(en.Id, ct))[0].Name.Should().Be("Leader");
+        ptRanks.Should().OnlyContain(r => r.Name.Length <= 8, "the packet takes 8 characters");
+    }
+
+    [Theory]
+    [InlineData(Pallasite.API.Language.Pt)]
+    [InlineData(Pallasite.API.Language.En)]
+    public void OwnerLeaving_TellsToDisband_NotToHandOverTheLeadership(Pallasite.API.Language language)
+    {
+        Pallasite.Game.Texts.Guild.LeaveOwner.Format(language).Should().NotContainAny("liderança", "leadership");
+    }
+
     // Founding with a fee: the guild is written first with no member (that decides the name), the founder is added with
     // the charge, a guild left without a member (a crash in between) is purged after ten minutes. On every provider.
     [Theory]

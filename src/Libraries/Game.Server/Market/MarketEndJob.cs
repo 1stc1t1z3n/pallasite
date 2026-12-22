@@ -21,6 +21,29 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
     internal const int Batch = 50;
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
 
+    /// <summary>
+    /// With the market on, the check of a seller under a ban needs the sanctions service: it is taken from the scope of each purchase, and
+    /// without it the check would silently not exist, so the start fails instead.
+    /// </summary>
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        if (options.Value.Market.Enabled)
+        {
+            using var scope = scopes.CreateScope();
+            if (scope.ServiceProvider.GetService<ISanctionService>() is null)
+            {
+                throw new InvalidOperationException("Game:Market:Enabled needs an ISanctionService (the check of sellers under a sanction); none is registered");
+            }
+
+            if (scope.ServiceProvider.GetService<ICommandManager>() is null)
+            {
+                logger.LogWarning("The market is on but there is no command manager: the warnings of the market reach nobody (only the log)");
+            }
+        }
+
+        return base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(Every, time);
@@ -68,6 +91,13 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
 
             total += ended.Count;
             if (ended.Count < Batch) break;
+        }
+
+        var sales = options.Value.Market.SalesKeptDays;
+        if (sales > 0)
+        {
+            await using var old = scopes.CreateAsyncScope();
+            await old.ServiceProvider.GetRequiredService<IMarketRepository>().DeleteOldSalesAsync(time.GetUtcNow().UtcDateTime.AddDays(-sales), Batch);
         }
 
         // yang taken for a collection that was never sealed goes back to the balance, once

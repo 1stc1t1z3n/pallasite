@@ -7,6 +7,12 @@ namespace Pallasite.Game.Persistence;
 /// </summary>
 public sealed class StorageConflictException : InvalidOperationException
 {
+    /// <summary>
+    /// The conflict was the hold of a market listing or take (somebody else has it, or its time ran out), not a row of the player's own bag or
+    /// storage: in the first case memory is right and goes back, in the second memory and database disagree about the player's own items
+    /// </summary>
+    public bool Market { get; init; }
+
     public StorageConflictException() : base("The storage or the bag changed since it was read: the move was refused")
     {
     }
