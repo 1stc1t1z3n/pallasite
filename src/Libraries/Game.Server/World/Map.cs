@@ -96,7 +96,7 @@ public class Map : IMap, IMovementTerrain
     internal int PlaceCount { get; set; }
 
     /// <summary>Who asked for this copy (a party, for example); 0: nobody. Copies of one owner that wait for their first player are limited</summary>
-    internal uint Owner { get; set; }
+    internal long Owner { get; set; }
 
     /// <summary>A player has been in this copy at least once</summary>
     internal bool Entered { get; private set; }

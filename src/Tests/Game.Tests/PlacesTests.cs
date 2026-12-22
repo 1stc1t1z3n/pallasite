@@ -35,7 +35,7 @@ public sealed class PlacesTests : IDisposable
 
     private World World => _tick.World;
 
-    private Map Copy(uint owner = 0) => World.MakeCopy("test_map", owner)!;
+    private Map Copy(long owner = 0) => World.MakeCopy("test_map", owner)!;
 
     private (PlayerEntity Player, FakeConnection Connection) NewPlayer(PlayerData? saved = null, TickWorld? on = null)
     {
@@ -285,6 +285,15 @@ public sealed class PlacesTests : IDisposable
         _tick.Tick();
 
         World.MakeCopy("test_map", 7).Should().NotBeNull("the first one has its player");
+    }
+
+    [Fact]
+    public void TheOwnerIsAPartyId_ALong_AboveWhatAnUintHolds()
+    {
+        const long party = 7_000_000_000;
+        Copy(owner: party).Owner.Should().Be(party);
+        World.MakeCopy("test_map", party).Should().BeNull("the first one waits still");
+        World.MakeCopy("test_map", party + (1L << 32)).Should().NotBeNull("it is another party, not the same one cut to 32 bits");
     }
 
     [Fact]

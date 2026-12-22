@@ -241,7 +241,7 @@ public partial class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, uint owner = 0)
+    internal Map? MakeCopy(string mapName, long owner = 0)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
@@ -254,7 +254,7 @@ public partial class World : IWorld
     }
 
     /// <summary>Copies of an owner (a party, for example) that no player has entered yet, and that are not closing</summary>
-    private int WaitingOf(uint owner)
+    private int WaitingOf(long owner)
     {
         var waiting = 0;
         foreach (var copy in _copies)
