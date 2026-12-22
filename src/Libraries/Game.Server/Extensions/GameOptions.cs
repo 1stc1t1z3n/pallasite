@@ -42,6 +42,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>The party finder (docs/design/party-finder.md)</summary>
+    public PartyFinderOptions PartyFinder { get; set; } = new();
+
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
@@ -782,4 +785,11 @@ public class MarketOptions
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;
+}
+
+/// <summary>The only setting of the party finder</summary>
+public class PartyFinderOptions
+{
+    /// <summary>Off by default: the packets, once they exist, answer "closed"</summary>
+    public bool Enabled { get; set; }
 }
