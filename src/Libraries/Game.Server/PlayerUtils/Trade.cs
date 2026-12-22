@@ -21,14 +21,14 @@ internal enum TradeEnd
 }
 
 /// <summary>
-/// One trade between two players, with the rules of the original's CExchange (4 x 3 window, 12 items at most, yang,
+/// One trade between two players, with the rules of the original's trade (4 x 3 window, 12 items at most, yang,
 /// both accept) and the guarantees of docs/design/trades.md. Everything here runs on the tick and never waits:
 /// the window is only a proposal, and <see cref="Complete"/> looks at the real inventories again, changes the memory
 /// of both players in one step and queues one write unit with both characters (ADR-004).
 /// </summary>
 internal sealed class Trade
 {
-    /// <summary>The original's EXCHANGE_MAX_DISTANCE</summary>
+    /// <summary>The original's longest distance between two players trading</summary>
     internal const int MaxDistance = 1000;
 
     internal const int Columns = 4, Rows = 3, Cells = Columns * Rows;

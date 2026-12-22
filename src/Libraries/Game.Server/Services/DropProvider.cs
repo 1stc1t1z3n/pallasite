@@ -292,7 +292,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     }
 
     /// <summary>
-    /// The original's PERCENT_LVDELTA (or PERCENT_LVDELTA_BOSS): the table entry for
+    /// The original's drop percentage by level difference (for bosses or the rest): the table entry for
     /// <c>monster level + 15 - player level</c>, clamped to the table
     /// </summary>
     private uint LevelDeltaPercent(IPlayerEntity player, MonsterEntity monster, bool boss)
@@ -304,16 +304,16 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     #region Gold
 
-    /// <summary>The original's MobRankStats: gold drop percentage by rank (pawn to king)</summary>
+    /// <summary>The original's gold drop percentage by rank (pawn to king)</summary>
     private static readonly int[] GoldPercentByRank = [20, 20, 25, 30, 50, 100];
 
     private const uint GOLD_VNUM = 1;
-    private const uint UNIQUE_GROUP_LUCKY_GOLD = 10024; // todo: magic numbers, like UNIQUE_GROUP_DOUBLE_ITEM
+    private const uint LuckyGoldGroup = 10024; // todo: magic numbers, like the double item group
 
     /// <summary>
-    /// Chance (1-100) that a kill drops gold, like the original's RewardGold: the rank's percentage, the mall
+    /// Chance (1-100) that a kill drops gold, like the original's gold reward: the rank's percentage, the mall
     /// gold bonus, doubled by premium gold or the lucky gold ring, at most 100, then the level-difference table.
-    /// No empire privilege (PRIV_GOLD_DROP) and no server rate here yet: both are 100% in the original's default.
+    /// No empire gold privilege and no server rate here yet: both are 100% in the original's default.
     /// </summary>
     internal int GoldDropPercent(IPlayerEntity player, MonsterEntity monster)
     {
@@ -323,7 +323,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         long percent = GoldPercentByRank[Math.Clamp((int)monster.Rank, 0, GoldPercentByRank.Length - 1)];
         percent += percent * player.GetPoint(EPoint.MALL_GOLD_BONUS) / 100;
         if (player.GetPremiumRemainSeconds(EPremiumType.GOLD) > 0 ||
-            player.HasUniqueGroupItemEquipped(UNIQUE_GROUP_LUCKY_GOLD))
+            player.HasUniqueGroupItemEquipped(LuckyGoldGroup))
         {
             percent += percent;
         }

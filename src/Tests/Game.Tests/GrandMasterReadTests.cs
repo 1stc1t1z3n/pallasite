@@ -17,8 +17,8 @@ namespace Game.Tests;
 #pragma warning disable xUnit1026 // the provider picks the database (TestDatabases.CurrentProvider), not the body
 
 /// <summary>
-/// S1-111: the soul stone's grand master read, as the original's quest training_grandmaster_skill and
-/// LearnGrandMasterSkill (the rules), with the stone used up atomically (the world of these tests: the database of
+/// S1-111: the soul stone's grand master read, as the original's grand master training quest and
+/// its read rules, with the stone used up atomically (the world of these tests: the database of
 /// each provider), and the alignment it costs (GrandMasterQuest.Alignment).
 /// </summary>
 public sealed partial class WriteBehindPropertyTests
@@ -142,7 +142,7 @@ public sealed partial class WriteBehindPropertyTests
             foreach (var bonus in new[] { false, true })
             {
                 var (player, stone) = await SoulStonesAsync(ESkillLevel.GRAND_MASTER_G1 + (byte)grade, 1);
-                if (bonus) GiveAffect(player, PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+                if (bonus) GiveAffect(player, PlayerSkills.BookReadBonusAffect);
                 var tops = new List<long>();
                 player.Random = new FixedRandom((min, max) =>
                 {
@@ -154,25 +154,25 @@ public sealed partial class WriteBehindPropertyTests
 
                 var count = PlayerSkills.GrandMasterBookCount[grade];
                 tops.Should().Equal([(bonus ? (count + 1) / 2 : count) + 1], $"G{grade + 1}, bonus {bonus}");
-                player.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeFalse("used up by the read");
+                player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeFalse("used up by the read");
                 player.Dispose();
             }
         }
     }
 
-    // AFFECT_SKILL_BOOK_BONUS goes in the same write as the stone: gone from the database too
+    // BookReadBonusAffect goes in the same write as the stone: gone from the database too
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task GrandMaster_TheBookBonus_IsUsedUpWithTheStone(DatabaseProvider provider)
     {
         var (player, stone) = await SoulStonesAsync(ESkillLevel.GRAND_MASTER_G7, 5);
-        GiveAffect(player, PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        GiveAffect(player, PlayerSkills.BookReadBonusAffect);
         player.Random = Rolls(2);
 
         await TrainAsync(player, stone, Train);
 
         Trained(player).Level.Should().Be(ESkillLevel.GRAND_MASTER_G8);
-        (await SavedAffectsAsync()).Should().NotContainKey(PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        (await SavedAffectsAsync()).Should().NotContainKey(PlayerSkills.BookReadBonusAffect);
         (await _world!.DatabaseStateAsync()).Should().Contain($"{SOUL_STONE}x1@");
         player.Dispose();
     }
@@ -194,13 +194,13 @@ public sealed partial class WriteBehindPropertyTests
         Trained(player).GrandMasterReads.Should().Be(1);
         player.Player.GrandMasterNextReadTime.Should().Be(wait);
 
-        GiveAffect(player, PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY);
+        GiveAffect(player, PlayerSkills.NoBookDelayAffect);
         await TrainAsync(player, stone, Train);
 
         player.Inventory.Items.Should().NotContain(x => x.ItemId == SOUL_STONE);
         Trained(player).GrandMasterReads.Should().Be(2);
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY).Should().BeFalse();
-        (await SavedAffectsAsync()).Should().NotContainKey(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY);
+        player.HasAffect(PlayerSkills.NoBookDelayAffect).Should().BeFalse();
+        (await SavedAffectsAsync()).Should().NotContainKey(PlayerSkills.NoBookDelayAffect);
         player.Dispose();
     }
 
@@ -211,7 +211,7 @@ public sealed partial class WriteBehindPropertyTests
     {
         var world = _world!;
         var (player, stone) = await SoulStonesAsync(ESkillLevel.GRAND_MASTER_G1);
-        GiveAffect(player, PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        GiveAffect(player, PlayerSkills.BookReadBonusAffect);
         await world.Queue.FlushAsync();
         player.Random = Rolls(2);
         await world.FailItemsAsync(true);
@@ -222,7 +222,7 @@ public sealed partial class WriteBehindPropertyTests
         stone.Count.Should().Be(2);
         (Trained(player).Level, Trained(player).GrandMasterReads, player.Player.GrandMasterNextReadTime)
             .Should().Be((ESkillLevel.GRAND_MASTER_G1, 0u, 0));
-        player.HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        player.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
         player.Alignment.Should().Be(200000, "the success's cost is given back with the refused unit");
         await world.FailItemsAsync(false);
         (await world.DatabaseStateAsync()).Should().Contain($"{SOUL_STONE}x2@");

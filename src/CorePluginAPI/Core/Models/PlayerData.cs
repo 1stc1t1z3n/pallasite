@@ -31,14 +31,14 @@ public sealed class PlayerData
     public uint SashPart { get; set; }
 
     /// <summary>
-    /// Unix seconds before which no soul stone can be read (the original's quest flag next_time of
-    /// training_grandmaster_skill): one wait for all the skills, 8 to 12 hours after a read
+    /// Unix seconds before which no soul stone can be read (a quest flag of the original's grand master
+    /// training quest): one wait for all the skills, 8 to 12 hours after a read
     /// </summary>
     public int GrandMasterNextReadTime { get; set; }
     public uint GivenStatusPoints { get; set; }
     public uint AvailableStatusPoints { get; set; }
 
-    /// <summary>How many times <c>/stat-</c> can still take a point back (S2-06, the original's stat_reset_count)</summary>
+    /// <summary>How many times <c>/stat-</c> can still take a point back (S2-06, a count the original keeps too)</summary>
     public uint StatResetCount { get; set; }
     public uint MinWeaponDamage { get; set; }
     public uint MaxWeaponDamage { get; set; }

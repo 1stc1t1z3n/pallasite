@@ -403,7 +403,7 @@ public partial class ItemDropPersistenceTests
         _player.GetPoint(EPoint.GOLD).Should().Be(1_000_007u, "1 000 000 − 100 000 + 7 + 100 000");
     }
 
-    // F2-24: the cleaning scroll, a detachment with VALUE0 7 (the original's SASH_CLEAN_ATTR_VALUE0; 85009)
+    // F2-24: the cleaning scroll, a detachment with VALUE0 7 (the original's sash cleaner; 85009)
     private const uint CLEAN_SCROLL = 85009, BOW = 2000;
 
     /// <summary>A grade 4 sash at 17 % that absorbed the plate, with two bonuses; and a cleaning scroll</summary>

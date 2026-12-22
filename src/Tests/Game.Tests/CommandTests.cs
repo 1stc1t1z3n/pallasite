@@ -992,7 +992,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
     }
 
-    // S2-06: the original's MAX_STAT is 90 (it was 99 here)
+    // S2-06: the original's highest stat is 90 (it was 99 here)
     [Fact]
     public async Task StatVal_StopsAtNinetyAsync()
     {
@@ -1029,7 +1029,7 @@ public class CommandTests : IAsyncLifetime
         _player.Player.AvailableStatusPoints = 5;
         _player.Player.StatResetCount = 1;
         _player.Player.Ht = 10;
-        ((PlayerEntity)_player).AddAffect(PlayerEntity.AFFECT_POLYMORPH, EApplyType.NONE, 0, 0, 10, 0, evenIfZero: true);
+        ((PlayerEntity)_player).AddAffect(PlayerEntity.PolymorphAffect, EApplyType.NONE, 0, 0, 10, 0, evenIfZero: true);
 
         await _commandManager.HandleAsync(_connection, command);
 
@@ -1170,7 +1170,7 @@ public class CommandTests : IAsyncLifetime
     [Fact]
     public async Task MakeGuildCommand_NormalPlayer_IsRefusedAsync()
     {
-        // GM command in the original (GM_HIGH_WIZARD); players create guilds through the NPC
+        // GM command in the original (high wizard rank); players create guilds through the NPC
         _commandManager.Register("Pallasite.Game.Commands.Guild", typeof(SpawnCommand).Assembly);
         _player.Groups.Clear();
 
@@ -1395,7 +1395,7 @@ public class CommandTests : IAsyncLifetime
     [Fact]
     public async Task SkillUpCommand_PassiveWithoutSkillGroup_DoesNotGoUpAsync()
     {
-        // the original's SkillLevelUp returns before anything goes up while the skill group is 0
+        // the original's skill level up returns before anything goes up while the skill group is 0
         PrepareLeadership(ESkillGroup.UNKNOWN);
 
         await _commandManager.HandleAsync(_connection, $"/skillup {(uint)ESkill.LEADERSHIP}");
@@ -1448,7 +1448,7 @@ public class CommandTests : IAsyncLifetime
     [InlineData(ESkillGroup.BRANCH_A, ESkillLevel.NORMAL01)]
     public void SkillUp_HorseSkillByQuest_OnlyWithSkillGroup(ESkillGroup skillGroup, ESkillLevel expected)
     {
-        // horse skills (type 5) skip the group in the original's IsLearnableSkill, but SkillLevelUp still needs one;
+        // horse skills (type 5) skip the group in the original's learnable check, but its level up still needs one;
         // by quest, so no horse skill point is needed
         _skillManager.GetSkill(ESkill.HORSE_CHARGE).Returns(new SkillData
         {
@@ -1489,7 +1489,7 @@ public class CommandTests : IAsyncLifetime
     [InlineData(true)]
     public void LearnSkillByBook_PassiveAtG1_NeedsElevenReads(bool savedWithZero)
     {
-        // the original: read_count >= level - 20 for every level of a passive, so G1 (30) takes 11 successful reads
+        // the original: reads >= level - 20 for every level of a passive, so G1 (30) takes 11 successful reads
         PrepareLeadership(ESkillGroup.BRANCH_A);
         _player.Player.Experience = 30000; // the first read creates the skill
         ((PlayerEntity)_player).Random = new FixedRandom((_, _) => 66);
@@ -1514,7 +1514,7 @@ public class CommandTests : IAsyncLifetime
 
     private bool HasBookAffect(uint type) => ((PlayerEntity)_player).HasAffect(type);
 
-    // The original's LearnSkillByBook: number(1, 100) > 65, or > 0 with AFFECT_SKILL_BOOK_BONUS, which the read uses
+    // The original's book read: a roll of 1 to 100 above 65, or > 0 with BookReadBonusAffect, which the read uses
     // up. With it a read cannot fail, so it is used up by a read that succeeds; a read refused before (no
     // experience) keeps it (below).
     [Theory]
@@ -1527,12 +1527,12 @@ public class CommandTests : IAsyncLifetime
         PrepareLeadership(ESkillGroup.BRANCH_A);
         _player.Player.Experience = 30000;
         ((PlayerEntity)_player).Random = new FixedRandom((_, _) => roll);
-        if (bonus) GiveBookAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        if (bonus) GiveBookAffect(PlayerSkills.BookReadBonusAffect);
 
         _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue();
 
         LeadershipLevel.Should().Be(reads ? ESkillLevel.NORMAL01 : ESkillLevel.UNLEARNED);
-        HasBookAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeFalse("a read uses the bonus up");
+        HasBookAffect(PlayerSkills.BookReadBonusAffect).Should().BeFalse("a read uses the bonus up");
     }
 
     [Fact]
@@ -1540,14 +1540,14 @@ public class CommandTests : IAsyncLifetime
     {
         PrepareLeadership(ESkillGroup.BRANCH_A);
         _player.Player.Experience = 100; // under the 20 000 a read costs
-        GiveBookAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS);
+        GiveBookAffect(PlayerSkills.BookReadBonusAffect);
 
         _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeFalse();
 
-        HasBookAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS).Should().BeTrue();
+        HasBookAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();
     }
 
-    // The wait between reads (64 800 to 108 000 s, set by the server) refuses the book; AFFECT_SKILL_NO_BOOK_DELAY
+    // The wait between reads (64 800 to 108 000 s, set by the server) refuses the book; NoBookDelayAffect
     // skips it once and is used up by that read, as in the original
     [Theory]
     [InlineData(false)]
@@ -1561,13 +1561,13 @@ public class CommandTests : IAsyncLifetime
         _player.Skills.SetSkillNextReadTime(ESkill.LEADERSHIP,
             (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
         _player.Player.Experience = 30000;
-        if (noDelay) GiveBookAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY);
+        if (noDelay) GiveBookAffect(PlayerSkills.NoBookDelayAffect);
 
         _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().Be(noDelay);
 
         _player.Player.Experience.Should().Be(noDelay ? 10000u : 30000u);
         LeadershipLevel.Should().Be(noDelay ? ESkillLevel.NORMAL02 : ESkillLevel.NORMAL01);
-        HasBookAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY).Should().BeFalse();
+        HasBookAffect(PlayerSkills.NoBookDelayAffect).Should().BeFalse();
         ((MockedGameConnection)_connection).SentMessages.OfType<ChatOutcoming>()
             .Any(m => m.Message.StartsWith("Ainda não podes ler este livro de habilidade", StringComparison.Ordinal))
             .Should().Be(!noDelay);
@@ -1583,10 +1583,10 @@ public class CommandTests : IAsyncLifetime
         _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue(); // creates the skill
         _player.Skills.SetSkillNextReadTime(ESkill.LEADERSHIP, (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
         _player.Player.Experience = 30000;
-        GiveBookAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY);
+        GiveBookAffect(PlayerSkills.NoBookDelayAffect);
         var skills = (PlayerSkills)_player.Skills;
         skills.CanLearnSkillByBook(ESkill.LEADERSHIP, out var skill).Should().BeTrue();
-        ((PlayerEntity)_player).RemoveAffects(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY);
+        ((PlayerEntity)_player).RemoveAffects(PlayerSkills.NoBookDelayAffect);
 
         skills.ReadSkillBook(ESkill.LEADERSHIP, skill!).Should().BeFalse();
 
@@ -1599,11 +1599,11 @@ public class CommandTests : IAsyncLifetime
     {
         PrepareLeadership(ESkillGroup.BRANCH_A);
         _player.Player.Experience = 30000;
-        GiveBookAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY);
+        GiveBookAffect(PlayerSkills.NoBookDelayAffect);
 
         _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue();
 
-        HasBookAffect(PlayerSkills.AFFECT_SKILL_NO_BOOK_DELAY).Should().BeTrue("only a wait uses it up");
+        HasBookAffect(PlayerSkills.NoBookDelayAffect).Should().BeTrue("only a wait uses it up");
     }
 
     [Fact]
@@ -1732,7 +1732,7 @@ public class CommandTests : IAsyncLifetime
         player.GetAffectBonus(EApplyType.STR).Should().Be(0);
     }
 
-    // Like the original: the affects' flags, sent in CharacterUpdate (UpdatePacket) when they change,
+    // Like the original: the affects' flags, sent in CharacterUpdate when they change,
     // on add and on end; the passive skills send nothing, and a replaced affect with the same flag only for its speed
     [Fact]
     public void AffectFlags_FollowTheAffects_AndAnUpdateGoesOnEachChange()
@@ -1756,7 +1756,7 @@ public class CommandTests : IAsyncLifetime
     }
 
     // A speed potion changes the speed and the flag at once: one CharacterUpdate with both, as the original's single
-    // UpdatePacket after the change (here two went, one for the speed and one for the flag); and one when it ends
+    // a CharacterUpdate after the change (here two went, one for the speed and one for the flag); and one when it ends
     [Fact]
     public void SpeedPotion_OneUpdateWithTheSpeedAndTheFlag_OnAddAndOnEnd()
     {
@@ -1877,7 +1877,7 @@ public class CommandTests : IAsyncLifetime
         player.ClearAffects();
     }
 
-    // S1-25: what the original's ClearAffect at death takes off and what it keeps
+    // S1-25: what the original at death takes off and what it keeps
     [Theory]
     [InlineData(94u, false)] // a skill buff (the type is the skill)
     [InlineData(200u, false)] // speed potion
@@ -1905,7 +1905,7 @@ public class CommandTests : IAsyncLifetime
         player.GetAffectBonus(EApplyType.ATTACK_SPEED).Should().Be(5, "passive skills are points in the original");
     }
 
-    // S2-04, the original's ComputeSkill: a target from TargetRange + 50 on refuses the skill, here before its cost
+    // S2-04, as the original: a target from TargetRange + 50 on refuses the skill, here before its cost
     [Theory]
     [InlineData(349, true)]
     [InlineData(350, false)]
@@ -1944,7 +1944,7 @@ public class CommandTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// As the original's ComputeAffect: Berserk and a speed potion change the speeds, which go out (CharacterUpdate)
+    /// As the original: Berserk and a speed potion change the speeds, which go out (CharacterUpdate)
     /// when the affect starts, when it runs out and when the player dies
     /// </summary>
     [Fact]
@@ -1991,8 +1991,8 @@ public class CommandTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(PlayerEntity.AFFECT_STUN, 0u)]
-    [InlineData(PlayerEntity.AFFECT_POLYMORPH, 0u)]
+    [InlineData(PlayerEntity.StunAffect, 0u)]
+    [InlineData(PlayerEntity.PolymorphAffect, 0u)]
     [InlineData(300u, (uint)EAffectFlags.STUN)] // any affect with the stun flag
     public void UseActiveSkill_StunnedOrPolymorphedFailsWithoutCost(uint type, uint flag)
     {
@@ -2214,7 +2214,7 @@ public class CommandTests : IAsyncLifetime
         PlayerSkills.CooldownForCastSpeed(milliseconds, castSpeed).Should().Be(expected);
     }
 
-    // The player is a warrior with the default jobs, the original JobInitialPoints:
+    // The player is a warrior with the default jobs, the original's starting points of the job:
     // 600 HP + 40 per HT + 36..44 per level, 200 SP + 20 per IQ + 18..22 per level
 
     /// <summary>Fixed draws (then the top of the range); returns the ranges that were drawn.</summary>
@@ -2276,7 +2276,7 @@ public class CommandTests : IAsyncLifetime
         _player.Player.MaxSp.Should().Be(200 + 9 * 22 + 20);
     }
 
-    // like the original's do_stat_reset (GM): the /stat- resets become 12, the stats stay
+    // like the original's GM /stat_reset: the /stat- resets become 12, the stats stay
     [Fact]
     public async Task StatReset_SetsTwelveResetsAsync()
     {
@@ -2291,7 +2291,7 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
     }
 
-    // S1-67: like the original's point reset (ResetPoint), /stat_reset_full fills HP and SP up to the new max
+    // S1-67: like the original's point reset, /stat_reset_full fills HP and SP up to the new max
     [Fact]
     public async Task StatReset_FillsHpAndSpAsync()
     {
@@ -2474,7 +2474,7 @@ public class CommandTests : IAsyncLifetime
         _itemManager.GetItem(AFFECT_BOOK).Returns(new ItemData
         {
             Id = AFFECT_BOOK, Type = (byte)EItemType.USE, Subtype = 8, Size = 1,
-            Values = [(int)PlayerSkills.AFFECT_SKILL_BOOK_BONUS, 0, 0, 536870911, 0, 0]
+            Values = [(int)PlayerSkills.BookReadBonusAffect, 0, 0, 536870911, 0, 0]
         });
         // the use deletes the last one of the stack: off the tick, then back to it for the affect
         _services.GetRequiredService<IItemRepository>().DeleteItemAsync(Arg.Any<ItemInstance>()).Returns(_ => delete());
@@ -2501,7 +2501,7 @@ public class CommandTests : IAsyncLifetime
 
         var tick = await OnTheTickAsync(world, () => UseAsync(book));
 
-        ((PlayerEntity)_player).HasAffect(PlayerSkills.AFFECT_SKILL_BOOK_BONUS, EApplyType.NONE).Should()
+        ((PlayerEntity)_player).HasAffect(PlayerSkills.BookReadBonusAffect, EApplyType.NONE).Should()
             .BeTrue("added on the tick after the delete: off it, AddAffect throws (debug)");
         ShouldAllBeSentFrom(tick);
     }

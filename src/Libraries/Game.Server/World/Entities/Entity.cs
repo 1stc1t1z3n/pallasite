@@ -93,7 +93,7 @@ public abstract partial class Entity : IEntity
     public abstract byte HealthPercentage { get; }
     public bool Dead { get; protected set; }
 
-    /// <summary>S2-04: the player who hit this last and when (ms of the server clock), the original's m_AttackedLog</summary>
+    /// <summary>S2-04: the player who hit this last and when (ms of the server clock), as the original keeps it</summary>
     internal uint AttackedByPid;
 
     internal double AttackedAtMs = double.NegativeInfinity;
@@ -112,13 +112,13 @@ public abstract partial class Entity : IEntity
     public int TargetPositionY { get; private set; }
     public int StartPositionY { get; private set; }
     public uint MovementDuration { get; private set; }
-    /// <summary>Limited as the original's GetLimitPoint (<see cref="LimitPoint"/>): what the packets, the movement and
+    /// <summary>Limited as the original limits the points (<see cref="LimitPoint"/>): what the packets, the movement and
     /// the attack interval read</summary>
     public byte MovementSpeed { get; set; }
     /// <inheritdoc cref="MovementSpeed"/>
     public byte AttackSpeed { get; set; }
 
-    // the original's GetLimitPoint: a player's attack speed up to 170 and movement speed up to 200, a monster's up to
+    // the original's limits: a player's attack speed up to 170 and movement speed up to 200, a monster's up to
     // 250, and never below 0, so a sum of bonuses never overflows the byte of the packets
     internal const int PLAYER_ATTACK_SPEED_LIMIT = 170, PLAYER_MOVEMENT_SPEED_LIMIT = 200, MONSTER_SPEED_LIMIT = 250;
 
@@ -275,7 +275,7 @@ public abstract partial class Entity : IEntity
         MovementDuration = 0;
     }
 
-    // S2-08, the original's SetSyncOwner: the player whose client syncs this entity's position (knockback), since
+    // S2-08, as the original: the player whose client syncs this entity's position (knockback), since
     // when, and the last sync it sent. Tick only.
     internal uint SyncOwnerVid { get; set; }
     internal TimeSpan? SyncOwnerAt { get; set; }
@@ -323,7 +323,7 @@ public abstract partial class Entity : IEntity
     public void Attack(IEntity victim)
     {
         ArgumentNullException.ThrowIfNull(victim);
-        // as the original battle_is_attackable: the dead neither attack nor get attacked
+        // as the original: the dead neither attack nor get attacked
         if (Dead || victim.Dead)
         {
             return;
@@ -481,20 +481,20 @@ public abstract partial class Entity : IEntity
     /// <summary>A metin stone (only monsters)</summary>
     public virtual bool IsStone => false;
 
-    /// <summary>A boss or king (only monsters, as the original's IsBoss: rank BOSS or above)</summary>
+    /// <summary>A boss or king (only monsters, as the original: rank BOSS or above)</summary>
     public virtual bool IsBoss => false;
 
     /// <summary>The player's job; null for anything that is not a player</summary>
     public virtual EPlayerClass? Job => null;
 
     /// <summary>
-    /// Percent of this monster's hit on a player (the original's GetMobDamageRate: the <c>mob_dam</c> event rate, no
+    /// Percent of this monster's hit on a player (as the original: the <c>mob_dam</c> event rate, no
     /// level or group rule); 100 for anything that is not a monster
     /// </summary>
     public virtual int GetMobDamageRate() => 100;
 
-    // the elements of a monster's attack, in the original's order (ATT_ELEC, ATT_FIRE, ATT_ICE, ATT_WIND, ATT_EARTH,
-    // ATT_DARK): what a player resists from it
+    // the elements of a monster's attack, in the original's order (lightning, fire, ice, wind, earth,
+    // dark): what a player resists from it
     private static readonly (ERaceFlags Flag, EPoint Resist)[] Elements =
     [
         (ERaceFlags.ATTACK_ELEC, EPoint.RESIST_ELECTRIC), (ERaceFlags.ATTACK_FIRE, EPoint.RESIST_FIRE),
@@ -503,7 +503,7 @@ public abstract partial class Entity : IEntity
     ];
 
     // what a player gains against a monster: one chain of "else" in the original's order, four elements and then the
-    // races; a monster counts only as its first flag here. No ATT_FIRE/ATT_ICE: fire and ice go by the old race flags.
+    // races; a monster counts only as its first flag here. No fire or ice element: they go by the old race flags.
     private static readonly (ERaceFlags Flag, EPoint Bonus)[] MonsterBonuses =
     [
         (ERaceFlags.ATTACK_ELEC, EPoint.ATTACK_BONUS_ELEC), (ERaceFlags.ATTACK_WIND, EPoint.ATTACK_BONUS_WIND),
@@ -528,7 +528,7 @@ public abstract partial class Entity : IEntity
     /// the bonuses), at the end less 0.3 % per point of the player's resistance to the monster's element.</item>
     /// </list>
     /// As the original in everything (Hélder's decision, docs/design/client-systems.md, F2-03): an element
-    /// monster that is also an animal gets only the element; ATT_FIRE/ATT_ICE give no attack bonus; no limit on any
+    /// monster that is also an animal gets only the element; the fire and ice elements give no attack bonus; no limit on any
     /// point; no elements in PvP. The marriage bonuses of the original's first lines are left out: no marriage yet.
     /// </summary>
     internal int CalculateAttackBonus(IEntity victim, int attack)
@@ -687,7 +687,7 @@ public abstract partial class Entity : IEntity
             {
                 isCritical = true;
                 damage *= 2;
-                // todo send SE_CRITICAL effect to clients
+                // todo send the critical hit effect to clients
                 if (TracesDamage(attacker)) SendDebugDamage(attacker,
                     $"{attacker}->{this} Critical hit -> {damage} (effective% was {criticalPercentage})");
             }
@@ -773,7 +773,7 @@ public abstract partial class Entity : IEntity
                 var exp = CalculateExperience(attackerPlayer.GetPoint(EPoint.LEVEL));
                 attackerPlayer.AddPoint(EPoint.EXPERIENCE, exp);
                 attackerPlayer.SendPoints();
-                // ponytail: the original rewards the one who dealt the most damage (DistributeExp); here the killer,
+                // ponytail: the original rewards the one who dealt the most damage; here the killer,
                 // who also gets the experience. Track damage per attacker when the exp is split like the original.
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
