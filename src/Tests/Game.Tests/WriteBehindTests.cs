@@ -232,12 +232,11 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 });
         writing.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue("the write started");
         _queue.Dispose();
-        using var timedOut = new CancellationTokenSource();
-        await timedOut.CancelAsync();
+        _queue.StopLimit = TimeSpan.Zero; // the stop has a time of its own, it does not look at the host's token
 
         try
         {
-            await _queue.Invoking(q => q.StopAsync(timedOut.Token)).Should().NotThrowAsync();
+            await _queue.Invoking(q => q.StopAsync(CancellationToken.None)).Should().NotThrowAsync();
             _queue.Loop.IsCompleted.Should().BeFalse("the catch ran: the loop was still writing");
         }
         finally
