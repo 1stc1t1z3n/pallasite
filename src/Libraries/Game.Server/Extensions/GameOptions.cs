@@ -79,8 +79,8 @@ public class RatesOptions
 {
     /// <summary>
     /// The experience rate by level range: each band applies from its level up to the next band. Empty: x1 for every level.
-    /// A level below the first band is x1 too. The rate is the character's own level's, also when it gets a share of a
-    /// party's kill.
+    /// A level below the first band is x1 too. The rate is the one of the level of the character that gets the experience
+    /// (today only the killer gets it).
     /// </summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ExpRateBand> Exp { get; set; } = [];

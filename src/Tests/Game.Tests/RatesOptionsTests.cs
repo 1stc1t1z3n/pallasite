@@ -52,4 +52,14 @@ public class RatesOptionsTests
         new RatesOptions { Exp = [new ExpRateBand { From = 1, Rate = -5 }] }.IsValid.Should().BeFalse();
         new RatesOptions { Exp = [new ExpRateBand { From = 1, Rate = RatesOptions.MaxRate + 1 }] }.IsValid.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData(100u, 50, 150u)]
+    [InlineData(100u, -30, 70u)]
+    [InlineData(100u, -100, 0u)]
+    [InlineData(100u, -500, 0u)]
+    [InlineData(uint.MaxValue - 5, 10, uint.MaxValue)] // no wrap of the unsigned total
+    [InlineData(uint.MaxValue, int.MaxValue, uint.MaxValue)]
+    public void TheExperienceTotal_NeverWrapsNorGoesBelowZero(uint total, int value, uint expected) =>
+        Pallasite.Game.World.Entities.PlayerEntity.AddedExperience(total, value).Should().Be(expected);
 }

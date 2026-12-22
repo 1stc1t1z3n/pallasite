@@ -8,6 +8,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Sash;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Persistence;
@@ -100,7 +101,7 @@ public partial class ItemDropPersistenceTests
     [InlineData(4, 17, 17, 20, 500_000u, 30)] // the original goes to 22; our cap is 20
     public void Combination_Rules(int grade, int current, int min, int max, uint price, int chance)
     {
-        Sash.CombineAbsorption(grade, current).Should().Be((min, max));
+        Sash.CombineAbsorption(grade, current, SashOptions.DefaultMaxAbsorption).Should().Be((min, max));
         (Sash.CombinePrice(grade), Sash.CombineChance(grade)).Should().Be((price, chance));
     }
 
@@ -215,6 +216,24 @@ public partial class ItemDropPersistenceTests
         (await DbGoldAsync()).Should().Be(1_000_000);
         _player.SashWindow.Holds(sash).Should().BeFalse("the window is empty again");
         SashReplies().Last().Should().BeEquivalentTo(new { Event = SashEvent.Refined, MaxAbsorption = 1u });
+    }
+
+    // BAL-11: the cap cuts what is read, never what is kept: an older sash stored above it keeps its value when it absorbs
+    [Fact]
+    public async Task Absorb_ASashStoredAboveTheCap_KeepsItsValue_ReadsTheCap_AndTheValueAgainIfTheCapRises()
+    {
+        OpenSashWindow(combination: false);
+        var sash = await GiveAsync(SASH, 25);
+        var weapon = await GiveAsync(WEAPON_A, 0, new ItemAttribute((byte)EApplyType.MAX_HP, 500));
+
+        await AddBothAsync(sash, weapon);
+        await SashAsync(SashAction.Refine);
+
+        sash.Sockets[..2].Should().Equal(25, (int)WEAPON_A);
+        (await RowAsync(sash)).Socket0.Should().Be(25);
+        var proto = _itemManager.GetItem(SASH)!;
+        Sash.Absorption(sash, proto, 20).Should().Be(20);
+        Sash.Absorption(sash, proto, 25).Should().Be(25);
     }
 
     [Theory]

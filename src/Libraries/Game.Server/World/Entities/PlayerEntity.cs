@@ -2253,14 +2253,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 }
 
                 var before = Player.Experience;
-                if (value < 0 && Player.Experience <= -value)
-                {
-                    Player.Experience = 0;
-                }
-                else
-                {
-                    Player.Experience = (uint)(Player.Experience + value);
-                }
+                Player.Experience = AddedExperience(Player.Experience, value);
 
                 if (value > 0)
                 {
@@ -2703,6 +2696,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>A quest reward waits for the database: no other is given meanwhile</summary>
     internal bool RewardPending { get; set; }
+
+    /// <summary>The experience total after adding <paramref name="value"/>: never below 0 and never wrapping above the unsigned maximum</summary>
+    internal static uint AddedExperience(uint total, int value) => (uint)Math.Clamp((long)total + value, 0, uint.MaxValue);
 
     /// <summary>Queues the row of an item (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
     internal void QueueItem(ItemInstance item)

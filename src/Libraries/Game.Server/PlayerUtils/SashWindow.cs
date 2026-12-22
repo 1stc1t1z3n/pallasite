@@ -19,7 +19,7 @@ namespace Pallasite.Game.PlayerUtils;
 /// </summary>
 // The state is changed by this player's packets and by Die, all on the tick since S1-60 step 3 (ADR-001); a refine
 // waiting for the database lets the tick go, so Die can still close the window between its steps.
-internal sealed class SashWindow(IItemManager items, int cap = Sash.MAX_ABSORPTION)
+internal sealed class SashWindow(IItemManager items, int cap)
 {
     /// <summary>How far from the NPC the window works; the original does not check (the client closes at 1000)</summary>
     internal const int MAX_DISTANCE = 2000;
@@ -181,7 +181,9 @@ internal sealed class SashWindow(IItemManager items, int cap = Sash.MAX_ABSORPTI
     private async Task AbsorbAsync(PlayerEntity player, ItemInstance sash, ItemData proto, ItemInstance other)
     {
         var sockets = (int[])sash.Sockets.Clone();
-        sockets[Sash.ABSORPTION_SOCKET] = Sash.Absorption(sash, proto, cap); // written now, capped
+        // written now when the sash has none yet (its grade's, capped); one it has stays as stored, also above the cap:
+        // the cap cuts what is read, never what is kept
+        if (sockets[Sash.ABSORPTION_SOCKET] <= 0) sockets[Sash.ABSORPTION_SOCKET] = Sash.Absorption(sash, proto, cap);
         sockets[Sash.ABSORBED_SOCKET] = (int)other.ItemId;
         var bonuses = new ItemAttribute[ItemInstance.ATTRIBUTE_COUNT];
         for (var i = 0; i < bonuses.Length; i++)

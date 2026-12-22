@@ -42,7 +42,7 @@ internal static class Sash
     /// The absorption a combination gives, as the original's (min, max): grade 1 gives 5, 2 gives 10, 3 draws 12 to
     /// 19 and 4 draws its current + 1 up to + 5. Never above our cap; the draw is min + 1 to max when they differ.
     /// </summary>
-    public static (int Min, int Max) CombineAbsorption(int grade, int current, int cap = MAX_ABSORPTION) => Capped(grade switch
+    public static (int Min, int Max) CombineAbsorption(int grade, int current, int cap) => Capped(grade switch
     {
         1 => (5, 5),
         2 => (10, 10),
@@ -56,7 +56,7 @@ internal static class Sash
     /// The absorption %, capped. A sash still without one (socket 0 at 0, the original sets it when the item gets an
     /// owner) counts as its grade's (VALUE0): 1, 5, 10, and 11 for grade 4, the lowest of its 11-19 draw.
     /// </summary>
-    public static int Absorption(ItemInstance sash, ItemData proto, int cap = MAX_ABSORPTION)
+    public static int Absorption(ItemInstance sash, ItemData proto, int cap)
     {
         var socket = sash.Sockets[ABSORPTION_SOCKET];
         if (socket > 0) return Math.Min(socket, cap);
@@ -68,7 +68,7 @@ internal static class Sash
     /// a weapon, defence and magic defence of a body armour) and of its positive proto applies, and of the sash's
     /// own bonuses (copied from the absorbed item). The sash's own proto applies do not count.
     /// </summary>
-    public static void AddBonuses(IItemManager itemManager, ItemInstance sash, ItemData proto, int[] bonus, int cap = MAX_ABSORPTION)
+    public static void AddBonuses(IItemManager itemManager, ItemInstance sash, ItemData proto, int[] bonus, int cap)
     {
         var percent = Absorption(sash, proto, cap);
         if (itemManager.GetItem((uint)sash.Sockets[ABSORBED_SOCKET]) is { } absorbed)
