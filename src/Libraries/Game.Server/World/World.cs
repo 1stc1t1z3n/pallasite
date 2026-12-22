@@ -603,6 +603,14 @@ public class World : IWorld
 
     public IPlayerEntity? GetPlayerByPid(uint pid)
     {
-        lock (_playersLock) return _players.Values.FirstOrDefault(x => x.Player.Id == pid);
+        lock (_playersLock)
+        {
+            foreach (var player in _players.Values) // not LINQ: its closure and enumerator allocated on every call
+            {
+                if (player.Player.Id == pid) return player;
+            }
+
+            return null;
+        }
     }
 }
