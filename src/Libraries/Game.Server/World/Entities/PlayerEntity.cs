@@ -2559,8 +2559,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             default:
                 if (_pointToApply.TryGetValue(point, out var applyType))
                 {
-                    var bonus = GetBonus(applyType);
-                    return bonus > 0 ? (uint)bonus : 0;
+                    return BonusCaps.Read(point, GetBonus(applyType)); // the cap of BAL-15 is here, where the point is read
                 }
 
                 // once per point: the hit reads ATTACK_BONUS and others on every attack, and this logged each time,

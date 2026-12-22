@@ -518,6 +518,16 @@ public abstract partial class Entity : IEntity
     ];
 
     /// <summary>
+    /// The chance of a penetrating hit after the victim's resistance: the attacker's percentage (raw on a normal hit, the
+    /// soft cap on a skill), less the resistance, never below zero
+    /// </summary>
+    internal static uint PenetrateChance(uint percentage, uint resist, bool skill)
+    {
+        if (skill) percentage = (uint)SoftCap((int)percentage);
+        return resist > percentage ? 0 : percentage - resist;
+    }
+
+    /// <summary>
     /// The race, class and element bonuses of a hit, as the original's attack bonus, every step in integers
     /// on the value so far (<c>attack += attack × bonus / 100</c>, truncated as C):
     /// <list type="bullet">
@@ -529,8 +539,9 @@ public abstract partial class Entity : IEntity
     /// the bonuses), at the end less 0.3 % per point of the player's resistance to the monster's element.</item>
     /// </list>
     /// As the original in everything (Hélder's decision, docs/design/client-systems.md, F2-03): an element
-    /// monster that is also an animal gets only the element; the fire and ice elements give no attack bonus; no limit on any
-    /// point; no elements in PvP. The marriage bonuses of the original's first lines are left out: no marriage yet.
+    /// monster that is also an animal gets only the element; the fire and ice elements give no attack bonus; the summed bonuses against
+    /// humans and each class, and the resistances to each class, are limited to 30 % where the points are read
+    /// (<see cref="BonusCaps"/>, BAL-15); no elements in PvP. The marriage bonuses of the original's first lines are left out: no marriage yet.
     /// </summary>
     internal int CalculateAttackBonus(IEntity victim, int attack)
     {
@@ -717,12 +728,11 @@ public abstract partial class Entity : IEntity
         }
 
         var penetratePercentage = normal || skill ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) : 0;
-        // todo add penetrate chance from passive
         if (penetratePercentage > 0)
         {
-            if (skill) penetratePercentage = (uint)SoftCap((int)penetratePercentage);
-            var resist = GetPoint(EPoint.RESIST_PENETRATE);
-            penetratePercentage = resist > penetratePercentage ? 0 : penetratePercentage - resist;
+            // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
+            // hit's chance as it lowers a skill's
+            penetratePercentage = PenetrateChance(penetratePercentage, GetPoint(EPoint.RESIST_PENETRATE), skill);
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;

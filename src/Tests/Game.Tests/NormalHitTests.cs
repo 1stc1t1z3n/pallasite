@@ -103,6 +103,40 @@ public class NormalHitTests
         });
     }
 
+    /// <summary>BAL-14: the victim's resistance (items and the passive are one point) lowers the chance of a penetrating hit</summary>
+    [Theory]
+    [InlineData(30u, 0u, false, 30u)] // normal hit: the raw percentage
+    [InlineData(30u, 10u, false, 20u)]
+    [InlineData(30u, 30u, false, 0u)]
+    [InlineData(30u, 40u, false, 0u)] // never below zero
+    [InlineData(100u, 0u, false, 100u)]
+    [InlineData(30u, 5u, true, 5u)] // skill: the soft cap first (30 gives 10), then the resistance
+    [InlineData(30u, 10u, true, 0u)]
+    [InlineData(30u, 0u, true, 10u)]
+    [InlineData(10u, 0u, true, 5u)]
+    [InlineData(0u, 0u, false, 0u)]
+    public void PenetrateChance_IsThePercentageLessTheResistance(uint percentage, uint resist, bool skill, uint expected) =>
+        Entity.PenetrateChance(percentage, resist, skill).Should().Be(expected);
+
+    [Fact]
+    public void Penetration_OnNormalHits_FallsWithTheVictimsResistance()
+    {
+        var attacker = Attacker();
+        attacker[EPoint.PENETRATE_PERCENTAGE] = 100;
+        var victim = Victim();
+        victim[EPoint.DEFENCE_GRADE] = 50;
+
+        attacker.Attack(victim);
+        (victim.LastDealt - victim.LastBase).Should().Be(50, "no resistance: the defence is added back every time");
+
+        victim[EPoint.RESIST_PENETRATE] = 100;
+        for (var i = 0; i < 30; i++)
+        {
+            attacker.Attack(victim);
+            victim.LastDealt.Should().Be(victim.LastBase, "a resistance of 100 % never lets a normal hit through");
+        }
+    }
+
     /// <summary>A melee entity with settable points that records the last hit it took</summary>
     private sealed class Fighter(uint vid) : Entity(Substitute.For<IAnimationManager>(), vid)
     {

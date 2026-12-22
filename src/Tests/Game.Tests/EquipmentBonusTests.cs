@@ -323,4 +323,70 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
             AllPoints().Should().Equal(baseline);
         }, iter: 200, threads: 1); // one player for all the samples
     }
+
+    // ---- BAL-15: the cap of 30 % on the bonuses against humans and classes and on the resistances, where the point is read
+
+    [Theory]
+    [InlineData(EApplyType.ATTACK_BONUS_HUMAN, EPoint.ATTACK_BONUS_HUMAN, 50, 30u)] // one piece, past the cap
+    [InlineData(EApplyType.ATTACK_BONUS_HUMAN, EPoint.ATTACK_BONUS_HUMAN, 30, 30u)]
+    [InlineData(EApplyType.ATTACK_BONUS_HUMAN, EPoint.ATTACK_BONUS_HUMAN, 29, 29u)]
+    [InlineData(EApplyType.ATTACK_BONUS_SURA, EPoint.ATTACK_BONUS_SURA, 45, 30u)]
+    [InlineData(EApplyType.RESIST_WARRIOR, EPoint.RESIST_WARRIOR, 45, 30u)]
+    [InlineData(EApplyType.RESIST_SHAMAN, EPoint.RESIST_SHAMAN, 25, 25u)]
+    [InlineData(EApplyType.ATTACK_BONUS_ANIMAL, EPoint.ATTACK_BONUS_ANIMAL, 50, 50u)] // a race: not in the cap
+    public void ClassAndHumanBonuses_AreLimitedWhereThePointIsRead(EApplyType apply, EPoint point, short value, uint expected)
+    {
+        Wear(Piece(WEAPON, (apply, value)));
+
+        this[point].Should().Be(expected);
+    }
+
+    [Fact]
+    public void TheCap_IsOnTheSum_OfTheItemsAndTheAffects()
+    {
+        Wear(Piece(WEAPON, (EApplyType.ATTACK_BONUS_HUMAN, 20)));
+        this[EPoint.ATTACK_BONUS_HUMAN].Should().Be(20u);
+        Wear(Piece(ARMOR, (EApplyType.ATTACK_BONUS_HUMAN, 20)));
+        this[EPoint.ATTACK_BONUS_HUMAN].Should().Be(30u, "20 + 20 counts as 30");
+        _player.AddAffect(0, EApplyType.ATTACK_BONUS_HUMAN, 10, 0, -1, 0, isPassive: true);
+        this[EPoint.ATTACK_BONUS_HUMAN].Should().Be(30u, "an affect adds to the sum, and the sum stays at the cap");
+    }
+
+    [Fact]
+    public void AttackAgainstHuman_OfFiftyPercentOnEquipment_GivesThirtyOnTheDamage()
+    {
+        Wear(Piece(WEAPON, (EApplyType.ATTACK_BONUS_HUMAN, 50)));
+
+        _player.CalculateAttackBonus(_player, 1000).Should().Be(1300); // the victim is a player too: the human branch
+    }
+
+    [Fact]
+    public void ResistanceToAClass_AboveThirty_CountsAsThirtyOnTheDamage()
+    {
+        Wear(Piece(WEAPON, (EApplyType.RESIST_WARRIOR, 45))); // the character is a warrior hitting itself: its own resistance
+
+        _player.CalculateAttackBonus(_player, 1000).Should().Be(700);
+    }
+
+    [Fact]
+    public void CharacterWindow_ShowsTheLimitedValue()
+    {
+        Wear(Piece(WEAPON, (EApplyType.ATTACK_BONUS_HUMAN, 50), (EApplyType.RESIST_SURA, 40)));
+        var sent = new CharacterPoints();
+        for (var i = 0; i < sent.Points.Length; i++) sent.Points[i] = _player.GetPoint((EPoint)i); // what SendPoints puts in the packet
+
+        (sent.Points[(int)EPoint.ATTACK_BONUS_HUMAN], sent.Points[(int)EPoint.RESIST_SURA]).Should().Be((30u, 30u));
+    }
+
+    /// <summary>BAL-14: the penetration resistance passive is the same point as the items' resistance, read on normal hits</summary>
+    [Fact]
+    public void PenetrationResistancePassive_IsThePointTheNormalHitReads()
+    {
+        this[EPoint.RESIST_PENETRATE].Should().Be(0u);
+        _player.AddAffect(0, EApplyType.ANTI_PENETRATE_PCT, 12, 0, -1, 0, isPassive: true);
+        this[EPoint.RESIST_PENETRATE].Should().Be(12u);
+        Wear(Piece(WEAPON, (EApplyType.ANTI_PENETRATE_PCT, 5)));
+
+        this[EPoint.RESIST_PENETRATE].Should().Be(17u, "the passive and the items add up");
+    }
 }
