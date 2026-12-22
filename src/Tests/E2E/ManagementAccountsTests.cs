@@ -174,6 +174,28 @@ public sealed partial class ManagementAccountsTests : IDisposable
         (await read.GetAsync($"/management/v1/accounts/mine/{id}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await read.GetAsync($"/management/v1/accounts/mine/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await site.GetAsync($"/management/v1/accounts/mine/{id}/logins?max=x", ct)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // the staff has its own two routes, and the site cannot use them
+        (await read.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/{id}/logins?max=3", ct)).GetArrayLength().Should().Be(3);
+        var email = data.GetProperty("email").GetString()!;
+        async Task<HttpResponseMessage> RevealAsync(HttpClient http, Guid account, string staff = "marta", string reason = "pedido\nfalso \u202E do pr\u00F3prio") =>
+            await http.PostAsJsonAsync($"/management/v1/accounts/{account}/personal-data", new { staff, reason }, ct);
+        (await (await RevealAsync(read, id)).Content.ReadAsStringAsync(ct)).Should().Be("{\"email\":\"" + email + "\"}");
+        (await read.GetStringAsync($"/management/v1/accounts/{id}", ct)).Should().NotContain(email, "who only looks at the account sees it masked");
+        server.Logs.Should().Contain(l => l.Contains($"personal data of account {id} was read with the credential Read by marta: pedidofalso  do pr\u00F3prio", StringComparison.Ordinal)).And.NotContain(l => l.Contains("was read", StringComparison.Ordinal) && l.Contains(email, StringComparison.Ordinal));
+        (await RevealAsync(read, unknown)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await read.GetAsync($"/management/v1/accounts/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await site.GetAsync($"/management/v1/accounts/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await RevealAsync(site, id)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // nobody asks without a name and a reason, and nobody lists the emails: there is a limit for the credential, whatever the accounts
+        (await RevealAsync(read, id, staff: " \u200B")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await RevealAsync(read, id, reason: "")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var allowed = 0;
+        while (allowed <= 60 && (await RevealAsync(read, Guid.NewGuid())).StatusCode == HttpStatusCode.NotFound) allowed++;
+        allowed.Should().Be(58); // the two above count too
+        (await RevealAsync(read, id)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        server.Logs.Should().Contain(l => l.StartsWith("Warning", StringComparison.Ordinal) && l.Contains("over its limit of personal data", StringComparison.Ordinal) && l.Contains(id.ToString(), StringComparison.Ordinal));
     }
 
     private sealed class Clock : TimeProvider
@@ -207,6 +229,39 @@ public sealed partial class ManagementAccountsTests : IDisposable
         for (var i = 0; i < 20; i++) (await ForgotAsync()).Should().Be("too-many-attempts");
         clock.Ahead = TimeSpan.FromHours(49);
         (await ForgotAsync()).Should().Be("accepted");
+    }
+
+    /// <summary>A backoffice that reads 40 emails a day, never a day without one, is never refused; whoever lists them is, for the hour and for the day.</summary>
+    [Fact]
+    public async Task TheStaff_ReadsAFewEmailsEveryDayForWeeks_AndNobodyListsThemAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new Clock();
+        await using var server = await StartAsync(replace: s => s.AddSingleton<TimeProvider>(clock));
+        using var read = Http(Read);
+        // an account that does not exist counts too, and costs nothing here
+        async Task<HttpStatusCode> ReadAsync() => (await read.PostAsJsonAsync($"/management/v1/accounts/{Guid.NewGuid()}/personal-data", new { staff = "marta", reason = "x" }, ct)).StatusCode;
+        for (var day = 0; day < 10; day++)
+            for (var i = 0; i < 40; i++)
+            {
+                clock.Ahead = TimeSpan.FromDays(day) + TimeSpan.FromMinutes(36 * i);
+                (await ReadAsync()).Should().Be(HttpStatusCode.NotFound, $"day {day}, read {i}");
+            }
+
+        var midnight = TimeSpan.FromDays(11) - TimeSpan.FromHours(10); // the clock starts at 10:00
+        var answered = 0;
+        for (var hour = 0; hour < 8; hour++)
+        {
+            clock.Ahead = midnight + TimeSpan.FromHours(hour);
+            var thisHour = 0;
+            for (var i = 0; i < 70; i++) if (await ReadAsync() == HttpStatusCode.NotFound) thisHour++;
+            thisHour.Should().BeLessThanOrEqualTo(60);
+            answered += thisHour;
+        }
+
+        answered.Should().BeInRange(200, 300);
+        clock.Ahead = midnight + TimeSpan.FromDays(1);
+        (await ReadAsync()).Should().Be(HttpStatusCode.NotFound); // the next day
     }
 
     [Fact]

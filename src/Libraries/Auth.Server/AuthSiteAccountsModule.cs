@@ -107,7 +107,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     /// A cap that does not depend on what the site says (the address is declared by the site): per account and for the whole credential,
     /// per hour (<see cref="CountWindow"/>). False when it is over.
     /// </summary>
-    private static async Task<bool> WithinCapsAsync(ManagementCall call, string purpose, string subject, int perCredential = PerCredentialPerHour)
+    internal static async Task<bool> WithinCapsAsync(ManagementCall call, string purpose, string subject, int perCredential = PerCredentialPerHour)
     {
         var shared = call.Services.GetRequiredService<ICacheManager>().Shared;
         var now = call.Services.GetRequiredService<TimeProvider>().GetUtcNow();
@@ -265,8 +265,8 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
 
     private static DateTime Utc(DateTime t) => DateTime.SpecifyKind(t, DateTimeKind.Utc);
 
-    /// <summary>The last logins of the account, newest first, at most <c>max</c> (1 to 100, 50 by default)</summary>
-    private async Task<IResult> LoginsAsync(ManagementCall call)
+    /// <summary>The last logins of the account, newest first, at most <c>max</c> (1 to 100, 50 by default); the owner and the staff see the same</summary>
+    internal static async Task<IResult> LoginsAsync(ManagementCall call)
     {
         var q = call.Http.Request.Query;
         if (q.ContainsKey("max") && !int.TryParse(q["max"], out _)) return Results.BadRequest();
