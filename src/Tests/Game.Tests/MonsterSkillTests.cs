@@ -227,6 +227,8 @@ public class MonsterSkillTests
         var (a, b) = (world.Players[0], world.Players[1]);
         (a.Player.Id, b.Player.Id) = (1, 2);
         a.Health = b.Health = int.MaxValue;
+        CombatTickTests.NextTo(boss, a); // the boss spawns anywhere around the middle: both stand in the radius of the crush
+        CombatTickTests.NextTo(boss, b);
         world.Tick(0);
         boss.Damage(a, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 500);
         boss.RegenTick(world.NextContext(0));
