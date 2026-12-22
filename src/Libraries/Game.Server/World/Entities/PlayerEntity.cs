@@ -1558,9 +1558,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         UseArrow(arrows);
         damage = (int)(damage * (100 - (long)victim.GetPoint(EPoint.RESIST_BOW)) / 100);
 
-        // the original's Damage: a hit from afar can be dodged
-        var dodge = victim.GetPoint(EPoint.DODGE);
-        if (dodge > 0 && RollInclusive(1, 100) <= dodge) damage = 0;
+        // the victim may dodge it (S2-37): its Damage rolls
         victim.Damage(this, EDamageType.NORMAL_RANGE, Math.Max(0, damage));
     }
 

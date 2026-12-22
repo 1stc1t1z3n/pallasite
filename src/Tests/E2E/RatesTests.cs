@@ -72,6 +72,9 @@ public sealed class RatesTests
         await server.InitializeAsync();
         var status = await StatusAsync(server, ct);
         Bands(status).Should().Equal((0, 100));
+        var rates = status.GetProperty("rates");
+        (rates.GetProperty("item").GetInt32(), rates.GetProperty("goldDrop").GetInt32(), rates.GetProperty("goldAmount").GetInt32())
+            .Should().Be((100, 100, 100), "no configuration: x1");
         status.GetProperty("sash").GetProperty("maxAbsorption").GetInt32().Should().Be(20);
     }
 
