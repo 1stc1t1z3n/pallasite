@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
@@ -44,12 +45,17 @@ public partial class PlayerEntity
         var yang = rolled.Where(r => r.Kind == BoxKind.Yang).Sum(r => (long)r.Count);
         var experience = rolled.Where(r => r.Kind == BoxKind.Experience).Sum(r => (long)r.Count);
         var undo = TryStage(rolled.Where(r => r.Kind == BoxKind.Item), out var placed, out var joins);
-        if (undo is null) return BoxResult.NoSpace; // the roll fits less well than the worst case: nothing was touched
+        if (undo is null)
+        {
+            // the worst case fitted, so a roll of it cannot fail: if it does the staging is not monotonic. Nothing was touched, and it is told
+            _logger.LogWarning("A box {Box} of {Player} found no room for a roll after the worst case fitted: refused", box.ItemId, Player.Id);
+            return BoxResult.NoSpace;
+        }
         var joined = joins.Select(j => j.Stack).Distinct().ToList();
         foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
 
         var boxCount = box.Count;
-        var (goldBefore, experienceBefore, levelBefore) = (Player.Gold, Player.Experience, GetPoint(EPoint.LEVEL));
+        var levelBefore = GetPoint(EPoint.LEVEL);
         using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
         bag.Mark(box);
         foreach (var item in placed) bag.Mark(item);
@@ -82,8 +88,10 @@ public partial class PlayerEntity
                 {
                     undo();
                     box.Count = boxCount;
-                    Player.Gold = goldBefore;
-                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience = experienceBefore;
+                    // only what this opening added: the yang may have changed while the write was awaited (a flow behind it is refused
+                    // with it and takes back its own)
+                    Player.Gold -= Math.Min(Player.Gold, (uint)yang);
+                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience = AddedExperience(Player.Experience, -(int)Math.Min(experience, int.MaxValue)); // as the yang: what it added
                     else AbortSession("a box gave a level that the database refused"); // the level up cannot be taken back here
                 }
 

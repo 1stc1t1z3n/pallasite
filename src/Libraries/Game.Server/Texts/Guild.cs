@@ -186,5 +186,69 @@ public static partial class Texts
         public static readonly Text NoLongerMember = new("guild.no-longer-member",
             "Já não pertences a essa guilda.",
             "You are no longer in that guild.");
+
+        public static readonly Text Left = new("guild.left",
+            "[Guilda] Saíste da guilda {0}. Aguarda {1} dia(s) antes de entrares noutra ou fundares uma.",
+            "[Guild] You left the guild {0}. Wait {1} day(s) before joining another or founding one.");
+
+        public static readonly Text LeaveOwner = new("guild.leave.owner",
+            "[Guilda] O dono da guilda não pode sair: dissolve a guilda ou passa a liderança.",
+            "[Guild] The owner of the guild cannot leave: disband the guild or hand over the leadership.");
+
+        public static readonly Text LeaveAtWar = new("guild.leave.at-war",
+            "[Guilda] Não podes sair da guilda enquanto ela está em guerra.",
+            "[Guild] You cannot leave the guild while it is at war.");
+
+        public static readonly Text ExpelNoRight = new("guild.expel.no-right",
+            "[Guilda] O teu cargo não pode expulsar membros.",
+            "[Guild] Your rank cannot expel members.");
+
+        public static readonly Text ExpelNotMember = new("guild.expel.not-member",
+            "[Guilda] Esse jogador não é membro da tua guilda.",
+            "[Guild] That player is not a member of your guild.");
+
+        public static readonly Text ExpelOwner = new("guild.expel.owner",
+            "[Guilda] O dono da guilda não pode ser expulso.",
+            "[Guild] The owner of the guild cannot be expelled.");
+
+        public static readonly Text ExpelSelf = new("guild.expel.self",
+            "[Guilda] Para saíres da guilda usa o comando de sair.",
+            "[Guild] To leave the guild use the leave command.");
+
+        public static readonly Text ExpelAtWar = new("guild.expel.at-war",
+            "[Guilda] Não podes expulsar membros enquanto a guilda está em guerra.",
+            "[Guild] You cannot expel members while the guild is at war.");
+
+        public static readonly Text ExpelDone = new("guild.expel.done",
+            "[Guilda] {0} foi expulso da guilda.",
+            "[Guild] {0} was expelled from the guild.");
+
+        public static readonly Text Expelled = new("guild.expelled",
+            "[Guilda] Foste expulso da guilda {0}. Aguarda {1} dia(s) antes de entrares noutra ou fundares uma.",
+            "[Guild] You were expelled from the guild {0}. Wait {1} day(s) before joining another or founding one.");
+
+        public static readonly Text TooFast = new("guild.too-fast",
+            "[Guilda] Aguarda um momento antes do próximo comando da guilda.",
+            "[Guild] Wait a moment before the next guild command.");
+
+        public static readonly Text ExpelAbove = new("guild.expel.above",
+            "[Guilda] Não podes expulsar quem tem o teu cargo ou acima.",
+            "[Guild] You cannot expel a member of your own rank or above.");
+
+        public static readonly Text GradeNoRight = new("guild.grade.no-right",
+            "[Guilda] Só o dono e os líderes da guilda mudam o cargo dos membros.",
+            "[Guild] Only the owner and the leaders of the guild change the rank of members.");
+
+        public static readonly Text GradeAbove = new("guild.grade.above",
+            "[Guilda] Não podes mudar o cargo de quem tem o teu cargo ou acima, nem dar um cargo acima do teu.",
+            "[Guild] You cannot change the rank of someone at your rank or above, nor give a rank above your own.");
+
+        public static readonly Text GradeOwner = new("guild.grade.owner",
+            "[Guilda] O cargo do dono da guilda não muda.",
+            "[Guild] The rank of the owner of the guild does not change.");
+
+        public static readonly Text GradeDone = new("guild.grade.done",
+            "[Guilda] {0} passou a ter o cargo {1}.",
+            "[Guild] {0} now has rank {1}.");
     }
 }

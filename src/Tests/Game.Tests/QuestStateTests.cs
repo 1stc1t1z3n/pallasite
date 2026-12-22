@@ -353,7 +353,13 @@ public class QuestStateTests
     [Fact]
     public void Register_BadIdOrAnIdAnotherQuestHas_IsRefused()
     {
-        var manager = Manager(typeof(Alpha), typeof(BadId), typeof(SameIdAsAlpha), typeof(AliasOfAlpha));
+        var manager = Manager(typeof(Alpha));
+        foreach (var bad in new[] { typeof(BadId), typeof(SameIdAsAlpha), typeof(AliasOfAlpha), typeof(Alpha) })
+        {
+            manager.Invoking(x => x.RegisterQuest(bad)).Should().Throw<InvalidOperationException>()
+                .WithMessage($"*{bad.Name}*");
+        }
+
         var player = Player();
 
         manager.InitializePlayer(player);

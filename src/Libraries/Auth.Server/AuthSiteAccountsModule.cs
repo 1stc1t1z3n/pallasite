@@ -53,6 +53,9 @@ public sealed record OwnPersonalData(Guid Id, string UserName, string Email, boo
     DateTime? LastLoginUtc, DateTime? DeletionDueUtc, IReadOnlyList<PlayerSanctionView> ActiveSanctions, IReadOnlyList<OwnLogin> Logins,
     IReadOnlyList<OwnEvent> Events);
 
+/// <summary>The answer when the password was right; when it was not, a <see cref="SiteResult"/> says why</summary>
+public sealed record OwnPersonalDataReply(string Result, OwnPersonalData Data);
+
 /// <summary>
 /// The account of the player for the site (ADR-007, scope Site). The credential of the site is not enough to take an account: the login
 /// server asks for the proof itself. A password is changed with the old one (or with a code sent to the owner's email by this server), an
@@ -79,7 +82,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         routes.Post("/accounts", ManagementScope.Site, RegisterAsync, 2048);
         routes.Get("/accounts/mine/{id:guid}", ManagementScope.Site, OwnAsync);
         routes.Get("/accounts/mine/{id:guid}/logins", ManagementScope.Site, LoginsAsync);
-        routes.Get("/accounts/mine/{id:guid}/personal-data", ManagementScope.Site, PersonalDataAsync);
+        routes.Post("/accounts/mine/{id:guid}/personal-data", ManagementScope.Site, PersonalDataAsync, 512);
         routes.Post("/accounts/mine/{id:guid}/email/send-code", ManagementScope.Site, SendConfirmationAsync, 512);
         routes.Post("/accounts/mine/{id:guid}/email/confirm", ManagementScope.Site, ConfirmEmailAsync, 512);
         routes.Put("/accounts/mine/{id:guid}/password", ManagementScope.Site, ChangePasswordAsync, 1024);
@@ -279,12 +282,18 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         return Results.Json(rows.Select(r => new OwnLogin(Utc(r.At), r.Succeeded ? "ok" : "wrong-password")), ManagementJson.Strict);
     }
 
+    /// <summary>
+    /// Only with the password of the account, checked here: whoever holds the site process cannot collect the emails with the ids it knows. The
+    /// owner sees among the events that it was done.
+    /// </summary>
     private async Task<IResult> PersonalDataAsync(ManagementCall call)
     {
-        var id = Id(call);
+        var (refusal, a) = await ProveAsync(call, "personal-data");
+        if (a is null) return refusal!;
+        var id = a.Id;
         var db = call.Services.GetRequiredService<AuthDbContext>();
-        var a = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, call.Token);
-        if (a is null) return ManagementJson.NotFound("account-not-found");
+        Event(db, id, "personal-data-read");
+        await db.SaveChangesAsync(call.Token);
         var now = _time.GetUtcNow().UtcDateTime;
         var logins = await db.AccountLogins.AsNoTracking().Where(x => x.AccountId == id).OrderByDescending(x => x.At).Take(100)
             .Select(x => new { x.At, x.Succeeded }).ToListAsync(call.Token);
@@ -295,10 +304,10 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         var active = history.Where(s => s.RevokedAt is null && s.StartsAt <= now && (s.EndsAt is null || now < s.EndsAt))
             .Select(s => new PlayerSanctionView(s.Id, s.Kind switch { SanctionKind.SUSPEND => "suspend", SanctionKind.BAN => "ban", _ => "mute" },
                 s.Reason, Utc(s.StartsAt), s.EndsAt is { } e ? Utc(e) : null));
-        return Results.Json(new OwnPersonalData(a.Id, a.Username, a.Email, a.EmailConfirmed, a.Language, Utc(a.CreatedAt),
+        return Results.Json(new OwnPersonalDataReply("ok", new OwnPersonalData(a.Id, a.Username, a.Email, a.EmailConfirmed, a.Language, Utc(a.CreatedAt),
             lastLogin is { } last ? Utc(last) : null, a.DeletionDueAt is { } d ? Utc(d) : null, [.. active],
             [.. logins.Select(l => new OwnLogin(Utc(l.At), l.Succeeded ? "ok" : "wrong-password"))],
-            [.. events.Select(e => new OwnEvent(e.Kind, Utc(e.At)))]), ManagementJson.Strict);
+            [.. events.Select(e => new OwnEvent(e.Kind, Utc(e.At)))])), ManagementJson.Strict);
     }
 
     // ---- the password ----

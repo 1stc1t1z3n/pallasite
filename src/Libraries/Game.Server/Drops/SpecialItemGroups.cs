@@ -14,8 +14,18 @@ namespace Pallasite.Game.Drops;
 /// <summary>What a result of a box is</summary>
 internal enum BoxKind { Item, Yang, Experience }
 
-/// <summary>One line of a box: <paramref name="Count"/> of the item (the amount of yang or of experience) with this <paramref name="Chance"/></summary>
-internal readonly record struct BoxEntry(BoxKind Kind, uint Vnum, uint Count, uint Chance);
+/// <summary>
+/// One line of a box: <paramref name="Count"/> of the item (the amount of yang or of experience) with this <paramref name="Chance"/>,
+/// in whole numbers of <see cref="Scale"/> to the unit, so that 1.67 is exact (a percent for <c>pct</c>, a weight for <c>special</c>)
+/// </summary>
+internal readonly record struct BoxEntry(BoxKind Kind, uint Vnum, uint Count, long Chance)
+{
+    /// <summary>Parts to the unit of a chance: up to four decimals</summary>
+    public const int Scale = 10_000;
+
+    /// <summary>A chance in whole units (a literal like 70 lands here, not in the scaled one)</summary>
+    public BoxEntry(BoxKind kind, uint vnum, uint count, uint whole) : this(kind, vnum, count, (long)whole * Scale) { }
+}
 
 /// <summary>How a box chooses: <c>special</c> gives exactly one line (the chances are weights); <c>pct</c> rolls every line on its own, the chance being a percent</summary>
 internal enum BoxRule { Special, Pct }
@@ -34,7 +44,7 @@ internal sealed class BoxGroup(uint boxVnum, BoxRule rule, ImmutableArray<BoxEnt
         var result = new List<BoxEntry>();
         if (Rule == BoxRule.Special)
         {
-            var total = Entries.Sum(e => (long)e.Chance);
+            var total = Entries.Sum(e => e.Chance);
             var pick = random.NextInt64(1, total + 1);
             foreach (var entry in Entries)
             {
@@ -48,7 +58,7 @@ internal sealed class BoxGroup(uint boxVnum, BoxRule rule, ImmutableArray<BoxEnt
         {
             foreach (var entry in Entries)
             {
-                if (random.Next(1, 101) <= entry.Chance) result.Add(entry);
+                if (random.NextInt64(1, 100L * BoxEntry.Scale + 1) <= entry.Chance) result.Add(entry);
             }
         }
 
@@ -147,18 +157,42 @@ internal sealed class SpecialItemGroups(ILogger<SpecialItemGroups> logger, IFile
         return new BoxGroup(vnum, rule.Value, [.. entries]);
     }
 
+    /// <summary>A whole number or a decimal with a point and up to four decimals, read as digits: nothing drifts like a float</summary>
+    private bool TryParseChance(uint box, string text, out long chance)
+    {
+        chance = 0;
+        if (text.Contains(',', StringComparison.Ordinal))
+        {
+            logger.LogWarning("Box {Box}: the chance '{Chance}' has a comma: write decimals with a point (1.67): line left out", box, text);
+            return false;
+        }
+
+        var dot = text.IndexOf('.', StringComparison.Ordinal);
+        var whole = dot < 0 ? text : text[..dot];
+        var fraction = dot < 0 ? "" : text[(dot + 1)..];
+        if (whole.Length is 0 or > 10 || !whole.All(char.IsAsciiDigit) || !fraction.All(char.IsAsciiDigit) ||
+            (dot >= 0 && fraction.Length is 0 or > 4))
+        {
+            return false;
+        }
+
+        chance = long.Parse(whole, CultureInfo.InvariantCulture) * BoxEntry.Scale;
+        if (fraction.Length > 0) chance += long.Parse(fraction.PadRight(4, '0'), CultureInfo.InvariantCulture);
+        return chance > 0;
+    }
+
     private BoxEntry? ParseRow(uint box, BoxRule rule, List<string> row)
     {
         if (row.Count < 4 || !uint.TryParse(row[2], CultureInfo.InvariantCulture, out var count) || count == 0 ||
-            !uint.TryParse(row[3], CultureInfo.InvariantCulture, out var chance) || chance == 0)
+            !TryParseChance(box, row[3], out var chance))
         {
             logger.LogWarning("Box {Box}: the line {Line} is not 'index item count chance': left out", box, string.Join(' ', row));
             return null;
         }
 
-        if (rule == BoxRule.Pct ? chance > 100 : chance > 1_000_000)
+        if (chance > (rule == BoxRule.Pct ? 100L : 1_000_000L) * BoxEntry.Scale)
         {
-            logger.LogWarning("Box {Box}: the chance {Chance} is out of range ({Range}): line left out", box, chance,
+            logger.LogWarning("Box {Box}: the chance {Chance} is out of range ({Range}): line left out", box, row[3],
                 rule == BoxRule.Pct ? "1 to 100" : "1 to 1,000,000");
             return null;
         }
@@ -182,7 +216,7 @@ internal sealed class SpecialItemGroups(ILogger<SpecialItemGroups> logger, IFile
             return null;
         }
 
-        var stacks = (proto.Flags & 1u << 2) != 0;
+        var stacks = (proto.Flags & Inventory.StackableFlag) != 0;
         if (count > (stacks ? Inventory.MaxStack : 1))
         {
             logger.LogWarning("Box {Box}: {Count} of the item {Item} is more than one stack ({Max}): line left out", box, count, vnum,

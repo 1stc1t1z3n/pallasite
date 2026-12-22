@@ -68,6 +68,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace VisitPace { get; } = new();
     internal TimeProvider Time => _time;
 
+    /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
+    internal DateTimeOffset GuildCommandUntil { get; set; }
+
     /// <summary>Can open a private shop: <see cref="CanStartTrade"/> (which also says no shop and no trade is open)</summary>
     internal bool CanOpenShop => CanStartTrade;
     public IQuickSlotBar QuickSlotBar { get; }
@@ -291,6 +294,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly IExperienceManager _experienceManager;
     private readonly IQuestManager _questManager;
     private readonly PvpManager _pvp;
+
+    /// <summary>What the features hear (ADR-008)</summary>
+    internal Features.GameEvents FeatureEvents { get; }
     private readonly ICacheManager _cacheManager;
     private readonly IWorld _world;
     private readonly EventSystem _events;
@@ -414,6 +420,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         PositionY = player.PositionY;
         _movement = new MovementValidator(PositionX, PositionY);
         _simulation = serviceProvider.GetService<SimulationThread>();
+        FeatureEvents = serviceProvider.GetService<Features.GameEvents>() ?? new Features.GameEvents();
         QuickSlotBar = ActivatorUtilities.CreateInstance<QuickSlotBar>(_scope.ServiceProvider, this);
         Skills = ActivatorUtilities.CreateInstance<PlayerSkills>(_scope.ServiceProvider, this);
 
@@ -1927,6 +1934,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         RecalculateStatusPoints();
         this.SendPoints();
+        FeatureEvents.LevelUp.Raise(new(this, Player.Level));
     }
 
     /// <summary>
@@ -2718,9 +2726,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
     internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
 
-    /// <summary>The share of a kill after the server rate of this level, then cut to a tenth of what the level needs (BAL-04)</summary>
-    internal int ScaleAndCapExperience(int exp) =>
-        PartyExperience.Cap(ScaleExperience(exp), _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
+    /// <summary>
+    /// The share of a kill after the server rate of this level and what the features add (ADR-008), then cut to a tenth
+    /// of what the level needs (BAL-04): the cut is last, so no feature goes over it
+    /// </summary>
+    internal int ScaleAndCapExperience(int exp, IEntity monster) =>
+        PartyExperience.Cap((int)Math.Min(int.MaxValue, FeatureEvents.Experience.Apply(ScaleExperience(exp), new(this, monster))),
+            _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
 
     internal ILogger PlayerLogger => _logger;
 

@@ -1,5 +1,7 @@
+using Pallasite.Game.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.World;
@@ -15,6 +17,12 @@ public interface IGuildSync
 
     /// <summary>Something changed for a member (<paramref name="playerId"/>, a character id) or for all of the guild (0)</summary>
     Task AnnounceChangedAsync(uint guildId, uint playerId);
+
+    /// <summary>
+    /// A member was expelled (<paramref name="playerId"/>, a character id): on the process where the player is, the player is told
+    /// of the expulsion and refreshed. An implementation that does not know it only refreshes the player.
+    /// </summary>
+    Task AnnounceExpelledAsync(uint guildId, uint playerId, string guildName) => AnnounceChangedAsync(guildId, playerId);
 }
 
 /// <summary>
@@ -24,24 +32,15 @@ public interface IGuildSync
 /// login. A lost message is covered by <c>IsStillMemberAsync</c>, which the guild actions ask. At start it also deletes the guilds a crash left with no member.
 /// </summary>
 internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes, ILogger<GuildSync> logger,
-    SimulationThread? simulation = null, IWorld? world = null) : IGuildSync, ILoadable
+    SimulationThread? simulation = null, IWorld? world = null, IOptions<GameOptions>? options = null) : IGuildSync, ILoadable
 {
-    private const string Channel = "guild:changed";
+    private const string Channel = GuildChangedMessage.Channel;
     private readonly Guid _id = Guid.NewGuid();
-
-    internal sealed class Message
-    {
-        public Guid OwnerCore { get; set; }
-        public uint GuildId { get; set; }
-
-        /// <summary>The member to refresh; 0 for every member of the guild</summary>
-        public uint PlayerId { get; set; }
-    }
 
     public async Task LoadAsync(CancellationToken token = default)
     {
         var subscriber = cache.Shared.Subscribe();
-        subscriber.Register<Message>(Channel, OnMessage);
+        subscriber.Register<GuildChangedMessage>(Channel, OnMessage);
         subscriber.Listen();
         try
         {
@@ -60,11 +59,16 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
 
     /// <inheritdoc />
     public async Task AnnounceChangedAsync(uint guildId, uint playerId) =>
-        await cache.Shared.PublishAsync(Channel, new Message { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
+        await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
 
-    private void OnMessage(Message message)
+    /// <inheritdoc />
+    public async Task AnnounceExpelledAsync(uint guildId, uint playerId, string guildName) =>
+        await cache.Shared.PublishAsync(Channel, new GuildChangedMessage { OwnerCore = _id, GuildId = guildId, PlayerId = playerId, ExpelledFrom = guildName });
+
+    private void OnMessage(GuildChangedMessage message)
     {
         if (message.OwnerCore == _id || world is null) return;
+        var withdrawDays = options?.Value.Guild.WithdrawDelayDays ?? 1;
         void Refresh()
         {
             var members = message.PlayerId == 0
@@ -72,6 +76,8 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
                 : world.GetPlayerByPid(message.PlayerId) is { } one ? [one] : new List<IPlayerEntity>();
             foreach (var member in members)
             {
+                if (message.ExpelledFrom is { } guildName && message.PlayerId != 0)
+                    member.SendText(Texts.Guild.Expelled, guildName, withdrawDays);
                 _ = RefreshAsync(member);
             }
         }

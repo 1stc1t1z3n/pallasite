@@ -66,6 +66,20 @@ public sealed class GmCommandLogTests : IAsyncLifetime
         (await provider.GetRequiredService<GameDbContext>().GmCommandLog.SingleAsync()).Command.Should().Be("kick");
     }
 
+    /// <summary>It stops after the write-behind queue: the host's time may be used up by then, and the last lines are written all the same</summary>
+    [Fact]
+    public async Task Stop_WithTheHostsTokenAlreadyCancelled_StillWritesTheLastLinesAsync()
+    {
+        var provider = await BuildAsync(_file);
+        var log = provider.GetRequiredService<GmCommandLog>();
+        await log.StartAsync(default);
+        for (var i = 0; i < 300; i++) log.Record(Line(_time.GetUtcNow().UtcDateTime));
+
+        await log.StopAsync(new CancellationToken(canceled: true));
+
+        (await provider.GetRequiredService<GameDbContext>().GmCommandLog.CountAsync()).Should().Be(300);
+    }
+
     [Fact]
     public async Task ADatabaseThatRefuses_StopsNothing_AndTheLinesAreCountedAsLostAsync()
     {
@@ -98,5 +112,42 @@ public sealed class GmCommandLogTests : IAsyncLifetime
         var purging = await BuildAsync(_file, retentionDays: 30);
         (await purging.GetRequiredService<GmCommandLog>().PurgeAsync()).Should().Be(1);
         (await db.GmCommandLog.AsNoTracking().Select(x => x.Command).ToListAsync()).Should().Equal("new");
+    }
+
+    /// <summary>A wrong number stops the server at the start with the name of the setting, instead of deleting nothing or everything in silence</summary>
+    [Theory]
+    [InlineData("Movements:RetentionDays", "-1", "Movements")]
+    [InlineData("Movements:BatchSize", "0", "Movements")]
+    [InlineData("Movements:Pause", "-00:00:01", "Movements")]
+    [InlineData("Movements:Interval", "00:00:00", "Movements")]
+    [InlineData("GmCommandLog:RetentionDays", "-1", "RetentionDays")]
+    [InlineData("Movements:RetentionDays", "90", null)]
+    public async Task WrongRetentionSettings_StopTheStartAsync(string setting, string value, string? expected)
+    {
+        await using var provider = new ServiceCollection().AddLogging().AddSingleton(Substitute.For<IHostEnvironment>())
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection([KeyValuePair.Create(setting, (string?)value)]).Build())
+            .AddGameDatabase().BuildServiceProvider();
+        var start = () => provider.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(TestContext.Current.CancellationToken);
+        if (expected is null) await start.Should().NotThrowAsync();
+        else await start.Should().ThrowAsync<OptionsValidationException>().WithMessage($"*{expected}*");
+    }
+
+    /// <summary>The first time it is on there can be years of lines: they go in more than one statement, and the ones to keep stay</summary>
+    [Fact]
+    public async Task Retention_WithManyOldLines_RemovesThemAllAsync()
+    {
+        var purging = await BuildAsync(_file, retentionDays: 30);
+        var now = _time.GetUtcNow().UtcDateTime;
+        await using (var scope = purging.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GmCommandLog.AddRange(Enumerable.Range(0, 2500).Select(i => new Pallasite.Game.Persistence.Entities.GmCommandLogEntry
+                { OccurredAt = now.AddDays(i < 2300 ? -31 : -29), PlayerName = "gm", Command = "c", Arguments = "" }));
+            await db.SaveChangesAsync();
+        }
+
+        (await purging.GetRequiredService<GmCommandLog>().PurgeAsync()).Should().Be(2300);
+        await using var after = purging.CreateAsyncScope();
+        (await after.ServiceProvider.GetRequiredService<GameDbContext>().GmCommandLog.CountAsync()).Should().Be(200);
     }
 }

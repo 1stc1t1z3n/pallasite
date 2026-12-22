@@ -12,7 +12,19 @@ namespace Pallasite.Game.Persistence.Extensions;
 
 public static class ServiceExtensions
 {
-    public static IServiceCollection AddGameDatabase(this IServiceCollection services)
+    /// <summary>
+    /// Only the game's database context and the erasure of an account (the login server reaches the game's tables when it erases one): no save
+    /// queue, no staff log, no cleanup, which are the game server's own
+    /// </summary>
+    public static IServiceCollection AddGameErasure(this IServiceCollection services)
+    {
+        services.AddGameContext();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<GameAccountEraser>();
+        return services;
+    }
+
+    private static IServiceCollection AddGameContext(this IServiceCollection services)
     {
         services.AddPallasiteDatabase(HostingOptions.MODE_GAME);
         services.AddDbContext<MySqlGameDbContext>();
@@ -31,15 +43,22 @@ public static class ServiceExtensions
                     $"Cannot create db context for out of range provider: {options.Provider}")
             };
         });
+        return services;
+    }
+
+    public static IServiceCollection AddGameDatabase(this IServiceCollection services)
+    {
+        services.AddGameContext();
         services.AddScoped<IDbPlayerRepository, DbPlayerRepository>();
+        services.AddScoped<GameAccountEraser>();
         services.AddOptions<GmCommandLogOptions>().BindOptions(GmCommandLogOptions.CONFIG_SECTION)
-            .ValidateDataAnnotations();
+            .ValidateDataAnnotations().ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
-        if (!services.Any(x => x.ServiceType == typeof(GmCommandLog)))
+        var addGmLog = !services.Any(x => x.ServiceType == typeof(GmCommandLog));
+        if (addGmLog)
         {
             services.AddSingleton<GmCommandLog>();
             services.AddSingleton<IGmCommandLog>(provider => provider.GetRequiredService<GmCommandLog>());
-            services.AddHostedService(provider => provider.GetRequiredService<GmCommandLog>());
         }
 
         services.AddScoped<IDbPlayerSkillsRepository, DbPlayerSkillsRepository>();
@@ -49,11 +68,10 @@ public static class ServiceExtensions
         services.AddScoped<IFriendRepository, FriendRepository>();
         services.AddScoped<IStorageRepository, StorageRepository>();
         services.AddScoped<IMovementRepository, MovementRepository>();
-        services.AddOptions<MovementOptions>().BindOptions("Movements");
-        services.AddHostedService<MovementRetentionService>();
+        services.AddOptions<MovementOptions>().BindOptions("Movements").Validate(o => o.IsValid, MovementOptions.Error).ValidateOnStart();
         services.AddScoped<PlayerSession>(); // the character of the scope that a player entity creates
         // Hosted so the host drains it on shutdown; registered before the servers, so it stops after them
-        services.AddOptions<WriteBehindOptions>().BindOptions("WriteBehind");
+        services.AddOptions<WriteBehindOptions>().BindOptions("WriteBehind").ValidateDataAnnotations().ValidateOnStart();
         services.AddSingleton(provider => new WriteBehindQueue(provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<ILogger<WriteBehindQueue>>())
         {
@@ -66,6 +84,10 @@ public static class ServiceExtensions
             if (host.ShutdownTimeout < needed) host.ShutdownTimeout = needed;
         });
         services.AddHostedService(provider => provider.GetRequiredService<WriteBehindQueue>());
+        // Registered after the queue, so they stop BEFORE it: what they write at their stop still has the queue's time (they
+        // would otherwise run after it, outside the time the operators were told). Hosted services stop in reverse order.
+        if (addGmLog) services.AddHostedService(provider => provider.GetRequiredService<GmCommandLog>());
+        services.AddHostedService<MovementRetentionService>();
 
         return services;
     }

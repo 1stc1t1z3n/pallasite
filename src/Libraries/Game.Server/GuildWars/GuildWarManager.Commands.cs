@@ -25,6 +25,12 @@ internal sealed partial class GuildWarManager
             return;
         }
 
+        if (!_loaded)
+        {
+            leader.SendText(Texts.War.NotReady);
+            return;
+        }
+
         // what is in memory first: a player who is not the leader costs no read of the database, and a player who
         // sends the command again and again waits
         if (Paced(leader) || !IsLeaderInMemory(leader)) return;

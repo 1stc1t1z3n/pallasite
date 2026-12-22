@@ -12,6 +12,9 @@
         <Project Path="Executables/Game/Game.csproj" />
         <Project Path="Executables/Single/Single.csproj" />
     </Folder>
+    <Folder Name="/Features/">
+        <Project Path="Features/DailyEvent/DailyEvent.csproj" />
+    </Folder>
     <Folder Name="/Libraries/">
         <Project Path="Libraries/Auth.Server/Auth.Server.csproj" />
         <Project Path="Libraries/Pallasite.Protocol/Pallasite.Protocol.csproj" />

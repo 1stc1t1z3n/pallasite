@@ -5,6 +5,7 @@ using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
 using Pallasite.Caching;
 using Pallasite.Caching.InMemory;
 using Pallasite.Game;
@@ -81,6 +82,22 @@ public class GuildSyncTests
         await WaitForRefreshAsync(b.Member);
         await WaitForRefreshAsync(c.Member);
         await a.Member.DidNotReceive().RefreshGuildAsync();
+    }
+
+    // the expulsion: the player on the other process is told with the text, then refreshed; a change of another kind says nothing
+    [Fact]
+    public async Task TwoProcesses_AnExpelledMember_IsToldOnTheOtherProcessAsync()
+    {
+        var a = await CoreAsync(7, 1);
+        var b = await CoreAsync(7, 2); // the expelled one
+        var c = await CoreAsync(7, 3);
+
+        await a.Sync.AnnounceExpelledAsync(7, 2, "ExpelledGuild");
+
+        await WaitForRefreshAsync(b.Member);
+        b.Member.Connection.ReceivedCalls().Should().Contain(call => call.GetArguments().Any(x => x is ChatOutcoming && ((ChatOutcoming)x).Message.Contains("ExpelledGuild", StringComparison.Ordinal)),
+            "the expelled player gets the text of the expulsion");
+        c.Member.Connection.ReceivedCalls().Where(call => call.GetMethodInfo().Name == "Send").Should().BeEmpty();
     }
 
     private static async Task WaitForRefreshAsync(IPlayerEntity member)

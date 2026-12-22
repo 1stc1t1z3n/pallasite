@@ -147,4 +147,58 @@ public partial class ItemDropPersistenceTests
         held.Should().Be(PlayerEntity.BoxResult.Unavailable);
         _player.Inventory.Items.Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task Box_WhoseRollWouldFit_ButNotTheWorstCase_ConsumesNothing_WritesNothing()
+    {
+        var box = await BoxAsync();
+        // one free cell besides the box's: a small prize fits, the big one (3 cells) does not
+        var filler = new ItemInstance { ItemId = VNUM, Count = 1 };
+        while (_player.Bag.TryPlaceFirstFree(filler)) filler = new ItemInstance { ItemId = VNUM, Count = 1 };
+        _player.Bag.RemoveItem(_player.Inventory.Items.Last(i => i.ItemId == VNUM)); // one cell free
+        _player.Bag.HasFreeSlotFor(new ItemInstance { ItemId = PRIZE, Count = 1 }).Should().BeTrue();
+        var group = Group(BoxRule.Special, new BoxEntry(BoxKind.Item, PRIZE, 1, 999), new BoxEntry(BoxKind.Item, BIG_PRIZE, 1, 1));
+        var gold = _player.Player.Gold;
+        var items = _player.Inventory.Items.Count;
+        await Queue.FlushAsync();
+        var rows = await _db.Items.AsNoTracking().CountAsync(TestContext.Current.CancellationToken);
+
+        for (var i = 0; i < 50; i++) (await _player.OpenBoxAsync(box, group)).Should().Be(PlayerEntity.BoxResult.NoSpace);
+
+        box.Count.Should().Be(1);
+        (_player.Inventory.Items.Count, _player.Player.Gold).Should().Be((items, gold));
+        _player.IsHeld(box).Should().BeFalse();
+        _player.RewardPending.Should().BeFalse();
+        await Queue.FlushAsync();
+        (await _db.Items.AsNoTracking().CountAsync(TestContext.Current.CancellationToken)).Should().Be(rows, "nothing was written");
+        (await DbCountsAsync(BOX)).Should().Equal(1);
+    }
+
+    [Theory]
+    [InlineData(false)] // yang spent while the box is written
+    [InlineData(true)] // yang gained while the box is written
+    public async Task Box_RefusedAfterTheYangOfThePlayerChanged_TakesBackOnlyItsOwnYangAsync(bool gains)
+    {
+        _player.Map = NewMap();
+        _player.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD, 1_000);
+        var box = await BoxAsync();
+        await Queue.FlushAsync();
+        var hold = HoldWrites("INSERT", "Items", fail: true);
+        var group = Group(BoxRule.Pct, new BoxEntry(BoxKind.Item, PRIZE, 1, 100), new BoxEntry(BoxKind.Yang, 0, 500, 100));
+
+        var open = _player.OpenBoxAsync(box, group);
+        await ReachedAsync(hold);
+        _player.Player.Gold.Should().Be(1_500u, "the yang of the box is in memory while it is written");
+        // its own write waits behind the box's, and is refused with it: each takes back only what it did
+        var other = gains ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        hold.Gate.Set();
+#pragma warning disable VSTHRD003 // the tasks of this test, started above
+        await ((Func<Task>)(() => open)).Should().ThrowAsync<DeadLetterException>();
+        await ((Func<Task>)(() => other)).Should().ThrowAsync<DeadLetterException>();
+#pragma warning restore VSTHRD003
+        await StopFailingAsync();
+
+        _player.Player.Gold.Should().Be(1_000u, "both were refused: nothing of either is left, nothing is given back twice or lost");
+    }
 }

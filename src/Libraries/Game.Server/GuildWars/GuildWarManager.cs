@@ -125,6 +125,15 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly GuildWarStore _store = new(scopes);
     private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>The wars of the database are in memory (false from the start until the first read works)</summary>
+    private volatile bool _loaded = true;
+
+    /// <summary>Seconds between two tries to read the wars again after the read at start failed</summary>
+    internal const int LoadRetrySeconds = 5;
+
+    /// <summary>Where the wars are read from (the store; a test replaces it)</summary>
+    internal Func<CancellationToken, Task<StoredWar[]>>? ReadWars { get; set; }
     private readonly Guid _id = Guid.NewGuid();
     private readonly List<War> _wars = []; // the wars that are not ended (tick only)
     private readonly HashSet<uint> _busy = []; // guilds with a declare or an answer in flight (tick only)
@@ -138,14 +147,15 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         var subscriber = cache.Shared.Subscribe();
         subscriber.Register<Message>(Channel, message => OnTheTick(() => Apply(message)));
         subscriber.Listen();
+        _loaded = false;
         try
         {
             await LoadWarsAsync(token);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // the server cannot run without its database anyway: what needs it fails there, loudly; the wars start empty
-            logger.LogError(e, "The guild wars could not be read at start; none is running until the next restart");
+            // the loop tries again every few seconds; until it works a war is not declared
+            logger.LogError(e, "The guild wars could not be read at start; trying again every {Seconds} s", LoadRetrySeconds);
         }
 
         _ = TickLoopAsync(_stop.Token);
@@ -154,11 +164,24 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
     /// <summary>The wars that are not ended come back into memory; the clock then starts or ends the ones whose time passed</summary>
     internal async Task LoadWarsAsync(CancellationToken token = default)
     {
-        foreach (var stored in await _store.LoadAsync(token)) _wars.Add(new War(stored));
-        PublishRunning();
+        var wars = await (ReadWars ?? _store.LoadAsync)(token);
+        OnTheTick(() =>
+        {
+            // a war that a message already put in memory before this read is not added twice
+            foreach (var stored in wars)
+            {
+                if (!_wars.Exists(w => w.Id == stored.Id)) _wars.Add(new War(stored));
+            }
+
+            PublishRunning();
+            _loaded = true;
+        });
     }
 
     /// <summary>A war is being written or sent right now (tests wait for it)</summary>
+    /// <summary>How many wars are in memory (tests)</summary>
+    internal int WarCount => _wars.Count;
+
     internal bool Working => _wars.Exists(w => w.Busy);
 
     public void Dispose()
@@ -178,7 +201,21 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), _time);
         try
         {
-            while (await timer.WaitForNextTickAsync(token)) OnTheTick(Advance);
+            var sinceTry = 0;
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                OnTheTick(Advance);
+                if (_loaded || ++sinceTry < LoadRetrySeconds) continue;
+                sinceTry = 0;
+                try
+                {
+                    await LoadWarsAsync(token);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    if (logger.IsEnabled(LogLevel.Warning)) logger.LogWarning(e, "The guild wars could not be read yet");
+                }
+            }
         }
         catch (OperationCanceledException)
         {
@@ -288,7 +325,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
     }
 
     /// <summary>What another core did, on the tick</summary>
-    private void Apply(Message m)
+    internal void Apply(Message m)
     {
         if (m.OwnerCore == _id) return;
         var war = _wars.Find(w => w.Id == m.WarId);

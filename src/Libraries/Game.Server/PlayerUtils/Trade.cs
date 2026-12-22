@@ -121,6 +121,12 @@ internal sealed class Trade
             return;
         }
 
+        if (me.FeatureEvents.TradeStart.Refusal(new(me, other)) is { } refusal)
+        {
+            me.SendText(refusal);
+            return;
+        }
+
         me.Trade = other.Trade = new Trade(me, other);
         other.Connection.Send(Reply(ExchangeEvent.Start, false, me.Vid));
         me.Connection.Send(Reply(ExchangeEvent.Start, false, other.Vid));

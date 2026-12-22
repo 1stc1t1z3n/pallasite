@@ -55,7 +55,7 @@ public sealed class WikiExportTests : IDisposable
         Resists = [10, 0, 0, 236, 0, 0, 0, 0, 0, 0, 0], DropItemId = dropItem
     };
 
-    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false)
+    private async Task<Dictionary<string, List<JsonElement>>> BuildAsync(int itemRate = 100, int yangRate = 100, bool all = false, bool yangItem = false, bool spots = false)
     {
         var token = TestContext.Current.CancellationToken;
         using var files = new PhysicalFileProvider(Data);
@@ -82,7 +82,7 @@ public sealed class WikiExportTests : IDisposable
             [Monster(101, dropItem: 20), Monster(102), Monster(8001, EEntityType.STONE), Monster(9001, EEntityType.NPC), Monster(500), Monster(10001, EEntityType.WARP)], skills, drops, refine, bonuses, shops, experience,
             [new WikiMap(7, 3, 3, await new SpawnPointProvider(NullLogger<SpawnPointProvider>.Instance, parser, files).GetSpawnPointsForMapAsync("secret_folder"))],
             (await groups.GetSpawnGroupsAsync()).ToDictionary(g => g.Id), (await groups.GetSpawnGroupCollectionsAsync()).ToDictionary(g => g.Id), options);
-        var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all);
+        var (built, _leftOutItems, _leftOutSkills) = WikiExport.Build(source, all, spots);
         (_items, _skills) = (_leftOutItems, _leftOutSkills);
         return built.ToDictionary(f => f.File, f => f.Rows.Select(r => JsonSerializer.SerializeToElement(r, r.GetType(), Program.Json)).ToList());
     }
@@ -142,13 +142,21 @@ public sealed class WikiExportTests : IDisposable
     public async Task YangOfATable_ShowsItsAmountAtTheYangRate_AndItsChanceWithoutTheItemRateAsync()
     {
         Fill();
-        await File.AppendAllTextAsync(Path.Combine(Data, "mob_drop_item.txt"), "Group\ty\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t1\t10\t10\n}\n", TestContext.Current.CancellationToken);
+        var file = Path.Combine(Data, "mob_drop_item.txt");
+        // the yang in the three kinds of group: a drop group, a kill group and a level group
+        var text = (await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken))
+            .Replace("\t2\t12\t1\t10\t0\n", "\t2\t1\t5\t10\t0\n", StringComparison.Ordinal)
+            .Replace("\t1\t20\t2\t50\n", "\t1\t1\t3\t50\n", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(file, text + "Group\ty\n{\n\ttype\tdrop\n\tmob\t101\n\t1\t1\t10\t10\n}\n", TestContext.Current.CancellationToken);
 
         var files = await BuildAsync(itemRate: 300, yangRate: 200, yangItem: true);
 
         var rows = files["drops"].Where(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() is 1 or 10)
-            .Select(d => (Item: d.GetProperty("item").GetUInt32(), Count: d.GetProperty("count").GetUInt32(), Chance: d.GetProperty("chance").GetDouble())).ToList();
-        rows.Should().Equal((10u, 1u, 7.5), (1u, 20u, 2.5)); // an item at x3, the yang of the table at x2 in its amount and x1 in its chance
+            .Select(d => (Item: d.GetProperty("item").GetUInt32(), Count: d.GetProperty("count").GetUInt32(), Rule: d.GetProperty("rule").GetString())).ToList();
+        // at x2: 10 -> 20 (drop group), 5 -> 10 (kill group), 3 -> 6 (level group); the item 10 keeps its count
+        rows.Should().BeEquivalentTo([(10u, 1u, "each"), (1u, 20u, "each"), (1u, 10u, "oneOf"), (1u, 6u, "fromLevel")]);
+        files["drops"].Single(d => d.TryGetProperty("monster", out var m) && m.GetUInt32() == 101 && d.GetProperty("item").GetUInt32() == 1 && d.GetProperty("rule").GetString() == "each")
+            .GetProperty("chance").GetDouble().Should().Be(2.5, "x1 in its chance: the rate of the items (x3) is not in it");
     }
 
     /// <summary>The grade of a spirit stone for every roll there is</summary>
@@ -243,6 +251,57 @@ public sealed class WikiExportTests : IDisposable
         places[9001].Areas.Should().Be(1);
     }
 
+    /// <summary>The map is 768 cells wide and 76800 units, so a cell of the grid is 1536 units. Only when asked for, and without the single place of a metin.</summary>
+    [Fact]
+    public async Task SpotsAreWholeCellsOfTheGridAsync()
+    {
+        Fill();
+        (await BuildAsync()).Should().NotContainKey("spots");
+        // the group of 10,11 touches the first cell; the wolf of 384,385 four; the seller is one point, and gets a whole cell
+        (await BuildAsync(spots: true))["spots"].Select(s => s.ToString()).Should().Equal(
+            """{"map":7,"left":0,"top":0,"width":1536,"height":3072,"respawnMin":30,"respawnMax":30,"monsters":[{"monster":101,"count":1.5}]}""",
+            """{"map":7,"left":69120,"top":0,"width":1536,"height":1536,"respawnMin":0,"respawnMax":0,"monsters":[{"monster":9001,"count":1}]}""",
+            """{"map":7,"left":36864,"top":36864,"width":3072,"height":3072,"respawnMin":90,"respawnMax":90,"monsters":[{"monster":101,"count":1}]}""");
+    }
+
+    /// <summary>Spawns on the same cells are one row, and nothing is off the grid or outside the map, whatever the file says.</summary>
+    [Fact]
+    public async Task NoPointCanBeReadBackFromTheSpotsAsync()
+    {
+        Fill();
+        // all over the map and past its edges, with every kind of range
+        Write("maps/secret_folder/regen.txt", string.Concat(Enumerable.Range(0, 400).Select(n =>
+            $"m\t{n * 37 % 820 - 20}\t{n * 91 % 820 - 20}\t{n % 3 * 9}\t{n % 40}\t0\t0\t{n % 90 + 1}s\t100\t1\t101\n")) +
+            "m\t20\t20\t2\t2\t0\t0\t30s\t100\t1\t101\nm\t21\t22\t1\t3\t0\t0\t95s\t100\t1\t101\n");
+        var spots = (await BuildAsync(spots: true))["spots"].Where(s => s.GetProperty("monsters")[0].GetProperty("monster").GetUInt32() == 101)
+            .Select(s => (Left: Of(s, "left"), Top: Of(s, "top"), Width: Of(s, "width"), Height: Of(s, "height"), Longest: Of(s, "respawnMax"), Count: s.GetProperty("monsters")[0].GetProperty("count").GetDouble())).ToList();
+        spots.Should().OnlyContain(s => s.Left % 1536 == 0 && s.Top % 1536 == 0 && s.Width % 1536 == 0 && s.Height % 1536 == 0);
+        spots.Should().OnlyContain(s => s.Left >= 0 && s.Top >= 0 && s.Width > 0 && s.Height > 0 && s.Left + s.Width <= 76800 && s.Top + s.Height <= 76800);
+        spots.Select(s => (s.Left, s.Top, s.Width, s.Height)).Should().OnlyHaveUniqueItems();
+        spots.Sum(s => s.Count).Should().Be(402);
+        var joined = spots.Single(s => (s.Left, s.Top, s.Width, s.Height) == (1536, 1536, 1536, 1536));
+        joined.Count.Should().BeGreaterThanOrEqualTo(2);
+        joined.Longest.Should().Be(95);
+
+        static int Of(JsonElement spot, string name) => spot.GetProperty(name).GetInt32();
+    }
+
+    /// <summary>
+    /// A boss with two points on the same cells has a single place too, its guards would give it away, and what then only one place has goes with them.
+    /// </summary>
+    [Fact]
+    public async Task ABossAndItsGuardsHaveNoSpotAsync()
+    {
+        Fill();
+        File.Delete(Path.Combine(Data, "maps/secret_folder/stone.txt"));
+        Write("group.txt", "Group\ta\n{\n\tLeader\tx\t8001\n\tVnum\t50\n\t1\tx\t102\n\t2\tx\t101\n}\n");
+        // the boss with its guards twice on the same cells; a guard elsewhere, now alone; the wolves are in two more places
+        Write("maps/secret_folder/regen.txt", "g\t100\t100\t1\t1\t0\t0\t30s\t100\t1\t50\ng\t101\t101\t1\t1\t0\t0\t30s\t100\t1\t50\nm\t300\t300\t0\t0\t0\t0\t30s\t100\t1\t102\n" +
+            "m\t500\t500\t0\t0\t0\t0\t30s\t100\t1\t101\nm\t600\t600\t0\t0\t0\t0\t30s\t100\t1\t101\n");
+        var spots = (await BuildAsync(spots: true))["spots"].Where(s => s.GetProperty("monsters")[0].GetProperty("monster").GetUInt32() != 9001).ToList();
+        spots.Select(s => (s.GetProperty("left").GetInt32() / 1536, s.GetProperty("monsters").ToString())).Should().Equal((32, """[{"monster":101,"count":1}]"""), (39, """[{"monster":101,"count":1}]"""));
+    }
+
     /// <summary>The chances of the export are the ones the game draws: a draw of the group for every number there is.</summary>
     [Fact]
     public void TheShareOfAnItemIsTheOneOfTheDraws()
@@ -332,6 +391,11 @@ public sealed class WikiExportTests : IDisposable
         first["notes"].Should().Be("mine");
         (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
         Read().Where(f => f.Key != "export").Should().BeEquivalentTo(first.Where(f => f.Key != "export"));
+        (await Program.RunAsync([_server, target, "--include-spots"], TextWriter.Null, TextWriter.Null)).Should().Be(0);
+        Read()["export"].Should().Contain("\"spots\":");
+        // without them again, the file of that run goes away
+        (await Program.RunAsync([_server, target], TextWriter.Null, TextWriter.Null)).Should().Be(0);
+        Read().Should().NotContainKey("spots");
         first["export"].Should().Contain("\"format\":1").And.Contain("\"monsters\":1").And.Contain("\"includesUnobtainable\":false");
         string.Concat(first.Values).Should().NotContainAny("secret_folder", "other_folder", "hidden", Environment.UserName, "wiki-export-");
 

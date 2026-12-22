@@ -47,9 +47,9 @@ public class SpawnCommand : ICommandHandler<SpawnCommandOptions>
             var x = context.Player.PositionX + RandomNumberGenerator.GetInt32(-1500, 1501);
             var y = context.Player.PositionY + RandomNumberGenerator.GetInt32(-1500, 1501);
 
-            var map = _world.GetMapAt((uint)x, (uint)y);
+            var map = context.Player.Map; // the map he stands in, which a copy shares the coordinates of
 
-            if (map is null)
+            if (map is null || !map.IsPositionInside(x, y)) // near an edge the random point can fall outside it
             {
                 context.Player.SendText(Texts.Gm.MapNotFound);
                 return Task.CompletedTask;

@@ -49,7 +49,7 @@ level 5 on that item type and — means it is not drawn.
 | Bonus (`EApplyType`) | Weight | Lv. 1–5 | Where it is drawn |
 |---|---|---|---|
 | Strong against animals, orcs, mystics, undead and devils (`ATTACK_BONUS_ANIMAL`/`ORC`/`MILGYO`/`UNDEAD`/`DEVIL`) | 10 each | 2/4/6/10/20 % | Weapon, Wrist, Head, Shield, Ear |
-| Strong against half-humans (`ATTACK_BONUS_HUMAN`) | 4 | 1/2/3/5/6 % | Weapon, Wrist, Head, Shield, Ear |
+| Strong against half-humans (`ATTACK_BONUS_HUMAN`) | 4 | 1/2/3/5/10 % | Weapon, Wrist, Head, Shield, Ear |
 | Attack value (`ATT_GRADE_BONUS`) | 6 | 5/10/15/30/50 | Body |
 | Cast speed (`CAST_SPEED`) | 6 | 2/4/6/10/20 % | Weapon, Body |
 | Attack speed (`ATTACK_SPEED`) | 4 | 1/2/3/5/8 % | Foots, Head |
@@ -108,12 +108,11 @@ at the maximum level of that piece.
    - Level 5 is rare: 1 % on the switch with 76014 and 15 % on the normal switch. A set with 30 %
      critical costs a lot.
    - The soft cap on normal hits (BAL-06, section 4.4) holds the peak.
-3. **Bonus against half-humans at 6 % at most per piece and with a low weight (4).**
-   - Added up over the five pieces where it can be drawn, it gives 30 % at most. There is no rare one against humans.
-   - The summed cap of 30 % against class and human (section 4.4) **does not exist in the code yet**: the
-     `CalculateAttackBonus` does not cap any point. Until then, the table holds the total.
-   - Future work (BAL-15 in the backlog): apply the 30 % cap when the point is read and then
-     raise the maximum to the classic (1/2/3/5/10 %).
+3. **Bonus against half-humans at the classic values (1/2/3/5/10 %) and with a low weight (4).**
+   - Added up over the five pieces where it can be drawn, it gives 50 % at most. There is no rare one against humans.
+   - **There is no cap** on the bonuses against class and human, or on the resistances to class (owner's decision:
+     whoever has the better equipment wins, as in the original). `CalculateAttackBonus` and `GetPoint` count the sum in
+     full; the weight of 4 and the odds of level 5 are what keep the top rare.
 4. **No bonus against class (`ATTACK_BONUS_WARRIOR`…) or class resistances in 1–5 or in the
    rare ones.**
    - In the classic they came from specific items and not from the draw.
@@ -138,6 +137,39 @@ at the maximum level of that piece.
 
    The "% of the total" values of the recent rare ones became fixed values.
 
+## Highest sums with no caps (from our tables)
+
+With no cap on the bonuses of the equipment (owner's decision), what a character can reach **from the draw tables of this
+folder** (`data/item_attr.txt`, `data/item_attr_rare.txt`) is the best level of each bonus on every piece that can carry it. One
+piece never carries the same bonus twice (an apply the item already has is not drawn), so the sum is one value per piece.
+
+| Point | Pieces that can carry it (level 5 values) | Highest sum from the tables | Reaches 100? |
+|---|---|---|---|
+| `BLOCK` | shield: 15 % (not in the rare table) | **15 %** | No |
+| `DODGE` | shoes 15 % + helmet 15 % (not in the rare table) | **30 %** | No |
+| `RESIST_WARRIOR`, `RESIST_ASSASSIN`, `RESIST_SURA`, `RESIST_SHAMAN` (class) | none: no class resistance is drawn (decision 4) | **0 %** | No |
+| `RESIST_SWORD`, `RESIST_TWO_HAND`, `RESIST_DAGGER`, `RESIST_BELL`, `RESIST_FAN`, `RESIST_BOW` (weapon type, one each) | body, shoes, neck and ear: 15 % each | **60 %** | No |
+| `RESIST_FIRE`, `RESIST_ELEC`, `RESIST_WIND` (element, one each) | body, wrist, helmet: 15 % each | **45 %** | No |
+| `RESIST_MAGIC` | body, wrist, helmet: 15 % each (the rare 8 % on the body is lower) | **45 %** | No |
+
+So **no point that makes a hit miss, or that cuts a class's damage to nothing, reaches 100 from the tables**: block 15 and
+dodge 30 are the two that decide a hit, and the class resistance is 0. The sash cannot change that: it absorbs only from a weapon
+or body armour (20 % of the value), and neither carries block, dodge or a class resistance.
+
+What 100 does: block or dodge at 100 or more always misses (the roll is 1 to 100, at or below the point). A resistance at 100 or
+more (class, or weapon type, bow or magic on a skill) cuts the hit to 0 or under it, and then the rule for any hit under 3 gives a scratch of 1
+to 5: it never stops the hit and never heals (pinned in `AttackBonusTests` and `SkillDamageTests`). Weapon-type resistance is not applied to normal hits yet.
+
+What the tables do **not** cover, and so what could push a sum higher (all data we do not ship):
+- `BLOCK`, `DODGE` and class resistances written into an `item_proto` of a pack (the proto applies of costumes, set pieces,
+  rings and special items);
+- the item bonus of a metin stone put in a socket;
+- passive and buff skills that add to the point (the ninja's dodge skills, for one).
+
+The server counts all of these in the same point without a limit, so the only way to know the highest real value of a server is to read
+its own `item_proto`, stones and skill data. The `/state` command shows the sum of a character. A report that lists the sum of the
+three points over the protos of a pack is a small tool to write when a pack is chosen.
+
 ## Sources
 
 - Official Metin2 wiki (Gameforge), page "Bonuses", consulted on 20 Dec 2026:
@@ -148,7 +180,6 @@ at the maximum level of that piece.
   - `BLOCK` at level 4 and 5: the wiki gives 6 % and 8 %; we use 10 % and 15 %, because the wiki itself
     lists 15 % in the sequence.
   - `MAX_HP`: the wiki does not give level 5, so the maximum level is 4.
-  - `ATTACK_BONUS_HUMAN` at level 5: the wiki gives 10 %; we use 6 % until there is the 30 % cap (decision 3).
 - The weights and the rare values per item type are ours. They come from the analysis in
   `docs/design/game-loop-and-balance.md` (sections 4.3 and 4.4) and from the probabilities of
   adding and switching that are already in the code.

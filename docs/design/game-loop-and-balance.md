@@ -594,7 +594,7 @@ sura); time to die from 4.8 s (dagger ninja) to 8.2 s (mental warrior).
   defense, **+9 armor does not stop them**: only magic resistance and bonuses against classes.
 - The dagger ninja against the mental warrior (14.9 s) is the worst matchup: Strong Body's defense
   takes away almost all the damage of the fast hits.
-- The time to kill (5 to 15 s) is already short. With 30 % bonus against class, 20 % critical on
+- The time to kill (5 to 15 s) is already short. With bonus against class (30 % in this example), 20 % critical on
   hits and a 19 % sash, it drops to 2 to 6 s, and PvP becomes about who hits first.
 
 ### 4.3 Known imbalances of the original and divergences of our server
@@ -608,7 +608,8 @@ sura); time to die from 4.8 s (dagger ninja) to 8.2 s (mental warrior).
 4. Penetration adds the victim's defense: the more tank, the more penetration hurts. On a tank
    with 500 defense, 20 % penetration is worth +100 average damage per hit.
 5. Bonus against class and resistance to class stack without a cap (against human, against warrior,
-   resistance to warrior). PvP is decided by equipment.
+   resistance to warrior). PvP is decided by equipment. **We keep it: owner's decision** (no cap on any bonus of the
+   equipment; whoever has the better equipment wins).
 6. Stun and slow without diminishing returns: control chains of the DM sura and the
    healing shaman.
 7. Sash and Dragon stones: the sash at 25 % gives a quarter of a second weapon with the bonuses. It is the biggest
@@ -644,8 +645,8 @@ To get there, when the systems are implemented:
   to 20 %). A 25 % sash only if telemetry shows that the end game needs one more step.
   Absorbed bonuses count in PvP, but the absorbed bonus against class is limited to the same cap
   as items (below).
-- **Bonus against class and against human:** summed cap of 30 % on attack and 30 % resistance to
-  each class. The cap applies when the point is read, like S2-05's limits on points.
+- **Bonus against class and against human:** **no cap**, neither on the attack nor on the resistance to each class,
+  and none on block and dodge (owner's decision: whoever has the better equipment wins). The sash's 20 % above stays.
 - **Critical and penetration:** soft cap also on normal hits (the same as skills). This is the
   only point where I deliberately depart from the original: it cuts the peak of the hit builds without
   touching skills.
