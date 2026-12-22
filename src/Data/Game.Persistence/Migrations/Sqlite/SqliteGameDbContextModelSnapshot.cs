@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222163559_AddMarket";
+    public override string LastMigrationId => "20261222183629_AddNameScrubs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -737,6 +737,25 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("State", "EndsAt");
 
                 b.ToTable("MarketListings");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("PendingNameScrubs");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

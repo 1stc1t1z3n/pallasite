@@ -544,6 +544,47 @@ public sealed partial class ManagementAccountsTests : IDisposable
         after.Should().OnlyContain(x => x.EndsWith("404", StringComparison.Ordinal), "an erased account is as one that never existed: " + string.Join("; ", after));
     }
 
+    /// <summary>A cancel after the erasure took the account (a claim in force, or one cut half way) is refused, not accepted and ignored</summary>
+    [Fact]
+    public async Task ACancelAfterTheWorkWasClaimed_IsRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        using var site = Http(Site);
+        await server.CreateAccountAsync("reclamada");
+        var id = await AccountIdAsync(server, "reclamada");
+        await using (var scope = server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.Where(a => a.Id == id).ExecuteUpdateAsync(s => s
+                .SetProperty(a => a.DeletionDueAt, DateTime.UtcNow.AddMinutes(-1)).SetProperty(a => a.DeletionClaimedUntil, DateTime.UtcNow.AddMinutes(-30)), ct);
+
+        var answer = await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/deletion/cancel", new { password = TestServer.Password, playerAddress = Address() }, ct);
+
+        (await ResultAsync(answer, ct)).Should().Be("deletion-claimed");
+        await using var read = server.Services.CreateAsyncScope();
+        (await read.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking().SingleAsync(a => a.Id == id, ct)).DeletionDueAt.Should().NotBeNull("nothing was cancelled");
+    }
+
+    /// <summary>A cancel followed by a new request starts the 30 days again: the account is closed to the game for the whole time, so there is nothing to gain by looping</summary>
+    [Fact]
+    public async Task ACancelFollowedByANewRequest_StartsTheThirtyDaysAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await StartAsync();
+        using var site = Http(Site);
+        await server.CreateAccountAsync("repete");
+        var id = await AccountIdAsync(server, "repete");
+        async Task<JsonElement> PostAsync(string path) => await (await site.PostAsJsonAsync($"/management/v1/accounts/mine/{id}/{path}",
+            new { password = TestServer.Password, playerAddress = Address() }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        await using (var scope = server.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.Where(a => a.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.DeletionDueAt, DateTime.UtcNow.AddDays(1)), ct); // 29 days gone
+
+        (await PostAsync("deletion/cancel")).GetProperty("result").GetString().Should().Be("cancelled");
+        var again = await PostAsync("deletion");
+
+        again.GetProperty("dueUtc").GetDateTime().Should().BeCloseTo(DateTime.UtcNow.AddDays(30), TimeSpan.FromMinutes(1));
+    }
+
     [Fact]
     public async Task TheCaps_DoNotDependOnTheAddressTheSiteDeclaresAsync()
     {

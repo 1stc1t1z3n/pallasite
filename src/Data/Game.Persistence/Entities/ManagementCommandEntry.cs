@@ -22,7 +22,7 @@ public class ManagementCommandEntry
     [StringLength(64)] public required string AuthorId { get; init; }
     [StringLength(64)] public required string AuthorName { get; init; }
     [StringLength(64)] public required string Permission { get; init; }
-    [StringLength(500)] public required string Reason { get; init; }
+    [StringLength(500)] public required string Reason { get; set; }
     public int? Channel { get; init; }
     public DateTime ExpiresAt { get; init; }
     public long AuditSeq { get; init; }
