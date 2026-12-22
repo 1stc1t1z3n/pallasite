@@ -250,6 +250,27 @@ public class GuildOptions
 
     /// <summary>Seconds the client's name window may stay open: an answer after that is ignored</summary>
     public int NameWindowSeconds { get; set; } = 120;
+
+    /// <summary>Members a guild needs to declare, accept and start a war (the original's number)</summary>
+    public int WarMinMembers { get; set; } = 8;
+
+    /// <summary>Minutes a war runs (the original's number)</summary>
+    public int WarMinutes { get; set; } = 30;
+
+    /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
+    public int WarStartSeconds { get; set; } = 60;
+
+    /// <summary>Minutes a declaration waits for the answer before it runs out</summary>
+    public int DeclarationMinutes { get; set; } = 5;
+
+    /// <summary>Minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war</summary>
+    public int DeclareCooldownMinutes { get; set; } = 10;
+
+    /// <summary>Ladder points of a new guild</summary>
+    public int LadderStart { get; set; } = 1000;
+
+    /// <summary>Hours in which a repeat war of the same two guilds gives the winner half the ladder gain</summary>
+    public int LadderRepeatHours { get; set; } = 12;
 }
 
 public class DropOptions

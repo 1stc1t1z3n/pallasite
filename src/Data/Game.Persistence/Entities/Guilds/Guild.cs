@@ -19,6 +19,13 @@ public class Guild
     public ushort MaxMemberCount { get; set; }
     public uint Gold { get; set; }
 
+    /// <summary>Ladder points: a guild needs more than zero to fight a war (docs/design/guild-wars.md)</summary>
+    public int LadderPoints { get; set; } = 1000;
+
+    public uint Wins { get; set; }
+    public uint Draws { get; set; }
+    public uint Losses { get; set; }
+
     public ICollection<GuildMember> Members { get; set; } = null!;
     public ICollection<GuildRank> Ranks { get; set; } = null!;
     public ICollection<GuildNews> News { get; set; } = null!;

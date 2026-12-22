@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222013256_AddFriends";
+    public override string LastMigrationId => "20261222024142_AddGuildWars";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -175,14 +175,23 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("datetime(6)")
                     .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
 
+                b.Property<uint>("Draws")
+                    .HasColumnType("int unsigned");
+
                 b.Property<uint>("Experience")
                     .HasColumnType("int unsigned");
 
                 b.Property<uint>("Gold")
                     .HasColumnType("int unsigned");
 
+                b.Property<int>("LadderPoints")
+                    .HasColumnType("int");
+
                 b.Property<byte>("Level")
                     .HasColumnType("tinyint unsigned");
+
+                b.Property<uint>("Losses")
+                    .HasColumnType("int unsigned");
 
                 b.Property<ushort>("MaxMemberCount")
                     .HasColumnType("smallint unsigned");
@@ -199,6 +208,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("datetime(6)")
                     .HasDefaultValueSql("(CAST(CURRENT_TIMESTAMP AS DATETIME(6)))");
+
+                b.Property<uint>("Wins")
+                    .HasColumnType("int unsigned");
 
                 b.HasKey("Id");
 
@@ -286,6 +298,64 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
+            {
+                var id = b.Property<uint>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int unsigned");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<DateTime>("DeclaredAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("DeclaredBy")
+                    .HasColumnType("int unsigned");
+
+                b.Property<DateTime?>("EndedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime?>("EndsAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<uint>("GuildAId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<uint>("GuildBId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("ScoreA")
+                    .HasColumnType("int");
+
+                b.Property<int>("ScoreB")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("StartsAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<byte>("Status")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("Type")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<uint?>("WinnerId")
+                    .HasColumnType("int unsigned");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GuildBId");
+
+                b.HasIndex("Status");
+
+                b.HasIndex("GuildAId", "GuildBId");
+
+                b.ToTable("GuildWars");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
@@ -993,6 +1063,25 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
 
                 b.Navigation("Guild");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildA")
+                    .WithMany()
+                    .HasForeignKey("GuildAId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildB")
+                    .WithMany()
+                    .HasForeignKey("GuildBId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("GuildA");
+
+                b.Navigation("GuildB");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>

@@ -103,6 +103,7 @@ public class GuildManager : IGuildManager
             Name = name,
             OwnerId = leaderId,
             Level = 1,
+            LadderPoints = _options.LadderStart,
             CreatedAt = Now,
             UpdatedAt = Now,
             Members = withLeader
