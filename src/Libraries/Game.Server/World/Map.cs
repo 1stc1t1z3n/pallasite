@@ -151,6 +151,7 @@ public class Map : IMap, IMovementTerrain
     {
         if (_emptied) return;
         _emptied = true;
+        StopSpawning();
         foreach (var entity in _entities)
         {
             if (entity is not IPlayerEntity) DespawnEntity(entity);

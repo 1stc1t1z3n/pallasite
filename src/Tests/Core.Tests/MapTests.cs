@@ -660,6 +660,25 @@ public class MapTests
     }
 
     [Fact]
+    public async Task EmptyingTheMapForClosing_LeavesNoTryOfTheMissingMembersBehindAsync()
+    {
+        var calls = 0;
+        _ground = _ => calls++ == 0 ? EMapAttributes.NONE : EMapAttributes.BLOCK;
+        _spawnPoints = [WideGroupPoint()];
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        await _map.InitializeAsync();
+        _world.Update(Tick());
+        _events.Count.Should().BeGreaterThan(0);
+
+        _map.EmptyForClosing();
+
+        _events.Count.Should().Be(0, "a closed copy keeps nothing alive in the event system");
+        _ground = _ => EMapAttributes.NONE;
+        await RunAsync(20_000);
+        _map.Entities.Should().BeEmpty("the leader went with the close and nobody comes after");
+    }
+
+    [Fact]
     public async Task APointThatKeepsFindingNoGround_SaysSoOncePerHour_AndCountsOnceInTheMetricAsync()
     {
         _ground = _ => EMapAttributes.BLOCK;
