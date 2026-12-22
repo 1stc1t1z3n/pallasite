@@ -42,6 +42,7 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
@@ -51,6 +52,8 @@ public static class ServiceExtensions
             .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0,
                 "Game:Battle:MobDamageRate and Game:Battle:ElementApplyCap cannot be negative")
             .Validate(o => o.Battle.RefusedAttacksToKick > 0, "Game:Battle:RefusedAttacksToKick must be above 0")
+            .Validate(o => o.Battle.MaxKnockbackUnits is >= 100 and <= 2500 && o.Battle.MaxKnockbackMonsterUnits is >= 100 and <= 2500,
+                "Game:Battle:MaxKnockbackUnits and MaxKnockbackMonsterUnits must be between 100 and 2500")
             .Validate(o => o.Battle.AttackAbuseMargin >= 0, "Game:Battle:AttackAbuseMargin cannot be negative")
             .Validate(o => o.Battle.FastAttacksToKick >= 0, "Game:Battle:FastAttacksToKick cannot be negative")
             .Validate(o => o.Battle.SpeedHackLimitBonus is > 0 and <= 10_000_000,

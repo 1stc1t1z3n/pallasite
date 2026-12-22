@@ -332,7 +332,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The map World.SpawnEntity put this player on: <see cref="Entity.Map"/> is only set by that map's next update</summary>
     internal IMap? SpawnedOn { get; set; }
 
-    /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncPosition"/>). On the tick</summary>
+    /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncRow"/>). On the tick</summary>
     internal Place? CopyPlace { get; set; }
 
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
@@ -723,8 +723,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RecalculateEquipmentBonus(); // the load puts the equipment on without OnSlotChanged
         await QuickSlotBar.LoadAsync();
         RecalculateMaxHpSp();
-        Health = (int)GetPoint(EPoint.MAX_HP); // todo: cache hp of player
-        Mana = (int)GetPoint(EPoint.MAX_SP);
+        _savedLife = (Player.Health, Player.Mana);
+        _lifeToRestore = true;
+        RestoreLife(); // within the maximum without the affects; again once they are back (RestoreAffects)
         await LoadPermGroupsAsync();
         await Skills.LoadAsync();
         // after the flush above: what the last session saved (the logout or the warp) is committed
@@ -954,7 +955,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         };
 
         // The position stays where the player is seen until it leaves (it may still be walking); every save from now
-        // on writes the destination (SyncPosition)
+        // on writes the destination (SyncRow)
         WarpTo = (x, y);
 
         // Never waited for here (S1-02): the caller goes on and the rest runs on the tick, between its awaits
@@ -2620,7 +2621,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 // (World.DespawnPlayerAsync) gets here, and it runs there (S1-60, S1-53)
                 Skills.Save();
                 SaveAffects();
-                SyncPosition();
+                SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);
                 try
@@ -2691,7 +2692,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             throw new DeadLetterException("A change of this player was refused before (write-behind dead letter)");
         }
 
-        SyncPosition();
+        SyncRow();
         await _writeBehind.SavePlayerCommittedAsync(Player, _session);
     }
 
@@ -2715,13 +2716,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
-        SyncPosition();
+        SyncRow();
         _writeBehind?.SavePlayer(Player, _session);
-
     }
 
-    // the exit first: inside a copy the position is the original map's coordinates, and the database must never have it
-    private void SyncPosition() => (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
+    // What the row takes from the entity at each save. The exit first: inside a copy the position is the original map's
+    // coordinates, and the database must never have it. The life and the SP too, so a warp or a relogin does not heal
+    // (a dead player is saved with no life: the load gives it all back, as before)
+    private void SyncRow()
+    {
+        (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
+        (Player.Health, Player.Mana) = (Dead ? 0 : Health, Mana);
+    }
 
     /// <summary>
     /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not
@@ -2858,8 +2864,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal static Task QueueTradeAsync(PlayerEntity first, PlayerEntity second,
         IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items, Pallasite.Game.Persistence.Entities.MarketSale? sale = null)
     {
-        first.SyncPosition();
-        second.SyncPosition();
+        first.SyncRow();
+        second.SyncRow();
         return first._writeBehind?.QueueTradeAsync(items, first.Player, first._session, second.Player,
             second._session, sale) ?? Task.CompletedTask;
     }
@@ -3832,7 +3838,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     public void RestoreAffects()
     {
-        if (_loadedAffects is not { } saved) return;
+        if (_loadedAffects is { } saved) PutBack(saved);
+
+        // after a load only, with or without affects: the maximum is final now (the passives came with the skills)
+        if (!_lifeToRestore) return;
+        _lifeToRestore = false;
+        RestoreLife();
+        this.SendPoints();
+    }
+
+    private void PutBack(AffectData[] saved)
+    {
         foreach (var a in saved)
         {
             if (a.Type >= PlayerSkills.CooldownRowBase)
@@ -3845,6 +3861,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         _loadedAffects = null; // from now on every change is saved
+    }
+
+    private (long Health, long Mana) _savedLife;
+    private bool _lifeToRestore;
+
+    /// <summary>
+    /// The life and the SP of the last save, within the maximum the equipment and the affects give now (it may be less
+    /// than at the save: a level, an item or an affect less). Life at least 1. Who was saved dead (no life) comes back
+    /// with all of both, the rule from before the life was kept. A new character is created with the maximum of its
+    /// class at level 1 (PlayerManager).
+    /// </summary>
+    private void RestoreLife()
+    {
+        var (maxHp, maxSp) = ((long)GetPoint(EPoint.MAX_HP), (long)GetPoint(EPoint.MAX_SP));
+        var (hp, sp) = _savedLife;
+        (Health, Mana) = hp <= 0 ? (maxHp, maxSp) : (Math.Clamp(hp, 1, Math.Max(1, maxHp)), Math.Clamp(sp, 0, maxSp));
     }
 
     /// <summary>
