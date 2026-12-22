@@ -97,7 +97,7 @@ that needs it:
 | Missing | Today | Who needs it first |
 |---|---|---|
 | **Quests** | A feature can bring one, but the class `Quest` is in `Game.Server`, so the feature references the server and not only the contract | A daily quest, a conversation with an NPC |
-| **Tables of its own** | There is one `GameDbContext` with the migrations of three databases. A few numbers per player fit in the state of a quest (`QuestState`); rows do not fit anywhere | The friends list, when it becomes a feature |
+| **Tables of its own** | There is one `GameDbContext` with the migrations of three databases. Numbers of a character and their rankings are in `IScores`; other rows do not fit anywhere | The friends list, when it becomes a feature |
 | **Using up an item** | `UseOneAsync` spends an item and saves its effect together, or neither. It is internal to `PlayerEntity`, and an item with an effect of its own is a branch in `ItemUseHandler` | A new item effect |
 
 ## Consequences

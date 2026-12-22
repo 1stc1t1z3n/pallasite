@@ -71,8 +71,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
     internal DateTimeOffset GuildCommandUntil { get; set; }
 
-    /// <summary>Can open a private shop: <see cref="CanStartTrade"/> (which also says no shop and no trade is open)</summary>
-    internal bool CanOpenShop => CanStartTrade;
     public IQuickSlotBar QuickSlotBar { get; }
     public IPlayerSkills Skills { get; private set; }
     public IQuest? CurrentQuest { get; set; }
@@ -289,6 +287,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // read at login, put on at EnterGame (RestoreAffects); until then nothing saves the affects over them
     private AffectData[]? _loadedAffects;
     private long _lastDamagedTick; // Environment.TickCount64 snapshot, 0 = never damaged
+    private long _lastHitDealtTick; // the same, for the last hit this player landed on anybody
     private readonly IItemManager _itemManager;
     private readonly IJobManager _jobManager;
     private readonly IExperienceManager _experienceManager;
@@ -333,20 +332,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The map World.SpawnEntity put this player on: <see cref="Entity.Map"/> is only set by that map's next update</summary>
     internal IMap? SpawnedOn { get; set; }
 
-    /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncPosition"/>). On the tick</summary>
+    /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncRow"/>). On the tick</summary>
     internal Place? CopyPlace { get; set; }
 
     /// <summary>The place that put this player at its entry at the selection, until the spawn used or dropped it. On the tick</summary>
     internal Place? PutAtEntry { get; set; }
-
-    /// <summary>When this player last hit or was hit, on <see cref="HitClock"/> (null: never). On the tick</summary>
-    internal TimeSpan? LastFightAt { get; set; }
-
-    /// <summary>The player hit someone, or someone hit it: <see cref="InFight"/> says for how long</summary>
-    internal void MarkFight() => LastFightAt = HitClock;
-
-    /// <summary>A hit was given or taken in the last <paramref name="seconds"/> seconds</summary>
-    internal bool InFight(int seconds) => seconds > 0 && LastFightAt is { } at && HitClock - at < TimeSpan.FromSeconds(seconds);
 
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
     internal (int X, int Y)? WarpTo { get; private set; }
@@ -417,6 +407,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
         _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
+        _onlyCopied = _scope.ServiceProvider.GetService<IOnlyCopied>();
+        _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
@@ -736,8 +728,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RecalculateEquipmentBonus(); // the load puts the equipment on without OnSlotChanged
         await QuickSlotBar.LoadAsync();
         RecalculateMaxHpSp();
-        Health = (int)GetPoint(EPoint.MAX_HP); // todo: cache hp of player
-        Mana = (int)GetPoint(EPoint.MAX_SP);
+        _savedLife = (Player.Health, Player.Mana);
+        _lifeToRestore = true;
+        RestoreLife(); // within the maximum without the affects; again once they are back (RestoreAffects)
         await LoadPermGroupsAsync();
         await Skills.LoadAsync();
         // after the flush above: what the last session saved (the logout or the warp) is committed
@@ -750,6 +743,21 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
     }
+
+    /// <summary>In a duel right now (the market is not used)</summary>
+    internal bool InDuel => _pvp.IsDueling(this);
+
+    /// <summary>Milliseconds since this player last hit or was hit (a very large number when never)</summary>
+    internal long MsSinceLastHit
+    {
+        get
+        {
+            var last = Math.Max(_lastDamagedTick, _lastHitDealtTick);
+            return last == 0 ? long.MaxValue : Environment.TickCount64 - last;
+        }
+    }
+
+    internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
 
     internal static readonly TimeSpan SafeZoneNoticeInterval = TimeSpan.FromSeconds(3);
     private TimeSpan? _lastSafeZoneNotice;
@@ -964,7 +972,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         };
 
         // The position stays where the player is seen until it leaves (it may still be walking); every save from now
-        // on writes the destination (SyncPosition)
+        // on writes the destination (SyncRow)
         WarpTo = (x, y);
 
         // Never waited for here (S1-02): the caller goes on and the rest runs on the tick, between its awaits
@@ -1144,8 +1152,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    /// <summary>Another client's sync (knockback) also moves the start of this client's movement check</summary>
-    internal override void Sync(int x, int y) => Place(x, y);
+    /// <summary>Another client's sync (knockback) moves the start of this client's movement check, as a push does: the budget is kept, not filled again</summary>
+    internal override void Sync(int x, int y) => PushTo(x, y);
+
+    /// <summary>A push of the server: the movement check goes on from the new place, with the budget it had (see <see cref="MovementValidator.Pushed"/>)</summary>
+    internal override void PushTo(int x, int y)
+    {
+        _simulation?.AssertTick();
+        Stop();
+        var (fromX, fromY) = (PositionX, PositionY);
+        PositionX = x;
+        PositionY = y;
+        _putHere = true; // no portal takes who was pushed on it
+        _movement.Pushed(fromX, fromY, x, y, Connection.Server.Clock.Elapsed.TotalMilliseconds);
+    }
 
     /// <summary>S2-08: refused syncs forgiven so far (as the original, never reset). Tick only.</summary>
     internal int SyncHackCount { get; set; }
@@ -1161,6 +1181,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         PositionX = x;
         PositionY = y;
+        _putHere = true; // no portal takes who did not walk to it
 
         // Reset movement info
         Stop();
@@ -1547,12 +1568,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             if (Mana < 5) return;
             Mana -= 5;
-            this.SendPoints();
+            this.SendPointChange(EPoint.SP, -5);
         }
 
         var damage = ArrowDamage(victim, bow, arrow, distance);
         UseArrow(arrows);
-        damage = (int)(damage * (100 - (long)victim.GetPoint(EPoint.RESIST_BOW)) / 100);
 
         // the victim may dodge it (S2-37): its Damage rolls
         victim.Damage(this, EDamageType.NORMAL_RANGE, Math.Max(0, damage));
@@ -1563,7 +1583,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// the attacker's defence bonus (the melee hit uses the victim's), and nothing is added for a party: no party
     /// attack bonus yet.
     /// </summary>
-    internal int ArrowDamage(IEntity victim, ItemData bow, ItemData arrow, int distance, bool ignoreDefence = false)
+    internal int ArrowDamage(IEntity victim, ItemData bow, ItemData arrow, int distance, bool ignoreDefence = false,
+        bool resisted = true)
     {
         var gap = distance / 100 - 5 - GetBonus(EApplyType.BOW_DISTANCE);
         var percent = Math.Min(100, 100 - gap * 5);
@@ -1576,6 +1597,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         attack += bow.Values[5] * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
+        // the resistance to arrows before the defence, where a ranged skill takes it (a skill's own path does it after)
+        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Entity.Resist(victim, EPoint.RESIST_BOW));
 
         var defence = ignoreDefence
             ? 0
@@ -2033,7 +2056,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             CheckExpiry();
         }
 
-        var hpOrSpChanged = false;
+        var (hpBefore, spBefore) = (Health, Mana);
+        bool hpChanged = false, spChanged = false;
 
         var maxHp = GetPoint(EPoint.MAX_HP);
         if (Health < maxHp && !Dead)
@@ -2054,7 +2078,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             {
                 var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
                 Health = Math.Min((int)maxHp, Health + 15 + (int)(maxHp * factor));
-                hpOrSpChanged = true;
+                hpChanged = true;
 
                 _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, HealthRegenInterval);
             }
@@ -2072,7 +2096,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             {
                 var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
                 Mana = Math.Min((int)maxSp, Mana + 15 + (int)(maxSp * factor));
-                hpOrSpChanged = true;
+                spChanged = true;
 
                 _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, ManaRegenInterval);
             }
@@ -2080,17 +2104,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (HpRecovery > 0 || SpRecovery > 0)
         {
-            RecoverFromPotions(ctx, ref hpOrSpChanged);
+            RecoverFromPotions(ctx, ref hpChanged, ref spChanged);
         }
 
-        if (hpOrSpChanged)
-        {
-            this.SendPoints();
-        }
+        // the regeneration and the potions move the life and the SP only: a packet for each that moved
+        if (hpChanged) this.SendPointChange(EPoint.HP, Health - hpBefore);
+        if (spChanged) this.SendPointChange(EPoint.SP, Mana - spBefore);
     }
 
     /// <summary>Each second the pools give back 7 % of the maximum at most; full, they empty</summary>
-    private void RecoverFromPotions(TickContext ctx, ref bool changed)
+    private void RecoverFromPotions(TickContext ctx, ref bool hpChanged, ref bool spChanged)
     {
         if (Dead)
         {
@@ -2113,7 +2136,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var step = Health >= maxHp ? HpRecovery : PlayerUtils.Potions.Step(HpRecovery, maxHp);
             if (Health < maxHp) Health = Math.Min(maxHp, Health + step);
             HpRecovery -= step;
-            changed = true;
+            hpChanged = true;
         }
 
         if (SpRecovery > 0)
@@ -2121,7 +2144,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var step = Mana >= maxSp ? SpRecovery : PlayerUtils.Potions.Step(SpRecovery, maxSp);
             if (Mana < maxSp) Mana = Math.Min(maxSp, Mana + step);
             SpRecovery -= step;
-            changed = true;
+            spChanged = true;
         }
     }
 
@@ -2609,9 +2632,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private async Task PersistAsync()
     {
+        await YangSettledAsync(); // a yang unit of the market is in flight: its outcome first
         // The logout save is a unit of its own, whatever flow began it (a kick or a close inside a write unit)
         _writeBehind?.DetachUnit();
-        if (_deadLettered)
+        if (_deadLettered || _yangUnknown)
         {
             return; // memory has a change the database refused; the next login reads the database
         }
@@ -2629,7 +2653,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 // (World.DespawnPlayerAsync) gets here, and it runs there (S1-60, S1-53)
                 Skills.Save();
                 SaveAffects();
-                SyncPosition();
+                SyncRow();
                 var playerManager = _scope.ServiceProvider.GetRequiredService<IPlayerManager>();
                 await playerManager.SetPlayerAsync(Player);
                 try
@@ -2686,11 +2710,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Queues the player row and waits for its commit; throws if it was refused or the player is dead-lettered</summary>
-    internal Task SavePlayerCommittedAsync()
+    internal async Task SavePlayerCommittedAsync()
     {
+        await YangSettledAsync();
+        if (_yangUnknown) throw new DeadLetterException("The outcome of a yang unit of this player is not known: nothing of it is written again");
         if (_writeBehind is null)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         if (_deadLettered)
@@ -2698,8 +2724,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             throw new DeadLetterException("A change of this player was refused before (write-behind dead letter)");
         }
 
-        SyncPosition();
-        return _writeBehind.SavePlayerCommittedAsync(Player, _session);
+        SyncRow();
+        await _writeBehind.SavePlayerCommittedAsync(Player, _session);
     }
 
     /// <summary>
@@ -2711,17 +2737,29 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // snapshot in the middle of a unit can be queued before it.
     internal void SavePlayerSnapshot()
     {
-        if (_deadLettered || _handedOver)
+        if (_deadLettered || _handedOver || _yangUnknown)
         {
             return; // see PersistAsync
         }
 
-        SyncPosition();
+        if (_yangFlight > 0 && !_assembling)
+        {
+            _snapshotDue = true; // a yang unit is in flight: one is written when its outcome is known
+            return;
+        }
+
+        SyncRow();
         _writeBehind?.SavePlayer(Player, _session);
     }
 
-    // the exit first: inside a copy the position is the original map's coordinates, and the database must never have it
-    private void SyncPosition() => (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
+    // What the row takes from the entity at each save. The exit first: inside a copy the position is the original map's
+    // coordinates, and the database must never have it. The life and the SP too, so a warp or a relogin does not heal
+    // (a dead player is saved with no life: the load gives it all back, as before)
+    private void SyncRow()
+    {
+        (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
+        (Player.Health, Player.Mana) = (Dead ? 0 : Health, Mana);
+    }
 
     /// <summary>
     /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not
@@ -2821,7 +2859,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// Can be in a trade now, and keep being: alive, in the world, not leaving (quit, warp, close), this session the
     /// live one for the database and the queue taking writes. Checked when a trade is accepted and again when it is done.
     /// </summary>
-    internal bool CanKeepTrade => Map is not null && CanReceiveReward;
+    internal bool CanKeepTrade => Map is not null && CanReceiveReward && !YangBusy;
 
     /// <summary>Alive, not leaving, this session the live one and the queue taking writes: what a quest reward needs</summary>
     internal bool CanReceiveReward =>
@@ -2846,7 +2884,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
 
-    /// <summary>Can start a trade: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
+    /// <summary>The old list of a trade, kept for the dungeon entry until it asks <see cref="WhyNot"/> and for the parity test: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade =>
         CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && OwnShop is null && Visiting is null && !Storage.IsActive;
 
@@ -2883,12 +2921,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// characters). No I/O; the task is the database's answer.
     /// </summary>
     internal static Task QueueTradeAsync(PlayerEntity first, PlayerEntity second,
-        IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items)
+        IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items, Pallasite.Game.Persistence.Entities.MarketSale? sale = null)
     {
-        first.SyncPosition();
-        second.SyncPosition();
+        first.SyncRow();
+        second.SyncRow();
         return first._writeBehind?.QueueTradeAsync(items, first.Player, first._session, second.Player,
-            second._session) ?? Task.CompletedTask;
+            second._session, sale) ?? Task.CompletedTask;
     }
 
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
@@ -3202,6 +3240,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task DropGoldAsync(uint amount)
     {
+        if (YangBusy)
+        {
+            this.SendText(Texts.Market.Busy);
+            return;
+        }
+
         var proto = _itemManager.GetItem(1);
 
         if (proto is null)
@@ -3760,7 +3804,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 if (Mana >= spCost)
                 {
                     Mana -= spCost;
-                    this.SendPoints();
+                    this.SendPointChange(EPoint.SP, -spCost);
                     if (--affect.SecondsLeft > 0) return OneSecond;
                 }
 
@@ -3853,7 +3897,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     public void RestoreAffects()
     {
-        if (_loadedAffects is not { } saved) return;
+        if (_loadedAffects is { } saved) PutBack(saved);
+
+        // after a load only, with or without affects: the maximum is final now (the passives came with the skills)
+        if (!_lifeToRestore) return;
+        _lifeToRestore = false;
+        RestoreLife();
+        this.SendPoints();
+    }
+
+    private void PutBack(AffectData[] saved)
+    {
         foreach (var a in saved)
         {
             if (a.Type >= PlayerSkills.CooldownRowBase)
@@ -3866,6 +3920,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         _loadedAffects = null; // from now on every change is saved
+    }
+
+    private (long Health, long Mana) _savedLife;
+    private bool _lifeToRestore;
+
+    /// <summary>
+    /// The life and the SP of the last save, within the maximum the equipment and the affects give now (it may be less
+    /// than at the save: a level, an item or an affect less). Life at least 1. Who was saved dead (no life) comes back
+    /// with all of both, the rule from before the life was kept. A new character is created with the maximum of its
+    /// class at level 1 (PlayerManager).
+    /// </summary>
+    private void RestoreLife()
+    {
+        var (maxHp, maxSp) = ((long)GetPoint(EPoint.MAX_HP), (long)GetPoint(EPoint.MAX_SP));
+        var (hp, sp) = _savedLife;
+        (Health, Mana) = hp <= 0 ? (maxHp, maxSp) : (Math.Clamp(hp, 1, Math.Max(1, maxHp)), Math.Clamp(sp, 0, maxSp));
     }
 
     /// <summary>

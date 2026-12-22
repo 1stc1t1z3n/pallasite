@@ -72,9 +72,12 @@ public class MovementOptions
     public long WarnRows { get; set; } = 50_000_000;
 
     /// <summary>Checked at the start: a wrong number here would delete nothing, or without a stop, and nobody would see it</summary>
-    public bool IsValid => RetentionDays >= 0 && BatchSize > 0 && Pause >= TimeSpan.Zero && Interval > TimeSpan.Zero;
+    public bool IsValid => RetentionDays is >= 0 and <= MaxRetentionDays && BatchSize > 0 && Pause >= TimeSpan.Zero && Interval > TimeSpan.Zero;
 
-    public const string Error = "Movements: RetentionDays and Pause cannot be negative, and BatchSize and Interval must be above 0";
+    /// <summary>The same upper limit as the log of the staff (<c>GmCommandLog:RetentionDays</c>): 100 years</summary>
+    public const int MaxRetentionDays = 36500;
+
+    public const string Error = "Movements: RetentionDays must be from 0 to 36500 and Pause cannot be negative, and BatchSize and Interval must be above 0";
 }
 
 /// <summary>Deletes the old lines of the log in batches; off unless <see cref="MovementOptions.RetentionDays"/> is set</summary>

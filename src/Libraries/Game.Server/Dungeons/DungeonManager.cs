@@ -18,7 +18,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null) : ILoadable, IDungeonGuards
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -43,6 +43,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     internal DungeonFile? Get(string id) => _byId.GetValueOrDefault(id);
 
     internal int RunningCount => _running.Count;
+
+    /// <summary>
+    /// The base map of a dungeon only exists to be copied: no portal and no NPC takes anybody there, the guard does. A map that is also the
+    /// guard's (the party gathers on it) stays open. Read after the files are, which is before the maps enter the world
+    /// </summary>
+    public bool IsOnlyCopied(string mapName) =>
+        _byId.Values.Any(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)) &&
+        !_byId.Values.Any(d => string.Equals(d.GuardMap, mapName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>For tests: the dungeons that were read, instead of the folder</summary>
     internal void Set(IEnumerable<DungeonFile> dungeons)

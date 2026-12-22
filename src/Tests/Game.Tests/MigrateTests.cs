@@ -230,6 +230,43 @@ public class MigrateTests(TestDatabases databases)
     }
 
     /// <summary>
+    /// The scores of the features (AR-04) join a database with characters, on each provider: nothing else changes, a score goes with its
+    /// character, and the migration goes down and up again. Rollback plan: the scores are lost, nothing else reads them.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task PlayerScores_UpAndDown_KeepTheCharactersAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var scores = migrations.FindIndex(x => x.EndsWith("_AddPlayerScores", StringComparison.Ordinal));
+        Assert.EndsWith("_AddMarketSales", migrations[scores - 1], StringComparison.Ordinal);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(migrations[scores - 1], ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.PlayerScores.Add(new PlayerScore { Feature = "arena", List = "points", PlayerId = 1, Value = 1016 });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(migrations[scores - 1], ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.PlayerScores.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        db.PlayerScores.Add(new PlayerScore { Feature = "arena", List = "points", PlayerId = 1, Value = 1000 });
+        await db.SaveChangesAsync(ct);
+        await db.PermissionUsers.Where(x => x.PlayerId == 1).ExecuteDeleteAsync(ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteDeleteAsync(ct);
+        Assert.Equal(0, await db.PlayerScores.CountAsync(ct));
+    }
+
+    /// <summary>
     /// The cells of a storage become unique. A database that already has two items in one cell is not refused: the older keeps the cell, the
     /// other is parked outside the grid (nothing is deleted), on each provider. The index then refuses a double cell, and the migration
     /// goes down and up again.
@@ -326,6 +363,33 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(0, await db.MarketListings.CountAsync(ct));
     }
 
+    /// <summary>The table of names waiting to leave the staff logs joins a database with data and goes away again, and the rest is kept</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task NameScrubs_UpAndDown_KeepsTheRestAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddNameScrubs", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 4321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.PendingNameScrubs.Add(new PendingNameScrub { Id = Guid.NewGuid(), Name = "Gone1", CreatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(1, await db.PendingNameScrubs.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.PendingNameScrubs.CountAsync(ct));
+    }
+
     /// <summary>The hold of a market listing on each provider: the database's clock, one winner, and a hold that is not let go opens by itself</summary>
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
@@ -355,6 +419,35 @@ public class MigrateTests(TestDatabases databases)
         Assert.Null(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, Guid.NewGuid(), 60)); // not the seller
         await Task.Delay(TimeSpan.FromSeconds(2), ct); // the hold of one second is over, by the clock of the database
         Assert.NotNull(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 60));
+    }
+
+    /// <summary>The sales table and the takes (ME3) join a database that has the market and go away again, on each provider</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task MarketSalesAndTakes_UpAndDown_KeepTheMarketAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddMarketSales", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        var seller = Guid.NewGuid();
+        db.MarketBalances.Add(new MarketBalance { AccountId = seller, Yang = 5_000_000_000, UpdatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(null, ct);
+        db.MarketSales.Add(new MarketSale { At = DateTime.UtcNow, Vnum = 1, Count = 1, Price = 100, SellerAccountId = seller, BuyerAccountId = Guid.NewGuid() });
+        db.MarketTakes.Add(new MarketTake { Id = Guid.NewGuid(), AccountId = seller, Yang = 10, EndsAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
     }
 
     [Theory]

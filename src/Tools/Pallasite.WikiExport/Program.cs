@@ -29,7 +29,7 @@ public static class Program
           <output-folder>  is created; the files of an older export are replaced and nothing else is touched.
                            It cannot be the server's folder, inside it, or have it inside
           --include-unobtainable  also the items and skills no player can get by the data: not to be published
-          --include-spots  also where monsters appear, in cells of a fiftieth of the map, for a wiki that draws them. Bosses stay in
+          --include-spots  also where monsters appear, in cells of a fiftieth of the map, for a wiki that draws them. Bosses are left out
         """;
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -146,6 +146,8 @@ public static class Program
             .AddSingleton<ISpawnPointProvider, SpawnPointProvider>();
         services.AddLoadable<IItemManager, ItemManager>();
         services.AddLoadable<IMonsterManager, MonsterManager>();
+        services.AddSingleton<IStructuredFileProvider, StructuredFileProvider>();
+        services.AddLoadable<IAnimationManager, AnimationManager>();
         services.AddLoadable<ISkillManager, SkillManager>();
         services.AddLoadable<IDropProvider, DropProvider>();
         services.AddLoadable<RefineTables, RefineTables>();
@@ -175,7 +177,7 @@ public static class Program
         var groups = provider.GetRequiredService<ISpawnGroupProvider>();
         return (new WikiSource(
                 provider.GetRequiredService<IItemManager>(), ((ItemManager)provider.GetRequiredService<IItemManager>()).Items,
-                provider.GetRequiredService<IMonsterManager>().GetMonsters(), ((SkillManager)provider.GetRequiredService<ISkillManager>()).Skills,
+                provider.GetRequiredService<IMonsterManager>().GetMonsters(), provider.GetRequiredService<IAnimationManager>(), ((SkillManager)provider.GetRequiredService<ISkillManager>()).Skills,
                 provider.GetRequiredService<IDropProvider>(), provider.GetRequiredService<RefineTables>(), provider.GetRequiredService<ItemAttributeTables>(),
                 provider.GetRequiredService<INpcShopProvider>(), provider.GetRequiredService<IExperienceManager>(), maps,
                 // of a repeated number the last one counts, as in World

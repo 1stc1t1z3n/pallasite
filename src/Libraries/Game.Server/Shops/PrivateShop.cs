@@ -129,7 +129,7 @@ internal sealed class PrivateShop
     internal static PrivateShop? TryOpen(PlayerEntity owner, MyShopBuild packet, PrivateShopOptions options)
     {
         var items = owner.ItemManager;
-        if (!owner.CanOpenShop)
+        if (owner.WhyNot(Activity.Trade) is not null)
         {
             owner.SendText(Texts.PrivateShops.CannotOpen);
             return null;
@@ -394,7 +394,7 @@ internal sealed class PrivateShop
         buyer.Player.Gold -= slot.Price;
         _slots[position] = null;
 
-        var unit = PlayerEntity.QueueTradeAsync(seller, buyer, [(slot.Item, buyer.Session)]);
+        var unit = PlayerEntity.QueueTradeAsync(seller, buyer, [(slot.Item, buyer.Session)], SaleOf(seller, buyer, slot));
         // what came in is not the buyer's to drop, sell, give or use until the database has decided (a refused unit
         // would leave the thing twice); the same for the yang
         ((Inventory)buyer.Inventory).Mark(slot.Item);
@@ -426,6 +426,16 @@ internal sealed class PrivateShop
             _ = ObserveAsync(unit, slot.Item, seller, buyer); // whatever happens above, the marks are released
         }
     }
+
+    /// <summary>The line of the sale for <c>MarketSales</c>, written in the unit of the sale: prices have one source (no fee in a shop)</summary>
+    private static Pallasite.Game.Persistence.Entities.MarketSale? SaleOf(PlayerEntity seller, PlayerEntity buyer, Slot slot) =>
+        seller.Connection.AccountId is { } from && buyer.Connection.AccountId is { } to
+            ? new Pallasite.Game.Persistence.Entities.MarketSale
+            {
+                Vnum = slot.Vnum, Count = slot.Count, Price = slot.Price, SellerAccountId = from, BuyerAccountId = to,
+                Source = Pallasite.Game.Persistence.Entities.MarketSaleSource.PrivateShop,
+            }
+            : null;
 
     /// <summary>The item is still the one that was shown: in the seller's bag at its cell, as it was, not expired</summary>
     private bool StillThere(Slot slot)

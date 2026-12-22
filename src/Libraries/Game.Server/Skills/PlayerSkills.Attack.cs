@@ -488,13 +488,13 @@ public partial class PlayerSkills
                         _ => (EPoint?)null
                     }
                     : null;
-                return SkillDamage.Mitigate(damage, ESkillType.MELEE, resist is { } point ? (int)victim.GetPoint(point) : 0,
+                return SkillDamage.Mitigate(damage, ESkillType.MELEE, resist is { } point ? Entity.Resist(victim, point) : 0,
                     (int)victim.GetPoint(EPoint.DEFENCE_GRADE), ignoreDefence);
             case ESkillType.RANGE:
-                return SkillDamage.Mitigate(damage, ESkillType.RANGE, (int)victim.GetPoint(EPoint.RESIST_BOW), 0, true);
+                return SkillDamage.Mitigate(damage, ESkillType.RANGE, Entity.Resist(victim, EPoint.RESIST_BOW), 0, true);
             case ESkillType.MAGIC:
                 return SkillDamage.Mitigate(_player.CalculateAttackBonus(victim, damage), ESkillType.MAGIC,
-                    (int)victim.GetPoint(EPoint.RESIST_MAGIC), 0, true);
+                    Entity.Resist(victim, EPoint.RESIST_MAGIC), 0, true);
             default:
                 return damage;
         }
@@ -512,15 +512,17 @@ public partial class PlayerSkills
         var share = SkillDamage.AbsorbShare(dealt, (int)percent);
         if ((flags & ESkillFlags.HP_ABSORB) != 0)
         {
+            var before = _player.Health;
             _player.Health = Math.Min(_player.GetPoint(EPoint.MAX_HP), _player.Health + share);
+            _player.SendPointChange(EPoint.HP, _player.Health - before);
         }
 
         if ((flags & ESkillFlags.SP_ABSORB) != 0)
         {
+            var before = _player.Mana;
             _player.Mana = Math.Min(_player.GetPoint(EPoint.MAX_SP), _player.Mana + share);
+            _player.SendPointChange(EPoint.SP, _player.Mana - before);
         }
-
-        _player.SendPoints();
     }
 
     /// <summary>What the skill leaves on a victim that survived: stun, slow, fire, poison, the stun of a blow that throws</summary>
@@ -592,53 +594,9 @@ public partial class PlayerSkills
     /// as far for a long one) or as far as the ground allows, and tells everyone who sees it. The slide is the server's,
     /// not the client's: a victim never ends up inside a wall or off the map.
     /// </summary>
-    private void Slide(Entity victim, bool longOne)
-    {
-        if (victim.Map is not Map map) return;
-        double dx = victim.PositionX - _player.PositionX, dy = victim.PositionY - _player.PositionY;
-        var length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 1)
-        {
-            dx = 1;
-            dy = 0;
-            length = 1;
-        }
-
-        // walk outward in the steps the movement check samples a path with, and stop before the first point that is
-        // a wall, off the map or a cell without PvP (a victim is never thrown across a thin wall or into a safe zone)
-        var slide = _skillsOptions.CrushSlideLength * (longOne ? _skillsOptions.CrushLongMultiplier : 1);
-        var terrain = (IMovementTerrain)map;
-        int x = victim.PositionX, y = victim.PositionY;
-        var steps = (int)(slide / MovementValidator.PathSampleDistance);
-        for (var i = 1; i <= steps; i++)
-        {
-            var reach = i * MovementValidator.PathSampleDistance;
-            var nextX = victim.PositionX + (int)Math.Round(dx / length * reach);
-            var nextY = victim.PositionY + (int)Math.Round(dy / length * reach);
-            if (!terrain.IsWalkable(nextX, nextY) || map.IsAttr(new Coordinates((uint)nextX, (uint)nextY), EMapAttributes.NON_PVP))
-            {
-                break;
-            }
-
-            (x, y) = (nextX, nextY);
-        }
-
-        if (x == victim.PositionX && y == victim.PositionY) return;
-
-        victim.Sync(x, y);
-        var data = new byte[12];
-        BinaryPrimitives.WriteUInt32LittleEndian(data, victim.Vid);
-        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), x);
-        BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), y);
-        var packet = new SyncPositionOut { Data = data };
-        foreach (var viewer in victim.NearbyEntities) // the ones who see the victim, not the ones who see the user
-        {
-            if (viewer is PlayerEntity player) player.Connection.Send(packet);
-        }
-
-        if (victim is PlayerEntity thrown) thrown.Connection.Send(packet);
-        if (victim != _player) _player.Connection.Send(packet);
-    }
+    private void Slide(Entity victim, bool longOne) =>
+        victim.Push(_player.PositionX, _player.PositionY,
+            _skillsOptions.CrushSlideLength * (longOne ? _skillsOptions.CrushLongMultiplier : 1), alsoTell: _player);
 
     private bool PoisonTakes(Entity victim) =>
         !victim.IsPoisoned && !victim.PoisonedBefore &&

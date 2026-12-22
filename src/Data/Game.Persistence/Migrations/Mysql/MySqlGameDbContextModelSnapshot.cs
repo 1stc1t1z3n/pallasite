@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222163606_AddMarket";
+    public override string LastMigrationId => "20261222205554_AddPlayerScores";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -701,6 +701,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("HeldUntil")
                     .HasColumnType("datetime(6)");
 
+                b.Property<Guid?>("HolderAccountId")
+                    .HasColumnType("char(36)");
+
                 b.Property<Guid>("ItemId")
                     .HasColumnType("char(36)");
 
@@ -754,6 +757,88 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("State", "EndsAt");
 
                 b.ToTable("MarketListings");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketSale", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<Guid>("BuyerAccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<long>("Fee")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Price")
+                    .HasColumnType("bigint");
+
+                b.Property<Guid>("SellerAccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<byte>("Source")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<uint>("Vnum")
+                    .HasColumnType("int unsigned");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Vnum", "At");
+
+                b.ToTable("MarketSales");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketTake", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("char(36)");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("char(36)");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId");
+
+                b.HasIndex("EndsAt");
+
+                b.ToTable("MarketTakes");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("char(36)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("varchar(24)");
+
+                b.HasKey("Id");
+
+                b.ToTable("PendingNameScrubs");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>
@@ -1096,6 +1181,32 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("PlayerId", "Slot");
 
                 b.ToTable("PlayerQuickSlots");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.Property<string>("Feature")
+                    .HasMaxLength(32)
+                    .HasColumnType("varchar(32)");
+
+                b.Property<string>("List")
+                    .HasMaxLength(32)
+                    .HasColumnType("varchar(32)");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("Value")
+                    .HasColumnType("int");
+
+                b.HasKey("Feature", "List", "PlayerId");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("Feature", "List", "Value", "PlayerId")
+                    .IsDescending(false, false, true, false);
+
+                b.ToTable("PlayerScores");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerSkill", b =>
@@ -1453,6 +1564,17 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
                     .WithMany("QuickSlots")
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
                     .HasForeignKey("PlayerId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();

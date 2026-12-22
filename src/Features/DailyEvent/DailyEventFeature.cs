@@ -18,6 +18,8 @@ public sealed class DailyEventFeature : IFeature
                 $"Features:{Id}:ItemDropPercent goes from 1 to 500 (100 doubles the drops)")
             .Validate(o => o.Schedule.All(x => x.Minutes is >= 1 and <= 1440),
                 $"Features:{Id}:Schedule: Minutes goes from 1 to 1440")
+            .Validate(o => o.StaffMinutesPerDay is >= 0 and <= 1440,
+                $"Features:{Id}:StaffMinutesPerDay goes from 0 (no /event start) to 1440")
             .Validate(o => TimeZoneInfo.TryFindSystemTimeZoneById(o.TimeZone, out _),
                 $"Features:{Id}:TimeZone is not a time zone this machine knows (on Alpine they come with the package tzdata)");
         feature.Add<DailyEvent>();
@@ -35,6 +37,9 @@ public sealed class DailyEventOptions
 
     /// <summary>The time zone of <see cref="Schedule"/></summary>
     public string TimeZone { get; set; } = "Europe/Lisbon";
+
+    /// <summary>The minutes a day that <c>/event start</c> may use on each core; the calendar does not count. 0: none</summary>
+    public int StaffMinutesPerDay { get; set; } = 240;
 
     public IList<DailyEventTime> Schedule { get; } = [];
 }

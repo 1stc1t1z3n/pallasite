@@ -21,13 +21,13 @@ public class GmCommandLogEntry
     [StringLength(64)] public required string Command { get; init; }
 
     /// <summary>The arguments as typed, with the sensitive ones replaced by <c>***</c></summary>
-    [StringLength(512)] public required string Arguments { get; init; }
+    [StringLength(512)] public required string Arguments { get; set; }
 
     [StringLength(64)] public string? Target { get; init; }
     public GmCommandResult Result { get; init; }
 
     /// <summary>Why it was refused or what failed (a type name, never a message with data)</summary>
-    [StringLength(255)] public string? Detail { get; init; }
+    [StringLength(255)] public string? Detail { get; set; }
 
     internal static void Configure(EntityTypeBuilder<GmCommandLogEntry> builder, DatabaseFacade database)
     {

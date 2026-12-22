@@ -25,7 +25,7 @@ Last review: 23 Dec 2026 (statuses from the merged pull requests; before that, 2
   (PR 8, 12, 18, 20, 21, 22), dodge and block (PR 23), rankings and personal data in the management API (PR 16) and
   migrations tested on real MySQL and PostgreSQL in CI (PR 13), every message in Portuguese and English (PR 32), the economy
   counters (PR 34), party roles (PR 45), the bag sort (PR 56), the design of dungeon instances (PR 63), guild wars (PR 17), boxes with prizes (PR 71),
-  login at the first try after a lost connection (PR 62), log rotation (PR 73) and unlimited combat bonuses (PR 72).
+  login at the first try after a lost connection (PR 62), log rotation (PR 73) unlimited combat bonuses (PR 72), copies of a map (PR 89, 98), the daily event (PR 102), features and events (PR 83) the market, parts 2 and 3 (PR 82, 129), the channels list (PR 132), life kept with the character (PR 130), the first boss skills (PR 120, 126) and the first step of the party finder (PR 144).
 - The main problem: the server is **not ready for real multiplayer** (races between the
   network and the tick, blocking I/O in the tick, unnecessary work per tick). See ADR-001.
 

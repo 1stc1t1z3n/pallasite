@@ -32,7 +32,7 @@ public sealed record ManagedChannelHealth(string Name, string State, int? Player
 
 /// <summary>Null is "not applicable or not known", never zero</summary>
 public sealed record ManagedHealth(DateTime ReadAtUtc, int PlayersOnline, double? TickP99Ms, double TickLimitMs, long WriteQueueLength,
-    long RefusedWrites, IReadOnlyList<ManagedChannelHealth> Channels);
+    long RefusedWrites, IReadOnlyList<ManagedChannelHealth> Channels, double WriteQueueOldestSeconds = 0);
 
 public sealed record ManagedItem(Guid Id, uint Vnum, string Name, int Count, string Window, uint Position,
     IReadOnlyList<string> Bonuses, IReadOnlyList<string> Sockets);
@@ -63,7 +63,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     private readonly ManagedSash _sash = new((game?.Value ?? new GameOptions()).Sash.MaxAbsorption);
     private readonly ManagedRates _rates = Rates((game?.Value ?? new GameOptions()).Rates);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly string _channel = configuration["Management:ChannelName"] is { Length: > 0 and <= 32 } name ? name : "game";
+    private readonly string _channel = Channels.ChannelInfo.From(configuration, game?.Value.Channels).Name;
     private readonly string _realm = configuration["Management:Realm"] is { Length: > 0 and <= 32 } realm ? realm : "realm";
 
     public void Map(ManagementRoutes routes)
@@ -103,7 +103,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var online = Online();
         var p99 = tickStats.P99();
         return Results.Json(new ManagedHealth(_time.GetUtcNow().UtcDateTime, online, p99, _tickLimitMs, queue?.Pending ?? 0, queue?.Refused ?? 0,
-            [new ManagedChannelHealth(_channel, p99 is null ? "offline" : "online", online, p99, null, null)]), ManagementJson.Strict);
+            [new ManagedChannelHealth(_channel, p99 is null ? "offline" : call.Services.GetService<Channels.MapClaims>() is { Lost.Count: > 0 } ? "unhealthy" : "online", online, p99, null, null)], queue?.OldestWait.TotalSeconds ?? 0), ManagementJson.Strict);
     }
 
     /// <summary>Without a valid signature: 403 and no receipt. With one, the server decides again and answers with the receipt</summary>
@@ -220,9 +220,6 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
     // ponytail: twice the lines, so that the banned ones leave no hole; with more than 1,100 banned among the first 2,200 the list is only shorter
     private const int RankingRead = 2 * RankingTop;
 
-    /// <summary>The site waits a few seconds for a ranking: an auth server that hangs must not take the ranking with it</summary>
-    private static readonly TimeSpan BannedLimit = TimeSpan.FromSeconds(2);
-
     private readonly Top<RankedCharacter> _levelTop = new();
     private readonly Top<RankedGuild> _guildTop = new();
     private HashSet<Guid> _bannedPlayers = [], _bannedLeaders = []; // of the last read that worked
@@ -282,7 +279,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var rows = await db.Players.AsNoTracking().Where(x => !db.PermissionUsers.Any(u => u.PlayerId == x.Id))
             .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingRead)
             .Select(x => new { x.AccountId, x.Name, x.Level, x.PlayerClass, x.Empire, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(token);
-        var banned = _bannedPlayers = await BannedAsync(services, "level", rows.Select(r => r.AccountId), _bannedPlayers, token);
+        var banned = _bannedPlayers = await RankingBans.AmongAsync(services, "level", rows.Select(r => r.AccountId), _bannedPlayers, logger, token);
         return [.. rows.Where(r => !banned.Contains(r.AccountId)).Take(RankingTop).Select(r => new RankedCharacter(0, r.Name, r.Level,
             Enum.IsDefined((EPlayerClass)r.PlayerClass) ? ((EPlayerClass)r.PlayerClass).ToString().ToLowerInvariant() : "?",
             r.Empire.ToString().ToLowerInvariant(), r.Guild))];
@@ -295,28 +292,7 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         var rows = await db.Guilds.AsNoTracking().Where(x => x.Members.Any())
             .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Take(RankingTop)
             .Select(x => new { x.Name, x.Level, Members = x.Members.Count, Leader = x.Leader.Name, x.Leader.AccountId }).ToListAsync(token);
-        var banned = _bannedLeaders = await BannedAsync(services, "guilds", rows.Select(r => r.AccountId), _bannedLeaders, token);
+        var banned = _bannedLeaders = await RankingBans.AmongAsync(services, "guilds", rows.Select(r => r.AccountId), _bannedLeaders, logger, token);
         return [.. rows.Select(r => new RankedGuild(0, r.Name, r.Level, r.Members, banned.Contains(r.AccountId) ? null : r.Leader))];
-    }
-
-    /// <summary>
-    /// Of these accounts, the banned ones. The sanctions belong to the auth server, so they are asked for apart, once per read of a ranking. Without
-    /// an answer the ranking goes out all the same, with the ones known from the last time: the log says so.
-    /// </summary>
-    private async Task<HashSet<Guid>> BannedAsync(IServiceProvider services, string ranking, IEnumerable<Guid> accounts, HashSet<Guid> last, CancellationToken token)
-    {
-        try
-        {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
-            limit.CancelAfter(BannedLimit);
-            var banned = (await services.GetRequiredService<ISanctionService>().BannedAmongAsync([.. accounts.Distinct()], limit.Token).WaitAsync(limit.Token)).ToHashSet();
-            logger?.LogDebug("Ranking {Ranking}: the {Count} banned accounts among its lines are left out", ranking, banned.Count);
-            return banned;
-        }
-        catch (Exception e) when (!token.IsCancellationRequested)
-        {
-            logger?.LogWarning(e, "Ranking {Ranking}: the bans could not be read; it is served leaving out only the {Count} banned accounts known from the last time", ranking, last.Count);
-            return last;
-        }
     }
 }

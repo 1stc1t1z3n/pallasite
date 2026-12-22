@@ -136,6 +136,14 @@ public abstract partial class Entity : IEntity
     private bool _positionChanged;
     protected internal PlayerEntity? LastAttacker { get; private set; }
 
+    /// <summary>Nobody hurt it any more: a monster back at full life (see <see cref="MonsterEntity.RegenTick"/>)</summary>
+    protected void ForgetAttacker() => LastAttacker = null;
+
+    /// <summary>It lost life to a hit (not dead yet or dead); a monster starts counting its time out of combat</summary>
+    internal virtual void OnHurt()
+    {
+    }
+
     /// <summary>When <see cref="LastAttacker"/> last hit this entity, on its <see cref="PlayerEntity.HitClock"/></summary>
     internal TimeSpan? LastHitAt { get; private set; }
 
@@ -401,11 +409,19 @@ public abstract partial class Entity : IEntity
         return attack;
     }
 
+    /// <summary>
+    /// The point that resists this attacker's normal hits by the weapon it holds (sword, two-handed, dagger, bell, fan; the bow for
+    /// arrows); none for a monster, which holds no weapon, and for bare hands
+    /// </summary>
+    internal virtual EPoint? WeaponResistPoint => null;
+
     private void MeleeAttack(IEntity victim)
     {
         // todo verify victim is in range
 
         var attack = MeleeAttackValue(victim);
+        // the victim's resistance to the weapon, before the defence, where a melee skill takes it (SkillDamage.Mitigate); none is no cap
+        if (WeaponResistPoint is { } resist) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, Resist(victim, resist));
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} With bonus and level {attack}");
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -418,8 +434,6 @@ public abstract partial class Entity : IEntity
         {
             damage = Random.Next(1, 6);
         }
-
-        // todo reduce damage by weapon type resist
 
         victim.Damage(this, EDamageType.NORMAL, damage);
     }
@@ -529,6 +543,17 @@ public abstract partial class Entity : IEntity
     }
 
     /// <summary>
+    /// A resistance of <paramref name="victim"/> as a signed percent, the one place where the damage reads them. A point is unsigned: one that wrapped
+    /// (or a plugin's entity that gives a huge one) would read as a negative resistance and raise the damage, so below 0 is 0. A monster's is
+    /// signed on purpose (the mob_proto's: −30 is 30 % more damage), so it keeps its sign.
+    /// </summary>
+    internal static int Resist(IEntity victim, EPoint point)
+    {
+        var value = (int)victim.GetPoint(point);
+        return victim is MonsterEntity ? value : Math.Max(0, value);
+    }
+
+    /// <summary>
     /// The race, class and element bonuses of a hit, as the original's attack bonus, every step in integers
     /// on the value so far (<c>attack += attack × bonus / 100</c>, truncated as C):
     /// <list type="bullet">
@@ -586,7 +611,7 @@ public abstract partial class Entity : IEntity
 
         if (Job is { } job)
         {
-            value -= value * victim.GetPoint(job switch
+            value -= value * Resist(victim, job switch
             {
                 EPlayerClass.WARRIOR => EPoint.RESIST_WARRIOR,
                 EPlayerClass.NINJA => EPoint.RESIST_ASSASSIN,
@@ -600,7 +625,7 @@ public abstract partial class Entity : IEntity
             foreach (var (flag, resist) in Elements)
             {
                 if ((attackerRace & flag) != flag) continue;
-                value -= value * 30 * victim.GetPoint(resist) / 10000;
+                value -= value * 30 * Resist(victim, resist) / 10000;
                 break;
             }
         }
@@ -619,9 +644,9 @@ public abstract partial class Entity : IEntity
         if ((victim as Entity)?.MonsterRace is null) return damage;
 
         long value = damage; // bitwise: see CalculateAttackBonus
-        if ((flags & ESkillFlags.WIND) != 0) value = value * (100 - (int)victim.GetPoint(EPoint.RESIST_WIND)) / 100;
-        if ((flags & ESkillFlags.ELEC) != 0) value = value * (100 - (int)victim.GetPoint(EPoint.RESIST_ELECTRIC)) / 100;
-        if ((flags & ESkillFlags.FIRE) != 0) value = value * (100 - (int)victim.GetPoint(EPoint.RESIST_FIRE)) / 100;
+        if ((flags & ESkillFlags.WIND) != 0) value = value * (100 - Resist(victim, EPoint.RESIST_WIND)) / 100;
+        if ((flags & ESkillFlags.ELEC) != 0) value = value * (100 - Resist(victim, EPoint.RESIST_ELECTRIC)) / 100;
+        if ((flags & ESkillFlags.FIRE) != 0) value = value * (100 - Resist(victim, EPoint.RESIST_FIRE)) / 100;
         return (int)Math.Max(0, value);
     }
 
@@ -709,6 +734,9 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
+        (attacker as PlayerEntity)?.NoteFight();
+        (this as PlayerEntity)?.NoteFight();
+
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
         var skill = damageType is EDamageType.MELEE or EDamageType.RANGE or EDamageType.MAGIC;
@@ -748,7 +776,7 @@ public abstract partial class Entity : IEntity
         {
             // Normal hits use the raw percentage, like the original; a skill's the soft cap
             if (skill) criticalPercentage = SoftCap(criticalPercentage);
-            var resist = (int)GetPoint(EPoint.RESIST_CRITICAL);
+            var resist = Resist(this, EPoint.RESIST_CRITICAL);
             criticalPercentage = Math.Max(0, criticalPercentage - resist);
             if (criticalPercentage > 0 && Random.Next(1, 101) <= (uint)criticalPercentage)
             {
@@ -800,8 +828,6 @@ public abstract partial class Entity : IEntity
 
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
-        victimPlayer?.MarkFight();
-        attackerPlayer?.MarkFight();
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
         {
@@ -812,12 +838,15 @@ public abstract partial class Entity : IEntity
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
         if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
-        Health -= damage;
+        // The life stops at 0: the client reads it unsigned (-15 showed as 4,294,967,281). What the overkill was is
+        // not needed after this: the shares count the hit up to the life it had (OnDamageDealt, above)
+        var before = Health;
+        Health = Math.Max(0, before - damage);
+        (attacker as MonsterEntity)?.NoteFight();
         if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
-        if (victimPlayer is not null)
-        {
-            victimPlayer.SendPoints();
-        }
+        if (damage > 0) OnHurt();
+        // only the life moved: its own packet, not all the points (1 KB on each hit)
+        victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
         foreach (var playerEntity in TargetedBy)
         {

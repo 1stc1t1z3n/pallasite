@@ -99,6 +99,8 @@ public sealed class DungeonTests : IDisposable
             .Which.Message.Should().Contain("entry is outside");
         ((Action)(() => Check(Good.Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"nowhere\""))))
             .Should().Throw<FatalLoadException>().Which.Message.Should().Contain("not a map of this process");
+        ((Action)(() => Check(Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"map\": \"nowhere\"").Replace("\"entry\": {", "\"entry\": { \"map\": \"test_map\","))))
+            .Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("map nowhere");
         ((Action)(() => Check(Good))).Should().NotThrow();
     }
 
@@ -229,6 +231,40 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void AWarpOutOfACopy_EndsThePlace_AndTheFightHoldsTheWayHomeOfAnNpc()
+    {
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp
+        _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Portals.WarpSeconds = 0; // the waits have their own tests
+        var (player, _) = NewPlayer();
+        var copy = _tick.World.MakeCopy("test_map", 10)!;
+        _tick.World.Enter(player.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        player.NoteFight();
+        player.TryTravel(70_000, 70_000, afterFight: true).Should().BeFalse("an NPC's way home is no escape from a fight");
+        player.CopyPlace.Should().NotBeNull();
+
+        player.TryTravel(70_000, 70_000); // a portal does not ask for the fight to be over
+        _tick.Tick(100);
+        player.WarpTo.Should().Be((70_000, 70_000));
+
+        player.CopyPlace.Should().BeNull();
+        _tick.World.PlaceOf(player.Player.Id).Should().BeNull("the place ended with the warp");
+    }
+
+    [Fact]
+    public void TheBaseMapOfADungeon_IsOnlyCopied_UnlessTheGuardStandsOnIt()
+    {
+        Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"map\": \"cave_1\"")
+            .Replace("\"entry\": {", "\"entry\": { \"map\": \"town\","))]);
+
+        Manager.IsOnlyCopied("cave_1").Should().BeTrue();
+        Manager.IsOnlyCopied("CAVE_1").Should().BeTrue("a map name has no case");
+        Manager.IsOnlyCopied("town").Should().BeFalse("the guard's map is walked");
+
+        Manager.Set([DungeonFile.Parse("cave.json", Good)]);
+        Manager.IsOnlyCopied("test_map").Should().BeFalse("the party gathers on the map that is copied too");
+    }
+
+    [Fact]
     public void WhoFights_CannotLeaveByItsOwnWill_UnlessDeadOrTheWaitIsOver()
     {
         var (player, connection) = NewPlayer();
@@ -240,7 +276,7 @@ public sealed class DungeonTests : IDisposable
         var (fighter, fightConnection) = NewPlayer();
         var other = _tick.World.MakeCopy("test_map", 10)!;
         _tick.World.Enter(fighter.Player.Id, other, (50_000, 50_000), (60_000, 60_000));
-        fighter.MarkFight();
+        fighter.NoteFight();
         var sent = fightConnection.Sent;
 
         fighter.LeaveByWill(10).Should().BeTrue();

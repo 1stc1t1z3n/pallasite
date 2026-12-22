@@ -174,6 +174,8 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
 
+    /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
+    internal string[] MoreMaps { get; init; } = [];
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
     internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
 
@@ -184,6 +186,9 @@ public sealed class TestServer : IAsyncLifetime
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
+    /// <summary>Maps of the atlas that another core holds: this process has a <c>RemoteMap</c> for each</summary>
+    internal IReadOnlyList<string> RemoteMaps { get; init; } = [];
+
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
     /// <summary>Applied last to the services, e.g. to put a cache that fails or a save that waits in their place</summary>
@@ -205,7 +210,9 @@ public sealed class TestServer : IAsyncLifetime
         // - the one-entry protos that Game.Tests reads (Fixtures/), linked into Seed/ by E2E.csproj;
         // - an experience table, without which kills give no XP;
         // - one drop group for the dog (target info).
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"), $"{MapName} 409600 896000 4 5\n");
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
+            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
+            string.Concat(MoreMaps.Select(x => x + "\n")));
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
@@ -316,6 +323,7 @@ public sealed class TestServer : IAsyncLifetime
         // The appsettings.json of Single (copied to bin) also lists b1 and c1; only the maps in atlasinfo.txt
         // are created, so this server hosts a1 alone. Set here so it does not depend on that file.
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        builder.Configuration.AddInMemoryCollection(MoreMaps.Select((x, i) => KeyValuePair.Create($"maps:{i + 1}", (string?)x.Split(' ')[0])));
         builder.Configuration.AddInMemoryCollection(Configuration);
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>
         {

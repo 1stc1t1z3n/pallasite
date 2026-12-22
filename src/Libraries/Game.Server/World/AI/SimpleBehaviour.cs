@@ -304,13 +304,21 @@ public class SimpleBehaviour : IBehaviour
                     {
                         MoveTo(Target, ctx);
                     }
+                    else if (_entity is MonsterEntity { Skills: { } skill } && skill.TryStart(ctx))
+                    {
+                        // a skill is cast or being cast: the next normal hit waits a whole interval after it
+                        _attackCooldown = ((MonsterEntity)_entity).AttackInterval;
+                    }
                     else
                     {
                         _attackCooldown -= ctx.Delta;
                         if (_attackCooldown <= TimeSpan.Zero)
                         {
                             Attack(Target, ctx);
-                            _attackCooldown += TimeSpan.FromSeconds(2); // todo use attack speed
+                            var interval = (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
+                            // a late tick keeps the pace; a stall longer than a whole interval gives one hit, not a burst
+                            _attackCooldown += interval;
+                            if (_attackCooldown <= TimeSpan.Zero) _attackCooldown = interval;
                         }
                     }
                 }
@@ -596,15 +604,18 @@ public class SimpleBehaviour : IBehaviour
         return null;
     }
 
+    /// <summary>From how far an aggressive monster sees a player, in game units</summary>
+    internal static int SightOf(MonsterData monster) =>
+        (int)Math.Min(monster.AggressiveSight == 0 ? DEFAULT_AGGRESSIVE_SIGHT : monster.AggressiveSight, GIVE_UP_DISTANCE - 1);
+
     private bool IsInAggressiveSight(IEntity entity)
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
 
         // TODO: respect stealth/invisibility affects
-        var sight = Math.Min(_proto.AggressiveSight == 0 ? DEFAULT_AGGRESSIVE_SIGHT : _proto.AggressiveSight,
-            GIVE_UP_DISTANCE - 1);
+        var sight = SightOf(_proto);
         long dx = entity.PositionX - _entity.PositionX, dy = entity.PositionY - _entity.PositionY;
-        return dx * dx + dy * dy <= sight * sight;
+        return dx * dx + dy * dy <= (long)sight * sight;
     }
 
     public void OnNewNearbyEntity(IEntity entity) => LookAt(entity);

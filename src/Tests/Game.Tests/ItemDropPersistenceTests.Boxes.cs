@@ -186,11 +186,25 @@ public partial class ItemDropPersistenceTests
         var hold = HoldWrites("INSERT", "Items", fail: true);
         var group = Group(BoxRule.Pct, new BoxEntry(BoxKind.Item, PRIZE, 1, 100), new BoxEntry(BoxKind.Yang, 0, 500, 100));
 
-        var open = _player.OpenBoxAsync(box, group);
-        await ReachedAsync(hold);
-        _player.Player.Gold.Should().Be(1_500u, "the yang of the box is in memory while it is written");
-        // its own write waits behind the box's, and is refused with it: each takes back only what it did
-        var other = gains ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        // in the game every continuation of a player runs on the tick, one at a time; here they would run on the pool and the two takings back
+        // would race on the same number: they are run one at a time, as the tick does
+        var tick = new SerialContext();
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(tick);
+        Task open, other;
+        try
+        {
+            open = _player.OpenBoxAsync(box, group);
+            await ReachedAsync(hold);
+            _player.Player.Gold.Should().Be(1_500u, "the yang of the box is in memory while it is written");
+            // its own write waits behind the box's, and is refused with it: each takes back only what it did
+            other = gains ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
         await Task.Delay(100, TestContext.Current.CancellationToken);
         hold.Gate.Set();
 #pragma warning disable VSTHRD003 // the tasks of this test, started above
@@ -199,7 +213,9 @@ public partial class ItemDropPersistenceTests
 #pragma warning restore VSTHRD003
         await StopFailingAsync();
 
+        await Queue.FlushAsync();
         _player.Player.Gold.Should().Be(1_000u, "both were refused: nothing of either is left, nothing is given back twice or lost");
+        (await DbGoldAsync()).Should().Be(_player.Player.Gold, "memory is what the database has: the property that matters");
     }
 
     [Theory]
@@ -228,6 +244,26 @@ public partial class ItemDropPersistenceTests
             _player.Inventory.Items.Where(i => i.ItemId == BOX).Select(i => (int)i.Count).Should().BeEquivalentTo([1, 1]);
         }
 
+        _player.IsHeld(box).Should().BeFalse();
+        _player.RewardPending.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Box_WhoseOnlyRoomIsItsOwnStack_IsRefusedBeforeTheRoll_AndCanBeTriedAgainAsync()
+    {
+        _player.Map = Substitute.For<IMap>();
+        var box = await BoxAsync(2);
+        var filler = 0;
+        _itemManager.GetItem(27053u).Returns(new ItemData { Id = 27053, Size = 1 }); // a plain piece that does not stack
+        while (await _player.Inventory.PlaceItemAsync(new ItemInstance { ItemId = 27053, Count = 1 })) filler++;
+        filler.Should().BeGreaterThan(0);
+        var group = Group(BoxRule.Special, new BoxEntry(BoxKind.Item, BOX, 1, 1));
+        var items = _player.Inventory.Items.Count;
+
+        for (var i = 0; i < 20; i++) (await _player.OpenBoxAsync(box, group)).Should().Be(PlayerEntity.BoxResult.NoSpace);
+
+        box.Count.Should().Be(2);
+        _player.Inventory.Items.Count.Should().Be(items);
         _player.IsHeld(box).Should().BeFalse();
         _player.RewardPending.Should().BeFalse();
     }
