@@ -144,6 +144,12 @@ internal sealed class SashWindow(IItemManager items, int cap)
     {
         var grade = Sash.Grade(proto);
         var price = Sash.CombinePrice(grade);
+        if (player.YangBusy)
+        {
+            player.SendText(Texts.Market.Busy);
+            return;
+        }
+
         if (player.GetPoint(EPoint.GOLD) < price)
         {
             player.SendText(Texts.Upgrade.NotEnoughYang);

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
 
@@ -27,8 +28,13 @@ public sealed partial class WriteBehindQueue
 
     private sealed record MarketBalanceOp(uint PlayerId, Guid AccountId, long Yang, PlayerSession? Session);
 
+    private sealed record MarketSaleOp(uint PlayerId, MarketSale Row, PlayerSession? Session);
+
     /// <summary>The hold a unit needs to find as it was (see <see cref="ExpectMarketHold"/>)</summary>
     private readonly record struct MarketHold(uint Number, Guid Holder);
+
+    /// <summary>Yang the unit takes from a balance: the unit is refused if the balance has less</summary>
+    private readonly record struct MarketTake(Guid Id);
 
     /// <summary>
     /// Queues a new listing (its <c>Number</c> is given by the database, and is read back by the item id once the unit is
@@ -67,10 +73,44 @@ public sealed partial class WriteBehindQueue
             WriterOf(playerId, session))));
     }
 
-    private static async Task<bool> MarketHoldsAsync(GameDbContext db, MarketHold hold, CancellationToken token)
+    /// <summary>
+    /// The seal of a collection: the unit deletes the take <paramref name="takeId"/> (the delete is the check) and is refused whole,
+    /// with a <see cref="StorageConflictException"/>, if the take already went back to the balance.
+    /// </summary>
+    public void SealMarketTake(uint playerId, Guid takeId, PlayerSession? session = null) =>
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), null, new MarketTake(takeId))));
+
+    /// <summary>The row of a sale (see <see cref="MarketSale"/>), written in the unit that moves the item and the yang</summary>
+    public void RecordMarketSale(uint playerId, MarketSale sale, PlayerSession? session = null)
+    {
+        ArgumentNullException.ThrowIfNull(sale);
+        Enqueue(new Op(default, null, null, null, null, new MarketSaleOp(playerId, sale, WriterOf(playerId, session))));
+    }
+
+    private static async Task<bool> MarketTakeHoldsAsync(GameDbContext db, MarketTake take, CancellationToken token)
+    {
+        var id = take.Id;
+        return await db.MarketTakes.Where(x => x.Id == id).ExecuteDeleteAsync(token) == 1;
+    }
+
+    private TimeProvider? _marketClock;
+
+    /// <summary>The time provider of the host (the one the repository uses), taken once</summary>
+    private TimeProvider MarketClock()
+    {
+        if (_marketClock is { } known) return known;
+        using var scope = _scopeFactory.CreateScope();
+        return _marketClock = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+    }
+
+    private async Task<bool> MarketHoldsAsync(GameDbContext db, MarketHold hold, CancellationToken token)
     {
         var (number, holder) = (hold.Number, hold.Holder);
-        var touched = await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder)
+        // the hold must still be alive by the clock of the database: a seal that lands after its hold ended is refused (the row may have
+        // been taken by somebody else, or the erasure of the buyer may have run)
+        var now = await MarketRepository.NowOfAsync(db, MarketClock());
+        var touched = await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder && x.HeldUntil > now)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.HeldBy, x => x.HeldBy), token);
         return touched == 1;
     }
@@ -113,9 +153,16 @@ public sealed partial class WriteBehindQueue
                         await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder).ExecuteUpdateAsync(s => s
                             .SetProperty(x => x.State, MarketState.Box).SetProperty(x => x.OwnerAccountId, owner)
                             .SetProperty(x => x.BoxReason, reason).SetProperty(x => x.HeldBy, (Guid?)null)
-                            .SetProperty(x => x.HeldUntil, (DateTime?)null), token);
+                            .SetProperty(x => x.HeldUntil, (DateTime?)null)
+                            .SetProperty(x => x.HolderAccountId, (Guid?)null), token);
                     }
 
+                    break;
+                case MarketSaleOp sale:
+                    sale.Row.At = now;
+                    db.MarketSales.Add(sale.Row);
+                    await db.SaveChangesAsync(token);
+                    db.Entry(sale.Row).State = EntityState.Detached;
                     break;
                 case MarketBalanceOp balance:
                     var (account, yang) = (balance.AccountId, balance.Yang);

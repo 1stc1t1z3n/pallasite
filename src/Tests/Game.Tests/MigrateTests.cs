@@ -384,6 +384,35 @@ public class MigrateTests(TestDatabases databases)
         Assert.NotNull(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 60));
     }
 
+    /// <summary>The sales table and the takes (ME3) join a database that has the market and go away again, on each provider</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task MarketSalesAndTakes_UpAndDown_KeepTheMarketAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddMarketSales", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        var seller = Guid.NewGuid();
+        db.MarketBalances.Add(new MarketBalance { AccountId = seller, Yang = 5_000_000_000, UpdatedAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(null, ct);
+        db.MarketSales.Add(new MarketSale { At = DateTime.UtcNow, Vnum = 1, Count = 1, Price = 100, SellerAccountId = seller, BuyerAccountId = Guid.NewGuid() });
+        db.MarketTakes.Add(new MarketTake { Id = Guid.NewGuid(), AccountId = seller, Yang = 10, EndsAt = DateTime.UtcNow });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
+    }
+
     [Theory]
     [InlineData("Production", 1)]
     [InlineData("Development", 0)]

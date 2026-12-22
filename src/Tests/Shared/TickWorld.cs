@@ -81,9 +81,11 @@ internal sealed class TickWorld : IDisposable
     /// <param name="dice">Every roll of the game, instead of the crypto one</param>
     /// <param name="mobAttack">The monsters' attack motion, with the run of <paramref name="spreadMobs"/> (none: they hit every 2 s)</param>
     /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
+    /// <param name="ground">The map attributes of every cell (walls, zones without PvP); none: all of it free</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
-        bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100)
+        bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
+        Func<Coordinates, EMapAttributes>? ground = null)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -176,10 +178,10 @@ internal sealed class TickWorld : IDisposable
             .AddSingleton<ILoggerProvider>(_logs); // after AddCoreServices: it clears the providers before it
         if (items is not null) collection.Replace(ServiceDescriptor.Singleton(items));
         if (dice is not null) collection.Replace(ServiceDescriptor.Singleton(dice));
-        if (spreadMobs || mobAttack is not null)
+        if (spreadMobs || mobAttack is not null || ground is not null)
         {
             collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun(mobAttack)));
-            collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround()));
+            collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround(ground)));
         }
 
         var services = collection.BuildServiceProvider();
@@ -318,12 +320,12 @@ internal sealed class FakeRun(Animation? attack = null) : IAnimationManager
 }
 
 /// <summary>Ground with attributes, all of it free to walk on</summary>
-internal sealed class FakeOpenGround : IMapAttributeProvider, IMapAttributeSet
+internal sealed class FakeOpenGround(Func<Coordinates, EMapAttributes>? ground = null) : IMapAttributeProvider, IMapAttributeSet
 {
     public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth,
         uint mapHeight, CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
 
-    public EMapAttributes GetAttributesAt(Coordinates coords) => EMapAttributes.NONE;
+    public EMapAttributes GetAttributesAt(Coordinates coords) => ground?.Invoke(coords) ?? EMapAttributes.NONE;
 }
 
 /// <summary>Counts what is logged at Error or above, or with an exception, whatever the category</summary>

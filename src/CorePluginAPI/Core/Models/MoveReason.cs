@@ -81,7 +81,11 @@ public enum MoveReason : short
     /// <summary>Collected from the Market Box: the item from the box to the bag</summary>
     MarketCollected = 29,
 
-    // 30 and 31 are the purchase and the collection of yang of the market (a later step)
+    /// <summary>Bought on the player market: the item from the market to the buyer (bag, or box), the price out of the buyer's yang</summary>
+    MarketBought = 30,
+
+    /// <summary>Yang collected from the Market Box into the character</summary>
+    MarketYangCollected = 31,
 
     /// <summary>A box opened (S2-68): the box leaves, its prizes come, all with the ids, in one operation. Counts in the economy (the prizes are made here)</summary>
     BoxOpened = 32,
