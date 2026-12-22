@@ -13,8 +13,10 @@ public sealed class ChannelInfo
 {
     public const int MaxId = 99;
 
-    public ChannelInfo(int id, string name, int maxPlayers, int busyPercent, IReadOnlyList<ChannelEntry>? all = null, bool listed = false, bool legacyKeys = true)
+    public ChannelInfo(int id, string name, int maxPlayers, int busyPercent, IReadOnlyList<ChannelEntry>? all = null, bool listed = false,
+        int reservedSeconds = 120, bool legacyKeys = true)
     {
+        ReservedSeconds = reservedSeconds;
         _legacyKeys = legacyKeys;
         Id = id;
         Name = name;
@@ -35,6 +37,9 @@ public sealed class ChannelInfo
 
     /// <summary>Percent of <see cref="MaxPlayers"/> at which the channel says it is busy</summary>
     public int BusyPercent { get; }
+
+    /// <summary>Seconds a place stays for an account that lost its connection while the channel is full</summary>
+    public int ReservedSeconds { get; }
 
     /// <summary>The channels of the realm, as <c>Game:Channels</c> says (empty: one channel, this one)</summary>
     public IReadOnlyList<ChannelEntry> All { get; }
@@ -64,7 +69,7 @@ public sealed class ChannelInfo
         if (list.Count == 0) return new ChannelInfo(id, legacyName, Default.MaxPlayers, Default.BusyPercent, legacyKeys: legacy);
         var entry = list.FirstOrDefault(e => e.Id == id)
                     ?? throw new FatalLoadException($"Hosting:ChannelId {id} is not in Game:Channels ({string.Join(", ", list.Select(e => e.Id))})");
-        return new ChannelInfo(id, entry.Name, entry.MaxPlayers, entry.BusyPercent, list, listed: true, legacy);
+        return new ChannelInfo(id, entry.Name, entry.MaxPlayers, entry.BusyPercent, list, listed: true, entry.ReservedSeconds, legacy);
     }
 
     /// <summary>
