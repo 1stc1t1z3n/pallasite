@@ -181,6 +181,13 @@ public class BattleOptions
     public int MobDamageRate { get; set; } = 100;
 
     /// <summary>
+    /// A monster hits at the pace of its own attack motion: the motion's length × 100 / its mob_proto attack speed,
+    /// the time the client takes to play it. False: every monster hits every 2 s, as before. Monsters without a usable
+    /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
+    /// </summary>
+    public bool MobAttackSpeed { get; set; } = true;
+
+    /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
     /// have; above it the start logs a warning for the proto (docs/design/client-systems.md, section 1, risks).
     /// The original's protos go up to 10 and the dragon stones give 10.

@@ -76,9 +76,11 @@ internal sealed class TickWorld : IDisposable
     /// run animation's speed on ground with attributes, instead of all around the players and arriving at once
     /// </param>
     /// <param name="dice">Every roll of the game, instead of the crypto one</param>
+    /// <param name="mobAttack">The monsters' attack motion, with the run of <paramref name="spreadMobs"/> (none: they hit every 2 s)</param>
+    /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
-        bool spreadMobs = false, Random? dice = null)
+        bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -158,7 +160,9 @@ internal sealed class TickWorld : IDisposable
             .Replace(new ServiceDescriptor(typeof(IMonsterManager), _ =>
             {
                 var mock = Substitute.For<IMonsterManager>();
-                mock.GetMonster(42).Returns(TestMonster());
+                var proto = TestMonster();
+                proto.AttackSpeed = mobAttackSpeed;
+                mock.GetMonster(42).Returns(proto);
                 return mock;
             }, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _timeProvider, ServiceLifetime.Singleton))
@@ -169,9 +173,9 @@ internal sealed class TickWorld : IDisposable
             .AddSingleton<ILoggerProvider>(_logs); // after AddCoreServices: it clears the providers before it
         if (items is not null) collection.Replace(ServiceDescriptor.Singleton(items));
         if (dice is not null) collection.Replace(ServiceDescriptor.Singleton(dice));
-        if (spreadMobs)
+        if (spreadMobs || mobAttack is not null)
         {
-            collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun()));
+            collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun(mobAttack)));
             collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround()));
         }
 
@@ -298,11 +302,13 @@ internal sealed class FakeJobManager : IJobManager
     public Job? Get(EPlayerClassGendered playerClass) => _job;
 }
 
-/// <summary>Everyone runs 500 units a second</summary>
-internal sealed class FakeRun : IAnimationManager
+/// <summary>Everyone runs 500 units a second; the attack motion is the one given, or none</summary>
+internal sealed class FakeRun(Animation? attack = null) : IAnimationManager
 {
     private readonly Animation _run = new(1, 0, -500, 0);
-    public Animation? GetAnimation(uint id, AnimationType type, AnimationSubType subType) => _run;
+
+    public Animation? GetAnimation(uint id, AnimationType type, AnimationSubType subType) =>
+        type == AnimationType.ATTACK ? attack : _run;
 }
 
 /// <summary>Ground with attributes, all of it free to walk on</summary>

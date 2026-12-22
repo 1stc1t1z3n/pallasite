@@ -29,6 +29,37 @@ public sealed class MonsterEntity : Entity
     public override bool IsBoss => Rank >= EMonsterLevel.BOSS;
     public override ERaceFlags? MonsterRace => (ERaceFlags)Proto.RaceFlag;
     public override int GetMobDamageRate() => _battle?.MobDamageRate ?? 100;
+
+    /// <summary>The time between two hits of a monster without a usable attack motion, or with the option off</summary>
+    internal static readonly TimeSpan DefaultAttackInterval = TimeSpan.FromSeconds(2);
+
+    /// <summary>The bounds of <see cref="AttackInterval"/>: the realm's monsters go from about 1.0 to 4.2 s</summary>
+    internal static readonly TimeSpan MinAttackInterval = TimeSpan.FromSeconds(0.25),
+        MaxAttackInterval = TimeSpan.FromSeconds(5);
+
+    private readonly TimeSpan _attackInterval;
+
+    /// <summary>
+    /// The attack motion played at the attack speed the spawn packet gives (the client plays it at speed / 100),
+    /// kept between <see cref="MinAttackInterval"/> and <see cref="MaxAttackInterval"/> (a bad motion file would hit
+    /// every tick, or never); no motion or no speed: <see cref="DefaultAttackInterval"/>
+    /// </summary>
+    internal static TimeSpan AttackIntervalOf(Animation? attack, short attackSpeed, out bool clamped)
+    {
+        var speed = LimitPoint(attackSpeed, MONSTER_SPEED_LIMIT);
+        clamped = false;
+        if (attack is null || speed == 0) return DefaultAttackInterval;
+        var seconds = attack.MotionDuration * 100d / speed;
+        var bounded = Math.Clamp(seconds, MinAttackInterval.TotalSeconds, MaxAttackInterval.TotalSeconds);
+        clamped = bounded != seconds;
+        return TimeSpan.FromSeconds(bounded);
+    }
+
+    /// <summary>
+    /// The time between two of its hits: its attack motion played at its attack speed, as the client plays it
+    /// (<see cref="BattleOptions.MobAttackSpeed"/>)
+    /// </summary>
+    internal TimeSpan AttackInterval => _battle is { MobAttackSpeed: false } ? DefaultAttackInterval : _attackInterval;
     public EMonsterLevel Rank => (EMonsterLevel)Proto.Rank;
 
     public override IEntity? Target
@@ -83,6 +114,7 @@ public sealed class MonsterEntity : Entity
 #pragma warning restore CA1062
     {
         ArgumentNullException.ThrowIfNull(monsterManager);
+        ArgumentNullException.ThrowIfNull(animationManager);
         Random = serviceProvider.GetService<Random>() ?? SecureRandom.Instance;
         _battle = serviceProvider.GetService<BattleSettings>();
         Proto = monsterManager.GetMonster(id)
@@ -96,6 +128,8 @@ public sealed class MonsterEntity : Entity
         Rotation = rotation;
 
         MovementSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT);
+        _attackInterval = AttackIntervalOf(animationManager.GetAnimation(id, AnimationType.ATTACK,
+            AnimationSubType.GENERAL), Proto.AttackSpeed, out _);
 
         Health = Proto.Hp;
         EntityClass = id;
