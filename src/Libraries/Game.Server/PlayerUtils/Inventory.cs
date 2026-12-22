@@ -35,6 +35,15 @@ public class Inventory : IInventory
             _grid = new Grid<ItemInstance?>(_width, _height);
         }
 
+        /// <summary>Every cell free (the sort puts all the items back in their new cells)</summary>
+        public void Clear()
+        {
+            for (uint y = 0; y < _height; y++)
+            {
+                for (uint x = 0; x < _width; x++) _grid.Set(x, y, null);
+            }
+        }
+
         public ItemInstance? GetItem(long position)
         {
             if (position < 0) return null;
@@ -409,8 +418,46 @@ public class Inventory : IInventory
         return false;
     }
 
+    /// <summary>The place of an item in the order of the sort: equipment, potions (what is used), materials (stones), books, the rest</summary>
+    internal int SortKindOf(ItemInstance item) => (EItemType?)(_itemManager.GetItem(item.ItemId)?.Type) switch
+    {
+        EItemType.WEAPON or EItemType.ARMOR or EItemType.COSTUME or EItemType.ROD or EItemType.PICK => BagSort.KindEquipment,
+        EItemType.USE => BagSort.KindPotions,
+        EItemType.METIN => BagSort.KindMaterials,
+        EItemType.SKILLBOOK => BagSort.KindBooks,
+        _ => BagSort.KindRest,
+    };
+
     /// <summary>The most one stack holds, as in the original</summary>
     internal const byte MaxStack = 200;
+
+    /// <summary>
+    /// In memory only: the bag holds exactly <paramref name="items"/>, each in the cell its <see cref="ItemInstance.Position"/> says
+    /// (the sort, and its undo). False when one does not fit its cell: nothing was changed in that case only if the caller checked;
+    /// the plan never gives it.
+    /// </summary>
+    internal bool Relayout(IReadOnlyCollection<ItemInstance> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var pageSize = _width * _height;
+        foreach (var page in _pages) page.Clear();
+        _items.Clear();
+        var ok = true;
+        foreach (var item in items)
+        {
+            var page = (int)(item.Position / pageSize);
+            if (page < _pages.Length && _pages[page].Place(item, item.Position - page * pageSize)) _items.Add(item);
+            else ok = false;
+        }
+
+        return ok;
+    }
+
+    /// <summary>The sort's view of the bag: the page layout and the most one stack holds</summary>
+    internal (int Width, int Height, int Pages) Layout => (_width, _height, _pages.Length);
+
+    /// <summary>The size in cells of an item (1 to 3; 1 when its proto is unknown)</summary>
+    internal int CellsOf(ItemInstance item) => Math.Max((int)(_itemManager.GetItem(item.ItemId)?.Size ?? 1), 1);
 
     /// <summary>The proto flag of an item that stacks</summary>
     private const uint StackableFlag = 1 << 2;

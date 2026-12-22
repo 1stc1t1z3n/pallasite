@@ -53,3 +53,15 @@ Out of scope: won (F2-12).
 - An item that leaves the bag in a trade takes its quick bar shortcut with it (`PlayerEntity.ClearShortcutsOf`, called where the clients are told).
 - With no room in a bag the window stays open: nothing moves, the acceptances are taken back and both players are told who has no room, so they can take something out and accept again (it was closed).
 - `/refuse_trade` toggles refusing to be asked for a trade, for the session. The options window of F2-25 will keep it with the character.
+
+## Sorting the bag (S2-67)
+
+`/sort_bag` (every player; the button of the client's bag) sorts the **bag only**, not what is worn, not the storage.
+
+- **Order:** equipment (weapons, armour, costumes, rods, picks), potions (`USE`), materials (`METIN`), skill books, the rest; then by item number, then the fuller stack first. Sorting a sorted bag changes nothing and sends nothing.
+- **Joins:** stacks of the same plain item (no sockets, no bonuses) join up to 200, the first by cell filled first. A group that holds a stack above 200 is left alone.
+- **Room:** the plan (`PlayerUtils/BagSort.cs`, pure) places every item in the first free cell, page by page. Items of two and three cells can leave holes that the order cannot fill; then the items of more than one cell stay where they are and the single-cell items are ordered around them, which always fits. Tried with 5,000 random bags (full ones too): nothing created or lost, nothing overlaps, never a failure for lack of room.
+- **One unit:** every changed row is saved in one write unit, all or nothing, with memory changed as the other moves do. A refused write puts every cell and count back and throws; an unknown outcome ends the session (the one rule of `WriteWasNotDone`).
+- **Refused** while a trade, shop, private shop, dialog, sash or storage window is open, or any item is held (in a trade, an upgrade, a sale). At most one sort in 5 seconds per player.
+- **Log:** a change of cell writes no line; only the joins do, all under one operation with `MoveReason.BagSorted`, which is left out of the economy totals (`IsMoveOnly`).
+- **Client:** one `SetItem` per cell that changed (a full bag: at most 180, none for items that stay), plus an empty one for a cell that is free now; the shortcuts that pointed at a moved item follow it (at most 8 packets, memory only until logout).
