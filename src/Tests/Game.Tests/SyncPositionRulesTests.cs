@@ -233,4 +233,20 @@ public class SyncPositionRulesTests
         owner.QueueForTheTick(new PlayerInbox.Item(new SyncPosition { Data = [.. data] }, 0, 0)).Should().BeTrue();
         world.Tick(0);
     }
+
+    /// <summary>A knockback sync moves the check's start but does not fill the budget again (it did: a free burst on every hit)</summary>
+    [Fact]
+    public void ASyncOfAPlayer_DoesNotRefillHisMovementBudget()
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        var victim = world.Players[0];
+        world.Tick(0);
+        var (x, y) = (victim.PositionX, victim.PositionY);
+
+        victim.AcceptClientPosition(x + 2000, y).Should().BeTrue("the first step may use the whole burst");
+        victim.Sync(x + 2200, y); // a knockback of 200
+        victim.PositionX.Should().Be(x + 2200);
+
+        victim.AcceptClientPosition(x + 4200, y).Should().BeFalse("a whole burst more, 2000 units at once: the budget was spent");
+    }
 }

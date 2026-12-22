@@ -1120,8 +1120,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    /// <summary>Another client's sync (knockback) also moves the start of this client's movement check</summary>
-    internal override void Sync(int x, int y) => Place(x, y);
+    /// <summary>Another client's sync (knockback) moves the start of this client's movement check, as a push does: the budget is kept, not filled again</summary>
+    internal override void Sync(int x, int y) => PushTo(x, y);
 
     /// <summary>A push of the server: the movement check goes on from the new place, with the budget it had (see <see cref="MovementValidator.Pushed"/>)</summary>
     internal override void PushTo(int x, int y)
