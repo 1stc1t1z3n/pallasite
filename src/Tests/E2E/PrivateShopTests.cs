@@ -160,4 +160,32 @@ public sealed class PrivateShopTests(TestServer server) : IClassFixture<TestServ
         await seller.DisposeAsync();
         await buyer.DisposeAsync();
     }
+
+    [Fact]
+    public async Task AVisitorGoesFromOneShopToAnother_WithoutClosingTheFirstAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (sellerA, pa) = await EnterAsync("VendedorA", ct);
+        var (sellerB, pb) = await EnterAsync("VendedorB", ct);
+        var (visitor, _) = await EnterAsync("Visitante1", ct);
+        foreach (var (bot, p, sign) in new[] { (sellerA, pa, "LojaA"), (sellerB, pb, "LojaB") })
+        {
+            await server.GiveItemAsync(p, TestServer.Sword);
+            var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+            await bot.SendAsync(new MyShopBuild
+            {
+                Sign = sign,
+                Items = [new MyShopItem { ItemId = sword.ItemId, Count = 1, Window = sword.Window, Position = sword.Position, Price = 20, DisplayPosition = 0 }]
+            }, ct);
+            await visitor.WaitForAsync<ShopSign>(s => s.Vid == p.Vid && s.Sign == sign, Timeout, ct);
+        }
+
+        await visitor.SendAsync(new ClickNpc { Vid = pa.Vid }, ct);
+        await visitor.WaitForAsync<ShopOpen>(o => o.Vid == pa.Vid, Timeout, ct);
+        await visitor.SendAsync(new ClickNpc { Vid = pb.Vid }, ct); // the first window is still open
+        await visitor.WaitForAsync<ShopOpen>(o => o.Vid == pb.Vid, Timeout, ct);
+        await sellerA.DisposeAsync();
+        await sellerB.DisposeAsync();
+        await visitor.DisposeAsync();
+    }
 }
