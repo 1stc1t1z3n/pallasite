@@ -142,5 +142,9 @@ public static partial class Texts
         public static readonly Text AlreadyAbsorbed = new("upgrade.already-absorbed",
             "Esta faixa já absorveu um item.",
             "This sash has already absorbed an item.");
+
+        public static readonly Text OutcomeUnknown = new("refine.outcome-unknown",
+            "Não foi possível confirmar a melhoria: ela pode ter sido gravada. Vais ser desligado; ao entrares vês o resultado.",
+            "The upgrade could not be confirmed: it may have been saved. You will be disconnected; log in again to see the result.");
     }
 }

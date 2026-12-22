@@ -15,6 +15,14 @@ public static partial class Texts
             "Cancelar",
             "Cancel");
 
+        public static readonly Text StorekeeperIntro = new("quests.storekeeper-intro",
+            "Guardo o que não podes levar, para todas as personagens da tua conta.",
+            "I keep what you cannot carry, for every character of your account.");
+
+        public static readonly Text StorekeeperOpen = new("quests.storekeeper-open",
+            "Abrir o armazém",
+            "Open the storage");
+
         public static readonly Text SashIntro = new("quests.sash-intro",
             "Posso juntar duas faixas do mesmo grau numa melhor,",
             "I can combine two sashes of the same grade into a better one,");

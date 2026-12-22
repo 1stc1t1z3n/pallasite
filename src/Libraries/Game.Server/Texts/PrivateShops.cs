@@ -86,5 +86,9 @@ public static partial class Texts
         public static readonly Text ClosedUnsafe = new("private-shop.closed-unsafe",
             "A loja fechou porque os itens mudaram.",
             "The shop closed because the items changed.");
+
+        public static readonly Text StorageOpen = new("private-shop.storage-open",
+            "Fecha o armazém antes de visitar uma loja.",
+            "Close the storage before visiting a shop.");
     }
 }

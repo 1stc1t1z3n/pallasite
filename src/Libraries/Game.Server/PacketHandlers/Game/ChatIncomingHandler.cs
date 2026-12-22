@@ -51,6 +51,8 @@ public class ChatIncomingHandler : IGamePacketHandler<ChatIncoming>
         if (ctx.Packet.MessageType == ChatMessageType.NORMAL && text.StartsWith('/'))
         {
             if ((ctx.Connection.Player as PlayerEntity)?.AllowCommand() == false) return;
+            // The storage lines carry a password: taken here, never by the command parser nor a log
+            if (ctx.Connection.Player is PlayerEntity { } storage && await storage.Storage.HandleLineAsync(storage, text)) return;
             await _commandManager.HandleAsync(ctx.Connection, text);
             return;
         }

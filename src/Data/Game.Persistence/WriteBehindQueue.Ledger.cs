@@ -79,6 +79,7 @@ public sealed partial class WriteBehindQueue
         _yangLines.Clear();
         if (_changes.ItemSeq.Count == 0) return;
         var state = new Dictionary<Guid, PriorItem?>(); // the item as it is after each step
+        foreach (var (id, prior) in _priorStorage) state[id] = prior;
         foreach (var (id, prior) in _priorItems) state[id] = prior;
         foreach (var op in _changes.ItemSeq)
         {

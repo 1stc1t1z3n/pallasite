@@ -27,10 +27,6 @@ public static partial class Texts
             "Esta emoção precisa de um alvo.",
             "This emote needs a target.");
 
-        public static readonly Text PlayerNotFound = new("commands.player-not-found",
-            "Jogador não encontrado.",
-            "Player not found.");
-
         public static readonly Text Quitting = new("commands.quitting",
             "A sair do jogo. Aguarda um momento.",
             "Leaving the game. Please wait.");

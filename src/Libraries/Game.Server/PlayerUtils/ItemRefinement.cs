@@ -227,6 +227,12 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
             player.SendText(Texts.Upgrade.NotSaved);
             throw;
         }
+        catch (WriteOutcomeUnknownException)
+        {
+            // it may have been written: nothing is given back and the session ends; the next login shows what the database has
+            player.SendText(Texts.Upgrade.OutcomeUnknown);
+            throw;
+        }
 
         // decided and written: now the player sees it
         var name = Name(vnum != 0 && items.GetItem(vnum) is { } result ? result : proto);

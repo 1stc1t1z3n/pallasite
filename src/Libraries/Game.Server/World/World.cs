@@ -28,6 +28,7 @@ public class World : IWorld
     // ponytail: EnterGame/logout still run on the connection threads (S1-53), so _players is guarded by a short
     // lock and the VID is an Interlocked counter; S1-60 moves the handlers into the tick and the lock can go
     private readonly Dictionary<string, IPlayerEntity> _players = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<uint, IPlayerEntity> _byPid = new(); // the same players by character id, under the same lock
     private readonly Lock _playersLock = new();
     private readonly SimulationThread? _simulation;
 
@@ -518,7 +519,12 @@ public class World : IWorld
     /// <summary>False when another entity of the same character is in the world</summary>
     private bool TryAddPlayer(IPlayerEntity e)
     {
-        lock (_playersLock) return _players.TryAdd(e.Name, e) || _players[e.Name] == e;
+        lock (_playersLock)
+        {
+            var added = _players.TryAdd(e.Name, e) || _players[e.Name] == e;
+            if (added) _byPid[e.Player.Id] = e;
+            return added;
+        }
     }
 
     /// <summary>
@@ -531,6 +537,7 @@ public class World : IWorld
         {
             if (!_players.TryGetValue(e.Name, out var current) || current != e) return false;
             _players.Remove(e.Name);
+            if (_byPid.TryGetValue(e.Player.Id, out var indexed) && indexed == e) _byPid.Remove(e.Player.Id);
             return true;
         }
     }
@@ -603,6 +610,16 @@ public class World : IWorld
 
     public IPlayerEntity? GetPlayerByPid(uint pid)
     {
-        lock (_playersLock) return _players.Values.FirstOrDefault(x => x.Player.Id == pid);
+        lock (_playersLock)
+        {
+            // the index first; a character whose id was set after it entered (or that is not here) falls back to the scan
+            if (_byPid.TryGetValue(pid, out var indexed) && indexed.Player.Id == pid) return indexed;
+            foreach (var player in _players.Values) // not LINQ: its closure and enumerator allocated on every call
+            {
+                if (player.Player.Id == pid) return player;
+            }
+
+            return null;
+        }
     }
 }
