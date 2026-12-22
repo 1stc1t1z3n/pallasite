@@ -604,15 +604,18 @@ public class SimpleBehaviour : IBehaviour
         return null;
     }
 
+    /// <summary>From how far an aggressive monster sees a player, in game units</summary>
+    internal static int SightOf(MonsterData monster) =>
+        (int)Math.Min(monster.AggressiveSight == 0 ? DEFAULT_AGGRESSIVE_SIGHT : monster.AggressiveSight, GIVE_UP_DISTANCE - 1);
+
     private bool IsInAggressiveSight(IEntity entity)
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
 
         // TODO: respect stealth/invisibility affects
-        var sight = Math.Min(_proto.AggressiveSight == 0 ? DEFAULT_AGGRESSIVE_SIGHT : _proto.AggressiveSight,
-            GIVE_UP_DISTANCE - 1);
+        var sight = SightOf(_proto);
         long dx = entity.PositionX - _entity.PositionX, dy = entity.PositionY - _entity.PositionY;
-        return dx * dx + dy * dy <= sight * sight;
+        return dx * dx + dy * dy <= (long)sight * sight;
     }
 
     public void OnNewNearbyEntity(IEntity entity) => LookAt(entity);

@@ -141,6 +141,13 @@ public partial class World : IWorld
             if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
                 _logger.LogWarning("Game:Portals:MinLevel has {Map}, and this server has no map with that name", name);
         }
+
+        var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
+        foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Respawn:DynamicMaps has {Map}, and this server has no map with that name", name);
+        }
     }
 
     private void LoadShops()

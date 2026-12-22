@@ -113,6 +113,8 @@ Section: `Game:Battle`
 |---|---|---|---|---|---|
 |`MobDamageRate`|`int`|`100`|`false`|`150`|Percent of every monster hit on a player, applied first in the attack bonus, before the element resistance. Same as the original's `mob_dam` event flag: change it for an event; a configuration reload applies at once. Cannot be negative: the start fails, and a reload with a negative value is refused with a warning, keeping the previous rate|
 |`MobAttackSpeed`|`bool`|`true`|`false`|`false`|A monster hits at the pace of its attack motion: the mean length of its `NORMAL_ATTACK` motions (weighted by the 4th column of its motion list, as the client picks one) × 100 / its mob_proto attack speed, the time the client takes to play the blow, kept between 0.25 and 5 s (the start counts the ones kept at a bound in one warning). A monster without a usable attack motion hits every 2 s, and the start counts those in one warning. `false`: every monster hits every 2 s. A reload applies from each monster's next hit. After a stall it hits once, not the hits it missed|
+|`MaxKnockbackUnits`|`int`|`1000`|`false`|`1000`|The longest knockback of a player victim the server takes from the client's claim, in game units (100 to 2500). The end is always the server's: it marches the free ground from its own place of the victim along the line, and stops at the claim, at this length, at a wall, a safe zone or the entry of a copy. A longer claim is cut (debug log). Read at start|
+|`MaxKnockbackMonsterUnits`|`int`|`1300`|`false`|`1300`|The same for a monster victim (100 to 2500). Read at start|
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
 |`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
 |`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
@@ -191,6 +193,18 @@ Section: `Game:Dungeons`
 |`MaxWaitingPerOwner`|`int`|`1`|`false`|`1`|copies of one owner (a party) that no player has entered yet; a new one is refused until one of them has its first player. 1 to 10|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
+
+### Respawn
+
+Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Dynamic`|`bool`|`false`|`false`|`true`|monsters come back sooner when few of the map's stand. Off: the times of the spawn point files, to the millisecond|
+|`MinFactor`|`double`|`0.3333`|`false`|`0.5`|the lowest share of a spawn point's time a monster takes to come back. 0.1 to 1 (nothing under a tenth: the rate would be ten times as fast)|
+|`DynamicMaps`|`object`|`{}`|`false`|`{ "metin2_map_a1": { "Enabled": false } }`|by map name: `Enabled` switches it on or off for that map, `MinFactor` gives it another floor. A value that is left out follows the general one|
+
+A `MinFactor` out of bounds, or a map entry without a name, stops the start with the name of the key. A name that is no map of this server is warned at the start. The settings are read when the maps are made, at the start.
 
 ### Guild
 
