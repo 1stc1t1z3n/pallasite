@@ -187,7 +187,8 @@ public sealed class AuthManagementModule(TimeProvider? time = null) : IManagemen
         if (Clean(body?.Staff, 64) is not { } staff || Clean(body?.Reason, 200) is not { } reason) return Results.BadRequest();
         var log = call.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pallasite.Auth.Management");
         // the backoffice reads a few an hour: with the credential in other hands, this is what keeps it from listing them all
-        var today = await call.Services.GetRequiredService<ICacheManager>().Shared.IncrAsync("staff-personal-data:day", TimeSpan.FromDays(1));
+        var today = await CountWindow.CountAsync(call.Services.GetRequiredService<ICacheManager>().Shared, "staff-personal-data", TimeSpan.FromDays(1),
+            call.Services.GetRequiredService<TimeProvider>().GetUtcNow());
         if (today > StaffPersonalDataPerDay || !await AuthSiteAccountsModule.WithinCapsAsync(call, "staff-personal-data", id.ToString("N"), StaffPersonalDataPerHour))
         {
             log.LogWarning("The credential Read is over its limit of personal data ({PerHour} an hour, {PerDay} a day, and few of the same account): refused for account {AccountId}, asked by {Staff}: {Reason}",

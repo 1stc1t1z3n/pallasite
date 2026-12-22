@@ -121,7 +121,7 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 - For the staff, with the credential `Read` (auth process): `GET /accounts/{id}/logins?max=`, the same lines as the owner's, and `POST /accounts/{id}/personal-data`
   with `{staff, reason}`, which answers `{email}` in full. The second is apart so that whoever only looks at an account never gets the email; the backoffice writes who asks and why **before** it asks, and
   the auth server writes a line in its log each time, with the name and the reason (one line, 64 and 200 characters) and without the email. The whole credential has 60 an hour
-  and 300 a day, and 10 an hour of the same account; past that it answers 429 and the log has a warning, so a stolen credential cannot list the emails. Later: a scope of its
+  and 300 a day, and 10 an hour of the same account (fixed hours and days, in UTC, that start over by themselves); past that it answers 429 and the log has a warning, so a stolen credential cannot list the emails. Later: a scope of its
   own for the personal data, so that the credential that only looks never opens this route.
 
 ### 5. Player account (credential `Site`)
