@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222001907_AddManagementCommands";
+    public override string LastMigrationId => "20261222013210_AddFriends";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -584,6 +584,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<uint>("AvailableStatusPoints")
                     .HasColumnType("INTEGER");
 
+                b.Property<byte>("BlockMode")
+                    .HasColumnType("INTEGER");
+
                 b.Property<uint>("BodyPart")
                     .HasColumnType("INTEGER");
 
@@ -697,6 +700,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                         Alignment = 0,
                         AvailableSkillPoints = 99u,
                         AvailableStatusPoints = 0u,
+                        BlockMode = (byte)0,
                         BodyPart = 0u,
                         CreatedAt = new DateTime(2024, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                         Dx = (byte)99,
@@ -754,6 +758,21 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("PlayerId", "Type", "ApplyOn");
 
                 b.ToTable("PlayerAffects");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerFriend", b =>
+            {
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("FriendId")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("PlayerId", "FriendId");
+
+                b.HasIndex("FriendId");
+
+                b.ToTable("PlayerFriends");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerQuest", b =>
@@ -1017,6 +1036,25 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("PlayerId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerFriend", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Friend")
+                    .WithMany()
+                    .HasForeignKey("FriendId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Friend");
 
                 b.Navigation("Player");
             });

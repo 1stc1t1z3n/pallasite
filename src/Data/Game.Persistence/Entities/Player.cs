@@ -44,6 +44,9 @@ public class Player
     [DefaultValue(0)] public int Alignment { get; set; }
     [DefaultValue(0)] public uint StatResetCount { get; set; }
 
+    /// <summary>What the player refuses (a bit mask: exchange, party, guild, whisper, friend requests)</summary>
+    [DefaultValue(0)] public byte BlockMode { get; set; }
+
     /// <summary>
     /// Counts the selections of this character: only the last session that selected it can write it (ADR-003).
     /// Raised by character select alone, never by the write-behind queue, and not part of <c>PlayerData</c>.

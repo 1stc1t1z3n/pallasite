@@ -15,9 +15,9 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// S2-18: the client sends packets of features the server does not have yet (friends, storage, private shops,
+/// S2-18: the client sends packets of features the server does not have yet (storage, private shops,
 /// fishing, guild bank...). Each one is read, answered with one line or nothing, and the player stays connected:
-/// clicking Friends or Storage no longer logs him out.
+/// clicking Storage no longer logs him out.
 /// </summary>
 public sealed class ClientPacketsTests(TestServer server) : IClassFixture<TestServer>
 {
@@ -29,12 +29,6 @@ public sealed class ClientPacketsTests(TestServer server) : IClassFixture<TestSe
         var ct = TestContext.Current.CancellationToken;
         var (bot, _) = await server.EnterGameAsync("amigos", "Amigos", ct);
         await using var _ = bot;
-
-        // friends
-        await bot.SendAsync(new MessengerAddByName { Name = "Outro" }, ct);
-        await bot.WaitForAsync<ChatOutcoming>(m => IsNotAvailable(m, "friends", "amigos"), Wait, ct);
-        await bot.SendAsync(new MessengerAddByVid { Vid = 1 }, ct);
-        await bot.SendAsync(new MessengerRemove { Name = "Outro" }, ct);
 
         // storage
         await bot.SendAsync(new SafeboxCheckin { StoragePosition = 1, Window = WindowType.INVENTORY, Position = 2 }, ct);
