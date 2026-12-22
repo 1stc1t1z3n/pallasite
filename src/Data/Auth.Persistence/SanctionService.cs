@@ -134,15 +134,20 @@ public class SanctionService : ISanctionService
             .OrderBy(x => x.EndsAt is null ? 0 : 1).ThenByDescending(x => x.EndsAt).Select(ToData).FirstOrDefault();
     }
 
-    public async Task<IReadOnlyList<Guid>> BlockedAmongAsync(IReadOnlyCollection<Guid> accountIds,
-        CancellationToken token = default)
+    public Task<IReadOnlyList<Guid>> BlockedAmongAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken token = default) =>
+        AmongAsync(accountIds, [SanctionKind.SUSPEND, SanctionKind.BAN], token);
+
+    public Task<IReadOnlyList<Guid>> BannedAmongAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken token = default) =>
+        AmongAsync(accountIds, [SanctionKind.BAN], token);
+
+    private async Task<IReadOnlyList<Guid>> AmongAsync(IReadOnlyCollection<Guid> accountIds, SanctionKind[] kinds, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(accountIds);
         if (accountIds.Count == 0) return [];
         var now = Utc(_time.GetUtcNow().UtcDateTime);
         var ids = accountIds.ToArray();
         var open = await _db.AccountSanctions.AsNoTracking()
-            .Where(x => ids.Contains(x.AccountId) && x.RevokedAt == null && x.Kind != SanctionKind.MUTE)
+            .Where(x => ids.Contains(x.AccountId) && x.RevokedAt == null && kinds.Contains(x.Kind))
             .ToListAsync(token);
         return open.Where(x => IsInForce(x, now)).Select(x => x.AccountId).Distinct().ToList();
     }

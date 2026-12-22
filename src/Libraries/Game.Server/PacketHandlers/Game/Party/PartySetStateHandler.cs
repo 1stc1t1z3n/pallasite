@@ -30,12 +30,19 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
             return Task.CompletedTask;
         }
 
-
         // only the leader of a party gives roles, to a member of it who is here (the id comes from the client: looked up, not trusted)
         var party = _partyManager.GetPartyByMemberId(leader.Player.Id);
         if (party is null || party.LeaderId != leader.Player.Id) return Task.CompletedTask;
         var member = leader.Map?.World.GetPlayerByPid(packet.Vid); // the client sends the member's character id (the one of PartyAdd), not the vid
         if (member is null || member.Player.Id == leader.Player.Id) return Task.CompletedTask;
+
+        // each change writes to the whole party: at most one a second for a leader
+        var now = leader.Connection.Server.Clock.Elapsed.TotalMilliseconds;
+        if (PartyRoles.TooSoon(party, now))
+        {
+            leader.SendText(Texts.PartyRole.TooFast);
+            return Task.CompletedTask;
+        }
 
         var give = packet.Flag == 1;
         var level = leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
@@ -45,6 +52,7 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
                 leader.SendText(Texts.PartyRole.AttackersFull, PartyRoles.MaxAttackers(level));
                 break;
             case PartyRoleResult.Changed:
+                party.RoleChangedAtMs = now;
                 foreach (var m in party.Members)
                 {
                     var online = leader.Map!.World.GetPlayerByPid(m.Id);

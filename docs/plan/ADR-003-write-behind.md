@@ -84,8 +84,10 @@ The session, the exit and the warp that use this queue are in [ADR-004](ADR-004-
    also in a change that went to the dead letter. Character selection reads the player from the DB (after the
    queue), not from the cache: a stale cache brings no rollback or dupe.
 10. **Shutdown:** the queue is an `IHostedService` registered before the servers, so it stops after them.
-    `StopAsync` closes the entrance and waits for the queue to drain, until the end of the host's shutdown time.
-    What is left (DB down) is recorded as critical. `Dispose` without `StopAsync` cuts immediately, like a crash.
+    `StopAsync` closes the entrance and waits for the queue to drain for its own time (`WriteBehind:StopSeconds`, 30 s),
+    counted from its own start: it is the last to stop, so the host's token may be spent by then and is not used. The
+    host's shutdown time is raised to hold it plus 30 s for the services before it. A last line says how many changes
+    were written while stopping and how many were not. What is left (DB down) is recorded as critical. `Dispose` without `StopAsync` cuts immediately, like a crash.
 11. **What stays the same:** the callers call the same methods (`SaveItemAsync`, `DeleteItemAsync`,
     `PersistAsync`, `SetAsync`, `DestroyAsync`, `SetPlayerAsync`). Only the implementation now puts things in the queue.
     `SaveItemAsync` gives the item its `Guid` right at the request (before it was after the `INSERT`).

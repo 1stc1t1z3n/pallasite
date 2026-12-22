@@ -258,7 +258,7 @@ on startup and before publishing. The pipeline only runs with changes in `src/**
 - gain per hour above the band's ceiling;
 - level above 99;
 - item that nobody gives, monster that does not spawn, text that nobody uses;
-- bonuses above the ceilings: element 20 (`Game:Battle:ElementApplyCap`), class 30 % (BAL-15), sash 20 %.
+- bonuses above the ceilings: element 20 (`Game:Battle:ElementApplyCap`), sash 20 % (there is no ceiling on the bonuses against class and human, or on block and dodge: owner's decision).
 
 The report also shows the **real probability**. In a `Drop` group, "100" in the file is 25 % per kill at the same
 level difference: the value × 10,000 is compared with 4,000,000 (`DropProvider.CalculateDropPercentages`).

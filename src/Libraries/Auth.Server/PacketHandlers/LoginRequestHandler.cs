@@ -1,4 +1,6 @@
 using Pallasite.API.Game.Types;
+using System.Collections.Concurrent;
+using System.Net;
 using System.Runtime.Serialization;
 using EnumsNET;
 using Pallasite.API;
@@ -50,7 +52,16 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     private readonly ISanctionService _sanctions;
     private readonly AccountLoginRecorder? _logins;
 
-    private const int DROP_CONNECTION_AFTER_ATTEMPTS = 1;
+    /// <summary>
+    /// One close of the session in the game per account in this time: two people with the same account taking turns
+    /// load the database at most once in it, and a login meanwhile waits for the session that closes or gets ALREADY
+    /// </summary>
+    internal static readonly TimeSpan TakeOverEvery = TimeSpan.FromSeconds(30);
+
+    private static readonly ConcurrentDictionary<IPAddress, int> Waiting = new();
+
+    /// <summary>Whether <paramref name="ip"/> has an entry: only while one of its logins waits</summary>
+    internal static bool IsKept(IPAddress ip) => Waiting.ContainsKey(ip);
 
     public LoginRequestHandler(IAccountRepository accountRepository, ILogger<LoginRequestHandler> logger,
         ICacheManager cacheManager, IOptionsMonitor<HostingOptions> hosting, ISanctionService sanctions,
@@ -147,11 +158,12 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             status = LoginFailedBecause.LOCKED.AsString(EnumFormat.EnumMemberValue)!;
         }
 
-        // Check if the account is already logged in
-        var isAlreadyLoggedIn = await CheckExistingConnectionOfAsync(account);
-        if (isAlreadyLoggedIn)
+        // Already in the game (or its session is closing): the right password closes that session and waits for it
+        var replaced = false;
+        if (string.IsNullOrWhiteSpace(status) && await CheckExistingConnectionOfAsync(account))
         {
-            status = await DecideAlreadyLoggedInStatusAsync(account);
+            replaced = await TakeOverAsync(ctx, account, limits, token);
+            if (!replaced) status = LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!;
         }
 
         // If the status is not empty send a failed login response to the client
@@ -174,9 +186,18 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             new Token
             {
                 Username = account.Username, AccountId = account.Id, Ip = ctx.Connection.RemoteIpAddress.ToString(),
-                Language = account.Language,
+                Language = account.Language, ReplacedSession = replaced,
             }, ExpiresIn.ThirtySeconds);
-        await _cacheManager.Shared.SetAsync($"account:token:{account.Id}", authToken, ExpiresIn.ThirtySeconds);
+        // only if no other login took the account meanwhile (two that waited for the same close wake together)
+        if (!await _cacheManager.Shared.SetIfAbsentAsync($"account:token:{account.Id}", authToken, ExpiresIn.ThirtySeconds))
+        {
+            await _cacheManager.Server.DelAsync($"token:{authToken}");
+            ctx.Connection.Send(new LoginFailed
+            {
+                Status = LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!
+            });
+            return;
+        }
 
         // Send the auth token to the client and let it connect to our game server
         ctx.Connection.Send(new LoginSuccess { Key = authToken, Result = 1 });
@@ -232,26 +253,53 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         return isLoggedIn == 1;
     }
 
-    private async Task<string> DecideAlreadyLoggedInStatusAsync(AccountData account)
+    /// <summary>
+    /// The right password of an account in the game: its session is closed (on whichever core it is: a message all of
+    /// them hear, and each closes it the normal way, with the logout save) and this login waits up to
+    /// <see cref="HostingOptions.LoginTakeOverWait"/> for the account key to go, which only happens after that save. True when it went:
+    /// the login goes on and reads the character after the save. Otherwise ALREADY, and the next try finds it closed.
+    /// </summary>
+    private async Task<bool> TakeOverAsync(AuthPacketContext<LoginRequest> ctx, AccountData account,
+        HostingOptions limits, CancellationToken token)
     {
-        var attemptKey = $"account:attempt:success:{account.Id}";
-        // increment the attempts in Shared cache
-        var attempts = await _cacheManager.Shared.IncrAsync(attemptKey);
-        // set expiration on the key
-        await _cacheManager.Shared.ExpireAsync(attemptKey, ExpiresIn.OneMinute);
-
-        // check if the attempts are less than the limit
-        if (attempts <= DROP_CONNECTION_AFTER_ATTEMPTS)
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (Waiting.AddOrUpdate(ip, 1, static (_, n) => n + 1) > limits.MaxWaitingLoginsPerIp)
         {
-            return LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!;
+            Leave(ip);
+            return false;
         }
 
-        // Drop the old connection, but keep refusing: its core deletes the account key only after the logout save
-        // (GameConnection.OnCloseAsync). Deleting it here let the new login load the database before that save, or
-        // while the old session was still in the game on another core: a rollback or a dupe.
-        await _cacheManager.PublishAsync("account:drop-connection", account.Id);
-        await _cacheManager.Shared.DelAsync(attemptKey);
+        try
+        {
+            if (await _cacheManager.Shared.SetIfAbsentAsync($"account:takeover:{account.Id}", 1, TakeOverEvery))
+            {
+                _logger.LogInformation("Account {AccountId} logged in again from {Ip}: closing its session in the game",
+                    account.Id, ip);
+                await _cacheManager.PublishAsync("account:drop-connection", account.Id);
+            }
 
-        return LoginFailedBecause.ALREADY_LOGGED_IN.AsString(EnumFormat.EnumMemberValue)!;
+            var until = DateTime.UtcNow + limits.LoginTakeOverWait;
+            while (await CheckExistingConnectionOfAsync(account))
+            {
+                if (DateTime.UtcNow >= until) return false;
+                await Task.Delay(50, token);
+            }
+
+            return true;
+        }
+        finally
+        {
+            Leave(ip);
+        }
+    }
+
+    private static void Leave(IPAddress ip)
+    {
+        // the last one takes the entry out, only if it is still 1: a login of that address that came in the same
+        // moment made it 2, and then this one counts down instead
+        while (Waiting.TryGetValue(ip, out var n))
+        {
+            if (n <= 1 ? Waiting.TryRemove(KeyValuePair.Create(ip, n)) : Waiting.TryUpdate(ip, n - 1, n)) return;
+        }
     }
 }

@@ -1429,18 +1429,31 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Drains the queue; if the host's shutdown timeout ends first, what is left is lost (logged)</summary>
+    /// <summary>
+    /// How long <see cref="StopAsync"/> waits for the drain, counted from its own start. The token the host passes is NOT used for
+    /// this: the queue stops last, so by then another service may have used up the whole of the host's time and the token
+    /// arrives cancelled. Past the limit what is left is lost (logged). Zero kills at once.
+    /// </summary>
+    public TimeSpan StopLimit { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Changes that the last <see cref="StopAsync"/> left unwritten when its time ended</summary>
+    internal long NotWritten { get; private set; }
+
+    /// <summary>Drains the queue for at most <see cref="StopLimit"/>; the token is ignored on purpose, see there</summary>
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _stopping = true;
         _channel.Writer.TryComplete();
+        var before = Committed;
+        NotWritten = 0;
         try
         {
-            await _loop.WaitAsync(cancellationToken);
+            await _loop.WaitAsync(StopLimit, CancellationToken.None);
         }
-        catch (OperationCanceledException)
+        catch (TimeoutException)
         {
-            _logger.LogCritical("Shutdown timeout: {Pending} changes were not written to the database", Pending);
+            NotWritten = Pending;
+            _logger.LogCritical("Shutdown timeout: {Pending} changes were not written to the database", NotWritten);
             try
             {
                 await _kill.CancelAsync();
@@ -1450,6 +1463,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 // Dispose already killed the loop (it cancels before it disposes)
             }
         }
+
+        _logger.LogInformation("Write-behind stopped: {Written} changes written while stopping, {NotWritten} not written",
+            Committed - before, NotWritten);
     }
 
     /// <summary>Stops at once without draining (as if the process died); <see cref="StopAsync"/> drains</summary>

@@ -64,12 +64,23 @@ public class HostingOptions
     /// locked do not count)</summary>
     public TimeSpan LoginLockout { get; set; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>The right password of an account that is in the game closes that session, and the login waits this long
+    /// for its logout save before it answers ALREADY; the next try then gets in. 0: it answers at once</summary>
+    public TimeSpan LoginTakeOverWait { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Logins of one address that wait for <see cref="LoginTakeOverWait"/> at the same time; one more gets
+    /// ALREADY at once</summary>
+    public int MaxWaitingLoginsPerIp { get; set; } = 2;
+
     /// <summary>The login limits are not negative and the lockout is above 0 (a PEXPIRE of 0 deletes the counter)</summary>
     public bool LoginLimitsAreValid => MaxLoginFailuresPerConnection >= 0 && MaxLoginFailuresPerIp >= 0 &&
-                                       MaxLoginFailuresPerAccount >= 0 && LoginLockout > TimeSpan.Zero;
+                                       MaxLoginFailuresPerAccount >= 0 && LoginLockout > TimeSpan.Zero &&
+                                       LoginTakeOverWait >= TimeSpan.Zero && LoginTakeOverWait <= TimeSpan.FromSeconds(10) &&
+                                       MaxWaitingLoginsPerIp >= 0;
 
     public const string LoginLimitsError =
-        "Hosting:MaxLoginFailuresPerConnection, PerIp and PerAccount cannot be negative and Hosting:LoginLockout must be above 0";
+        "Hosting:MaxLoginFailuresPerConnection, PerIp, PerAccount and MaxWaitingLoginsPerIp cannot be negative, " +
+        "Hosting:LoginLockout must be above 0 and Hosting:LoginTakeOverWait between 0 and 10 s";
 
     /// <summary>S2-01: bytes that may wait for a client that does not read them (its own TCP buffers full) before it
     /// is disconnected. Entering a zone with 100 players and 200 monsters in view is 18.5 KB (CrowdedZoneBytesTests), so

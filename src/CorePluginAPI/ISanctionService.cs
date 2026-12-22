@@ -67,6 +67,9 @@ public interface ISanctionService
     /// <summary>Of these accounts, the ones with a suspension or ban in force now: one query, for the check of the open sessions</summary>
     Task<IReadOnlyList<Guid>> BlockedAmongAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken token = default);
 
+    /// <summary>Of these accounts, the ones with a ban in force now (a suspension does not count): one query, for the public rankings</summary>
+    Task<IReadOnlyList<Guid>> BannedAmongAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken token = default);
+
     /// <summary>Every sanction of the account, newest first, lifted ones included</summary>
     Task<IReadOnlyList<SanctionData>> HistoryAsync(Guid accountId, CancellationToken token = default);
 

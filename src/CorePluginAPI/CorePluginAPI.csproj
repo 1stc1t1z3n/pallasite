@@ -10,6 +10,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- the server's own state on the shared types (the pace of role changes): not part of what plugins see -->
+        <InternalsVisibleTo Include="Pallasite.Game.Server"/>
+        <InternalsVisibleTo Include="Game.Tests"/>
+        <InternalsVisibleTo Include="E2E"/>
+    </ItemGroup>
+
+    <ItemGroup>
       <!-- the packets and the types they carry: plugins see them through this reference -->
       <ProjectReference Include="..\Libraries\Pallasite.Protocol\Pallasite.Protocol.csproj" />
     </ItemGroup>

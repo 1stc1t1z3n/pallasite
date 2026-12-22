@@ -386,7 +386,7 @@ public abstract partial class Entity : IEntity
     }
 
     /// <summary>The flat damage the party's attacker role adds to a physical hit (docs/design/game-loop-and-balance.md 4.5); players override it</summary>
-    protected virtual int PartyAttackBonus(IEntity victim) => 0;
+    protected virtual int PartyAttackBonus() => 0;
 
     private int MeleeAttackValue(IEntity victim, bool ignoreTargetRating = false)
     {
@@ -394,7 +394,7 @@ public abstract partial class Entity : IEntity
         var damage = Random.Next(GetMinDamage(), GetMaxDamage() + 1) * 2;
         var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
         attack = (int)(attack * attackRating); // BAL-13: truncated toward zero, as the original
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(victim); // BAL-13: once, after the hit rate, before the percentages
+        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
         if (this is MonsterEntity monster) attack = (int)(attack * monster.Proto.DamageMultiply);
@@ -436,7 +436,7 @@ public abstract partial class Entity : IEntity
         var damage = Random.Next(minDamage, maxDamage + 1) * 2;
         var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
         attack = (int)(attack * attackRating); // BAL-13: truncated toward zero
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(victim); // BAL-13: once, after the hit rate, before the percentages
+        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
 
@@ -517,6 +517,16 @@ public abstract partial class Entity : IEntity
         (ERaceFlags.ICE, EPoint.ATTACK_BONUS_ICE), (ERaceFlags.DESERT, EPoint.ATTACK_BONUS_DESERT),
         (ERaceFlags.TREE, EPoint.ATTACK_BONUS_TREE),
     ];
+
+    /// <summary>
+    /// The chance of a penetrating hit after the victim's resistance: the attacker's percentage (raw on a normal hit, the
+    /// soft cap on a skill), less the resistance, never below zero
+    /// </summary>
+    internal static uint PenetrateChance(uint percentage, uint resist, bool skill)
+    {
+        if (skill) percentage = (uint)SoftCap((int)percentage);
+        return resist > percentage ? 0 : percentage - resist;
+    }
 
     /// <summary>
     /// The race, class and element bonuses of a hit, as the original's attack bonus, every step in integers
@@ -750,12 +760,11 @@ public abstract partial class Entity : IEntity
         }
 
         var penetratePercentage = normal || skill ? attacker.GetPoint(EPoint.PENETRATE_PERCENTAGE) : 0;
-        // todo add penetrate chance from passive
         if (penetratePercentage > 0)
         {
-            if (skill) penetratePercentage = (uint)SoftCap((int)penetratePercentage);
-            var resist = GetPoint(EPoint.RESIST_PENETRATE);
-            penetratePercentage = resist > penetratePercentage ? 0 : penetratePercentage - resist;
+            // BAL-14: the victim's resistance (items and the penetration resistance passive, one point) lowers a normal
+            // hit's chance as it lowers a skill's
+            penetratePercentage = PenetrateChance(penetratePercentage, GetPoint(EPoint.RESIST_PENETRATE), skill);
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;

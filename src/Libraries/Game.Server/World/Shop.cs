@@ -64,7 +64,7 @@ public class Shop : IShop
 
         var total = price == 0 ? StackPrice(proto, count) : price;
         // per unit, over the biggest stack: the rounding of a small one hides the difference
-        if (total > MaxGold || SellPrice(proto, byte.MaxValue) * count > total * byte.MaxValue)
+        if (total > YangLimit.Max || SellPrice(proto, byte.MaxValue) * count > total * byte.MaxValue)
         {
             _logger.LogWarning("Shop {Shop}: {Count} of item {Item} for {Price} left out, check its prices", Name, count,
                 itemId, total);
@@ -225,9 +225,6 @@ public class Shop : IShop
         }
     }
 
-    /// <summary>Most gold a player can hold (as the original); a sale that would reach it is refused</summary>
-    internal const long MaxGold = 2_000_000_000;
-
     private const uint PRICE_IS_UNITS_PER_GOLD = 1 << 3; // item flag: the price is how many units cost 1 gold
     private const int SELL_PRICE_DIVISOR = 5;
     private const int SELL_TAX_PERCENT = 3;
@@ -284,7 +281,7 @@ public class Shop : IShop
         var stack = item.Count;
         var sold = count == 0 || count > stack ? stack : count;
         var price = SellPrice(proto, sold);
-        if (p.GetPoint(EPoint.GOLD) + price >= MaxGold)
+        if (YangLimit.RefusesAdding(p.GetPoint(EPoint.GOLD), price))
         {
             p.SendText(Texts.Shops.SellTooMuchYang);
             return;
@@ -316,7 +313,7 @@ public class Shop : IShop
                     : item.Count == stack - sold;
                 if (paid)
                 {
-                    p.AddPoint(EPoint.GOLD, (int)price); // below MaxGold, so it fits an int
+                    p.AddPoint(EPoint.GOLD, (int)price); // below the limit, so it fits an int
                     p.SendPoints();
                 }
             }

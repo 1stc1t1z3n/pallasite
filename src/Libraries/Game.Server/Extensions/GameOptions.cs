@@ -289,6 +289,39 @@ public class GuildOptions
 
     /// <summary>Seconds the client's name window may stay open: an answer after that is ignored</summary>
     public int NameWindowSeconds { get; set; } = 120;
+
+    /// <summary>Members a guild needs to declare, accept and start a war (the original's number)</summary>
+    public int WarMinMembers { get; set; } = 8;
+
+    /// <summary>Seconds a war runs (the original's number is 30 minutes)</summary>
+    public int WarSeconds { get; set; } = 1800;
+
+    /// <summary>Seconds between the accept and the start of a war, so both guilds can gather</summary>
+    public int WarStartSeconds { get; set; } = 60;
+
+    /// <summary>Minutes a declaration waits for the answer before it runs out</summary>
+    public int DeclarationMinutes { get; set; } = 5;
+
+    /// <summary>Minutes before the same two guilds can declare again after a refusal, a run-out or the end of a war</summary>
+    public int DeclareCooldownMinutes { get; set; } = 10;
+
+    /// <summary>Ladder points of a new guild</summary>
+    public int LadderStart { get; set; } = 1000;
+
+    /// <summary>Hours in which a repeat war of the same two guilds gives the winner half the ladder gain</summary>
+    public int LadderRepeatHours { get; set; } = 12;
+
+    /// <summary>Kills of different victims the winning guild needs in a war for the ladder to move (the war is won either way)</summary>
+    public int LadderMinKills { get; set; } = 5;
+
+    /// <summary>Minutes in which a victim killed again by the same guild gives half the points the second time and none after</summary>
+    public int RepeatKillMinutes { get; set; } = 5;
+
+    /// <summary>Guilds that can ask one guild for a war at the same time</summary>
+    public int WarMaxAsked { get; set; } = 3;
+
+    /// <summary>Seconds a player waits between two <c>/war</c> or <c>/nowar</c> commands</summary>
+    public int WarCommandSeconds { get; set; } = 3;
 }
 
 public class DropOptions

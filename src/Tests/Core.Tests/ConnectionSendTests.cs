@@ -272,6 +272,28 @@ public class ConnectionSendTests
         }
     }
 
+    // CI: a test found the connection by its account and read ExecuteTask as null. StartAsync runs the read on the
+    // thread pool before it stores that task, so another thread can see the connection at work without it
+    [Fact]
+    public async Task ReadEnded_IsThereBeforeTheStart_AndEndsWithTheReadAsync()
+    {
+        await using var test = await Pair.StartAsync();
+        var ct = TestContext.Current.CancellationToken;
+        test.Connection.ExecuteTask.Should().BeNull("not started: what a reader on another thread may see");
+        var ended = test.Connection.ReadEnded;
+        ended.IsCompleted.Should().BeFalse();
+
+        await test.Connection.StartAsync(ct);
+        await test.ReadAsync(new GcPhase().GetSize() + new GcHandshake(0, 0, 0).GetSize());
+        test.Connection.Close();
+        await test.ReadToEndAsync();
+        ended.IsCompleted.Should().BeFalse("it reads on until the other side closes: unread bytes would reset it");
+        await test.Connection.StopAsync(ct).WaitAsync(Limit, ct);
+
+        await ended.WaitAsync(Limit, ct);
+        test.Connection.ReadEnded.Should().BeSameAs(ended);
+    }
+
     [Fact]
     public async Task WithTheCipherOff_TheSendBuffersGoBackAsTheyAreAsync()
     {

@@ -130,7 +130,7 @@ public class PartyRolesTests
             set => _points[point] = value;
         }
 
-        protected override int PartyAttackBonus(IEntity victim) => Bonus;
+        protected override int PartyAttackBonus() => Bonus;
         public override EEntityType Type => EEntityType.MONSTER;
         public override byte HealthPercentage => 100;
         public override EBattleType GetBattleType() => EBattleType.MELEE;
@@ -153,5 +153,17 @@ public class PartyRolesTests
         public override void OnDespawn() { }
         public override void ShowEntity(IConnection connection) { }
         public override void HideEntity(IConnection connection) { }
+    }
+
+    [Theory]
+    [InlineData(double.NegativeInfinity, 0.0, false)] // never changed one
+    [InlineData(5_000.0, 5_999.9, true)]
+    [InlineData(5_000.0, 6_000.0, false)] // a second is enough
+    [InlineData(5_000.0, 5_000.0, true)]
+    public void TheLeader_ChangesOneRoleASecondAtMost(double last, double now, bool tooSoon)
+    {
+        var party = new PartyData { LeaderId = 1, RoleChangedAtMs = last };
+
+        PartyRoles.TooSoon(party, now).Should().Be(tooSoon);
     }
 }

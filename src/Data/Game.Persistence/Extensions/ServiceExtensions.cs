@@ -4,6 +4,7 @@ using Core.Persistence.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 
@@ -52,7 +53,18 @@ public static class ServiceExtensions
         services.AddHostedService<MovementRetentionService>();
         services.AddScoped<PlayerSession>(); // the character of the scope that a player entity creates
         // Hosted so the host drains it on shutdown; registered before the servers, so it stops after them
-        services.AddSingleton<WriteBehindQueue>();
+        services.AddOptions<WriteBehindOptions>().BindOptions("WriteBehind");
+        services.AddSingleton(provider => new WriteBehindQueue(provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<ILogger<WriteBehindQueue>>())
+        {
+            StopLimit = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WriteBehindOptions>>().Value.StopSeconds)
+        });
+        // the queue stops last: the host's own time must hold its limit and what stops before it
+        services.AddOptions<HostOptions>().Configure<IOptions<WriteBehindOptions>>((host, queue) =>
+        {
+            var needed = TimeSpan.FromSeconds(queue.Value.StopSeconds + WriteBehindOptions.OthersSeconds);
+            if (host.ShutdownTimeout < needed) host.ShutdownTimeout = needed;
+        });
         services.AddHostedService(provider => provider.GetRequiredService<WriteBehindQueue>());
 
         return services;
