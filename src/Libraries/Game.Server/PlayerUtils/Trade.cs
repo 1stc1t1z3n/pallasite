@@ -96,7 +96,7 @@ internal sealed class Trade
             return;
         }
 
-        if (other.WhyNot(Activity.Trade) is not null)
+        if (other.WhyNot(Activity.Trade) is { } why && why.Reason != Reason.Trade) // one already in a trade is told so below (the client has its own reply)
         {
             me.SendText(Texts.Trade.OtherCannotTradeNow, other.Name);
             return;

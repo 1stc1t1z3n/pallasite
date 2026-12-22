@@ -394,7 +394,11 @@ public partial class ItemDropPersistenceTests
         await GetReadyToSellAsync();
         var item = await HoldAsync(_player, WEAPON_A);
         await ShopOfAsync(_player, (item, 250));
-        for (var i = 0; i < _shopOptions.PrivateShops.VisitsPerMinute + 5; i++) await VisitAsync(_other, _player);
+        for (var i = 0; i < _shopOptions.PrivateShops.VisitsPerMinute + 5; i++)
+        {
+            _other.Visiting?.Leave(_other); // the window of the last visit is closed: one that is open asks nothing more (WhyNot)
+            await VisitAsync(_other, _player);
+        }
 
         Sent<ShopOpen>(_otherConnection).Should().HaveCount(_shopOptions.PrivateShops.VisitsPerMinute);
     }
@@ -557,7 +561,7 @@ public partial class ItemDropPersistenceTests
         _player.OwnShop.Should().BeNull();
         Sent<ShopSign>(_connection).Last().Sign.Should().BeEmpty();
         Sent<ShopEnd>(_otherConnection).Should().ContainSingle();
-        _player.WhyNot(Pallasite.Game.World.Entities.Activity.Trade).Should().BeNull();
+        _player.CanStartTrade.Should().BeTrue(); // the shop is gone (WhyNot also waits for the write of the sale)
     }
 
     [Fact]
