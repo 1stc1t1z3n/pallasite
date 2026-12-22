@@ -2,6 +2,7 @@
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.Game;
 
 namespace Pallasite.Game.PlayerUtils;
 
@@ -40,7 +41,7 @@ internal sealed class ExperienceManager : IExperienceManager, ILoadable
         {
             await using var fs = file.CreateReadStream();
             using var reader = new StreamReader(fs);
-            if (!await ReadAsync(reader, token).ConfigureAwait(false)) return;
+            await ReadAsync(reader, file.PhysicalPath ?? "exp.csv", token).ConfigureAwait(false);
             _logger.LogInformation("Experience table: {Path} (from the data folder), {Levels} levels", file.PhysicalPath, MaxLevel);
             return;
         }
@@ -48,26 +49,26 @@ internal sealed class ExperienceManager : IExperienceManager, ILoadable
         await using var embedded = typeof(ExperienceManager).Assembly.GetManifestResourceStream(EmbeddedName)
                                    ?? throw new InvalidOperationException("The built-in experience table is missing");
         using var builtIn = new StreamReader(embedded);
-        if (!await ReadAsync(builtIn, token).ConfigureAwait(false)) return;
+        await ReadAsync(builtIn, EmbeddedName, token).ConfigureAwait(false);
         _logger.LogInformation("Experience table: the one built into the server (no exp.csv in the data folder), {Levels} levels", MaxLevel);
     }
 
-    private async Task<bool> ReadAsync(StreamReader sr, CancellationToken token)
+    /// <summary>A line that is not a number, or no line at all, stops the start: a server with no levels is worse than no server</summary>
+    private async Task ReadAsync(StreamReader sr, string source, CancellationToken token)
     {
         var i = 0;
         while (await sr.ReadLineAsync(token).ConfigureAwait(false) is { } line)
         {
+            i++;
             if (!uint.TryParse(line, out var experience))
             {
-                _logger.LogError("Failed to parse experience table!. Invalid value on line {Line}: {Value}", i + 1, line);
                 _experienceTable.Clear();
-                return false;
+                throw new FatalLoadException($"The experience table {source} is wrong on line {i}: \"{line}\" is not a whole number");
             }
 
             _experienceTable.Add(experience);
-            i++;
         }
 
-        return true;
+        if (i == 0) throw new FatalLoadException($"The experience table {source} has no lines");
     }
 }
