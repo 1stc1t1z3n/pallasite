@@ -301,8 +301,10 @@ public class PacketRateLimiterTests
 
         private LimitedConnection(HostingOptions options)
         {
+            // far past the waits of the tests: the 5 s of the server cut the last packets on a slow CI machine, and
+            // a socket that closes "at once" must not close because those 5 s ran out
             Connection = new TestConnection(new ServerClock(new FakeTimeProvider()), _packets, options,
-                new LevelLogger());
+                new LevelLogger()) { LastSendTimeout = TimeSpan.FromMinutes(1) };
         }
 
         public TestConnection Connection { get; }
