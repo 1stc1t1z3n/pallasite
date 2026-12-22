@@ -277,7 +277,7 @@ public partial class ItemDropPersistenceTests
         _player.Trade.Should().BeNull();
         _other.Trade.Should().BeNull();
         _player.IsHeld(item).Should().BeTrue("held items are not moved, dropped, used, given or equipped");
-        _player.CanOpenShop.Should().BeFalse();
+        _player.WhyNot(Pallasite.Game.World.Entities.Activity.Trade).Should().NotBeNull();
     }
 
     // ---- looking
@@ -557,7 +557,7 @@ public partial class ItemDropPersistenceTests
         _player.OwnShop.Should().BeNull();
         Sent<ShopSign>(_connection).Last().Sign.Should().BeEmpty();
         Sent<ShopEnd>(_otherConnection).Should().ContainSingle();
-        _player.CanOpenShop.Should().BeTrue();
+        _player.CanStartTrade.Should().BeTrue(); // the shop is gone (WhyNot also waits for the write of the sale)
     }
 
     [Fact]

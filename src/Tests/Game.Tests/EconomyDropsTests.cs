@@ -17,6 +17,7 @@ using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.Extensions;
+using Pallasite.Game.Drops;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Services;
 using Pallasite.Game.World.AI;
@@ -107,11 +108,11 @@ public sealed class EconomyDropsTests : IAsyncDisposable
     }
 
     private MonsterEntity Monster(IDropProvider drops, byte level, EMonsterLevel rank, uint minGold = 0,
-        uint maxGold = 0)
+        uint maxGold = 0, EEntityType type = EEntityType.MONSTER)
     {
         _monsters.GetMonster(MOB).Returns(new MonsterData
         {
-            Id = MOB, Type = EEntityType.MONSTER, Level = level, Rank = (byte)rank, Hp = 100, Experience = 1,
+            Id = MOB, Type = type, Level = level, Rank = (byte)rank, Hp = 100, Experience = 1,
             MinGold = minGold, MaxGold = maxGold,
         });
         return new MonsterEntity(_monsters, drops, Substitute.For<IAnimationManager>(), _services, _map,
@@ -641,5 +642,57 @@ public sealed class EconomyDropsTests : IAsyncDisposable
 
         delta.Should().BePositive().And.BeLessThanOrEqualTo(DropProvider.MaxDelta);
         DropProvider.Chance(1, delta, 1.0 / 100 * 100).Should().BeGreaterThanOrEqualTo(Math.Min(delta, range));
+    }
+
+    // One place for the chance at a level (DropChances): the number a row says is the one the kill draws against, for a player 10 levels
+    // below, equal and 10 above, with the table of the bosses or the other (a metin has the other, whatever its rank)
+    [Theory]
+    [InlineData(EEntityType.MONSTER, EMonsterLevel.PAWN, 150, 100, 50)]
+    [InlineData(EEntityType.MONSTER, EMonsterLevel.BOSS, 150, 100, 30)]
+    [InlineData(EEntityType.STONE, EMonsterLevel.KING, 150, 100, 50)]
+    public void TheChanceOfARow_IsTheOneTheKillDrawsAgainst(EEntityType type, EMonsterLevel rank, int below, int equal, int above)
+    {
+        var drops = Drops();
+        var options = new GameOptions { Drops = { MetinStones = [new MetinStoneDrop((int)MOB, 60, [100])], SpiritStones = [28030] } };
+        var data = new MonsterData { Id = MOB, Type = type, Level = 40, Rank = (byte)rank };
+        var provider = Substitute.For<IDropProvider>();
+        provider.GetDropItemsGroupForMob(MOB).Returns(new DropItemGroup { MonsterProtoId = MOB, Drops = [new() { ItemProtoId = 10, Amount = 1, Chance = 10 }] });
+        provider.GetMonsterDropsForMob(MOB).Returns(new MonsterItemGroup { MonsterProtoId = MOB, MinKillCount = 100, Drops = [new() { ItemProtoId = 11, Amount = 1 }], Probabilities = [1] });
+        provider.LevelDrops.Returns([new LevelItemGroup { MonsterProtoId = MOB, LevelLimit = 30, Drops = [new() { ItemProtoId = 12, Amount = 1, Chance = 10_000 }] }]);
+        provider.EtcDrops.Returns([]);
+
+        foreach (var (level, percent) in new[] { (30, below), (40, equal), (50, above) })
+        {
+            var (delta, range, _) = drops.CalculateDropPercentages(Player((byte)level), Monster(drops, 40, rank, type: type));
+            delta.Should().Be(percent, "the kill's percentage, at the rate of x1");
+            var rows = DropChances.Rows(provider, options, data, (uint)level).ToDictionary(r => r.Item);
+            rows[10].Chance.Should().Be(Math.Round(DropProvider.TableChance(10, delta) / (double)range * 100, 6));
+            rows[11].Chance.Should().Be(Math.Round(DropProvider.KillGroupChance(100, delta) / (double)range * 100, 6));
+            rows[12].Chance.Should().Be(Math.Round(10_000 / (double)DropProvider.LevelDropRange * 100, 6)); // no level changes it
+            rows[12].Rule.Should().Be("fromLevel");
+            rows[12].MinLevel.Should().Be(30u);
+            if (type == EEntityType.STONE) rows[28030].Chance.Should().Be(Math.Round(DropProvider.MetinChance(60, delta) / (double)range * 100, 6));
+        }
+    }
+
+    // The numbers of the design: at the rate of x1 and a player 10 levels below / equal / above, a single drop of 10,000
+    [Theory]
+    [InlineData(EMonsterLevel.PAWN, 15_000, 10_000, 5_000)]
+    [InlineData(EMonsterLevel.BOSS, 15_000, 10_000, 3_000)]
+    public void TheChancesOfEachTable_AtThreeLevels(EMonsterLevel rank, int below, int equal, int above)
+    {
+        var boss = rank == EMonsterLevel.BOSS;
+        foreach (var (player, expected) in new[] { (30u, below), (40u, equal), (50u, above) })
+            DropProvider.TableChance(10_000, DropProvider.Delta(DropChances.LevelPercent(new DeltaChances(), player, 40, boss), 100)).Should().Be(expected);
+    }
+
+    // The kill keeps its draws: the two of the lucky kill, in this order, and none more for the level
+    [Fact]
+    public void TheKillsPercentage_DrawsTwiceAndInTheSameOrder()
+    {
+        var ranges = new List<(long, long)>();
+        var drops = Drops(new FixedRandom((min, max) => { ranges.Add((min, max)); return max - 1; }));
+        drops.CalculateDropPercentages(Player(40), Monster(drops, 40, EMonsterLevel.PAWN));
+        ranges.Should().Equal((1, 50001), (1, 10001));
     }
 }

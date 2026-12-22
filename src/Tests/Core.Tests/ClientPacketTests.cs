@@ -80,6 +80,12 @@ public class ClientPacketTests
         ["PartySetState"] = new(new PartySetState { Vid = 0x01020304, State = 2, Flag = 1 }, "4B 04 03 02 01 02 01 00"),
         ["PartyUseSkill"] = new(new PartyUseSkill { SkillIndex = 3, TargetVid = 0x01020304 }, "4C 03 04 03 02 01 00"),
         ["GuildCreateAnswer"] = new(new GuildCreateAnswer { Name = "Lua" }, "51 4C 75 61 z10 00"),
+        // TPacketCGGuild sub 5: the length of the text (not of the packet), the text, its terminator, the sequence byte
+        ["GuildNewsAdd"] = new(new GuildNewsAddPacket { Message = "AB" }, "50 05 02 41 42 00 00"),
+        ["GuildNewsAdd (empty)"] = new(new GuildNewsAddPacket(), "50 05 00 00 00"),
+        ["GuildNewsAdd (accent)"] = new(new GuildNewsAddPacket { Message = "Ol\u00e1" }, "50 05 03 4F 6C E1 00 00"),
+        ["GuildNewsAdd (50 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 50) }, "50 05 32 " + string.Join(' ', Enumerable.Repeat("78", 50)) + " 00 00"),
+        ["GuildNewsAdd (255 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 255) }, "50 05 FF " + string.Join(' ', Enumerable.Repeat("78", 255)) + " 00 00"),
         ["GuildRemoveMemberRequest"] = new(new GuildRemoveMemberRequest { PlayerId = 0x01020304 }, "50 01 04 03 02 01 00"),
         ["GuildChangeMemberGrade"] = new(new GuildChangeMemberGrade { PlayerId = 0x01020304, Grade = 5 }, "50 08 04 03 02 01 05 00"),
         ["GuildUseSkill"] = new(new GuildUseSkill { SkillId = 0x0A0B0C0D, TargetVid = 0x01020304 }, "50 09 0D 0C 0B 0A 04 03 02 01 00"),
@@ -212,6 +218,43 @@ public class ClientPacketTests
 
         results[1].Should().BeOfType(wire.FromClient ? typeof(CharacterPosition) : typeof(SafeboxWrongPassword));
         stream.Position.Should().Be(stream.Length);
+    }
+
+    [Fact]
+    public void GuildNewsAdd_ATextOfMoreThanOneByteOfLength_CannotBeWritten()
+    {
+        var packet = new GuildNewsAddPacket { Message = new string('x', 256) };
+
+        packet.Invoking(p => p.GetSize()).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task GuildNewsAdd_ATextOverTheServerLimit_IsReadAsSentAsync()
+    {
+        // the limit of 50 is the handler's to enforce (it closes the connection), not the reader's
+        var text = new string('y', 51);
+        var bytes = new byte[new GuildNewsAddPacket { Message = text }.GetSize()];
+        new GuildNewsAddPacket { Message = text }.Serialize(bytes);
+        using var stream = new MemoryStream(bytes);
+
+        var results = await NetworkingTests.GetReader(4096, ProtocolPackets.Game(EDirection.INCOMING))
+            .EnumerateAsync(stream, TestContext.Current.CancellationToken)
+            .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Should().ContainSingle().Which.Should().BeOfType<GuildNewsAddPacket>().Which.Message.Should().Be(text);
+    }
+
+    [Fact]
+    public async Task GuildNewsAdd_ReadsBackThroughTheStreamDeserializerAsync()
+    {
+        var packet = new GuildNewsAddPacket { Message = "Ol\u00e1 guild" };
+        var bytes = new byte[packet.GetSize()];
+        packet.Serialize(bytes);
+
+        // header, sub header and sequence byte are the reader's: the deserializer gets what is between
+        var body = bytes[2..^1];
+        GuildNewsAddPacket.Deserialize(body).Message.Should().Be(packet.Message);
+        ((GuildNewsAddPacket)await GuildNewsAddPacket.DeserializeFromStreamAsync(new MemoryStream(body))).Message.Should().Be(packet.Message);
     }
 
     [Fact]
