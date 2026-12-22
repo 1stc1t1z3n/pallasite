@@ -102,7 +102,7 @@ public sealed class ChannelTests
             .Should().Be(Pallasite.API.Game.Types.EServerStatus.ONLINE_FULL);
 
         var refused = async () => await server.EnterGameAsync("cheio2", "Cheio2", ct);
-        await refused.Should().ThrowAsync<Exception>("the channel is full");
+        (await refused.Should().ThrowAsync<InvalidOperationException>("the channel is full")).WithMessage("*FULL*");
         state.Count.Should().Be(1, "a refused login is not counted");
 
         await first.DisposeAsync(); // lost connection

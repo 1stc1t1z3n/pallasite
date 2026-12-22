@@ -184,7 +184,9 @@ public sealed class HeadlessClient : IAsyncDisposable
         await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOGIN, _timeout, cancellationToken);
         await _game.SendAsync(new TokenLogin { Username = Username, Key = token, Xteakeys = xteaKey },
             cancellationToken);
-        AccountEmpire = (await _game.WaitForAsync<Empire>(null, _timeout, cancellationToken)).EmpireId;
+        var answer = await _game.WaitForAsync<object>(p => p is Empire or GameLoginFailed, _timeout, cancellationToken);
+        if (answer is GameLoginFailed refused) throw new InvalidOperationException($"The game refused {Username}: {refused.Status}");
+        AccountEmpire = ((Empire)answer).EmpireId;
         Characters = await _game.WaitForAsync<Characters>(null, _timeout, cancellationToken);
     }
 

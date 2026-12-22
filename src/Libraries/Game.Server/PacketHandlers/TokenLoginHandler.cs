@@ -136,6 +136,7 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             _logger.LogInformation("The channel is full ({Count} players): the entry of {Username} is refused", full.Count, token.Username);
             await _cacheManager.Server.DelAsync(key);
             await _cacheManager.Shared.DelIfEqualsAsync(accountTokenKey, ctx.Packet.Key); // the account key does not outlive the refusal: it logs in again at once
+            ctx.Connection.Send(new GameLoginFailed { Status = "FULL" }); // the original's own answer: the client says the server is full and stays at the login
             ctx.Connection.Close();
             return;
         }
