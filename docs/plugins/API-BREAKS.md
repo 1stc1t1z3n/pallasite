@@ -462,5 +462,5 @@ changes items or yang outside the server's own flows (shop, trade, quest, GM com
 (`Unspecified`) and a warning in the log. The commands of a plugin already run in a scope: `GmCommand`, or `PlayerCommand` for those marked
 `[CommandNoPermission]`.
 
-Additions of the same item, not breaking: `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
+Additions of the same item, not breaking: `MoveReason.PrivateShop` (22, a sale in a private shop), `EAntiFlags.MYSHOP` (bit 16: the item cannot be sold in a private shop), `MoveReason.PlayerCommand`, `MoveScope.BeginWithLines` (a reason that is usually written as a
 total, but with one line per change and the item id) and `ItemInstance.SplitFrom` (in memory only). See `docs/design/item-history.md`.

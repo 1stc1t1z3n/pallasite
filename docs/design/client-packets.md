@@ -68,7 +68,7 @@ handler: the packet manager picks the last handler it finds for a packet, so a p
 | 52 | 0x34 | use skill | PlayerUseSkill | Handled |  |
 | 53 | 0x35 | add fly targeting | AddFlyTargeting | Handled |  |
 | 54 | 0x36 | shoot | Shoot | Handled |  |
-| 55 | 0x37 | myshop | MyShopBuild | Read, one text | "not available yet" (PT/EN) |
+| 55 | 0x37 | myshop | MyShopBuild | Handled: opens a private shop (`docs/design/private-shops.md`) | - |
 | 60 | 0x3C | item use to item | ItemUseToItem | Handled |  |
 | 61 | 0x3D | target | TargetChange | Handled |  |
 | 65 | 0x41 | warp | WarpRequest | Read, nothing | feature not built yet |
