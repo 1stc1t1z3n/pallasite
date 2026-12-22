@@ -173,4 +173,32 @@ public partial class ItemDropPersistenceTests
         (await _db.Items.AsNoTracking().CountAsync(TestContext.Current.CancellationToken)).Should().Be(rows, "nothing was written");
         (await DbCountsAsync(BOX)).Should().Equal(1);
     }
+
+    [Theory]
+    [InlineData(false)] // yang spent while the box is written
+    [InlineData(true)] // yang gained while the box is written
+    public async Task Box_RefusedAfterTheYangOfThePlayerChanged_TakesBackOnlyItsOwnYangAsync(bool gains)
+    {
+        _player.Map = NewMap();
+        _player.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD, 1_000);
+        var box = await BoxAsync();
+        await Queue.FlushAsync();
+        var hold = HoldWrites("INSERT", "Items", fail: true);
+        var group = Group(BoxRule.Pct, new BoxEntry(BoxKind.Item, PRIZE, 1, 100), new BoxEntry(BoxKind.Yang, 0, 500, 100));
+
+        var open = _player.OpenBoxAsync(box, group);
+        await ReachedAsync(hold);
+        _player.Player.Gold.Should().Be(1_500u, "the yang of the box is in memory while it is written");
+        // its own write waits behind the box's, and is refused with it: each takes back only what it did
+        var other = gains ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        hold.Gate.Set();
+#pragma warning disable VSTHRD003 // the tasks of this test, started above
+        await ((Func<Task>)(() => open)).Should().ThrowAsync<DeadLetterException>();
+        await ((Func<Task>)(() => other)).Should().ThrowAsync<DeadLetterException>();
+#pragma warning restore VSTHRD003
+        await StopFailingAsync();
+
+        _player.Player.Gold.Should().Be(1_000u, "both were refused: nothing of either is left, nothing is given back twice or lost");
+    }
 }

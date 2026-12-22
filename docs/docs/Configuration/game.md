@@ -158,6 +158,15 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Dungeons
+
+Section: `Game:Dungeons`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player in it lives before it closes by itself|
+
 ### Guild
 
 Section: `Game:Guild`
@@ -165,6 +174,7 @@ Section: `Game:Guild`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`WithdrawDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after leaving one|
+|`MembershipCommandSeconds`|`int`|`2`|`false`|`2`|seconds a player waits between two leave, expel or rank commands of the guild window|
 |`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
 |`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
 |`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
@@ -181,6 +191,46 @@ Section: `Game:Guild`
 |`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
 |`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
 |`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
+
+## Features
+
+Section: `Features`
+
+Optional parts of the server ([how they work](../Guides/features.md)). Each has a section with its name and is off until `Enabled` is `true`. A section with a name no feature has, or a bad value in a feature that is on, stops the start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Features:<name>:Enabled`|`bool`|`false`|`false`|`true`|Turns the feature on. It is read at the start|
+
+### Daily event
+
+Section: `Features:daily-event`
+
+At the hours of the calendar, or when a GM starts it, the monsters drop more items. Every player reads the start and the end in their language. The command is `/event start [minutes]`, `/event stop` or `/event status`; it needs the permission `event`. A GM that stops an event of the calendar stops it until the next one. With several cores, each follows the same calendar, but `/event` acts only on the core the GM is on.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`ItemDropPercent`|`int`|`0`|`true`|`50`, `100`|How much more likely every item drop is, `1` to `500`: `100` doubles it. The drops of all kinds count (metin stones too); the gold does not|
+|`Maps`|`string[]`|empty|`false`|`["metin2_map_a1"]`|Only the monsters of these maps. Empty: all maps|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
+|`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
+|`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
+|`Schedule:N:Minutes`|`int`|`60`|`false`|`90`|How long it takes, `1` to `1440`|
+
+```json
+{
+  "Features": {
+    "daily-event": {
+      "Enabled": true,
+      "ItemDropPercent": 50,
+      "Schedule": [
+        { "Start": "20:00", "Minutes": 60 },
+        { "Days": ["Saturday", "Sunday"], "Start": "15:00", "Minutes": 120 }
+      ]
+    }
+  }
+}
+```
 
 ## Jobs
 
@@ -209,5 +259,7 @@ The log of item and yang movements (what moved, why, from whom to whom; see `doc
 |`Movements:Pause`|`TimeSpan`|`00:00:00.1`|`false`|`00:00:00.5`|Between two of those statements, for the writes of the game. With the defaults about 5000 lines a second go; see `docs/design/item-history.md` before turning the retention on with a year of lines behind|
 |`Movements:Interval`|`TimeSpan`|`01:00:00`|`false`|`00:30:00`|Time between two runs of the purge and of the size check|
 |`Movements:WarnRows`|`long`|`50000000`|`false`|`10000000`|The server logs a warning, at start and at every interval, when the item or yang table holds more lines than this (counted as the span of the ids, never with a `COUNT`). `0` turns the warning off. It does not delete anything|
+
+The server does not start with a negative `RetentionDays` or `Pause`, or with `BatchSize` or `Interval` at 0. At the start the log says for how long the lines are kept.
 
 The totals of consumables and of yang picked up (one line per player and minute) are always on; their window is not a setting.

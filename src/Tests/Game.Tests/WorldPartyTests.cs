@@ -5,9 +5,11 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Features;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.World;
 using Pallasite.Game;
+using Pallasite.Game.Features;
 using Pallasite.Game.Services;
 using Pallasite.Game.World;
 
@@ -17,6 +19,7 @@ namespace Game.Tests;
 public class WorldPartyTests
 {
     private readonly IMap _map = Substitute.For<IMap>();
+    private readonly GameEvents _events = new();
 
     private async Task<World> WorldAsync(IPartyManager parties)
     {
@@ -26,6 +29,7 @@ public class WorldPartyTests
         var atlas = Substitute.For<IAtlasProvider>();
         var services = Substitute.For<IServiceProvider>();
         services.GetService(typeof(IAtlasProvider)).Returns(atlas);
+        services.GetService(typeof(GameEvents)).Returns(_events);
         var cache = Substitute.For<ICacheManager>();
         cache.KeysAsync(Arg.Any<string>()).Returns([]);
 
@@ -106,6 +110,61 @@ public class WorldPartyTests
 
         _map.Received(1).DespawnEntity(player);
         player.Received(1).Disconnect();
+    }
+
+    private sealed class Left : IOn<PlayerLeft>
+    {
+        public List<PlayerLeft> Heard { get; } = [];
+        public void On(in PlayerLeft e) => Heard.Add(e);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheFeaturesHearThatThePlayerLeft_AfterTheSave_AndOnceAStayAsync(bool saveFails)
+    {
+        var world = await WorldAsync(new PartyManager(new FakeTimeProvider()));
+        var left = new Left();
+        _events.Add("test", left);
+        var player = Player(pid: 1);
+        var save = new TaskCompletionSource();
+        player.OnDespawnAsync().Returns(save.Task);
+        world.SpawnEntity(player);
+
+        var leaving = world.DespawnPlayerAsync(player);
+        await world.DespawnPlayerAsync(player); // the close of the connection, while the command saves
+        world.DespawnEntity(player);
+        left.Heard.Should().BeEmpty("the save has not ended");
+
+        if (saveFails) save.SetException(new InvalidOperationException("boom"));
+        else save.SetResult();
+#pragma warning disable VSTHRD003 // started above
+        await Task.WhenAny(leaving);
+#pragma warning restore VSTHRD003
+        leaving.IsFaulted.Should().Be(saveFails);
+        await world.DespawnPlayerAsync(player);
+        left.Heard.Should().Equal(new PlayerLeft(1, "hero"));
+
+        player.OnDespawnAsync().Returns(Task.CompletedTask);
+        world.SpawnEntity(player); // back again: another stay, another event
+        await world.DespawnPlayerAsync(player);
+        left.Heard.Should().Equal(new PlayerLeft(1, "hero"), new PlayerLeft(1, "hero"));
+    }
+
+    [Fact]
+    public async Task APlayerTakenOutWithoutASave_IsNotToldToTheFeaturesAsync()
+    {
+        var world = await WorldAsync(new PartyManager(new FakeTimeProvider()));
+        var left = new Left();
+        _events.Add("test", left);
+        var player = Player(pid: 1);
+        world.SpawnEntity(player);
+
+        world.DespawnEntity(player);
+
+        world.GetPlayer("hero").Should().BeNull();
+        await player.DidNotReceive().OnDespawnAsync();
+        left.Heard.Should().BeEmpty("PlayerLeft says that the save has ended");
     }
 
     [Fact]

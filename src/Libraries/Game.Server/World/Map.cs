@@ -91,6 +91,72 @@ public class Map : IMap, IMovementTerrain
     private readonly Random _random;
     private IMapAttributeSet? _attributes;
 
+    /// <summary>0 for a map of the world; the number of a copy (<see cref="CopyOf"/>), for the logs</summary>
+    internal int Number { get; }
+
+    internal bool IsCopy => Number != 0;
+
+    /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
+    internal bool Closing { get; set; }
+
+    /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
+    internal int PlayerCount { get; private set; }
+
+    /// <summary>Since when a copy has no player (null: it has one, or it was not looked at yet)</summary>
+    internal ServerTimestamp? IdleSince { get; set; }
+
+    private bool _emptied;
+
+    /// <summary>
+    /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
+    /// object), its own entities, view and queues. It reads no file, takes no spawn point, writes nothing to the cache and adds no
+    /// gauge. The town of a copy is empty.
+    /// </summary>
+    private Map(Map original, int number)
+    {
+        _monsterManager = original._monsterManager;
+        _animationManager = original._animationManager;
+        _cacheManager = original._cacheManager;
+        _world = original._world;
+        _logger = original._logger;
+        _spawnPointProvider = original._spawnPointProvider;
+        _attributeProvider = original._attributeProvider;
+        _dropProvider = original._dropProvider;
+        _server = original._server;
+        _serviceProvider = original._serviceProvider;
+        _random = original._random;
+        Simulation = original.Simulation;
+        _events = original._events;
+        _ownershipTime = original._ownershipTime;
+        Name = original.Name;
+        Position = original.Position;
+        Width = original.Width;
+        Height = original.Height;
+        _attributes = original._attributes;
+        Number = number;
+        _quadTree = new QuadTree((int)Position.X, (int)Position.Y, (int)(Width * MAP_UNIT), (int)(Height * MAP_UNIT), 20);
+    }
+
+    internal static Map CopyOf(Map original, int number)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        return new Map(original, number);
+    }
+
+    /// <summary>
+    /// Closing a copy: everything that is not a player goes through <see cref="DespawnEntity"/>, which cancels the timers of the items on
+    /// the ground. Once.
+    /// </summary>
+    internal void EmptyForClosing()
+    {
+        if (_emptied) return;
+        _emptied = true;
+        foreach (var entity in _entities)
+        {
+            if (entity is not IPlayerEntity) DespawnEntity(entity);
+        }
+    }
+
     public Map(IMonsterManager monsterManager, IAnimationManager animationManager, ICacheManager cacheManager,
         IWorld world, ILogger logger, ISpawnPointProvider spawnPointProvider,
         IMapAttributeProvider attributeProvider, IDropProvider dropProvider,
@@ -207,7 +273,7 @@ public class Map : IMap, IMovementTerrain
         while (_pendingRemovals.TryDequeue(out var entity))
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
-            _entities.Remove(entity);
+            if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
@@ -330,6 +396,7 @@ public class Map : IMap, IMovementTerrain
         }
 
         _entities.Add(entity);
+        if (entity is IPlayerEntity) PlayerCount++;
         if (entity is Entity { StatusActive: true } burning) WatchStatus(burning); // a status put on before it entered
         _entitiesByVid.TryAdd(entity.Vid, entity); // World.GenerateVid never repeats one; if it did, the first stays
         entity.Map = this;
@@ -727,6 +794,12 @@ public class Map : IMap, IMovementTerrain
 
     public void SpawnEntity(IEntity entity)
     {
+        if (Closing)
+        {
+            _logger.LogDebug("Copy {Number} of {Name} is closing: {Entity} not spawned", Number, Name, entity);
+            return;
+        }
+
         _pendingSpawns.Enqueue(entity);
     }
 

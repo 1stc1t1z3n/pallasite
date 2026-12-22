@@ -261,6 +261,7 @@ public class GuildManager : IGuildManager
     {
         // one transaction: the penalties only count if the guild is really gone, and the other way round
         await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        if (unlessAtWar) await LockGuildAsync(guildId, token);
         if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
         var now = Now;
         await _db.Players
@@ -305,9 +306,18 @@ public class GuildManager : IGuildManager
         return true;
     }
 
+    /// <summary>
+    /// Takes the write lock of the guild row (a no-op update, as the accept of a war does for both guilds), so that a removal and an
+    /// accept of a war on the same guild never run side by side, on this process or another: whoever takes the row first wins, and
+    /// the other reads what it did. A guild never loses a member, or disbands, while a war is accepted or running.
+    /// </summary>
+    private Task<int> LockGuildAsync(uint guildId, CancellationToken token) =>
+        _db.Guilds.Where(x => x.Id == guildId).ExecuteUpdateAsync(x => x.SetProperty(g => g.LadderPoints, g => g.LadderPoints), token);
+
     public async Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(token);
+        await LockGuildAsync(guildId, token); // the war's accept takes this row too: one of the two goes first, the other sees it
         if (await IsAtWarAsync(guildId, token)) return false;
         if (await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId).ExecuteDeleteAsync(token) == 0) return false;
         var now = Now;
@@ -341,6 +351,13 @@ public class GuildManager : IGuildManager
         return new GuildJoinPenalty(
             times?.GuildWithdrawnAt > now.AddDays(-_options.WithdrawDelayDays) ? _options.WithdrawDelayDays : 0,
             times?.GuildDisbandedAt > now.AddDays(-_options.DisbandDelayDays) ? _options.DisbandDelayDays : 0);
+    }
+
+    public async Task<bool> SetMemberRankAsync(uint guildId, uint playerId, byte rank, CancellationToken token = default)
+    {
+        if (rank is < 2 or > GuildConstants.RANKS_LENGTH) return false;
+        return await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId && x.RankPosition != 1)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.RankPosition, rank), token) == 1;
     }
 
     public async Task<bool> SetLeaderAsync(uint guildId, uint playerId, bool toggle,

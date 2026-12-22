@@ -2,8 +2,10 @@ using System.Reflection;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Features;
 using Pallasite.Core.Networking;
 using Pallasite.Game;
+using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 using Xunit;
 
@@ -105,6 +107,8 @@ public sealed class CloseSaveTests
         await using var _ = bot;
         await MoveAsync(server, bot, "Lento", ct);
         var connection = (Connection)server.Player("Lento").Connection;
+        var left = new Left();
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<GameEvents>().Add("test", left));
 
         await bot.ChatAsync("/" + command, ct);
         await saving.Task.WaitAsync(TestServer.ConditionTimeout, ct);
@@ -113,12 +117,21 @@ public sealed class CloseSaveTests
         await Task.WhenAny(connection.Closing, Task.Delay(200, ct));
 #pragma warning restore VSTHRD003
         var closedBeforeTheSave = connection.Closing.IsCompleted;
+        var toldBeforeTheSave = left.Heard;
         release.SetResult();
         await connection.Closing.WaitAsync(TestServer.ConditionTimeout, ct);
 
         closedBeforeTheSave.Should().BeFalse("the close waits for the save the command began");
         (await SavedPositionAsync(server, character.Id)).Should().Be((X, Y));
         saves.Should().Be(1, "one save for the command and the close");
+        (toldBeforeTheSave, left.Heard).Should().Be((0, 1), "the features hear it after the save, once for both ways out");
+    }
+
+    private sealed class Left : IOn<PlayerLeft>
+    {
+        private int _heard;
+        public int Heard => Volatile.Read(ref _heard);
+        public void On(in PlayerLeft e) => Interlocked.Increment(ref _heard);
     }
 
     [Fact]

@@ -94,6 +94,56 @@ public class SpecialItemGroupsTests
         // left out: an item that does not exist, more than one stack (300), a chance above 100 percent
     }
 
+    [Theory]
+    [InlineData("1.67", 16_700L)]
+    [InlineData("0.0001", 1L)]
+    [InlineData("12.5", 125_000L)]
+    [InlineData("100", 1_000_000L)]
+    [InlineData("100.0", 1_000_000L)]
+    [InlineData("7", 70_000L)]
+    public async Task APctChance_TakesWholeNumbersAndDecimals_ExactInside(string written, long scaled)
+    {
+        var groups = await LoadAsync($"Group G\n{{\nVnum 200\nType pct\n1 101 1 {written}\n}}\n");
+
+        groups.Get(200)!.Entries.Single().Chance.Should().Be(scaled);
+    }
+
+    [Theory]
+    [InlineData("1,67")]
+    [InlineData("1.67891")]
+    [InlineData("1.")]
+    [InlineData(".5")]
+    [InlineData("0")]
+    [InlineData("0.0")]
+    [InlineData("100.01")]
+    [InlineData("1e2")]
+    [InlineData("-1")]
+    public async Task APctChance_ThatIsNotAGoodNumber_LeavesTheLineOut(string written)
+    {
+        var groups = await LoadAsync($"Group G\n{{\nVnum 200\nType pct\n1 101 1 {written}\n2 101 2 50\n}}\n");
+
+        groups.Get(200)!.Entries.Select(e => e.Count).Should().Equal(2u);
+    }
+
+    [Fact]
+    public async Task AWeightOfASpecialBox_CanHaveDecimalsToo()
+    {
+        var groups = await LoadAsync("Group G\n{\nVnum 100\nType special\n1 101 1 0.5\n2 102 1 1.5\n}\n");
+
+        groups.Get(100)!.Entries.Select(e => e.Chance).Should().Equal(5_000L, 15_000L);
+    }
+
+    [Fact]
+    public async Task AChanceOfOneInSixty_IsGivenAboutOneInSixty()
+    {
+        var group = (await LoadAsync("Group G\n{\nVnum 200\nType pct\n1 101 1 1.67\n}\n")).Get(200)!;
+        var random = new Random(7);
+
+        var given = Enumerable.Range(0, 300_000).Count(_ => group.Roll(random).Count == 1);
+
+        given.Should().BeInRange(4_700, 5_300, "1.67 percent of 300,000 is 5,010");
+    }
+
     [Fact]
     public async Task TheBiggest_IsTheLargestPiece_OfASpecialBox_AndEveryPiece_OfAPctOne()
     {
