@@ -74,6 +74,30 @@ jobs:
           PALLASITE_REQUIRE_DOCKER: '1' # no Docker here would skip the MySQL and PostgreSQL tests: fail instead
         run: dotnet test --no-build Pallasite.slnx
 
+  # the images are only published for a tag, so one that cannot start would be found by whoever runs the release
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: The image of the game server starts
+        run: |
+          docker build --quiet --tag game --file src/Executables/Game/Dockerfile src
+          docker network create --internal check
+          docker run --detach --network check --name cache valkey/valkey:9.1.1-alpine3.24
+          docker run --detach --network check --name game --env Cache__Host=cache --env Database__Provider=sqlite \
+            --env 'Database__ConnectionString=Data Source=/tmp/game.db' --env "Auth__Credential=$(openssl rand -hex 24)" game
+          for _ in $(seq 60); do
+            if docker logs game 2>&1 | grep -q 'Start listening for connections'; then exit 0; fi
+            if [ "$(docker inspect --format '{{.State.Running}}' game)" != true ]; then break; fi
+            sleep 1
+          done
+          docker logs game
+          echo '::error::The image of the game server does not start'
+          exit 1
+
   publish_single:
     needs:
       - test
@@ -104,6 +128,7 @@ jobs:
   deploy:
     needs:
       - test
+      - image
     permissions:
       contents: read
       packages: write
