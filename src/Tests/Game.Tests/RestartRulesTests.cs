@@ -16,6 +16,7 @@ using Pallasite.Game;
 using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
+using Pallasite.Game.Matches;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -55,6 +56,25 @@ public sealed class RestartRulesTests : IDisposable
 
     private static string? LastText(FakeConnection connection) =>
         connection.Packets!.OfType<ChatOutcoming>().LastOrDefault()?.Message;
+
+    /// <summary>In a match the restart is refused before any other rule: the match's text, not the wait's, and not after the wait</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InAMatch_TheRestartIsRefused_WithTheMatchsText(bool town)
+    {
+        var (player, connection) = NewDeadPlayer();
+        _tick.Get<MatchRegistry>().Add(new Match(1, [player.Player.Id], [999]) { State = MatchState.Round }).Should().BeTrue();
+
+        player.Respawn(town);
+        player.Dead.Should().BeTrue();
+        LastText(connection).Should().Contain("restart during an arena match");
+
+        _tick.Tick(11_000); // past both waits
+        player.Respawn(town);
+        player.Dead.Should().BeTrue("the dead lie there until the round ends");
+        LastText(connection).Should().Contain("restart during an arena match");
+    }
 
     [Theory]
     [InlineData(false, 10)]
