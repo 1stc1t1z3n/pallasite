@@ -53,3 +53,7 @@ One rule for every push of the server (`Entity.Push`): the boss's `PushUnits` an
 - The older knockback (S2-08, a client's sync of a victim) uses the same `Pushed` for a player victim: the budget is kept and only late reports near the line are dropped. It used to fill the budget again on every hit.
 - A client that ignores the push can walk back within its budget, so a boss's push does not bind a modified client. The server's place is the one that counts for hits and for the next checks. Accepted for now.
 - The time of a push is always the server's, whoever pushes: the boss's cooldown counts from the last push, a player's skill included (the skill itself has no cooldown).
+
+### A knockback from a player's blow counts for the cooldown
+
+The end of a knockback that a client claims is the server's too (`SyncPositionHandler` gives the direction, `Entity.Push` marches the free ground, cut to `Game:Battle:MaxKnockbackUnits` for a player and `MaxKnockbackMonsterUnits` for a monster). It goes through the same `Push`, so it stamps the same time as a boss's push: a victim who has just been thrown is not thrown again at once by a boss. One push per tick, and none for a player who trades or keeps a shop.

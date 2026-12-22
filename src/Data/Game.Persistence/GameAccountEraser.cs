@@ -208,6 +208,15 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogg
                 At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, ItemId = row.ItemId, Vnum = row.Vnum, Count = row.Count,
                 FromPlayerId = row.State == MarketState.Box ? null : row.SellerPlayerId,
             });
+        if (await db.MarketBalances.AnyAsync(x => x.AccountId == accountId && x.Frozen, token))
+        {
+            await transaction.RollbackAsync(token); // the staff holds the balance for a review
+            await db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
+                .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null), token);
+            return GameErasure.Staff;
+        }
+
         var marketYang = await db.MarketBalances.Where(x => x.AccountId == accountId).SumAsync(x => (long?)x.Yang, token) ?? 0;
         marketYang += await db.MarketTakes.Where(x => x.AccountId == accountId).SumAsync(x => (long?)x.Yang, token) ?? 0; // a take that ran out
         if (marketYang != 0) // the line is always written: without a character left it names player 0, so no yang leaves the count unrecorded

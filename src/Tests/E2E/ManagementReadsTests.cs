@@ -117,11 +117,11 @@ public sealed class ManagementReadsTests
         (await ColumnAsync(site, "guilds", "leader", ct)).Should().Equal("Ana", "Rui");
     }
 
-    /// <summary>The auth server fails or hangs: the ranking comes all the same and in time, without who was known to be banned, and the log says it.</summary>
+    /// <summary>The auth server fails or hangs: before its first answer the ranking is not ready (503, in time); after it, the ranking comes with the bans known from the last time, and the log says it.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WithoutTheBans_TheRankingIsServedWithTheLastOnesKnownAsync(bool hangs)
+    public async Task WithoutTheBans_TheRankingIsNotReadyUntilTheFirstAnswer_ThenServedWithTheLastOnesKnownAsync(bool hangs)
     {
         var ct = TestContext.Current.CancellationToken;
         var down = true;
@@ -134,9 +134,9 @@ public sealed class ManagementReadsTests
             await scope.ServiceProvider.GetRequiredService<ISanctionService>().ApplyAsync(ana, SanctionKind.BAN, "x", "GM", token: ct);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Ana", "Rui", "Zé"); // nothing is known yet
+        (await site.GetAsync("/management/v1/rankings/level", ct)).StatusCode.Should().Be(System.Net.HttpStatusCode.ServiceUnavailable); // nothing is known yet: not shown
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
-        server.Logs.Should().Contain(l => l.Contains("the bans could not be read", StringComparison.Ordinal) && l.Contains("only the 0", StringComparison.Ordinal));
+        server.Logs.Should().Contain(l => l.Contains("the ranking is not ready", StringComparison.Ordinal));
 
         (down, clock.Ahead) = (false, TimeSpan.FromSeconds(31));
         (await ColumnAsync(site, "level", "name", ct)).Should().Equal("Rui", "Zé");

@@ -908,7 +908,7 @@ public class PartyGuildHandlerTests
             new CommandContext<GuildCreateCommandOptions>(player, new GuildCreateCommandOptions { Name = "guild" }));
 
         player.Connection.Received(1).Send(Arg.Is<ChatOutcoming>(c => c.Message == GuildText(message)));
-        await guildManager.DidNotReceive().CreateGuildAsync(Arg.Any<string>(), Arg.Any<uint>(),
+        await guildManager.DidNotReceive().CreateGuildAsync(Arg.Any<string>(), Arg.Any<uint>(), Arg.Any<Pallasite.API.Language>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -919,7 +919,7 @@ public class PartyGuildHandlerTests
         var guildManager = Substitute.For<IGuildManager>();
         guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.GetJoinPenaltyAsync(2, Arg.Any<CancellationToken>()).Returns(new GuildJoinPenalty(0, 0));
-        guildManager.CreateGuildAsync("Lobos", 2, Arg.Any<CancellationToken>()).ThrowsAsync(new NameInUseException());
+        guildManager.CreateGuildAsync("Lobos", 2, Arg.Any<Pallasite.API.Language>(), Arg.Any<CancellationToken>()).ThrowsAsync(new NameInUseException());
         var player = Player(pid: 2, vid: 12);
 
         await new GuildCreateCommand(guildManager).ExecuteAsync(
