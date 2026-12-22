@@ -32,7 +32,7 @@ public static class ServiceExtensions
     /// </summary>
     internal static IServiceCollection AddGameOptions(this IServiceCollection services)
     {
-        services.AddOptions<GameOptions>().BindConfiguration("Game")
+        services.AddOptions<GameOptions>().BindOptions("Game")
             .Validate(o => o.TickRate is >= GameOptions.MinTickRate and <= GameOptions.MaxTickRate,
                 $"Game:TickRate must be between {GameOptions.MinTickRate} and {GameOptions.MaxTickRate}")
             .Validate(o => Languages.Parse(o.DefaultLanguage) is not null, "Game:DefaultLanguage is pt or en")
@@ -88,9 +88,9 @@ public static class ServiceExtensions
         services.AddGameCaching();
         services.AddGameCommands();
         services.AddPallasiteDatabase(HostingOptions.MODE_GAME);
-        services.AddOptions<AuthOptions>().BindConfiguration("Auth");
+        services.AddOptions<AuthOptions>().BindOptions("Auth");
         services.AddGameOptions();
-        services.AddOptions<HostingOptions>(HostingOptions.MODE_GAME).BindConfiguration("Hosting")
+        services.AddOptions<HostingOptions>(HostingOptions.MODE_GAME).BindOptions("Hosting")
             .ConfigureCipher(HostingOptions.MODE_GAME)
             .Validate(o => o.LoginLimitsAreValid, HostingOptions.LoginLimitsError)
             .Validate(o => o.MaxQueuedSendBytesIsValid, HostingOptions.MaxQueuedSendBytesError).ValidateOnStart();

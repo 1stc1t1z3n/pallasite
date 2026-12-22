@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using Pallasite.API.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -12,7 +13,7 @@ public static class ServiceExtensions
     public static IServiceCollection AddPallasiteCaching(this IServiceCollection services)
     {
         services.AddOptions<CacheOptions>()
-            .BindConfiguration("Cache")
+            .BindOptions("Cache")
             .ValidateDataAnnotations();
         // one per process, connected when the first Redis store is built (Single swaps them for in-memory ones)
         services.TryAddSingleton<IConnectionMultiplexer>(provider =>
