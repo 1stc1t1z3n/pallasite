@@ -51,6 +51,7 @@ public class Map : IMap, IMovementTerrain
     /// thousands that have none. They enter with their first status and leave with the last, at death or on leaving.
     /// </summary>
     private readonly List<Entity> _withStatus = new();
+    private readonly List<MonsterEntity> _hurt = new(); // the monsters that lost life and may recover (MonsterEntity.RegenTick)
     private readonly QuadTree _quadTree;
     private readonly List<SpawnPoint> _spawnPoints = new();
 
@@ -258,6 +259,12 @@ public class Map : IMap, IMovementTerrain
                 withStatus.StatusListed = false;
             }
 
+            if (entity is MonsterEntity { HurtListed: true } hurtOne)
+            {
+                _hurt.Remove(hurtOne);
+                hurtOne.HurtListed = false;
+            }
+
             if (_entitiesByVid.TryGetValue(entity.Vid, out var known) && known == entity)
                 _entitiesByVid.Remove(entity.Vid);
             if (entity is GroundItem groundItem)
@@ -322,6 +329,27 @@ public class Map : IMap, IMovementTerrain
             entity.StatusListed = false;
         }
 
+        // backwards, as above: only the hurt ones are looked at, a map full of whole monsters costs nothing here
+        for (var i = _hurt.Count - 1; i >= 0; i--)
+        {
+            var hurt = _hurt[i];
+            bool keep;
+            try
+            {
+                keep = hurt.RegenTick(ctx);
+            }
+            catch (Exception e)
+            {
+                LogEntityError(e, hurt, "regeneration");
+                keep = false; // or it fails again every tick
+            }
+
+            if (keep) continue;
+            _hurt[i] = _hurt[^1];
+            _hurt.RemoveAt(_hurt.Count - 1);
+            hurt.HurtListed = false;
+        }
+
         foreach (var entity in _entities)
         {
             var step = "update";
@@ -351,6 +379,14 @@ public class Map : IMap, IMovementTerrain
         if (entity.StatusListed) return;
         entity.StatusListed = true;
         _withStatus.Add(entity);
+    }
+
+    /// <summary>A monster of this map lost life: the tick looks at it until it is whole, dead or cannot recover</summary>
+    internal void WatchHurt(MonsterEntity monster)
+    {
+        if (monster.HurtListed) return;
+        monster.HurtListed = true;
+        _hurt.Add(monster);
     }
 
     private void Enter(IEntity entity)

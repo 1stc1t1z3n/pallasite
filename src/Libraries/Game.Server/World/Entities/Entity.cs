@@ -136,6 +136,14 @@ public abstract partial class Entity : IEntity
     private bool _positionChanged;
     protected internal PlayerEntity? LastAttacker { get; private set; }
 
+    /// <summary>Nobody hurt it any more: a monster back at full life (see <see cref="MonsterEntity.RegenTick"/>)</summary>
+    protected void ForgetAttacker() => LastAttacker = null;
+
+    /// <summary>It lost life to a hit (not dead yet or dead); a monster starts counting its time out of combat</summary>
+    internal virtual void OnHurt()
+    {
+    }
+
     /// <summary>When <see cref="LastAttacker"/> last hit this entity, on its <see cref="PlayerEntity.HitClock"/></summary>
     internal TimeSpan? LastHitAt { get; private set; }
 
@@ -811,6 +819,8 @@ public abstract partial class Entity : IEntity
         if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
         Health -= damage;
+        (attacker as MonsterEntity)?.NoteFight();
+        if (damage > 0) OnHurt();
         if (victimPlayer is not null)
         {
             victimPlayer.SendPoints();
