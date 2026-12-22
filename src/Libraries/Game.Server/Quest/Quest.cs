@@ -278,81 +278,14 @@ public abstract class Quest : IQuest
             items.Add(player.ItemManager.CreateItem(proto, spec.Count));
         }
 
-        // The biggest first, each in the first free slot of its real size; the first that does not fit takes the ones
-        // placed back out (memory only, nothing queued yet)
-        // The stacks of its kind come first, as for every item that is given (PlayerEntity.StoreAsync)
-        var bag = player.Bag;
-        var joins = new List<(ItemInstance Stack, byte Add)>();
-        var counts = items.ToDictionary(x => x, x => x.Count);
-
-        void Undo()
-        {
-            foreach (var (stack, add) in joins) stack.Count -= add;
-            foreach (var (item, count) in counts)
-            {
-                if (item.Count > 0 && bag.ItemList.Contains(item)) bag.RemoveItem(item);
-                item.Count = count;
-            }
-        }
-
-        foreach (var item in items.OrderByDescending(x => player.ItemManager.GetItem(x.ItemId)?.Size ?? 1))
-        {
-            if (!bag.TryStageStore(item, joins, player.IsHeld))
-            {
-                Undo();
-                return QuestRewardResult.NoSpace;
-            }
-        }
-
-        var placed = items.Where(x => x.Count > 0).ToList(); // what took a slot; the rest of the items joined stacks
-
+        // One grant (PlayerEntity.GrantAsync): the items staged in memory first (the biggest first, the stacks of their kind first), then one
+        // unit with the state step, the items, the yang and the experience. Once the commit was asked for, a refusal (dead letter, stopped
+        // queue, superseded session) ends the session at once, before the throw reaches here (PlayerEntity.OnDeadLettered closes the
+        // connection and nothing of the player is written again), so the state that stays ahead of the database in memory is never saved
+        // nor shown; the bag, the yang and the experience are taken back by the grant anyway.
         using var move = MoveScope.Begin(MoveReason.Quest);
-        Task? commit = null;
-        player.RewardPending = true;
-        foreach (var item in placed) bag.Mark(item); // not the player's to drop, sell, give or use until it is decided
-        var joined = joins.Select(j => j.Stack).Distinct().ToList(); // the stacks it filled: held the same way
-        foreach (var stack in joined) bag.Mark(stack);
-        try
-        {
-            using (var unit = player.BeginCommitUnit()) // dropped, nothing written, when it is left before the commit: Undo puts the bag back
-            {
-                // first, as it does the most (a level up): if it throws, the state has not moved
-                if (reward.Experience > 0) player.AddPoint(EPoint.EXPERIENCE, (int)Math.Min(reward.Experience, int.MaxValue));
-                State.SetName(to); // queued by the state's own hook: it joins the unit
-                foreach (var (stack, _) in joins.DistinctBy(j => j.Stack)) player.QueueItem(stack);
-                foreach (var item in placed) player.QueueItem(item);
-                player.Player.Gold += reward.Gold; // not SetPoint: the row is queued once, below, with the experience
-                player.SavePlayerSnapshot();
-                commit = unit.CommitAsync();
-            }
-
-            await commit;
-        }
-        // Once the commit was asked for, a refusal (dead letter, stopped queue, superseded session) ends the session at once, before this
-        // throw reaches the caller (PlayerEntity.OnDeadLettered closes the connection and nothing of the player is written again), so the
-        // yang, the experience and the state that are ahead of the database in memory are never saved nor shown: nothing is taken back
-        // here. Complete_DatabaseRefuses_TheSessionEnds... holds it
-        catch when (commit is null)
-        {
-            Undo(); // the step did not end: the bag does not keep its items
-            throw;
-        }
-        finally
-        {
-            foreach (var item in placed) bag.Unmark(item);
-            foreach (var stack in joined) bag.Unmark(stack);
-            player.RewardPending = false;
-        }
-
-        if (!player.CanReceiveReward)
-        {
-            return QuestRewardResult.Granted; // left meanwhile: the database has it, the client is gone
-        }
-
-        foreach (var (stack, _) in joins.DistinctBy(j => j.Stack)) player.SendItem(stack);
-        foreach (var item in placed) player.SendItem(item);
-        player.SendPoints();
-        return QuestRewardResult.Granted;
+        var granted = await player.GrantAsync(new PlayerEntity.Grant(items, reward.Gold, reward.Experience, InUnit: () => State.SetName(to))); // State: queued by its own hook, it joins the unit
+        return granted.NoSpace ? QuestRewardResult.NoSpace : QuestRewardResult.Granted;
     }
 
     protected void Done(bool silent = false)
