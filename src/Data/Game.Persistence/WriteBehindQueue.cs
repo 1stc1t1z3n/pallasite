@@ -67,10 +67,17 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private readonly ConcurrentDictionary<(uint, long), byte> _deadPlayers = new();
     private readonly ConcurrentDictionary<uint, PlayerSession> _current = new(); // the latest session of each player in this core
     private long _pending;
-    private Op _carry; // the first change of the next batch, read after a batch so that its age is known (a channel cannot be peeked)
-    private bool _hasCarry;
-    private long _headAt; // Stopwatch timestamp of the oldest change of the batch being written, 0 between batches
-    private long _lastCommitAt; // Stopwatch timestamp of the last commit (the start before any)
+
+    // When the changes waiting were queued, without a byte on each of them (the channel holds thousands, and each change is paid by every shot,
+    // every pickup): every second, and when the queue goes from empty to busy, a sample (how many changes were queued before, and when). The
+    // queue is FIFO, so the oldest waiting change is the next one after Committed; the last sample from before it says when it was queued, to about a second.
+    private const int RING = 128; // two minutes of one-second samples; older backlog reads as the oldest sample
+    private const int SAMPLE_MS = 1000;
+    private readonly long[] _ringBefore = new long[RING];
+    private readonly int[] _ringAt = new int[RING];
+    private readonly object _ringLock = new();
+    private int _ringWrites;
+    private int _lastSampleAt;
     private bool _lagging; // the lag line was logged and the queue has not caught up since
     private long _committed;
     private long _deadLettered;
@@ -101,7 +108,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
-        _lastCommitAt = Stopwatch.GetTimestamp();
         _live = this;
         // Runs from construction, not from StartAsync: code without a host (tools, tests) still gets its writes.
         // The token is read here: a Dispose right after the constructor (a crash at startup) may dispose _kill
@@ -126,15 +132,45 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>Changes enqueued and not yet committed</summary>
     public long Pending => Interlocked.Read(ref _pending);
 
-    /// <summary>How long the oldest change that is not written yet has waited (zero when nothing waits). While the database is down it grows by the second</summary>
+    /// <summary>
+    /// How long the oldest change that is not written yet has waited, to about a second (zero when nothing waits). While the database is down it
+    /// grows by the second; between two batches it still counts the changes that waited for the one being written
+    /// </summary>
     public TimeSpan OldestWait
     {
         get
         {
             if (Pending == 0) return TimeSpan.Zero;
-            var since = Volatile.Read(ref _headAt);
-            if (since == 0) since = Volatile.Read(ref _lastCommitAt); // between two batches: no commit for this long, with changes waiting
-            return since == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(since);
+            var next = Committed + 1; // the number of the oldest change that waits
+            lock (_ringLock)
+            {
+                var have = Math.Min(_ringWrites, RING);
+                for (var k = 1; k <= have; k++)
+                {
+                    var i = (_ringWrites - k) % RING;
+                    // the newest sample taken before that change was queued; none: the backlog is older than the samples, the oldest one is the best we know
+                    if (_ringBefore[i] < next || k == have) return TimeSpan.FromMilliseconds(unchecked(Now() - _ringAt[i]));
+                }
+            }
+
+            return TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>Milliseconds of the process clock; a difference of two is right across the wrap (every 24 days)</summary>
+    private static int Now() => Environment.TickCount;
+
+    /// <summary>Called by whoever queued <paramref name="changes"/> changes, after counting them: takes a sample when the queue was empty or the last is a second old. No allocation</summary>
+    private void Sample(long pending, int changes)
+    {
+        var now = Now();
+        if (pending != changes && unchecked(now - Volatile.Read(ref _lastSampleAt)) < SAMPLE_MS) return;
+        lock (_ringLock)
+        {
+            _lastSampleAt = now;
+            var i = _ringWrites++ % RING;
+            _ringBefore[i] = Committed + pending - changes;
+            _ringAt[i] = now;
         }
     }
 
@@ -299,8 +335,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Interlocked.Add(ref _pending, Count(op));
-        if (!_channel.Writer.TryWrite(op with { Done = done, At = Stopwatch.GetTimestamp() }))
+        Sample(Interlocked.Add(ref _pending, Count(op)), Count(op));
+        if (!_channel.Writer.TryWrite(op with { Done = done }))
         {
             Interlocked.Add(ref _pending, -Count(op));
             throw new WriteBehindStoppedException("Write-behind already stopped");
@@ -604,7 +640,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private void Write(in Op op, int changes)
     {
         var pending = Interlocked.Add(ref _pending, changes);
-        if (!_channel.Writer.TryWrite(op with { At = Stopwatch.GetTimestamp() }))
+        Sample(pending, changes);
+        if (!_channel.Writer.TryWrite(op))
         {
             Interlocked.Add(ref _pending, -changes);
             _logger.LogCritical("Write-behind already stopped: {Changes} changes were not saved", changes);
@@ -623,26 +660,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private async Task RunAsync(CancellationToken token)
     {
         var reader = _channel.Reader;
-        bool TryTake(out Op op)
-        {
-            if (_hasCarry)
-            {
-                op = _carry;
-                _carry = default;
-                _hasCarry = false;
-                return true;
-            }
-
-            return reader.TryRead(out op);
-        }
-
         try
         {
-            while (_hasCarry || await reader.WaitToReadAsync(token))
+            while (await reader.WaitToReadAsync(token))
             {
                 _maybeLanded = false;
                 var count = 0;
-                while (count < MAX_BATCH && TryTake(out var op))
+                while (count < MAX_BATCH && reader.TryRead(out var op))
                 {
                     if (op.Flush is not null)
                     {
@@ -650,7 +674,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                         continue;
                     }
 
-                    if (count == 0) Volatile.Write(ref _headAt, op.At); // FIFO: the first is the oldest
                     count += Count(op);
                     if (IsDead(op))
                     {
@@ -665,8 +688,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 await WriteWithRetryAsync(token);
                 // No await between the commit and these: a batch is either committed and counted or neither
                 BatchMs.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                Volatile.Write(ref _headAt, 0);
-                Volatile.Write(ref _lastCommitAt, Stopwatch.GetTimestamp());
                 Interlocked.Add(ref _committed, count);
                 Interlocked.Add(ref _pending, -count);
                 foreach (var op in _batch)
@@ -681,14 +702,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
                 _batch.Clear();
                 _flushes.Clear();
-                // what waits next: its age is the lateness (a backlog that drains slowly without a failure shows here)
-                if (reader.TryRead(out var next))
-                {
-                    _carry = next;
-                    _hasCarry = true;
-                    if (next.At != 0) Volatile.Write(ref _headAt, next.At);
-                }
-
                 CheckLag(); // counted and cleared: what is left waiting is what is late
             }
 
@@ -710,12 +723,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         foreach (var op in _batch)
         {
             op.Done?.TrySetException(Stopped());
-        }
-
-        if (_hasCarry)
-        {
-            _carry.Done?.TrySetException(Stopped());
-            _hasCarry = false;
         }
 
         while (reader.TryRead(out var op))
@@ -1534,6 +1541,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _stopping = true;
+        Interlocked.CompareExchange(ref _live, null, this); // the gauges must not keep a disposed queue alive
         _channel.Writer.TryComplete();
         var before = Committed;
         NotWritten = 0;
@@ -1568,7 +1576,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         }
 
         _stopping = true;
-        Interlocked.CompareExchange(ref _live, null, this); // the gauges must not keep a disposed queue alive
         _channel.Writer.TryComplete();
         _kill.Cancel();
         _kill.Dispose();
@@ -1777,6 +1784,5 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         Op[]? Unit,
         TaskCompletionSource? Done,
         object? Row = null,
-        MoveTag? Tag = null,
-        long At = 0);
+        MoveTag? Tag = null);
 }
