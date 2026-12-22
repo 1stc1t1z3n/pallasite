@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222163559_AddMarket";
+    public override string LastMigrationId => "20261222165149_AddMarketSales";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -684,6 +684,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("HeldUntil")
                     .HasColumnType("TEXT");
 
+                b.Property<Guid?>("HolderAccountId")
+                    .HasColumnType("TEXT");
+
                 b.Property<Guid>("ItemId")
                     .HasColumnType("TEXT");
 
@@ -737,6 +740,67 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("State", "EndsAt");
 
                 b.ToTable("MarketListings");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketSale", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("BuyerAccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte>("Count")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Fee")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Price")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("SellerAccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<byte>("Source")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("Vnum")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Vnum", "At");
+
+                b.ToTable("MarketSales");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketTake", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("AccountId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("EndsAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Yang")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AccountId");
+
+                b.HasIndex("EndsAt");
+
+                b.ToTable("MarketTakes");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>
