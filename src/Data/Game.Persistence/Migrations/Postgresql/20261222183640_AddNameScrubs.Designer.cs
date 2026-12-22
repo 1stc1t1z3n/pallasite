@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 [DbContext(typeof(PostgresqlGameDbContext))]
-[Migration("20261222165200_AddMarketSales")]
-partial class _20261222165200_AddMarketSales
+[Migration("20261222183640_AddNameScrubs")]
+partial class _20261222183640_AddNameScrubs
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -700,9 +700,6 @@ partial class _20261222165200_AddMarketSales
                 b.Property<DateTime?>("HeldUntil")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid?>("HolderAccountId")
-                    .HasColumnType("uuid");
-
                 b.Property<Guid>("ItemId")
                     .HasColumnType("uuid");
 
@@ -758,67 +755,23 @@ partial class _20261222165200_AddMarketSales
                 b.ToTable("MarketListings");
             });
 
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketSale", b =>
-            {
-                var id = b.Property<long>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<DateTime>("At")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("BuyerAccountId")
-                    .HasColumnType("uuid");
-
-                b.Property<byte>("Count")
-                    .HasColumnType("smallint");
-
-                b.Property<long>("Fee")
-                    .HasColumnType("bigint");
-
-                b.Property<long>("Price")
-                    .HasColumnType("bigint");
-
-                b.Property<Guid>("SellerAccountId")
-                    .HasColumnType("uuid");
-
-                b.Property<byte>("Source")
-                    .HasColumnType("smallint");
-
-                b.Property<long>("Vnum")
-                    .HasColumnType("bigint");
-
-                b.HasKey("Id");
-
-                b.HasIndex("Vnum", "At");
-
-                b.ToTable("MarketSales");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.MarketTake", b =>
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PendingNameScrub", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("AccountId")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTime>("EndsAt")
+                b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("Yang")
-                    .HasColumnType("bigint");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
                 b.HasKey("Id");
 
-                b.HasIndex("AccountId");
-
-                b.HasIndex("EndsAt");
-
-                b.ToTable("MarketTakes");
+                b.ToTable("PendingNameScrubs");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PermAuth", b =>

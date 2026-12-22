@@ -68,6 +68,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace VisitPace { get; } = new();
     internal TimeProvider Time => _time;
 
+    /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
+    internal DateTimeOffset GuildCommandUntil { get; set; }
+
     /// <summary>Can open a private shop: <see cref="CanStartTrade"/> (which also says no shop and no trade is open)</summary>
     internal bool CanOpenShop => CanStartTrade;
     public IQuickSlotBar QuickSlotBar { get; }
@@ -330,6 +333,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The map World.SpawnEntity put this player on: <see cref="Entity.Map"/> is only set by that map's next update</summary>
     internal IMap? SpawnedOn { get; set; }
+
+    /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncPosition"/>). On the tick</summary>
+    internal Place? CopyPlace { get; set; }
 
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
     internal (int X, int Y)? WarpTo { get; private set; }
@@ -1538,7 +1544,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         var damage = ArrowDamage(victim, bow, arrow, distance);
         UseArrow(arrows);
-        damage = (int)(damage * (100 - (long)victim.GetPoint(EPoint.RESIST_BOW)) / 100);
 
         // the victim may dodge it (S2-37): its Damage rolls
         victim.Damage(this, EDamageType.NORMAL_RANGE, Math.Max(0, damage));
@@ -1549,7 +1554,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// the attacker's defence bonus (the melee hit uses the victim's), and nothing is added for a party: no party
     /// attack bonus yet.
     /// </summary>
-    internal int ArrowDamage(IEntity victim, ItemData bow, ItemData arrow, int distance, bool ignoreDefence = false)
+    internal int ArrowDamage(IEntity victim, ItemData bow, ItemData arrow, int distance, bool ignoreDefence = false,
+        bool resisted = true)
     {
         var gap = distance / 100 - 5 - GetBonus(EApplyType.BOW_DISTANCE);
         var percent = Math.Min(100, 100 - gap * 5);
@@ -1562,6 +1568,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         attack += bow.Values[5] * 2;
         attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
         attack = CalculateAttackBonus(victim, attack);
+        // the resistance to arrows before the defence, where a ranged skill takes it (a skill's own path does it after)
+        if (resisted) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, (int)victim.GetPoint(EPoint.RESIST_BOW));
 
         var defence = ignoreDefence
             ? 0
@@ -2702,7 +2710,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     }
 
-    private void SyncPosition() => (Player.PositionX, Player.PositionY) = WarpTo ?? (PositionX, PositionY);
+    // the exit first: inside a copy the position is the original map's coordinates, and the database must never have it
+    private void SyncPosition() => (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
+
+    /// <summary>
+    /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not
+    /// stay in a copy that goes away, and the next login is at the exit. On the tick
+    /// </summary>
+    internal void LeaveToExit()
+    {
+        if (CopyPlace is not { } place || LeftTheGame || WarpTo is not null) return;
+        Warp(place.Exit.X, place.Exit.Y);
+        if (WarpTo is null) Connection.Close();
+    }
 
     // The database refused a change of this player (ADR-003): the next login reads it from the database again
     private void OnDeadLettered(uint playerId, long session)

@@ -171,6 +171,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Applied to the hosting options of each mode (auth, game), e.g. a short idle timeout</summary>
     internal Action<string, HostingOptions> Hosting { get; init; } = (_, _) => { };
 
+    /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
+    internal string MobDrops { get; init; } = MobDropItems;
+
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
@@ -201,7 +204,7 @@ public sealed class TestServer : IAsyncLifetime
         // - one drop group for the dog (target info).
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"), $"{MapName} 409600 896000 4 5\n");
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDropItems);
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);

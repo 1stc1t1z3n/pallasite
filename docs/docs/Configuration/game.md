@@ -112,7 +112,11 @@ Section: `Game:Battle`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`MobDamageRate`|`int`|`100`|`false`|`150`|Percent of every monster hit on a player, applied first in the attack bonus, before the element resistance. Same as the original's `mob_dam` event flag: change it for an event; a configuration reload applies at once. Cannot be negative: the start fails, and a reload with a negative value is refused with a warning, keeping the previous rate|
+|`MobAttackSpeed`|`bool`|`true`|`false`|`false`|A monster hits at the pace of its attack motion: the mean length of its `NORMAL_ATTACK` motions (weighted by the 4th column of its motion list, as the client picks one) × 100 / its mob_proto attack speed, the time the client takes to play the blow, kept between 0.25 and 5 s (the start counts the ones kept at a bound in one warning). A monster without a usable attack motion hits every 2 s, and the start counts those in one warning. `false`: every monster hits every 2 s. A reload applies from each monster's next hit. After a stall it hits once, not the hits it missed|
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
+|`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
+|`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
+|`MonsterRegenStones`|`bool`|`false`|`false`|`false`|Whether metin stones recover too. The data gives them 1 to 2 %, but the stones are broken in shifts by many groups, so by default the damage stays until they break|
 |`RefusedAttacksToKick`|`int`|`10`|`false`|`20`|normal hits refused as out of reach by more than `AttackAbuseMargin` that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it, and the counter loses a correction's worth every 10 s. Above `0`|
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`FastAttacksToKick`|`int`|`50`|`false`|`100`, `0`|hits refused as too fast (the original's attack speed check) that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it. 50, as the original's limit. `0`: never closes it, only logs a warning every 50 such hits, as the original's European locales|
@@ -165,7 +169,11 @@ Section: `Game:Dungeons`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
-|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player in it lives before it closes by itself|
+|`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player (and no place, see below) lives before it closes by itself. 10 to 86400|
+|`AbsentSeconds`|`int`|`180`|`false`|`180`|seconds a character that is not in the world on its copy (lost connection, or on its way in) keeps its place there. 10 to 86400|
+|`MaxWaitingPerOwner`|`int`|`1`|`false`|`1`|copies of one owner (a party) that no player has entered yet; a new one is refused until one of them has its first player. 1 to 10|
+
+`MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 
 ### Guild
 
@@ -174,6 +182,7 @@ Section: `Game:Guild`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`WithdrawDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after leaving one|
+|`MembershipCommandSeconds`|`int`|`2`|`false`|`2`|seconds a player waits between two leave, expel or rank commands of the guild window|
 |`DisbandDelayDays`|`int`|`1`|`false`|`1`|days a player cannot join or found a guild after disbanding one|
 |`CreateMinLevel`|`byte`|`40`|`false`|`40`|lowest level that can found a guild|
 |`CreateFee`|`uint`|`200000`|`false`|`200000`|yang the founder pays at the guild manager|
@@ -190,6 +199,47 @@ Section: `Game:Guild`
 |`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
 |`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
 |`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
+
+## Features
+
+Section: `Features`
+
+Optional parts of the server ([how they work](../Guides/features.md)). Each has a section with its name and is off until `Enabled` is `true`. A section with a name no feature has, or a bad value in a feature that is on, stops the start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Features:<name>:Enabled`|`bool`|`false`|`false`|`true`|Turns the feature on. It is read at the start|
+
+### Daily event
+
+Section: `Features:daily-event`
+
+At the hours of the calendar, or when a GM starts it, the monsters drop more items. Every player reads the start and the end in their language. The command is `/event start [minutes]`, `/event stop` or `/event status`; it needs the permission `event`. A GM that stops an event of the calendar stops it until the next one. With several cores, each follows the same calendar by the clock of its machine, so **keep the clocks synchronised (NTP)**: if not, the event starts and ends at different times on each. `/event` acts only on the core the GM is on, and an event started by it does not survive a restart.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`ItemDropPercent`|`int`|`0`|`true`|`50`, `100`|How much more likely every item drop is, `1` to `500`: `100` doubles it. The drops of all kinds count (metin stones too); the gold does not|
+|`Maps`|`string[]`|empty|`false`|`["metin2_map_a1"]`|Only the monsters of these maps, and of their copies: a dungeon made from one of them has the event too. Empty: all maps. A name that no map has gives a warning at the start|
+|`StaffMinutesPerDay`|`int`|`240`|`false`|`0`, `1440`|How many minutes a day `/event start` may use, on each core, counted by the time the event is on. The calendar does not count. `0`: it cannot be started. A restart begins the count again|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
+|`Schedule:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days it starts on. Empty: every day|
+|`Schedule:N:Start`|`string`|`00:00`|`false`|`"20:00"`|Hour it starts at. It may cross midnight|
+|`Schedule:N:Minutes`|`int`|`60`|`false`|`90`|How long it takes, `1` to `1440`|
+
+```json
+{
+  "Features": {
+    "daily-event": {
+      "Enabled": true,
+      "ItemDropPercent": 50,
+      "Schedule": [
+        { "Start": "20:00", "Minutes": 60 },
+        { "Days": ["Saturday", "Sunday"], "Start": "15:00", "Minutes": 120 }
+      ]
+    }
+  }
+}
+```
 
 ## Jobs
 

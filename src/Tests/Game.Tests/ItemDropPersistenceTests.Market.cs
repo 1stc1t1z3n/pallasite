@@ -232,6 +232,27 @@ public partial class ItemDropPersistenceTests
         (await _db.ItemMovements.CountAsync(x => x.Reason == (short)MoveReason.AccountDeleted, token)).Should().Be(0);
     }
 
+    /// <summary>An exception between the market hold and the commit lets go of the hold, so the rows are not held for the whole hold time</summary>
+    [Fact]
+    public async Task TheErasure_LetsGoOfTheMarketHold_WhenSomethingThrowsBeforeTheCommit()
+    {
+        await MarketSceneAsync();
+        var account = Guid.NewGuid();
+        var open = new MarketListing
+        {
+            ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 1_000, SellerAccountId = account, SellerPlayerId = PLAYER_ID, SellerName = "Seller",
+            State = MarketState.Open, EndsAt = DateTime.UtcNow.AddHours(5), VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, Socket0 = 0, Socket1 = 0, Socket2 = 0,
+        };
+        _db.MarketListings.Add(open);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var eraser = new GameAccountEraser(_db, _time) { Proceed = _ => throw new InvalidOperationException("the check threw") };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => eraser.EraseAsync(account, TestContext.Current.CancellationToken));
+
+        var row = await _db.MarketListings.AsNoTracking().SingleAsync(x => x.ItemId == open.ItemId, TestContext.Current.CancellationToken);
+        (row.State, row.HeldBy, row.HeldUntil).Should().Be((MarketState.Open, (Guid?)null, (DateTime?)null));
+    }
+
     [Fact]
     public async Task TheErasureOfAnAccountWithNoCharacterLeft_StillWritesTheLineOfTheBalance()
     {

@@ -136,6 +136,14 @@ public abstract partial class Entity : IEntity
     private bool _positionChanged;
     protected internal PlayerEntity? LastAttacker { get; private set; }
 
+    /// <summary>Nobody hurt it any more: a monster back at full life (see <see cref="MonsterEntity.RegenTick"/>)</summary>
+    protected void ForgetAttacker() => LastAttacker = null;
+
+    /// <summary>It lost life to a hit (not dead yet or dead); a monster starts counting its time out of combat</summary>
+    internal virtual void OnHurt()
+    {
+    }
+
     /// <summary>When <see cref="LastAttacker"/> last hit this entity, on its <see cref="PlayerEntity.HitClock"/></summary>
     internal TimeSpan? LastHitAt { get; private set; }
 
@@ -401,11 +409,19 @@ public abstract partial class Entity : IEntity
         return attack;
     }
 
+    /// <summary>
+    /// The point that resists this attacker's normal hits by the weapon it holds (sword, two-handed, dagger, bell, fan; the bow for
+    /// arrows); none for a monster, which holds no weapon, and for bare hands
+    /// </summary>
+    internal virtual EPoint? WeaponResistPoint => null;
+
     private void MeleeAttack(IEntity victim)
     {
         // todo verify victim is in range
 
         var attack = MeleeAttackValue(victim);
+        // the victim's resistance to the weapon, before the defence, where a melee skill takes it (SkillDamage.Mitigate); none is no cap
+        if (WeaponResistPoint is { } resist) attack = Pallasite.Game.Skills.SkillDamage.Resisted(attack, (int)victim.GetPoint(resist));
         if (TracesDamage(victim)) SendDebugDamage(victim, $"{this}->{victim} With bonus and level {attack}");
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -418,8 +434,6 @@ public abstract partial class Entity : IEntity
         {
             damage = Random.Next(1, 6);
         }
-
-        // todo reduce damage by weapon type resist
 
         victim.Damage(this, EDamageType.NORMAL, damage);
     }
@@ -811,6 +825,8 @@ public abstract partial class Entity : IEntity
         if (isPenetrate) SendSpecialEffect(ESpecialEffect.PENETRATE);
 
         Health -= damage;
+        (attacker as MonsterEntity)?.NoteFight();
+        if (damage > 0) OnHurt();
         if (victimPlayer is not null)
         {
             victimPlayer.SendPoints();

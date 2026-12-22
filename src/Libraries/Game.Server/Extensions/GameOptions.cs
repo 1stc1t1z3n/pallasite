@@ -72,6 +72,21 @@ public class DungeonOptions
 
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
+
+    /// <summary>Seconds a character that is not in the world keeps its place on a copy (a lost connection, the way in)</summary>
+    public int AbsentSeconds { get; set; } = 180;
+
+    /// <summary>Copies of one owner (a party) that no player has entered yet: so one owner cannot take every copy by asking again and again</summary>
+    public int MaxWaitingPerOwner { get; set; } = 1;
+
+    public const int MaxCopiesLimit = 500;
+    public const int MinIdleSeconds = 10;
+    public const int MaxSeconds = 86_400;
+
+    public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
+                           AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10;
+
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -173,12 +188,34 @@ public class ExpRateBand
 public class BattleOptions
 {
     /// <summary>
+    /// Monsters recover life by their data (<c>RegenDelay</c> seconds, <c>RegenPercentage</c> of the life) once they were not hit, nor
+    /// hit anyone, for <see cref="MonsterRegenIdleSeconds"/>. Off: nothing recovers, as before. Read at start.
+    /// </summary>
+    public bool MonsterRegen { get; set; }
+
+    /// <summary>Seconds without a hit from either side after which a hurt monster is out of combat and recovers (see <see cref="MonsterRegen"/>)</summary>
+    public int MonsterRegenIdleSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Whether metin stones recover too. The data gives them a little (1 to 2 %), but they are broken in shifts by many groups, so
+    /// off by default: the damage on a stone stays until it breaks.
+    /// </summary>
+    public bool MonsterRegenStones { get; set; }
+
+    /// <summary>
     /// Percent of a monster's hit on a player, before the element resistance (the original's <c>mob_dam</c> event
     /// flag, the monster damage rate of the attack bonus: 100 unless an event changes it). A change to the configuration applies at
     /// once; a reload with an invalid value is refused with a warning and the previous value stays
     /// (<see cref="BattleSettings"/>).
     /// </summary>
     public int MobDamageRate { get; set; } = 100;
+
+    /// <summary>
+    /// A monster hits at the pace of its own attack motion: the motion's length × 100 / its mob_proto attack speed,
+    /// the time the client takes to play it. False: every monster hits every 2 s, as before. Monsters without a usable
+    /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
+    /// </summary>
+    public bool MobAttackSpeed { get; set; } = true;
 
     /// <summary>
     /// Highest element apply (the attack bonus against an element, applies 94 to 99, and the six element resistances) an item proto may
@@ -336,6 +373,9 @@ public class GuildOptions
 
     /// <summary>Seconds a player waits between two <c>/war</c> or <c>/nowar</c> commands</summary>
     public int WarCommandSeconds { get; set; } = 3;
+
+    /// <summary>Seconds a player waits between two leave, expel or rank commands of the guild window</summary>
+    public int MembershipCommandSeconds { get; set; } = 2;
 }
 
 public class DropOptions

@@ -5,6 +5,12 @@ namespace Pallasite.Game.World;
 
 public class SpawnPoint
 {
+    /// <summary>It is empty because no free ground was found for its leader or monster (counted by <c>SpawnPointsWithoutGround</c>)</summary>
+    internal bool NoGround { get; set; }
+
+    /// <summary>On the clock of the server: not before this is the empty point logged again (once an hour)</summary>
+    internal TimeSpan NextNoGroundLog { get; set; }
+
     public ESpawnPointType Type { get; set; }
     public bool IsAggressive { get; set; }
     public int X { get; set; }

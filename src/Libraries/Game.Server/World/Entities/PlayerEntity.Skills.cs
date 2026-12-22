@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Skills;
@@ -19,6 +20,19 @@ public partial class PlayerEntity
     internal double ClockMs => Connection.Server.Clock.Elapsed.TotalMilliseconds;
 
     /// <summary>The weapon worn, or null (bare hands)</summary>
+    /// <summary>The resistance of the victim that counts against the weapon worn: one per melee weapon type, none bare-handed or with a bow (arrows have their own)</summary>
+    internal override EPoint? WeaponResistPoint => WornWeapon() is { } weapon && weapon.IsType(EItemType.WEAPON)
+        ? (EWeaponType)weapon.Subtype switch
+        {
+            EWeaponType.SWORD => EPoint.RESIST_SWORD,
+            EWeaponType.TWO_HANDED => EPoint.RESIST_TWO_HANDED,
+            EWeaponType.DAGGER => EPoint.RESIST_DAGGER,
+            EWeaponType.BELL => EPoint.RESIST_BELL,
+            EWeaponType.FAN => EPoint.RESIST_FAN,
+            _ => null
+        }
+        : null;
+
     internal ItemData? WornWeapon()
     {
         var weapon = Inventory.EquipmentWindow.Weapon;
@@ -87,7 +101,7 @@ public partial class PlayerEntity
 
     /// <summary>The damage of the arrow a bow skill's formula calls <c>atk</c> (the defence left to the table)</summary>
     internal int SkillArrowDamage(IEntity victim, ItemData bow, ItemData arrow) =>
-        ArrowDamage(victim, bow, arrow, DistanceTo(victim), ignoreDefence: true);
+        ArrowDamage(victim, bow, arrow, DistanceTo(victim), ignoreDefence: true, resisted: false);
 
     /// <summary>One arrow spent by a bow skill</summary>
     internal void SpendArrow(ItemInstance arrows) => UseArrow(arrows);

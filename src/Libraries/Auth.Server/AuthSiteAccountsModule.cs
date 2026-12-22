@@ -439,19 +439,36 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
         return Reply("scheduled", null, DateTime.SpecifyKind(a.DeletionDueAt.Value, DateTimeKind.Utc));
     }
 
-    /// <summary>Giving up works for as long as the deletion itself does not exist, also after the 30 days</summary>
+    /// <summary>Giving up works for as long as the erasure has not taken the account, also after the 30 days</summary>
     private async Task<IResult> CancelDeletionAsync(ManagementCall call)
     {
         var (refusal, a) = await ProveAsync(call, "deletion-cancel");
         if (a is null) return refusal!;
+        // the erasure took the account (or started and was cut: the claim is only released when the account is kept): it is not given back
+        if (a.DeletionClaimedUntil is not null) return Reply("deletion-claimed");
         if (a.DeletionDueAt is not null)
         {
             var db = call.Services.GetRequiredService<AuthDbContext>();
-            a.DeletionDueAt = null;
-            Event(db, a.Id, "deletion-cancelled");
-            await db.SaveChangesAsync(call.Token);
+            var result = await TryCancelAsync(db, a.Id, call.Token);
+            if (result == CancelResult.Claimed) return Reply("deletion-claimed");
+            if (result == CancelResult.Cancelled)
+            {
+                Event(db, a.Id, "deletion-cancelled");
+                await db.SaveChangesAsync(call.Token);
+            }
         }
 
         return Reply("cancelled");
+    }
+
+    internal enum CancelResult { Cancelled, Nothing, Claimed }
+
+    /// <summary>One conditional update: a claim taken after the account was read is not overridden, and a request that is already gone (cancelled by another call) changes nothing and is not written twice</summary>
+    internal static async Task<CancelResult> TryCancelAsync(AuthDbContext db, Guid id, CancellationToken token)
+    {
+        var changed = await db.Accounts.Where(x => x.Id == id && x.DeletionClaimedUntil == null && x.DeletionDueAt != null)
+            .ExecuteUpdateAsync(x => x.SetProperty(a => a.DeletionDueAt, (DateTime?)null), token);
+        if (changed == 1) return CancelResult.Cancelled;
+        return await db.Accounts.AnyAsync(x => x.Id == id && x.DeletionClaimedUntil != null, token) ? CancelResult.Claimed : CancelResult.Nothing;
     }
 }

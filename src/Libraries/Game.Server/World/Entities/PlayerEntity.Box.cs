@@ -37,89 +37,38 @@ public partial class PlayerEntity
 
         // the worst case first (the roll comes after it, so nothing is learned by trying)
         if (YangLimit.RefusesAdding(Player.Gold, group.BiggestYang())) return BoxResult.TooMuchYang;
-        var undoWorst = TryStage(group.BiggestItems(CellsOf), out _, out _);
+        // with the box held, as in the grant that follows: both see the same bag, so the box's own stack is not room that only the check has
+        Action? undoWorst;
+        bag.Mark(box);
+        try
+        {
+            undoWorst = StageItems(MakeItems(group.BiggestItems(CellsOf)), out _, out _);
+        }
+        finally
+        {
+            bag.Unmark(box);
+        }
+
         if (undoWorst is null) return BoxResult.NoSpace;
         undoWorst();
 
         var rolled = group.Roll(Random);
         var yang = rolled.Where(r => r.Kind == BoxKind.Yang).Sum(r => (long)r.Count);
         var experience = rolled.Where(r => r.Kind == BoxKind.Experience).Sum(r => (long)r.Count);
-        var undo = TryStage(rolled.Where(r => r.Kind == BoxKind.Item), out var placed, out var joins);
-        if (undo is null)
+        var made = MakeItems(rolled.Where(r => r.Kind == BoxKind.Item));
+
+        using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
+        var granted = await GrantAsync(new Grant(made, (uint)yang, experience, box));
+        if (granted.Outcome == GrantOutcome.Unavailable) return BoxResult.Unavailable;
+        if (granted.Outcome == GrantOutcome.TooMuchYang) return BoxResult.TooMuchYang;
+        if (!granted.Done)
         {
             // the worst case fitted, so a roll of it cannot fail: if it does the staging is not monotonic. Nothing was touched, and it is told
             _logger.LogWarning("A box {Box} of {Player} found no room for a roll after the worst case fitted: refused", box.ItemId, Player.Id);
             return BoxResult.NoSpace;
         }
-        var joined = joins.Select(j => j.Stack).Distinct().ToList();
-        foreach (var item in placed) if (item.Id == Guid.Empty) item.Id = Guid.NewGuid();
 
-        var boxCount = box.Count;
-        var levelBefore = GetPoint(EPoint.LEVEL);
-        using var move = MoveScope.BeginWithLines(MoveReason.BoxOpened); // one operation, every line with its item
-        bag.Mark(box);
-        foreach (var item in placed) bag.Mark(item);
-        foreach (var stack in joined) bag.Mark(stack);
-        RewardPending = true;
-        var committing = false;
-        try
-        {
-            using var unit = BeginCommitUnit();
-            try
-            {
-                if (experience > 0) AddPoint(EPoint.EXPERIENCE, (int)Math.Min(experience, int.MaxValue)); // first: it does the most (a level up)
-                if (boxCount == 1) QueueItemDelete(box);
-                else
-                {
-                    box.Count--;
-                    QueueItem(box);
-                }
-
-                foreach (var stack in joined) QueueItem(stack);
-                foreach (var item in placed) QueueItem(item);
-                Player.Gold += (uint)yang;
-                SavePlayerSnapshot();
-                committing = true;
-                await unit.CommitAsync();
-            }
-            catch (Exception e)
-            {
-                if (WriteWasNotDone(e, committing, unit, "open of a box"))
-                {
-                    undo();
-                    box.Count = boxCount;
-                    // only what this opening added: the yang may have changed while the write was awaited (a flow behind it is refused
-                    // with it and takes back its own)
-                    Player.Gold -= Math.Min(Player.Gold, (uint)yang);
-                    if (GetPoint(EPoint.LEVEL) == levelBefore) Player.Experience = AddedExperience(Player.Experience, -(int)Math.Min(experience, int.MaxValue)); // as the yang: what it added
-                    else AbortSession("a box gave a level that the database refused"); // the level up cannot be taken back here
-                }
-
-                throw;
-            }
-        }
-        finally
-        {
-            bag.Unmark(box);
-            foreach (var item in placed) bag.Unmark(item);
-            foreach (var stack in joined) bag.Unmark(stack);
-            RewardPending = false;
-        }
-
-        if (boxCount == 1)
-        {
-            RemoveItem(box);
-            this.SendRemoveItem(box.Window, (ushort)box.Position);
-            await box.DestroyAsync(_cacheManager);
-        }
-        else
-        {
-            this.SendItem(box);
-        }
-
-        if (!CanReceiveReward) return BoxResult.Opened; // left meanwhile: the database has it, the client is gone
-        foreach (var stack in joined) this.SendItem(stack);
-        foreach (var item in placed) this.SendItem(item);
+        if (!granted.Shown) return BoxResult.Opened; // left meanwhile: the database has it, the client is gone
         foreach (var r in rolled)
         {
             switch (r.Kind)
@@ -136,16 +85,11 @@ public partial class PlayerEntity
             }
         }
 
-        this.SendPoints();
         return BoxResult.Opened;
     }
 
-    /// <summary>
-    /// Puts new items for <paramref name="results"/> in the bag in memory only (the biggest first, joining the stacks of their kind,
-    /// as <see cref="StoreAsync"/> does) and returns the undo, or null, with nothing changed, when one does not fit
-    /// </summary>
-    private Action? TryStage(IEnumerable<BoxEntry> results, out List<ItemInstance> placed,
-        out List<(ItemInstance Stack, byte Add)> joins)
+    /// <summary>New items for <paramref name="results"/> (the ones that are items), not in the bag yet</summary>
+    private List<ItemInstance> MakeItems(IEnumerable<BoxEntry> results)
     {
         var made = new List<ItemInstance>();
         foreach (var r in results)
@@ -154,30 +98,6 @@ public partial class PlayerEntity
             if (proto is not null) made.Add(_itemManager.CreateItem(proto, (byte)r.Count));
         }
 
-        var bag = Bag;
-        var staged = new List<(ItemInstance Stack, byte Add)>();
-        var counts = made.ToDictionary(x => x, x => x.Count);
-
-        void Undo()
-        {
-            foreach (var (stack, add) in staged) stack.Count -= add;
-            foreach (var (item, count) in counts)
-            {
-                if (item.Count > 0 && bag.ItemList.Contains(item)) bag.RemoveItem(item);
-                item.Count = count;
-            }
-        }
-
-        foreach (var item in made.OrderByDescending(x => _itemManager.GetItem(x.ItemId)?.Size ?? 1))
-        {
-            if (bag.TryStageStore(item, staged, IsHeld)) continue;
-            Undo();
-            (placed, joins) = ([], []);
-            return null;
-        }
-
-        placed = [.. made.Where(x => x.Count > 0)]; // what took a slot; the rest of the items joined stacks
-        joins = staged;
-        return Undo;
+        return made;
     }
 }

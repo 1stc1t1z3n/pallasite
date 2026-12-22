@@ -7,6 +7,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="E2E"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\..\Data\Auth.Persistence\Auth.Persistence.csproj"/>
         <ProjectReference Include="..\..\Data\Game.Persistence\Game.Persistence.csproj"/>
         <ProjectReference Include="..\..\Core\Core.csproj"/>

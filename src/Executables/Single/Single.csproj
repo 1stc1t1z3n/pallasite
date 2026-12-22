@@ -23,6 +23,7 @@
     <ItemGroup>
         <ProjectReference Include="..\..\Libraries\Auth.Server\Auth.Server.csproj"/>
         <ProjectReference Include="..\..\Libraries\Game.Server\Game.Server.csproj"/>
+        <ProjectReference Include="..\..\Features\DailyEvent\DailyEvent.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

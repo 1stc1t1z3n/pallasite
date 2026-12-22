@@ -1,0 +1,114 @@
+using Microsoft.Extensions.Logging;
+using Pallasite.API.Core.Timekeeping;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.World;
+
+// The places of the characters on the copies (docs/design/instances.md). Tick thread only, as every piece of the world
+public partial class World
+{
+    private static readonly TimeSpan PlaceCheckEvery = TimeSpan.FromSeconds(1);
+
+    private readonly Dictionary<uint, Place> _places = new();
+    private readonly List<Place> _placeScratch = new();
+    private ServerTimestamp? _placesChecked;
+
+    /// <summary>The place of a character, or null</summary>
+    internal Place? PlaceOf(uint characterId)
+    {
+        _simulation?.AssertTick();
+        return _places.GetValueOrDefault(characterId);
+    }
+
+    internal int PlaceCount => _places.Count;
+
+    /// <summary>
+    /// Gives a character a place on a copy of this world, from now: the copy counts it as somebody (it does not close for want of players while
+    /// the character is on its way), and the saves of the character write the exit. The character comes in through <see cref="SpawnEntity"/>,
+    /// which puts it on the map of its place. Null, and nothing changes: not a copy of this world (or one that closes), the character has a
+    /// place already, or the entry is not inside the copy. One call in the tick that made the copy is the normal case.
+    /// </summary>
+    internal Place? Enter(uint characterId, Map copy, (int X, int Y) entry, (int X, int Y) exit)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        _simulation?.AssertTick();
+        if (!copy.IsCopy || copy.Closing || !_copies.Contains(copy)) return null;
+        if (!copy.IsPositionInside(entry.X, entry.Y)) return null;
+        if (_places.ContainsKey(characterId)) return null;
+
+        var place = new Place(characterId, copy, entry, exit);
+        _places.Add(characterId, place);
+        copy.PlaceCount++;
+        // in the world already: its saves write the exit from now, and the database has it at once
+        if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false } player)
+        {
+            player.CopyPlace = place;
+            player.SavePlayerSnapshot();
+        }
+
+        return place;
+    }
+
+    /// <summary>Takes the place of a character away. The entity that holds it keeps writing the exit until it leaves the world</summary>
+    internal bool RemovePlace(uint characterId)
+    {
+        _simulation?.AssertTick();
+        if (!_places.Remove(characterId, out var place)) return false;
+        place.Map.PlaceCount--;
+        return true;
+    }
+
+    /// <summary>Once a second: a character that is not in the world on its map for <c>Game:Dungeons:AbsentSeconds</c> loses its place</summary>
+    private void UpdatePlaces(TickContext ctx)
+    {
+        if (_placesChecked is { } last && ctx.ElapsedSince(last) < PlaceCheckEvery) return;
+        _placesChecked = ctx.Timestamp;
+
+        var absent = TimeSpan.FromSeconds(Dungeons.AbsentSeconds);
+        _placeScratch.Clear();
+        _placeScratch.AddRange(_places.Values);
+        foreach (var place in _placeScratch)
+        {
+            if (GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } player && player.SpawnedOn == place.Map)
+            {
+                place.AbsentSince = null;
+                continue;
+            }
+
+            if (place.AbsentSince is not { } since) place.AbsentSince = ctx.Timestamp;
+            else if (ctx.ElapsedSince(since) >= absent)
+            {
+                _logger.LogInformation("The place of character {Id} on copy {Number} of {Map} ended: absent for {Seconds} s", place.CharacterId,
+                    place.Map.Number, place.Map.Name, Dungeons.AbsentSeconds);
+                RemovePlace(place.CharacterId);
+            }
+        }
+
+        _placeScratch.Clear();
+    }
+
+    /// <summary>
+    /// A copy that closes: its places end and whoever is in it goes to its exit. Done before it is emptied, and again each tick it stays
+    /// (nothing new can come: <see cref="Enter"/> and <see cref="SpawnEntity"/> refuse a closing copy)
+    /// </summary>
+    private void ReleasePlaces(Map copy)
+    {
+        if (copy.PlaceCount > 0)
+        {
+            _placeScratch.Clear();
+            foreach (var place in _places.Values)
+            {
+                if (place.Map == copy) _placeScratch.Add(place);
+            }
+
+            foreach (var place in _placeScratch) RemovePlace(place.CharacterId);
+            _placeScratch.Clear();
+        }
+
+        if (copy.PlayerCount == 0) return;
+        foreach (var entity in copy.Entities)
+        {
+            if (entity is PlayerEntity player) player.LeaveToExit();
+        }
+    }
+}
