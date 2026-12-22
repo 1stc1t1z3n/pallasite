@@ -146,8 +146,8 @@ public class MarketBalance
     /// <summary>Held by the staff for a review: nothing can be taken from it, and the account cannot be erased, until the staff lets it go</summary>
     public bool Frozen { get; set; }
 
-    /// <summary>Who put the hold (the name of the staff member), when and why; empty when it is not held</summary>
-    [StringLength(64)] public string? HeldBy { get; set; }
+    /// <summary>Who put the hold (the account of the staff member: a number, no name), when and why; empty when it is not held</summary>
+    public Guid? HeldBy { get; set; }
 
     public DateTime? HeldAt { get; set; }
 

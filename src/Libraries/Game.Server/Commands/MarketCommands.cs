@@ -83,7 +83,7 @@ public class MarketBuyOptions
 internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScopeFactory scopes, MarketService market, ILogger<MarketReviewCommand> logger)
     : ICommandHandler<MarketReviewOptions>
 {
-    internal const int DefaultDays = 7, MaxDays = 30, TopPairs = 10;
+    internal const int DefaultDays = 7, MaxDays = 30, TopPairs = 10, MaxReason = 255;
 
     public async Task ExecuteAsync(CommandContext<MarketReviewOptions> context)
     {
@@ -118,8 +118,21 @@ internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScop
                 return;
             }
 
+            if (context.Arguments.Reason.Trim().Length > MaxReason)
+            {
+                staff.SendText(Texts.Market.ReviewReason); // refused here: a longer text would fail the write in a strict database
+                return;
+            }
+
             var before = await repo.HoldOfAsync(account.Value);
-            if (!await repo.FreezeAsync(account.Value, act == "hold", staff.Name, context.Arguments.Reason.Trim()))
+            if (act == "hold" && before is { } already)
+            {
+                // to change the reason: release, then hold again
+                staff.SendText(Texts.Market.ReviewHold, already.By, already.At, already.Reason);
+                return;
+            }
+
+            if (!await repo.FreezeAsync(account.Value, act == "hold", staff.Connection.AccountId ?? Guid.Empty, context.Arguments.Reason.Trim()))
             {
                 staff.SendText(Texts.Market.ReviewNoBalance);
                 return;

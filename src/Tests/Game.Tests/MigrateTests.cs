@@ -435,8 +435,12 @@ public class MigrateTests(TestDatabases databases)
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(before, ct);
         var seller = Guid.NewGuid();
-        db.MarketBalances.Add(new MarketBalance { AccountId = seller, Yang = 5_000_000_000, UpdatedAt = DateTime.UtcNow });
-        await db.SaveChangesAsync(ct);
+        // by SQL: the model has columns (the staff hold) that this old schema does not have yet
+        var q = provider == DatabaseProvider.MYSQL ? "`" : "\"";
+#pragma warning disable EF1003 // only the quote character differs by provider; the values are parameters
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO " + q + "MarketBalances" + q + " (" + q + "AccountId" + q + ", " + q + "Yang" + q + ", " + q + "UpdatedAt" + q + ") VALUES ({0}, {1}, {2})", [seller, 5_000_000_000, DateTime.UtcNow], ct);
+#pragma warning restore EF1003
         db.ChangeTracker.Clear();
 
         await migrator.MigrateAsync(null, ct);
@@ -468,6 +472,7 @@ public class MigrateTests(TestDatabases databases)
             ItemId = Guid.NewGuid(), Vnum = 1, Count = 1, Price = 100, SellerAccountId = Guid.NewGuid(), SellerName = "S", State = MarketState.Box,
             EndsAt = DateTime.UtcNow, VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, Announced = true,
         });
+        db.MarketBalances.Add(new MarketBalance { AccountId = Guid.NewGuid(), Yang = 5, UpdatedAt = DateTime.UtcNow, Frozen = true, HeldBy = Guid.NewGuid(), HeldAt = DateTime.UtcNow, HeldReason = "r" });
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
 
@@ -475,6 +480,7 @@ public class MigrateTests(TestDatabases databases)
         await migrator.MigrateAsync(null, ct);
 
         Assert.Equal(1, await db.MarketListings.CountAsync(ct));
+        Assert.Equal(1, await db.MarketBalances.CountAsync(ct));
     }
 
     [Theory]

@@ -264,6 +264,20 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task AHoldPutMeanwhile_StopsTheClaimInTheSameStatement()
+    {
+        await MarketSceneAsync();
+        var listing = await ListedAsync(1_000_000);
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        await repo.FreezeAsync(STORAGE_ACCOUNT, true, BUYER_ACCOUNT, "r");
+
+        (await repo.TryHoldAsync(listing.Number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().BeNull();
+
+        await repo.FreezeAsync(STORAGE_ACCOUNT, false);
+        (await repo.TryHoldAsync(listing.Number, Guid.NewGuid(), MarketHoldKind.Withdraw, STORAGE_ACCOUNT, 60)).Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task AnOpenHold_CountsInTheYangOfTheDay()
     {
         await MarketSceneAsync();
@@ -336,14 +350,14 @@ public partial class ItemDropPersistenceTests
         await MarketSceneAsync();
         var listing = await ListedAsync(1_000_000);
         var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
-        await repo.FreezeAsync(STORAGE_ACCOUNT, true, "Gm One", "wash trading");
-        (await repo.HoldOfAsync(STORAGE_ACCOUNT)).Should().Match<(string By, DateTime At, string Reason)?>(x => x!.Value.By == "Gm One" && x.Value.Reason == "wash trading");
+        await repo.FreezeAsync(STORAGE_ACCOUNT, true, BUYER_ACCOUNT, "wash trading");
+        (await repo.HoldOfAsync(STORAGE_ACCOUNT)).Should().Match<(Guid By, DateTime At, string Reason)?>(x => x!.Value.By == BUYER_ACCOUNT && x.Value.Reason == "wash trading");
 
         await _market.WithdrawAsync(_player, listing.Number);
         (await ListingsAsync()).Should().ContainSingle("a held account cannot withdraw");
         SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Market.Closed), "the text does not say he is watched");
 
-        await repo.FreezeAsync(STORAGE_ACCOUNT, false, "Gm Two", "cleared");
+        await repo.FreezeAsync(STORAGE_ACCOUNT, false, BUYER_ACCOUNT, "cleared");
         (await repo.HoldOfAsync(STORAGE_ACCOUNT)).Should().BeNull();
         _time.Advance(TimeSpan.FromSeconds(3));
         await _market.WithdrawAsync(_player, listing.Number);

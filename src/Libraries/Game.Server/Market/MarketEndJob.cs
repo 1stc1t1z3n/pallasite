@@ -34,6 +34,11 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
             {
                 throw new InvalidOperationException("Game:Market:Enabled needs an ISanctionService (the check of sellers under a sanction); none is registered");
             }
+
+            if (scope.ServiceProvider.GetService<ICommandManager>() is null)
+            {
+                logger.LogWarning("The market is on but there is no command manager: the warnings of the market reach nobody (only the log)");
+            }
         }
 
         return base.StartAsync(cancellationToken);

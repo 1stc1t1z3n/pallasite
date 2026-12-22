@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222205554_AddPlayerScores";
+    public override string LastMigrationId => "20261222220732_AddMarketLimits";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -622,6 +622,19 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("char(36)");
 
+                b.Property<bool>("Frozen")
+                    .HasColumnType("tinyint(1)");
+
+                b.Property<DateTime?>("HeldAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("char(36)");
+
+                b.Property<string>("HeldReason")
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)");
+
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("datetime(6)");
 
@@ -640,6 +653,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int unsigned");
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(number);
+
+                b.Property<bool>("Announced")
+                    .HasColumnType("tinyint(1)");
 
                 b.Property<byte>("AttrType0")
                     .HasColumnType("tinyint unsigned");

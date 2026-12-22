@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222205505_AddPlayerScores";
+    public override string LastMigrationId => "20261222220739_AddMarketLimits";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -623,6 +623,19 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<bool>("Frozen")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTime?>("HeldAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("HeldReason")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
+
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -641,6 +654,9 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint");
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(number);
+
+                b.Property<bool>("Announced")
+                    .HasColumnType("boolean");
 
                 b.Property<byte>("AttrType0")
                     .HasColumnType("smallint");

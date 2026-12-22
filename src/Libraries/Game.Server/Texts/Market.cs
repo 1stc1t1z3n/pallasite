@@ -118,7 +118,7 @@ public static partial class Texts
             "Usage: /market_review <account> [days 1-30] or /market_review <account> hold|release \"reason\"");
 
         public static readonly Text ReviewReason = new("market.review-reason",
-            "Falta o motivo: /market_review <conta> hold|release \"motivo\"", "A reason is needed: /market_review <account> hold|release \"reason\"");
+            "O motivo é obrigatório, com 255 letras no máximo: /market_review <conta> hold|release \"motivo\"", "A reason is required, 255 characters at most: /market_review <account> hold|release \"reason\"");
 
         public static readonly Text Later = new("market.later",
             "Não é possível agora. Tenta daqui a pouco.", "Not possible now. Try again in a moment.");
