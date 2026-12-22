@@ -28,7 +28,7 @@ public class StatMinusCommand : ICommandHandler<StatMinusCommandOptions>
 
         if (player is PlayerEntity { IsPolymorphed: true })
         {
-            player.SendChatInfo(StatValCommand.PolymorphedMessage);
+            player.SendText(Texts.Commands.StatusWhileTransformed);
             return Task.CompletedTask;
         }
 

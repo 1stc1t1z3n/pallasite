@@ -25,7 +25,7 @@ public class SpCommand : ICommandHandler<SpOtherOptions>
 
         if (target is null)
         {
-            context.Player.SendChatMessage("Target not found!");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
         }
         else
         {

@@ -33,7 +33,7 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
         var item = _itemManager.GetItem(context.Arguments.ItemId);
         if (item is null)
         {
-            context.Player.SendChatInfo("Item not found");
+            context.Player.SendText(Texts.Gm.ItemNotFound);
             return;
         }
 
@@ -64,7 +64,7 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
             item = _itemManager.GetItem(bookId);
             if (item is null)
             {
-                context.Player.SendChatInfo($"Skillbook ({bookId}) not found");
+                context.Player.SendText(Texts.Gm.SkillBookNotFound, bookId);
                 return;
             }
         }
@@ -75,7 +75,7 @@ internal class ItemCommand : ICommandHandler<ItemCommandOptions>
         };
         if (!await PlayerEntity.GiveAsync(context.Player, instance))
         {
-            context.Player.SendChatInfo("No place in inventory");
+            context.Player.SendText(Texts.Gm.NoRoom);
             return;
         }
     }

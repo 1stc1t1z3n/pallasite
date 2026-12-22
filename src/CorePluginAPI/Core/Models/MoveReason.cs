@@ -48,7 +48,11 @@ public enum MoveReason : short
     /// <summary>A command every player may use (no permission needed) moved something</summary>
     PlayerCommand = 18,
 
-    // 19 and 20 are taken by the storage of the account (S2-60)
+    /// <summary>An item from a player's bag into the storage of the account (S2-60)</summary>
+    StorageDeposit = 19,
+
+    /// <summary>An item from the storage of the account into a player's bag (S2-60)</summary>
+    StorageWithdraw = 20,
 
     /// <summary>Part of a stack moved to its own slot: the new stack points to the one it came from</summary>
     StackSplit = 21,

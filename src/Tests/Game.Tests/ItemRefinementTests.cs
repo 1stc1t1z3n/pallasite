@@ -11,6 +11,7 @@ using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Refine;
+using Pallasite.Game;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
@@ -122,7 +123,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, stack);
 
         RefineOffers().Should().BeEmpty();
-        Said().Should().ContainSingle(x => x.Contains("Separa a pilha"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.OneAtATime));
     }
 
     [Fact]
@@ -162,7 +163,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, top);
 
         RefineOffers().Should().BeEmpty();
-        Said().Should().ContainSingle(x => x.Contains("nível máximo"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.MaxLevel));
     }
 
     [Fact]
@@ -178,7 +179,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, sword);
 
         RefineOffers().Should().BeEmpty();
-        Said().Should().ContainSingle(x => x.Contains("não pode ser melhorado"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.NotHere));
     }
 
     [Fact]
@@ -192,7 +193,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, foreign);
 
         RefineOffers().Should().BeEmpty();
-        Said().Should().HaveCount(2).And.OnlyContain(x => x.Contains("mudou de sítio"));
+        Said().Should().HaveCount(2).And.OnlyContain(x => x.Is(Texts.Upgrade.ItemMoved));
     }
 
     [Fact]
@@ -205,7 +206,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, sword);
 
         RefineOffers().Should().BeEmpty();
-        Said().Should().ContainSingle(x => x.Contains("não está disponível"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.ItemUnavailable));
     }
 
     [Fact]
@@ -218,7 +219,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, sword);
 
         RefineOffers().Should().BeEmpty();
-        Said().Should().ContainSingle(x => x.Contains("longe demais"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.BlacksmithTooFar));
     }
 
     // ---- the confirmation ----
@@ -242,7 +243,7 @@ public partial class ItemDropPersistenceTests
         (await RowAsync(sword)).ItemId.Should().Be(REFINE_0 + 1);
         (await RowExistsAsync(b)).Should().BeFalse();
         (await DbGoldAsync()).Should().Be(90_000);
-        Said().Should().Contain(x => x.Contains("correu bem")).And.Contain("RefineSuceeded");
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.Succeeded)).And.Contain("RefineSuceeded");
         _ = (a1, a2);
     }
 
@@ -261,7 +262,7 @@ public partial class ItemDropPersistenceTests
         _player.Inventory.GetItem((ushort)sword.Position).Should().BeNull();
         (Total(MAT_A), Total(MAT_B), _player.GetPoint(EPoint.GOLD)).Should().Be((0u, 1u, 90_000u));
         (await RowExistsAsync(sword)).Should().BeFalse();
-        Said().Should().Contain(x => x.Contains("destruído")).And.Contain("RefineFailed");
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.Destroyed)).And.Contain("RefineFailed");
     }
 
     [Fact]
@@ -330,7 +331,7 @@ public partial class ItemDropPersistenceTests
 
         _player.Refinement.OpenWithScroll(_player, scroll, high);
         RefineOffers().Should().BeEmpty();
-        Said().Should().ContainSingle(x => x.Contains("nível de melhoria"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.ScrollWrongLevel));
 
         _player.Refinement.OpenWithScroll(_player, scroll, low);
         var offer = RefineOffers().Single();
@@ -380,7 +381,7 @@ public partial class ItemDropPersistenceTests
         _player.Refinement.OpenAtNpc(_player, _smith, other);
 
         RefineOffers().Should().BeEmpty();
-        ChatsOf(_connection).Where(x => x.Contains("durante uma troca")).Should().HaveCount(2);
+        ChatsOf(_connection).Where(x => x.Is(Texts.Upgrade.Busy)).Should().HaveCount(2);
     }
 
     [Fact]
@@ -399,7 +400,7 @@ public partial class ItemDropPersistenceTests
         await ConfirmAsync(sword);
 
         (sword.ItemId, Total(MAT_A), _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0, 3u, 100_000u));
-        Said().Should().Contain(x => x.Contains("durante uma troca"));
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.Busy));
     }
 
     [Fact]
@@ -414,13 +415,13 @@ public partial class ItemDropPersistenceTests
         _player.Bag.Mark(a);
         await ConfirmAsync(sword);
         sword.ItemId.Should().Be(REFINE_0);
-        Said().Should().Contain(x => x.StartsWith("Faltam materiais", StringComparison.Ordinal));
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.MissingMaterials));
         _player.Bag.Unmark(a);
 
         _player.PendingTrades = 1;
         _player.Refinement.OpenAtNpc(_player, _smith, sword);
         RefineOffers().Should().ContainSingle(); // only the first offer: the second was refused
-        Said().Should().Contain(x => x.Contains("ainda está a ser guardada"));
+        Said().Should().Contain(x => x.Is(Texts.Trade.StillSaving));
         _player.PendingTrades = 0;
     }
 
@@ -437,7 +438,7 @@ public partial class ItemDropPersistenceTests
         await ConfirmAsync(sword);
 
         (sword.ItemId, Total(MAT_A), Total(MAT_B), _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0, 3u, 1u, REFINE_COST - 1));
-        Said().Should().ContainSingle(x => x.Contains("yang suficiente"));
+        Said().Should().ContainSingle(x => x.Is(Texts.Upgrade.NotEnoughYangFor));
         _player.Refinement.IsOpen.Should().BeFalse();
     }
 
@@ -454,7 +455,7 @@ public partial class ItemDropPersistenceTests
         await ConfirmAsync(sword);
 
         (sword.ItemId, Total(MAT_A), Total(MAT_B), _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0, 2u, 1u, 100_000u));
-        Said().Should().ContainSingle(x => x.StartsWith("Faltam materiais: 1x", StringComparison.Ordinal));
+        Said().Should().ContainSingle(x => x.StartsWith(Texts.Upgrade.MissingMaterials.Format(Language.Pt, 1, "").TrimEnd('.'), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -499,7 +500,7 @@ public partial class ItemDropPersistenceTests
         await ConfirmAsync(sword);
 
         (sword.ItemId, Total(MAT_A), _player.GetPoint(EPoint.GOLD)).Should().Be((REFINE_0, 3u, 100_000u));
-        Said().Should().Contain(x => x.Contains("longe demais")).And.Contain(x => x.Contains("não corresponde"))
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.BlacksmithTooFar)).And.Contain(x => x.Is(Texts.Upgrade.Mismatch))
             .And.Contain(x => x.Contains("valores da melhoria mudaram"));
     }
 
@@ -557,7 +558,7 @@ public partial class ItemDropPersistenceTests
         (await RowAsync(a)).Count.Should().Be(4);
         (await RowExistsAsync(b)).Should().BeTrue();
         (await DbGoldNowAsync()).Should().Be(100_000);
-        Said().Should().Contain(x => x.Contains("Nada foi cobrado"));
+        Said().Should().Contain(x => x.Is(Texts.Upgrade.NotSaved));
         _connection.Received().Close();
     }
 

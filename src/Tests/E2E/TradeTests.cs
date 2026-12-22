@@ -1,9 +1,14 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
+using Pallasite.Game;
+using Pallasite.API.Packets.QuickBar;
+using Pallasite.Game.Packets.General;
 using Pallasite.Game.Persistence;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -98,7 +103,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         await server.OnTheTickAsync(() => ((Pallasite.Game.World.Entities.PlayerEntity)pb).PositionX += 1_000);
 
-        await a.WaitForAsync<ChatOutcoming>(c => c.Message == "A troca foi cancelada: estão demasiado afastados.", Timeout, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.CancelledTooFar.Format(Language.Pt), Timeout, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
         await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
         pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
@@ -150,5 +155,103 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
         await a.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(pa.Inventory.Items.All(i => i.ItemId != TestServer.SpeedPotion)),
             "the potion is used up once it is out of the window", ct);
+    }
+
+    [Fact]
+    public async Task YangSetToZero_TakesTheOfferBack_AndTheOtherSeesItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Troca9", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Troca10", ct);
+        await using var __ = b;
+        await server.OnTheTickAsync(() => pa.SetPoint(EPoint.GOLD, 500));
+        await OpenAsync(a, pa, b, pb, ct);
+
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.GoldAdd, Arg1 = 300 }, ct);
+        await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.GoldAdd && r.IsMe == 0 && r.Arg1 == 300, Timeout, ct);
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.GoldAdd, Arg1 = 0 }, ct);
+
+        await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.GoldAdd && r.IsMe == 0 && r.Arg1 == 0, Timeout, ct);
+        await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.GoldAdd && r.IsMe == 1 && r.Arg1 == 0, Timeout, ct);
+    }
+
+    [Fact]
+    public async Task AnItemThatLeavesInATrade_TakesItsShortcutWithItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Troca11", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Troca12", ct);
+        await using var __ = b;
+        await server.GiveItemAsync(pa, TestServer.Sword);
+        var sword = await a.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+        await a.SendAsync(new QuickBarAdd { Position = 3, Slot = new QuickSlot { Type = 1, Position = (byte)sword.Position } }, ct);
+        await a.WaitForAsync<QuickBarAddOut>(q => q.Position == 3, Timeout, ct);
+        await OpenAsync(a, pa, b, pb, ct);
+
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = sword.Window, Cell = sword.Position }, ct);
+        await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemAdd && r.IsMe == 1, Timeout, ct);
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+        await b.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+
+        await a.WaitForAsync<QuickBarRemoveOut>(q => q.Position == 3, Timeout, ct);
+        pa.QuickSlotBar.Slots[3].Should().BeNull("the item is gone from the bag");
+    }
+
+    [Fact]
+    public async Task WithoutRoomInABag_TheTradeStaysOpen_NothingMoves_AndTheAcceptancesAreTakenBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Troca13", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Troca14", ct);
+        await using var __ = b;
+        await server.GiveItemAsync(pa, TestServer.Sword);
+        var sword = await a.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);
+        await server.OnTheTickAsync(async () =>
+        {
+            for (var i = 0; i < pb.Inventory.Size; i++)
+            {
+                var filler = new ItemInstance { ItemId = TestServer.SpeedPotion, Count = 1, PlayerId = pb.Player.Id };
+                if (!await pb.Inventory.PlaceItemAsync(filler)) break;
+            }
+        });
+        await OpenAsync(a, pa, b, pb, ct);
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = sword.Window, Cell = sword.Position }, ct);
+        await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemAdd && r.IsMe == 1, Timeout, ct);
+
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+        await b.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("não tem espaço", StringComparison.Ordinal) ||
+                                                 m.Message.Contains("has no room", StringComparison.Ordinal), Timeout, ct);
+        pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemDel, Arg1 = 0 }, ct);
+        await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemDel && r.IsMe == 1, Timeout, ct); // still a window
+    }
+
+    [Fact]
+    public async Task ARefusedTrade_CannotBeOpened_UntilTheOptionIsOffAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("Troca15", ct);
+        await using var _ = a;
+        var (b, pb) = await EnterAsync("Troca16", ct);
+        await using var __ = b;
+        await a.WaitForAsync<SpawnCharacter>(s => s.Vid == pb.Vid, Timeout, ct);
+        await b.ChatAsync("/refuse_trade", ct);
+        await b.SyncAsync(ct);
+
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Troca16", StringComparison.Ordinal) &&
+                                                 (m.Message.Contains("não aceita", StringComparison.Ordinal) ||
+                                                  m.Message.Contains("does not accept", StringComparison.Ordinal)), Timeout, ct);
+
+        await b.ChatAsync("/refuse_trade", ct);
+        await b.SyncAsync(ct);
+        await Task.Delay(1100, ct); // one trade opened a second at most
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Start, Arg1 = pb.Vid }, ct);
+        await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Start && r.Arg1 == pb.Vid, Timeout, ct);
     }
 }

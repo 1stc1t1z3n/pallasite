@@ -26,7 +26,7 @@ public class PhaseSelectCommand : ICommandHandler
     {
         if (context.Player.Connection.AccountId is null) return;
 
-        context.Player.SendChatInfo("Going back to character selection. Please wait.");
+        context.Player.SendText(Texts.Commands.ToCharacterSelect);
 
         // todo implement wait
 

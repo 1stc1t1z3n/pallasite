@@ -23,10 +23,11 @@ public partial class PlayerEntity
     /// <paramref name="vnum"/> (0: unchanged), and <paramref name="gold"/> paid. The database gets all or nothing;
     /// the client and the cache follow only after the commit. A refusal puts every count, the vnum and the gold back
     /// and throws <see cref="DeadLetterException"/>. Every item in it is held (<see cref="Inventory.Mark"/>) until
-    /// it is decided.
+    /// it is decided. <paramref name="changes"/>, when given, are the sockets and bonuses the target gets (new arrays): a stone,
+    /// a bonus item or a sash used on it (<see cref="UseOneOnAsync"/>), which is this same write with one item used up.
     /// </summary>
     internal async Task RefineAsync(IReadOnlyList<(ItemInstance Item, byte Uses)> uses, ItemInstance target,
-        uint vnum, bool destroy, uint gold)
+        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes = null)
     {
         ArgumentNullException.ThrowIfNull(uses);
         ArgumentNullException.ThrowIfNull(target);
@@ -35,7 +36,7 @@ public partial class PlayerEntity
         Bag.Mark(target);
         try
         {
-            await RefineMarkedAsync(uses, target, vnum, destroy, gold);
+            await RefineMarkedAsync(uses, target, vnum, destroy, gold, changes);
         }
         finally
         {
@@ -45,12 +46,14 @@ public partial class PlayerEntity
     }
 
     private async Task RefineMarkedAsync(IReadOnlyList<(ItemInstance Item, byte Uses)> uses, ItemInstance target,
-        uint vnum, bool destroy, uint gold)
+        uint vnum, bool destroy, uint gold, (int[] Sockets, ItemAttribute[] Attributes)? changes)
     {
+        var (oldSockets, oldAttributes) = (target.Sockets, target.Attributes);
         var counts = new byte[uses.Count];
         for (var i = 0; i < uses.Count; i++) counts[i] = uses[i].Item.Count;
         var oldVnum = target.ItemId;
         uint charged = 0;
+        var committing = false;
         try
         {
             using var unit = BeginCommitUnit(); // put back on any exception below, so nothing of it is written then
@@ -58,9 +61,10 @@ public partial class PlayerEntity
             {
                 await _itemRepository.DeleteItemAsync(target);
             }
-            else if (vnum != 0)
+            else if (vnum != 0 || changes is not null)
             {
-                target.ItemId = vnum;
+                if (vnum != 0) target.ItemId = vnum;
+                if (changes is { } c) (target.Sockets, target.Attributes) = c;
                 await _itemRepository.SaveItemToDatabaseAsync(target);
             }
 
@@ -84,14 +88,20 @@ public partial class PlayerEntity
                 charged = before - Player.Gold;
             }
 
+            committing = true;
             await unit.CommitAsync();
         }
-        catch
+        catch (Exception e)
         {
-            target.ItemId = oldVnum;
-            for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
-            // Gives back only what was charged (as UseOneOnAsync): a gold change meanwhile stays
-            Player.Gold += charged;
+            // an unknown outcome puts nothing back and ends the session (KnownNotWritten)
+            if (KnownNotWritten(e, committing, "refine or use on an item"))
+            {
+                (target.Sockets, target.Attributes, target.ItemId) = (oldSockets, oldAttributes, oldVnum);
+                for (var i = 0; i < uses.Count; i++) uses[i].Item.Count = counts[i];
+                // Gives back only what was charged (as UseOneOnAsync): a gold change meanwhile stays
+                Player.Gold += charged;
+            }
+
             throw;
         }
 

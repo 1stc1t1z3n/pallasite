@@ -80,10 +80,12 @@ internal static class ChatTags
     }
 
     /// <summary>The original's "%s needed.", in Portuguese</summary>
-    public static string Needed(IItemManager items)
+    /// <summary>"A prism is needed", by the item's name (the text's name of it when the item is missing)</summary>
+    public static string Needed(IItemManager items, Language language)
     {
         var proto = items.GetItem(Prism);
-        var name = proto is null ? "Vidro da Perspicácia" : proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name;
-        return $"Precisas de {name}.";
+        var name = proto is null ? Texts.Chat.PrismName.Format(language)
+            : proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name;
+        return Texts.Chat.Needed.Format(language, name);
     }
 }

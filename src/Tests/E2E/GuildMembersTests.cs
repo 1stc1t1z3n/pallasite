@@ -109,31 +109,31 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
 
         // a rank without the right to expel is refused, and nothing changes
         await cris.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros4") }, ct);
-        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelNoRight), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNoRight), Timeout, ct);
         (await StateAsync("Membros4")).Should().Be((true, false));
 
         // the owner is never expelled, nobody expels themself, and a stranger is not a member
         await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros1") }, ct);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelOwner), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelOwner), Timeout, ct);
         await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros1") }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelSelf), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelSelf), Timeout, ct);
         await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = 424_242 }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelNotMember), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelNotMember), Timeout, ct);
 
         // a rank with the right expels: the member is told, the row is gone, the waiting time runs, the others are told
         await ben.SendAsync(new GuildRemoveMemberRequest { PlayerId = Id("Membros3") }, ct);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelDone, "Membros3"), Timeout, ct);
-        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelled, "MembrosA", 1), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelDone, "Membros3"), Timeout, ct);
+        await cris.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Expelled, "MembrosA", 1), Timeout, ct);
         Server.Player("Membros3").Player.GuildId.Should().BeNull();
         (await StateAsync("Membros3")).Should().Be((false, true));
         lock (fixture.Announced) fixture.Announced.Should().Contain((guild, 0u));
 
         // leaving: the same waiting time; the owner cannot
         await dan.ChatAsync("/guild_leave", ct);
-        await dan.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildLeft, "MembrosA", 1), Timeout, ct);
+        await dan.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Left, "MembrosA", 1), Timeout, ct);
         (await StateAsync("Membros4")).Should().Be((false, true));
         await ana.ChatAsync("/guild_leave", ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildLeaveOwner), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.LeaveOwner), Timeout, ct);
         (await StateAsync("Membros1")).Member.Should().BeTrue();
 
         (await StateAsync("Membros5")).Member.Should().BeTrue(); // nobody else was touched
@@ -155,9 +155,9 @@ public sealed class GuildMembersTests(GuildMembersServer fixture) : IClassFixtur
         await ana.WaitForAsync<GuildWarState>(s => s.Phase == GuildWarPhase.OnWar, Timeout, ct);
 
         await ben.ChatAsync("/guild_leave", ct);
-        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildLeaveAtWar), Timeout, ct);
+        await ben.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.LeaveAtWar), Timeout, ct);
         await ana.SendAsync(new GuildRemoveMemberRequest { PlayerId = Server.Player("Guerreiro2").Player.Id }, ct);
-        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildExpelAtWar), Timeout, ct);
+        await ana.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.ExpelAtWar), Timeout, ct);
         (await StateAsync("Guerreiro2")).Should().Be((true, false));
     }
 }

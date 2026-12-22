@@ -15,7 +15,6 @@ namespace Pallasite.Game.Commands;
 public class StatValCommand : ICommandHandler<StatValCommandOptions>
 {
     internal const uint StatMax = 90;
-    internal const string PolymorphedMessage = "You can not change your status while transformed";
 
     internal static readonly Dictionary<string, EPoint> StatMap = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -32,7 +31,7 @@ public class StatValCommand : ICommandHandler<StatValCommandOptions>
 
         if (context.Player is PlayerEntity { IsPolymorphed: true })
         {
-            context.Player.SendChatInfo(PolymorphedMessage);
+            context.Player.SendText(Texts.Commands.StatusWhileTransformed);
             return Task.CompletedTask;
         }
 

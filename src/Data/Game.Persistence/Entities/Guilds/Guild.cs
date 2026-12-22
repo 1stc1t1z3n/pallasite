@@ -33,6 +33,8 @@ public class Guild
 
     internal static void Configure(EntityTypeBuilder<Guild> builder, DatabaseFacade database)
     {
+        // the order of the guild ranking of the site (management API)
+        builder.HasIndex(x => new { x.Level, x.Experience, x.Id }).IsDescending(true, true, false);
         builder.HasOne(x => x.Leader)
             .WithMany(x => x.GuildsToLead)
             .HasForeignKey(x => x.OwnerId);

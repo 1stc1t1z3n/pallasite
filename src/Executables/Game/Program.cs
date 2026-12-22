@@ -36,4 +36,4 @@ await using (var scope = host.Services.CreateAsyncScope())
     await db.RevokeSeedOperatorOutsideDevelopmentAsync();
 }
 
-await host.RunAsync();
+return await FatalLoadException.RunAsync(host);

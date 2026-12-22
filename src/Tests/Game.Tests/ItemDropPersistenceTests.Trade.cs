@@ -16,6 +16,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
+using Pallasite.Game;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Persistence;
@@ -202,7 +203,7 @@ public partial class ItemDropPersistenceTests
         await SendAsync(_other, ExchangeAction.Cancel);
         TradeIsOver();
         await NothingChangedAsync(sword, sword.Position, 100, 0);
-        ChatsOf(_connection).Should().Contain("Other cancelou a troca.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.CancelledBy.Format(Language.Pt, "Other"));
     }
 
     [Fact]
@@ -214,8 +215,8 @@ public partial class ItemDropPersistenceTests
         await SendAsync(_player, ExchangeAction.Cancel);
 
         TradeIsOver();
-        ChatsOf(_otherConnection).Should().Contain("Dropper cancelou a troca.");
-        ChatsOf(_connection).Should().NotContain(m => m.Contains("cancelou"));
+        ChatsOf(_otherConnection).Should().Contain(Texts.Trade.CancelledBy.Format(Language.Pt, "Dropper"));
+        ChatsOf(_connection).Should().NotContain(m => m.Contains("cancelou", StringComparison.Ordinal));
     }
 
     // ---- what we do better: a change after an acceptance
@@ -251,7 +252,7 @@ public partial class ItemDropPersistenceTests
         _player.Trade.Should().NotBeNull("the window stays open");
         RepliesOf(_connection).Should().Contain(r => r.Event == ExchangeEvent.Accept && r.IsMe == 1 && r.Arg1 == 0);
         RepliesOf(_otherConnection).Should().Contain(r => r.Event == ExchangeEvent.Accept && r.IsMe == 0 && r.Arg1 == 0);
-        ChatsOf(toldConnection).Should().Contain($"{changer.Name} alterou a troca. As aceitações foram anuladas.");
+        ChatsOf(toldConnection).Should().Contain(Texts.Trade.Changed.Format(Language.Pt, changer.Name));
 
         // the second accept alone does not do it: the first one had been annulled
         await SendAsync(_other, ExchangeAction.Accept);
@@ -291,7 +292,7 @@ public partial class ItemDropPersistenceTests
         await StartTradeAsync();
 
         await OfferAsync(_player, bound, 0); // cannot be given
-        ChatsOf(_connection).Should().Contain("Este item não pode ser trocado.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.ItemNotTradable.Format(Language.Pt));
         await SendAsync(_player, ExchangeAction.ItemAdd, slot: 0, cell: wornAt); // a worn item
         await SendAsync(_player, ExchangeAction.ItemAdd, slot: 0, window: WindowType.EQUIPMENT, cell: 4);
         await SendAsync(_player, ExchangeAction.ItemAdd, slot: 0, cell: 5_000); // nothing there
@@ -372,11 +373,11 @@ public partial class ItemDropPersistenceTests
 
         await SendAsync(_player, ExchangeAction.GoldAdd, 1_001);
         RepliesOf(_connection).Should().Contain(r => r.Event == ExchangeEvent.LessGold);
-        ChatsOf(_connection).Should().Contain("Não tens esse yang.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.NotThatMuchYang.Format(Language.Pt));
         await SendAsync(_player, ExchangeAction.GoldAdd, 0);
         await SendAsync(_player, ExchangeAction.GoldAdd, uint.MaxValue);
         await SendAsync(_player, ExchangeAction.GoldAdd, 500); // the other would hold 2 000 000 000
-        ChatsOf(_connection).Should().Contain("Other ficaria com demasiado yang.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.TooMuchYang.Format(Language.Pt, "Other"));
         RepliesOf(_connection).Should().NotContain(r => r.Event == ExchangeEvent.GoldAdd);
 
         await SendAsync(_player, ExchangeAction.GoldAdd, 499);
@@ -402,7 +403,7 @@ public partial class ItemDropPersistenceTests
     // ---- the last step looks at the real state
 
     [Fact]
-    public async Task NoRoom_ForTheRealSizeOfTheItems_TheTradeIsCancelled_NothingChanges()
+    public async Task NoRoom_ForTheRealSizeOfTheItems_TheTradeStaysOpen_NothingChanges()
     {
         await GetReadyToTradeAsync(gold: 10);
         var big = await HoldAsync(_player, THREE);
@@ -413,8 +414,11 @@ public partial class ItemDropPersistenceTests
 
         await BothAcceptAsync();
 
-        TradeIsOver();
-        ChatsOf(_connection).Should().Contain("A troca foi cancelada: Other não tem espaço no inventário.");
+        _player.Trade.Should().NotBeNull("the window stays open");
+        _other.Trade.Should().NotBeNull();
+        RepliesOf(_connection).Should().NotContain(r => r.Event == ExchangeEvent.End);
+        RepliesOf(_connection).Last().Event.Should().Be(ExchangeEvent.Accept, "the acceptances are taken back");
+        ChatsOf(_connection).Should().Contain(c => c.StartsWith("A troca continua aberta: Other não tem espaço", StringComparison.Ordinal));
         await NothingChangedAsync(big, big.Position, 10, 0);
         _other.Inventory.Items.Should().NotContain(big);
     }
@@ -500,7 +504,7 @@ public partial class ItemDropPersistenceTests
         await SendAsync(_other, ExchangeAction.Accept);
 
         TradeIsOver();
-        ChatsOf(_connection).Should().Contain("A troca foi cancelada: um item de Dropper mudou.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.CancelledItemChanged.Format(Language.Pt, "Dropper"));
         _other.Inventory.Items.Should().BeEmpty();
         (_player.Player.Gold, _other.Player.Gold).Should().Be((20u, 5u));
         (await GoldOfAsync(SECOND_PLAYER)).Should().Be(5);
@@ -519,7 +523,7 @@ public partial class ItemDropPersistenceTests
         await SendAsync(_other, ExchangeAction.Accept);
 
         TradeIsOver();
-        ChatsOf(_other.Connection).Should().Contain("A troca foi cancelada: Dropper já não tem o yang oferecido.");
+        ChatsOf(_other.Connection).Should().Contain(Texts.Trade.CancelledYangGone.Format(Language.Pt, "Dropper"));
         _other.Player.Gold.Should().Be(0);
     }
 
@@ -575,7 +579,7 @@ public partial class ItemDropPersistenceTests
 
         await SendAsync(third, ExchangeAction.Start, _player.Vid); // busy: told so, nothing else
         RepliesOf(thirdConnection).Should().ContainSingle(r => r.Event == ExchangeEvent.Already);
-        ChatsOf(thirdConnection).Should().ContainSingle(m => m.EndsWith("já está a trocar com outra pessoa."));
+        ChatsOf(thirdConnection).Should().ContainSingle(m => m.EndsWith("já está a trocar com outra pessoa.", StringComparison.Ordinal));
         third.Trade.Should().BeNull();
         await SendAsync(_player, ExchangeAction.Start, third.Vid); // already trading
         _player.Trade!.Should().BeSameAs(_other.Trade);
@@ -651,8 +655,8 @@ public partial class ItemDropPersistenceTests
         _other.Trade!.CheckDistance(_other);
 
         TradeIsOver();
-        ChatsOf(_connection).Should().Contain("A troca foi cancelada: estão demasiado afastados.");
-        ChatsOf(_otherConnection).Should().Contain("A troca foi cancelada: estão demasiado afastados.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.CancelledTooFar.Format(Language.Pt));
+        ChatsOf(_otherConnection).Should().Contain(Texts.Trade.CancelledTooFar.Format(Language.Pt));
     }
 
     [Fact]
@@ -664,7 +668,7 @@ public partial class ItemDropPersistenceTests
         _other.Die();
 
         TradeIsOver();
-        ChatsOf(_connection).Should().Contain("A troca foi cancelada: Other morreu.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.CancelledDied.Format(Language.Pt, "Other"));
         await SendAsync(_player, ExchangeAction.Start, _other.Vid); // the dead one: no new trade
         _player.Trade.Should().BeNull();
     }
@@ -680,7 +684,7 @@ public partial class ItemDropPersistenceTests
         _player.Trade.Should().BeNull("the warp ends it before its first await");
         await Warps.DoneAsync(_player);
         TradeIsOver();
-        ChatsOf(_otherConnection).Should().Contain("A troca foi cancelada: Dropper saiu.");
+        ChatsOf(_otherConnection).Should().Contain(Texts.Trade.CancelledLeft.Format(Language.Pt, "Dropper"));
 
         await SendAsync(_other, ExchangeAction.Start, _player.Vid); // it left: no more trades
         _other.Trade.Should().BeNull();
@@ -698,7 +702,7 @@ public partial class ItemDropPersistenceTests
         await _other.OnDespawnAsync();
 
         TradeIsOver();
-        ChatsOf(_connection).Should().Contain("A troca foi cancelada: Other saiu.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.CancelledLeft.Format(Language.Pt, "Other"));
     }
 
     // ---- the last step and the database
@@ -1042,7 +1046,7 @@ public partial class ItemDropPersistenceTests
         await OfferAsync(_player, item, 0);
 
         RepliesOf(_connection).Should().NotContain(r => r.Event == ExchangeEvent.ItemAdd);
-        ChatsOf(_connection).Should().Contain("Este item está em uso e não pode ser trocado agora.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.ItemInUse.Format(Language.Pt));
         hold.Gate.Set();
         await use;
     }
@@ -1093,7 +1097,7 @@ public partial class ItemDropPersistenceTests
         await SendAsync(_player, ExchangeAction.Start, _other.Vid);
 
         _player.Trade.Should().BeNull();
-        ChatsOf(_connection).Should().Contain("Espera um segundo antes de abrir outra troca.");
+        ChatsOf(_connection).Should().Contain(Texts.Trade.WaitBeforeNext.Format(Language.Pt));
         _time.Advance(TimeSpan.FromSeconds(1.1));
         await StartTradeAsync();
     }
@@ -1136,7 +1140,7 @@ public partial class ItemDropPersistenceTests
         await _other.DropGoldAsync(105);
         _other.Inventory.Items.Should().Contain(mine);
         _other.Player.Gold.Should().Be(105);
-        ChatsOf(_otherConnection).Should().Contain("A troca ainda está a ser guardada. Tenta outra vez daqui a pouco.");
+        ChatsOf(_otherConnection).Should().Contain(Texts.Trade.StillSaving.Format(Language.Pt));
 
         hold.Gate.Set();
         using var limit = new CancellationTokenSource(WaitLimit);

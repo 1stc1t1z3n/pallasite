@@ -231,6 +231,7 @@ public static class PlayerExtensions
         public void SendText(Text text)
         {
             ArgumentNullException.ThrowIfNull(text);
+            if (ReferenceEquals(text, Text.None)) return;
             player.SendChatInfo(text.Format(player.Language));
         }
 

@@ -25,7 +25,7 @@ public class HpCommand : ICommandHandler<HpOtherOptions>
 
         if (target is null)
         {
-            context.Player.SendChatMessage("Target not found!");
+            context.Player.SendText(Texts.Gm.TargetNotFound);
         }
         else
         {

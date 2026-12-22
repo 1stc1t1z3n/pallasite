@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.World.Entities;
@@ -21,13 +22,14 @@ public class ChatBlockTests
         player.AddAffect(PlayerEntity.ChatBlockAffect, EApplyType.NONE, 0, 0, seconds, 0, evenIfZero: true);
 
     [Theory]
-    [InlineData(0, "O teu Chat está bloqueado.")]
-    [InlineData(59, "Faltam 59 segundos para o bloqueio do chat acabar.")]
-    [InlineData(61, "Faltam 1 minutos e 1 segundos para o teu bloqueio de chat passar.")]
-    [InlineData(3605, "Faltam 1 horas e 5 segundos para o teu bloqueio de chat passar.")]
-    [InlineData(3661, "Faltam 1 horas, 1 minutos e 1 segundos para o bloqueio de chat passar.")]
-    public void Message_IsTheOriginals(int seconds, string message) =>
-        PlayerEntity.ChatBlockMessage(seconds).Should().Be(message);
+    [InlineData(0, nameof(Texts.Chat.Blocked), 0, 0, 0)]
+    [InlineData(59, nameof(Texts.Chat.BlockedSeconds), 59, 0, 0)]
+    [InlineData(61, nameof(Texts.Chat.BlockedMinutesSeconds), 1, 1, 0)]
+    [InlineData(3605, nameof(Texts.Chat.BlockedHoursSeconds), 1, 5, 0)]
+    [InlineData(3661, nameof(Texts.Chat.BlockedHoursMinutesSeconds), 1, 1, 1)]
+    public void Message_IsTheOriginals(int seconds, string text, int a, int b, int c) =>
+        PlayerEntity.ChatBlock(seconds).Should()
+            .Be(((Text)typeof(Texts.Chat).GetField(text)!.GetValue(null)!, a, b, c));
 
     [Fact]
     public void Blocked_UntilTheBlockEnds()

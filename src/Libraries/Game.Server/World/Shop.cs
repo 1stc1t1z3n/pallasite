@@ -94,7 +94,7 @@ public class Shop : IShop
         }
 
         var npc = p.Map?.GetEntity(npcVid);
-        if (p.Trade is not null || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
+        if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
         {
             return;
         }
@@ -283,7 +283,7 @@ public class Shop : IShop
         var price = SellPrice(proto, sold);
         if (p.GetPoint(EPoint.GOLD) + price >= MaxGold)
         {
-            p.SendChatInfo("Não podes vender: ficarias com mais de 2.000.000.000 de yang.");
+            p.SendText(Texts.Shops.SellTooMuchYang);
             return;
         }
 

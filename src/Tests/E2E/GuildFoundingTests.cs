@@ -86,15 +86,29 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
     private static async Task NameAsync(HeadlessClient bot, string name, CancellationToken ct) =>
         await bot.SendAsync(new GuildCreateAnswer { Name = name }, ct);
 
+    /// <summary>After "Continuar" the dialogue ends with a page that has no window: an empty window with an OK would hide the interface</summary>
+    [Fact]
+    public async Task AfterContinue_NoPageWithAWindowComes_OnlyTheNameWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _, npc) = await ArriveAsync("FundaSemJanela", ct);
+        await using var _ = bot;
+
+        await TalkAsync(bot, npc, ct, 0, 0); // Fundar, Continuar
+        var ending = await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[DONE]", StringComparison.Ordinal) && !s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+
+        (ending.Skin, ending.Source).Should().Be((0, "[DONE]"), "no window: it closes the dialogue without showing anything");
+    }
+
     public static TheoryData<string, string, byte, uint, int, int, bool> Conditions => new()
     {
         // case, text, level, yang, withdrawn days, disbanded days, already in a guild
         { "ok", "", 40, 500_000, 0, 0, false },
-        { "in-guild", nameof(Texts.GuildFoundInGuild), 40, 500_000, 0, 0, true },
-        { "level", nameof(Texts.GuildFoundLevel), 39, 500_000, 0, 0, false },
-        { "gold", nameof(Texts.GuildFoundGold), 40, Fee - 1, 0, 0, false },
-        { "withdrawn", nameof(Texts.GuildFoundWithdrawn), 40, 500_000, 1, 0, false },
-        { "disbanded", nameof(Texts.GuildFoundDisbanded), 40, 500_000, 0, 1, false },
+        { "in-guild", nameof(Texts.Guild.FoundInGuild), 40, 500_000, 0, 0, true },
+        { "level", nameof(Texts.Guild.FoundLevel), 39, 500_000, 0, 0, false },
+        { "gold", nameof(Texts.Guild.FoundGold), 40, Fee - 1, 0, 0, false },
+        { "withdrawn", nameof(Texts.Guild.FoundWithdrawn), 40, 500_000, 1, 0, false },
+        { "disbanded", nameof(Texts.Guild.FoundDisbanded), 40, 500_000, 0, 1, false },
     };
 
     /// <summary>One row for each condition of the original: a refusal says why in the chat and the window never opens</summary>
@@ -127,11 +141,11 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
 
         var expected = text switch
         {
-            nameof(Texts.GuildFoundInGuild) => Pt(Texts.GuildFoundInGuild),
-            nameof(Texts.GuildFoundLevel) => Pt(Texts.GuildFoundLevel, 40),
-            nameof(Texts.GuildFoundGold) => Pt(Texts.GuildFoundGold, Fee),
-            nameof(Texts.GuildFoundWithdrawn) => Pt(Texts.GuildFoundWithdrawn, 1),
-            _ => Pt(Texts.GuildFoundDisbanded, 1),
+            nameof(Texts.Guild.FoundInGuild) => Pt(Texts.Guild.FoundInGuild),
+            nameof(Texts.Guild.FoundLevel) => Pt(Texts.Guild.FoundLevel, 40),
+            nameof(Texts.Guild.FoundGold) => Pt(Texts.Guild.FoundGold, Fee),
+            nameof(Texts.Guild.FoundWithdrawn) => Pt(Texts.Guild.FoundWithdrawn, 1),
+            _ => Pt(Texts.Guild.FoundDisbanded, 1),
         };
         await bot.WaitForAsync<ChatOutcoming>(m => m.Message == expected, HeadlessClient.DefaultTimeout, ct);
         player.GetPoint(EPoint.GOLD).Should().Be(yang, "a refusal charges nothing");
@@ -152,7 +166,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await TalkAsync(bot, npc, ct, 0, 0);
         await bot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
         await NameAsync(bot, "a b", ct); // a space
-        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundNameInvalid, 2, 12), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.FoundNameInvalid, 2, 12), HeadlessClient.DefaultTimeout, ct);
         await NameAsync(bot, "Valido", ct); // the window was answered: a second answer is not asked for
         await bot.SyncAsync(ct);
         player.Player.GuildId.Should().BeNull();
@@ -172,10 +186,10 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
 
         await NameAsync(bot, "Ocupados", ct);
 
-        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundBusy), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.FoundBusy), HeadlessClient.DefaultTimeout, ct);
         player.Player.GuildId.Should().BeNull();
         player.GetPoint(EPoint.GOLD).Should().Be(500_000);
-        Texts.GuildFoundBusy.Format(Language.En).Should().Contain("trade");
+        Texts.Guild.FoundBusy.Format(Language.En).Should().Contain("trade");
         player.Shop = null;
     }
 
@@ -191,7 +205,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await bot.SendAsync(new GuildRankChangePacket { Position = 3, Permission = GuildRankPermissions.ALL }, ct);
 
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.GuildId is null), "the player was refreshed", ct);
-        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildNotMember), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.NoLongerMember), HeadlessClient.DefaultTimeout, ct);
     }
 
     /// <summary>The name answer is refused too while the player has a shop of their own open</summary>
@@ -214,7 +228,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
 
         await NameAsync(bot, "Lojistas", ct);
 
-        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundBusy), HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.FoundBusy), HeadlessClient.DefaultTimeout, ct);
         player.Player.GuildId.Should().BeNull();
         player.GetPoint(EPoint.GOLD).Should().Be(500_000);
     }
@@ -245,7 +259,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         await TalkAsync(leaderBot, npc, ct, 0, 0);
         await leaderBot.WaitForAsync<GuildCreateRequest>(null, HeadlessClient.DefaultTimeout, ct);
         await NameAsync(leaderBot, "Gremio", ct);
-        await leaderBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFounded, "Gremio"), HeadlessClient.DefaultTimeout, ct);
+        await leaderBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Founded, "Gremio"), HeadlessClient.DefaultTimeout, ct);
 
         // everybody near sees the name; the founder is the leader with the guild window; the yang is taken once
         var seen = await memberBot.WaitForAsync<GuildName>(g => g.Name == "Gremio", HeadlessClient.DefaultTimeout, ct);
@@ -269,13 +283,13 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
 
         // the other cannot disband it; the leader does, asked first
         await TalkAsync(memberBot, npc, ct, 1);
-        await memberBot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.GuildDisbandNotLeader), StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        await memberBot.WaitForAsync<QuestScript>(s => s.Source.Contains(Pt(Texts.Guild.DisbandNotLeader), StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
         await TalkAsync(leaderBot, npc, ct, 1, 1); // asks, then "Cancel": nothing happens
         await leaderBot.SyncAsync(ct);
         leader.Player.GuildId.Should().Be(seen.Id);
         await TalkAsync(leaderBot, npc, ct, 1, 0);
         await TestServer.WaitUntilAsync(() => Task.FromResult(leader.Player.GuildId is null && member.Player.GuildId is null), "the guild is gone for both", ct);
-        await memberBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildDisbanded, "Gremio"), HeadlessClient.DefaultTimeout, ct);
+        await memberBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.Disbanded, "Gremio"), HeadlessClient.DefaultTimeout, ct);
         using (var scope = Server.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
@@ -286,7 +300,7 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
 
         // the waiting time applies to founding again
         await TalkAsync(leaderBot, npc, ct, 0);
-        await leaderBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.GuildFoundDisbanded, 1), HeadlessClient.DefaultTimeout, ct);
+        await leaderBot.WaitForAsync<ChatOutcoming>(m => m.Message == Pt(Texts.Guild.FoundDisbanded, 1), HeadlessClient.DefaultTimeout, ct);
     }
 
     /// <summary>Two players ask for the same name (in other case) at once: one guild, one charge, the other is told</summary>

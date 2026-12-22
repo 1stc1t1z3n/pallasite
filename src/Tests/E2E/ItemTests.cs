@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.Game;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
@@ -305,7 +306,7 @@ public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
                 HeadlessClient.DefaultTimeout, ct);
         }
         await bot.ChatAsync("/costume", ct);
-        await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("BODY: Timed Costume"),
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Commands.CostumeBody.Format(Language.Pt, "Timed Costume"),
             HeadlessClient.DefaultTimeout, ct);
 
         // ponytail: the end moved to the past instead of a day's wait; the tick reads it within a second
