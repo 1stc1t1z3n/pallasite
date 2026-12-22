@@ -2826,6 +2826,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
 
+    /// <summary>The player does not want to be asked into a party, and no party of the finder takes him; for the session, until the options window (F2-25) keeps it</summary>
+    internal bool RefusesParty { get; set; }
+
+    /// <summary>The flag of a guild war fight is on</summary>
+    internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);
+
     /// <summary>The shortcut of the quick bar that points at this cell of the bag goes: the item left it (a trade, one place for every flow that takes an item away)</summary>
     internal void ClearShortcutsOf(ushort cell) => (QuickSlotBar as QuickSlotBar)?.ClearItemAt(cell);
 
