@@ -209,7 +209,7 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
             return;
         }
 
-        if (Skills.MotionEvents.FirstBlowSeconds(lines) is { } seconds) _blows.TryAdd((monster, slot), TimeSpan.FromSeconds(seconds));
+        if (Skills.MotionEvents.FirstBlowSeconds(lines) is { } seconds) _blows.TryAdd((monster, slot), TimeSpan.FromSeconds(Math.Min(seconds, 3600))); // an absurd time would throw here; the caster bounds it to 10 s anyway
     }
 
     /// <summary>

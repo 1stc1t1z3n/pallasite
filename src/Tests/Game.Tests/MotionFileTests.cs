@@ -123,6 +123,15 @@ public sealed class MotionFileTests : IDisposable
     }
 
     [Fact]
+    public async Task AnAbsurdBlowTime_IsKeptAnHour_NotAnExceptionAtTheLoadAsync()
+    {
+        Write("monster/dog/motlist.txt", "GENERAL SPECIAL s.msa 0\n");
+        Write("monster/dog/s.msa", SpecialMotion.Replace("0.864", "1e15"));
+
+        (await LoadAsync(skills: true)).Animations.GetSpecialBlow(Dog, 0).Should().Be(TimeSpan.FromHours(1));
+    }
+
+    [Fact]
     public async Task ABadMotionFile_CannotStopTheLoadWithTheSkillsOffAsync()
     {
         Write("monster/dog/motlist.txt", "GENERAL SPECIAL s.msa 0\n");
