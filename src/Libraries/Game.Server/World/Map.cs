@@ -491,7 +491,7 @@ public class Map : IMap, IMovementTerrain
 
         // the world is whole by now (every map and its ground), so a portal knows if its destination exists
         if (entity is MonsterEntity { Portal: null } portal) portal.Portal = Portal.Open(portal, this, _serviceProvider, _logger);
-        if (entity is PlayerEntity arriving) arriving.ArriveOn(PortalUnder(arriving, arriving.NearbyEntities));
+        if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving, arriving.NearbyEntities));
 
         _entities.Add(entity);
         if (entity is IPlayerEntity)

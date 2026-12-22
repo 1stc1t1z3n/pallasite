@@ -50,7 +50,11 @@ public sealed class PortalTests : IDisposable
     private readonly TickWorld _tick = new(0, 0, ground: new Ground());
     private uint _nextId = 100;
 
-    public PortalTests() => ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp
+    public PortalTests()
+    {
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp
+        Options.WarpSeconds = 0; // the waits have their own tests
+    }
 
     public void Dispose() => _tick.Dispose();
 
@@ -303,12 +307,13 @@ public sealed class PortalTests : IDisposable
     }
 
     [Theory]
-    [InlineData("shop")]
-    [InlineData("trade written")]
-    [InlineData("market")]
-    [InlineData("reward")]
-    [InlineData("dialog")]
-    public void WithSomethingOpen_Refused(string what)
+    [InlineData("shop", false)]
+    [InlineData("dialog", false)]
+    [InlineData("trade written", true)]
+    [InlineData("market", true)]
+    [InlineData("reward", true)]
+    [InlineData("price of a journey", true)]
+    public void WithSomethingOpen_OrBeingWritten_Refused(string what, bool busy)
     {
         Stands();
         var player = Player();
@@ -318,10 +323,11 @@ public sealed class PortalTests : IDisposable
             case "trade written": player.PendingTrades = 1; break;
             case "market": player.MarketBusy = true; break;
             case "reward": player.RewardPending = true; break;
+            case "price of a journey": player.TravelPaying = true; break;
             default: player.CurrentQuest = Substitute.For<IQuest>(); break;
         }
 
-        Refused(player, Pallasite.Game.Texts.Travel.CloseWindow);
+        Refused(player, busy ? Pallasite.Game.Texts.Travel.Busy : Pallasite.Game.Texts.Travel.CloseWindow);
     }
 
     [Theory]
@@ -365,6 +371,79 @@ public sealed class PortalTests : IDisposable
         WalkTo(one, X + 1_000);
         WalkTo(one, X);
         Travelled(one).Should().BeTrue("nobody of the other guild is there");
+    }
+
+    [Fact]
+    public void WhoJustArrived_WaitsForTheNextWarp_ByAPortalOrAnNpc()
+    {
+        Options.WarpSeconds = 5;
+        Stands(EEntityType.WARP);
+        var player = Player(X + 400); // as an arrival beside the way back
+
+        WalkTo(player, X + 200);
+        player.WarpTo.Should().BeNull();
+        Texts(player).Should().ContainSingle().Which.Should().Be(Pallasite.Game.Texts.Travel.TooSoon.Format(player.Language, 5));
+        player.TryTravel(THERE, THERE).Should().BeFalse();
+        for (var i = 0; i < 5; i++) _tick.Tick(1_000);
+        player.WarpTo.Should().BeNull("he has to walk out first");
+
+        WalkTo(player, X + 400);
+        WalkTo(player, X + 200);
+        player.WarpTo.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void InsideAMap_TheWaitIsShort()
+    {
+        Options.WarpSeconds = 5;
+        Stands();
+        Stands(name: "back 500 500", x: THERE + 310, y: THERE);
+        var player = Player(X + 310);
+
+        WalkTo(player, X + 290);
+        Travelled(player).Should().BeTrue("the wait of a warp is not for it");
+        player.WhyNotTravel(inside: true)!.Value.Should().Be((Pallasite.Game.Texts.Travel.TooSoon, 1));
+        _tick.Tick(1_000);
+        player.WhyNotTravel(inside: true).Should().BeNull();
+    }
+
+    [Fact]
+    public void AMapThatNobodyServes_IsSaidOnceAMinute()
+    {
+        var world = _tick.World;
+        var remote = new RemoteMap(world, "far_map", new Coordinates(), 1, 1);
+        var maps = (Pallasite.Core.Utils.Grid<IMap>)typeof(World).GetField("_world", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!;
+        maps.Set(0, 0, remote);
+        var (one, other) = (Player(), Player());
+
+        one.TryTravel(100, 100).Should().BeFalse();
+        var said = remote.NextDownLog;
+        said.Should().BeGreaterThan(TimeSpan.Zero);
+        _tick.Tick(1_000);
+        other.TryTravel(100, 100).Should().BeFalse();
+        remote.NextDownLog.Should().Be(said, "no second line");
+        Texts(other).Should().Equal(Pallasite.Game.Texts.Travel.CannotTravel.Format(other.Language));
+        for (var i = 0; i < 60; i++) _tick.Tick(1_000);
+        other.TryTravel(100, 100).Should().BeFalse();
+        remote.NextDownLog.Should().BeGreaterThan(said);
+        (one.WarpTo ?? other.WarpTo).Should().BeNull();
+    }
+
+    private sealed class Copied : IOnlyCopied
+    {
+        public bool IsOnlyCopied(string mapName) => mapName == "test_map";
+    }
+
+    [Fact]
+    public void APortalToAMapThatIsOnlyCopied_StaysClosed()
+    {
+        var services = Substitute.For<IServiceProvider>();
+        services.GetService(typeof(IOnlyCopied)).Returns(new Copied());
+        var lines = new List<string>();
+
+        Portal.Open(Stands(EEntityType.WARP), Real, services, new Lines(lines)).Should().BeNull();
+        lines.Should().ContainSingle().Which.Should().Contain("test_map only exists to be copied");
+        Portal.Open(Stands(), Real, services, new Lines(lines)).Should().NotBeNull("a GOTO is of who is inside");
     }
 
     [Fact]

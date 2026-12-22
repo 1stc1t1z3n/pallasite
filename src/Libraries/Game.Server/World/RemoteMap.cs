@@ -23,6 +23,9 @@ public class RemoteMap : IMap
     public IPAddress? Host { get; set; }
     public ushort Port { get; set; }
 
+    /// <summary>When the log may say again that nobody serves this map</summary>
+    internal TimeSpan NextDownLog { get; set; }
+
     public RemoteMap(IWorld world, string name, Coordinates position, uint width, uint height)
     {
         World = world;

@@ -14,6 +14,15 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.World;
 
 /// <summary>
+/// The maps that nobody walks into, because a dungeon makes copies of them: no portal opens to one. The dungeons register it; without it
+/// there is none
+/// </summary>
+internal interface IOnlyCopied
+{
+    bool IsOnlyCopied(string mapName);
+}
+
+/// <summary>
 /// Where a portal (CT-09, docs/design/portals.md) takes who steps on it. A <c>WARP</c> goes to a point of the world, with the
 /// reconnection of every warp; a <c>GOTO</c> to a point of its own map, as a move. Read once, when the portal comes on its map; one whose
 /// destination is no good has none and does nothing
@@ -67,6 +76,10 @@ internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Em
             if (worldX > int.MaxValue || worldY > int.MaxValue || target is null || !target.IsPositionInside((int)worldX, (int)worldY))
             {
                 problem = $"no map is at its destination {worldX}|{worldY}";
+            }
+            else if (proto.Type == EEntityType.WARP && services.GetService<IOnlyCopied>()?.IsOnlyCopied(target.Name) == true)
+            {
+                problem = $"{target.Name} only exists to be copied: one comes in by its guard";
             }
             else if (target is Map here && here.IsAttr(new Coordinates((uint)worldX, (uint)worldY), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
             {

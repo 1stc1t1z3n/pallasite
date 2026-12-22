@@ -175,6 +175,8 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |---|---|---|---|---|---|
 |`Radius`|`int`|`300`|`false`|`300`|how near to a portal a player has to walk for it to take him, in world units. 1 to 1000. Many arrivals of the usual data are 400 units from the portal back: with more than 300 a player starts inside it and has to walk out first|
 |`FightSeconds`|`int`|`10`|`false`|`0`, `10`|seconds after a hit given or taken, of a player or a monster, in which no NPC takes a player to another place. The portals do not ask it. 0 to 600|
+|`WarpSeconds`|`int`|`5`|`false`|`5`|seconds a player has to be in the world before a portal or an NPC takes him to another map. 0 to 600|
+|`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
 
 ### Dungeons

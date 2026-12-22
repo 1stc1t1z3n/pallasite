@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types;
@@ -18,24 +19,40 @@ public partial class PlayerEntity
     private bool _onPortal;
 
     private bool _putHere; // since the map last looked: placed, not walked (Place)
-    private TimeSpan? _lastFight; // on HitClock
+    private TimeSpan? _lastFight, _enteredAt, _lastGoto; // on HitClock
+
+    /// <summary>
+    /// The price of a journey is being written: no portal and no other NPC takes the player meanwhile, or he would be handed over before it
+    /// is known. Who takes the price sets it before the first await and clears it right before <see cref="TryTravel"/>, or when it gives up
+    /// </summary>
+    internal bool TravelPaying { get; set; }
 
     /// <summary>A hit given or taken, of a player or a monster, also one that was blocked</summary>
     internal void NoteFight() => _lastFight = HitClock;
 
-    /// <summary>The player came on a map: whatever portal is there does not take it</summary>
-    internal void ArriveOn(Portal? portal) => (_onPortal, _putHere) = (portal is not null, false);
+    /// <summary>
+    /// The player came into the world, on a map: whatever portal is there does not take it. The wait for the next warp counts from here, as
+    /// every warp makes a new entity, maybe on another process
+    /// </summary>
+    internal void EnterAt(Portal? portal)
+    {
+        StandOn(portal);
+        _enteredAt = HitClock;
+    }
+
+    private void StandOn(Portal? portal) => (_onPortal, _putHere) = (portal is not null, false);
 
     /// <summary>The map looked at who moved: <paramref name="portal"/> is the open one the player stands on, or null</summary>
     internal void StepOn(Portal? portal)
     {
         var walkedIn = portal is not null && !_onPortal && !_putHere;
-        ArriveOn(portal);
+        StandOn(portal);
         if (!walkedIn) return;
 
         if (portal!.Kind == EEntityType.WARP) TryTravel(portal.X, portal.Y, portal.Empire);
-        else if (MayTravel(portal.Empire))
+        else if (MayTravel(portal.Empire, inside: true))
         {
+            _lastGoto = HitClock;
             Move(portal.X, portal.Y); // on the map of the player: a GOTO inside a copy stays in it
             ShowAgain();
         }
@@ -45,26 +62,43 @@ public partial class PlayerEntity
     /// Takes the player to a point of the world, by a portal or by an NPC: asks <see cref="WhyNotTravel"/>, tells the player the reason, or
     /// begins the warp (the client connects again; the save, the key and the copy the player leaves are those of every warp). The lowest
     /// level is <paramref name="minLevel"/> or the one of the map (<see cref="PortalOptions.MinLevel"/>), the higher. The destination is of
-    /// the data and never of the client. What it costs is taken by the caller, before, and given back when this is false
+    /// the data and never of the client. What it costs is taken by the caller, before (<see cref="TravelPaying"/>), and given back when this
+    /// is false
     /// </summary>
     /// <param name="x">Of the world, in world units</param>
     /// <param name="y">See <paramref name="x"/></param>
     /// <param name="onlyFor">The kingdom it serves; NEUTRAL: all</param>
     /// <param name="minLevel">The lowest level, besides the one of the map</param>
     /// <param name="afterFight">See <see cref="WhyNotTravel"/>; an NPC gives true</param>
-    /// <returns>The warp began; false: nothing changed</returns>
+    /// <returns>
+    /// True: the warp <b>began</b>, no more. The save comes after, and when it fails the session ends with no warp: the player is then where
+    /// the database has him. False: nothing changed
+    /// </returns>
     internal bool TryTravel(int x, int y, EEmpire onlyFor = EEmpire.NEUTRAL, byte minLevel = 0, bool afterFight = false)
     {
         _simulation?.AssertTick();
         var map = _world.GetMapAt((uint)x, (uint)y);
         if (!MayTravel(onlyFor, Math.Max(minLevel, map is null ? (byte)0 : _travel.MinLevelOf(map.Name)), afterFight)) return false;
-        Warp(x, y); // it tells the player when no process has that map
+        if (map is RemoteMap { Host: null } down)
+        {
+            // everybody who walks into it: one line a minute for the map
+            if (down.NextDownLog <= HitClock)
+            {
+                down.NextDownLog = HitClock + TimeSpan.FromMinutes(1);
+                _logger.LogWarning("No process serves the map {Map}: nobody can travel to it (said once a minute)", down.Name);
+            }
+
+            this.SendText(Texts.Travel.CannotTravel);
+            return false;
+        }
+
+        Warp(x, y);
         return WarpTo is not null;
     }
 
-    private bool MayTravel(EEmpire onlyFor, byte minLevel = 0, bool afterFight = false)
+    private bool MayTravel(EEmpire onlyFor, byte minLevel = 0, bool afterFight = false, bool inside = false)
     {
-        if (WhyNotTravel(onlyFor, minLevel, afterFight) is not { } why) return true;
+        if (WhyNotTravel(onlyFor, minLevel, afterFight, inside) is not { } why) return true;
         if (why.Text is { } text) this.SendText(text, why.Argument);
         return false;
     }
@@ -77,18 +111,24 @@ public partial class PlayerEntity
     /// <param name="minLevel">See <see cref="TryTravel"/></param>
     /// <param name="afterFight">Refuses for <see cref="PortalOptions.FightSeconds"/> after a hit of a player or a monster: the way home of an
     /// NPC is no escape. A portal does not: one has to reach it on foot</param>
-    internal (Text? Text, int Argument)? WhyNotTravel(EEmpire onlyFor = EEmpire.NEUTRAL, byte minLevel = 0, bool afterFight = false)
+    /// <param name="inside">To another point of the same map, with no reconnection: it has a shorter wait</param>
+    internal (Text? Text, int Argument)? WhyNotTravel(EEmpire onlyFor = EEmpire.NEUTRAL, byte minLevel = 0, bool afterFight = false,
+        bool inside = false)
     {
         if (!CanReceiveReward) return (null, 0); // dead, leaving, warping, or its session ends
-        if (!CanStartTrade || Trade is not null || PendingTrades != 0 || RewardPending || MarketBusy) return (Texts.Travel.CloseWindow, 0);
+        if (PendingTrades != 0 || RewardPending || MarketBusy || TravelPaying) return (Texts.Travel.Busy, 0);
+        if (!CanStartTrade || Trade is not null) return (Texts.Travel.CloseWindow, 0);
         if (_pvp.IsDueling(this)) return (Texts.Travel.InADuel, 0);
         if (EnemyOfAWarInSight()) return (Texts.Travel.InAWar, 0);
-        var wait = TimeSpan.FromSeconds(_travel.FightSeconds);
-        if (afterFight && _lastFight is { } last && HitClock - last is var since && since < wait)
-            return (Texts.Travel.InAFight, (int)Math.Ceiling((wait - since).TotalSeconds));
+        if (afterFight && SecondsLeft(_lastFight, _travel.FightSeconds) is > 0 and var fight) return (Texts.Travel.InAFight, fight);
+        if (SecondsLeft(inside ? _lastGoto : _enteredAt, inside ? _travel.GotoSeconds : _travel.WarpSeconds) is > 0 and var wait)
+            return (Texts.Travel.TooSoon, wait);
         if (onlyFor != EEmpire.NEUTRAL && onlyFor != Empire) return (Texts.Travel.OtherKingdom, 0);
         return GetPoint(EPoint.LEVEL) < minLevel ? (Texts.Travel.Level, minLevel) : null;
     }
+
+    private int SecondsLeft(TimeSpan? since, int wait) =>
+        since is { } from ? (int)Math.Ceiling((from + TimeSpan.FromSeconds(wait) - HitClock).TotalSeconds) : 0;
 
     /// <summary>A guild war has no place of its own: it is fought where the two guilds see each other</summary>
     private bool EnemyOfAWarInSight()

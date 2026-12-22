@@ -15,6 +15,14 @@ public static partial class Texts
             "Fecha primeiro a janela que tens aberta.",
             "Close the window you have open first.");
 
+        public static readonly Text Busy = new("travel.busy",
+            "O pedido anterior ainda não acabou.",
+            "The previous request has not finished yet.");
+
+        public static readonly Text TooSoon = new("travel.too-soon",
+            "Espera {0} segundos antes de viajar outra vez.",
+            "Wait {0} seconds before you travel again.");
+
         public static readonly Text InADuel = new("travel.in-a-duel",
             "Não podes viajar durante um duelo.",
             "You cannot travel during a duel.");

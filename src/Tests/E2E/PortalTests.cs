@@ -46,6 +46,7 @@ public sealed class PortalTests
     {
         var server = new TestServer
         {
+            GameSettings = o => o.Portals.WarpSeconds = 0, // the wait has its own test
             MoreMaps = [$"{Other} {OtherX} {OtherY} 4 4"],
             ReplaceServices = services =>
             {
