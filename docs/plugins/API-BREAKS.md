@@ -25,7 +25,7 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 - `IGuildManager` gained the overloads `CreateGuildAsync(name, leaderId, language, token)` and
   `ReserveGuildAsync(name, leaderId, language, token)`: the ranks of the new guild are named in the founder's language. New
-  members on an interface a plugin may implement. The old overloads stay and name the ranks in English ("Leader", "Member").
+  members on an interface a plugin may implement. The old overloads stay and name the ranks in English ("Leader", "Member"). The game now calls the new ones: a plugin's own `IGuildManager`, or a test substitute of it, must answer them too (a substitute that only answers the old overloads returns null for the new ones).
 
 ## Leaving and expelling: `IGuildManager`
 
