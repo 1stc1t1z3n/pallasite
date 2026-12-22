@@ -812,4 +812,46 @@ public sealed class PartyFinderTests
         _finder.Parties(Me(2), 0).Should().BeEmpty();
         _finder.Sizes.Pages.Should().Be(0);
     }
+
+    [Fact]
+    public void AFullSecondWithTwoHundredListingsOfEight_IsSlicedOverTheTicks_AndAllocatesNothingToSpeakOf()
+    {
+        uint pid = 1;
+        for (var l = 0; l < 200; l++)
+        {
+            var leader = pid++;
+            Add(leader);
+            var number = List(leader);
+            for (var m = 1; m < 8; m++)
+            {
+                Add(pid);
+                Join(leader, number, pid++);
+            }
+        }
+
+        _finder.Sizes.Listings.Should().Be(200);
+
+        // the first round makes the buffers; the second is the one that counts
+        Round();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var ticks = Round();
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        ticks.Should().Be(200 / PartyFinder.PerTick, "a slice of each tick looks at PerTick listings, so none of them takes the whole second");
+        _finder.Listings.Should().Be(200);
+        bytes.Should().BeLessThan(2_000, "a look makes no list, sort or array when nothing changed (1,600 members)");
+
+        int Round()
+        {
+            _time.Advance(TimeSpan.FromSeconds(1));
+            var n = 0;
+            do
+            {
+                _finder.Update();
+                n++;
+            }
+            while (_finder.InRound);
+            return n;
+        }
+    }
 }

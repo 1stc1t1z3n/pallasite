@@ -69,13 +69,32 @@ public sealed class PartyFinderDropsTests
     }
 
     [Fact]
-    public void ANewLevel_AndTheRateOfTheServer_ChangeTheNumber()
+    public void ANewLevel_ChangesTheNumber()
     {
         SetUpTables();
         Drops(40).Parts.Single().Single(r => r.Item == 10).Chance.Should().Be(250_000u);
         Drops(30).Parts.Single().Single(r => r.Item == 10).Chance.Should().Be(375_000u);
+    }
+
+    [Fact]
+    public void TheRateOfTheServer_IsInTheNumber()
+    {
+        SetUpTables();
         _game.Rates.Item = 200;
         Drops(40).Parts.Single().Single(r => r.Item == 10).Chance.Should().Be(500_000u);
+    }
+
+    [Fact]
+    public void TheLastOnesAreKeptReady_AtMostSixtyFour_AndTheSameAnswerComesBack()
+    {
+        SetUpTables();
+        var first = Drops(40);
+        Drops(40).Should().BeSameAs(first);
+        Drops(40, playerClass: 1).Should().NotBeSameAs(first); // another class orders them in its own way
+        _finder.DropsWorkedOut.Should().Be(2);
+        for (byte level = 1; level <= 70; level++) Drops(level);
+        _finder.DropsWorkedOut.Should().BeLessThan(2 + 70 + 1);
+        Drops(70).Should().BeSameAs(Drops(70));
     }
 
     [Fact]
@@ -102,7 +121,7 @@ public sealed class PartyFinderDropsTests
         _rows = (_, _) => Enumerable.Range(1, 201).Select(i => Row((uint)i));
         _finder.DropsOf(At(40), 0).Drops!.Parts.Select(p => p.Length).Should().Equal(200, 1);
         _rows = (_, _) => Enumerable.Range(1, 1_601).Select(i => Row((uint)i));
-        var cut = _finder.DropsOf(At(40), 0).Drops!;
+        var cut = _finder.DropsOf(At(41), 0).Drops!; // another level: the first is kept ready
         cut.Parts.Should().HaveCount(8).And.OnlyContain(p => p.Length == 200);
         cut.Cut.Should().Be(1);
         cut.Parts[^1][^1].Item.Should().Be(1_600u);

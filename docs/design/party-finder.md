@@ -232,6 +232,8 @@ Each is one PR and changes nothing for a player while `Enabled` is false.
 
 **Two limits of the security review of PF-01 must be in `main`, with their tests, before `Enabled` may be true:** one live listing for each account, whatever the character or the party (`AlreadyListed`); and the purge of a full table at most once a second (`PartyFinder.FullPurges`, so a flood of requests against a full table scans it once, not for each request). PF-06 repeats both against 50 accounts and a table kept full.
 
+**A third point, from the review of the tick (rule 5):** the finder works in slices. A round starts once a second and each tick looks at `PartyFinder.PerTick` (25) listings and asks, from a cursor, over buffers that stay; `Look` makes no list, sort or array when nothing changed; the first `GetService` that finds no finder is not asked again. Measured with 200 listings of 8 members (1,600 members, a `WhyNot` for each): 8 ticks of at most 25 listings (200 members) each, and 0 bytes allocated in a whole round (test `AFullSecondWithTwoHundredListingsOfEight_...`). What still allocates: a change in a party (one array for its lines), the end of a listing, and a purge once a minute. The drops of a boss are kept ready for the last 64 target, level and class (one worked out: about 0.1 ms and 90 KB for 150 rows; ready: about 1 us). This must be in `main` before `Enabled` may be true.
+
 | Test | Expected |
 |---|---|
 | each packet in each state (dead, trading, in a copy, travelling, character screen); bursts; 50 accounts on one leader | refused, nothing changed |
