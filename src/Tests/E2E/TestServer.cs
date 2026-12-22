@@ -184,6 +184,9 @@ public sealed class TestServer : IAsyncLifetime
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
+    /// <summary>Maps of the atlas that another core holds: this process has a <c>RemoteMap</c> for each</summary>
+    internal IReadOnlyList<string> RemoteMaps { get; init; } = [];
+
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
     /// <summary>Applied last to the services, e.g. to put a cache that fails or a save that waits in their place</summary>
@@ -205,7 +208,9 @@ public sealed class TestServer : IAsyncLifetime
         // - the one-entry protos that Game.Tests reads (Fixtures/), linked into Seed/ by E2E.csproj;
         // - an experience table, without which kills give no XP;
         // - one drop group for the dog (target info).
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"), $"{MapName} 409600 896000 4 5\n" + string.Concat(MoreMaps.Select(x => x + "\n")));
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
+            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
+            string.Concat(MoreMaps.Select(x => x + "\n")));
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);

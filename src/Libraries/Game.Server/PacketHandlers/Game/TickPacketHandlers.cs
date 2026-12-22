@@ -17,7 +17,8 @@ internal sealed class TickPacketHandlers(
     ILogger<UseSkillHandler> skillLogger,
     ILogger<TargetChangeHandler> targetLogger,
     ILogger<SyncPositionHandler> syncLogger,
-    PvpManager pvp)
+    PvpManager pvp,
+    Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions> options)
 {
     /// <summary>The packet goes to the tick instead of its handler</summary>
     public static bool RunsOnTheTick(IPacketSerializable packet) =>
@@ -51,7 +52,7 @@ internal sealed class TickPacketHandlers(
                 ShootHandler.Apply(connection, shoot, pvp);
                 break;
             case SyncPosition sync:
-                SyncPositionHandler.Apply(connection, sync, syncLogger, pvp);
+                SyncPositionHandler.Apply(connection, sync, syncLogger, pvp, options.Value.Battle.MaxKnockbackUnits, options.Value.Battle.MaxKnockbackMonsterUnits);
                 break;
         }
     }

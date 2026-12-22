@@ -42,7 +42,9 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
-            .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds from 0 to 600")
+            .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
+            .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
+            .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
@@ -52,6 +54,8 @@ public static class ServiceExtensions
             .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0,
                 "Game:Battle:MobDamageRate and Game:Battle:ElementApplyCap cannot be negative")
             .Validate(o => o.Battle.RefusedAttacksToKick > 0, "Game:Battle:RefusedAttacksToKick must be above 0")
+            .Validate(o => o.Battle.MaxKnockbackUnits is >= 100 and <= 2500 && o.Battle.MaxKnockbackMonsterUnits is >= 100 and <= 2500,
+                "Game:Battle:MaxKnockbackUnits and MaxKnockbackMonsterUnits must be between 100 and 2500")
             .Validate(o => o.Battle.AttackAbuseMargin >= 0, "Game:Battle:AttackAbuseMargin cannot be negative")
             .Validate(o => o.Battle.FastAttacksToKick >= 0, "Game:Battle:FastAttacksToKick cannot be negative")
             .Validate(o => o.Battle.SpeedHackLimitBonus is > 0 and <= 10_000_000,
@@ -67,9 +71,15 @@ public static class ServiceExtensions
             .Validate(o => o.Chat.WindowSeconds > 0 && o.Chat.DroppedMessagesToKick > 0,
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
+            .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
+            // PurchasesPerDay, MaxYangPerDay and FightSeconds are read by market ME4: until then the market cannot be turned on (ME4 removes this line)
+            .Validate(o => !o.Market.Enabled, "Game:Market:Enabled cannot be on until the limits of the market (purchases and yang per day, fights) are built")
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
+        services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
+            provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Channels));
         return services;
     }
 
@@ -89,6 +99,9 @@ public static class ServiceExtensions
             int.TryParse(provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Management:Commands:MaxPerTick"], out var n) && n > 0 ? n : 4));
         services.AddSingleton<Management.ManagementCommandService>();
         services.AddHostedService(provider => provider.GetRequiredService<Management.ManagementCommandService>());
+        services.AddHostedService<Pallasite.Game.Channels.ChannelEntryWatch>();
+        services.AddSingleton<Pallasite.Game.Channels.MapClaims>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Channels.MapClaims>());
         services.AddManagement();
         services.AddSingleton<IManagementModule, GameManagementModule>();
         services.AddGameCaching();

@@ -65,6 +65,11 @@ and `src/Features/DailyEvent` is a complete example.
 - An exception is logged with the name of the feature and the game goes on. A listener that throws 10 times in a minute is left
   out of that event until the restart. A listener over its budget gets a warning. One
   that never returns stops the server.
+- **Points, wins and other numbers of a character** go in `IScores`, asked for in the constructor of a class added with `Add<T>()`.
+  Each feature sees only its own. They are changed by adding, in the database, also for a character that has left, and `TopAsync`
+  gives the best of a list. Nothing worth yang or items goes there. One call changes at most 64 numbers. The rows of a feature
+  protect against its own mistakes (it cannot touch another feature's rows), not against a hostile plugin: all plugins run with the
+  server's rights, so install only the ones you trust.
 - For work by the clock, ask for `IGameTimers` in the constructor: `timers.Every(TimeSpan.FromSeconds(1), Check)`.
 - A packet can be handled only if the core does not handle it, or handles it with a `[PlaceholderHandler]`.
   Validate everything in it: the client can send anything, at any moment, as often as it wants.

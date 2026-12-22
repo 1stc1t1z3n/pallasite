@@ -1315,7 +1315,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
                     ServiceLifetime.Singleton))
                 .AddSingleton<EventSystem>()
                 .Replace(new ServiceDescriptor(typeof(IWorld), _ => world!._gameWorld, ServiceLifetime.Singleton))
-                .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => world!._time, ServiceLifetime.Singleton))
+                .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => world?._time ?? TimeProvider.System, ServiceLifetime.Singleton)) // the queue asks for it while the world is being built
                 .AddSingleton<IInterceptor>(writeFailures)
                 .BuildServiceProvider();
             world = new World(services) { _writeFailures = writeFailures };

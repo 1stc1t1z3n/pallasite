@@ -192,9 +192,8 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (notify) player.SendChatCommand("CloseSafebox");
     }
 
-    private static bool CanStart(PlayerEntity p) =>
-        p.CanKeepTrade && p.Trade is null && p.Shop is null && !p.SashWindow.IsOpen && p.PendingTrades == 0 &&
-        !p.RewardPending && p.OwnShop is null && p.Visiting is null;
+    /// <summary>The shared list of "why not now" (the storage's own window and its NPC's dialog do not count); the module keeps its own text</summary>
+    private static bool CanStart(PlayerEntity p) => p.WhyNot(Activity.Storage) is null;
 
     private static bool Near(PlayerEntity player, IEntity npc) =>
         npc.Map == player.Map && player.DistanceTo(npc) <= MAX_DISTANCE;
@@ -282,6 +281,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
             }
 
             if (epoch != _epoch) return;
+            if (p.WhyNot(Activity.Storage) is not null) // the reads took time: a market request or a yang unit may have begun
+            {
+                Close(p);
+                return;
+            }
+
             _settings = settings;
             Load(items);
             _state = State.Open;

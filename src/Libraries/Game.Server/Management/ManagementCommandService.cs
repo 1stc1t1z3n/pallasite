@@ -67,7 +67,7 @@ public sealed partial class ManagementCommandService : BackgroundService
         }
 
         _realm = configuration["Management:Realm"] is { Length: > 0 } r ? r : "realm";
-        _channel = int.TryParse(configuration["Management:Commands:ChannelId"], out var c) && c > 0 ? c : 1;
+        _channel = Channels.ChannelInfo.From(configuration, null).Id; // Hosting:ChannelId, or the old key
         _owner = $"{_realm}:{_channel}"; // stable across restarts: after one, the instance finds its own commands
         _othersAfter = TimeSpan.FromMinutes(int.TryParse(configuration["Management:Commands:RecoverOthersAfterMinutes"], out var after) && after > 0 ? after : 10);
         _maxPerHourPerType = int.TryParse(configuration["Management:Commands:MaxPerHourPerType"], out var perType) && perType > 0 ? perType : 200;

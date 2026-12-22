@@ -11,6 +11,13 @@ public class WriteBehindOptions
     [System.ComponentModel.DataAnnotations.Range(0, 600)]
     public int StopSeconds { get; set; } = 30;
 
+    /// <summary>
+    /// Seconds (0 to 3600; 0 turns the line off) the oldest change may wait before the log says the queue is late (and again when it has caught up).
+    /// Normal is well under a second.
+    /// </summary>
+    [System.ComponentModel.DataAnnotations.Range(0, 3600)]
+    public int LagWarningSeconds { get; set; } = 30;
+
     /// <summary>Seconds the services that stop before the queue may take; the host's shutdown time is the two together</summary>
     public const int OthersSeconds = 30;
 }

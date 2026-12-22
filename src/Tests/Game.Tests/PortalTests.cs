@@ -29,15 +29,6 @@ public sealed class PortalTests : IDisposable
     private const int THERE = 70_000;
     private const int RADIUS = 300;
 
-    /// <summary>All free but for the ground from 90,000 on</summary>
-    private sealed class Ground : IMapAttributeProvider, IMapAttributeSet
-    {
-        public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth, uint mapHeight,
-            CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
-
-        public EMapAttributes GetAttributesAt(Coordinates coords) => coords.X >= 90_000 ? EMapAttributes.BLOCK : EMapAttributes.NONE;
-    }
-
     private sealed class Lines(List<string> lines) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
@@ -47,10 +38,14 @@ public sealed class PortalTests : IDisposable
             Func<TState, Exception?, string> formatter) => lines.Add(formatter(state, exception));
     }
 
-    private readonly TickWorld _tick = new(0, 0, ground: new Ground());
+    private readonly TickWorld _tick = new(0, 0, ground: at => at.X >= 90_000 ? EMapAttributes.BLOCK : EMapAttributes.NONE);
     private uint _nextId = 100;
 
-    public PortalTests() => ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp
+    public PortalTests()
+    {
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1; // somebody serves the destination of a warp
+        Options.WarpSeconds = 0; // the waits have their own tests
+    }
 
     public void Dispose() => _tick.Dispose();
 
@@ -99,7 +94,7 @@ public sealed class PortalTests : IDisposable
     private void WalkTo(PlayerEntity player, int x, int y = Y)
     {
         player.Goto(x, y, _tick.Now);
-        for (var i = 0; i < 1_000 && player.State == EEntityState.MOVING; i++) _tick.Tick(50);
+        for (var i = 0; i < 2_000 && player.State == EEntityState.MOVING; i++) _tick.Tick(50);
         _tick.Tick();
     }
 
@@ -144,7 +139,7 @@ public sealed class PortalTests : IDisposable
     [InlineData(EEntityType.WARP, "gate 9000000 700", false)] // no map
     public void AnOpenPortal_HasADestinationWhereOneCanStand(EEntityType type, string name, bool open)
     {
-        (Stands(type, name).Portal is not null).Should().Be(open);
+        (Portal.Open(Stands(type, name), Real, _tick.Get<IServiceProvider>(), new Lines([])) is not null).Should().Be(open);
         _tick.LoggedErrors.Should().Be(0);
     }
 
@@ -303,12 +298,13 @@ public sealed class PortalTests : IDisposable
     }
 
     [Theory]
-    [InlineData("shop")]
-    [InlineData("trade written")]
-    [InlineData("market")]
-    [InlineData("reward")]
-    [InlineData("dialog")]
-    public void WithSomethingOpen_Refused(string what)
+    [InlineData("shop", false)]
+    [InlineData("dialog", false)]
+    [InlineData("trade written", true)]
+    [InlineData("market", true)]
+    [InlineData("reward", true)]
+    [InlineData("price of a journey", true)]
+    public void WithSomethingOpen_OrBeingWritten_Refused(string what, bool busy)
     {
         Stands();
         var player = Player();
@@ -318,10 +314,11 @@ public sealed class PortalTests : IDisposable
             case "trade written": player.PendingTrades = 1; break;
             case "market": player.MarketBusy = true; break;
             case "reward": player.RewardPending = true; break;
+            case "price of a journey": player.BeginPaying(); break;
             default: player.CurrentQuest = Substitute.For<IQuest>(); break;
         }
 
-        Refused(player, Pallasite.Game.Texts.Travel.CloseWindow);
+        Refused(player, busy ? Pallasite.Game.Texts.Travel.Busy : Pallasite.Game.Texts.Travel.CloseWindow);
     }
 
     [Theory]
@@ -340,6 +337,10 @@ public sealed class PortalTests : IDisposable
             player.WhyNotTravel(afterFight: true)!.Value.Should().Be((Pallasite.Game.Texts.Travel.InAFight, 10));
             player.TryTravel(THERE, THERE, afterFight: true).Should().BeFalse();
             player.WarpTo.Should().BeNull();
+        }
+
+        foreach (var player in new[] { hurt, striker })
+        {
             WalkTo(player, X);
             Travelled(player).Should().BeTrue();
         }
@@ -365,6 +366,156 @@ public sealed class PortalTests : IDisposable
         WalkTo(one, X + 1_000);
         WalkTo(one, X);
         Travelled(one).Should().BeTrue("nobody of the other guild is there");
+    }
+
+    [Fact]
+    public void WhoJustArrived_WaitsForTheNextWarp_ByAPortalOrAnNpc()
+    {
+        Options.WarpSeconds = 5;
+        Stands(EEntityType.WARP);
+        var player = Player(X + 400); // as an arrival beside the way back
+
+        WalkTo(player, X + 200);
+        player.WarpTo.Should().BeNull();
+        Texts(player).Should().ContainSingle().Which.Should().Be(Pallasite.Game.Texts.Travel.TooSoon.Format(player.Language, 5));
+        player.TryTravel(THERE, THERE).Should().BeFalse();
+        for (var i = 0; i < 5; i++) _tick.Tick(1_000);
+        player.WarpTo.Should().BeNull("he has to walk out first");
+
+        WalkTo(player, X + 400);
+        WalkTo(player, X + 200);
+        player.WarpTo.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void InsideAMap_TheWaitIsShort()
+    {
+        Options.WarpSeconds = 5;
+        Stands();
+        Stands(name: "back 500 500", x: THERE + 310, y: THERE);
+        var player = Player(X + 310);
+
+        WalkTo(player, X + 290);
+        Travelled(player).Should().BeTrue("the wait of a warp is not for it");
+        player.WhyNotTravel(inside: true)!.Value.Should().Be((Pallasite.Game.Texts.Travel.TooSoon, 1));
+        _tick.Tick(1_000);
+        player.WhyNotTravel(inside: true).Should().BeNull();
+    }
+
+    [Fact]
+    public void AMapThatNobodyServes_IsSaidOnceAMinute()
+    {
+        var world = _tick.World;
+        var remote = new RemoteMap(world, "far_map", new Coordinates(), 1, 1);
+        var maps = (Pallasite.Core.Utils.Grid<IMap>)typeof(World).GetField("_world", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!;
+        maps.Set(0, 0, remote);
+        var (one, other) = (Player(), Player());
+
+        one.TryTravel(100, 100).Should().BeFalse();
+        var said = remote.NextDownLog;
+        said.Should().BeGreaterThan(TimeSpan.Zero);
+        _tick.Tick(1_000);
+        other.TryTravel(100, 100).Should().BeFalse();
+        remote.NextDownLog.Should().Be(said, "no second line");
+        Texts(other).Should().Equal(Pallasite.Game.Texts.Travel.CannotTravel.Format(other.Language));
+        for (var i = 0; i < 60; i++) _tick.Tick(1_000);
+        other.TryTravel(100, 100).Should().BeFalse();
+        remote.NextDownLog.Should().BeGreaterThan(said);
+        (one.WarpTo ?? other.WarpTo).Should().BeNull();
+    }
+
+    [Fact]
+    public void WhoIsPushedOnAPortal_IsNotTaken_NorByHisNextStep()
+    {
+        Stands();
+        var player = Player(X + 500);
+
+        player.Push(X + 1_500, Y, 300).Should().BeTrue();
+        player.PositionX.Should().BeLessThanOrEqualTo(X + RADIUS, "the push ends inside the radius");
+        _tick.Tick(50);
+        WalkTo(player, X);
+        Travelled(player).Should().BeFalse();
+
+        WalkTo(player, X + 1_000);
+        WalkTo(player, X);
+        Travelled(player).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ThePriceOfAJourney_IsAScope_ThatEndsAlsoWithAnErrorAsync()
+    {
+        var player = Player();
+        async Task PayAsync(bool fails)
+        {
+            using (player.BeginPaying())
+            {
+                await Task.Yield();
+                player.TravelPaying.Should().BeTrue();
+                FluentActions.Invoking(player.BeginPaying).Should().Throw<InvalidOperationException>();
+                player.TryTravel(THERE, THERE).Should().BeFalse("it closes before the travel");
+                if (fails) throw new IOException("the database is down");
+            }
+        }
+
+        await FluentActions.Awaiting(() => PayAsync(true)).Should().ThrowAsync<IOException>();
+        player.TravelPaying.Should().BeFalse();
+        await PayAsync(false);
+        player.TryTravel(THERE, THERE).Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithAYangUnitOfUnknownOutcome_Refused()
+    {
+        var player = Player();
+        player.BeginYang();
+        player.WhyNotTravel()!.Value.Text.Should().BeSameAs(Pallasite.Game.Texts.Travel.Busy);
+        player.EndYang();
+        player.WhyNotTravel().Should().BeNull();
+    }
+
+    [Fact]
+    public void AnNpc_TakesNobodyToAMapThatIsOnlyCopied()
+    {
+        var player = Player();
+        typeof(PlayerEntity).GetField("_onlyCopied", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(player, new Copied());
+
+        player.TryTravel(THERE, THERE).Should().BeFalse();
+
+        player.WarpTo.Should().BeNull();
+        Texts(player).Should().Equal(Pallasite.Game.Texts.Travel.CannotTravel.Format(player.Language));
+    }
+
+    [Fact]
+    public void APortalThatLeavesTheMap_TakesNobody()
+    {
+        var portal = Stands();
+        _tick.World.SpawnEntity(portal); // placed twice: it is in the list once
+        _tick.Tick();
+        _tick.World.DespawnEntity(portal);
+        _tick.Tick();
+        var player = Player();
+
+        WalkTo(player, X);
+
+        Travelled(player).Should().BeFalse();
+    }
+
+    private sealed class Copied : IOnlyCopied
+    {
+        public bool IsOnlyCopied(string mapName) => mapName == "test_map";
+    }
+
+    [Fact]
+    public void APortalToAMapThatIsOnlyCopied_StaysClosed()
+    {
+        var services = Substitute.For<IServiceProvider>();
+        services.GetService(typeof(IOnlyCopied)).Returns(new Copied());
+        var lines = new List<string>();
+
+        Portal.Open(Stands(EEntityType.WARP), Real, services, new Lines(lines)).Should().BeNull();
+        lines.Should().ContainSingle().Which.Should().Contain("test_map only exists to be copied");
+        Portal.Open(Stands(), Real, services, new Lines(lines)).Should().NotBeNull("a GOTO is of who is inside");
     }
 
     [Fact]

@@ -83,6 +83,8 @@ public class WorldTests : IAsyncLifetime
             {
                 var mock = Substitute.For<ICacheManager>();
                 mock.KeysAsync("maps:*").Returns(returnThis);
+                mock.KeysAsync("ch1:maps:*").Returns([]);
+                mock.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(true); // the claim of a map
                 mock.Shared.KeysAsync(Arg.Any<string>()).Returns([]);
                 mock.Subscribe().Returns(Substitute.For<IRedisSubscriber>());
                 return mock;

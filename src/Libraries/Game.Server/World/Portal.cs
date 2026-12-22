@@ -14,17 +14,29 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.World;
 
 /// <summary>
+/// The maps that nobody walks into, because a dungeon makes copies of them: no portal opens to one and no NPC takes anybody there. The
+/// dungeons register it, whole before the first tick, when the portals enter their maps; without it there is none
+/// </summary>
+internal interface IOnlyCopied
+{
+    bool IsOnlyCopied(string mapName);
+}
+
+/// <summary>
 /// Where a portal (CT-09, docs/design/portals.md) takes who steps on it. A <c>WARP</c> goes to a point of the world, with the
 /// reconnection of every warp; a <c>GOTO</c> to a point of its own map, as a move. Read once, when the portal comes on its map; one whose
 /// destination is no good has none and does nothing
 /// </summary>
-internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Empire, int Radius)
+internal sealed partial record Portal(MonsterEntity Stands, EEntityType Kind, int X, int Y, EEmpire Empire, int Radius)
 {
     private const int NameUnit = 100;
 
-    public bool Contains(int portalX, int portalY, int x, int y)
+    private readonly int _atX = Stands.PositionX, _atY = Stands.PositionY; // it does not walk
+
+    /// <summary>The point is inside its radius</summary>
+    public bool Contains(int x, int y)
     {
-        long dx = portalX - x, dy = portalY - y;
+        long dx = _atX - x, dy = _atY - y;
         return dx * dx + dy * dy <= (long)Radius * Radius;
     }
 
@@ -68,6 +80,10 @@ internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Em
             {
                 problem = $"no map is at its destination {worldX}|{worldY}";
             }
+            else if (proto.Type == EEntityType.WARP && services.GetService<IOnlyCopied>()?.IsOnlyCopied(target.Name) == true)
+            {
+                problem = $"{target.Name} only exists to be copied: one comes in by its guard";
+            }
             else if (target is Map here && here.IsAttr(new Coordinates((uint)worldX, (uint)worldY), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
             {
                 problem = $"its destination {worldX}|{worldY} on {here.Name} is blocked ground";
@@ -76,7 +92,7 @@ internal sealed partial record Portal(EEntityType Kind, int X, int Y, EEmpire Em
             {
                 // the ground of a map of another process is not known here: the player arrives, as with every warp
                 var options = services.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
-                return new Portal(proto.Type, (int)worldX, (int)worldY, proto.Empire, options.Radius);
+                return new Portal(entity, proto.Type, (int)worldX, (int)worldY, proto.Empire, options.Radius);
             }
         }
 

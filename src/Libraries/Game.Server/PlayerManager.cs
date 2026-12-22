@@ -141,8 +141,9 @@ public class PlayerManager : IPlayerManager
             Iq = job.Iq,
             Dx = job.Dx,
             Ht = job.Ht,
-            Health = job.StartHp,
-            Mana = job.StartSp,
+            // full: the maximum of the class at level 1, with no equipment (PlayerEntity.RecalculateMaxHpSp)
+            Health = job.StartHp + job.HpPerHt * job.Ht,
+            Mana = job.StartSp + job.SpPerIq * job.Iq,
             Empire = empire,
             Slot = (byte)existingPlayers.Length,
             BodyPart = appearance

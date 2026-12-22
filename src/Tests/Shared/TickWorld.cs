@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Combat;
@@ -81,11 +82,11 @@ internal sealed class TickWorld : IDisposable
     /// <param name="dice">Every roll of the game, instead of the crypto one</param>
     /// <param name="mobAttack">The monsters' attack motion, with the run of <paramref name="spreadMobs"/> (none: they hit every 2 s)</param>
     /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
-    /// <param name="ground">The attributes of the map (none: it has none, all of it is free)</param>
+    /// <param name="ground">The map attributes of every cell (walls, zones without PvP); none: all of it free</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
-        IMapAttributeProvider? ground = null)
+        Func<Coordinates, EMapAttributes>? ground = null, IGuildManager? guilds = null)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -134,6 +135,8 @@ internal sealed class TickWorld : IDisposable
             {
                 var mock = Substitute.For<ICacheManager>();
                 mock.KeysAsync("maps:*").Returns(returnThis);
+                mock.KeysAsync("ch1:maps:*").Returns([]);
+                mock.SetIfAbsentAsync(Arg.Any<string>(), Arg.Any<object>(), Arg.Any<TimeSpan>()).Returns(true); // the claim of a map
                 mock.Subscribe().Returns(Substitute.For<IRedisSubscriber>());
                 return mock;
             }, ServiceLifetime.Singleton))
@@ -176,15 +179,14 @@ internal sealed class TickWorld : IDisposable
             .AddSingleton(Substitute.For<IHostEnvironment>())
             .AddSingleton<IServerBase>(provider => new FakeServer(provider.GetRequiredService<ServerClock>()))
             .AddSingleton<ILoggerProvider>(_logs); // after AddCoreServices: it clears the providers before it
+        if (guilds is not null) collection.Replace(ServiceDescriptor.Singleton(guilds));
         if (items is not null) collection.Replace(ServiceDescriptor.Singleton(items));
         if (dice is not null) collection.Replace(ServiceDescriptor.Singleton(dice));
-        if (spreadMobs || mobAttack is not null)
+        if (spreadMobs || mobAttack is not null || ground is not null)
         {
             collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun(mobAttack)));
-            collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround()));
+            collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround(ground)));
         }
-
-        if (ground is not null) collection.Replace(ServiceDescriptor.Singleton(ground));
 
         var services = collection.BuildServiceProvider();
         _services = services;
@@ -322,12 +324,12 @@ internal sealed class FakeRun(Animation? attack = null) : IAnimationManager
 }
 
 /// <summary>Ground with attributes, all of it free to walk on</summary>
-internal sealed class FakeOpenGround : IMapAttributeProvider, IMapAttributeSet
+internal sealed class FakeOpenGround(Func<Coordinates, EMapAttributes>? ground = null) : IMapAttributeProvider, IMapAttributeSet
 {
     public Task<IMapAttributeSet?> GetAttributesAsync(string mapName, Coordinates position, uint mapWidth,
         uint mapHeight, CancellationToken cancellationToken = default) => Task.FromResult<IMapAttributeSet?>(this);
 
-    public EMapAttributes GetAttributesAt(Coordinates coords) => EMapAttributes.NONE;
+    public EMapAttributes GetAttributesAt(Coordinates coords) => ground?.Invoke(coords) ?? EMapAttributes.NONE;
 }
 
 /// <summary>Counts what is logged at Error or above, or with an exception, whatever the category</summary>

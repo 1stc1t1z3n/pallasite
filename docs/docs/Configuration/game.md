@@ -113,6 +113,8 @@ Section: `Game:Battle`
 |---|---|---|---|---|---|
 |`MobDamageRate`|`int`|`100`|`false`|`150`|Percent of every monster hit on a player, applied first in the attack bonus, before the element resistance. Same as the original's `mob_dam` event flag: change it for an event; a configuration reload applies at once. Cannot be negative: the start fails, and a reload with a negative value is refused with a warning, keeping the previous rate|
 |`MobAttackSpeed`|`bool`|`true`|`false`|`false`|A monster hits at the pace of its attack motion: the mean length of its `NORMAL_ATTACK` motions (weighted by the 4th column of its motion list, as the client picks one) × 100 / its mob_proto attack speed, the time the client takes to play the blow, kept between 0.25 and 5 s (the start counts the ones kept at a bound in one warning). A monster without a usable attack motion hits every 2 s, and the start counts those in one warning. `false`: every monster hits every 2 s. A reload applies from each monster's next hit. After a stall it hits once, not the hits it missed|
+|`MaxKnockbackUnits`|`int`|`1000`|`false`|`1000`|The longest knockback of a player victim the server takes from the client's claim, in game units (100 to 2500). The end is always the server's: it marches the free ground from its own place of the victim along the line, and stops at the claim, at this length, at a wall, a safe zone or the entry of a copy. A longer claim is cut (debug log). Read at start|
+|`MaxKnockbackMonsterUnits`|`int`|`1300`|`false`|`1300`|The same for a monster victim (100 to 2500). Read at start|
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
 |`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
 |`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
@@ -120,7 +122,8 @@ Section: `Game:Battle`
 |`MonsterSkills:Enabled`|`bool`|`false`|`false`|`true`|The monsters of `MonsterSkills:Monsters` use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
 |`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|Seconds between the motion of a skill and its blow when the row has none and the monster's motion file has no blow time|
 |`MonsterSkills:FallbackCooldownSeconds`|`double`|`4`|`false`|`4`|Cooldown when the skill's row in `skilltable.txt` has no formula for it|
-|`MonsterSkills:Monsters:<id>`|`object`|none|`false`|`{"Slot":0,"FirstUseMinSeconds":2,"FirstUseMaxSeconds":4,"ChancePercent":100,"WarningSeconds":0,"StunSeconds":0}`|One row for each monster that uses its skill, by the monster's id: the slot (0 to 4) of its skill in the mob_proto, the first use after the fight begins (seconds, at random between the two), the chance each time it is ready, the warning (0: from the motion file, else the fallback) and the stun of the main target (0: none). The skill, its level, radius, damage and cooldown come from the data|
+|`MonsterSkills:PushCooldownSeconds`|`double`|`1`|`false`|`1`|A player is pushed by a boss at most once in this many seconds (0 to 60)|
+|`MonsterSkills:Monsters:<id>`|`object`|none|`false`|`{"Slot":0,"FirstUseMinSeconds":2,"FirstUseMaxSeconds":4,"ChancePercent":100,"WarningSeconds":0,"StunSeconds":0,"PushUnits":0}`|One row for each monster that uses its skill, by the monster's id: the slot (0 to 4) of its skill in the mob_proto, the first use after the fight begins (seconds, at random between the two), the chance each time it is ready, the warning (0: from the motion file, else the fallback) the stun of the main target (0: none) and `PushUnits`, how far the blow throws every victim away from the boss (0: not at all, up to 1000; see the push in the design document). The skill, its level, radius, damage and cooldown come from the data|
 |`RefusedAttacksToKick`|`int`|`10`|`false`|`20`|normal hits refused as out of reach by more than `AttackAbuseMargin` that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it, and the counter loses a correction's worth every 10 s. Above `0`|
 |`AttackAbuseMargin`|`int`|`500`|`false`|`300`|how far past the reach of a normal hit (300, or 115 % of a melee monster's range) a refused hit starts to count as abuse. Closer it is only dropped, as the original drops a hit on a far victim: a target that ran off while the client lags lands there. Cannot be negative|
 |`FastAttacksToKick`|`int`|`50`|`false`|`100`, `0`|hits refused as too fast (the original's attack speed check) that close the connection, on the movement's abuse counter: each is worth 1/this of what closes it. 50, as the original's limit. `0`: never closes it, only logs a warning every 50 such hits, as the original's European locales|
@@ -174,7 +177,29 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |---|---|---|---|---|---|
 |`Radius`|`int`|`300`|`false`|`300`|how near to a portal a player has to walk for it to take him, in world units. 1 to 1000. Many arrivals of the usual data are 400 units from the portal back: with more than 300 a player starts inside it and has to walk out first|
 |`FightSeconds`|`int`|`10`|`false`|`0`, `10`|seconds after a hit given or taken, of a player or a monster, in which no NPC takes a player to another place. The portals do not ask it. 0 to 600|
+|`WarpSeconds`|`int`|`5`|`false`|`5`|seconds a player has to be in the world before a portal or an NPC takes him to another map. 0 to 600|
+|`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
+
+### Channels
+
+Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With
+several, each process runs one channel (`Hosting:ChannelId`), and every process of the realm reads the same list.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Id`|`int`||`true`|`1`|1 to 99, not repeated. The client is told this number when it enters the game|
+|`Name`|`string`||`true`|`CH1`|1 to 32 characters; the management status shows it|
+|`Host`|`string`||`false`|`play.example.com`|where the client reaches the channel; the release tools write it in the manifest and in the client's list|
+|`Port`|`int`|`0`|`false`|`13002`|the entry of the channel: where the clients come in. A channel of several cores shares one `Hosting:ChannelId`, and only one listens here; the others start and say so in the log. The server warns, 30 seconds after the start, if no core of the channel has registered a map on this port|
+|`MaxPlayers`|`int`|`500`|`false`|`500`|players at which the channel says it is full (used by the next step)|
+|`BusyPercent`|`int`|`70`|`false`|`70`|percent of `MaxPlayers` at which it says it is busy (used by the next step)|
+
+Each channel keeps its own keys in the shared cache: `ch<id>:maps:<map>` and the topic `ch<id>:maps`, so two channels on one cache do not
+overwrite each other's maps. Channel 1 also writes and reads the old `maps:<map>` and `maps`, so a process of the version before channels
+and one after can run together while a realm is upgraded; `Hosting:LegacyMapKeys` `false` turns that off, once every process runs this version.
+A process also claims each map it holds as `ch<id>:owner:<map>`: a second process of the channel that holds the same map stops at the start (a crashed one frees it in 30 s).
+**One cache for one realm, with a password:** whoever can write in it decides where the clients are sent. What the whole realm shares (accounts, friends, guilds, the shout) is not prefixed.
 
 ### Dungeons
 
@@ -188,6 +213,18 @@ Section: `Game:Dungeons`
 |`MaxWaitingPerOwner`|`int`|`1`|`false`|`1`|copies of one owner (a party) that no player has entered yet; a new one is refused until one of them has its first player. 1 to 10|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
+
+### Respawn
+
+Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Dynamic`|`bool`|`false`|`false`|`true`|monsters come back sooner when few of the map's stand. Off: the times of the spawn point files, to the millisecond|
+|`MinFactor`|`double`|`0.3333`|`false`|`0.5`|the lowest share of a spawn point's time a monster takes to come back. 0.1 to 1 (nothing under a tenth: the rate would be ten times as fast)|
+|`DynamicMaps`|`object`|`{}`|`false`|`{ "metin2_map_a1": { "Enabled": false } }`|by map name: `Enabled` switches it on or off for that map, `MinFactor` gives it another floor. A value that is left out follows the general one|
+
+A `MinFactor` out of bounds, or a map entry without a name, stops the start with the name of the key. A name that is no map of this server is warned at the start. The settings are read when the maps are made, at the start.
 
 ### Guild
 

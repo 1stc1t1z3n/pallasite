@@ -95,9 +95,6 @@ public sealed class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
-    /// <summary>Where this portal takes who steps on it; null for everything else, and for a portal that is closed</summary>
-    internal Portal? Portal { get; set; }
-
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
     private ServerTimestamp? _diedAt;
@@ -598,6 +595,7 @@ public sealed class MonsterEntity : Entity
             Group.Monsters.Remove(this);
             if (Group.Monsters.Count == 0)
             {
+                (Map as Map)?.Left(Group); // the whole group leaves the count now, before its respawn is set
                 (Map as Map)?.EnqueueGroupRespawn(Group);
             }
         }

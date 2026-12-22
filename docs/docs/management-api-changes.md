@@ -6,6 +6,12 @@ routes and new fields are not, so a client should ignore the fields it does not 
 
 **A PR that breaks a route adds its own entry at the top:** the route, what a client must send or expect now, and the PR.
 
+## The health answer says how old the oldest unsaved change is (PR 105)
+
+Nothing breaks: `GET /health` of the game has a new last field, `WriteQueueOldestSeconds` (a number, `0` when nothing waits), next to `WriteQueueLength`.
+A client that does not know it ignores it. It is the number to alert on: a queue that is long but young is a burst, one that is old is a database that
+does not keep up (see `Configuration/write-behind.md`).
+
 ## The owner's personal data asks for the password (PR 76)
 
 | | |
