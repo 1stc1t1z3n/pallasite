@@ -10,7 +10,7 @@ public static class ServiceExtensions
     public static IServiceCollection AddGameCommands(this IServiceCollection services)
     {
         services.AddPallasiteCaching();
-        services.AddOptions<GameCommandOptions>().BindConfiguration(GameCommandOptions.CONFIG_SECTION);
+        services.AddOptions<GameCommandOptions>().BindOptions(GameCommandOptions.CONFIG_SECTION);
         services.AddLoadable<ICommandManager, CommandManager>();
         return services;
     }

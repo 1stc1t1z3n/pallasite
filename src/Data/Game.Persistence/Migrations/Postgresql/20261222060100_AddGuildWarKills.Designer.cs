@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 [DbContext(typeof(PostgresqlGameDbContext))]
-[Migration("20261222050100_AddGuildWarKills")]
-partial class _20261222050100_AddGuildWarKills
+[Migration("20261222060100_AddGuildWarKills")]
+partial class _20261222060100_AddGuildWarKills
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1078,7 +1078,8 @@ partial class _20261222050100_AddGuildWarKills
 
                 b.HasKey("Id");
 
-                b.HasIndex("AccountId", "Position");
+                b.HasIndex("AccountId", "Position")
+                    .IsUnique();
 
                 b.ToTable("StorageItems");
             });

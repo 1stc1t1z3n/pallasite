@@ -11,8 +11,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
 [DbContext(typeof(SqliteGameDbContext))]
-[Migration("20261222050100_AddGuildWarKills")]
-partial class _20261222050100_AddGuildWarKills
+[Migration("20261222052743_AddStorageCellIndex")]
+partial class _20261222052743_AddStorageCellIndex
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -191,22 +191,13 @@ partial class _20261222050100_AddGuildWarKills
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("current_timestamp");
 
-                b.Property<uint>("Draws")
-                    .HasColumnType("INTEGER");
-
                 b.Property<uint>("Experience")
                     .HasColumnType("INTEGER");
 
                 b.Property<uint>("Gold")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("LadderPoints")
-                    .HasColumnType("INTEGER");
-
                 b.Property<byte>("Level")
-                    .HasColumnType("INTEGER");
-
-                b.Property<uint>("Losses")
                     .HasColumnType("INTEGER");
 
                 b.Property<ushort>("MaxMemberCount")
@@ -224,9 +215,6 @@ partial class _20261222050100_AddGuildWarKills
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
                     .HasDefaultValueSql("current_timestamp");
-
-                b.Property<uint>("Wins")
-                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -315,68 +303,6 @@ partial class _20261222050100_AddGuildWarKills
                 b.HasKey("GuildId", "Position");
 
                 b.ToTable("GuildRanks");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
-            {
-                b.Property<uint>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime>("DeclaredAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<uint>("DeclaredBy")
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime?>("EndedAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime?>("EndsAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<DateTime>("ExpiresAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<uint>("GuildAId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<uint>("GuildBId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("KillsA")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("KillsB")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("ScoreA")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("ScoreB")
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime?>("StartsAt")
-                    .HasColumnType("TEXT");
-
-                b.Property<byte>("Status")
-                    .HasColumnType("INTEGER");
-
-                b.Property<byte>("Type")
-                    .HasColumnType("INTEGER");
-
-                b.Property<uint?>("WinnerId")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("GuildBId");
-
-                b.HasIndex("Status");
-
-                b.HasIndex("GuildAId", "GuildBId");
-
-                b.ToTable("GuildWars");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>
@@ -1058,7 +984,8 @@ partial class _20261222050100_AddGuildWarKills
 
                 b.HasKey("Id");
 
-                b.HasIndex("AccountId", "Position");
+                b.HasIndex("AccountId", "Position")
+                    .IsUnique();
 
                 b.ToTable("StorageItems");
             });
@@ -1163,25 +1090,6 @@ partial class _20261222050100_AddGuildWarKills
                     .IsRequired();
 
                 b.Navigation("Guild");
-            });
-
-        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Guilds.GuildWar", b =>
-            {
-                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildA")
-                    .WithMany()
-                    .HasForeignKey("GuildAId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Pallasite.Game.Persistence.Entities.Guilds.Guild", "GuildB")
-                    .WithMany()
-                    .HasForeignKey("GuildBId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("GuildA");
-
-                b.Navigation("GuildB");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.Item", b =>

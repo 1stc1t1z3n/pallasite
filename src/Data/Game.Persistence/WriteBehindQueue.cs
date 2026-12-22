@@ -673,7 +673,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 _maybeLanded |= _commitStarted;
                 _logger.LogError(e, "Write-behind batch of {Items} items and {Players} players failed (attempt {Attempt})",
                     _changes.Items.Count, _changes.Players.Count, attempt);
-                if (attempt >= MAX_ATTEMPTS && await DatabaseAnswersAsync(token))
+                // a cell taken twice cannot be written by trying again: the units go alone at once, and the one that took it is refused
+                if (IsCellTakenTwice(e) || (attempt >= MAX_ATTEMPTS && await DatabaseAnswersAsync(token)))
                 {
                     await WriteUnitsAloneAsync(token);
                     return;
@@ -718,6 +719,15 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                     {
                         await Task.Delay(RetryBaseDelay * AloneDelays[attempt - 1], token);
                         continue;
+                    }
+
+                    if (IsCellTakenTwice(e) && HasStorageExpectations(unit))
+                    {
+                        // two processes met in one storage cell (the lock of the account had run out): this unit lost, as the
+                        // check before the write would have said. Its session goes on; the window reopens from the database.
+                        _logger.LogWarning("Write-behind refused a storage unit: another unit has its cell");
+                        unit.Done?.TrySetException(new StorageConflictException());
+                        break;
                     }
 
                     if (e is DbUpdateException || await DatabaseAnswersAsync(token))
