@@ -52,9 +52,14 @@ public static class EconomyMeter
     /// <summary>The reasons whose yang or items cannot be told one by one: what a flow moves between two players</summary>
     public static bool IsTransfer(MoveReason reason) => reason is MoveReason.Trade or MoveReason.PrivateShop;
 
-    /// <summary>The ground is part of the supply: what moves to it and from it (by a player) is neither made nor destroyed</summary>
-    public static bool IsGround(MoveReason reason) =>
-        reason is MoveReason.Dropped or MoveReason.PickedUp or MoveReason.YangDropped or MoveReason.YangPickedUp;
+    /// <summary>
+    /// The reasons that only move or reshape what exists, so they are neither made nor destroyed (and a player cannot make the
+    /// gross numbers grow with them): the ground (the ground is part of the supply) and the stacks and the storage of the account.
+    /// One list: the ledger leaves these out
+    /// </summary>
+    public static bool IsMoveOnly(MoveReason reason) => reason is
+        MoveReason.Dropped or MoveReason.PickedUp or MoveReason.YangDropped or MoveReason.YangPickedUp
+        or MoveReason.StackMerged or MoveReason.StackSplit or MoveReason.StorageDeposit or MoveReason.StorageWithdraw;
 
     private static int Slot(MoveReason reason) => (uint)reason < Slots ? (int)reason : 0;
 

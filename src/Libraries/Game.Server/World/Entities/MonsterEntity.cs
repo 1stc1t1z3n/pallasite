@@ -437,10 +437,12 @@ public sealed class MonsterEntity : Entity
         // Finally, drop the items
         foreach (var drop in drops)
         {
-            // todo: if drop is yang, adjust the amount in function below instead of '1'
+            // An item number 1 is yang: its amount is the count the table gave (the pickup credits the amount of the ground item)
             // Like the original: the killer owns item drops for a while; monster gold has no owner.
-            _map.AddGroundItem(drop, PositionX, PositionY, 1, drop.ItemId == 1 ? null : owner.Name);
-            EconomyMeter.Items(MoveReason.MobDrop, drop.Count); // made here: the ground is in the supply
+            var isYang = drop.ItemId == 1;
+            _map.AddGroundItem(drop, PositionX, PositionY, isYang ? drop.Count : 1u, isYang ? null : owner.Name);
+            if (isYang) EconomyMeter.Yang(MoveReason.MobDrop, drop.Count); // made here: the ground is in the supply
+            else EconomyMeter.Items(MoveReason.MobDrop, drop.Count);
         }
 
         // Gold (the original's gold reward): piles around the monster without an owner, like the original

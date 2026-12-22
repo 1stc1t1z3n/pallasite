@@ -84,13 +84,45 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public void Meter_TheGroundAndTheTransfersAreKnownBeforeTheCount()
+    public void Meter_TheMoveOnlyReasonsAndTheTransfersAreKnownBeforeTheCount()
     {
-        EconomyMeter.IsGround(MoveReason.PickedUp).Should().BeTrue();
-        EconomyMeter.IsGround(MoveReason.YangDropped).Should().BeTrue();
-        EconomyMeter.IsGround(MoveReason.MobDrop).Should().BeFalse();
+        EconomyMeter.IsMoveOnly(MoveReason.PickedUp).Should().BeTrue();
+        EconomyMeter.IsMoveOnly(MoveReason.YangDropped).Should().BeTrue();
+        EconomyMeter.IsMoveOnly(MoveReason.StackSplit).Should().BeTrue();
+        EconomyMeter.IsMoveOnly(MoveReason.StorageWithdraw).Should().BeTrue();
+        EconomyMeter.IsMoveOnly(MoveReason.MobDrop).Should().BeFalse();
         EconomyMeter.IsTransfer(MoveReason.Trade).Should().BeTrue();
         EconomyMeter.IsTransfer(MoveReason.PrivateShop).Should().BeTrue();
         EconomyMeter.IsTransfer(MoveReason.ShopBought).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Meter_AnItemOneOnTheGround_IsYang_ForTheTimeItExpires()
+    {
+        var map = NewMap();
+        _player.Map = map;
+        var before = Snapshot.Of(MoveReason.GroundExpired);
+
+        map.AddGroundItem(new ItemInstance { ItemId = 1, Count = 7 }, 0, 0, 7);
+        Tick(map, TimeSpan.FromMinutes(5));
+        await Queue.FlushAsync();
+
+        (Snapshot.Of(MoveReason.GroundExpired) - before).Should().Be(new Snapshot(0, 7, 0, 0));
+    }
+
+    [Fact]
+    public async Task Meter_ASplitAndAJoin_ChangeNothing()
+    {
+        var a = await StackOfAsync(20);
+        await Queue.FlushAsync();
+        var before = (Snapshot.Of(MoveReason.StackSplit), Snapshot.Of(MoveReason.StackMerged));
+
+        (await _player.SplitStackAsync(a, 30, 4)).Should().BeTrue();
+        var split = _player.Inventory.GetItem(30)!;
+        await _player.JoinStacksAsync(split, a, 0);
+        await Queue.FlushAsync();
+
+        (Snapshot.Of(MoveReason.StackSplit) - before.Item1).Should().Be(default(Snapshot));
+        (Snapshot.Of(MoveReason.StackMerged) - before.Item2).Should().Be(default(Snapshot));
     }
 }

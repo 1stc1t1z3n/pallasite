@@ -76,7 +76,7 @@ public sealed partial class WriteBehindQueue
 
     private void Economy(int kind, MoveReason reason, long amount)
     {
-        if (amount <= 0 || EconomyMeter.IsGround(reason)) return;
+        if (amount <= 0 || EconomyMeter.IsMoveOnly(reason)) return;
         _econ[kind * 64 + ((uint)reason < 64 ? (int)reason : 0)] += amount;
         _econPending = true;
     }
