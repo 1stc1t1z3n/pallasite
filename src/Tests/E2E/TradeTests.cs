@@ -1,9 +1,11 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Exchange;
+using Pallasite.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -98,7 +100,7 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
 
         await server.OnTheTickAsync(() => ((Pallasite.Game.World.Entities.PlayerEntity)pb).PositionX += 1_000);
 
-        await a.WaitForAsync<ChatOutcoming>(c => c.Message == "A troca foi cancelada: estão demasiado afastados.", Timeout, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Trade.CancelledTooFar.Format(Language.Pt), Timeout, ct);
         await a.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
         await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
         pa.Inventory.Items.Should().ContainSingle(i => i.ItemId == TestServer.Sword);
