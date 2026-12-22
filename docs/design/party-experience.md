@@ -52,8 +52,8 @@ Monster `E = 1000`, level 50, rates at x1, equal parts unless it says otherwise.
 | two at level 50 | 12 | 1120 | 560 + 560 | 1120 |
 | three at level 50 | 18 | 1180 | 393 x 3 | 1179 |
 | two at level 50, after 30 minutes | 17 | 1170 | 585 + 585 | 1170 |
-| levels 40 and 60, equal parts | 12 | 1120 | 560 x 1.5 = 840; 560 x 0.30 = 168 | 1008 |
-| levels 40 and 60, by level | 12 | 1120 | 448 x 1.5 = 672; 672 x 0.30 = 201 | 873 |
+| levels 40 and 60, equal parts | 12 | 1120 | 560 x 1.5 = 840; 560 x 0.50 = 280 | 1120 |
+| levels 40 and 60, by level | 12 | 1120 | 448 x 1.5 = 672; 672 x 0.50 = 336 | 1008 |
 | two at level 50, one far away or dead | 0 | 1000 | 1000 (the far one is not in the group) | 1000 |
 | two at level 50, one offline | 0 | 1000 | 1000 | 1000 |
 | eight at level 50 | 100 | 2000 | 250 x 8 | 2000 |

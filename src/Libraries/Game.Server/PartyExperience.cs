@@ -36,12 +36,22 @@ internal static class PartyExperience
 
         for (var i = 0; i < levels.Length; i++)
         {
-            var factor = (long)Math.Round(ExperienceConstants.GetExperiencePercentageByLevelDifference(levels[i], monsterLevel) * 100);
+            var factor = ExperienceConstants.GetPercent(levels[i], monsterLevel);
             var weight = byLevel ? Math.Max(levels[i], 1u) : 1;
             var weighted = (long)monsterExp * (100 + Math.Max(bonusPercent, 0)) * weight * factor;
             shares[i] = (int)Math.Min(int.MaxValue, weighted / (100L * sum * 100));
         }
     }
+
+    /// <summary>
+    /// A kill never gives a player more than a tenth of the experience their level needs (BAL-04). Applied to each member's final
+    /// share, after the level factor and the server rate, so the rate cannot be a way around it. Nothing at the last level
+    /// (<paramref name="needed"/> 0: no experience is given there at all).
+    /// </summary>
+    public static int Cap(int exp, uint needed) => needed == 0 ? exp : (int)Math.Min(exp, needed / CapDivisor);
+
+    /// <summary>The cap is this fraction of the level's experience: a tenth</summary>
+    public const int CapDivisor = 10;
 
     /// <summary>The same as an array (for the tests)</summary>
     public static int[] Split(int monsterExp, uint monsterLevel, ReadOnlySpan<uint> levels, int bonusPercent, bool byLevel)

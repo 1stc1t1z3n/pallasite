@@ -622,7 +622,7 @@ public abstract partial class Entity : IEntity
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
-            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleExperience(shares[i]));
+            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i]));
             members[i]!.SendPoints();
             members[i] = null; // the buffer keeps no player
         }
