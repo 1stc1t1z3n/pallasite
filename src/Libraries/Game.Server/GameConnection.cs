@@ -40,6 +40,15 @@ public class GameConnection : Connection, IGameConnection
     /// <summary>The login of this session closed the one that was in the game: the player is told once it entered</summary>
     internal bool ReplacedSession { get; set; }
 
+    private Channels.ChannelState? _counted;
+
+    /// <summary>The login was accepted: this connection counts in the channel until it ends</summary>
+    internal void CountIn(Channels.ChannelState channel)
+    {
+        if (Interlocked.CompareExchange(ref _counted, channel, null) is not null) return;
+        channel.Add();
+    }
+
 
     public GameConnection(IServerBase server, TcpClient client, ILogger<GameConnection> logger,
         IWorld world,
@@ -157,6 +166,7 @@ public class GameConnection : Connection, IGameConnection
 
         await StepAsync("ending the session", EndSessionAsync);
 
+        _counted?.Remove(AccountId, handedOver: WarpPending);
         Server.RemoveConnection(this);
     }
 

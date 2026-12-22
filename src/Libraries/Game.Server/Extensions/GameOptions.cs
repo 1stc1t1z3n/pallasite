@@ -49,7 +49,7 @@ public class GameOptions
     public bool ChannelsAreValid => Channels.Count == 0 ||
         Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
 
-    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
+    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100, ReservedSeconds 0 to 3600";
 
     public RespawnOptions Respawn { get; set; } = new();
 
@@ -134,8 +134,11 @@ public class ChannelEntry
     public int MaxPlayers { get; set; } = 500;
     public int BusyPercent { get; set; } = 70;
 
+    /// <summary>Seconds a place stays for an account that lost its connection while the channel is full (0: none)</summary>
+    public int ReservedSeconds { get; set; } = 120;
+
     public bool IsValid => Id is >= 1 and <= 99 && Name.Length is >= 1 and <= 32 && Port is >= 0 and <= 65535 &&
-                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
+                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100 && ReservedSeconds is >= 0 and <= 3600;
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
