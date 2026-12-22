@@ -302,6 +302,7 @@ public class LoginRequestHandlerTests
         new HostingOptions { MaxLoginFailuresPerAccount = -1 }.LoginLimitsAreValid.Should().BeFalse();
         new HostingOptions { MaxLoginFailuresPerConnection = -1 }.LoginLimitsAreValid.Should().BeFalse();
         new HostingOptions { LoginLockout = TimeSpan.Zero }.LoginLimitsAreValid.Should().BeFalse();
+        new HostingOptions { HandshakeTimeout = TimeSpan.Zero }.LoginLimitsAreValid.Should().BeFalse();
     }
 
     /// <summary>SEC-10: the password never reaches the log, at any level</summary>
