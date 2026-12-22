@@ -144,6 +144,16 @@ Section: `Game:Friends`
 |`RepeatSeconds`|`int`|`300`|`false`|`300`|seconds before a player may ask the same player again after a request that was not answered. The repeat is shown as sent and reaches nobody, so a few accounts cannot keep one player's waiting places full. An answer (yes or no) lifts it|
 |`PresenceSeconds`|`int`|`60`|`false`|`60`|how long a player counts as online in the shared cache without being renewed; each core renews its players every third of it, and a core that dies leaves its players offline after this|
 
+### PrivateShops
+
+Section: `Game:PrivateShops`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`RequiredItem`|`uint`|`0`|`false`|`0`, `71049`|item a player must have in the bag to open a private shop; it is not consumed. `0` asks for none, as the original does|
+|`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
+|`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
+
 ## Jobs
 
 Section: `job` (array, defaults built in)

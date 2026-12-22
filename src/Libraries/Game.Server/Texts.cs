@@ -91,8 +91,84 @@ public static class Texts
         "Storage is not available yet.");
 
     public static readonly Text PrivateShopNotAvailable = new("private-shop.not-available",
-        "As lojas privadas ainda não estão disponíveis.",
-        "Private shops are not available yet.");
+        "A pesquisa de lojas privadas ainda não está disponível.",
+        "The private shop search is not available yet.");
+
+    public static readonly Text ShopCannotOpen = new("private-shop.cannot-open",
+        "Não podes abrir uma loja agora.",
+        "You cannot open a shop now.");
+
+    public static readonly Text ShopDaysUnavailable = new("private-shop.days",
+        "As lojas que ficam abertas offline ainda não estão disponíveis.",
+        "Shops that stay open offline are not available yet.");
+
+    public static readonly Text ShopChequeUnavailable = new("private-shop.cheque",
+        "Os preços em cheques ainda não estão disponíveis.",
+        "Prices in cheques are not available yet.");
+
+    public static readonly Text ShopBadItemCount = new("private-shop.item-count",
+        "Uma loja tem de ter entre 1 e {0} itens.",
+        "A shop must have between 1 and {0} items.");
+
+    public static readonly Text ShopBadSign = new("private-shop.sign",
+        "O nome da loja não é válido: usa até 32 caracteres, sem códigos de texto.",
+        "The shop name is not valid: use up to 32 characters, with no text codes.");
+
+    public static readonly Text ShopNeedsItem = new("private-shop.needs-item",
+        "Precisas de um item especial para abrir uma loja.",
+        "You need a special item to open a shop.");
+
+    public static readonly Text ShopBadItem = new("private-shop.bad-item",
+        "A loja tem um item que não está no teu inventário.",
+        "The shop has an item that is not in your inventory.");
+
+    public static readonly Text ShopItemHeld = new("private-shop.item-held",
+        "Um dos itens está em uso e não pode ser vendido agora.",
+        "One of the items is in use and cannot be sold now.");
+
+    public static readonly Text ShopItemNotAllowed = new("private-shop.item-not-allowed",
+        "Um dos itens não pode ser vendido numa loja.",
+        "One of the items cannot be sold in a shop.");
+
+    public static readonly Text ShopBadPrice = new("private-shop.price",
+        "Cada item precisa de um preço válido, acima de 0 e abaixo do limite de yang.",
+        "Each item needs a valid price, above 0 and below the yang limit.");
+
+    public static readonly Text ShopTooRich = new("private-shop.too-rich",
+        "Com estes preços ficarias com demasiado yang.",
+        "With these prices you would hold too much yang.");
+
+    public static readonly Text ShopTooFast = new("private-shop.too-fast",
+        "Estás a abrir lojas depressa de mais. Espera um pouco.",
+        "You are opening shops too fast. Wait a moment.");
+
+    public static readonly Text ShopTooFar = new("private-shop.too-far",
+        "Estás demasiado longe da loja.",
+        "You are too far from the shop.");
+
+    public static readonly Text ShopCantBuyNow = new("private-shop.cant-buy",
+        "Não podes comprar este item agora.",
+        "You cannot buy this item now.");
+
+    public static readonly Text ShopChanged = new("private-shop.changed",
+        "A loja mudou. Abre-a outra vez para veres os preços de agora.",
+        "The shop changed. Open it again to see the current prices.");
+
+    public static readonly Text ShopSold = new("private-shop.sold",
+        "Vendeste um item por {0} yang.",
+        "You sold an item for {0} yang.");
+
+    public static readonly Text ShopBought = new("private-shop.bought",
+        "Compraste um item por {0} yang.",
+        "You bought an item for {0} yang.");
+
+    public static readonly Text ShopSoldOut = new("private-shop.sold-out",
+        "Vendeste tudo: a loja fechou.",
+        "You sold everything: the shop is closed.");
+
+    public static readonly Text ShopClosedUnsafe = new("private-shop.closed-unsafe",
+        "A loja fechou porque os itens mudaram.",
+        "The shop closed because the items changed.");
 
     // The guild manager: founding a guild and disbanding it (dialogue and the chat lines after the name window)
     public static readonly Text GuildManagerHello = new("guild.manager.hello",
