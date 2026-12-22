@@ -186,11 +186,25 @@ public partial class ItemDropPersistenceTests
         var hold = HoldWrites("INSERT", "Items", fail: true);
         var group = Group(BoxRule.Pct, new BoxEntry(BoxKind.Item, PRIZE, 1, 100), new BoxEntry(BoxKind.Yang, 0, 500, 100));
 
-        var open = _player.OpenBoxAsync(box, group);
-        await ReachedAsync(hold);
-        _player.Player.Gold.Should().Be(1_500u, "the yang of the box is in memory while it is written");
-        // its own write waits behind the box's, and is refused with it: each takes back only what it did
-        var other = gains ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        // in the game every continuation of a player runs on the tick, one at a time; here they would run on the pool and the two takings back
+        // would race on the same number: they are run one at a time, as the tick does
+        var tick = new SerialContext();
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(tick);
+        Task open, other;
+        try
+        {
+            open = _player.OpenBoxAsync(box, group);
+            await ReachedAsync(hold);
+            _player.Player.Gold.Should().Be(1_500u, "the yang of the box is in memory while it is written");
+            // its own write waits behind the box's, and is refused with it: each takes back only what it did
+            other = gains ? _player.PickupAsync(Ground(new ItemInstance { ItemId = 1 }, 300)) : _player.DropGoldAsync(200);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+
         await Task.Delay(100, TestContext.Current.CancellationToken);
         hold.Gate.Set();
 #pragma warning disable VSTHRD003 // the tasks of this test, started above
@@ -199,7 +213,9 @@ public partial class ItemDropPersistenceTests
 #pragma warning restore VSTHRD003
         await StopFailingAsync();
 
+        await Queue.FlushAsync();
         _player.Player.Gold.Should().Be(1_000u, "both were refused: nothing of either is left, nothing is given back twice or lost");
+        (await DbGoldAsync()).Should().Be(_player.Player.Gold, "memory is what the database has: the property that matters");
     }
 
     [Theory]
