@@ -41,6 +41,7 @@ public sealed class EconomyDropsTests : IAsyncDisposable
 
     public EconomyDropsTests()
     {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance); // DropProvider's static reader needs EUC-KR, whatever test runs first
         var experience = Substitute.For<IExperienceManager, ILoadable>();
         experience.GetNeededExperience(Arg.Any<byte>()).Returns(1000u);
         experience.MaxLevel.Returns((byte)100);
@@ -386,5 +387,108 @@ public sealed class EconomyDropsTests : IAsyncDisposable
         stone.Health = 5; // the tenth stage at once: three times
         behaviour.TookDamage(attacker, 90);
         Spawned().Should().Be(2 + 6);
+    }
+
+    // ---- BAL-01: the server rates of items and yang (docs/design/drop-rates.md)
+
+    private DropProvider DropsWith(RatesOptions rates, Random? dice = null) => new(NullLogger<DropProvider>.Instance,
+        Options.Create(new GameOptions { Rates = rates }), _items, Substitute.For<IParserService>(),
+        Substitute.For<IFileProvider>(), dice ?? FixedRandom.Highest);
+
+    [Fact]
+    public void TheRates_AreX1_WithoutConfiguration()
+    {
+        var rates = new RatesOptions();
+        (rates.Item, rates.GoldDrop, rates.GoldAmount).Should().Be((100, 100, 100));
+        rates.IsValid.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(50, 50)]
+    [InlineData(100, 100)]
+    [InlineData(250, 250)]
+    [InlineData(1000, 1000)]
+    public void ItemRate_MultipliesTheChanceOfEveryItemDrop(int rate, int expected)
+    {
+        var drops = DropsWith(new RatesOptions { Item = rate });
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN);
+
+        drops.CalculateDropPercentages(Player(1), mob).deltaPercentage.Should().Be(expected); // 100 at x1: same level
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(100, 20)]
+    [InlineData(250, 50)]
+    [InlineData(1000, 200)] // not capped at 100: the roll is 1-100, so it always drops
+    public void GoldDropRate_MultipliesTheChanceOfYang(int rate, int expected)
+    {
+        var drops = DropsWith(new RatesOptions { GoldDrop = rate });
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN, maxGold: 10);
+        var player = Substitute.For<IPlayerEntity>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+
+        drops.GoldDropPercent(player, mob).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(100, 100)]
+    [InlineData(250, 250)]
+    [InlineData(50, 50)]
+    public void GoldAmountRate_MultipliesEachPileOfYang(int rate, int pile)
+    {
+        var drops = DropsWith(new RatesOptions { GoldAmount = rate });
+        var mob = Monster(drops, 1, EMonsterLevel.KING, minGold: 3500, maxGold: 3500); // a boss: 100 % to drop, 35 piles of 100
+        var player = Substitute.For<IPlayerEntity>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+
+        var piles = drops.CalculateGoldDrops(player, mob);
+
+        piles.Select(x => (int)x.Amount).Where(x => x > 0).Should().OnlyContain(x => x == pile);
+        piles.Sum(x => (long)x.Amount).Should().Be(pile * 35L);
+    }
+
+    [Fact]
+    public void TheRatesOfItemsAndYang_AreIndependentOfEachOther()
+    {
+        var drops = DropsWith(new RatesOptions { Item = 300, GoldDrop = 100, GoldAmount = 100 });
+        var mob = Monster(drops, 1, EMonsterLevel.PAWN, maxGold: 10);
+        var player = Substitute.For<IPlayerEntity>();
+        player.GetPoint(EPoint.LEVEL).Returns(1u);
+        player.GetMobItemRate().Returns(100);
+
+        drops.CalculateDropPercentages(player, mob).deltaPercentage.Should().Be(300);
+        drops.GoldDropPercent(player, mob).Should().Be(20);
+    }
+
+    [Theory]
+    [InlineData(-1, 100, 100, false)]
+    [InlineData(100_001, 100, 100, false)]
+    [InlineData(100, -5, 100, false)]
+    [InlineData(100, 100, 100_001, false)]
+    [InlineData(0, 0, 0, true)]
+    [InlineData(100_000, 100_000, 100_000, true)]
+    public void TheRates_AreCheckedAtStart(int item, int goldDrop, int goldAmount, bool valid) =>
+        new RatesOptions { Item = item, GoldDrop = goldDrop, GoldAmount = goldAmount }.IsValid.Should().Be(valid);
+
+    // For any rate the chance is the x1 chance times the rate, cut down; more rate never gives less; nothing wraps around
+    private static readonly int[] FixedRates = [0, 1, 33, 100, 101, 250, 999, 100_000];
+
+#pragma warning disable CA5394 // seeded, for a reproducible property test
+    [Fact]
+    public void Property_TheRateScalesTheChance_MonotonicallyAndWithoutOverflow()
+    {
+        var random = new Random(7);
+        var last = -1;
+        foreach (var rate in FixedRates.Concat(Enumerable.Range(0, 200).Select(_ => random.Next(0, 100_001))).OrderBy(x => x))
+        {
+            var drops = DropsWith(new RatesOptions { Item = rate });
+            var delta = drops.CalculateDropPercentages(Player(1), Monster(drops, 1, EMonsterLevel.PAWN)).deltaPercentage;
+            delta.Should().Be((int)(100L * rate / 100));
+            delta.Should().BeGreaterThanOrEqualTo(last);
+            last = delta;
+        }
     }
 }

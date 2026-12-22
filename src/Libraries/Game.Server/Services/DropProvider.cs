@@ -37,6 +37,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     private readonly IParserService _parserService;
     private readonly IFileProvider _fileProvider;
     private readonly DropOptions _options;
+    private readonly RatesOptions _rates;
     private readonly Random _random; // the DI's Random: SecureRandom in production, a fixed one in tests
 
     public DropProvider(ILogger<DropProvider> logger, IOptions<GameOptions> gameOptions, IItemManager itemManager,
@@ -46,6 +47,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         _random = random;
         _logger = logger;
         _options = gameOptions.Value.Drops;
+        _rates = gameOptions.Value.Rates;
         _itemManager = itemManager;
         _parserService = parserService;
         _fileProvider = fileProvider;
@@ -281,6 +283,10 @@ internal sealed class DropProvider : IDropProvider, ILoadable
             _logger.LogDebug("Player has irremovable gloves OR removeable gloves and mall item bonus");
         }
 
+        // The server rate (Game:Rates:Item) multiplies the chance last, after the player's own bonuses: the one place for every
+        // item a monster or a stone drops by chance (docs/design/drop-rates.md)
+        deltaPercentage = RatesOptions.Scale(deltaPercentage, _rates.Item);
+
         var itemDropBonus = (int)Math.Min(100, player.GetPoint(EPoint.ITEM_DROP_BONUS));
 
         var empireBonusDrop = 0; // todo: implement server / empire rates
@@ -313,7 +319,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// <summary>
     /// Chance (1-100) that a kill drops gold, like the original's gold reward: the rank's percentage, the mall
     /// gold bonus, doubled by premium gold or the lucky gold ring, at most 100, then the level-difference table.
-    /// No empire gold privilege and no server rate here yet: both are 100% in the original's default.
+    /// Then the server rate of the chance (<c>Game:Rates:GoldDrop</c>). No empire gold privilege here yet.
     /// </summary>
     internal int GoldDropPercent(IPlayerEntity player, MonsterEntity monster)
     {
@@ -329,7 +335,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         }
 
         percent = Math.Min(percent, 100);
-        return (int)(percent * LevelDeltaPercent(player, monster, monster.Rank >= EMonsterLevel.BOSS) / 100);
+        percent = percent * LevelDeltaPercent(player, monster, monster.Rank >= EMonsterLevel.BOSS) / 100;
+        return (int)Math.Min(int.MaxValue, RatesOptions.Scale(percent, _rates.GoldDrop)); // the server rate: Game:Rates:GoldDrop
     }
 
     public ImmutableArray<GoldDrop> CalculateGoldDrops(IPlayerEntity player, MonsterEntity monster)
@@ -357,6 +364,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
         void Add(long amount, int offsetX, int offsetY)
         {
+            amount = RatesOptions.Scale(amount, _rates.GoldAmount); // the server rate of the pile: Game:Rates:GoldAmount
             if (amount > 0)
             {
                 // gold needs no proto: it never becomes an inventory item, the pickup adds the amount to the gold
