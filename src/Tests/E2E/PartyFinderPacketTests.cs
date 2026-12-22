@@ -228,6 +228,56 @@ public sealed class PartyFinderPacketTests : IAsyncLifetime
         (await MineAsync(bot, ct)).Listing.Should().Be(0);
     }
 
+    /// <summary>Invalid packets count on the abuse counter of the connection (50 of them close it, as 50 dropped packets do); neighbours are not touched</summary>
+    [Fact]
+    public async Task ABurstOfInvalidPackets_ClosesTheConnection_AndTheNeighbourIsNotTouchedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (neighbour, _) = await BotAsync("FinderN", ct);
+        await using var _ = neighbour;
+        var (flooder, _) = await BotAsync("FinderO", ct);
+        await using var __ = flooder;
+
+        try
+        {
+            for (var i = 0; i < 120; i++)
+                await flooder.SendAsync(new PartyFinderAct { Request = Next(), Kind = (FinderActKind)99 }, ct);
+        }
+        catch (IOException)
+        {
+            // closed while still sending
+        }
+
+        await TestServer.WaitUntilAsync(
+            () => Task.FromResult(_server.Logs.Any(l => l.Contains("Closing the connection of FinderO: packets over the limit too often"))),
+            "the server closed the connection of FinderO", ct);
+        var wait = () => flooder.WaitForAsync<ChatOutcoming>(_ => false, Timeout, ct);
+        await wait.Should().ThrowAsync<IOException>();
+        await neighbour.SyncAsync(ct);
+        _server.Logs.Should().NotContain(l => l.Contains("Closing the connection of FinderN"));
+    }
+
+    /// <summary>A click on a listing that ended less than a minute ago answers "gone" and counts for nothing: it never ends the connection</summary>
+    [Fact]
+    public async Task HonestLateClicks_AreAnsweredGone_AndNeverCloseTheConnectionAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await BotAsync("FinderP", ct);
+        await using var _ = leader;
+        var (guest, _) = await BotAsync("FinderQ", ct);
+        await using var __ = guest;
+        var listed = await ActAsync(leader, FinderActKind.List, 0, 0, ct);
+        (await ActAsync(leader, FinderActKind.Stop, 0, 0, ct)).Ok.Should().Be(1);
+
+        for (var i = 0; i < 120; i++)
+            await guest.SendAsync(new PartyFinderAct { Request = Next(), Kind = FinderActKind.Ask, Number = listed.Number }, ct);
+
+        var last = await ActAsync(guest, FinderActKind.Ask, listed.Number, 0, ct);
+        last.Code.Should().Be((ushort)FinderCode.Gone);
+        await guest.SyncAsync(ct);
+        _server.Logs.Should().NotContain(l => l.Contains("Closing the connection of FinderQ"));
+    }
+
     [Fact]
     public async Task SwitchedOff_AnswersClosed_AndStaysConnectedAsync()
     {
