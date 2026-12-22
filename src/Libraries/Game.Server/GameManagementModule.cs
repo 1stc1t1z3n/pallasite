@@ -45,6 +45,12 @@ public sealed record ManagedAccountCharacter(uint Id, string Name, int Level, st
 /// <summary>What the owner sees: only what the site needs, no items, no yang</summary>
 public sealed record OwnCharacter(uint Id, string Name, int Level, string Class, string Kingdom);
 
+/// <summary>A line of the public ranking of characters: no id, no account</summary>
+public sealed record RankedCharacter(int Rank, string Name, int Level, string Class, string Kingdom, string? Guild);
+
+/// <summary>A line of the public ranking of guilds</summary>
+public sealed record RankedGuild(int Rank, string Name, int Level, int Members, string Leader);
+
 public sealed record ManagedGmCommand(long Id, DateTime AtUtc, string Author, string Command, string? Target, string Result);
 
 /// <summary>The part of the management API (ADR-007) that belongs to the game: status, health, character sheets, the GM command log</summary>
@@ -68,6 +74,8 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
         routes.Get("/accounts/{id:guid}/characters", ManagementScope.Read, call => CharactersOfAsync(call, owner: false));
         routes.Get("/accounts/mine/{id:guid}/characters", ManagementScope.Site, call => CharactersOfAsync(call, owner: true));
         routes.Get("/gm-commands", ManagementScope.Read, GmCommandsAsync);
+        routes.Get("/rankings/level", ManagementScope.Site, call => RankingAsync(call, "level", LevelRankingAsync));
+        routes.Get("/rankings/guilds", ManagementScope.Site, call => RankingAsync(call, "guilds", GuildRankingAsync));
         if (!commands.Enabled) return; // without a public key there is no command route
         routes.Post("/commands", ManagementScope.Command, SendCommandAsync, ManagementOptions.MaxBodyBytes);
         routes.Get("/commands/{id:guid}", ManagementScope.Read, async call =>
@@ -196,5 +204,53 @@ public sealed class GameManagementModule(IConfiguration configuration, TickStats
             .ToListAsync(call.Token);
         return Results.Json(rows.Select(e => new ManagedGmCommand(e.Id, DateTime.SpecifyKind(e.OccurredAt, DateTimeKind.Utc), e.PlayerName,
             e.Command, e.Target, e.Outcome.ToString().ToLowerInvariant())), ManagementJson.Strict);
+    }
+
+    // ---- rankings (credential Site): what the site shows to everyone ---------------------------------------------
+
+    private const int RankingCacheSeconds = 30;
+    private const int RankingMaxPage = 100;
+    private const int RankingMaxOffset = 1000;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, object Rows)> _rankings = new();
+
+    /// <summary>
+    /// Pages of a ranking, <c>max</c> (1 to 100, 50 by default) from <c>offset</c> (0 to 1000). The rows are kept 30 s, so a
+    /// site that asks often does not become load on the database.
+    /// </summary>
+    private async Task<IResult> RankingAsync(ManagementCall call, string kind, Func<GameDbContext, int, int, CancellationToken, Task<object>> read)
+    {
+        var q = call.Http.Request.Query;
+        if (q.ContainsKey("max") && !int.TryParse(q["max"], out _) || q.ContainsKey("offset") && !int.TryParse(q["offset"], out _)) return Results.BadRequest();
+        var max = Math.Clamp(int.TryParse(q["max"], out var n) ? n : 50, 1, RankingMaxPage);
+        var offset = Math.Clamp(int.TryParse(q["offset"], out var o) ? o : 0, 0, RankingMaxOffset);
+        var key = $"{kind}:{offset}:{max}";
+        var now = _time.GetUtcNow().UtcDateTime;
+        if (!_rankings.TryGetValue(key, out var hit) || hit.At.AddSeconds(RankingCacheSeconds) <= now)
+        {
+            hit = (now, await read(call.Services.GetRequiredService<GameDbContext>(), offset, max, call.Token));
+            _rankings[key] = hit;
+        }
+
+        return Results.Json(hit.Rows, ManagementJson.Strict);
+    }
+
+    /// <summary>By level, then experience, then who came first. Staff characters (any permission group) are not in it</summary>
+    private static async Task<object> LevelRankingAsync(GameDbContext db, int offset, int max, CancellationToken token)
+    {
+        var rows = await db.Players.AsNoTracking().Where(x => !db.PermissionUsers.Any(u => u.PlayerId == x.Id))
+            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Skip(offset).Take(max)
+            .Select(x => new { x.Name, x.Level, x.PlayerClass, x.Empire, Guild = x.Guild == null ? null : x.Guild.Name }).ToListAsync(token);
+        return rows.Select((r, i) => new RankedCharacter(offset + i + 1, r.Name, r.Level,
+            Enum.IsDefined((EPlayerClass)r.PlayerClass) ? ((EPlayerClass)r.PlayerClass).ToString().ToLowerInvariant() : "?",
+            r.Empire.ToString().ToLowerInvariant(), r.Guild)).ToList();
+    }
+
+    /// <summary>By level, then experience, then the older guild. Guilds with no member (a founding still waiting) are not in it</summary>
+    private static async Task<object> GuildRankingAsync(GameDbContext db, int offset, int max, CancellationToken token)
+    {
+        var rows = await db.Guilds.AsNoTracking().Where(x => x.Members.Any())
+            .OrderByDescending(x => x.Level).ThenByDescending(x => x.Experience).ThenBy(x => x.Id).Skip(offset).Take(max)
+            .Select(x => new { x.Name, x.Level, Members = x.Members.Count, Leader = x.Leader.Name }).ToListAsync(token);
+        return rows.Select((r, i) => new RankedGuild(offset + i + 1, r.Name, r.Level, r.Members, r.Leader)).ToList();
     }
 }
