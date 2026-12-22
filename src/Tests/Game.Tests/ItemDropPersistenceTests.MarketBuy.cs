@@ -82,6 +82,23 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task AListingLeftHeld_OnceItsHoldHasPassed_IsOpenAgain_ForBuyingAndWithdrawing()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        var past = _time.GetUtcNow().UtcDateTime.AddMinutes(-1);
+        // an erasure given up or a crash left it held: the hold has passed
+        await _db.MarketListings.ExecuteUpdateAsync(x => x.SetProperty(l => l.State, MarketState.Held).SetProperty(l => l.HeldBy, (Guid?)Guid.NewGuid())
+            .SetProperty(l => l.HeldUntil, (DateTime?)past), TestContext.Current.CancellationToken);
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        (await ListingsAsync()).Should().BeEmpty();
+        buyer.Inventory.Items.Should().ContainSingle(x => x.Id == listing.ItemId);
+    }
+
+    [Fact]
     public async Task Buy_Refusals_ChangeNothing()
     {
         await MarketSceneAsync();

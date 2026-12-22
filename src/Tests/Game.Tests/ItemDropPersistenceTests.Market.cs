@@ -196,6 +196,42 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task TheErasure_DeletesOnlyTheRowsStillHeldByItself_AndFailsWhenTheCountDiffers()
+    {
+        await MarketSceneAsync();
+        var token = TestContext.Current.CancellationToken;
+        foreach (var n in new[] { 1, 2 })
+            _db.MarketListings.Add(new MarketListing
+            {
+                ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 1_000, SellerAccountId = STORAGE_ACCOUNT, SellerPlayerId = PLAYER_ID,
+                SellerName = "Seller", State = MarketState.Open, EndsAt = DateTime.UtcNow.AddHours(5), VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
+            });
+        await _db.SaveChangesAsync(token);
+        await _db.Players.Where(x => x.Id == PLAYER_ID).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, STORAGE_ACCOUNT), token);
+        await _db.PermissionUsers.Where(x => x.PlayerId == PLAYER_ID).ExecuteDeleteAsync(token);
+        var stolen = false;
+        // the hold of one row runs out and somebody takes it, between the hold of the erasure and its delete (inside its transaction)
+        _writeFailures.When(c =>
+        {
+            if (stolen || !WriteFailures.Matches("DELETE", "MarketListings")(c)) return false;
+            stolen = true;
+            using var steal = c.Connection!.CreateCommand();
+            steal.Transaction = c.Transaction;
+            steal.CommandText = "UPDATE MarketListings SET HeldBy = NULL WHERE Number = (SELECT MIN(Number) FROM MarketListings)";
+            steal.ExecuteNonQuery();
+            return false;
+        });
+
+        (await new GameAccountEraser(_db, _time).EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Waiting);
+
+        stolen.Should().BeTrue();
+        _writeFailures.Stop();
+        (await _db.MarketListings.AsNoTracking().ToListAsync(token)).Should().HaveCount(2).And.OnlyContain(x => x.HeldBy == null && x.State == MarketState.Open);
+        (await _db.Players.CountAsync(x => x.Id == PLAYER_ID, token)).Should().Be(1); // nothing of the erasure was kept
+        (await _db.ItemMovements.CountAsync(x => x.Reason == (short)MoveReason.AccountDeleted, token)).Should().Be(0);
+    }
+
+    [Fact]
     public async Task TheErasureOfAnAccountWithNoCharacterLeft_StillWritesTheLineOfTheBalance()
     {
         await MarketSceneAsync();

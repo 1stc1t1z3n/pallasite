@@ -65,6 +65,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
             return GameErasure.Waiting;
         }
 
+        var heldRows = await onTheMarket.CountAsync(token); // all of them are held by this erasure now
         await using var transaction = await db.Database.BeginTransactionAsync(token);
         var operation = Guid.NewGuid();
 
@@ -98,7 +99,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         foreach (var character in characters.Where(x => x.Gold != 0))
             db.YangMovements.Add(new YangMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, PlayerId = character.Id, Delta = -(long)character.Gold, BalanceAfter = 0 });
         // what was on the market: the items of the listings and of the box, and the yang of the balance 
-        foreach (var row in await onTheMarket.AsNoTracking().Select(x => new { x.ItemId, x.Vnum, x.Count, x.SellerPlayerId, x.State }).ToListAsync(token))
+        foreach (var row in await onTheMarket.Where(x => x.HeldBy == hold).AsNoTracking().Select(x => new { x.ItemId, x.Vnum, x.Count, x.SellerPlayerId, x.State }).ToListAsync(token))
             db.ItemMovements.Add(new ItemMovement
             {
                 At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, ItemId = row.ItemId, Vnum = row.Vnum, Count = row.Count,
@@ -117,7 +118,17 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         // the market: the name of the seller goes from what stays with others (a box of a buyer), and what the account owned goes
         await db.MarketListings.Where(x => x.SellerAccountId == accountId).ExecuteUpdateAsync(x => x.SetProperty(l => l.SellerName, ""), token);
         await db.MarketListings.Where(x => x.HolderAccountId == accountId).ExecuteUpdateAsync(x => x.SetProperty(l => l.HolderAccountId, (Guid?)null), token); // an old hold
-        await onTheMarket.ExecuteDeleteAsync(token);
+        // only the rows that are still held by this erasure: a slow one never deletes a row that somebody took after the hold ran out; if the
+        // count is not the one counted, nothing of the erasure is kept and the next run asks again
+        if (await onTheMarket.Where(x => x.HeldBy == hold).ExecuteDeleteAsync(token) != heldRows)
+        {
+            await transaction.RollbackAsync(token);
+            await db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
+                .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null), token);
+            return GameErasure.Waiting;
+        }
+
         await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
         await db.MarketTakes.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
         await db.GuildNews.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
