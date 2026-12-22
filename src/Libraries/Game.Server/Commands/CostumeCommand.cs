@@ -5,7 +5,7 @@ using Pallasite.API.Game;
 
 namespace Pallasite.Game.Commands;
 
-/// <summary>The worn costumes, as the original's do_costume (taking them off is done in the client)</summary>
+/// <summary>The worn costumes, as the original's /costume (taking them off is done in the client)</summary>
 [Command("costume", "Shows the costumes you wear")]
 [CommandNoPermission]
 public class CostumeCommand : ICommandHandler

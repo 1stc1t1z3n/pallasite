@@ -4,7 +4,7 @@ using Pallasite.API.Game.Types.Entities;
 
 namespace Pallasite.Game.Commands;
 
-// The original's point reset (ResetPoint, the quest's pc.reset_point): stats back to the job's, the status points
+// The original's point reset (the same one its quests use): stats back to the job's, the status points
 // given again, full HP and SP
 [Command("stat_reset_full", "Reset all stats, get back the stat points and fill HP/SP")]
 public class StatResetFullCommand : ICommandHandler
@@ -34,7 +34,7 @@ public class StatResetFullCommand : ICommandHandler
         context.Player.Player.GivenStatusPoints = 0;
         context.Player.RecalculateStatusPoints();
         context.Player.RecalculateMaxHpSp(); // HT and IQ changed, like AddPoint(HT/IQ) does
-        // S1-67: full HP and SP after the reset, like the original's point reset (ResetPoint)
+        // S1-67: full HP and SP after the reset, like the original's point reset
         context.Player.Health = context.Player.GetPoint(EPoint.MAX_HP);
         context.Player.Mana = context.Player.GetPoint(EPoint.MAX_SP);
         context.Player.SendPoints();

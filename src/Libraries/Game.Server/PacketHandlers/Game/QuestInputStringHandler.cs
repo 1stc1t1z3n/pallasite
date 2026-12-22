@@ -6,7 +6,7 @@ using Pallasite.API.PluginTypes;
 namespace Pallasite.Game.PacketHandlers.Game;
 
 /// <summary>
-/// The text typed in a quest's text box (CG 30), as the original's QuestInputString: given to the dialog that
+/// The text typed in a quest's text box (CG 30), as the original: given to the dialog that
 /// waits for it, ignored otherwise (the original logs "not wait for a input")
 /// </summary>
 public class QuestInputStringHandler : IGamePacketHandler<QuestInputString>

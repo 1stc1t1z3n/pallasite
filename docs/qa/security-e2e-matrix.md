@@ -526,7 +526,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 ### SEC-37 · Derived speed above the maximum
 - **Cheating bot:** (prepared by the host) equipment and affects that add movement and
   attack speed above the original's maximum.
-- **Expected:** the value read stays at the original's maximum (in the manner of `GetLimitPoint`), the packet byte
+- **Expected:** the value read stays at the original's maximum (as the original limits the points), the packet byte
   does not overflow and the movement validation (S1-05) uses the limited value.
 - **Normal bot:** with normal equipment, the speed does not change.
 - **Defense:** S2-05. **Today: fails until S2-05.** `src/Libraries/Game.Server/World/Entities/PlayerEntity.cs`,
@@ -539,7 +539,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 - **Cheating bot:** 30 normal messages in under 1 s; 5 shouts in a row; 30 `/stat st` in under
   1 s (the effect is counted in the status points spent); a shout below level 15; 30 whispers in a row.
 - **Expected, as in the original:**
-  - on the 10th line within 5 s the connection closes (the original's CHAT_HACK), and only the first 9 pass;
+  - on the 10th line within 5 s the connection closes (the original's chat flood counter), and only the first 9 pass;
   - the alternative mode `Game:Chat:FloodAction` = `Drop` only discards the excess, without closing, and a flood that continues
     closes the connection through the abuse counter;
   - commands do not count, as in the original: the 30 `/stat st` all spend a point (packet flooding is
@@ -549,7 +549,7 @@ Bot capabilities that each scenario asks for (for S0-04):
   - whispers have their own counter, the original's PMCounter, and do not count with the lines: in a burst (each one less than
     1 s after the previous) 4 pass and the 5th closes the connection right away; whispers to oneself do not count,
     whispers to a name that is not online do count. `Game:Chat:WhisperFloodAction` = `Drop` only discards them;
-  - with a GM chat block (`AFFECT_BLOCK_CHAT`) no line, shout or whisper goes out, with the original's
+  - with a GM chat block (affect 223) no line, shout or whisper goes out, with the original's
     messages ("Faltam ... para o teu bloqueio de chat passar.", "O teu Chat está bloqueado."); blocked whispers
     do not count for the PMCounter.
 - **Normal bot:** normal conversation (up to 9 lines in 5 s), a shout once in a while and whispers with more than 1 s

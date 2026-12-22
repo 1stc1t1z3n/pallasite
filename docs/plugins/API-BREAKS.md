@@ -116,13 +116,13 @@ These PRs do not force a change of code or a recompile, but a plugin that depend
   after everything is in the database; if the save fails, the session closes without a `Warp`. A second warp while the first is running is
   ignored. `IGameConnection.WarpPending` is only `true` during that send. What a quest or a plugin gives to or takes from the player after
   `Teleport` may not be saved: make those changes before calling it.
-- **#187: speeds as in the original.** The base movement speed of a player goes from 150 to 100, like the original's `POINT_MOV_SPEED`: the
+- **#187: speeds as in the original.** The base movement speed of a player goes from 150 to 100, like the original's player movement speed: the
   client walks at 100/100 and not at 150/100. The `MOV_SPEED`/`ATTACK_SPEED` bonuses add up in points (+10 gives 110) instead of being a
   percentage of the base.
   - The constant `PlayerConstants.DEFAULT_MOVEMENT_SPEED` becomes 100. A plugin compiled against the old version keeps seeing 150 (it is a
     `const`, copied into the plugin) until it is recompiled.
 - **#176: `GetPoint` of the speeds without a cap.** `IPlayerEntity.GetPoint(EPoint.ATTACK_SPEED)` and `GetPoint(EPoint.MOVE_SPEED)` return
-  the whole sum, like the original's `GetPoint`. The capped value (170 for attack, 200 for movement) sent to the client is in
+  the whole sum, like the original's point reads. The capped value (170 for attack, 200 for movement) sent to the client is in
   `AttackSpeed`/`MovementSpeed`. A plugin that read `GetPoint` as the effective speed now uses those properties.
 - **#157: unique names in the database, ignoring case.**
   - There is a new type, `Pallasite.API.NameInUseException`.

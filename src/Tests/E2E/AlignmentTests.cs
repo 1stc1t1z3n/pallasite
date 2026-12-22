@@ -11,7 +11,7 @@ using Xunit;
 namespace E2E;
 
 /// <summary>
-/// The alignment (rank) as the client sees it: a tenth of it in the CharacterUpdate (sAlignment of the original's
+/// The alignment (rank) as the client sees it: a tenth of it in the CharacterUpdate (the alignment field of the original's
 /// TPacketGCCharacterUpdate) when that tenth changes, in the CharacterInfo of those who see the player, and saved.
 /// </summary>
 public sealed class AlignmentTests(TestServer server) : IClassFixture<TestServer>

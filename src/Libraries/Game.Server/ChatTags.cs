@@ -14,7 +14,7 @@ internal static class ChatTags
 {
     public const uint Prism = 71113;
 
-    /// <summary>The links and whether there is colour, read as the original's GetTextTag: "||" is an escaped bar</summary>
+    /// <summary>The links and whether there is colour, read as the original reads chat tags: "||" is an escaped bar</summary>
     public static (int Links, bool Colored) Scan(ReadOnlySpan<char> text)
     {
         var links = 0;
@@ -64,7 +64,7 @@ internal static class ChatTags
         var prisms = player.Inventory.Items.Where(x => x.ItemId == Prism && !player.IsHeld(x)).ToList();
         if (prisms.Sum(x => x.Count) < links) return false;
 
-        // from the stacks in order, as the original's RemoveSpecifyItem; all of them in one write unit
+        // from the stacks in order, as the original takes items of a vnum; all of them in one write unit
         var uses = new List<(ItemInstance, byte)>();
         var left = links;
         foreach (var stack in prisms)

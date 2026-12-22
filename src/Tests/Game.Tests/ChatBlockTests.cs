@@ -12,13 +12,13 @@ using Pallasite.Tests;
 namespace Game.Tests;
 
 /// <summary>
-/// The original's chat block (AFFECT_BLOCK_CHAT, a GM's punishment): no chat line, shout or whisper while it lasts,
+/// The original's chat block (ChatBlockAffect, a GM's punishment): no chat line, shout or whisper while it lasts,
 /// with the original's PT messages; a refused whisper does not count on the PMCounter
 /// </summary>
 public class ChatBlockTests
 {
     private static void Block(PlayerEntity player, int seconds) =>
-        player.AddAffect(PlayerEntity.AFFECT_BLOCK_CHAT, EApplyType.NONE, 0, 0, seconds, 0, evenIfZero: true);
+        player.AddAffect(PlayerEntity.ChatBlockAffect, EApplyType.NONE, 0, 0, seconds, 0, evenIfZero: true);
 
     [Theory]
     [InlineData(0, "O teu Chat está bloqueado.")]
@@ -41,7 +41,7 @@ public class ChatBlockTests
         player.IsChatBlocked(withTimeLeft: true).Should().BeTrue();
         world.Connections[0].Log.Should().Equal(typeof(ChatOutcoming));
 
-        player.RemoveAffects(PlayerEntity.AFFECT_BLOCK_CHAT); // as its expiry event does
+        player.RemoveAffects(PlayerEntity.ChatBlockAffect); // as its expiry event does
         player.IsChatBlocked(withTimeLeft: true).Should().BeFalse("the block ended");
     }
 
@@ -60,7 +60,7 @@ public class ChatBlockTests
         for (var i = 0; i < 10; i++) await WhisperAsync();
         world.Connections[1].Log.Should().BeEmpty("blocked");
 
-        player.RemoveAffects(PlayerEntity.AFFECT_BLOCK_CHAT);
+        player.RemoveAffects(PlayerEntity.ChatBlockAffect);
         for (var i = 0; i < new ChatOptions().WhispersPerBurst; i++) await WhisperAsync();
         world.Connections[0].Closed.Should().BeFalse("the blocked ones did not count");
         world.Connections[1].Log!.Count(t => t == typeof(WhisperOutcoming)).Should().Be(4);
