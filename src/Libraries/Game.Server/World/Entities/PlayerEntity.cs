@@ -3942,15 +3942,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private (long Health, long Mana) _savedLife;
     private bool _lifeToRestore;
 
+    /// <summary>The last save had no life: a death that was not undone before the logout</summary>
+    internal bool SavedDead => _savedLife.Health <= 0;
+
     /// <summary>
     /// The life and the SP of the last save, within the maximum the equipment and the affects give now (it may be less
     /// than at the save: a level, an item or an affect less). Life at least 1. Who was saved dead (no life) comes back
     /// with all of both, the rule from before the life was kept. A new character is created with the maximum of its
     /// class at level 1 (PlayerManager).
     /// </summary>
-    /// <summary>The last save had no life: a death that was not undone before the logout</summary>
-    internal bool SavedDead => _savedLife.Health <= 0;
-
     private void RestoreLife()
     {
         var (maxHp, maxSp) = ((long)GetPoint(EPoint.MAX_HP), (long)GetPoint(EPoint.MAX_SP));
