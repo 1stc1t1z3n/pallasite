@@ -230,6 +230,8 @@ Each is one PR and changes nothing for a player while `Enabled` is false.
 
 **PF-06. Attempts** (S to M, security-engineer with qa-automation). Needs PF-02; before `Enabled` is true.
 
+**Two limits of the security review of PF-01 must be in `main`, with their tests, before `Enabled` may be true:** one live listing for each account, whatever the character or the party (`AlreadyListed`); and the purge of a full table at most once a second (`PartyFinder.FullPurges`, so a flood of requests against a full table scans it once, not for each request). PF-06 repeats both against 50 accounts and a table kept full.
+
 | Test | Expected |
 |---|---|
 | each packet in each state (dead, trading, in a copy, travelling, character screen); bursts; 50 accounts on one leader | refused, nothing changed |

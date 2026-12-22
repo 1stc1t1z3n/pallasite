@@ -145,6 +145,7 @@ public partial class World : IWorld
             }
         }
 
+        _serviceProvider.GetService<PartyFinding.PartyFinder>()?.Load(); // the bosses of the maps, now that their spawn files are read
         LoadShops();
         var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         foreach (var name in portals.MinLevel.Keys)

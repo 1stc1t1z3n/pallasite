@@ -42,6 +42,9 @@ internal enum FinderCode : ushort
     NotListed = 121,
     DifferentEmpire = 122,
 
+    /// <summary>The leader accepts and the one who asked cannot join: one answer, whatever the reason, so that his state is not told</summary>
+    NotNow = 123,
+
     // how an ask ends, told to who asked
     Refused = 130,
     TimedOut = 131,
@@ -91,6 +94,7 @@ internal sealed class FinderHost
     /// <summary>The way into a party that an accepted invitation takes too (<see cref="PartyRules.Admit"/>)</summary>
     public required Func<uint, uint, PartyJoinError> Admit { get; init; }
 
+    /// <summary>The catalogue: asked once, when the maps are loaded (<see cref="PartyFinder.Load"/>)</summary>
     public required Func<IReadOnlyList<FinderTarget>> Targets { get; init; }
 
     /// <summary>A line of chat for a member</summary>
