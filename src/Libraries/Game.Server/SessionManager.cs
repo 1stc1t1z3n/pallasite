@@ -6,11 +6,12 @@ using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
-public sealed class SessionManager : ILoadable, IDisposable
+public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
 {
     private const string OWNER_PREFIX = "account:core:";
 
-    /// <summary>How long <c>core:alive:{id}</c> lives without being renewed (every third of it)</summary>
+    /// <summary>How long <c>core:alive:{id}</c> lives without being renewed (every third of it): a core that crashed
+    /// frees its id by itself after it</summary>
     internal static readonly TimeSpan AliveTtl = TimeSpan.FromSeconds(15);
 
     private readonly ILogger _logger;
@@ -20,6 +21,7 @@ public sealed class SessionManager : ILoadable, IDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly string _instance = Guid.NewGuid().ToString("N");
     private Task _alive = Task.CompletedTask;
+    private string? _aliveKey; // held by this process
     private Task _recheck = Task.CompletedTask;
     private readonly IServiceScopeFactory? _scopes;
     private readonly TimeSpan _recheckEvery;
@@ -140,8 +142,8 @@ public sealed class SessionManager : ILoadable, IDisposable
     /// <c>account:*</c> (and <c>token:*</c>) when it started, and the cache is shared: restarting one core let the
     /// players online on another log in a second time, two sessions saving over each other (a dupe). A key without
     /// an owner (written before this) is left to its TTL, and so are login and warp tokens (30 s). When the id of
-    /// this core may not be its own (an unspecified address, or another live core with the same id), nothing is
-    /// freed: the keys wait for their TTL.
+    /// this core may not be its own (an unspecified address), nothing is freed: the keys wait for their TTL. S2-55:
+    /// another live process with the same id on this cache stops this one at the start.
     /// </summary>
     private async Task DropOwnSessionsAsync()
     {
@@ -154,20 +156,18 @@ public sealed class SessionManager : ILoadable, IDisposable
             return;
         }
 
-        // ponytail: two cores with the same id starting in the same instant both see no other; a SET NX lease if
-        // that ever happens
+        // S2-55: one process per id on a cache, taken in one step (two starting at once: one wins). Two copies of one
+        // channel each keep their own world in memory and save over each other's players
         var aliveKey = AliveKey(_core);
-        var other = await _cacheManager.Shared.GetAsync<string>(aliveKey);
-        await _cacheManager.Shared.SetAsync(aliveKey, _instance, AliveTtl);
-        _alive = KeepAliveAsync(aliveKey, _stop.Token);
-        if (other is not null)
+        if (!await _cacheManager.Shared.SetIfAbsentAsync(aliveKey, _instance, AliveTtl))
         {
-            // also this core itself, restarted within the TTL: its sessions then wait for their TTL too
-            _logger.LogError(
-                "Another core is alive with the id {CoreId}: no session is freed at start. Give each core its own " +
-                "Hosting:AdvertisedIpAddress and Port", CoreId(_core));
-            return;
+            throw new FatalLoadException(
+                $"another process runs the core {CoreId(_core)} on this cache. Stop it, or give this one its own " +
+                $"Hosting:AdvertisedIpAddress and Port; a process that crashed frees it within {AliveTtl.TotalSeconds:0} s");
         }
+
+        _aliveKey = aliveKey;
+        _alive = KeepAliveAsync(aliveKey, _stop.Token);
 
         var mine = CoreId(_core) + "/";
         foreach (var ownerKey in await _cacheManager.Shared.KeysAsync(OWNER_PREFIX + "*"))
@@ -200,7 +200,14 @@ public sealed class SessionManager : ILoadable, IDisposable
             {
                 try
                 {
-                    await _cacheManager.Shared.SetAsync(aliveKey, _instance, AliveTtl);
+                    // only while it is still this process's: one that lost it (the cache was away longer than the
+                    // TTL) takes it back only if nobody has it now
+                    if (await _cacheManager.Shared.ExpireIfEqualsAsync(aliveKey, _instance, AliveTtl) == 0 &&
+                        !await _cacheManager.Shared.SetIfAbsentAsync(aliveKey, _instance, AliveTtl))
+                    {
+                        _logger.LogError("Another process took the core id of this one ({AliveKey}): two copies of " +
+                                         "one channel run on this cache", aliveKey);
+                    }
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -217,6 +224,28 @@ public sealed class SessionManager : ILoadable, IDisposable
     public void Dispose()
     {
         _stop.Cancel();
+        _stop.Dispose();
+    }
+
+    /// <summary>A clean stop gives the id back at once: the next start does not wait for the TTL</summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+#pragma warning disable VSTHRD003 // this manager's own renewal, cancelled just above: it ends without the caller
+        await _alive;
+#pragma warning restore VSTHRD003
+        if (_aliveKey is not null)
+        {
+            try
+            {
+                await _cacheManager.Shared.DelIfEqualsAsync(_aliveKey, _instance);
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "Could not give back {AliveKey}: it expires by itself", _aliveKey);
+            }
+        }
+
         _stop.Dispose();
     }
 }
