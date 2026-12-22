@@ -955,6 +955,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        // the one place where every way to another map ends (a portal, an NPC, a quest, an item, /goto, a teleport): the base map of a dungeon only exists
+        // to be copied. Staff go anywhere; the way into a copy and out of it are the server's own
+        if (!entering && Groups.Count == 0 && CopyPlace is null && _onlyCopied is { } copied &&
+            _world.GetMapAt((uint)x, (uint)y) is Map target && copied.IsOnlyCopied(target.Name))
+        {
+            _logger.LogWarning("Warp of {Name} to {Map} refused: it only exists to be copied", Name, target.Name);
+            this.SendText(Texts.Travel.CannotTravel);
+            return;
+        }
+
         // any warp that is not the way in ends the place (a staff warp, the way out): the saves write where the player goes
         if (!entering && CopyPlace is not null)
         {

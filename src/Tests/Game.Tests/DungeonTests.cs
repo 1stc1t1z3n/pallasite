@@ -304,6 +304,22 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void AnyWarpToTheBaseMapOfADungeon_IsRefused_ForWhoIsNotStaff()
+    {
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1;
+        Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"entry\": {", "\"entry\": { \"map\": \"town\","))]);
+        var (player, _) = NewPlayer();
+        var (staff, _) = NewPlayer(staff: true);
+
+        player.Teleport(70_000, 70_000);
+        staff.Teleport(70_000, 70_000);
+        _tick.Tick(100);
+
+        player.WarpTo.Should().BeNull("the base map is only copied");
+        staff.WarpTo.Should().Be((70_000, 70_000));
+    }
+
+    [Fact]
     public void TheBaseMapOfADungeon_IsOnlyCopied_UnlessTheGuardStandsOnIt()
     {
         Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"map\": \"cave_1\"")
