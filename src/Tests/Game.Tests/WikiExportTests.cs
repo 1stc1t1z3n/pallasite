@@ -251,19 +251,55 @@ public sealed class WikiExportTests : IDisposable
         places[9001].Areas.Should().Be(1);
     }
 
-    /// <summary>The rectangles only go out when asked for, inside the map, without the single place of a metin or a boss and without the marks.</summary>
+    /// <summary>The map is 768 cells wide and 76800 units, so a cell of the grid is 1536 units. Only when asked for, and without the single place of a metin.</summary>
     [Fact]
-    public async Task SpotsAreTheRectanglesOfTheSpawnFilesAsync()
+    public async Task SpotsAreWholeCellsOfTheGridAsync()
     {
         Fill();
         (await BuildAsync()).Should().NotContainKey("spots");
+        // the group of 10,11 touches the first cell; the wolf of 384,385 four; the seller is one point, and gets a whole cell
         (await BuildAsync(spots: true))["spots"].Select(s => s.ToString()).Should().Equal(
-            """{"map":7,"left":500,"top":600,"width":1000,"height":1000,"respawn":30,"monsters":[{"monster":101,"count":1.5}]}""",
-            """{"map":7,"left":37900,"top":38000,"width":1000,"height":1000,"respawn":90,"monsters":[{"monster":101,"count":1}]}""",
-            """{"map":7,"left":70200,"top":1300,"width":0,"height":0,"respawn":0,"monsters":[{"monster":9001,"count":1}]}""");
-        Write("maps/secret_folder/regen.txt", "m\t3\t767\t5\t9\t0\t0\t30s\t100\t1\t101\nm\t3\t900\t5\t9\t0\t0\t30s\t100\t1\t101\n");
-        (await BuildAsync(spots: true))["spots"].Take(2).Select(s => (s.GetProperty("left").GetInt32(), s.GetProperty("width").GetInt32(), s.GetProperty("top").GetInt32(), s.GetProperty("height").GetInt32()))
-            .Should().Equal((0, 800, 75800, 1000), (0, 800, 76800, 0));
+            """{"map":7,"left":0,"top":0,"width":1536,"height":3072,"respawnMin":30,"respawnMax":30,"monsters":[{"monster":101,"count":1.5}]}""",
+            """{"map":7,"left":69120,"top":0,"width":1536,"height":1536,"respawnMin":0,"respawnMax":0,"monsters":[{"monster":9001,"count":1}]}""",
+            """{"map":7,"left":36864,"top":36864,"width":3072,"height":3072,"respawnMin":90,"respawnMax":90,"monsters":[{"monster":101,"count":1}]}""");
+    }
+
+    /// <summary>Spawns on the same cells are one row, and nothing is off the grid or outside the map, whatever the file says.</summary>
+    [Fact]
+    public async Task NoPointCanBeReadBackFromTheSpotsAsync()
+    {
+        Fill();
+        // all over the map and past its edges, with every kind of range
+        Write("maps/secret_folder/regen.txt", string.Concat(Enumerable.Range(0, 400).Select(n =>
+            $"m\t{n * 37 % 820 - 20}\t{n * 91 % 820 - 20}\t{n % 3 * 9}\t{n % 40}\t0\t0\t{n % 90 + 1}s\t100\t1\t101\n")) +
+            "m\t20\t20\t2\t2\t0\t0\t30s\t100\t1\t101\nm\t21\t22\t1\t3\t0\t0\t95s\t100\t1\t101\n");
+        var spots = (await BuildAsync(spots: true))["spots"].Where(s => s.GetProperty("monsters")[0].GetProperty("monster").GetUInt32() == 101)
+            .Select(s => (Left: Of(s, "left"), Top: Of(s, "top"), Width: Of(s, "width"), Height: Of(s, "height"), Longest: Of(s, "respawnMax"), Count: s.GetProperty("monsters")[0].GetProperty("count").GetDouble())).ToList();
+        spots.Should().OnlyContain(s => s.Left % 1536 == 0 && s.Top % 1536 == 0 && s.Width % 1536 == 0 && s.Height % 1536 == 0);
+        spots.Should().OnlyContain(s => s.Left >= 0 && s.Top >= 0 && s.Width > 0 && s.Height > 0 && s.Left + s.Width <= 76800 && s.Top + s.Height <= 76800);
+        spots.Select(s => (s.Left, s.Top, s.Width, s.Height)).Should().OnlyHaveUniqueItems();
+        spots.Sum(s => s.Count).Should().Be(402);
+        var joined = spots.Single(s => (s.Left, s.Top, s.Width, s.Height) == (1536, 1536, 1536, 1536));
+        joined.Count.Should().BeGreaterThanOrEqualTo(2);
+        joined.Longest.Should().Be(95);
+
+        static int Of(JsonElement spot, string name) => spot.GetProperty(name).GetInt32();
+    }
+
+    /// <summary>
+    /// A boss with two points on the same cells has a single place too, its guards would give it away, and what then only one place has goes with them.
+    /// </summary>
+    [Fact]
+    public async Task ABossAndItsGuardsHaveNoSpotAsync()
+    {
+        Fill();
+        File.Delete(Path.Combine(Data, "maps/secret_folder/stone.txt"));
+        Write("group.txt", "Group\ta\n{\n\tLeader\tx\t8001\n\tVnum\t50\n\t1\tx\t102\n\t2\tx\t101\n}\n");
+        // the boss with its guards twice on the same cells; a guard elsewhere, now alone; the wolves are in two more places
+        Write("maps/secret_folder/regen.txt", "g\t100\t100\t1\t1\t0\t0\t30s\t100\t1\t50\ng\t101\t101\t1\t1\t0\t0\t30s\t100\t1\t50\nm\t300\t300\t0\t0\t0\t0\t30s\t100\t1\t102\n" +
+            "m\t500\t500\t0\t0\t0\t0\t30s\t100\t1\t101\nm\t600\t600\t0\t0\t0\t0\t30s\t100\t1\t101\n");
+        var spots = (await BuildAsync(spots: true))["spots"].Where(s => s.GetProperty("monsters")[0].GetProperty("monster").GetUInt32() != 9001).ToList();
+        spots.Select(s => (s.GetProperty("left").GetInt32() / 1536, s.GetProperty("monsters").ToString())).Should().Equal((32, """[{"monster":101,"count":1}]"""), (39, """[{"monster":101,"count":1}]"""));
     }
 
     /// <summary>The chances of the export are the ones the game draws: a draw of the group for every number there is.</summary>

@@ -38,6 +38,9 @@ internal static class WikiExport
     /// <summary>The only file that is not always there</summary>
     public const string SpotsFile = "spots";
 
+    /// <summary>How many cells the grid of the spots has on each side of a map. More of them would say the place of each monster.</summary>
+    public const int SpotCells = 50;
+
     private const int CellsPerSquare = 256, UnitsPerCell = 100; // Map.MAP_UNIT is 25600 units, and a cell of the spawn files is 100
 
     private static readonly string[] Areas = ["northwest", "north", "northeast", "west", "centre", "east", "southwest", "south", "southeast"];
@@ -50,7 +53,7 @@ internal static class WikiExport
 
     /// <param name="source">What the loaders read</param>
     /// <param name="includeUnobtainable">Also what no player can get or learn by the data: for a realm being prepared, never to publish</param>
-    /// <param name="includeSpots">Also the rectangles where monsters appear, for a wiki that draws them on a map</param>
+    /// <param name="includeSpots">Also the parts of each map, to a fiftieth of its side, where monsters appear: for a wiki that draws them</param>
     /// <returns>The files, and how many items and skills were left out</returns>
     public static (IReadOnlyList<(string File, IReadOnlyList<object> Rows)> Files, int LeftOutItems, int LeftOutSkills) Build(
         WikiSource source, bool includeUnobtainable = false, bool includeSpots = false)
@@ -175,29 +178,47 @@ internal static class WikiExport
         return options.SelectMany(o => o).CountBy(m => m).Select(m => (m.Key, (double)m.Value / options.Length));
     }
 
-    /// <summary>A rectangle of the map, in game units from its north-west corner, and what appears in it</summary>
-    /// <param name="Respawn">Seconds</param>
-    internal sealed record Spot(uint Map, int Left, int Top, int Width, int Height, int Respawn, IReadOnlyList<SpotMonster> Monsters);
+    /// <summary>Whole cells of a grid of <see cref="SpotCells"/> by <see cref="SpotCells"/> over the map, in game units from its north-west corner, and what appears in them</summary>
+    /// <param name="RespawnMin">Seconds</param>
+    internal sealed record Spot(uint Map, int Left, int Top, int Width, int Height, int RespawnMin, int RespawnMax, IReadOnlyList<SpotMonster> Monsters);
 
     internal sealed record SpotMonster(uint Monster, double Count);
 
     /// <summary>
-    /// The rectangles of the spawn files, one for each point, in the order of the files. As in <see cref="Places"/>, a monster with a single point is left out
-    /// unless it is a person: where a boss waits is for the players to find.
+    /// Where monsters appear, for a map to look at and not for a bot to follow: every rectangle of the spawn files grows to whole cells, and the ones that end up
+    /// on the same cells are one row, so neither the points nor how many there are can be read back. A monster that is on the same cells everywhere, a boss, stays in
+    /// as in <see cref="Places"/>, and with it everything that appears at its side: the guards would give the place away. A person is easy to find on purpose.
     /// </summary>
     private static IEnumerable<Spot> Spots(WikiSource source, WikiMap map, HashSet<uint> known)
     {
         var people = source.Monsters.Where(m => m.Type == EEntityType.NPC).Select(m => m.Id).ToHashSet();
-        var points = map.Spawns.SelectMany(s => Spawned(source, s)).CountBy(m => m.Monster).ToDictionary();
-        var (right, bottom) = ((int)map.Width * CellsPerSquare, (int)map.Height * CellsPerSquare);
-        foreach (var spawn in map.Spawns)
+        var rows = map.Spawns.Select(s => (Cells: Cells(map, s), s.RespawnTime, Monsters: Spawned(source, s).Where(m => known.Contains(m.Monster)).ToList())).ToList();
+        // What goes away can leave another monster with a single place, so it is asked again until nothing changes.
+        HashSet<uint> single;
+        do
         {
-            SpotMonster[] monsters = [.. Spawned(source, spawn).Where(m => known.Contains(m.Monster) && (points[m.Monster] > 1 || people.Contains(m.Monster)))
-                .Select(m => new SpotMonster(m.Monster, Math.Round(m.Count, 2)))];
-            if (monsters.Length == 0) continue;
-            var (left, top) = (Math.Clamp(spawn.X - spawn.RangeX, 0, right), Math.Clamp(spawn.Y - spawn.RangeY, 0, bottom));
-            yield return new(map.Id, left * UnitsPerCell, top * UnitsPerCell, (Math.Clamp(spawn.X + spawn.RangeX, left, right) - left) * UnitsPerCell,
-                (Math.Clamp(spawn.Y + spawn.RangeY, top, bottom) - top) * UnitsPerCell, spawn.RespawnTime, monsters);
+            single = rows.SelectMany(r => r.Monsters.Select(m => (m.Monster, r.Cells))).Distinct().CountBy(m => m.Monster)
+                .Where(m => m.Value == 1 && !people.Contains(m.Key)).Select(m => m.Key).ToHashSet();
+        } while (rows.RemoveAll(r => r.Monsters.Exists(m => single.Contains(m.Monster))) > 0);
+
+        var (across, down) = ((int)map.Width * CellsPerSquare * UnitsPerCell / SpotCells, (int)map.Height * CellsPerSquare * UnitsPerCell / SpotCells);
+        return rows.Where(r => r.Monsters.Count > 0).GroupBy(r => r.Cells).OrderBy(g => g.Key.Top).ThenBy(g => g.Key.Left).ThenBy(g => g.Key.Bottom).ThenBy(g => g.Key.Right).Select(g => new Spot(
+            map.Id, g.Key.Left * across, g.Key.Top * down, (g.Key.Right - g.Key.Left) * across, (g.Key.Bottom - g.Key.Top) * down, g.Min(r => r.RespawnTime), g.Max(r => r.RespawnTime),
+            [.. g.SelectMany(r => r.Monsters).GroupBy(m => m.Monster).OrderBy(m => m.Key).Select(m => new SpotMonster(m.Key, Math.Round(m.Sum(x => x.Count), 2)))]));
+    }
+
+    /// <summary>The cells of the grid that the rectangle of a spawn touches; at least one whole cell, also for a single point</summary>
+    private static (int Left, int Top, int Right, int Bottom) Cells(WikiMap map, SpawnPoint spawn)
+    {
+        var (left, right) = Side(spawn.X, spawn.RangeX, map.Width);
+        var (top, bottom) = Side(spawn.Y, spawn.RangeY, map.Height);
+        return (left, top, right, bottom);
+
+        static (int From, int To) Side(int at, int range, uint squares)
+        {
+            var size = Math.Max(1, squares * CellsPerSquare);
+            var from = (int)Math.Clamp((at - (long)range) * SpotCells / size, 0, SpotCells - 1);
+            return (from, (int)Math.Clamp(((at + (long)range) * SpotCells + size - 1) / size, from + 1, SpotCells));
         }
     }
 

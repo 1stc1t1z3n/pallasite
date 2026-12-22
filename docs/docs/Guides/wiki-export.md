@@ -35,7 +35,7 @@ exports shows what changed.
 | `skills` | `id`, `name`, `category`, the formulas as text, `flags`, `maxHits`, `range`, `requiredSkill`, `requiredLevel`, `obtainable` |
 | `maps` | `id`, `width`, `height` |
 | `places` | `map`, `monster`, `count` (at the same time, on average), `respawnMin`, `respawnMax` (seconds), `areas` (up to three of nine parts of the map, the fullest first; empty for a monster with a single place on the map) |
-| `spots` | Only with `--include-spots`. A rectangle of a map: `map`, `left`, `top`, `width`, `height` (game units, from the north-west corner of the map; a square of `maps` is 25600), `respawn` (seconds) and `monsters`, each with its `count` on average |
+| `spots` | Only with `--include-spots`. Whole cells of a grid of 50 by 50 over a map: `map`, `left`, `top`, `width`, `height` (game units, from the north-west corner of the map; a square of `maps` is 25600), `respawnMin`, `respawnMax` (seconds) and `monsters`, each with its `count` on average |
 | `drops` | `monster` or, for any monster of it, `rank`; `item`, `count`, `chance` (**% for each kill**, with the player at the level of the monster and without bonuses; `Game:Rates:Item` is in it), `rule`, `minLevel`, `maxLevel` |
 | `shops` | `npc`, `items` with the price of the whole stack |
 | `upgrades`, `scrolls` | The sets of the blacksmith, with chance and materials; what each scroll does |
@@ -51,8 +51,9 @@ without changing `format`; a field that changes its meaning does change it.
 ## What stays in
 
 - **Spawn points.** Only the part of the map goes out, and for a monster with a single place, a boss, only the map and the time. With the exact points a bot needs no
-  eyes. `--include-spots` is for who prefers a wiki with the places drawn on the map: it adds the rectangles of the spawn files, still without the bosses. It is
-  the choice of who runs the server, and what is published cannot be taken back.
+  eyes. `--include-spots` is for who prefers a wiki with the places drawn on the map: it adds the spawn areas,
+  grown to whole cells of a fiftieth of the map and with the ones on the same cells added up, so the points cannot be read back. A monster with a single place stays
+  in, and so does what appears with it: the guards would give a boss away. It is the choice of who runs the server, and what is published cannot be taken back.
 - **Items and skills no player can get,** by the exported data: an item that no exported monster drops, no shop sells and no possible upgrade gives; a skill that is
   not of a class, takes no points and has no book that can be had. The tool says how many. What refers to them goes too: an item whose upgrade stays in says it has none.
 - **Monsters that no exported map has,** with their drops, and shops whose keeper is nowhere: content still to come, or leftovers.
