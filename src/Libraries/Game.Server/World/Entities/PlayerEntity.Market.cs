@@ -14,6 +14,9 @@ public partial class PlayerEntity
     /// <summary>When the player last collected from the market (a timestamp of the time provider), for the pace</summary>
     internal long MarketLastCollect { get; set; }
 
+    /// <summary>When the player last tried an act of the market (a timestamp of the time provider)</summary>
+    internal long MarketLastAttempt { get; set; }
+
     // A unit that moves yang (a listing fee, a purchase, a refund, a collection) has an outcome that is not known until its commit answers.
     // While one is in flight no snapshot of the player is written on its own (it is marked as due): it could put an older gold over what the
     // unit writes, or write yang that the unit then loses. One is written when the outcome is known, and the logout save waits for the same.

@@ -114,13 +114,28 @@ public static partial class Texts
             "Não podes usar o mercado durante um duelo.", "You cannot use the market during a duel.");
 
         public static readonly Text ReviewUsage = new("market.review-usage",
-            "Uso: /market_review <conta> [hold|release]", "Usage: /market_review <account> [hold|release]");
+            "Uso: /market_review <conta> [dias 1-30] ou /market_review <conta> hold|release \"motivo\"",
+            "Usage: /market_review <account> [days 1-30] or /market_review <account> hold|release \"reason\"");
+
+        public static readonly Text ReviewReason = new("market.review-reason",
+            "Falta o motivo: /market_review <conta> hold|release \"motivo\"", "A reason is needed: /market_review <account> hold|release \"reason\"");
+
+        public static readonly Text Held = new("market.held",
+            "O teu mercado está retido pela equipa para verificação.", "Your market is held by the staff for a check.");
+
+        public static readonly Text WarnPrice = new("market.warn-price",
+            "[Mercado] Preço fora do normal: item {0}, {1} cada, normal {2}, anúncio {3}, contas {4} e {5}.",
+            "[Market] Price far from the usual: item {0}, {1} each, usual {2}, listing {3}, accounts {4} and {5}.");
+
+        public static readonly Text WarnPair = new("market.warn-pair",
+            "[Mercado] As mesmas duas contas negociaram {0} vezes hoje: {1} e {2}.",
+            "[Market] The same two accounts traded {0} times today: {1} and {2}.");
 
         public static readonly Text ReviewBalance = new("market.review-balance",
             "Saldo do mercado: {0} yang, retido pela equipa: {1}.", "Market balance: {0} yang, held by the staff: {1}.");
 
         public static readonly Text ReviewPair = new("market.review-pair",
-            "Hoje: {0} vendas com a conta {1} ({2} yang).", "Today: {0} sales with account {1} ({2} yang).");
+            "{0} vendas com a conta {1} ({2} yang).", "{0} sales with account {1} ({2} yang).");
 
         public static readonly Text ReviewNoBalance = new("market.review-no-balance",
             "Esta conta não tem saldo no mercado.", "This account has no market balance.");

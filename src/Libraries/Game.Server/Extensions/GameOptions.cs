@@ -712,6 +712,12 @@ public class MarketOptions
     /// <summary>Seconds between two purchases of one account</summary>
     public int PurchaseWaitSeconds { get; set; } = 2;
 
+    /// <summary>
+    /// Milliseconds between two attempts (listing, withdrawing, buying, collecting) of one player, counted in memory before any database call:
+    /// an attempt that fails still reads and waits for the write queue
+    /// </summary>
+    public int AttemptWaitMilliseconds { get; set; } = 1000;
+
     /// <summary>Seconds between two collections of one player (items or yang)</summary>
     public int CollectWaitSeconds { get; set; } = 2;
 

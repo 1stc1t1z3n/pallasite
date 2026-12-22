@@ -53,6 +53,9 @@ public interface IMarketRepository
     /// <summary>Holds of the account that are open now (any of its characters): they are limited per account</summary>
     Task<int> OpenHoldsAsync(Guid accountId);
 
+    /// <summary>The prices of those holds together (the yang of the day counts them; a hold to withdraw counts too, which is the safe side)</summary>
+    Task<long> OpenHoldYangAsync(Guid accountId);
+
     /// <summary>What the account bought and sold in the market since <paramref name="since"/>, from the sales table (the cache is only faster), and its last purchase</summary>
     Task<(int Purchases, long Yang, DateTime? LastPurchase)> SalesSinceAsync(Guid accountId, DateTime since);
 
@@ -173,6 +176,16 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         return await db.MarketListings.CountAsync(x => x.HolderAccountId == accountId && x.HeldBy != null && x.HeldUntil > now);
     }
 
+    public async Task<long> OpenHoldYangAsync(Guid accountId)
+    {
+        var now = await NowAsync();
+        var prices = await db.MarketListings.AsNoTracking().Where(x => x.HolderAccountId == accountId && x.HeldBy != null && x.HeldUntil > now)
+            .Select(x => x.Price).ToListAsync();
+        long sum = 0;
+        foreach (var price in prices) sum += price;
+        return sum;
+    }
+
     public async Task<(int Purchases, long Yang, DateTime? LastPurchase)> SalesSinceAsync(Guid accountId, DateTime since)
     {
         await writeBehind.FlushAsync();
@@ -208,8 +221,24 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         return rows.GroupBy(x => x.Other).Select(g => (g.Key, g.Count(), g.Sum(x => x.Price))).OrderByDescending(x => x.Item2).Take(top).ToList();
     }
 
-    public async Task<bool> FreezeAsync(Guid accountId, bool frozen) =>
-        await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)) == 1;
+    public async Task<bool> FreezeAsync(Guid accountId, bool frozen)
+    {
+        if (await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, frozen)) == 1) return true;
+        if (!frozen) return false;
+
+        // a hold makes the row when there is none: a suspect with an empty box can still be stopped from listing and buying
+        db.MarketBalances.Add(new MarketBalance { AccountId = accountId, Yang = 0, UpdatedAt = await NowAsync(), Frozen = true });
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear(); // the row was made in the meantime
+            return await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Frozen, true)) == 1;
+        }
+    }
 
     public async Task<(long Yang, bool Frozen)> BalanceInfoAsync(Guid accountId)
     {

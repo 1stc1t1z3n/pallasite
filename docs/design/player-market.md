@@ -161,6 +161,20 @@ without a word shows the balance and the five accounts that traded most with thi
 `MarketSales`: that is the reading of pairs for the staff. Collecting is paced too: one collection every 2 s per player, because each
 one waits for the write queue.
 
+**Decisions of the review of ME4.**
+- The listing floor is what the NPC shop pays for the item (`Shop.SellPrice`) or `MinPrice`, the higher. Trades are free anyway.
+- The warnings carry the account ids, at most one for the same pair and kind in an hour, and go to the staff who are playing as well as to the log.
+  We do not hold sales for review.
+- A seller under a sanction gets the answer of a plain lost race ("gone") and his listings are hidden from the search (ME5).
+- `ISanctionService` is taken from the scope of the purchase (it is scoped in `Single`, and a typed client in the game's own host); the market
+  does not start with it on when the service cannot be had.
+- Every attempt (listing, withdrawing, buying, collecting) is paced in memory before any database call: `AttemptWaitMilliseconds`.
+- The open holds count in the yang of the day (a hold to withdraw counts too: the safe side).
+- `/market_review <account> [days]` (7 by default, 30 at most, ten accounts, both ways); `hold` and `release` need a reason that stays in the command log; a hold
+  makes the balance row when there is none and stops listing and buying as well as taking.
+- Known and left: a ring of many accounts multiplies the limits (they bound an account); the day is fixed at 06:00; `ItemMovements` is kept
+  longer than `MarketSales`. See `docs/docs/Guides/market-before-turning-on.md`.
+
 **Where the refusals are (ME4).** The question "may this player use the market now" is `MarketService.WhyNot`. The actions that move yang
 elsewhere are refused while a yang unit of the market is in flight (one round trip): `Shop.BuyAsync`, `Shop.SellAsync`,
 `ItemRefinement.Check`, the sash combine, `GuildFounding.CheckAsync`, `PlayerEntity.DropGoldAsync`, `GrantAsync`, `OpenBoxAsync` and

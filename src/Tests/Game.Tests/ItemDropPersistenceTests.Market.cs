@@ -44,7 +44,7 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold = gold;
         await _db.Players.Where(x => x.Id == PLAYER_ID)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _world, _time,
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time,
             NullLogger<MarketService>.Instance);
     }
 
@@ -139,7 +139,7 @@ public partial class ItemDropPersistenceTests
         var first = await BagItemAsync(MARKET_OK);
         var second = await BagItemAsync(MARKET_OK);
         var third = await BagItemAsync(MARKET_OK);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager, _world,
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0, MaxListingsPerDay = 2 } }), _itemManager, _world,
             _time, NullLogger<MarketService>.Instance);
 
         await SellAsync(first, 1_000);
@@ -321,7 +321,7 @@ public partial class ItemDropPersistenceTests
         tick.Start();
         tick.Join();
         using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new GameOptions { Market = { Enabled = true } }), _world, _itemManager, _time,
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
             NullLogger<MarketEndJob>.Instance, simulation);
         _time.Advance(TimeSpan.FromHours(25));
         var before = SentTo<ChatOutcoming>(_player).Length;
@@ -469,7 +469,7 @@ public partial class ItemDropPersistenceTests
         await SellAsync(item, 1_000);
         _world.GetPlayerByPid(PLAYER_ID).Returns(_player);
         using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new GameOptions { Market = { Enabled = true } }), _world, _itemManager, _time,
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
             NullLogger<MarketEndJob>.Instance);
 
         _time.Advance(TimeSpan.FromHours(23));

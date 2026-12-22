@@ -1,3 +1,4 @@
+using Pallasite.API.Core.Models;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -189,13 +190,9 @@ public partial class ItemDropPersistenceTests
         await MarketSceneAsync();
         using var buyer = await BuyerAsync();
         var listing = await ListedAsync(1_000_000);
-        var sanctions = Substitute.For<Pallasite.API.ISanctionService>();
-        sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<Guid>>([STORAGE_ACCOUNT]));
-#pragma warning disable CA2000
-        var market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _world, _time,
-            NullLogger<MarketService>.Instance, sanctions);
-#pragma warning restore CA2000
+        var market = _market;
 
         await market.BuyAsync(buyer, listing.Number, 1_000_000);
 
@@ -203,11 +200,97 @@ public partial class ItemDropPersistenceTests
         buyer.Player.Gold.Should().Be(5_000_000);
         (await _db.MarketListings.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken)).HeldBy.Should().BeNull("the hold was let go");
 
-        sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<Guid>>([]));
         _time.Advance(TimeSpan.FromSeconds(3));
         await market.BuyAsync(buyer, listing.Number, 1_000_000);
         (await ListingsAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AFailedAttempt_IsPacedInMemory_BeforeAnyDatabaseCall()
+    {
+        await MarketSceneAsync();
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 1000 } }), _itemManager, _world, _time,
+            NullLogger<MarketService>.Instance);
+        await _market.BuyAsync(_player, 999_999, 1_000); // gone: a failed attempt
+        _contexts.Clear();
+
+        await _market.BuyAsync(_player, 999_999, 1_000);
+
+        _contexts.Distinct.Should().Be(0, "the second attempt in the same second does not reach the database");
+        _time.Advance(TimeSpan.FromSeconds(2));
+        await _market.BuyAsync(_player, 999_999, 1_000);
+        _contexts.Distinct.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task AListingBelowWhatTheNpcShopPays_IsRefused()
+    {
+        await MarketSceneAsync(5_000_000);
+        _itemManager.GetItem(MARKET_OK).Returns(new ItemData { Id = MARKET_OK, Size = 1, SellPrice = 50_000_000 }); // the shop pays a fifth, less tax
+        var item = await BagItemAsync(MARKET_OK);
+
+        await SellAsync(item, 1_000);
+
+        (await ListingsAsync()).Should().BeEmpty();
+        await SellAsync(item, 10_000_000);
+        (await ListingsAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ABalanceHeldByTheStaff_StopsListingAndBuying_AndTheHoldMakesTheRowWhenThereIsNone()
+    {
+        await MarketSceneAsync();
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        (await repo.BalanceInfoAsync(STORAGE_ACCOUNT)).Should().Be((0L, false));
+        (await repo.FreezeAsync(STORAGE_ACCOUNT, true)).Should().BeTrue("a hold makes the row");
+        (await repo.BalanceInfoAsync(STORAGE_ACCOUNT)).Should().Be((0L, true));
+
+        var item = await BagItemAsync(MARKET_OK);
+        await SellAsync(item, 1_000_000);
+        (await ListingsAsync()).Should().BeEmpty("a held account does not list");
+
+        await repo.FreezeAsync(STORAGE_ACCOUNT, false);
+        _time.Advance(TimeSpan.FromSeconds(3));
+        var listing = await ListedAsync(1_000_000);
+        using var buyer = await BuyerAsync();
+        await repo.FreezeAsync(BUYER_ACCOUNT, true);
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+        (await ListingsAsync()).Should().ContainSingle("a held account does not buy");
+    }
+
+    [Fact]
+    public async Task AnOpenHold_CountsInTheYangOfTheDay()
+    {
+        await MarketSceneAsync();
+        var listing = await ListedAsync(1_000_000);
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        var held = await repo.TryHoldAsync(listing.Number, Guid.NewGuid(), MarketHoldKind.Buy, BUYER_ACCOUNT, 60, 1_000_000);
+        held.Should().NotBeNull();
+
+        (await repo.OpenHoldYangAsync(BUYER_ACCOUNT)).Should().Be(1_000_000);
+        (await repo.OpenHoldYangAsync(STORAGE_ACCOUNT)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task TheMarketDoesNotStart_WithoutASanctionsService()
+    {
+        var services = new ServiceCollection().BuildServiceProvider();
+#pragma warning disable CA2000
+        var job = new MarketEndJob(services.GetRequiredService<IServiceScopeFactory>(), Options.Create(new GameOptions { Market = { Enabled = true } }), _world,
+            _itemManager, _time, NullLogger<MarketEndJob>.Instance);
+#pragma warning restore CA2000
+        var start = () => job.StartAsync(TestContext.Current.CancellationToken);
+        await start.Should().ThrowAsync<InvalidOperationException>().WithMessage("*ISanctionService*");
+
+        var withIt = new ServiceCollection().AddSingleton(_sanctions).BuildServiceProvider();
+#pragma warning disable CA2000
+        using var ok = new MarketEndJob(withIt.GetRequiredService<IServiceScopeFactory>(), Options.Create(new GameOptions { Market = { Enabled = true } }), _world,
+            _itemManager, _time, NullLogger<MarketEndJob>.Instance);
+#pragma warning restore CA2000
+        await ok.StartAsync(TestContext.Current.CancellationToken);
+        await ok.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]

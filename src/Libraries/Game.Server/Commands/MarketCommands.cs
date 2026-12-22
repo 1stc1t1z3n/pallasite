@@ -79,10 +79,12 @@ public class MarketBuyOptions
 /// For the staff (it has a permission: the command log records who ran it and on whom). No word: the balance of the account and who it traded
 /// most with today; <c>hold</c> keeps anything from being taken from the balance (and from erasing the account); <c>release</c> lets it go.
 /// </summary>
-[Command("market_review", "Market review of an account: /market_review <account> [hold|release]")]
+[Command("market_review", "Market review of an account: /market_review <account> [days] or hold|release \"reason\"")]
 internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScopeFactory scopes, MarketService market, ILogger<MarketReviewCommand> logger)
     : ICommandHandler<MarketReviewOptions>
 {
+    internal const int DefaultDays = 7, MaxDays = 30, TopPairs = 10;
+
     public async Task ExecuteAsync(CommandContext<MarketReviewOptions> context)
     {
         var staff = context.Player;
@@ -93,24 +95,42 @@ internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScop
             return;
         }
 
+        var act = context.Arguments.Action?.Trim().ToLowerInvariant();
+        var days = DefaultDays;
+        if (act is not null and not ("hold" or "release"))
+        {
+            if (!int.TryParse(act, out days) || days is < 1 or > MaxDays)
+            {
+                staff.SendText(Texts.Market.ReviewUsage);
+                return;
+            }
+
+            act = null;
+        }
+
         using var scope = scopes.CreateScope();
         var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
-        var act = context.Arguments.Action?.Trim().ToLowerInvariant();
         if (act is "hold" or "release")
         {
+            if (string.IsNullOrWhiteSpace(context.Arguments.Reason))
+            {
+                staff.SendText(Texts.Market.ReviewReason); // the reason is typed in the line, which is what the command log keeps
+                return;
+            }
+
             if (!await repo.FreezeAsync(account.Value, act == "hold"))
             {
                 staff.SendText(Texts.Market.ReviewNoBalance);
                 return;
             }
 
-            logger.LogWarning("Market: {Staff} did {Action} on the balance of account {Account}", staff.Name, act, account.Value);
+            logger.LogWarning("Market: {Staff} did {Action} on account {Account}: {Reason}", staff.Name, act, account.Value, context.Arguments.Reason);
         }
 
         var (yang, frozen) = await repo.BalanceInfoAsync(account.Value);
         staff.SendText(Texts.Market.ReviewBalance, yang, frozen);
-        var day = market.DayStartUtc();
-        foreach (var (other, count, sum) in await repo.PairsAsync(account.Value, day, 5))
+        var since = market.DayStartUtc().AddDays(1 - days);
+        foreach (var (other, count, sum) in await repo.PairsAsync(account.Value, since, TopPairs))
             staff.SendText(Texts.Market.ReviewPair, count, other, sum);
     }
 }
@@ -119,4 +139,5 @@ public class MarketReviewOptions
 {
     [Value(0, Required = true)] public string? Account { get; set; }
     [Value(1)] public string? Action { get; set; }
+    [Value(2)] public string? Reason { get; set; }
 }
