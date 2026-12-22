@@ -24,7 +24,7 @@ public sealed class GuildWarServer : IAsyncLifetime
             {
                 o.Guild.WarMinMembers = 1;
                 o.Guild.WarStartSeconds = 1;
-                o.Guild.WarSeconds = 3;
+                o.Guild.WarSeconds = 15; // long enough for a slow machine to invite while it runs
                 o.Guild.LadderMinKills = 1; // the scenario has one kill
             }
         };
