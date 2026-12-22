@@ -553,8 +553,7 @@ public class PrivateShopOptions
 }
 
 /// <summary>
-/// The player market (docs/design/player-market.md): off until it is finished. <b>Do not turn <see cref="Enabled"/> on before ME3 has the
-/// collection of yang</b>: until then a refund that the character cannot hold goes to a balance nobody can collect.
+/// The player market (docs/design/player-market.md): off until the server settings turn it on.
 /// </summary>
 public class MarketOptions
 {

@@ -65,8 +65,6 @@ public static class ServiceExtensions
             .Validate(o => o.Chat.WindowSeconds > 0 && o.Chat.DroppedMessagesToKick > 0,
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
-            // the yang of a sale waits in the box until the collection of yang exists (market ME3, which removes this line)
-            .Validate(o => !o.Market.Enabled, "Game:Market:Enabled cannot be on in a build that cannot collect the yang of the box yet")
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         return services;
