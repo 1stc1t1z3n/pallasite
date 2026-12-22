@@ -38,6 +38,8 @@ public abstract class GameDbContext : DbContext
     public DbSet<StorageItem> StorageItems { get; set; } = null!;
     public DbSet<MarketListing> MarketListings { get; set; } = null!;
     public DbSet<MarketBalance> MarketBalances { get; set; } = null!;
+    public DbSet<MarketSale> MarketSales { get; set; } = null!;
+    public DbSet<MarketTake> MarketTakes { get; set; } = null!;
     public DbSet<YangMovement> YangMovements { get; set; } = null!;
     public DbSet<PermAuth> Permissions { get; set; } = null!;
     public DbSet<PermGroup> PermissionGroups { get; set; } = null!;
@@ -68,6 +70,8 @@ public abstract class GameDbContext : DbContext
         StorageItem.Configure(modelBuilder.Entity<StorageItem>(), Database);
         MarketListing.Configure(modelBuilder.Entity<MarketListing>(), Database);
         MarketBalance.Configure(modelBuilder.Entity<MarketBalance>(), Database);
+        MarketSale.Configure(modelBuilder.Entity<MarketSale>(), Database);
+        MarketTake.Configure(modelBuilder.Entity<MarketTake>(), Database);
         YangMovement.Configure(modelBuilder.Entity<YangMovement>(), Database);
         PermAuth.Configure(modelBuilder.Entity<PermAuth>(), Database);
         PermGroup.Configure(modelBuilder.Entity<PermGroup>(), Database);

@@ -2801,12 +2801,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// characters). No I/O; the task is the database's answer.
     /// </summary>
     internal static Task QueueTradeAsync(PlayerEntity first, PlayerEntity second,
-        IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items)
+        IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items, Pallasite.Game.Persistence.Entities.MarketSale? sale = null)
     {
         first.SyncPosition();
         second.SyncPosition();
         return first._writeBehind?.QueueTradeAsync(items, first.Player, first._session, second.Player,
-            second._session) ?? Task.CompletedTask;
+            second._session, sale) ?? Task.CompletedTask;
     }
 
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>

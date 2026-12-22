@@ -586,6 +586,12 @@ public class MarketOptions
     public const int MaxHoldSeconds = 300;
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
+
+    /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
+    public int MaxHoldsOpen { get; set; } = 3;
+
+    /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
+    public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;

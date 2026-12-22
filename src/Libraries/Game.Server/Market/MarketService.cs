@@ -7,6 +7,7 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
+using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
@@ -22,7 +23,7 @@ namespace Pallasite.Game.Market;
 /// ponytail: a committed unit waits for the batch of the whole write queue, not only for its own rows; one request waits as long as the
 /// queue is long. Fine while the queue is short; a commit of its own for the market is the upgrade if the market's requests wait too long.
 /// </summary>
-internal sealed class MarketService(IOptions<GameOptions> options, IItemManager items, TimeProvider time,
+internal sealed class MarketService(IOptions<GameOptions> options, IItemManager items, IWorld world, TimeProvider time,
     ILogger<MarketService> logger)
 {
     private MarketOptions Settings => options.Value.Market;
@@ -142,6 +143,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 return;
             }
 
+            EconomyMeter.Yang(MoveReason.MarketListed, -fee); // the reason only moves things: what leaves the game is told here
             var oldPosition = (ushort)item.Position;
             p.RemoveItem(item);
             p.SendRemoveItem(item.Window, oldPosition);
@@ -302,6 +304,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 p.Bag.Unmark(item);
             }
 
+            if (refund > 0) EconomyMeter.Yang(MoveReason.MarketWithdrawn, refund);
             if (placed) p.SendItem(item);
             p.SendPoints();
             p.SendText(placed ? Texts.Market.Withdrawn : Texts.Market.WithdrawnToBox, NameOf(listing.Vnum));
@@ -323,6 +326,214 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         catch (Exception e) when (e is not OperationCanceledException)
         {
             logger.LogWarning(e, "The hold on market listing {Number} was not let go: it expires by itself", number);
+        }
+    }
+
+    // ---- collecting the yang
+
+    /// <summary>
+    /// Three steps (see the design): take from the balance in a short transaction of its own, credit the character on the tick when it
+    /// still fits, seal in one unit that deletes the take. A take that is not sealed goes back to the balance by time (and at once when
+    /// it cannot be paid). Two characters of one account collecting together never make a unit fail: the take is a conditional update.
+    /// </summary>
+    private async Task<bool> CollectYangAsync(PlayerEntity p, IMarketRepository repo, Guid account)
+    {
+        var o = Settings;
+        var balance = await repo.BalanceAsync(account);
+        var take = Math.Min(balance, YangLimit.Max - 1 - (long)p.Player.Gold);
+        if (take <= 0) return false;
+
+        var started = time.GetTimestamp();
+        var row = await repo.TakeAsync(account, take, o.HoldSeconds);
+        if (row is null) return false; // the other character was faster
+
+        var sealedIt = false;
+        try
+        {
+            // the world moved during the wait; and a third of the time must be left for the seal
+            var room = YangLimit.Max - 1 - (long)p.Player.Gold;
+            if (p.IsGone || p.Dead || room < take || time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0)
+            {
+                p.SendText(Texts.Market.Window);
+                return false;
+            }
+
+            var committing = false;
+            try
+            {
+                using var move = MoveScope.Begin(MoveReason.MarketYangCollected);
+                using var unit = p.BeginCommitUnit();
+                p.WriteBehind!.SealMarketTake(p.Player.Id, row.Id, p.Session);
+                p.AddPoint(EPoint.GOLD, (int)take);
+                committing = true;
+                await unit.CommitAsync();
+                sealedIt = true;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                sealedIt = e is WriteOutcomeUnknownException; // the take stays: its time gives it back, or the unit was written
+                if (p.KnownNotWritten(e, committing, "market yang collection"))
+                {
+                    p.Player.Gold -= (uint)take;
+                    p.SendPoints();
+                    p.SendText(e is StorageConflictException ? Texts.Market.TooLate : Texts.Market.Closed);
+                }
+
+                return false;
+            }
+        }
+        finally
+        {
+            if (!sealedIt) await ReturnTakeAsync(repo, row.Id);
+        }
+
+        p.SendPoints();
+        p.SendText(Texts.Market.YangCollected, take);
+        return true;
+    }
+
+    private async Task ReturnTakeAsync(IMarketRepository repo, Guid id)
+    {
+        try
+        {
+            await repo.ReturnTakeAsync(id);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "A market take {Take} was not given back now; its time will", id);
+        }
+    }
+
+    // ---- buying
+
+    public async Task BuyAsync(PlayerEntity p, uint number, long price)
+    {
+        if (!Gate(p, out var repo, out var account)) return;
+        var o = Settings;
+        if (price < o.MinPrice || price > o.MaxPrice)
+        {
+            p.SendText(Texts.Market.Gone);
+            return;
+        }
+
+        if (p.Player.Gold < price)
+        {
+            p.SendText(Texts.Market.NoYang);
+            return;
+        }
+
+        p.MarketBusy = true;
+        var holder = Guid.NewGuid();
+        var done = false;
+        try
+        {
+            var (_, things) = await repo.CountAsync(account);
+            if (await repo.OpenHoldsAsync(account) >= o.MaxHoldsOpen)
+            {
+                p.SendText(Texts.Market.Window);
+                return;
+            }
+
+            // the claim first: nothing is changed before its answer
+            var started = time.GetTimestamp();
+            var listing = await repo.TryHoldAsync(number, holder, MarketHoldKind.Buy, account, o.HoldSeconds, price);
+            if (listing is null)
+            {
+                p.SendText(Texts.Market.Gone);
+                return;
+            }
+
+            // the wait took time: everything again, with no await up to the unit; and a third of the hold must be left
+            if (time.GetElapsedTime(started).TotalSeconds > o.HoldSeconds * 2.0 / 3.0 || p.IsGone || p.Dead || p.Player.Gold < price || p.Trade is not null || p.Shop is not null || p.OwnShop is not null ||
+                p.Visiting is not null || p.Storage.IsActive || p.PendingTrades != 0)
+            {
+                p.SendText(p.Player.Gold < price ? Texts.Market.NoYang : Texts.Market.Window);
+                return;
+            }
+
+            var item = listing.ToItem();
+            var placed = ((Inventory)p.Inventory).TryPlaceFirstFree(item);
+            if (!placed && things >= o.MaxTogether)
+            {
+                p.SendText(Texts.Market.Full, o.MaxTogether);
+                return;
+            }
+
+            var fee = FeeOf(price, o.SaleFeePercent);
+            var committing = false;
+            p.Bag.Mark(item);
+            try
+            {
+                using var move = MoveScope.Begin(MoveReason.MarketBought);
+                using var unit = p.BeginCommitUnit();
+                p.WriteBehind!.ExpectMarketHold(p.Player.Id, number, holder, p.Session);
+                if (placed)
+                {
+                    p.WriteBehind.SealMarketListing(p.Player.Id, listing, holder, WriteBehindQueue.MarketSeal.Delete, session: p.Session);
+                    p.QueueItem(item);
+                }
+                else
+                {
+                    p.WriteBehind.SealMarketListing(p.Player.Id, listing, holder, WriteBehindQueue.MarketSeal.Box, account,
+                        MarketBoxReason.Bought, p.Session);
+                }
+
+                p.AddPoint(EPoint.GOLD, -(int)price);
+                p.WriteBehind.AddMarketBalance(p.Player.Id, listing.SellerAccountId, price - fee, p.Session);
+                p.WriteBehind.RecordMarketSale(p.Player.Id, new MarketSale
+                {
+                    Vnum = listing.Vnum, Count = listing.Count, Price = price, Fee = fee, SellerAccountId = listing.SellerAccountId,
+                    BuyerAccountId = account, Source = MarketSaleSource.Market,
+                }, p.Session);
+                committing = true;
+                await unit.CommitAsync();
+                done = true;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                done = e is WriteOutcomeUnknownException or StorageConflictException; // not ours to let go
+                if (p.KnownNotWritten(e, committing, "market purchase"))
+                {
+                    if (placed) p.Inventory.RemoveItem(item);
+                    p.Player.Gold += (uint)price;
+                    p.SendPoints();
+                    p.SendText(e is StorageConflictException ? Texts.Market.TooLate : Texts.Market.Closed);
+                }
+
+                return;
+            }
+            finally
+            {
+                p.Bag.Unmark(item);
+            }
+
+            EconomyMeter.Yang(MoveReason.MarketBought, -fee); // 4 %: the rest waits in the box of the seller
+            if (placed) p.SendItem(item);
+            p.SendPoints();
+            var name = NameOf(listing.Vnum);
+            if (placed) p.SendText(Texts.Market.Bought, name, price);
+            else p.SendText(Texts.Market.BoughtBox, name);
+            if (placed) await p.ForgetCachedItemAsync(item);
+            await TellTheSellerAsync(repo, listing, price);
+        }
+        finally
+        {
+            p.MarketBusy = false;
+            if (!done) await ReleaseAsync(repo, number, holder);
+        }
+    }
+
+    /// <summary>At once, if the seller is playing on this process; the others see it in the box (and the login summary of ME4)</summary>
+    private async Task TellTheSellerAsync(IMarketRepository repo, MarketListing listing, long price)
+    {
+        if (world.GetPlayerByPid(listing.SellerPlayerId) is not { } seller) return;
+        try
+        {
+            seller.SendText(Texts.Market.Sold, NameOf(listing.Vnum), price, await repo.BalanceAsync(listing.SellerAccountId));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "The seller of market listing {Number} was not told", listing.Number);
         }
     }
 
@@ -358,7 +569,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         try
         {
             var rows = await repo.BoxAsync(account);
-            if (rows.Count == 0) p.SendText(Texts.Market.NothingToCollect);
+            var yang = await repo.BalanceAsync(account);
+            if (yang > 0) p.SendText(Texts.Market.BoxYang, yang);
+            if (rows.Count == 0 && yang == 0) p.SendText(Texts.Market.NothingToCollect);
             foreach (var row in rows) p.SendText(Texts.Market.BoxLine, $"#{row.Number} {NameOf(row.Vnum)} x{row.Count}");
         }
         finally
@@ -377,10 +590,11 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         p.MarketBusy = true;
         try
         {
+            var yang = await CollectYangAsync(p, repo, account);
             var rows = await repo.BoxAsync(account);
             if (rows.Count == 0)
             {
-                p.SendText(Texts.Market.NothingToCollect);
+                if (!yang) p.SendText(Texts.Market.NothingToCollect);
                 return;
             }
 

@@ -498,7 +498,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// without the other. Completes when it is committed; throws if it was refused. No I/O: safe in the tick.
     /// </summary>
     public Task QueueTradeAsync(IReadOnlyList<(ItemInstance Item, PlayerSession? Session)> items, PlayerData first,
-        PlayerSession? firstSession, PlayerData second, PlayerSession? secondSession)
+        PlayerSession? firstSession, PlayerData second, PlayerSession? secondSession, MarketSale? sale = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(first);
@@ -512,6 +512,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         ops.Add(new Op(default, first.Clone(), null, null, null, WriterOf(first.Id, firstSession), MoveScope.Current));
         ops.Add(new Op(default, second.Clone(), null, null, null, WriterOf(second.Id, secondSession), MoveScope.Current));
+        if (sale is not null) ops.Add(new Op(default, null, null, null, null, new MarketSaleOp(first.Id, sale, WriterOf(first.Id, firstSession))));
         return EnqueueCommittedAsync(new Op(default, null, null, ops.ToArray(), null), alone: true);
     }
 
@@ -776,6 +777,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         MarketInsertOp insert => KeyOf(insert.Session, insert.PlayerId),
         MarketSealOp seal => KeyOf(seal.Session, seal.PlayerId),
         MarketBalanceOp balance => KeyOf(balance.Session, balance.PlayerId),
+        MarketSaleOp sale => KeyOf(sale.Session, sale.PlayerId),
         GuildFoundingOp founding => KeyOf(founding.Session, founding.LeaderId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
@@ -1542,7 +1544,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>What a unit of the storage expects of the rows it moves (<see cref="ExpectStorage"/>)</summary>
     private sealed record StorageExpectOp(uint PlayerId, Guid AccountId, StoredRow[] InStorage, StoredRow[] InBag,
-        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null);
+        uint[] FreeCells, StoredRow[] Around, PlayerSession? Session, MarketHold? Hold = null, MarketTake? Take = null);
 
     /// <summary>A wrong password to count with one atomic update (<see cref="CountWrongStorageTryAsync"/>)</summary>
     private sealed record StorageTryOp(uint PlayerId, Guid AccountId, int MaxTries, DateTime LockedUntil,
@@ -1666,6 +1668,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                     ItemSeq.Add(new ItemOp(true, mSeal.ItemId, MarketOwner, mSeal.Vnum, WindowType.INVENTORY, 0, mSeal.Count, [], [],
                         mSeal.Tag));
                 }
+            }
+            else if (op.Row is MarketSaleOp mSale)
+            {
+                Sessions.Add(KeyOf(mSale.Session, mSale.PlayerId));
+                MarketSeq.Add(mSale);
             }
             else if (op.Row is MarketBalanceOp mBalance)
             {

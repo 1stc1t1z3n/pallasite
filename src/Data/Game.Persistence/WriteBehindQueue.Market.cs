@@ -27,8 +27,13 @@ public sealed partial class WriteBehindQueue
 
     private sealed record MarketBalanceOp(uint PlayerId, Guid AccountId, long Yang, PlayerSession? Session);
 
+    private sealed record MarketSaleOp(uint PlayerId, MarketSale Row, PlayerSession? Session);
+
     /// <summary>The hold a unit needs to find as it was (see <see cref="ExpectMarketHold"/>)</summary>
     private readonly record struct MarketHold(uint Number, Guid Holder);
+
+    /// <summary>Yang the unit takes from a balance: the unit is refused if the balance has less</summary>
+    private readonly record struct MarketTake(Guid Id);
 
     /// <summary>
     /// Queues a new listing (its <c>Number</c> is given by the database, and is read back by the item id once the unit is
@@ -65,6 +70,27 @@ public sealed partial class WriteBehindQueue
         if (yang <= 0) throw new ArgumentOutOfRangeException(nameof(yang));
         Enqueue(new Op(default, null, null, null, null, new MarketBalanceOp(playerId, accountId, yang,
             WriterOf(playerId, session))));
+    }
+
+    /// <summary>
+    /// The seal of a collection: the unit deletes the take <paramref name="takeId"/> (the delete is the check) and is refused whole,
+    /// with a <see cref="StorageConflictException"/>, if the take already went back to the balance.
+    /// </summary>
+    public void SealMarketTake(uint playerId, Guid takeId, PlayerSession? session = null) =>
+        Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
+            WriterOf(playerId, session), null, new MarketTake(takeId))));
+
+    /// <summary>The row of a sale (see <see cref="MarketSale"/>), written in the unit that moves the item and the yang</summary>
+    public void RecordMarketSale(uint playerId, MarketSale sale, PlayerSession? session = null)
+    {
+        ArgumentNullException.ThrowIfNull(sale);
+        Enqueue(new Op(default, null, null, null, null, new MarketSaleOp(playerId, sale, WriterOf(playerId, session))));
+    }
+
+    private static async Task<bool> MarketTakeHoldsAsync(GameDbContext db, MarketTake take, CancellationToken token)
+    {
+        var id = take.Id;
+        return await db.MarketTakes.Where(x => x.Id == id).ExecuteDeleteAsync(token) == 1;
     }
 
     private static async Task<bool> MarketHoldsAsync(GameDbContext db, MarketHold hold, CancellationToken token)
@@ -116,6 +142,12 @@ public sealed partial class WriteBehindQueue
                             .SetProperty(x => x.HeldUntil, (DateTime?)null), token);
                     }
 
+                    break;
+                case MarketSaleOp sale:
+                    sale.Row.At = now;
+                    db.MarketSales.Add(sale.Row);
+                    await db.SaveChangesAsync(token);
+                    db.Entry(sale.Row).State = EntityState.Detached;
                     break;
                 case MarketBalanceOp balance:
                     var (account, yang) = (balance.AccountId, balance.Yang);

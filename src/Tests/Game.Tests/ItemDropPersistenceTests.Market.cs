@@ -43,7 +43,7 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold = gold;
         await _db.Players.Where(x => x.Id == PLAYER_ID)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _time,
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _world, _time,
             NullLogger<MarketService>.Instance);
     }
 
