@@ -46,7 +46,7 @@ public class KillBenchmark : IDisposable
         typeof(Entity).GetProperty(nameof(Entity.Dead))!.SetMethod!.CreateDelegate<Action<Entity, bool>>();
 
     [GlobalSetup]
-    public void GlobalSetup()
+    public async Task GlobalSetupAsync()
     {
         _world = new TickWorld(mobs: 1, players: 10);
         _monster = _world.Monsters[0];
@@ -64,9 +64,7 @@ public class KillBenchmark : IDisposable
         _files = new PhysicalFileProvider(_data.FullName);
         _drops = new TickWorld(mobs: 0, players: PARTY, items: new Protos(), settings: settings,
             data: _files, dice: new Random(144));
-#pragma warning disable VSTHRD002 // the setup, not the measured code
-        ((ILoadable)_drops.Get<IDropProvider>()).LoadAsync().Wait();
-#pragma warning restore VSTHRD002
+        await ((ILoadable)_drops.Get<IDropProvider>()).LoadAsync();
 
         var party = new PartyData { LeaderId = 1, Members = [.. _drops.Players.Select((p, i) => new PartyMember((uint)(i + 1), p.Name))] };
         for (var i = 0; i < PARTY; i++)
