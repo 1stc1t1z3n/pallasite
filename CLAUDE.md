@@ -3,7 +3,7 @@
 Pallasite is a server engine specifically for Metin2, in C#/.NET
 (https://github.com/1stc1t1z3n/pallasite), based on MeikelLP/quantum-core-x. The goal is a server
 for private servers that is **faster, more stable and easier to maintain**
-than the existing C++ servers, focused on Portuguese-speaking players,
+than the C++ servers derived from the original source, focused on Portuguese-speaking players,
 an old-school feel and demanding PvP.
 
 Read first: `docs/plan/ROADMAP.md`, `docs/plan/BACKLOG.md`, `docs/plan/ADR-001-execution-model.md`
