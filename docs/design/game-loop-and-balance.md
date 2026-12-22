@@ -2,11 +2,9 @@
 
 Author: `balance-designer`, 20 Dec 2026. State: study for a decision (not a spec yet).
 
-Basis of comparison: the original server that ships with the reference client (data in
-the reference server data, kept outside the repository, read-only), against the `main` of our server on 20 Dec 2026.
-The numbers come from a private analysis script, which reads the original data from
-an external path and only prints aggregates. No table of the original goes into the repo (rule 9). The
-formulas below are described in words.
+Basis of comparison: the behaviour of the original game, against the `main` of our server on 20 Dec 2026.
+The numbers come from a private analysis script that only prints aggregates. No table of the original goes
+into the repo (rule 9). The formulas below are described in words.
 
 ## Summary
 
