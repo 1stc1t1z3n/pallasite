@@ -72,6 +72,16 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         // what a GM log names (the target of a command) loses the name
         var names = characters.Select(x => x.Name).ToList();
         await db.GmCommandLog.Where(x => x.Target != null && names.Contains(x.Target)).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
+        // and the name inside the text of the commands (what the GM typed, what the result said) and in the reasons of the management commands
+        foreach (var name in names)
+        {
+            await db.GmCommandLog.Where(x => x.Arguments.Contains(name) || (x.Detail != null && x.Detail.Contains(name)))
+                .ExecuteUpdateAsync(x => x.SetProperty(e => e.Arguments, e => e.Arguments.Replace(name, "(erased)"))
+                    .SetProperty(e => e.Detail, e => e.Detail == null ? null : e.Detail.Replace(name, "(erased)")), token);
+            await db.ManagementCommands.Where(x => x.Reason.Contains(name) || (x.Detail != null && x.Detail.Contains(name)))
+                .ExecuteUpdateAsync(x => x.SetProperty(e => e.Reason, e => e.Reason.Replace(name, "(erased)"))
+                    .SetProperty(e => e.Detail, e => e.Detail == null ? null : e.Detail.Replace(name, "(erased)")), token);
+        }
 
         await db.GuildNews.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);

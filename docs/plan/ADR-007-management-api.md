@@ -207,6 +207,9 @@ logs a warning).
   session) would have its next save refused and its session ended, as for a deleted character (ADR-003). The ids of erased characters are not
   reused on MySQL and PostgreSQL; SQLite (development) may reuse the last one.
 
+- **Cancel and repeat:** a cancel is refused (`deletion-claimed`) once the erasure has taken the account, also when a run was cut half way (the claim is only released when the account is kept). A cancel followed by a new request starts the 30 days again. A limit is not worth it: while the request stands the account is closed to the game and its sessions are dropped, each step needs the password and counts against the caps of the account, and an owner who gives up and asks again loses nothing that staff would want to keep.
+- **Staff logs:** the names of the characters are replaced in the target, the arguments and the detail of the GM command log and in the reason and detail of the management commands.
+
 ## Delivery in parts
 
 1. **Reads and base:** internal server, credentials, limits per scope (the Site's much higher), `/status`, `/health`,

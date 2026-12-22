@@ -148,6 +148,38 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await told.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).Should().Be((lobos.Id, 0u), "all the members of the guild are refreshed");
     }
 
+    /// <summary>The name of an erased character is gone from the text of the staff logs too, not only from the target</summary>
+    [Fact]
+    public async Task TheNameOfTheCharacter_IsGoneFromTheTextOfTheStaffLogsTooAsync()
+    {
+        await SeedAsync();
+        await using (var scope = _server.Services.CreateAsyncScope())
+        {
+            var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "kick", Arguments = "Gone1 spam", Target = "Gone1", Detail = "Gone1 was offline" });
+            game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "say", Arguments = "hello Heir" });
+            game.ManagementCommands.Add(new ManagementCommandEntry
+            {
+                Id = Guid.NewGuid(), ContentHash = "h", Type = "kick", AuthorId = "a", AuthorName = "staff", Permission = "p", Reason = "cheating: Gone2 and Gone1",
+                AuditHash = "x", Owner = "o", Detail = "Gone1 not found", CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow,
+            });
+            await game.SaveChangesAsync();
+        }
+
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1);
+
+        await using var check = _server.Services.CreateAsyncScope();
+        var db = check.ServiceProvider.GetRequiredService<GameDbContext>();
+        var log = await db.GmCommandLog.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+        log[0].Arguments.Should().Be("(erased) spam");
+        log[0].Detail.Should().Be("(erased) was offline");
+        log[0].Target.Should().Be("(erased)");
+        log[1].Arguments.Should().Be("hello Heir", "the name of a character that stays is not touched");
+        var command = await db.ManagementCommands.AsNoTracking().SingleAsync();
+        command.Reason.Should().Be("cheating: (erased) and (erased)");
+        command.Detail.Should().Be("(erased) not found");
+    }
+
     [Fact]
     public async Task ACutBetweenTheTwoDatabases_IsFinishedByTheNextRunAsync()
     {
