@@ -285,7 +285,8 @@ public class AttackReachTests
     [Fact]
     public void RefusedHits_AllocateNothing()
     {
-        using var world = new TickWorld(mobs: 1, players: 1);
+        using var world = new TickWorld(mobs: 1, players: 1,
+            settings: new Dictionary<string, string?> { ["Game:Battle:RefusedAttacksToKick"] = "100000" }); // no limit: a count may be taken more than once
         var (player, mob) = Fighters(world);
         mob.PositionX = player.PositionX + 2000;
         var handlers = world.Get<TickPacketHandlers>();
@@ -304,7 +305,7 @@ public class AttackReachTests
 
         Round(); // JIT
         Round().Should().Be(0);
-        world.Connections[0].Closed.Should().BeFalse("8 of 10");
+        world.Connections[0].Closed.Should().BeFalse();
     }
 
     private static (PlayerEntity Player, MonsterEntity Mob) Fighters(TickWorld world)

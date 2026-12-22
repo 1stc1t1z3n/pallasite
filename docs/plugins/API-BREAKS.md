@@ -488,6 +488,14 @@ total, but with one line per change and the item id) and `ItemInstance.SplitFrom
 
 `IPlayerEntity` gained `GuildData? Guild`, the guild as read at login and refreshed when it changes. A class that implements `IPlayerEntity` outside the server must add it; nothing else changes.
 
+## Bans in the rankings
+
+`ISanctionService` has a new member, `BannedAmongAsync(accountIds, token)`: only a plugin that implements the interface stops compiling.
+
 ## Party roles (BAL-13)
 
 `IPartyManager` gained `SetAttacker(PartyData party, uint memberId, bool give, int maxAttackers)` (a class that implements the interface must add it), with the new enum `PartyRoleResult` (`Pallasite.API.Game.Party`). `PartyData` gained `Attackers` (the members the leader gave the attacker role; replaced under the manager's lock, never changed in place).
+
+## Sorting the bag (S2-67)
+
+Not breaking: `MoveReason.BagSorted` (25) is new and is on the `EconomyMeter.IsMoveOnly` list, so a sort never counts in the economy totals. A plugin that switches on every `MoveReason` should handle it like `StackMerged`.

@@ -83,6 +83,7 @@ public sealed class SanctionEndpointTests : IAsyncLifetime
         _sanctions.GetMuteAsync(Account, Arg.Any<CancellationToken>()).Returns(data);
         _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns<IReadOnlyList<Guid>>([Account]);
+        _sanctions.BannedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns<IReadOnlyList<Guid>>([]);
 
         var mute = await (await _http.PostAsJsonAsync(SanctionCalls.Mute, new SanctionAccountRequest(Account), ct))
             .Content.ReadFromJsonAsync<SanctionValue<SanctionData>>(ct);
@@ -91,5 +92,7 @@ public sealed class SanctionEndpointTests : IAsyncLifetime
 
         mute!.Value!.Kind.Should().Be(SanctionKind.MUTE);
         blocked.Should().Equal(Account);
+        (await (await _http.PostAsJsonAsync(SanctionCalls.BlockedAmong, new BlockedAmongRequest([Account], BansOnly: true), ct))
+            .Content.ReadFromJsonAsync<List<Guid>>(ct)).Should().BeEmpty("the bans are another question");
     }
 }

@@ -109,7 +109,9 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
 
 - `GET /rankings/level` and `GET /rankings/guilds` (game process): lines `{rank, name, level, class, kingdom, guild}` and
   `{rank, name, level, members, leader}`, by level then experience then who came first. `max` (1 to 100, 50 by default) and `offset`
-  (0 to 1000). The pages are cut from one list of the first 1,100 lines, read once for everybody and kept 30 seconds, from an index with the order of the ranking. No id and no account in a line; characters with any permission group and guilds with no
+  (0 to 1000). A character of an account with a ban in force is not listed, and a guild whose leader has one comes with `leader` null; a suspension, which ends by
+  itself, changes nothing. The bans are asked of the auth server once per read of the list; without an answer in 2 seconds the ranking goes out with the bans known from
+  the last time, and the log has a warning. The pages are cut from one list of the first 1,100 lines, read once for everybody and kept 30 seconds, from an index with the order of the ranking. No id and no account in a line; characters with any permission group and guilds with no
   member are not listed.
 - `GET /accounts/mine/{id}/logins?max=` (auth process): the last logins of the account, newest first, `{atUtc, result}` with `result`
   `ok` or `wrong-password`. The table `account_logins` keeps the time and the result only, **no address**, for 90 days; the row is written after
@@ -118,6 +120,11 @@ permissions (those of a permission group: the `RankedSanctions` rule). Every sig
   full**, whether it is confirmed, language, creation date, last login, deletion date if asked, the sanctions in force with their reason (as in
   `GET /accounts/mine/{id}`), the last login that succeeded (whatever came after it), the last 100 logins and the last 100 things done through the site. Never the password hash, the delete code,
   an address, nor the staff's own notes: the owner sees the reason of a sanction in force, nothing else the staff wrote. The characters are the game's (`/accounts/mine/{id}/characters`).
+- For the staff, with the credential `Read` (auth process): `GET /accounts/{id}/logins?max=`, the same lines as the owner's, and `POST /accounts/{id}/personal-data`
+  with `{staff, reason}`, which answers `{email}` in full. The second is apart so that whoever only looks at an account never gets the email; the backoffice writes who asks and why **before** it asks, and
+  the auth server writes a line in its log each time, with the name and the reason (one line, 64 and 200 characters) and without the email. The whole credential has 60 an hour
+  and 300 a day, and 10 an hour of the same account (fixed hours and days, in UTC, that start over by themselves); past that it answers 429 and the log has a warning, so a stolen credential cannot list the emails. Later: a scope of its
+  own for the personal data, so that the credential that only looks never opens this route.
 
 ### 5. Player account (credential `Site`)
 
@@ -177,6 +184,10 @@ only slow things down. The routes (all under `/management/v1`, answers are `{"re
 2. **Commands:** signature, receipts, queue, the four types, limits.
 3. **Player account** (this one, on top of 2): register, email, password, forgotten password, delete, characters of an account.
 4. **Rankings, accesses, personal data** (S2-63, above).
+5. **Hiding from the ranking** (design only): a yes or no of each account, off by default, kept by the auth server with the account (a column, like the language of
+   the account), so it covers all its characters and goes when the account is deleted. The owner asks for it in the site (`PUT /accounts/mine/{id}/ranking`, credential `Site`),
+   and in the game when its options window has the box, through the same service. The ranking reads it together with the bans. The page shows nothing in its place:
+   the line is not there and the places close up, because a "hidden player" in third place would tell who it is; a guild keeps its line, without the leader's name.
 5. **Later:** item movements (S2-48).
 
 ## Alternatives

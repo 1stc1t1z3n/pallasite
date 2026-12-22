@@ -27,6 +27,7 @@ namespace Game.Tests;
 /// <summary>
 /// Economy review of #73: the drop percentages (empty delta tables, the item rate overflow) and monster gold.
 /// </summary>
+[Collection(EconomyMeterCollection.Name)]
 public sealed class EconomyDropsTests : IAsyncDisposable
 {
     private const uint MOB = 101;

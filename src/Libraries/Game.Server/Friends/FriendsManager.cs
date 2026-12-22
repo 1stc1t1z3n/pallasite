@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Friends;
+using Pallasite.Core.Networking;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 
@@ -348,7 +349,7 @@ internal sealed class FriendsManager(ILogger<FriendsManager> logger, ICacheManag
 
         // the pace is the asker's, by character and in the shared cache: every ask counts, whatever follows, and a new
         // login or another core does not start it again
-        if (await cache.Shared.IncrAsync(PaceKey(from.Player.Id), TimeSpan.FromMinutes(1)) > _options.RequestsPerMinute)
+        if (await CountWindow.CountAsync(cache.Shared, PaceKey(from.Player.Id), TimeSpan.FromMinutes(1), _time.GetUtcNow()) > _options.RequestsPerMinute)
         {
             from.SendText(Texts.Friends.TooFast);
             return;
