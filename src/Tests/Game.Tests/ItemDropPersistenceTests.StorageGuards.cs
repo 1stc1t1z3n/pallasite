@@ -541,4 +541,22 @@ public partial class ItemDropPersistenceTests
         _player.OwnShop.Should().BeNull();
         SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.ShopCannotOpen));
     }
+
+    [Fact]
+    public async Task AShop_CannotBeVisited_WhileTheStorageIsOpen()
+    {
+        await GetReadyToSellAsync();
+        StorageScene();
+        var item = await HoldAsync(_player, WEAPON_A);
+        var shop = await ShopOfAsync(_player, (item, 500));
+        _other.Map = _player.Map;
+        _other.Connection.AccountId.Returns(STORAGE_ACCOUNT);
+        await OpenStorageAsync(_other);
+        _other.Storage.IsOpen.Should().BeTrue();
+
+        shop.Visit(_other);
+
+        _other.Visiting.Should().BeNull();
+        SentTo<ChatOutcoming>(_other).Should().Contain(x => x.Message == Told(_other, Texts.ShopStorageOpen));
+    }
 }
