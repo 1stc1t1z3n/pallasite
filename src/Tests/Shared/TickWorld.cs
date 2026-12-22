@@ -9,6 +9,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
+using Pallasite.API.Game.Guild;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Combat;
@@ -85,7 +86,7 @@ internal sealed class TickWorld : IDisposable
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
-        Func<Coordinates, EMapAttributes>? ground = null)
+        Func<Coordinates, EMapAttributes>? ground = null, IGuildManager? guilds = null)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -176,6 +177,7 @@ internal sealed class TickWorld : IDisposable
             .AddSingleton(Substitute.For<IHostEnvironment>())
             .AddSingleton<IServerBase>(provider => new FakeServer(provider.GetRequiredService<ServerClock>()))
             .AddSingleton<ILoggerProvider>(_logs); // after AddCoreServices: it clears the providers before it
+        if (guilds is not null) collection.Replace(ServiceDescriptor.Singleton(guilds));
         if (items is not null) collection.Replace(ServiceDescriptor.Singleton(items));
         if (dice is not null) collection.Replace(ServiceDescriptor.Singleton(dice));
         if (spreadMobs || mobAttack is not null || ground is not null)
