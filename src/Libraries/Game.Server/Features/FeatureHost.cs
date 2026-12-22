@@ -25,7 +25,8 @@ internal sealed class FeatureRegistration(string id, IServiceCollection services
 
     public void Add<T>() where T : class
     {
-        services.AddSingleton<T>();
+        var id = Id;
+        services.AddSingleton<T>(p => ActivatorUtilities.CreateInstance<T>(new FeatureServices(id, p)));
         Listeners.Add(typeof(T));
     }
 
