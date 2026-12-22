@@ -654,6 +654,26 @@ public sealed class PartyFinderTests
         asked.Should().Be(1);
     }
 
+    [Fact]
+    public void TheCatalogueIsKept_AskingForTheTargetsOrThePartiesNeverBuildsItAgain()
+    {
+        var asked = 0;
+        var host = new FinderHost
+        {
+            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; },
+        };
+        var finder = new PartyFinder(_time, _parties, host, _options, numbers: () => 1);
+        finder.Load();
+
+        for (var i = 0; i < 10; i++)
+        {
+            finder.Targets.Should().ContainSingle();
+            finder.Parties(Add(1), 0);
+        }
+
+        asked.Should().Be(1, "the window asks every few seconds: the catalogue is the one Load kept");
+    }
+
     /// <summary>A clock whose wall time can jump without the monotonic one moving (a person sets the date, a time sync steps it)</summary>
     private sealed class JumpingClock : TimeProvider
     {

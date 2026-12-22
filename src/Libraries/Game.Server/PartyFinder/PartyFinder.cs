@@ -115,7 +115,7 @@ internal sealed class PartyFinder
     public bool Enabled => _options.Enabled;
 
     /// <summary>The targets a party may look for, in the order of the window</summary>
-    public IReadOnlyList<FinderTarget> Targets => _host.Targets();
+    public IReadOnlyList<FinderTarget> Targets => _targets;
 
     public int Listings => _listings.Count;
 
