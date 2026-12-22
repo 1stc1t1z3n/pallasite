@@ -470,9 +470,9 @@ public partial class ItemDropPersistenceTests
         await MoveInStorageAsync(2, 1, 0);
 
         var (lines, _) = await LogAsync();
-        lines.Select(x => (x.Reason, x.ItemId, x.FromPlayerId, x.ToPlayerId, x.Count)).Should().Equal(
-            (R(MoveReason.StackMerged), a.Id, (uint?)null, (uint?)WriteBehindQueue.StorageOwner, 3),
-            (R(MoveReason.StackMerged), b.Id, (uint?)WriteBehindQueue.StorageOwner, (uint?)null, 3));
+        lines.Select(x => (x.Reason, x.ItemId, x.FromPlayerId, x.ToPlayerId, x.Count, x.RelatedItemId)).Should().Equal(
+            (R(MoveReason.StackMerged), a.Id, (uint?)null, (uint?)WriteBehindQueue.StorageOwner, 3, (Guid?)b.Id),
+            (R(MoveReason.StackMerged), b.Id, (uint?)WriteBehindQueue.StorageOwner, (uint?)null, 3, (Guid?)null));
         (await StoredAsync()).Should().ContainSingle().Which.Count.Should().Be(8);
     }
 
@@ -516,8 +516,8 @@ public partial class ItemDropPersistenceTests
     [Fact]
     public async Task TheStorage_IsNotOpened_WhileThePlayerHasAShopOpen()
     {
-        StorageScene();
         await GetReadyToSellAsync();
+        StorageScene();
         var item = await HoldAsync(_player, WEAPON_A);
         await ShopOfAsync(_player, (item, 500));
 
@@ -530,8 +530,8 @@ public partial class ItemDropPersistenceTests
     [Fact]
     public async Task AShop_IsNotOpened_WhileTheStorageIsOpen()
     {
-        StorageScene();
         await GetReadyToSellAsync();
+        StorageScene();
         var item = await HoldAsync(_player, WEAPON_A);
         await OpenStorageAsync();
         _player.Storage.IsOpen.Should().BeTrue();

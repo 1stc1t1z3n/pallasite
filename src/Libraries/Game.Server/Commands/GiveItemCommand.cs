@@ -1,3 +1,4 @@
+using Pallasite.Game.World.Entities;
 using CommandLine;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
@@ -45,17 +46,12 @@ public class GiveItemCommand : ICommandHandler<GiveCommandOptions>
                 ItemId = item.Id, Count = context.Arguments.Count, PlayerId = context.Player.Player.Id,
             };
             // Add item to players inventory
-            if (!await target.Inventory.PlaceItemAsync(instance))
+            if (!await PlayerEntity.GiveAsync(target, instance))
             {
                 // No space left in inventory, drop item with player name
                 context.Player.SendChatInfo("No place in inventory");
                 return;
             }
-
-            await instance.PersistAsync(_itemRepository);
-
-            // Send item to client
-            target.SendItem(instance);
         }
     }
 }

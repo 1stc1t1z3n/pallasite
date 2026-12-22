@@ -33,7 +33,7 @@ public enum MoveReason : short
     Expired = 11,
     CharacterDeleted = 12,
 
-    /// <summary>Two stacks joined</summary>
+    /// <summary>Two stacks joined (a stack moved over another of its kind, up to the maximum)</summary>
     StackMerged = 13,
 
     /// <summary>The player destroyed the item</summary>

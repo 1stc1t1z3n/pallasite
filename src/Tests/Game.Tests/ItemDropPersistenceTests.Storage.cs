@@ -640,7 +640,7 @@ public partial class ItemDropPersistenceTests
         await MoveInStorageAsync(1, 0, 100);
 
         var rows = await StoredAsync();
-        rows.Select(x => (x.Position, x.Count)).Should().Equal((0u, (byte)StorageWindow.MaxStack), (1u, (byte)50));
+        rows.Select(x => (x.Position, x.Count)).Should().Equal((0u, (byte)Inventory.MaxStack), (1u, (byte)50));
         (await TotalOfAsync(STACKABLE_ITEM)).Should().Be(250);
     }
 

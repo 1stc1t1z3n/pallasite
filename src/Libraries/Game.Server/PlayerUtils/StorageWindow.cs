@@ -32,7 +32,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
     /// </summary>
     internal const int MAX_DISTANCE = 1100;
 
-    internal const int Columns = 5, RowsPerPage = 9, MaxPages = 3, MaxStack = 200;
+    internal const int Columns = 5, RowsPerPage = 9, MaxPages = 3;
     internal const int MaxWrongTries = 5;
     internal static readonly TimeSpan LockTime = TimeSpan.FromMinutes(5);
 
@@ -43,7 +43,6 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
 
     internal static string HoldKey(Guid account) => "storage:lock:" + account.ToString("N");
 
-    private const uint STACKABLE = 1 << 2; // the item flag of stackable items
 
     private enum State { Closed, Asking, Open }
 
@@ -562,7 +561,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         try
         {
             using var move = MoveScope.Begin(MoveReason.StorageDeposit);
-            using var unit = p.BeginWriteUnit();
+            using var unit = p.BeginCommitUnit();
             p.WriteBehind!.ExpectStorage(_account, p.Player.Id, [], [bagRow], cells, p.Session, Around(cells));
             p.QueueItemDelete(item);
             p.WriteBehind.SaveStorageItem(_account, item, slot, p.Player.Id, p.Session);
@@ -627,7 +626,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         try
         {
             using var move = MoveScope.Begin(MoveReason.StorageWithdraw);
-            using var unit = p.BeginWriteUnit();
+            using var unit = p.BeginCommitUnit();
             p.WriteBehind!.ExpectStorage(_account, p.Player.Id, [storedRow], [], [], p.Session);
             p.WriteBehind.DeleteStorageItem(_account, item.Id, p.Player.Id, p.Session);
             p.QueueItem(item);
@@ -681,7 +680,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         var from = item.Position;
         var to = (uint)packet.ToPosition;
         var other = _cells[to];
-        var stackable = (proto.Flags & STACKABLE) != 0;
+        var stackable = p.Bag.CanStack(item);
         var saves = new List<(ItemInstance Item, uint Cell)>();
         var deletes = new List<ItemInstance>();
         var expectRows = new List<StoredRow> { new(item.Id, from, item.Count) };
@@ -692,13 +691,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         if (other is not null)
         {
             // only a stack onto the same stack
-            if (ReferenceEquals(other, item) || other.Position != to || other.ItemId != item.ItemId || !stackable ||
-                !Storable(other))
+            if (other.Position != to || !p.Bag.CanJoin(item, other) || !Storable(other))
             {
                 return;
             }
 
-            var room = MaxStack - (int)other.Count; // in int: a stack of 201 to 255 has no room, and nothing wraps
+            var room = Inventory.MaxStack - (int)other.Count; // in int: a stack of 201 to 255 has no room, and nothing wraps
             if (room <= 0) return;
             var moved = Math.Min((int)count, room);
             mergedInto = (byte)(other.Count + moved);
@@ -731,12 +729,12 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         var outcome = Outcome.Failed;
         try
         {
-            using var unit = p.BeginWriteUnit();
+            using var unit = p.BeginCommitUnit();
             p.WriteBehind!.ExpectStorage(_account, p.Player.Id, expectRows, [], freeCells, p.Session, Around(freeCells));
             foreach (var (save, cell) in saves)
             {
-                // the part that was split off points to the stack it came from
-                using var move = save == created
+                // the part that was split off, and the stack that got a join, point to the stack they came from
+                using var move = save == created || (other is not null && save.Id == other.Id)
                     ? MoveScope.Begin(reason, item.Id)
                     : MoveScope.Begin(reason);
                 p.WriteBehind.SaveStorageItem(_account, save, cell, p.Player.Id, p.Session);
