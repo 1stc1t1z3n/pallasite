@@ -1,3 +1,4 @@
+using Pallasite.API.Packets.Market;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -343,6 +344,52 @@ public sealed class HeadlessClient : IAsyncDisposable
         }
 
         await Game.SendAsync(packet, cancellationToken);
+    }
+
+    private int _marketRequest;
+
+    private uint NextMarketRequest() => (uint)Interlocked.Increment(ref _marketRequest);
+
+    /// <summary>The market's counts and limits (<c>MarketOpen</c>): the status the server answers with</summary>
+    public async Task<MarketStatus> MarketOpenAsync(CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketOpen { Request = request }, cancellationToken);
+        return await WaitForAsync<MarketStatus>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>One act of the market (sell, withdraw, buy, collect): the one reply of the server for it</summary>
+    public async Task<MarketReply> MarketActAsync(MarketAct act, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(act);
+        act.Request = NextMarketRequest();
+        await SendAsync(act, cancellationToken);
+        return await WaitForAsync<MarketReply>(m => m.Request == act.Request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>A search: the page the server answers with (the reply that follows it stays in the queue)</summary>
+    public async Task<MarketPage> MarketSearchAsync(MarketSearch search, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+        search.Request = NextMarketRequest();
+        await SendAsync(search, cancellationToken);
+        return await WaitForAsync<MarketPage>(m => m.Request == search.Request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>The quote of a listing: what the buyer pays and what the server knows about it</summary>
+    public async Task<MarketQuoteResult> MarketQuoteAsync(uint number, CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketQuote { Request = request, Number = number }, cancellationToken);
+        return await WaitForAsync<MarketQuoteResult>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>The own lists: kind 0 what the account sells, 1 what waits in the box</summary>
+    public async Task<MarketPage> MarketOwnAsync(byte kind, CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketOwn { Request = request, Kind = kind }, cancellationToken);
+        return await WaitForAsync<MarketPage>(m => m.Request == request, DefaultTimeout, cancellationToken);
     }
 
     /// <inheritdoc cref="PacketConnection.SendRawAsync"/>
