@@ -41,10 +41,12 @@ public class PlayerMoveAllocationTests
 
         for (var i = 0; i < 1000; i++) Move(i); // warm up: the JIT, and the lists grow to their size
 
-        var seenBefore = world.Connections[1].Sent;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < MOVES; i++) Move(i);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var seenBefore = 0;
+        var allocated = AllocationProbe.Bytes(() =>
+        {
+            seenBefore = world.Connections[1].Sent; // taken again if the count is repeated
+            for (var i = 0; i < MOVES; i++) Move(i);
+        });
 
         (world.Connections[1].Sent - seenBefore).Should().Be(MOVES, "every move reaches the players in view");
         allocated.Should().BeLessThanOrEqualTo(MOVES * BYTES_PER_MOVE,
