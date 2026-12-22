@@ -9,7 +9,7 @@ namespace Pallasite.Game.Dungeons;
 /// longest life of the copy; the phases come with DG-05. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map.
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
-    int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null)
+    int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60;
@@ -75,6 +75,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
         if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
         if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
+        if (Prize?.Why() is { } prizeWhy) Fail(prizeWhy);
         if (PhaseList.Count > MaxPhases) Fail($"at most {MaxPhases} phases");
         for (var i = 0; i < PhaseList.Count; i++)
         {

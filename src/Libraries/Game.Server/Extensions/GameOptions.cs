@@ -168,6 +168,12 @@ public class DungeonOptions
     /// <summary>Seconds between the win of a dungeon and the moment everybody still inside is sent to the exit</summary>
     public int WonSeconds { get; set; } = 60;
 
+    /// <summary>The hour the day of the prizes starts, <c>HH:mm</c> on the clock of <see cref="TimeZone"/> (docs/design/instances.md section 4)</summary>
+    public string DayStart { get; set; } = "06:00";
+
+    /// <summary>The time zone of the day of the prizes (an id of the system, <c>Europe/Lisbon</c>)</summary>
+    public string TimeZone { get; set; } = "Europe/Lisbon";
+
     public const int MaxCopiesLimit = 500;
     public const int MinIdleSeconds = 10;
     public const int MaxSeconds = 86_400;
@@ -175,9 +181,10 @@ public class DungeonOptions
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
-                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600;
+                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 &&
+                           Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600";
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, DayStart is HH:mm, TimeZone is a time zone of the system";
 }
 
 /// <summary>BAL-11: the sash</summary>

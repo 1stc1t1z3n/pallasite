@@ -215,6 +215,8 @@ Section: `Game:Dungeons`
 |`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
+|`DayStart`|`string`|`06:00`|`false`|`06:00`|`HH:mm` on the clock of `TimeZone`: the day of the prizes of the dungeons changes then (a prize counts for each character and day)|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|the time zone of the system for the day of the prizes; also on the days the clock changes the day changes at `DayStart` of the wall clock|
 |`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
