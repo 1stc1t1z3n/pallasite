@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Guild;
@@ -174,6 +175,21 @@ public sealed class GuildFoundingTests(GuildFoundingServer fixture) : IClassFixt
         player.GetPoint(EPoint.GOLD).Should().Be(500_000);
         Texts.GuildFoundBusy.Format(Language.En).Should().Contain("trade");
         player.Shop = null;
+    }
+
+    /// <summary>The message of another process can be lost: an action of a player whose row says he left is refused, and he is refreshed</summary>
+    [Fact]
+    public async Task AGuildAction_OfAMemberWhoseRowSaysOtherwise_IsRefusedAndRefreshedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, _) = await ArriveAsync("Expulso", ct);
+        await using var _ = bot;
+        player.Player.GuildId = 999_999; // memory still says a guild; the database has none
+
+        await bot.SendAsync(new GuildRankChangePacket { Position = 3, Permission = GuildRankPermissions.ALL }, ct);
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Player.GuildId is null), "the player was refreshed", ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Não pertences", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
     }
 
     private sealed class EmptyShop : IShop

@@ -17,16 +17,17 @@ public class GuildSyncTests
 {
     private readonly InMemoryRedisStore _shared = new();
 
-    private async Task<(GuildSync Sync, IPlayerEntity Member)> CoreAsync(uint guildId)
+    private async Task<(GuildSync Sync, IPlayerEntity Member)> CoreAsync(uint guildId, uint playerId = 1)
     {
         var cache = Substitute.For<ICacheManager>();
         cache.Shared.Returns(_shared);
         var member = Substitute.For<IPlayerEntity>();
-        member.Player.Returns(new PlayerData { Id = 1, GuildId = guildId });
+        member.Player.Returns(new PlayerData { Id = playerId, GuildId = guildId });
         var world = Substitute.For<IWorld>();
         world.GetPlayers().Returns(new List<IPlayerEntity> { member });
+        world.GetPlayerById(playerId).Returns(member);
         var sync = new GuildSync(cache, new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
-            NullLogger<GuildSync>.Instance, world);
+            NullLogger<GuildSync>.Instance, null, world);
         await sync.LoadAsync();
         return (sync, member);
     }
@@ -48,5 +49,43 @@ public class GuildSyncTests
         await b.Member.Received(1).RefreshGuildAsync();
         await a.Member.DidNotReceive().RefreshGuildAsync(); // this process refreshes its own
         await other.Member.DidNotReceive().RefreshGuildAsync();
+        }
+
+    // a member expelled or promoted (a change of one member): only that player is refreshed on the other process
+    [Fact]
+    public async Task TwoProcesses_AChangeOfOneMember_RefreshesOnlyThatMemberAsync()
+    {
+        var a = await CoreAsync(7, 1);
+        var b = await CoreAsync(7, 2); // the member that changed
+        var c = await CoreAsync(7, 3); // another member of the same guild
+
+        await a.Sync.AnnounceChangedAsync(7, 2);
+
+        await WaitForRefreshAsync(b.Member);
+        await b.Member.Received(1).RefreshGuildAsync();
+        await c.Member.DidNotReceive().RefreshGuildAsync();
     }
+
+    // the permissions of a rank changed: every member of the guild on the other process is refreshed
+    [Fact]
+    public async Task TwoProcesses_AChangeOfARank_RefreshesEveryMemberOfTheGuildAsync()
+    {
+        var a = await CoreAsync(7, 1);
+        var b = await CoreAsync(7, 2);
+        var c = await CoreAsync(7, 3);
+
+        await a.Sync.AnnounceChangedAsync(7, 0);
+
+        await WaitForRefreshAsync(b.Member);
+        await WaitForRefreshAsync(c.Member);
+        await a.Member.DidNotReceive().RefreshGuildAsync();
+    }
+
+    private static async Task WaitForRefreshAsync(IPlayerEntity member)
+    {
+        for (var i = 0; i < 100 && member.ReceivedCalls().All(c => c.GetMethodInfo().Name != "RefreshGuildAsync"); i++)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+}
 }

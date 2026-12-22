@@ -9,10 +9,12 @@ namespace Pallasite.Game.PacketHandlers.Game.Guild;
 public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLeaderPacket>
 {
     private readonly IGuildManager _guildManager;
+    private readonly GuildSync _sync;
 
-    public GuildMemberMakeLeaderHandler(IGuildManager guildManager)
+    public GuildMemberMakeLeaderHandler(IGuildManager guildManager, GuildSync sync)
     {
         _guildManager = guildManager;
+        _sync = sync;
     }
 
     public async Task ExecuteAsync(GamePacketContext<GuildMemberMakeLeaderPacket> ctx,
@@ -24,6 +26,8 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
             ctx.Connection.Player.SendChatInfo("[Guild] Não pertences a nenhuma guild.");
             return;
         }
+
+        if (!await ctx.Connection.Player!.IsStillMemberAsync(_guildManager, token)) return;
 
         var playerId = ctx.Connection.Player.Player.Id;
         if (!await _guildManager.IsLeaderAsync(playerId, token))
@@ -48,6 +52,7 @@ public class GuildMemberMakeLeaderHandler : IGamePacketHandler<GuildMemberMakeLe
             ctx.Connection.Player.SendChatInfo("[Guild] Esse jogador não é membro da tua guild.");
             return;
         }
+        await _sync.AnnounceChangedAsync(guildId.Value, targetPlayerId);
         var members = ctx.Connection.Player.Map!.World.GetGuildMembers(guildId.Value);
         foreach (var member in members)
         {

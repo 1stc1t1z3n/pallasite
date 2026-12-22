@@ -498,6 +498,7 @@ public class PartyGuildHandlerTests
     public async Task GuildInvite_OtherEmpire_IsNotTrackedAsync()
     {
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.HasPermissionAsync(Arg.Any<uint>(), GuildRankPermissions.ADD_MEMBER, Arg.Any<CancellationToken>())
             .Returns(true);
         var inviter = Player(pid: 1, vid: 11, EEmpire.SHINSOO, guildId: 5);
@@ -519,6 +520,7 @@ public class PartyGuildHandlerTests
         var outsider = Player(pid: 3, vid: 13, guildId: 6);
         _world.GetPlayers().Returns([leader, member, outsider]);
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.IsLeaderAsync(1, Arg.Any<CancellationToken>()).Returns(true);
         guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>()).Returns(new GuildData
         {
@@ -536,7 +538,7 @@ public class PartyGuildHandlerTests
     {
         var (guildManager, leader, member) = GuildA();
 
-        await new GuildMemberMakeLeaderHandler(guildManager).ExecuteAsync(
+        await new GuildMemberMakeLeaderHandler(guildManager, NoSync()).ExecuteAsync(
             new GamePacketContext<GuildMemberMakeLeaderPacket>(
                 new GuildMemberMakeLeaderPacket { PlayerId = targetPid, IsLeader = isLeader }, leader.Connection),
             TestContext.Current.CancellationToken);
@@ -551,7 +553,7 @@ public class PartyGuildHandlerTests
     {
         var (guildManager, leader, member) = GuildA();
 
-        await new GuildMemberMakeLeaderHandler(guildManager).ExecuteAsync(
+        await new GuildMemberMakeLeaderHandler(guildManager, NoSync()).ExecuteAsync(
             new GamePacketContext<GuildMemberMakeLeaderPacket>(
                 new GuildMemberMakeLeaderPacket { PlayerId = 2, IsLeader = true }, leader.Connection),
             TestContext.Current.CancellationToken);
@@ -569,6 +571,7 @@ public class PartyGuildHandlerTests
     {
         var player = Player(pid: 2, vid: 12, guildId: 5);
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.IsLeaderAsync(2, Arg.Any<CancellationToken>()).Returns(isLeader);
         guildManager.DeleteNewsAsync(5, 7, expectedAuthor, Arg.Any<CancellationToken>()).Returns(true);
         guildManager.GetGuildNewsAsync(5, Arg.Any<CancellationToken>()).Returns([]);
@@ -586,6 +589,7 @@ public class PartyGuildHandlerTests
     {
         var player = Player(pid: 2, vid: 12, guildId: 5);
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.DeleteNewsAsync(5, 7, 2, Arg.Any<CancellationToken>()).Returns(false);
 
         await new GuildNewsDeleteHandler(guildManager).ExecuteAsync(
@@ -598,6 +602,10 @@ public class PartyGuildHandlerTests
     }
 
     // S2-07: the original's guild invite (invite and accept): conditions in its order, 10 s to answer
+    private static GuildSync NoSync() =>
+        new(Substitute.For<Pallasite.API.ICacheManager>(), Substitute.For<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<GuildSync>.Instance);
+
     private static GuildData Guild(int members, ushort max = 32) => new()
     {
         Id = 5, Name = "g", MaxMemberCount = max,
@@ -608,6 +616,7 @@ public class PartyGuildHandlerTests
         uint? inviteeGuild = null)
     {
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.HasPermissionAsync(1, GuildRankPermissions.ADD_MEMBER, Arg.Any<CancellationToken>()).Returns(true);
         guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>()).Returns(guild);
         guildManager.TrackInvite(2, 5, 1).Returns(true);
@@ -787,6 +796,7 @@ public class PartyGuildHandlerTests
     public async Task GuildInvite_InviteePenalty_IsRefusedAsync(int withdrawDays, int disbandDays, string message)
     {
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.HasPermissionAsync(Arg.Any<uint>(), GuildRankPermissions.ADD_MEMBER, Arg.Any<CancellationToken>())
             .Returns(true);
         guildManager.GetJoinPenaltyAsync(2, Arg.Any<CancellationToken>())
@@ -809,6 +819,7 @@ public class PartyGuildHandlerTests
     public async Task GuildInviteAccept_Penalty_IsRefusedAsync(int withdrawDays, int disbandDays, string message)
     {
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.GetGuildByIdAsync(5, Arg.Any<CancellationToken>())
             .Returns(new GuildData { Id = 5, Name = "g", MaxMemberCount = 32, Members = [] });
         guildManager.GetPendingInvite(2, 5).Returns((true, 1u));
@@ -832,6 +843,7 @@ public class PartyGuildHandlerTests
     public async Task GuildCreate_Penalty_IsRefusedAsync(int withdrawDays, int disbandDays, string message)
     {
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.GetJoinPenaltyAsync(2, Arg.Any<CancellationToken>())
             .Returns(new GuildJoinPenalty(withdrawDays, disbandDays));
         var player = Player(pid: 2, vid: 12);
@@ -849,6 +861,7 @@ public class PartyGuildHandlerTests
     public async Task GuildCreate_NameTakenByARacingCreate_AnswersNameInUseAsync()
     {
         var guildManager = Substitute.For<IGuildManager>();
+        guildManager.GetGuildForPlayerAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()).Returns(new GuildData { Id = 5 }); // the row agrees with the memory
         guildManager.GetJoinPenaltyAsync(2, Arg.Any<CancellationToken>()).Returns(new GuildJoinPenalty(0, 0));
         guildManager.CreateGuildAsync("Lobos", 2, Arg.Any<CancellationToken>()).ThrowsAsync(new NameInUseException());
         var player = Player(pid: 2, vid: 12);

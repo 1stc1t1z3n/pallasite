@@ -8,12 +8,13 @@ using Pallasite.Game.Extensions;
 namespace Pallasite.Game;
 
 /// <summary>
-/// What a guild does to other processes. A guild that is removed (disbanded by its leader or deleted by staff) is
-/// announced through the shared cache, and each process refreshes its own members, so nobody keeps the id of a guild
-/// that is gone until the next login. At start it also deletes the guilds a crash left with no member.
+/// What a guild does to other processes. A guild that is removed (disbanded by its leader or deleted by staff), a
+/// member whose leader state changes and the permissions of a rank are announced through the shared cache, and each
+/// process refreshes its own members from the database, so nobody keeps a guild or rights that are gone until the next
+/// login. A lost message is covered by <c>IsStillMemberAsync</c>, which the guild actions ask. At start it also deletes the guilds a crash left with no member.
 /// </summary>
-internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes, ILogger<GuildSync> logger,
-    IWorld? world = null, SimulationThread? simulation = null) : ILoadable
+public sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes, ILogger<GuildSync> logger,
+    IServiceProvider? services = null, IWorld? world = null) : ILoadable
 {
     private const string Channel = "guild:removed";
     private readonly Guid _id = Guid.NewGuid();
@@ -22,6 +23,9 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
     {
         public Guid OwnerCore { get; set; }
         public uint GuildId { get; set; }
+
+        /// <summary>The member to refresh; 0 for every member of the guild</summary>
+        public uint PlayerId { get; set; }
     }
 
     public async Task LoadAsync(CancellationToken token = default)
@@ -42,21 +46,27 @@ internal sealed class GuildSync(ICacheManager cache, IServiceScopeFactory scopes
     }
 
     /// <summary>Tells the other processes; the caller refreshes its own members</summary>
-    public async Task AnnounceRemovedAsync(uint guildId) =>
-        await cache.Shared.PublishAsync(Channel, new Message { OwnerCore = _id, GuildId = guildId });
+    public async Task AnnounceRemovedAsync(uint guildId) => await AnnounceChangedAsync(guildId, 0);
+
+    /// <summary>Something changed for a member (<paramref name="playerId"/>) or for all of the guild (0)</summary>
+    public async Task AnnounceChangedAsync(uint guildId, uint playerId) =>
+        await cache.Shared.PublishAsync(Channel, new Message { OwnerCore = _id, GuildId = guildId, PlayerId = playerId });
 
     private void OnMessage(Message message)
     {
         if (message.OwnerCore == _id || world is null) return;
         void Refresh()
         {
-            foreach (var member in world.GetGuildMembers(message.GuildId).ToList())
+            var members = message.PlayerId == 0
+                ? world.GetGuildMembers(message.GuildId).ToList()
+                : world.GetPlayerById(message.PlayerId) is { } one ? [one] : new List<IPlayerEntity>();
+            foreach (var member in members)
             {
                 _ = RefreshAsync(member);
             }
         }
 
-        if (simulation is { } sim && !sim.IsCurrent) sim.Posted.Enqueue(Refresh);
+        if (services?.GetService<SimulationThread>() is { } sim && !sim.IsCurrent) sim.Posted.Enqueue(Refresh);
         else Refresh();
     }
 
