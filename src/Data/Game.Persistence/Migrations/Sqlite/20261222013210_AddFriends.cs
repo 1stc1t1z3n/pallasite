@@ -60,8 +60,7 @@ public partial class _20261222013210_AddFriends : Migration
         migrationBuilder.DropTable(
             name: "PlayerFriends");
 
-        migrationBuilder.DropColumn(
-            name: "BlockMode",
-            table: "Players");
+        // SQLite's own DROP COLUMN: EF's DropColumn rebuilds the table, and the rebuild loses the lower(Name) index
+        migrationBuilder.Sql("ALTER TABLE \"Players\" DROP COLUMN \"BlockMode\"");
     }
 }
