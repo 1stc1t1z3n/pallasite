@@ -60,7 +60,7 @@ public class WhyNotTests
         [Activity.Market] = State.Dialog | State.Reward | State.YangBusy,
         [Activity.Sort] = State.MarketBusy | State.Reward,
         [Activity.Found] = State.MarketBusy | State.Visiting | State.Dialog | State.Pending | State.Reward,
-        [Activity.Visit] = State.MarketBusy | State.Trade | State.NpcShop | State.Visiting | State.Pending | State.Reward,
+        [Activity.Visit] = State.MarketBusy | State.Trade | State.NpcShop | State.Pending | State.Reward,
     };
 
     [Theory]
