@@ -10,6 +10,7 @@ using NSubstitute;
 using Pallasite;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Game.Persistence.Extensions;
 using Serilog;
 using Pallasite.Tests;
@@ -179,6 +180,53 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(4321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
         await migrator.MigrateAsync(null, ct);
         Assert.Equal(0, await db.GmCommandLog.CountAsync(ct));
+    }
+
+    /// <summary>
+    /// The guild wars table and then its kill counts join a database with guilds: nothing else changes, and both
+    /// migrations go down (the Down of the first drops the table and the ladder columns, the second the counts) and up
+    /// again. Rollback plan: the wars and their counts are lost, the guilds keep their name and members.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task GuildWars_UpAndDown_KeepTheGuildsAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var wars = migrations.FindIndex(x => x.EndsWith("_AddGuildWars", StringComparison.Ordinal));
+        var kills = migrations.FindIndex(x => x.EndsWith("_AddGuildWarKills", StringComparison.Ordinal));
+        Assert.True(wars >= 0 && kills > wars);
+        var migrator = db.GetService<IMigrator>();
+
+        await migrator.MigrateAsync(null, ct);
+        var now = DateTime.UtcNow;
+        db.Guilds.AddRange(
+            new Guild { Name = "Alpha", OwnerId = 1, MaxMemberCount = 10, CreatedAt = now, UpdatedAt = now },
+            new Guild { Name = "Bravo", OwnerId = 1, MaxMemberCount = 10, CreatedAt = now, UpdatedAt = now });
+        await db.SaveChangesAsync(ct);
+        var a = await db.Guilds.Where(x => x.Name == "Alpha").Select(x => x.Id).SingleAsync(ct);
+        var b = await db.Guilds.Where(x => x.Name == "Bravo").Select(x => x.Id).SingleAsync(ct);
+        db.GuildWars.Add(new GuildWar
+        {
+            GuildAId = a, GuildBId = b, DeclaredBy = a, Status = GuildWarStatus.Ended, DeclaredAt = now, ExpiresAt = now,
+            ScoreA = 9, ScoreB = 3, KillsA = 5, KillsB = 2,
+        });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(migrations[kills - 1], ct); // the counts go, the war stays
+        Assert.Equal(9, await db.GuildWars.Select(x => x.ScoreA).SingleAsync(ct));
+
+        await migrator.MigrateAsync(migrations[wars - 1], ct); // the table and the ladder columns go
+        Assert.Equal(["Alpha", "Bravo"], await db.Guilds.OrderBy(x => x.Name).Select(x => x.Name).ToArrayAsync(ct));
+
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.GuildWars.CountAsync(ct));
+        Assert.Equal(1000, await db.Guilds.Where(x => x.Name == "Alpha").Select(x => x.LadderPoints).SingleAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
     }
 
     [Theory]

@@ -117,7 +117,6 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         public bool Has(uint guild) => guild == A || guild == B;
         public uint Other(uint guild) => guild == A ? B : A;
         public string NameOf(uint guild) => guild == A ? NameA : NameB;
-        public uint OwnerOf(uint guild) => guild == A ? OwnerA : OwnerB;
         public int ScoreOf(uint guild) => guild == A ? ScoreA : ScoreB;
     }
 
@@ -339,6 +338,9 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
 
     // ---- what a change does here: the war in memory and the players of this core --------------------------------
 
+    /// <summary>The leader of the player's guild as the guild in memory has it now (a leader changed since the war began is the new one)</summary>
+    private static bool IsLeaderNow(IPlayerEntity player) => player.Guild is { } guild && guild.OwnerId == player.Player.Id;
+
     private static void Tell(IPlayerEntity player, War war, GuildWarPhase phase)
     {
         var mine = player.Player.GuildId!.Value;
@@ -362,7 +364,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         foreach (var member in MembersOf(war.A, war.B))
         {
             var mine = member.Player.GuildId!.Value;
-            if (member.Player.Id != war.OwnerOf(mine)) continue;
+            if (!IsLeaderNow(member)) continue;
             if (mine == war.DeclaredBy)
             {
                 member.SendText(Texts.WarDeclared, war.NameOf(war.Other(mine)));
@@ -394,7 +396,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         if (!_wars.Remove(war)) return;
         foreach (var member in MembersOf(war.A, war.B))
         {
-            if (everyone || member.Player.Id == war.OwnerOf(member.Player.GuildId!.Value)) member.SendText(text, war.NameA, war.NameB);
+            if (everyone || IsLeaderNow(member)) member.SendText(text, war.NameA, war.NameB);
         }
     }
 
@@ -404,7 +406,7 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         foreach (var member in MembersOf(war.A, war.B))
         {
             var mine = member.Player.GuildId!.Value;
-            if (member.Player.Id != war.OwnerOf(mine)) continue;
+            if (!IsLeaderNow(member)) continue;
             if (mine == by) member.SendText(Texts.WarRefused, war.NameOf(war.Other(mine)));
             else
             {

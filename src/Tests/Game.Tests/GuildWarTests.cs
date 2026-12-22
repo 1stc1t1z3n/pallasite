@@ -142,6 +142,8 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         _eva = Online(EVA, "Eva", _charlie, 1);
     }
 
+    private readonly IMap _map = Substitute.For<IMap>();
+
     private Bot Online(uint id, string name, uint? guild, byte level, List<Bot>? core = null)
     {
         var connection = Substitute.For<IGameConnection>();
@@ -159,6 +161,7 @@ public sealed class GuildWarTests(TestDatabases databases) : IAsyncLifetime
         bot.Entity.Guild.Returns(guild is { } g ? new GuildData { Id = g, Name = "", OwnerId = id is ANA or CRIS or EVA ? id : 0 } : null);
         bot.Entity.Name.Returns(name);
         bot.Entity.Empire.Returns(EEmpire.SHINSOO);
+        bot.Entity.Map.Returns(_map); // duels need both in view of each other
         (core ?? _online).Add(bot);
         return bot;
     }
