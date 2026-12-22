@@ -9,6 +9,8 @@ namespace Pallasite.Game;
 internal static class PartyRoles
 {
     /// <summary>The role numbers of the party packets (0 no role, 1 the leader); only the attacker has an effect</summary>
+    public const byte LeaderState = 1;
+
     public const byte AttackerState = 2;
 
     /// <summary>The roles a member can be given are 2 to 7; the others (tank to defender) are known but do nothing yet</summary>

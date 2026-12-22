@@ -43,24 +43,24 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         foreach (var (bot, member) in new[] { (one, p1), (two, p2), (three, p3) }) await JoinAsync(leader, lead, bot, member, ct);
 
         // a member cannot give roles
-        await one.SendAsync(new PartySetState { Vid = p2.Vid, State = Attacker, Flag = 1 }, ct);
+        await one.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 1 }, ct);
         await one.SyncAsync(ct);
         lead.Party!.Attackers.Should().BeEmpty();
 
         // the leader gives two; the third is refused with the limit
-        await leader.SendAsync(new PartySetState { Vid = p1.Vid, State = Attacker, Flag = 1 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p1.Player.Id, State = Attacker, Flag = 1 }, ct);
         await leader.WaitForAsync<PartyUpdate>(u => u.Pid == p1.Player.Id && u.State == Attacker, Timeout, ct);
-        await leader.SendAsync(new PartySetState { Vid = p2.Vid, State = Attacker, Flag = 1 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p2.Player.Id, State = Attacker, Flag = 1 }, ct);
         await leader.WaitForAsync<PartyUpdate>(u => u.Pid == p2.Player.Id && u.State == Attacker, Timeout, ct);
-        await leader.SendAsync(new PartySetState { Vid = p3.Vid, State = Attacker, Flag = 1 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p3.Player.Id, State = Attacker, Flag = 1 }, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyRole.AttackersFull.Format(Language.Pt, 2), Timeout, ct);
         lead.Party!.Attackers.Should().Equal(p1.Player.Id, p2.Player.Id);
         await three.SyncAsync(ct);
 
         // the other roles are not available yet; the numbers 0 and 1 are not roles to ask for
-        await leader.SendAsync(new PartySetState { Vid = p3.Vid, State = 3, Flag = 1 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p3.Player.Id, State = 3, Flag = 1 }, ct);
         await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.PartyRole.NotAvailable.Format(Language.Pt), Timeout, ct);
-        await leader.SendAsync(new PartySetState { Vid = p3.Vid, State = 1, Flag = 1 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p3.Player.Id, State = 1, Flag = 1 }, ct);
         await leader.SyncAsync(ct);
         lead.Party!.Attackers.Should().Equal(p1.Player.Id, p2.Player.Id);
 
@@ -81,8 +81,8 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
 
         // taking the role away does nothing to a member who has none, and clears the one who has it
         await server.OnTheTickAsync(() => ((PlayerEntity)lead).PositionX = attacker.PositionX);
-        await leader.SendAsync(new PartySetState { Vid = p3.Vid, State = Attacker, Flag = 0 }, ct);
-        await leader.SendAsync(new PartySetState { Vid = p1.Vid, State = Attacker, Flag = 0 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p3.Player.Id, State = Attacker, Flag = 0 }, ct);
+        await leader.SendAsync(new PartySetState { Vid = p1.Player.Id, State = Attacker, Flag = 0 }, ct);
         await leader.SyncAsync(ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(lead.Party!.Attackers.Count == 1), "the role of the first is taken away", ct);
         lead.Party!.Attackers.Should().Equal(p2.Player.Id);
@@ -92,5 +92,50 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
         await two.SendAsync(new PartyLeave { Pid = 0 }, ct);
         await two.WaitForAsync<PartyRemove>(p => p.Pid == p2.Player.Id, Timeout, ct);
         lead.Party!.Attackers.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The role is the member's, not the session's: it stays while the member is offline (as the leader's role does) and every
+    /// update the server sends when somebody enters, comes back or changes map (all go through the login of the world) carries it
+    /// </summary>
+    [Fact]
+    public async Task TheRole_StaysWhileOffline_AndEveryUpdateOnTheWayBackCarriesItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await server.EnterGameAsync("papelb1", "PapelB1", ct);
+        await using var _ = leader;
+        var (one, _) = await server.EnterGameAsync("papelb2", "PapelB2", ct);
+        var (two, _) = await server.EnterGameAsync("papelb3", "PapelB3", ct);
+        await using var __ = two;
+        IPlayerEntity lead = server.Player("PapelB1"), p1 = server.Player("PapelB2"), p2 = server.Player("PapelB3");
+        await JoinAsync(leader, lead, one, p1, ct);
+        await JoinAsync(leader, lead, two, p2, ct);
+        await leader.SendAsync(new PartySetState { Vid = p1.Player.Id, State = Attacker, Flag = 1 }, ct);
+        await leader.WaitForAsync<PartyUpdate>(u => u.Pid == p1.Player.Id && u.State == Attacker, Timeout, ct);
+        var attackerId = p1.Player.Id;
+
+        // offline: the party and the role stay
+        await one.DisposeAsync();
+        await leader.WaitForAsync<PartyUnlink>(p => p.Pid == attackerId, Timeout, ct);
+        lead.Party!.Attackers.Should().Equal(attackerId);
+
+        // back: the others see the attacker's icon again, and the one who comes back sees the roles of the others
+        var (back, _) = await server.EnterGameAsync("papelb2", "PapelB2", ct);
+        await using var ___ = back;
+        await leader.WaitForAsync<PartyUpdate>(u => u.Pid == attackerId && u.State == Attacker, Timeout, ct);
+        await two.WaitForAsync<PartyUpdate>(u => u.Pid == attackerId && u.State == Attacker, Timeout, ct);
+        await back.WaitForAsync<PartyUpdate>(u => u.Pid == lead.Player.Id && u.State == 1, Timeout, ct);
+        await back.WaitForAsync<PartyUpdate>(u => u.Pid == p2.Player.Id && u.State == 0, Timeout, ct);
+    }
+
+    [Fact]
+    public void TheUpdate_AlwaysCarriesTheRole()
+    {
+        var party = new Pallasite.API.Game.Party.PartyData { LeaderId = 1, Attackers = [3] };
+
+        PartyRules.Update(party, 1, 100).State.Should().Be(1, "the leader");
+        PartyRules.Update(party, 3, 50).State.Should().Be(2, "an attacker");
+        PartyRules.Update(party, 2, 255).State.Should().Be(0, "no role, also offline");
+        PartyRules.Update(party, 3, 255).PercentHp.Should().Be(255);
     }
 }

@@ -31,10 +31,10 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
         }
 
 
-        // only the leader of a party gives roles, to a member of it who is here (the vid is from the client: looked up, not trusted)
+        // only the leader of a party gives roles, to a member of it who is here (the id comes from the client: looked up, not trusted)
         var party = _partyManager.GetPartyByMemberId(leader.Player.Id);
         if (party is null || party.LeaderId != leader.Player.Id) return Task.CompletedTask;
-        var member = leader.Map?.World.GetPlayerById(packet.Vid);
+        var member = leader.Map?.World.GetPlayerByPid(packet.Vid); // the client sends the member's character id (the one of PartyAdd), not the vid
         if (member is null || member.Player.Id == leader.Player.Id) return Task.CompletedTask;
 
         var give = packet.Flag == 1;
@@ -49,10 +49,7 @@ public class PartySetStateHandler : IGamePacketHandler<PartySetState>
                 {
                     var online = leader.Map!.World.GetPlayerByPid(m.Id);
                     if (online is null) continue;
-                    online.Connection.Send(new PartyUpdate
-                    {
-                        Pid = member.Player.Id, State = give ? PartyRoles.AttackerState : (byte)0, PercentHp = member.HealthPercentage
-                    });
+                    online.Connection.Send(PartyRules.Update(party, member.Player.Id, member.HealthPercentage));
                     online.SendText(give ? Texts.PartyRole.AttackerGiven : Texts.PartyRole.AttackerTaken, member.Name);
                 }
 
