@@ -3131,6 +3131,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Visiting?.Leave(this);
         CancelTrade(TradeEnd.Left);
         _pvp.Leave(this);
+        if (WarpTo is null) _pvp.Forget(this); // the session ends here; at a warp the player goes on, and keeps the block
     }
 
     public async Task OnDespawnAsync()
