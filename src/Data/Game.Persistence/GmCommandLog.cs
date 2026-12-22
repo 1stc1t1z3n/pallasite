@@ -35,6 +35,7 @@ public interface IGmCommandLog
 public sealed class GmCommandLog : BackgroundService, IGmCommandLog
 {
     private const int MAX_BATCH = 100;
+    private const int PURGE_BATCH = 1000;
     private const int ATTEMPTS = 3;
     private readonly Channel<GmCommandRecord> _channel = Channel.CreateBounded<GmCommandRecord>(
         new BoundedChannelOptions(4096) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
@@ -82,7 +83,7 @@ public sealed class GmCommandLog : BackgroundService, IGmCommandLog
         await base.StopAsync(cancellationToken);
     }
 
-    /// <summary>Removes the lines older than the retention; returns how many. Does nothing when the retention is 0</summary>
+    /// <summary>Removes the lines older than the retention, in small statements; returns how many. Does nothing when the retention is 0</summary>
     public async Task<int> PurgeAsync(CancellationToken token = default)
     {
         var days = _options?.Value.RetentionDays ?? 0;
@@ -92,7 +93,11 @@ public sealed class GmCommandLog : BackgroundService, IGmCommandLog
         {
             await using var scope = _scopes.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-            return await db.GmCommandLog.Where(x => x.OccurredAt < limit).ExecuteDeleteAsync(token);
+            return await BatchedDelete.RunAsync(async () =>
+            {
+                var ids = await db.GmCommandLog.Where(x => x.OccurredAt < limit).OrderBy(x => x.OccurredAt).Select(x => x.Id).Take(PURGE_BATCH).ToListAsync(token);
+                return ids.Count == 0 ? 0 : await db.GmCommandLog.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(token);
+            }, PURGE_BATCH, TimeSpan.FromMilliseconds(100), TimeProvider.System, token);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

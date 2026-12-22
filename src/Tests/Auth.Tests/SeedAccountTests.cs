@@ -16,6 +16,7 @@ using Pallasite.Auth.Persistence;
 using Pallasite.Auth.Persistence.Entities;
 using Pallasite.Auth.Persistence.Extensions;
 using Pallasite.Caching;
+using Pallasite.Caching.InMemory;
 using Pallasite.Tests;
 using Xunit;
 
@@ -84,8 +85,11 @@ public class SeedAccountTests(TestDatabases databases)
     {
         var connection = Substitute.For<IAuthConnection>();
         connection.RemoteIpAddress.Returns(IPAddress.Loopback);
+        var cache = Substitute.For<ICacheManager>();
+        cache.Shared.Returns(new InMemoryRedisStore()); // the account key is taken in one step
+        cache.Server.Returns(new InMemoryRedisStore());
         var handler = new LoginRequestHandler(services.GetRequiredService<IAccountRepository>(),
-            NullLogger<LoginRequestHandler>.Instance, Substitute.For<ICacheManager>(),
+            NullLogger<LoginRequestHandler>.Instance, cache,
             LoginRequestHandlerTests.Hosting(), Substitute.For<ISanctionService>());
 
         await handler.ExecuteAsync(

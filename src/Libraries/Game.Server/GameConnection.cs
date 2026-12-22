@@ -37,6 +37,9 @@ public class GameConnection : Connection, IGameConnection
     public uint SessionKey { get; set; }
     public bool WarpPending { get; set; }
 
+    /// <summary>The login of this session closed the one that was in the game: the player is told once it entered</summary>
+    internal bool ReplacedSession { get; set; }
+
 
     public GameConnection(IServerBase server, TcpClient client, ILogger<GameConnection> logger,
         IWorld world,

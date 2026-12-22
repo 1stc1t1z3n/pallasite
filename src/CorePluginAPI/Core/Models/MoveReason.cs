@@ -68,6 +68,9 @@ public enum MoveReason : short
 
     /// <summary>The bag was sorted (S2-67): the stacks of one item that were joined. Moving items between cells writes no line; one operation for the whole sort</summary>
     BagSorted = 25,
+
+    /// <summary>A box opened (S2-68): the box leaves, its prizes come, all with the ids, in one operation. Counts in the economy (the prizes are made here)</summary>
+    BoxOpened = 32,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

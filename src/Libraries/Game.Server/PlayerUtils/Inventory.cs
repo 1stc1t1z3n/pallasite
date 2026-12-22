@@ -485,7 +485,7 @@ public class Inventory : IInventory
     internal int CellsOf(ItemInstance item) => Math.Max((int)(_itemManager.GetItem(item.ItemId)?.Size ?? 1), 1);
 
     /// <summary>The proto flag of an item that stacks</summary>
-    private const uint StackableFlag = 1 << 2;
+    internal const uint StackableFlag = 1 << 2;
 
     /// <summary>
     /// Stackable by the proto and with nothing of its own: a socket or a bonus (also a timed item's clock, which sits in

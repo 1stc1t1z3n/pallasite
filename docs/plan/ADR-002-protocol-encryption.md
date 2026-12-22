@@ -62,7 +62,7 @@ The protocol divergences in dispute (Attack 8 vs 48 bytes, AttackBroadcast 0xDC,
 
 ### A. Stay in clear (current state)
 
-Do not start the exchange.
+Do not start the exchange. A client that has its exchange turned off falls back to a known fixed key, which is why option A means not starting it.
 
 - Cost: zero.
 - Risk: password and token readable by anyone on the path. Unacceptable on a server open to the internet; acceptable
@@ -74,10 +74,11 @@ Do not start the exchange.
 Packets 0xFB/0xFA, the Diffie-Hellman exchange, derivation of keys and algorithm, and a CTR cipher per direction on each
 connection.
 
-- Cost: L. .NET only ships AES and 3DES; the other algorithms need a new dependency, and every one of the 14 is needed,
+- Cost: L. .NET only ships AES and 3DES; the other algorithms need a new dependency (BouncyCastle or equivalent, acceptable if B is ever taken, once the S2-12 spike confirms the 14 algorithms), and every one of the 14 is needed,
   because each direction draws its own (a missing algorithm fails a share of the connections).
 - Layout per mode: with the cipher on, the sequence byte is also sent in the Pong, so the packet has to be read according
   to the cipher state.
+- The keys and the choice of algorithm come straight from the bytes of the shared secret, with no key derivation.
 - Limits: without server authentication an active attacker on the path does man-in-the-middle; without a MAC, encrypted
   traffic can be altered blindly. It is obfuscation, not modern security.
 

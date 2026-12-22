@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Extensions;
+using Pallasite.API.Features;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.World;
@@ -13,6 +14,7 @@ using Pallasite.API.PluginTypes;
 using Pallasite.Core.Event;
 using Pallasite.Extensions;
 using Pallasite.Game.Commands;
+using Pallasite.Game.Drops;
 using Pallasite.Game.Persistence.Extensions;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Quest;
@@ -127,6 +129,9 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
         services.AddSingleton<SimulationThread>();
+        services.AddSingleton<Features.GameEvents>();
+        services.AddSingleton<Features.FeatureHost>();
+        services.AddSingleton<IGameTimers, Features.GameTimers>();
         services.AddSingleton<TickPacketHandlers>();
         // the game's dice (drops, damage, mob AI, spawns): crypto backed, thread safe and allocation free, as the
         // static CoreRandom calls it replaces; tests register a seeded Random before this (S1-81)
@@ -141,6 +146,7 @@ public static class ServiceExtensions
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
         services.AddLoadable<IQuestManager, QuestManager>();
         services.AddLoadable<IDropProvider, DropProvider>();
+        services.AddLoadable<SpecialItemGroups, SpecialItemGroups>();
         services.AddLoadable<INpcShopProvider, TsvShopProvider>();
         services.AddLoadable<ISkillManager, SkillManager>();
         services.AddLoadable<IWorld, World.World>();

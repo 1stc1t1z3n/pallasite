@@ -99,4 +99,23 @@ public sealed class GmCommandLogTests : IAsyncLifetime
         (await purging.GetRequiredService<GmCommandLog>().PurgeAsync()).Should().Be(1);
         (await db.GmCommandLog.AsNoTracking().Select(x => x.Command).ToListAsync()).Should().Equal("new");
     }
+
+    /// <summary>The first time it is on there can be years of lines: they go in more than one statement, and the ones to keep stay</summary>
+    [Fact]
+    public async Task Retention_WithManyOldLines_RemovesThemAllAsync()
+    {
+        var purging = await BuildAsync(_file, retentionDays: 30);
+        var now = _time.GetUtcNow().UtcDateTime;
+        await using (var scope = purging.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            db.GmCommandLog.AddRange(Enumerable.Range(0, 2500).Select(i => new Pallasite.Game.Persistence.Entities.GmCommandLogEntry
+                { OccurredAt = now.AddDays(i < 2300 ? -31 : -29), PlayerName = "gm", Command = "c", Arguments = "" }));
+            await db.SaveChangesAsync();
+        }
+
+        (await purging.GetRequiredService<GmCommandLog>().PurgeAsync()).Should().Be(2300);
+        await using var after = purging.CreateAsyncScope();
+        (await after.ServiceProvider.GetRequiredService<GameDbContext>().GmCommandLog.CountAsync()).Should().Be(200);
+    }
 }

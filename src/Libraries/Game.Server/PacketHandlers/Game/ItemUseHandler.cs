@@ -9,6 +9,7 @@ using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
 using Pallasite.Core.Utils;
+using Pallasite.Game.Drops;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
@@ -29,9 +30,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private readonly IItemManager _itemManager;
     private readonly ILogger<ItemUseHandler> _logger;
     private readonly SkillsOptions _skillsOptions;
+    private readonly SpecialItemGroups? _boxes;
 
-    public ItemUseHandler(IItemManager itemManager, ILogger<ItemUseHandler> logger, IOptions<GameOptions> gameOptions)
+    public ItemUseHandler(IItemManager itemManager, ILogger<ItemUseHandler> logger, IOptions<GameOptions> gameOptions,
+        SpecialItemGroups? boxes = null)
     {
+        _boxes = boxes;
         _itemManager = itemManager;
         _logger = logger;
         _skillsOptions = gameOptions.Value.Skills;
@@ -263,6 +267,19 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 new AffectData(type, (byte)applyOn, value, (uint)flag, Math.Max(0, duration), 0)
             ]);
             drinker.AddAffect(type, applyOn, value, (uint)flag, duration, 0);
+        }
+        else if (_boxes?.Get(itemProto.Id) is { } boxGroup && player is PlayerEntity opener)
+        {
+            // A box with prizes (S2-68): one use of the item, the prizes in the same write unit
+            switch (await opener.OpenBoxAsync(item, boxGroup))
+            {
+                case PlayerEntity.BoxResult.NoSpace:
+                    player.SendText(Texts.Boxes.NoSpace);
+                    break;
+                case PlayerEntity.BoxResult.TooMuchYang:
+                    player.SendText(Texts.Boxes.TooMuchYang);
+                    break;
+            }
         }
         else if (itemProto.Id == GIVE_STAT_RESET_COUNT && player is PlayerEntity resetter)
         {

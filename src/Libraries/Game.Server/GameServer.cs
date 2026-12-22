@@ -131,6 +131,10 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         _commandManager.Register("Pallasite.Game.Commands", Assembly.GetExecutingAssembly());
         _commandManager.Register("Pallasite.Game.Commands.Guild", Assembly.GetExecutingAssembly());
 
+        // and what the features that are on bring (ADR-008): their mistakes stop the start
+        Scope.ServiceProvider.GetService<Features.FeatureHost>()?.Start(_commandManager,
+            Scope.ServiceProvider.GetRequiredService<IQuestManager>());
+
         // Put all new connections into login phase
         RegisterNewConnectionListener(connection =>
         {

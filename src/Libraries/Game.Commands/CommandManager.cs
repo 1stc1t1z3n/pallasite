@@ -57,18 +57,8 @@ internal class CommandManager : ICommandManager, ILoadable
 
         foreach (var type in types)
         {
-            var cmdAttrs = type.GetCustomAttributes<CommandAttribute>().ToList();
-            if (cmdAttrs.Count > 0)
-            {
-                foreach (var cmdAttr in cmdAttrs)
-                {
-                    ProcessCommandAttribute(type, cmdAttr);
-                }
-            }
-            else
-            {
-                _logger.LogWarning("Command {Type} does not have a CommandAttribute", type.Name);
-            }
+            if (type.IsDefined(typeof(CommandAttribute))) Register(type);
+            else _logger.LogWarning("Command {Type} does not have a CommandAttribute", type.Name);
         }
 
         if (_logger.IsEnabled(LogLevel.Debug))
@@ -78,29 +68,24 @@ internal class CommandManager : ICommandManager, ILoadable
                 assembly.FullName,
                 types.Select(x => x.FullName));
         }
+    }
 
-        void ProcessCommandAttribute(Type type, CommandAttribute? cmdAttr)
+    public void Register(Type command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var names = command.GetCustomAttributes<CommandAttribute>().ToList();
+        var typed = command.GetInterfaces().FirstOrDefault(x =>
+            x.IsGenericType && x.GetGenericTypeDefinition() == typeof(ICommandHandler<>));
+        if (names.Count == 0 || (typed is null && !command.IsAssignableTo(typeof(ICommandHandler))))
+            throw new InvalidOperationException($"{command} is not a command: it needs [Command] and ICommandHandler");
+
+        var bypass = command.GetCustomAttribute<CommandNoPermissionAttribute>() is not null;
+        foreach (var name in names)
         {
-            if (cmdAttr is null)
-            {
-                _logger.LogWarning(
-                    "Command handler {Type} is implementing {HandlerInterface} but is missing a {AttributeName}",
-                    type.Name, nameof(ICommandHandler), nameof(CommandAttribute));
-                return;
-            }
-
-            var cmd = cmdAttr.Name;
-            var desc = cmdAttr.Description;
-            var bypass = type.GetCustomAttribute<CommandNoPermissionAttribute>() is not null;
-            Type? optionsType = null;
-            var intf = type.GetInterfaces().FirstOrDefault(x =>
-                x.IsGenericType && x.GetGenericTypeDefinition() == typeof(ICommandHandler<>));
-            if (intf is not null)
-            {
-                optionsType = intf.GenericTypeArguments[0];
-            }
-
-            _commandHandlers.Add(cmd, new CommandDescriptor(type, cmd, desc, optionsType, bypass));
+            if (_commandHandlers.TryGetValue(name.Name, out var other))
+                throw new InvalidOperationException($"/{name.Name} of {command} is already the command of {other.Type}");
+            _commandHandlers.Add(name.Name, new CommandDescriptor(command, name.Name, name.Description,
+                typed?.GenericTypeArguments[0], bypass));
         }
     }
 
