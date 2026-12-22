@@ -283,7 +283,7 @@ public class Shop : IShop
         var price = SellPrice(proto, sold);
         if (p.GetPoint(EPoint.GOLD) + price >= MaxGold)
         {
-            p.SendChatInfo("Não podes vender: ficarias com mais de 2.000.000.000 de yang.");
+            p.SendText(Texts.Shops.SellTooMuchYang);
             return;
         }
 
