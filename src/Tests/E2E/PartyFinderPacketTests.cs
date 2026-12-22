@@ -316,6 +316,27 @@ public sealed class PartyFinderPacketTests : IAsyncLifetime
         finder.Listings.Should().Be(0);
     }
 
+    /// <summary>The box "block requests to join a party" of the options window (<c>/setblockmode</c>): no listing while it is on, and a listing ends when it is turned on</summary>
+    [Fact]
+    public async Task TheBlockBoxOfTheOptionsWindow_StopsListingsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await BotAsync("FinderBlock", ct);
+        await using var _ = bot;
+        async Task BoxAsync(int mask)
+        {
+            await bot.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = "/setblockmode " + mask }, ct);
+            await bot.SyncAsync(ct);
+        }
+
+        await BoxAsync(32); // PartyRequest
+        (await ActAsync(bot, FinderActKind.List, 0, 0, ct)).Code.Should().Be((ushort)FinderCode.Blocks);
+        await BoxAsync(0);
+        (await ActAsync(bot, FinderActKind.List, 0, 0, ct)).Ok.Should().Be(1);
+        await BoxAsync(32);
+        await TestServer.WaitUntilAsync(async () => (await MineAsync(bot, ct)).Listing == 0, "the listing ended when the box was turned on", ct);
+    }
+
     /// <summary>The drops tab: each bot reads the chance of its own level, in one packet for the part</summary>
     [Fact]
     public async Task TheDrops_AreTheChanceOfTheLevelOfWhoAsksAsync()
