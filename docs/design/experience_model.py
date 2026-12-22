@@ -113,14 +113,14 @@ class World:
         total = sum(count.values())
         return [(w / total, *self.mobs[m]) for m, w in count.items()]
 
-    def hit(self, lv, dx, ht, df, mob_level):
+    def hit(self, lv, dx, ht, df, mob_level, extra=0):
         st, my_dx = min(90, 4 + 2 * lv), min(90, 3 + (lv - 1) // 2)
         _, avg, plus, _ = self.weapon[lv]
         mine, his = (min(90, (d * 4 + lv * 2) // 6) for d in (my_dx, dx))
         aim = (mine + 210) / 300 - (his * 2 + 5) / (his + 95) * 0.3
-        return max(3.0, (2 * st + avg * 2) * aim + lv * 2 + plus * 2 - (mob_level + ht + df))
+        return max(3.0, (2 * st + avg * 2) * aim + lv * 2 + plus * 2 + extra - (mob_level + ht + df))
 
-    def per_hour(self, lv, table, rates=RATES, party=1, together=False, reach=8, cap=10, kpm=30, aoe=5):
+    def per_hour(self, lv, table, rates=RATES, party=1, together=False, reach=8, cap=10, kpm=30, aoe=5, extra=0):
         """Best map's experience per hour for one player. A party either hunts the same pack (together: it dies
         faster, the walk is not shared) or spreads over packs in range of each other (each kills as if alone)."""
         best, low = 0.0, (1e9, 0.0)
@@ -131,7 +131,7 @@ class World:
             for w, mlv, hp, e, dx, ht, df in spawn:
                 share = e * (100 + PARTY[party]) / 100 / party * percent(table, lv, mlv) / 100 * rate(lv, rates)
                 exp += w * (min(share, self.need[lv] / cap) if cap else share)
-                ttk += w * hp / (self.hit(lv, dx, ht, df, mlv) * 1.5 * 1.5)    # hits per second, skills
+                ttk += w * hp / (self.hit(lv, dx, ht, df, mlv, extra) * 1.5 * 1.5)    # hits per second, skills
                 level += w * mlv
             fast = party if together else 1
             got = exp * min(kpm, 60 / (ttk / aoe / fast + 3)) * 60 * (1 if together else party)
@@ -139,6 +139,12 @@ class World:
             if level <= lv + reach:
                 best = max(best, got)
         return best or low[1]
+
+    def attacker_hours(self, party, attackers, extra, **kw):
+        """Hours to 99 of a spread party in which some members have a flat attack bonus (section 4.5)."""
+        rate_of = lambda lv, e: self.per_hour(lv, STUDY, party=party, extra=e, **kw)
+        return sum(self.need[lv] * party / (rate_of(lv, 0) * (party - attackers) + rate_of(lv, extra) * attackers)
+                   for lv in range(1, 99))
 
     def hours(self, table, **kw):
         return [self.need[lv] / self.per_hour(lv, table, **kw) for lv in range(1, 99)]
@@ -262,6 +268,10 @@ def main():
                      ("spread, monsters up to 15 levels above", dict(reach=15))):
         for n in (2, 4, 8):
             show(f"Party of {n}, {text}", {k: w.hours(t, party=n, **kw) for k, t in tables.items()})
+    print("\n## Party attack bonus, held from level 1 to 99 (the most it can do): hours to 99 without and with it")
+    for n, k, extra in ((2, 1, 35), (4, 2, 35), (8, 2, 35), (8, 2, 50), (8, 3, 72), (2, 1, 72)):
+        a, b = w.attacker_hours(n, 0, 0), w.attacker_hours(n, k, extra)
+        print(f"party of {n}, {k} attackers with +{extra}: {a:.0f} {b:.0f} ({b / a * 100 - 100:+.1f} %)")
     wiki, ok = by_range(w.hours(WIKI)), by_range(w.hours(STUDY))
     print("\nrate that keeps the approved hours with the wiki table, by range:",
           [f"{r[0]}-{r[1]}: x{rate(r[0]) * a / b:.2f}" for r, a, b in zip(RANGES, wiki, ok)])
