@@ -178,13 +178,24 @@ public sealed partial class ManagementAccountsTests : IDisposable
         // the staff has its own two routes, and the site cannot use them
         (await read.GetFromJsonAsync<JsonElement>($"/management/v1/accounts/{id}/logins?max=3", ct)).GetArrayLength().Should().Be(3);
         var email = data.GetProperty("email").GetString()!;
-        (await read.GetStringAsync($"/management/v1/accounts/{id}/personal-data", ct)).Should().Be("{\"email\":\"" + email + "\"}");
+        async Task<HttpResponseMessage> RevealAsync(HttpClient http, Guid account, string staff = "marta", string reason = "pedido\nfalso \u202E do pr\u00F3prio") =>
+            await http.PostAsJsonAsync($"/management/v1/accounts/{account}/personal-data", new { staff, reason }, ct);
+        (await (await RevealAsync(read, id)).Content.ReadAsStringAsync(ct)).Should().Be("{\"email\":\"" + email + "\"}");
         (await read.GetStringAsync($"/management/v1/accounts/{id}", ct)).Should().NotContain(email, "who only looks at the account sees it masked");
-        server.Logs.Should().Contain(l => l.Contains($"personal data of account {id}", StringComparison.Ordinal)).And.NotContain(l => l.Contains("was read", StringComparison.Ordinal) && l.Contains(email, StringComparison.Ordinal));
-        (await read.GetAsync($"/management/v1/accounts/{unknown}/personal-data", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        server.Logs.Should().Contain(l => l.Contains($"personal data of account {id} was read with the credential Read by marta: pedidofalso  do pr\u00F3prio", StringComparison.Ordinal)).And.NotContain(l => l.Contains("was read", StringComparison.Ordinal) && l.Contains(email, StringComparison.Ordinal));
+        (await RevealAsync(read, unknown)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await read.GetAsync($"/management/v1/accounts/{unknown}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        foreach (var route in new[] { "logins", "personal-data" })
-            (await site.GetAsync($"/management/v1/accounts/{id}/{route}", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await site.GetAsync($"/management/v1/accounts/{id}/logins", ct)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await RevealAsync(site, id)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // nobody asks without a name and a reason, and nobody lists the emails: there is a limit for the credential, whatever the accounts
+        (await RevealAsync(read, id, staff: " \u200B")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await RevealAsync(read, id, reason: "")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var allowed = 0;
+        while (allowed <= 60 && (await RevealAsync(read, Guid.NewGuid())).StatusCode == HttpStatusCode.NotFound) allowed++;
+        allowed.Should().Be(58); // the two above count too
+        (await RevealAsync(read, id)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        server.Logs.Should().Contain(l => l.StartsWith("Warning", StringComparison.Ordinal) && l.Contains("over its limit of personal data", StringComparison.Ordinal) && l.Contains(id.ToString(), StringComparison.Ordinal));
     }
 
     [Fact]

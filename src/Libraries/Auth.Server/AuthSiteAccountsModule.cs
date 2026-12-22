@@ -107,7 +107,7 @@ public sealed partial class AuthSiteAccountsModule(IConfiguration configuration,
     /// A cap that does not depend on what the site says (the address is declared by the site): per account and for the whole credential,
     /// per hour. False when it is over.
     /// </summary>
-    private static async Task<bool> WithinCapsAsync(ManagementCall call, string purpose, string subject, int perCredential = PerCredentialPerHour)
+    internal static async Task<bool> WithinCapsAsync(ManagementCall call, string purpose, string subject, int perCredential = PerCredentialPerHour)
     {
         var shared = call.Services.GetRequiredService<ICacheManager>().Shared;
         var one = await shared.IncrAsync($"site-cap:{purpose}:{subject}", TimeSpan.FromHours(1));
