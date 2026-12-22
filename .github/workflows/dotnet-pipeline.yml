@@ -74,38 +74,6 @@ jobs:
           PALLASITE_REQUIRE_DOCKER: '1' # no Docker here would skip the MySQL and PostgreSQL tests: fail instead
         run: dotnet test --no-build Pallasite.slnx
 
-  # S2-56: the migrations on a real MySQL and a real PostgreSQL, one job each, so a red job names the provider and the
-  # migration (the test output has it): from an empty database, from the previous release (0.1.0) with data, and down
-  # and up again. They run beside `test`, which also runs these tests among the rest; here they are the whole job.
-  migrations:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        provider: [ mysql, postgresql ]
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: src/global.json
-      - name: Build the migration tests
-        working-directory: src
-        run: |
-          dotnet build --verbosity minimal -warnaserror Tests/Game.Tests
-          dotnet build --verbosity minimal -warnaserror Tests/Auth.Tests
-      - name: Migrations on ${{ matrix.provider }}
-        working-directory: src
-        env:
-          PALLASITE_REQUIRE_DOCKER: '1'
-          PALLASITE_DB_PROVIDER: ${{ matrix.provider }}
-        run: |
-          dotnet test --no-build --project Tests/Game.Tests --filter-class Game.Tests.MigrateTests --filter-class Game.Tests.UniqueNameTests
-          dotnet test --no-build --project Tests/Auth.Tests --filter-class Auth.Tests.MigrateTests
-
   publish_single:
     needs:
       - test
