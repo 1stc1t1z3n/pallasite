@@ -74,7 +74,7 @@ Do not start the exchange. A client that has its exchange turned off falls back 
 Packets 0xFB/0xFA, the Diffie-Hellman exchange, derivation of keys and algorithm, and a CTR cipher per direction on each
 connection.
 
-- Cost: L. .NET only ships AES and 3DES; the other algorithms need a new dependency, and every one of the 14 is needed,
+- Cost: L. .NET only ships AES and 3DES; the other algorithms need a new dependency (BouncyCastle or equivalent, acceptable if B is ever taken, once the S2-12 spike confirms the 14 algorithms), and every one of the 14 is needed,
   because each direction draws its own (a missing algorithm fails a share of the connections).
 - Layout per mode: with the cipher on, the sequence byte is also sent in the Pong, so the packet has to be read according
   to the cipher state.
@@ -111,7 +111,7 @@ never a guess; each packet gets a byte test (S0-09) that pins it.
    - a single-use token, invalidated on disconnect and reissued by `Warp` before the packet leaves (done in S1-13) and
      bound to the connection's IP (done in S1-21);
    - a limit on attempts per IP and per account, also counting invalid `TokenLogin`.
-3. **Before the open beta:** a mandatory cipher in production. The new dependency (BouncyCastle or equivalent) for option B is approved by this ADR if the S2-12 spike confirms the 14 algorithms. The route is the negotiated cipher of
+3. **Before the open beta:** a mandatory cipher in production. The route is the negotiated cipher of
    [ADR-005](ADR-005-negotiated-cipher.md) (option D). Option B applies again only if we want to accept a client that
    does not know it.
 4. **Option C only on internal connections** (auth/game/DB/Valkey), when there is a deploy outside a private network.

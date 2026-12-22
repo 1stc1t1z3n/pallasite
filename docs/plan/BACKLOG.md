@@ -12,7 +12,7 @@ Goal: finish what is in review, open the way for the first quests and the first 
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | Review and merge what is open: PR 17 (S2-32 guild wars), PR 44 (S2-64), PR 55 (S2-63), PR 53 (BAL-09), PR 59, 60, 61, 62, 64 and 65 | code-reviewer, security-engineer, tech-lead | Stability first: ten open PRs are the biggest risk of drift |
+| 1 | Review and merge what is open: PR 44 (S2-64), PR 53 (BAL-09), PR 62, PR 72 (BAL-14) and the newer ones (67 to 75) | code-reviewer, security-engineer, tech-lead | Stability first: open PRs are the biggest risk of drift |
 | 2 | S2-44 (the teleport test that failed once), S2-70 (the auth image in the CI check) and S2-71 (the test that refuses a plain `BindConfiguration`) | qa-automation, devops-sre | Cheap guards; S2-71 is free now that PR 39 has merged |
 | 3 | QM-04, QM-10 and QM-11, then QC-01 (with S2-52) | gameplay-engineer, protocol-engineer | The quest state is saved (QM-03), so events, texts and the headless client are what is left before the first chain can be played |
 | 4 | DG-02, then DG-03 (the test with the real client first) | server-core-engineer, gameplay-engineer | Instances are the base of every dungeon; DG-01 is done and the design says what each step is |
@@ -23,7 +23,7 @@ Goal: finish what is in review, open the way for the first quests and the first 
 | 9 | S2-73: monsters born on blocked ground | gameplay-engineer | A fix with a visible effect; it waits for the owner's word because it changes where monsters are born |
 | 10 | S2-57 and S2-55: retention of `Movements`, and the operations guide | persistence-engineer, devops-sre | Before real players: how much the log grows, and how many processes a channel may be |
 
-Not in the ten, but near: S2-59 (load test on a quiet machine), S2-66 (after PR 17 merges), S2-63 (the movements read).
+Not in the list, but near: S2-59 (load test on a quiet machine), S2-66 (guild wars are in), S2-63 (the movements read).
 
 ### For the owner to decide
 
@@ -110,8 +110,7 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 
 | ID | Title | Owner | Est. | Acceptance | Status |
 |---|---|---|---|---|---|
-| S2-32 | **Medium priority.** Guild wars like the original; with them, refusing guild invites during war and the invite block (what was left of S2-07) | gameplay-engineer | L | Tests per war rule; invite refused to a guild at war; invite refused with the invite block on | in review (PR 17) |
-| S2-66 | Split `GuildWarManager` in smaller parts (declaration, timers, score and ladder). Depends on S2-32 going in | gameplay-engineer | S | No behaviour change: the guild war tests and E2E stay green; no class above 400 lines | to do |
+| S2-66 | Split `GuildWarManager` in smaller parts (declaration, timers, score and ladder). S2-32 is done (PR 17) | gameplay-engineer | S | No behaviour change: the guild war tests and E2E stay green; no class above 400 lines | to do |
 | S2-68 | Who shares the experience of a party: alive, near and took part in the last two minutes; a healer never has to hit (design in `docs/design/party-taking-part.md`, PR 41) | gameplay-engineer | S | The 30 cases of the design as tests | to do (design done, PR 41) |
 | S2-73 | `Map.TrySpawnMonster` asks for blocked ground through `monster.PositionIsAttr`, which looks at `monster.Map`, set only when the monster enters the map: the answer is always "free". The fix is to ask the map itself; it changes where monsters are born, so the owner sees it first | gameplay-engineer | S | A test that failed before: a spawn point on blocked ground gives a monster on free ground within the 16 tries; a note of what changes in the spawns of the data in use | to do (waits for the owner) |
 | S2-74 | Player market, parts 2 to 4 (`docs/design/player-market.md`); the first part, where a private shop may open, is done (PR 42) | gameplay-engineer | L | As in the design document, part by part, each with an E2E scenario with two bots | to do |
@@ -152,7 +151,7 @@ Plan in `docs/design/creating-content.md`. CT-07 and CT-08 are done. Dependencie
 | DG-02 | Map instances: explicit destination when creating entities, shared attributes, a single metric, clean closing (depends on DG-01) | server-core-engineer | M | Two instances of the same map do not see each other; closing leaves zero entities and events; benchmark with no regression above 5 % | to do (design in `docs/design/instances.md`) |
 | DG-03 | Entry and exit: NPC, checks and transport (depends on DG-02 and QM-03). Nothing is charged: the prize is counted. Two conditions: the "one core" check also holds when maps move to other cores later, and the test with the real client (a floor of the same map far away, entering twice a map at the same coordinates, a character warped out dead) comes before the code | gameplay-engineer | M | Entry E2E; each refusal tested without charging | to do |
 | DG-04 | Place, saved position, connection and server drop (depends on DG-03) | persistence-engineer (with gameplay-engineer) | S | E2E: coming back within 3 minutes, coming back late and killing the server | to do |
-| DG-05 | Phase engine and clocks, from JSON (depends on DG-02). Doors are out until a dungeon needs them | gameplay-engineer | M | A test definition with each action and condition; the closed door blocks players and monsters | to do |
+| DG-05 | Phase engine and clocks, from JSON (depends on DG-02). No doors in this engine | gameplay-engineer | M | A test definition with each action and condition | to do |
 | DG-06 | Boss with thresholds (depends on DG-05). The boss does not go back to its place | gameplay-engineer | S | Each threshold only once; adds cleaned up | to do |
 | DG-07 | Daily limit and individual reward, which can be collected later (depends on DG-03 and QM-03; the day is one function) | gameplay-engineer (with persistence-engineer) | M | Property test: never duplicates or loses; the day changes at 06:00 with a fake clock | to do |
 | DG-08 | Headless client: dialogues, map change and chest; full scenario (depends on DG-05 and QM-11) | protocol-engineer (with qa-automation) | M | The list of section 5.6 runs green | to do |
@@ -195,7 +194,7 @@ From the study by the `balance-designer` (`docs/design/game-loop-and-balance.md`
 | BAL-08 | Extract the missing the reference client data to the resources folder (outside the repo): the `shop`, `shop_item`, `refine_proto` and `skill_proto` tables from the MySQL dump (part 002) and the VM server's drop files, if they are filled in there | persistence-engineer | S | Files in the reference server data (kept outside the repository)db/` with a note in the resources `README`; nothing in the repo; the analysis script now reads `refine_proto` and `shop` and the study is updated with the refining and potion costs | to do |
 | BAL-09 | Our own drop tables (written by us, not copied). Levels 1 to 40 are done (PR 48). Levels to 99, yang and village shops are in review (PR 53). Still to write: books, soul stone, scrolls, materials per map and metin stones from 75 to 105, with the targets of section 5.2. Only 86 of 5,811 items had a known way to be got before the tables | balance-designer (with gameplay-engineer) | M | The files load without warnings; a simulation of 100,000 kills per range (script or test) stays within ±10 % of the targets per hour; no line copied from the original | in progress: levels 1 to 40 done; PR 53 in review |
 | BAL-12 | Content hole at 70–78 (section 2.2): spiders 2 (mobs of level ~64) are below the player and the Exile Caves 1 (~85) are still 8 or more levels above; the 71–80 range takes 456 h against 110 h at 61–70. A map or a dungeon around level 75 (mobs from 72 to 78), with a spec from the `game-designer` and quests from the `quest-designer` | game-designer (with quest-designer and balance-designer) | M | Spec with map or dungeon, mobs and levels; with the proposed spawns, the script's model gives the 71–80 range at most 1.5 times the hours of the 61–70 range (today 4.1 times) | design done (PR 58), with two choices that wait for the owner (more experience in the red forest from level 70; the last three floors of the demon tower as the first party dungeon); the build is to do |
-| BAL-14 | **Medium priority.** Resistance to penetrating hits on normal hits, which was left out of BAL-06. The rest of the closed limits proposal is not wanted | gameplay-engineer | S | Table test: with the passive, the penetration of normal hits goes down as in the original; without it, equal to today | to do |
+| BAL-14 | **Medium priority.** Resistance to penetrating hits on normal hits, which was left out of BAL-06. The rest of the closed limits proposal is not wanted | gameplay-engineer | S | Table test: with the passive, the penetration of normal hits goes down as in the original; without it, equal to today | in review (PR 72) |
 
 ## Management API and web interface
 
@@ -204,7 +203,7 @@ The API reads, commands and player accounts are done (ADR-007, parts 1 to 3), an
 | ID | Title | Owner | Est. | Acceptance | Status |
 |---|---|---|---|---|---|
 | S2-47 | **Big item, to be detailed when the study arrives.** A web interface for managing the server. Depends on S2-63 and S2-64 (the logs and the sanctions it needs are done) | tech-lead (with tech-scout and art-director) | L | To be defined after the study: scope, design, authentication and audit | to do |
-| S2-63 | Management API, part 4: a read of the item movements (S2-48). Rankings, logins and personal data of an account are done (PR 16). Staff reading the logins and the personal data of an account is in review (PR 55) | persistence-engineer | M | Read routes per credential with tests of what each credential may see; nothing that identifies a player is returned to a credential that has no right to it | in review (PR 55); the movements read is to do |
+| S2-63 | Management API, part 4: a read of the item movements (S2-48). Rankings, logins and personal data of an account are done (PR 16). Staff reading the logins and the personal data of an account is done (PR 55) | persistence-engineer | M | Read routes per credential with tests of what each credential may see; nothing that identifies a player is returned to a credential that has no right to it | to do (the movements read) |
 | S2-64 | Real deletion of accounts: when the 30 days of a requested deletion are over, a job deletes the account and its personal data, keeping only what the audit needs in a form that no longer identifies the person | persistence-engineer (with security-engineer) | M | Tests with a fake clock: nothing is deleted before the due date; a cancelled request is kept; after the job no row identifies the account; the item movements stay | in review (PR 44) |
 | S2-65 | **Low priority.** Password recovery: a request is dropped while the login server does not know the staff list; keep it until the list is back. Codes hashed with a server secret (HMAC) once the configuration has one that fits | persistence-engineer | S | Test: a request made without the list is answered by email after it returns; the codes cannot be recomputed from the database alone | to do |
 
@@ -264,20 +263,24 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (tests) | Folder email sender writes whole files in order; flood tests, last-packets tests and a quest dialogue without text fixed or made steady; a wrong `exp.csv` stops the start | 4, 24, 28, 36 |
 | S2-51 | Every message to the player in Portuguese and English, one file per feature, with a test that refuses text outside them | 32 |
 | BAL-07 | Counters of the yang and items created and destroyed, by reason | 34 |
+| S2-32 | Guild wars like the original; refusing guild invites during war and the invite block | 17 |
 | S2-67 | `/sort_bag` puts the bag in order and joins stacks | 56 |
 | S2-72 | Party roles: the leader gives the attacker role, one change a second | 45, 54 |
 | BAL-13 | The party's attack bonus, from the leader's leadership | 45, 54 |
 | DG-01 | The engine for dungeons: copies of a map, entering, leaving, saving, the steps DG-02 to DG-07 (`docs/design/instances.md`) | 63 |
 | (drops) | Drop tables for levels 1 to 40, written by a script from the design document (BAL-09, first part) | 48 |
 | (yang) | Yang from the item tables follows the yang rate; one limit for the yang a character holds | 50, 52 |
-| (party) | Where a private shop may open: the first of four parts of the player market | 42 |
+| (market) | Where a private shop may open: the first of four parts of the player market | 42 |
 | (design) | Hidden and watching players, and who shares the experience of a party; what to do from level 70 to 78 and the first dungeon | 41, 58 |
 | (management) | Banned accounts are not in the rankings; login records finished at the stop | 51, 30 |
 | (tools) | The data of a server for a wiki, and the grades of the spirit stones; the wiki export knows the folder in any case | 31, 46 |
 | (fixes) | Storage refuses two items in one cell; a list in the configuration replaces its default; the block on duels ends with the session; six guild packets send their size | 38, 39, 35, 43 |
+| (fixes) | The save queue stops with a time of its own; a refused guild founding frees the name at once; an expired mail code is not sent; a limit starts over when its time ends | 59, 60, 61, 64 |
+| (tests) | The tests of the counters run alone | 65 |
+| (management) | Staff can read the logins and the personal data of an account (S2-63, first part) | 55 |
 | (tests) | Allocation tests with one measure and a spoiled count that no longer breaks them; a second login waits for the first session to end | 49, 57, 47 |
 
-In review now with no row of their own above: PR 59 (the save queue stops with a time of its own), PR 60 (a refused guild founding frees the name at once), PR 61 (an expired code is not sent), PR 62 (back in at the first try after a lost connection), PR 64 (a limit starts over when its time ends) and PR 65 (the tests of the counters run alone).
+In review now with no row of their own above: PR 62 (back in at the first try after a lost connection).
 
 ## Done before the move
 

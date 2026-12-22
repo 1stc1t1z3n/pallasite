@@ -94,7 +94,7 @@ What is missing compared to the classic game, by priority (the `game-designer` s
 3. Storage and friends list (messenger): **done** (PR 7, PR 3)
 4. Quest engine compatible with the client (main quests, biologist, daily quests)
 5. Dungeons/instances: Demon Tower, Exile Caves, Dragon Island (Beran-Setaou)
-6. Guild wars (in review, PR 17), kingdom wars, OX and happy hour events
+6. Guild wars (done, PR 17), kingdom wars, OX and happy hour events
 7. Horses and mounts, fishing and mining
 8. Systems of the next era, if the design asks for them: sashes, costumes, Dragon Soul stones
 
