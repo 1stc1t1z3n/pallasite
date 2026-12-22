@@ -39,6 +39,7 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
     private readonly ServiceProvider _services;
     private readonly Ground _map = new();
     private readonly List<PlayerEntity> _players = [];
+    private DirectoryInfo? _temporary;
 
     public DropTablesSimulationTests()
     {
@@ -66,6 +67,7 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
     {
         foreach (var player in _players) player.Dispose();
         await _services.DisposeDrainedAsync();
+        _temporary?.Delete(recursive: true);
     }
 
     private PlayerEntity Player(byte level)
@@ -104,7 +106,7 @@ public sealed class DropTablesSimulationTests : IAsyncDisposable
     public async Task WhatFalls_In100000Kills_IsWhatTheFileSays()
     {
         // one of the list every 100 kills, three times out of four the first; one kill in 150; two together, one kill in 40
-        var folder = Directory.CreateTempSubdirectory("qc-drop-tables-").FullName;
+        var folder = (_temporary = Directory.CreateTempSubdirectory("qc-drop-tables-")).FullName;
         await File.WriteAllTextAsync(Path.Combine(folder, "mob_drop_item.txt"),
             "Group\ta\n{\n\tType\tKill\n\tMob\t101\n\tkill_drop\t100\n\t1\t10\t1\t750\t0\n\t2\t11\t1\t250\t0\n}\n" +
             "Group\tb\n{\n\tType\tDrop\n\tMob\t101\n\t1\t20\t1\t2.666667\n\t2\t21\t2\t10.000000\n}\n",
