@@ -169,6 +169,7 @@ public partial class ItemDropPersistenceTests
         held.HeldUntil = DateTime.UtcNow.AddMinutes(5);
         _db.MarketListings.AddRange(open, mine, bought, held);
         _db.MarketBalances.Add(new MarketBalance { AccountId = STORAGE_ACCOUNT, Yang = 7_000, UpdatedAt = DateTime.UtcNow });
+        _db.MarketTakes.Add(new MarketTake { Id = Guid.NewGuid(), AccountId = STORAGE_ACCOUNT, Yang = 3_000, EndsAt = DateTime.UtcNow.AddMinutes(5) });
         await _db.SaveChangesAsync(token);
         await _db.Players.Where(x => x.Id == PLAYER_ID).ExecuteUpdateAsync(x => x.SetProperty(p => p.AccountId, STORAGE_ACCOUNT), token);
         _time.SetUtcNow(DateTimeOffset.UtcNow);
@@ -183,13 +184,15 @@ public partial class ItemDropPersistenceTests
         (after[mine.ItemId].State, after[mine.ItemId].HeldBy).Should().Be((MarketState.Box, (Guid?)null));
 
         await _db.MarketListings.Where(x => x.ItemId == held.ItemId).ExecuteUpdateAsync(x => x.SetProperty(l => l.HeldUntil, DateTime.UtcNow.AddMinutes(-1)), token);
+        await _db.MarketTakes.ExecuteUpdateAsync(x => x.SetProperty(k => k.EndsAt, DateTime.UtcNow.AddMinutes(-1)), token); // the take ran out
         (await eraser.EraseAsync(STORAGE_ACCOUNT, token)).Should().Be(GameErasure.Done);
 
         (await _db.MarketListings.AsNoTracking().ToListAsync(token)).Should().ContainSingle().Which.Should()
             .Match<MarketListing>(x => x.ItemId == bought.ItemId && x.SellerName == "");
         (await _db.MarketBalances.CountAsync(token)).Should().Be(0);
+        (await _db.MarketTakes.CountAsync(token)).Should().Be(0);
         (await _db.ItemMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Vnum == MARKET_OK).CountAsync(token)).Should().BeGreaterThanOrEqualTo(3);
-        (await _db.YangMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -7_000).CountAsync(token)).Should().Be(1);
+        (await _db.YangMovements.AsNoTracking().Where(x => x.Reason == (short)MoveReason.AccountDeleted && x.Delta == -10_000).CountAsync(token)).Should().Be(1);
     }
 
     [Fact]

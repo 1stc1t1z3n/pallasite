@@ -13,7 +13,7 @@ public enum GameErasure
     /// <summary>A character of the account has permissions: its audit trail names it, so it is not erased and nothing changed</summary>
     Staff,
 
-    /// <summary>A market row of the account is held by a purchase or a withdrawal in flight: nothing changed, ask again later</summary>
+    /// <summary>A market row of the account is held by a purchase or a withdrawal in flight, or a take of its yang is not sealed: nothing changed, ask again later</summary>
     Waiting,
 }
 
@@ -54,7 +54,10 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
                 .SetProperty(x => x.State, x => x.State == MarketState.Box ? MarketState.Box : MarketState.Held), token);
         var onTheMarket = db.MarketListings.Where(x => x.State == MarketState.Box && x.OwnerAccountId == accountId ||
                                                        x.State != MarketState.Box && x.SellerAccountId == accountId);
-        if (await onTheMarket.AnyAsync(x => x.HeldBy == null || x.HeldBy != hold, token))
+        // (also a hold the account has on a listing of somebody else, and a take of its yang that is not sealed yet)
+        if (await onTheMarket.AnyAsync(x => x.HeldBy == null || x.HeldBy != hold, token) ||
+            await db.MarketListings.AnyAsync(x => x.HolderAccountId == accountId && x.HeldBy != null && x.HeldUntil > now, token) ||
+            await db.MarketTakes.AnyAsync(x => x.AccountId == accountId && x.EndsAt > now, token))
         {
             await db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
@@ -102,6 +105,7 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
                 FromPlayerId = row.State == MarketState.Box ? null : row.SellerPlayerId,
             });
         var marketYang = await db.MarketBalances.Where(x => x.AccountId == accountId).SumAsync(x => (long?)x.Yang, token) ?? 0;
+        marketYang += await db.MarketTakes.Where(x => x.AccountId == accountId).SumAsync(x => (long?)x.Yang, token) ?? 0; // a take that ran out
         if (marketYang != 0) // the line is always written: without a character left it names player 0, so no yang leaves the count unrecorded
             db.YangMovements.Add(new YangMovement { At = now, Reason = (short)MoveReason.AccountDeleted, OperationId = operation, PlayerId = ids.Count > 0 ? ids.Min() : 0, Delta = -marketYang, BalanceAfter = 0 });
         await db.SaveChangesAsync(token);
@@ -112,8 +116,10 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
 
         // the market: the name of the seller goes from what stays with others (a box of a buyer), and what the account owned goes
         await db.MarketListings.Where(x => x.SellerAccountId == accountId).ExecuteUpdateAsync(x => x.SetProperty(l => l.SellerName, ""), token);
+        await db.MarketListings.Where(x => x.HolderAccountId == accountId).ExecuteUpdateAsync(x => x.SetProperty(l => l.HolderAccountId, (Guid?)null), token); // an old hold
         await onTheMarket.ExecuteDeleteAsync(token);
         await db.MarketBalances.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
+        await db.MarketTakes.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
         await db.GuildNews.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.GuildMembers.Where(x => ids.Contains(x.PlayerId)).ExecuteDeleteAsync(token);
         await db.PlayerFriends.Where(x => ids.Contains(x.PlayerId) || ids.Contains(x.FriendId)).ExecuteDeleteAsync(token);
