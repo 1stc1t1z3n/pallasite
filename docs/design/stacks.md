@@ -47,7 +47,13 @@ A stack that is held (a write in flight, a trade, the sash window, expired) is n
   not (the flows that never commit rely on it); `BeginCommitUnit` queues only through `CommitAsync` (queued and awaited) and drops the rows
   otherwise, so a flow that puts its memory back never leaves the rows behind. When a unit is dropped after the slot was
   taken, the item is taken out of the bag (asked of the inventory itself: a cache step after the write may have left it
-  there) and the cache entry written before the commit is forgotten too. Used by the three flows here and by the quest reward; the others keep `BeginWriteUnit` until each is checked.
+  there) and the cache entry written before the commit is forgotten too. Used by the three flows here, the quest reward,
+  `UseOneOnAsync`, `UseAsync` and `RefineAsync` (they put their counts back on any exception, so the rows must not stay
+  behind). The others keep `BeginWriteUnit` because they never put memory back for an exception, so the rows must follow
+  the memory: the shop sale and purchase (memory is the truth, the gold follows what left or entered the bag), the equipment
+  swap of `ItemUseHandler` (undone only for a refusal), the logout save of `PlayerEntity` (a snapshot of memory, nothing to
+  put back) and the guild founding (one queued row, no exit between the charge and the commit that the catch blocks do not
+  already cover).
 - **The slot is taken first**: a store or a split takes its free slot in the same stretch as the check (no `await` between),
   before any row is queued, so another packet cannot take it while the rows are saved. A purchase therefore never ends
   partial: it fits whole or nothing is charged.
