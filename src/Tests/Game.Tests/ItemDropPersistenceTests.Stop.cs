@@ -40,4 +40,30 @@ public sealed partial class ItemDropPersistenceTests
         await StopFailingAsync();
         (await _db.Items.AsNoTracking().CountAsync(x => x.ItemId == VNUM, TestContext.Current.CancellationToken)).Should().Be(0);
     }
+
+    /// <summary>Nothing waits: no age. The database does not answer: the oldest change gets older, the queue says it is late once, and it says it caught up when the writes land</summary>
+    [Fact]
+    public async Task TheOldestWait_GrowsWhileTheDatabaseIsDown_AndTheLagIsToldOnceAsync()
+    {
+        Queue.OldestWait.Should().Be(TimeSpan.Zero);
+        Queue.LagLimit = TimeSpan.FromMilliseconds(200);
+        Queue.RetryBaseDelay = TimeSpan.FromMilliseconds(100);
+        _writeFailures.When(_ => true);
+        var giving = Task.Run(() => GiveStackAsync(1), TestContext.Current.CancellationToken);
+
+        await Task.Delay(1000, TestContext.Current.CancellationToken);
+
+        Queue.Pending.Should().BeGreaterThan(0);
+        Queue.OldestWait.Should().BeGreaterThan(TimeSpan.FromMilliseconds(500));
+        Queue.Lagging.Should().BeTrue("it passed the limit and said so");
+
+        await StopFailingAsync();
+#pragma warning disable VSTHRD003 // started above on purpose
+        await giving.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+#pragma warning restore VSTHRD003
+        await Queue.FlushAsync();
+        Queue.Pending.Should().Be(0);
+        Queue.OldestWait.Should().Be(TimeSpan.Zero);
+        Queue.Lagging.Should().BeFalse("it caught up");
+    }
 }

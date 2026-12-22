@@ -75,7 +75,8 @@ public static class ServiceExtensions
         services.AddSingleton(provider => new WriteBehindQueue(provider.GetRequiredService<IServiceScopeFactory>(),
             provider.GetRequiredService<ILogger<WriteBehindQueue>>())
         {
-            StopLimit = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WriteBehindOptions>>().Value.StopSeconds)
+            StopLimit = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WriteBehindOptions>>().Value.StopSeconds),
+            LagLimit = TimeSpan.FromSeconds(provider.GetRequiredService<IOptions<WriteBehindOptions>>().Value.LagWarningSeconds)
         });
         // the queue stops last: the host's own time must hold its limit and what stops before it
         services.AddOptions<HostOptions>().Configure<IOptions<WriteBehindOptions>>((host, queue) =>

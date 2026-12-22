@@ -1,4 +1,5 @@
 ﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private static readonly Meter Meter = new("Pallasite:Persistence");
     private static readonly Counter<long> DeadLetterCounter = Meter.CreateCounter<long>("WriteBehindDeadLetters");
     private static readonly Counter<long> StaleSessionCounter = Meter.CreateCounter<long>("WriteBehindStaleSessionWrites");
+    private static readonly Counter<long> RetryCounter = Meter.CreateCounter<long>("WriteBehindRetries");
+    private static readonly Histogram<double> BatchMs = Meter.CreateHistogram<double>("WriteBehindBatchMs", "ms", "Time to commit one batch, retries included");
+
+    /// <summary>The queue the gauges read: the one of the running server (a test that builds several reads the latest)</summary>
+    private static WriteBehindQueue? _live;
+
+    // read by the metrics collector, not by the tick: nothing here allocates on the game's thread
+    static WriteBehindQueue()
+    {
+        Meter.CreateObservableGauge("WriteBehindPending", () => _live?.Pending ?? 0, description: "Changes waiting to be written");
+        Meter.CreateObservableGauge("WriteBehindOldestWaitSeconds", () => _live?.OldestWait.TotalSeconds ?? 0, "s", "Age of the oldest change that is not written yet");
+        Meter.CreateObservableCounter("WriteBehindCommitted", () => _live?.Committed ?? 0, description: "Changes written since the start");
+    }
 
     private readonly Channel<Op> _channel = Channel.CreateUnbounded<Op>(new UnboundedChannelOptions { SingleReader = true });
 
@@ -53,6 +67,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private readonly ConcurrentDictionary<(uint, long), byte> _deadPlayers = new();
     private readonly ConcurrentDictionary<uint, PlayerSession> _current = new(); // the latest session of each player in this core
     private long _pending;
+    private long _headAt; // Stopwatch timestamp of the oldest change of the batch being written, 0 between batches
+    private long _lastCommitAt; // Stopwatch timestamp of the last commit (the start before any)
+    private bool _lagging; // the lag line was logged and the queue has not caught up since
     private long _committed;
     private long _deadLettered;
     private long _staleRefused;
@@ -82,6 +99,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _lastCommitAt = Stopwatch.GetTimestamp();
+        _live = this;
         // Runs from construction, not from StartAsync: code without a host (tools, tests) still gets its writes.
         // The token is read here: a Dispose right after the constructor (a crash at startup) may dispose _kill
         // before the task runs, and _kill.Token would then throw ObjectDisposedException.
@@ -104,6 +123,24 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     /// <summary>Changes enqueued and not yet committed</summary>
     public long Pending => Interlocked.Read(ref _pending);
+
+    /// <summary>How long the oldest change that is not written yet has waited (zero when nothing waits). While the database is down it grows by the second</summary>
+    public TimeSpan OldestWait
+    {
+        get
+        {
+            if (Pending == 0) return TimeSpan.Zero;
+            var since = Volatile.Read(ref _headAt);
+            if (since == 0) since = Volatile.Read(ref _lastCommitAt); // between two batches: no commit for this long, with changes waiting
+            return since == 0 ? TimeSpan.Zero : Stopwatch.GetElapsedTime(since);
+        }
+    }
+
+    /// <summary>The queue said it is late and has not caught up since</summary>
+    internal bool Lagging => _lagging;
+
+    /// <summary>The oldest change may wait this long before the queue says so in the log (zero turns the line off)</summary>
+    internal TimeSpan LagLimit { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Changes committed since start, in enqueue order (dead letters count as done)</summary>
     internal long Committed => Interlocked.Read(ref _committed);
@@ -261,7 +298,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Add(ref _pending, Count(op));
-        if (!_channel.Writer.TryWrite(op with { Done = done }))
+        if (!_channel.Writer.TryWrite(op with { Done = done, At = Stopwatch.GetTimestamp() }))
         {
             Interlocked.Add(ref _pending, -Count(op));
             throw new WriteBehindStoppedException("Write-behind already stopped");
@@ -565,7 +602,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     private void Write(in Op op, int changes)
     {
         var pending = Interlocked.Add(ref _pending, changes);
-        if (!_channel.Writer.TryWrite(op))
+        if (!_channel.Writer.TryWrite(op with { At = Stopwatch.GetTimestamp() }))
         {
             Interlocked.Add(ref _pending, -changes);
             _logger.LogCritical("Write-behind already stopped: {Changes} changes were not saved", changes);
@@ -598,6 +635,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                         continue;
                     }
 
+                    if (count == 0) Volatile.Write(ref _headAt, op.At); // FIFO: the first is the oldest
                     count += Count(op);
                     if (IsDead(op))
                     {
@@ -608,8 +646,12 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                     _batch.Add(op);
                 }
 
+                var started = Stopwatch.GetTimestamp();
                 await WriteWithRetryAsync(token);
                 // No await between the commit and these: a batch is either committed and counted or neither
+                BatchMs.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                Volatile.Write(ref _headAt, 0);
+                Volatile.Write(ref _lastCommitAt, Stopwatch.GetTimestamp());
                 Interlocked.Add(ref _committed, count);
                 Interlocked.Add(ref _pending, -count);
                 foreach (var op in _batch)
@@ -624,6 +666,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
                 _batch.Clear();
                 _flushes.Clear();
+                CheckLag(); // counted and cleared: what is left waiting is what is late
             }
 
             await DrainAggregatesAsync(); // stopping: the channel is complete and empty
@@ -671,6 +714,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             catch (Exception e) when (!token.IsCancellationRequested)
             {
                 _maybeLanded |= _commitStarted;
+                RetryCounter.Add(1);
+                CheckLag(); // a batch that does not go through for long says so while it is stuck
                 _logger.LogError(e, "Write-behind batch of {Items} items and {Players} players failed (attempt {Attempt})",
                     _changes.Items.Count, _changes.Players.Count, attempt);
                 // a cell taken twice cannot be written by trying again: the units go alone at once, and the one that took it is refused
@@ -682,6 +727,23 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
                 await Task.Delay(Delay(attempt), token);
             }
+        }
+    }
+
+    /// <summary>One line when the oldest change has waited longer than <see cref="LagLimit"/>, one when the queue is back under it (not on every batch)</summary>
+    private void CheckLag()
+    {
+        if (LagLimit <= TimeSpan.Zero) return;
+        var wait = OldestWait;
+        if (wait > LagLimit && !_lagging)
+        {
+            _lagging = true;
+            _logger.LogWarning("Write-behind is late: the oldest of {Pending} waiting changes is {Seconds:F0} s old (limit {Limit:F0} s); the database is slow or down", Pending, wait.TotalSeconds, LagLimit.TotalSeconds);
+        }
+        else if (wait <= LagLimit && _lagging)
+        {
+            _lagging = false;
+            _logger.LogInformation("Write-behind caught up: the oldest waiting change is {Seconds:F1} s old", wait.TotalSeconds);
         }
     }
 
@@ -1685,5 +1747,6 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         Op[]? Unit,
         TaskCompletionSource? Done,
         object? Row = null,
-        MoveTag? Tag = null);
+        MoveTag? Tag = null,
+        long At = 0);
 }
