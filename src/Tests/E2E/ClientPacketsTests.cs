@@ -30,12 +30,12 @@ public sealed class ClientPacketsTests(TestServer server) : IClassFixture<TestSe
         var (bot, _) = await server.EnterGameAsync("amigos", "Amigos", ct);
         await using var _ = bot;
 
-        // storage
+        // the safebox answers nothing with its window closed (StorageTests); the item shop storage is not there yet
         await bot.SendAsync(new SafeboxCheckin { StoragePosition = 1, Window = WindowType.INVENTORY, Position = 2 }, ct);
-        await bot.WaitForAsync<ChatOutcoming>(m => IsNotAvailable(m, "storage", "armaz"), Wait, ct);
         await bot.SendAsync(new SafeboxCheckout { StoragePosition = 1, Window = WindowType.INVENTORY, Position = 2 }, ct);
         await bot.SendAsync(new SafeboxItemMove { FromWindow = WindowType.INVENTORY, ToWindow = WindowType.INVENTORY, Count = 1 }, ct);
         await bot.SendAsync(new MallCheckout { StoragePosition = 1, Window = WindowType.INVENTORY, Position = 2 }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => IsNotAvailable(m, "item shop", "loja de itens"), Wait, ct);
 
         // private shops, the two ends of the search and a shop with items
         await bot.SendAsync(new MyShopBuild

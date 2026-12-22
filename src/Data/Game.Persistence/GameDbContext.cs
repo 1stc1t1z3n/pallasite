@@ -34,6 +34,8 @@ public abstract class GameDbContext : DbContext
     public DbSet<DeletedPlayer> DeletedPlayers { get; set; } = null!;
     public DbSet<Item> Items { get; set; } = null!;
     public DbSet<ItemMovement> ItemMovements { get; set; } = null!;
+    public DbSet<AccountStorage> AccountStorages { get; set; } = null!;
+    public DbSet<StorageItem> StorageItems { get; set; } = null!;
     public DbSet<YangMovement> YangMovements { get; set; } = null!;
     public DbSet<PermAuth> Permissions { get; set; } = null!;
     public DbSet<PermGroup> PermissionGroups { get; set; } = null!;
@@ -59,6 +61,8 @@ public abstract class GameDbContext : DbContext
         PlayerQuestFlag.Configure(modelBuilder.Entity<PlayerQuestFlag>(), Database);
         Item.Configure(modelBuilder.Entity<Item>(), Database);
         ItemMovement.Configure(modelBuilder.Entity<ItemMovement>(), Database);
+        AccountStorage.Configure(modelBuilder.Entity<AccountStorage>(), Database);
+        StorageItem.Configure(modelBuilder.Entity<StorageItem>(), Database);
         YangMovement.Configure(modelBuilder.Entity<YangMovement>(), Database);
         PermAuth.Configure(modelBuilder.Entity<PermAuth>(), Database);
         PermGroup.Configure(modelBuilder.Entity<PermGroup>(), Database);

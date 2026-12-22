@@ -40,6 +40,7 @@ property test checks both sums with random changes and with a first attempt refu
 | 6 | `UpgradeSuccess` (an upgrade, and a refine that succeeds) | 16 | `YangPickedUp` (as totals) |
 | 7 | `UpgradeFailed` (the destroyed item) | 17 | `YangDropped` |
 | 8 | `Used` (as totals; a line with the id if the item has bonuses or sockets, or is a stone, book, polymorph, costume, weapon or armor) | 18 | `PlayerCommand` |
+| 19 | `StorageDeposit` (bag to the account's storage) | 20 | `StorageWithdraw` (storage to a bag) |
 
 `Used` as totals only holds for plain consumables: a potion, an arrow. Stones, books and items with bonuses or sockets
 write a line with the id, because they are what an investigation looks for. Reason 0 is always counted
@@ -85,6 +86,7 @@ Flows covered (each with a test in `ItemDropPersistenceTests.Movements.cs`):
 | expired item | `Expired` | `ExpireAsync` |
 | GM commands (`/item`, `/gold`, `/give`, `/set`...) | `GmCommand` | `CommandManager.HandleAsync` |
 | commands any player may use (`[CommandNoPermission]`) | `PlayerCommand` | `CommandManager.HandleAsync` |
+| storage: check-in, check-out | `StorageDeposit`, `StorageWithdraw` | `StorageWindow` |
 | deleted character | `CharacterDeleted` | `DbPlayerRepository.DeletePlayerAsync` |
 
 `TakeItemAsync` and `DestroyItemAsync` use the scope of whoever calls them (a shop sale, a quest) and only open their own

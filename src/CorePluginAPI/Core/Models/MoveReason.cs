@@ -47,6 +47,12 @@ public enum MoveReason : short
 
     /// <summary>A command every player may use (no permission needed) moved something</summary>
     PlayerCommand = 18,
+
+    /// <summary>An item from a player's bag into the storage of the account (S2-60)</summary>
+    StorageDeposit = 19,
+
+    /// <summary>An item from the storage of the account into a player's bag (S2-60)</summary>
+    StorageWithdraw = 20,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>

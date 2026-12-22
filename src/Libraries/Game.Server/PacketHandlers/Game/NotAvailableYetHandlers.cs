@@ -15,28 +15,16 @@ namespace Pallasite.Game.PacketHandlers.Game;
 // its own handler: the packet manager takes the last handler it finds, so two handlers for one packet would be a
 // silent choice, and docs/design/client-packets.md says where each feature goes.
 
-/// <summary>The safebox and the item shop storage (S2-60): one line to the player</summary>
-public class StorageNotAvailableHandler :
-    IGamePacketHandler<SafeboxCheckin>,
-    IGamePacketHandler<SafeboxCheckout>,
-    IGamePacketHandler<SafeboxItemMove>,
+/// <summary>The item shop storage (the mall, S2-60): one line to the player. The safebox has its own handlers (<see cref="StorageHandlers"/>).</summary>
+public class MallNotAvailableHandler :
     IGamePacketHandler<MallCheckout>
 {
-    public Task ExecuteAsync(GamePacketContext<SafeboxCheckin> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
-    public Task ExecuteAsync(GamePacketContext<SafeboxCheckout> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
-    public Task ExecuteAsync(GamePacketContext<SafeboxItemMove> ctx, CancellationToken token = default) =>
-        SayAsync(ctx.Connection);
-
     public Task ExecuteAsync(GamePacketContext<MallCheckout> ctx, CancellationToken token = default) =>
         SayAsync(ctx.Connection);
 
     private static Task SayAsync(IGameConnection connection)
     {
-        connection.Player?.SendText(Texts.StorageNotAvailable);
+        connection.Player?.SendText(Texts.MallNotAvailable);
         return Task.CompletedTask;
     }
 }

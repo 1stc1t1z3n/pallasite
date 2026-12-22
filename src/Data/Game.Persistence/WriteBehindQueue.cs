@@ -327,6 +327,45 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Puts the item in the storage of the account (S2-60): inserts or updates its row there, at <paramref name="position"/>.
+    /// Meant for a write unit (<see cref="BeginUnit"/>): the move of an item between the bag and the storage is the delete
+    /// of one row and the save of the other, in one transaction. Never skipped: a unit of a dead-lettered character is
+    /// refused whole by the consumer, so one half is never written.
+    /// </summary>
+    public void SaveStorageItem(Guid accountId, ItemInstance item, uint position, uint playerId,
+        PlayerSession? session = null)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (item.Sockets is not { Length: ItemInstance.SOCKET_COUNT } ||
+            item.Attributes is not { Length: ItemInstance.ATTRIBUTE_COUNT })
+        {
+            throw new ArgumentException(
+                $"An item has {ItemInstance.SOCKET_COUNT} sockets and {ItemInstance.ATTRIBUTE_COUNT} bonuses", nameof(item));
+        }
+
+        if (item.Id == Guid.Empty) throw new ArgumentException("A stored item has an id", nameof(item));
+        Enqueue(new Op(default, null, null, null, null, new StorageItemOp(playerId, accountId, item.Id, false, position,
+            item.ItemId, item.Count, [.. item.Sockets], [.. item.Attributes], WriterOf(playerId, session))));
+    }
+
+    /// <summary>Takes the row of the item out of the storage of the account (see <see cref="SaveStorageItem"/>)</summary>
+    public void DeleteStorageItem(Guid accountId, Guid id, uint playerId, PlayerSession? session = null) =>
+        Enqueue(new Op(default, null, null, null, null, new StorageItemOp(playerId, accountId, id, true, 0, 0, 0, [], [],
+            WriterOf(playerId, session))));
+
+    /// <summary>
+    /// Replaces the settings of the storage of the account (password hash, pages, wrong tries) and completes when it is
+    /// committed; throws if it was refused. Wrong tries are counted this way, so that a restart does not forget them.
+    /// </summary>
+    public Task SaveStorageSettingsCommittedAsync(Guid accountId, StorageSettingsData settings, uint playerId,
+        PlayerSession? session = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return EnqueueCommittedAsync(new Op(default, null, null, null, null,
+            new StorageSettingsOp(playerId, accountId, settings, WriterOf(playerId, session))));
+    }
+
+    /// <summary>
     /// Replaces the player's quick slots with a copy of <paramref name="slots"/> (a null one is empty) and completes
     /// when it is committed; throws if it was refused. Call it outside a <see cref="BeginUnit"/>, once the character
     /// is committed: inside one it joins the unit, and a bar the database refuses would take the character with it.
@@ -649,6 +688,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         SkillOp skill => KeyOf(skill.Session, skill.Skill.PlayerId),
         QuickSlotsOp quickSlots => KeyOf(quickSlots.Session, quickSlots.PlayerId),
         QuestOp quest => KeyOf(quest.Session, quest.PlayerId),
+        StorageItemOp storage => KeyOf(storage.Session, storage.PlayerId),
+        StorageSettingsOp settings => KeyOf(settings.Session, settings.PlayerId),
         _ => KeyOf(null, op.Player?.Id ?? op.Item.PlayerId),
     };
 
@@ -1086,6 +1127,11 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 await WriteQuestsAsync(db, _changes.Quests, token);
             }
 
+            if (_changes.StorageItems.Count > 0 || _changes.StorageSettings.Count > 0)
+            {
+                await WriteStorageAsync(db, _changes, token);
+            }
+
             if (LogMovements) EmitAggregates(db, movedAt);
 
             // A new context per batch: a failed batch leaves no Added entity behind for the next one
@@ -1113,6 +1159,78 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 await BestEffortAsync(() => cache.SetAsync(PlayerKey(player), player));
                 await BestEffortAsync(() => cache.SetAsync(AccountSlotKey(player), player));
+            }
+        }
+    }
+
+    /// <summary>The storage rows of a batch: the last change of each item wins, a delete removes the row</summary>
+    private static async Task WriteStorageAsync(GameDbContext db, Changes changes, CancellationToken token)
+    {
+        var now = DateTime.UtcNow;
+        var deletes = new List<Guid>();
+        var saves = new List<StorageItemOp>();
+        foreach (var op in changes.StorageItems.Values)
+        {
+            if (op.Delete) deletes.Add(op.Id);
+            else saves.Add(op);
+        }
+
+        if (deletes.Count > 0)
+        {
+            await db.StorageItems.Where(x => deletes.Contains(x.Id)).ExecuteDeleteAsync(token);
+        }
+
+        if (saves.Count > 0)
+        {
+            var ids = saves.Select(x => x.Id).ToList();
+            var existing = await db.StorageItems.Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.CreatedAt })
+                .ToDictionaryAsync(x => x.Id, x => x.CreatedAt, token);
+            foreach (var op in saves)
+            {
+                var entity = new StorageItem
+                {
+                    Id = op.Id, AccountId = op.AccountId, Position = op.Position, ItemId = op.ItemId, Count = op.Count,
+                    Socket0 = op.Sockets[0], Socket1 = op.Sockets[1], Socket2 = op.Sockets[2],
+                    AttrType0 = op.Attributes[0].Type, AttrValue0 = op.Attributes[0].Value,
+                    AttrType1 = op.Attributes[1].Type, AttrValue1 = op.Attributes[1].Value,
+                    AttrType2 = op.Attributes[2].Type, AttrValue2 = op.Attributes[2].Value,
+                    AttrType3 = op.Attributes[3].Type, AttrValue3 = op.Attributes[3].Value,
+                    AttrType4 = op.Attributes[4].Type, AttrValue4 = op.Attributes[4].Value,
+                    AttrType5 = op.Attributes[5].Type, AttrValue5 = op.Attributes[5].Value,
+                    AttrType6 = op.Attributes[6].Type, AttrValue6 = op.Attributes[6].Value,
+                    CreatedAt = now, UpdatedAt = now,
+                };
+                if (existing.TryGetValue(op.Id, out var created))
+                {
+                    entity.CreatedAt = created;
+                    db.StorageItems.Update(entity);
+                }
+                else
+                {
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                    db.StorageItems.Add(entity);
+#pragma warning restore VSTHRD103
+                }
+            }
+        }
+
+        if (changes.StorageSettings.Count > 0)
+        {
+            var accounts = changes.StorageSettings.Keys.ToList();
+            var rows = await db.AccountStorages.Where(x => accounts.Contains(x.AccountId))
+                .ToDictionaryAsync(x => x.AccountId, token);
+            foreach (var (accountId, op) in changes.StorageSettings)
+            {
+                if (!rows.TryGetValue(accountId, out var row))
+                {
+                    row = new AccountStorage { AccountId = accountId };
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                    db.AccountStorages.Add(row);
+#pragma warning restore VSTHRD103
+                }
+
+                (row.PasswordHash, row.Pages, row.FailedTries, row.LockedUntil, row.UpdatedAt) =
+                    (op.Data.PasswordHash, op.Data.Pages, op.Data.FailedTries, op.Data.LockedUntil, now);
             }
         }
     }
@@ -1280,6 +1398,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>The whole state of one quest of a player, replacing the saved one</summary>
     private sealed record QuestOp(uint PlayerId, QuestStateData Data, PlayerSession? Session);
 
+    /// <summary>The row of an item in the storage of an account, or its delete</summary>
+    private sealed record StorageItemOp(uint PlayerId, Guid AccountId, Guid Id, bool Delete, uint Position, uint ItemId,
+        byte Count, int[] Sockets, ItemAttribute[] Attributes, PlayerSession? Session);
+
+    /// <summary>The whole settings row of the storage of an account, replacing the saved one</summary>
+    private sealed record StorageSettingsOp(uint PlayerId, Guid AccountId, StorageSettingsData Data, PlayerSession? Session);
+
     private readonly record struct QuickSlotRow(byte Slot, byte Type, byte Value);
 
     /// <summary>The whole quick bar of a player, replacing the saved one</summary>
@@ -1296,10 +1421,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<(uint, ESkill), Skill> Skills = new();
         public readonly Dictionary<uint, QuickSlotsOp> QuickSlots = new();
         public readonly Dictionary<(uint, string), QuestOp> Quests = new();
+        public readonly Dictionary<Guid, StorageItemOp> StorageItems = new();
+        public readonly Dictionary<Guid, StorageSettingsOp> StorageSettings = new();
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
-                               QuickSlots.Count == 0 && Quests.Count == 0;
+                               QuickSlots.Count == 0 && Quests.Count == 0 && StorageItems.Count == 0 &&
+                               StorageSettings.Count == 0;
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
             out Dictionary<uint, AffectData[]> affects, out Dictionary<(uint, ESkill), Skill> skills,
@@ -1316,6 +1444,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             Skills.Clear();
             QuickSlots.Clear();
             Quests.Clear();
+            StorageItems.Clear();
+            StorageSettings.Clear();
             Sessions.Clear();
         }
 
@@ -1342,6 +1472,16 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(quest.Session, quest.PlayerId));
                 Quests[(quest.PlayerId, quest.Data.QuestId)] = quest;
+            }
+            else if (op.Row is StorageItemOp storage)
+            {
+                Sessions.Add(KeyOf(storage.Session, storage.PlayerId));
+                StorageItems[storage.Id] = storage;
+            }
+            else if (op.Row is StorageSettingsOp settings)
+            {
+                Sessions.Add(KeyOf(settings.Session, settings.PlayerId));
+                StorageSettings[settings.AccountId] = settings;
             }
             else if (op.Row is QuickSlotsOp quickSlots)
             {

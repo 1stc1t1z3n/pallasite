@@ -50,6 +50,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>The sash combination or absorption window an NPC opened (F2-04)</summary>
     internal SashWindow SashWindow { get; }
+    internal StorageWindow Storage { get; }
 
     /// <summary>The trade this player is in, with the other one (docs/design/trades.md). On the tick</summary>
     internal Trade? Trade { get; set; }
@@ -350,6 +351,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Connection = connection;
         _itemManager = itemManager;
         SashWindow = new SashWindow(itemManager);
+        Storage = new StorageWindow(itemManager, time, logger);
         _jobManager = jobManager;
         _experienceManager = experienceManager;
         _questManager = questManager;
@@ -908,6 +910,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private async Task WarpAsync(Warp packet)
     {
+        Storage.Close(this);
         CancelTrade(TradeEnd.Left); // the trade ends before the first await: the warp saves the character a moment later
         // A warp called inside a write unit (BeginWriteUnit) must not take that unit along: it is closed when the
         // logout save runs, and what the save queued into it would never reach the queue
@@ -1675,6 +1678,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
         CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
         SashWindow.Close(this);
+        Storage.Close(this);
         CancelTrade(TradeEnd.Died);
         base.Die();
         ClearAffectsOnDeath();
@@ -2682,7 +2686,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>Can start a trade: <see cref="CanKeepTrade"/> and no shop, dialog or window of an NPC open</summary>
     internal bool CanStartTrade =>
-        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen;
+        CanKeepTrade && Shop is null && CurrentQuest is null && !SashWindow.IsOpen && !Storage.IsActive;
 
     /// <summary>Trades done in memory whose write the database has not decided yet: nothing the trade gave is spent meanwhile</summary>
     internal int PendingTrades { get; set; }
@@ -2726,6 +2730,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
+    internal WriteBehindQueue? WriteBehind => _writeBehind;
+
+    internal IStorageRepository? StorageRepository => _scope.ServiceProvider.GetService<IStorageRepository>();
+
+    /// <summary>Left the game or lost the connection: what it held (the storage of its account) is free</summary>
+    internal bool IsGone => LeftTheGame || _isDisposed || ConnectionClosed;
+
+    /// <summary>Queues the delete of the item's row in the bag (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
+    internal void QueueItemDelete(ItemInstance item)
+    {
+        if (!_deadLettered) _writeBehind?.DeleteItem(item.Id, Player.Id, _session);
+    }
+
     internal WriteBehindQueue.UnitScope BeginWriteUnit() => _writeBehind?.BeginUnit() ?? default;
 
     protected override void OnNewNearbyEntity(IEntity entity)
@@ -3053,6 +3070,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
+        Storage.Close(this, notify: false);
         CancelTrade(TradeEnd.Left);
         _pvp.Leave(this);
     }
@@ -3920,6 +3938,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (disposing)
         {
+            Storage.Close(this, notify: false); // the account's storage is free for its other characters
             if (_writeBehind is not null)
             {
                 _writeBehind.PlayerDeadLettered -= OnDeadLettered;
