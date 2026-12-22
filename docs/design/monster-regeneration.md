@@ -20,6 +20,8 @@ with it off nothing changes.
   hit, from half life. Break the fight, and the group that returns starts again.
 - **Stop a rival's fight:** a rival has to be hit or hit something in 10 s, and any hit counts, so one member keeping the monster hit (or hit by it) is enough. A fight
   held by someone who only taps it every 9 s does not heal it either, and it hurts no one.
+- **A pause that passes a boss on:** if every fighter stops for 10 s (a wipe, a wait for the group), the monster starts to recover, and the player who comes back and hits it first
+  counts from then on, by the rule: nothing of the earlier hits is forgotten until it is whole. A long pause of the fighters can therefore pass a boss to whoever hits it next.
 - **Kiting:** a monster that chases and does not hit for 10 s recovers, a kiter must hit.
 
 ## Cost on the tick

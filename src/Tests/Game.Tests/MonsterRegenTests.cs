@@ -22,6 +22,7 @@ public class MonsterRegenTests
     {
         var mob = (MonsterEntity)world.AnyMonster;
         var (a, b) = (world.Players[0], world.Players[1]);
+        (a.Player.Id, b.Player.Id) = (1, 2); // the world gives them all id 0: one line for both
         mob.Damage(a, EDamageType.NORMAL, damage);
         return (mob, a, b);
     }
@@ -98,23 +99,46 @@ public class MonsterRegenTests
         mob.Health.Should().Be(498);
     }
 
+    /// <summary>
+    /// The earlier hitter dealt more (two rounds of 900, each followed by a whole recovery) than the one who kills it (1000, one round): if the list were only
+    /// half forgotten, the first would own the drop. (The experience share is checked by the E2E: this world has no experience table.)
+    /// </summary>
     [Fact]
     public void AtFullLife_TheListOfWhoHurtIt_IsForgotten_SoTheEarlierHitterGetsNothing()
     {
         using var world = World();
-        var (mob, a, b) = Hurt(world);
+        var (mob, a, b) = Hurt(world, damage: 900);
         mob.RegenTick(world.NextContext(0));
         mob.DropOwner().Should().Be(a, "while it is hurt the one who hit it owns the drop");
-
-        Pass(world, mob, 80); // 10 s and then 50 every 3 s: whole well before
+        Pass(world, mob, 120);
         mob.Health.Should().Be(1000);
-        mob.HurtListed.Should().BeTrue("the map takes it off the list on its next look");
-        mob.RegenTick(world.NextContext(1000)).Should().BeFalse();
+        mob.RegenTick(world.NextContext(1000)).Should().BeFalse("whole: off the list");
         mob.DropOwner().Should().BeNull("nobody hurt this one: it is whole");
 
+        mob.Damage(a, EDamageType.NORMAL, 900); // a second round, and again whole
+        mob.RegenTick(world.NextContext(0));
+        Pass(world, mob, 120);
+        mob.Health.Should().Be(1000);
+        mob.RegenTick(world.NextContext(1000));
+
         mob.Damage(b, EDamageType.NORMAL, 1_000_000);
+
         mob.Dead.Should().BeTrue();
         mob.DropOwner().Should().Be(b, "only the second player's hits count");
+    }
+
+    /// <summary>The table forgets every line and the totals, the first eight too (<c>Release</c> only frees the pooled ones)</summary>
+    [Fact]
+    public void DamageTable_Clear_ForgetsTheInlineLinesAndTheTotals()
+    {
+        var table = new Pallasite.Game.DamageTable();
+        for (uint i = 1; i <= 12; i++) table.Add(i, 0, 10 * i);
+
+        table.Clear();
+
+        (table.Count, table.Total, table.Remainder).Should().Be((0, 0L, 0L));
+        table.Add(99, 0, 5);
+        (table.Count, table[0].PlayerId, table[0].Damage).Should().Be((1, 99u, 5L));
     }
 
     [Fact]
@@ -177,6 +201,7 @@ public class MonsterRegenTests
         var (mob, _, _) = Hurt(world, damage: 10);
         mob.HurtListed.Should().BeTrue();
         mob.Stop();
+        mob.Proto.BattleType = EBattleType.MAGIC; // the monster does nothing here (no magic attack yet): no hit of its own to count
 
         world.Tick(0); // the map's first look starts the count
         world.Tick(10_000);
