@@ -162,6 +162,9 @@ public abstract partial class Entity
     }
 
     /// <summary>The cure: poison, fire, stun and slow go, and the client is told (for a player)</summary>
+    /// <summary>Poison, fire, a stun or a slow is on it</summary>
+    internal bool HasBadStatus => HasStatus;
+
     internal void RemoveBadStatus()
     {
         _poison = default;

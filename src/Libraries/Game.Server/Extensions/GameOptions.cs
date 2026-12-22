@@ -203,6 +203,16 @@ public class RatesOptions
     /// </summary>
     public IReadOnlyList<int> PartyBonus { get; set; } = [];
 
+    /// <summary>
+    /// Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another
+    /// member (S2-68, docs/design/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
+    /// 0 turns the rule off: every member alive and near shares, as in the original
+    /// </summary>
+    public int PartyTakePartSeconds { get; set; } = 120;
+
+    /// <summary>The most seconds a blessing on another member counts as taking part, however long the blessing lasts</summary>
+    public int PartyBlessingMaxSeconds { get; set; } = 300;
+
     /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
     public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
 
@@ -249,7 +259,8 @@ public class RatesOptions
     public bool IsValid => Item is >= 0 and <= MaxRate && GoldDrop is >= 0 and <= MaxRate && GoldAmount is >= 0 and <= MaxRate &&
                            Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
-                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
+                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus) &&
+                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600;
 
     /// <summary>The most a bonus of the list may be, in percent</summary>
     public const int MaxPartyBonus = 1000;
