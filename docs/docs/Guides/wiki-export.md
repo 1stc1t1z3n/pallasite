@@ -40,7 +40,7 @@ exports shows what changed.
 | `shops` | `npc`, `items` with the price of the whole stack |
 | `upgrades`, `scrolls` | The sets of the blacksmith, with chance and materials; what each scroll does |
 | `bonuses` | `type`, `rare`, `weight`, `values` (5 levels), `maxLevels` by piece |
-| `rules` | One row: experience table, experience rates, `yangChanceRate` (% over the chance of a kill giving yang), bonus of a party, the tables by level difference, sash cap, chances of adding and changing bonuses, blacksmiths |
+| `rules` | One row: experience table, experience rates, `yangChanceRate` (% over the chance of a kill giving yang), bonus of a party, the tables by level difference, sash cap, chances of adding and changing bonuses, blacksmiths and, only with `Game:Battle:MonsterRegen` on, `monsterRecovery` (`idleSeconds` without a hit before a monster recovers, and whether the metin `stones` do). Without it, the `recovery` of `monsters` is only what the table says, and no monster recovers |
 
 `rule` of a drop: `each` is drawn on its own; `oneOf` is one item of a list, so only one of them comes out; `fromLevel` is only for players from
 `minLevel` and does not change with the level difference; `common` is any monster of the rank, for players between two levels.
