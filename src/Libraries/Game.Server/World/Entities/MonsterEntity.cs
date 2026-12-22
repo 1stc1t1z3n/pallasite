@@ -74,6 +74,16 @@ public sealed class MonsterEntity : Entity
     private DamageTable _damagers; // who hurt it and how much (BAL-05): the experience and the drops follow it
     private readonly INpcTranslationManager? _npcTranslations;
 
+    // ---- regeneration out of combat (docs/design/monster-regeneration.md)
+    private readonly bool _regen, _regenStones;
+    private readonly int _regenIdleSeconds;
+    private bool _fought; // hit, or hit someone, since the map last looked at it
+    private ServerTimestamp _quietSince;
+    private ServerTimestamp? _lastRegen;
+
+    /// <summary>In the map's list of hurt monsters (<see cref="RegenTick"/>)</summary>
+    internal bool HurtListed { get; set; }
+
     public MonsterEntity(IMonsterManager monsterManager, IDropProvider dropProvider,
         IAnimationManager animationManager,
         IServiceProvider serviceProvider,
@@ -84,6 +94,11 @@ public sealed class MonsterEntity : Entity
     {
         ArgumentNullException.ThrowIfNull(monsterManager);
         Random = serviceProvider.GetService<Random>() ?? SecureRandom.Instance;
+        if (serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.Battle is { MonsterRegen: true } battle)
+        {
+            (_regen, _regenStones, _regenIdleSeconds) = (true, battle.MonsterRegenStones, Math.Max(1, battle.MonsterRegenIdleSeconds));
+        }
+
         _battle = serviceProvider.GetService<BattleSettings>();
         Proto = monsterManager.GetMonster(id)
                 ?? throw new InvalidOperationException(
@@ -211,6 +226,52 @@ public sealed class MonsterEntity : Entity
     public override int GetBonusDamage()
     {
         return 0; // monster don't have bonus damage as players have from their weapon
+    }
+
+    internal override void OnHurt()
+    {
+        if (!_regen) return;
+        _fought = true;
+        if (!HurtListed && !Dead) (Map as Map)?.WatchHurt(this);
+    }
+
+    /// <summary>It hit someone: the time it counts out of combat starts again</summary>
+    internal void NoteFight()
+    {
+        if (_regen) _fought = true;
+    }
+
+    /// <summary>
+    /// Once a tick for each hurt monster of the map (and only those): after <c>MonsterRegenIdleSeconds</c> with no hit from either
+    /// side it recovers <c>RegenPercentage</c> of its life every <c>RegenDelay</c> seconds; at full life the list of who hurt it is
+    /// forgotten. Returns whether it still needs looking at.
+    /// </summary>
+    internal bool RegenTick(TickContext ctx)
+    {
+        if (!_regen || Dead || Map is null) return false;
+        var max = (int)GetPoint(EPoint.MAX_HP);
+        if (Health >= max)
+        {
+            _damagers.Release();
+            ForgetAttacker();
+            _fought = false;
+            return false;
+        }
+
+        if (Proto.RegenPercentage == 0 || Proto.RegenDelay == 0 || (IsStone && !_regenStones)) return false;
+        if (_fought)
+        {
+            (_fought, _quietSince, _lastRegen) = (false, ctx.Timestamp, null);
+            return true;
+        }
+
+        if (ctx.ElapsedSince(_quietSince).TotalSeconds < _regenIdleSeconds) return true;
+        if (_lastRegen is { } last && ctx.ElapsedSince(last).TotalSeconds < Proto.RegenDelay) return true;
+
+        _lastRegen = ctx.Timestamp;
+        Health = Math.Min(max, Health + Math.Max(1, (long)max * Proto.RegenPercentage / 100));
+        foreach (var player in TargetedBy) player.SendTarget();
+        return true;
     }
 
     internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>

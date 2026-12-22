@@ -171,6 +171,21 @@ public class ExpRateBand
 public class BattleOptions
 {
     /// <summary>
+    /// Monsters recover life by their data (<c>RegenDelay</c> seconds, <c>RegenPercentage</c> of the life) once they were not hit, nor
+    /// hit anyone, for <see cref="MonsterRegenIdleSeconds"/>. Off: nothing recovers, as before. Read at start.
+    /// </summary>
+    public bool MonsterRegen { get; set; }
+
+    /// <summary>Seconds without a hit from either side after which a hurt monster is out of combat and recovers (see <see cref="MonsterRegen"/>)</summary>
+    public int MonsterRegenIdleSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Whether metin stones recover too. The data gives them a little (1 to 2 %), but they are broken in shifts by many groups, so
+    /// off by default: the damage on a stone stays until it breaks.
+    /// </summary>
+    public bool MonsterRegenStones { get; set; }
+
+    /// <summary>
     /// Percent of a monster's hit on a player, before the element resistance (the original's <c>mob_dam</c> event
     /// flag, the monster damage rate of the attack bonus: 100 unless an event changes it). A change to the configuration applies at
     /// once; a reload with an invalid value is refused with a warning and the previous value stays
