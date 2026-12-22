@@ -246,35 +246,43 @@ public sealed class AccountErasureTests : IAsyncLifetime
         (await db.ItemMovements.AnyAsync(x => x.Reason == (short)MoveReason.AccountDeleted)).Should().BeFalse();
     }
 
-    /// <summary>A cut after the commit and before the names are done: the entries wait in the table and the next run finishes them</summary>
+    /// <summary>
+    /// A cleanup that throws after the commit: the account still ends erased, the name stays in the table, a second name behind it is cleaned,
+    /// and the next run finishes the first
+    /// </summary>
     [Fact]
-    public async Task ACutWhileTheNamesAreScrubbed_IsFinishedByTheNextRunAsync()
+    public async Task ACleanupThatFails_DoesNotUndoTheErasure_NorBlockTheNamesBehindItAsync()
     {
         var (gone, _) = await SeedAsync();
         await using (var seed = _server.Services.CreateAsyncScope())
         {
             var game = seed.ServiceProvider.GetRequiredService<GameDbContext>();
             game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "kick", Arguments = "Gone1 and Gone10", Target = "Gone1" });
+            game.GmCommandLog.Add(new GmCommandLogEntry { OccurredAt = DateTime.UtcNow, PlayerName = "gm", Command = "kick", Arguments = "Gone2 spam", Target = "Gone2" });
             await game.SaveChangesAsync();
+            // the database refuses to touch the lines of the first name (what a failing cleanup looks like)
+            await game.Database.ExecuteSqlRawAsync("CREATE TRIGGER refuse_scrub BEFORE UPDATE ON gm_command_log WHEN OLD.Arguments LIKE 'Gone1 %' BEGIN SELECT RAISE(ABORT, 'refused'); END");
         }
 
-        await using (var cut = _server.Services.CreateAsyncScope())
+        (await Worker.RunOnceAsync(CancellationToken.None)).Should().Be(1, "the erasure is done once the transaction committed");
+
+        await using (var scope = _server.Services.CreateAsyncScope())
         {
-            var eraser = cut.ServiceProvider.GetRequiredService<GameAccountEraser>();
-            eraser.Heartbeat = _ => throw new InvalidOperationException("cut");
-            await FluentActions.Awaiting(() => eraser.EraseAsync(gone)).Should().ThrowAsync<InvalidOperationException>();
-            var game = cut.ServiceProvider.GetRequiredService<GameDbContext>();
-            (await game.Players.CountAsync(x => x.AccountId == gone)).Should().Be(0, "the transaction committed");
-            (await game.PendingNameScrubs.CountAsync()).Should().BeGreaterThan(0, "the names wait in the table");
+            (await RowAsync(gone)).DeletedAt.Should().NotBeNull("the account ends erased");
+            var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            (await game.PendingNameScrubs.AsNoTracking().Select(x => x.Name).ToListAsync()).Should().Equal(["Gone1"], "only the name that failed waits");
+            var rows = await game.GmCommandLog.AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+            rows[0].Arguments.Should().Be("Gone1 and Gone10");
+            rows[1].Arguments.Should().Be("(erased) spam", "the name behind the failing one was cleaned");
+            await game.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_scrub");
         }
+
+        await Worker.RunOnceAsync(CancellationToken.None); // nothing is due: it only finishes the names
 
         await using var next = _server.Services.CreateAsyncScope();
-        (await next.ServiceProvider.GetRequiredService<GameAccountEraser>().EraseAsync(gone)).Should().Be(GameErasure.Done);
         var db = next.ServiceProvider.GetRequiredService<GameDbContext>();
         (await db.PendingNameScrubs.CountAsync()).Should().Be(0);
-        var row = await db.GmCommandLog.AsNoTracking().SingleAsync();
-        row.Arguments.Should().Be("(erased) and Gone10");
-        row.Target.Should().Be("(erased)");
+        (await db.GmCommandLog.AsNoTracking().OrderBy(x => x.Id).FirstAsync()).Arguments.Should().Be("(erased) and Gone10");
     }
 
     /// <summary>A run that keeps failing keeps the claim; after the limit it is let go, the owner can cancel again, and it is written down</summary>

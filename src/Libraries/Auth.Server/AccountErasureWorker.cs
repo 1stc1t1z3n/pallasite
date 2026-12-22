@@ -81,6 +81,16 @@ public sealed partial class AccountErasureWorker(IServiceScopeFactory scopes, IL
             return 0;
         }
 
+        // names that stayed in the table (a cleanup that failed after a commit) are tried again, whatever is due
+        try
+        {
+            await probe.ServiceProvider.GetRequiredService<GameAccountEraser>().ScrubPendingAsync(token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LogFailed(logger, e.GetType().Name);
+        }
+
         var now = _time.GetUtcNow().UtcDateTime;
         var due = await probe.ServiceProvider.GetRequiredService<AuthDbContext>().Accounts.AsNoTracking()
             .Where(x => x.DeletedAt == null && x.DeletionDueAt != null && x.DeletionDueAt <= now && (x.DeletionClaimedUntil == null || x.DeletionClaimedUntil < now))

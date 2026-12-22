@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence.Entities;
 
@@ -30,7 +31,7 @@ public enum GameErasure
 /// What stays: the item and yang movement lines (character ids and items only, no name, and one new line per thing that went), the
 /// guilds and what others wrote.
 /// </summary>
-public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
+public sealed class GameAccountEraser(GameDbContext db, TimeProvider time, ILogger<GameAccountEraser>? logger = null)
 {
     /// <summary>The guilds whose leader changed in the last <see cref="EraseAsync"/>: announce them once it has committed</summary>
     public System.Collections.ObjectModel.Collection<uint> LeadershipMoved { get; } = [];
@@ -54,42 +55,58 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
 #pragma warning disable CA1862 // ToLower() is the form that translates to SQL on the three databases; the StringComparison overloads do not
     public async Task ScrubPendingAsync(CancellationToken token = default)
     {
-        while (await db.PendingNameScrubs.AsNoTracking().OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(token) is { } entry)
+        // a name that fails stays in the table for the next run and does not keep the ones behind it waiting
+        var failed = new List<Guid>();
+        while (await db.PendingNameScrubs.AsNoTracking().Where(x => !failed.Contains(x.Id)).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).FirstOrDefaultAsync(token) is { } entry)
         {
-            var name = entry.Name.ToLowerInvariant();
-            var whole = new Regex(@"(?<![\p{L}\p{N}_])" + Regex.Escape(entry.Name) + @"(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-            await db.GmCommandLog.Where(x => x.Target != null && x.Target.ToLower() == name).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
-
-            long last = 0;
-            while (true)
+            try
             {
-                var rows = await db.GmCommandLog.Where(x => x.Id > last && (x.Arguments.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))))
-                    .OrderBy(x => x.Id).Take(NameBatch).ToListAsync(token);
-                if (rows.Count == 0) break;
-                foreach (var row in rows)
-                {
-                    row.Arguments = whole.Replace(row.Arguments, "(erased)");
-                    if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
-                }
-
-                last = rows[^1].Id;
-                await SaveBatchAsync(token);
+                await ScrubAsync(entry, token);
             }
-
-            var ids = await db.ManagementCommands.Where(x => x.Reason.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))).Select(x => x.Id).ToListAsync(token);
-            foreach (var chunk in ids.Chunk(NameBatch))
+            catch (Exception e) when (e is not OperationCanceledException)
             {
-                foreach (var row in await db.ManagementCommands.Where(x => chunk.Contains(x.Id)).ToListAsync(token))
-                {
-                    row.Reason = whole.Replace(row.Reason, "(erased)");
-                    if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
-                }
-
-                await SaveBatchAsync(token);
+                db.ChangeTracker.Clear();
+                failed.Add(entry.Id);
+                logger?.LogWarning("Taking a name out of the staff logs failed ({Error}); it stays in the table for the next run", e.GetType().Name);
             }
-
-            await db.PendingNameScrubs.Where(x => x.Id == entry.Id).ExecuteDeleteAsync(token);
         }
+    }
+
+    private async Task ScrubAsync(PendingNameScrub entry, CancellationToken token)
+    {
+        var name = entry.Name.ToLowerInvariant();
+        var whole = new Regex(@"(?<![\p{L}\p{N}_])" + Regex.Escape(entry.Name) + @"(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        await db.GmCommandLog.Where(x => x.Target != null && x.Target.ToLower() == name).ExecuteUpdateAsync(x => x.SetProperty(e => e.Target, "(erased)"), token);
+
+        long last = 0;
+        while (true)
+        {
+            var rows = await db.GmCommandLog.Where(x => x.Id > last && (x.Arguments.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))))
+                .OrderBy(x => x.Id).Take(NameBatch).ToListAsync(token);
+            if (rows.Count == 0) break;
+            foreach (var row in rows)
+            {
+                row.Arguments = whole.Replace(row.Arguments, "(erased)");
+                if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
+            }
+
+            last = rows[^1].Id;
+            await SaveBatchAsync(token);
+        }
+
+        var ids = await db.ManagementCommands.Where(x => x.Reason.ToLower().Contains(name) || (x.Detail != null && x.Detail.ToLower().Contains(name))).Select(x => x.Id).ToListAsync(token);
+        foreach (var chunk in ids.Chunk(NameBatch))
+        {
+            foreach (var row in await db.ManagementCommands.Where(x => chunk.Contains(x.Id)).ToListAsync(token))
+            {
+                row.Reason = whole.Replace(row.Reason, "(erased)");
+                if (row.Detail != null) row.Detail = whole.Replace(row.Detail, "(erased)");
+            }
+
+            await SaveBatchAsync(token);
+        }
+
+        await db.PendingNameScrubs.Where(x => x.Id == entry.Id).ExecuteDeleteAsync(token);
     }
 #pragma warning restore CA1862
 
@@ -116,18 +133,21 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         var now = time.GetUtcNow().UtcDateTime;
         var hold = Guid.NewGuid();
         var until = now.AddSeconds(MarketHoldSeconds);
+        Task<int> ReleaseHoldAsync(CancellationToken t) => db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
+            .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null), t);
+        var committed = false;
+        try
+        {
         await db.MarketListings.Where(x => (x.State == MarketState.Box && x.OwnerAccountId == accountId && (x.HeldBy == null || x.HeldUntil < now)) ||
                                            (x.State != MarketState.Box && x.SellerAccountId == accountId && (x.State == MarketState.Open || x.HeldUntil < now)))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.HeldBy, (Guid?)hold).SetProperty(x => x.HeldUntil, (DateTime?)until)
                 .SetProperty(x => x.State, x => x.State == MarketState.Box ? MarketState.Box : MarketState.Held), token);
         var onTheMarket = db.MarketListings.Where(x => x.State == MarketState.Box && x.OwnerAccountId == accountId ||
                                                        x.State != MarketState.Box && x.SellerAccountId == accountId);
-        Task<int> ReleaseHoldAsync() => db.MarketListings.Where(x => x.HeldBy == hold).ExecuteUpdateAsync(s => s
-            .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
-            .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null), token);
         if (await onTheMarket.AnyAsync(x => x.HeldBy == null || x.HeldBy != hold, token))
         {
-            await ReleaseHoldAsync();
+            await ReleaseHoldAsync(CancellationToken.None);
             return GameErasure.Waiting;
         }
 
@@ -135,13 +155,13 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         // once more at the start of the transaction, where giving up costs nothing (the hold is let go): a character made staff, or a sanction, since the first look
         if (await db.PermissionUsers.AnyAsync(x => ids.Contains(x.PlayerId), token))
         {
-            await ReleaseHoldAsync();
+            await ReleaseHoldAsync(CancellationToken.None);
             return GameErasure.Staff;
         }
 
         if (Proceed is { } allowed && !await allowed(token))
         {
-            await ReleaseHoldAsync();
+            await ReleaseHoldAsync(CancellationToken.None);
             return GameErasure.Held;
         }
 
@@ -204,9 +224,33 @@ public sealed class GameAccountEraser(GameDbContext db, TimeProvider time)
         await db.DeletedPlayers.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token);
         await db.Players.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(token); // the rest (shortcuts, affects, quests) goes with them
         await transaction.CommitAsync(token);
+        committed = true;
+        }
+        catch (Exception) when (!committed)
+        {
+            // any road out before the commit (a database error, a cancelled token, a check that threw) lets go of the hold: the rows would stay held for the whole hold time
+            try
+            {
+                await ReleaseHoldAsync(CancellationToken.None);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger?.LogWarning("Letting go of the market hold failed ({Error}); it ends by time", e.GetType().Name);
+            }
 
-        // the names, outside the transaction (it stays short)
-        await ScrubPendingAsync(token);
+            throw;
+        }
+
+        // the names, outside the transaction (it stays short). The erasure is done: a failure here is logged and the names wait for the next run
+        try
+        {
+            await ScrubPendingAsync(token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger?.LogWarning("Taking the names out of the staff logs failed ({Error}); they wait for the next run", e.GetType().Name);
+        }
+
         return GameErasure.Done;
     }
 }
