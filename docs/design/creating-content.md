@@ -259,7 +259,7 @@ on startup and before publishing. The pipeline only runs with changes in `src/**
 - level above 99;
 - item that nobody gives, monster that does not spawn, text that nobody uses;
 - **after adding item data, stones or skills, check the highest sum of block, dodge and the resistances** (`docs/design/item-bonuses.md`,
-  "Highest sums with no caps"): there is no cap, and at 100 nothing hits;
+  "Highest sums with no caps"): there is no cap; at 100 of block or dodge nothing hits, but at 100 of a resistance the hit is only cut to the scratch of 1 to 5 (the rule for any hit under 3), never to 0 and never to a heal;
 - bonuses above the ceilings: element 20 (`Game:Battle:ElementApplyCap`), sash 20 % (there is no ceiling on the bonuses against class and human, or on block and dodge: owner's decision).
 
 The report also shows the **real probability**. In a `Drop` group, "100" in the file is 25 % per kill at the same
