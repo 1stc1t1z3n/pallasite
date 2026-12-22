@@ -4,7 +4,9 @@ using NSubstitute;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Microsoft.Extensions.Options;
 using Pallasite.Game;
+using Pallasite.Game.Extensions;
 using Xunit;
 
 namespace Game.Tests;
@@ -108,13 +110,39 @@ public sealed class MotionFileTests : IDisposable
             .Which.Should().StartWith("1 monsters");
     }
 
-    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync(short attackSpeed = 0)
+    private const string SpecialMotion = "ScriptType MotionData\nMotionDuration 1.5\nGroup Event00\n{\nMotionEventType 4\nStartingTime 0.864\n}\n";
+
+    [Fact]
+    public async Task TheBlowOfASkill_IsReadOnlyWithTheSkillsOnAsync()
+    {
+        Write("monster/dog/motlist.txt", "GENERAL SPECIAL s.msa 0\n");
+        Write("monster/dog/s.msa", SpecialMotion);
+
+        (await LoadAsync(skills: true)).Animations.GetSpecialBlow(Dog, 0).Should().Be(TimeSpan.FromSeconds(0.864));
+        (await LoadAsync(skills: false)).Animations.GetSpecialBlow(Dog, 0).Should().BeNull("the motion file is not even read with the skills off");
+    }
+
+    [Fact]
+    public async Task ABadMotionFile_CannotStopTheLoadWithTheSkillsOffAsync()
+    {
+        Write("monster/dog/motlist.txt", "GENERAL SPECIAL s.msa 0\n");
+        Directory.CreateDirectory(Path.Combine(_root, "monster/dog/s.msa")); // a folder where the motion should be: reading it throws
+
+        var (animations, _) = await LoadAsync(skills: false);
+
+        animations.GetSpecialBlow(Dog, 0).Should().BeNull();
+    }
+
+    private async Task<(AnimationManager Animations, ListLogger<AnimationManager> Log)> LoadAsync(short attackSpeed = 0, bool skills = false)
     {
         using var files = new PhysicalFileProvider(_root);
         var monsters = Substitute.For<IMonsterManager>();
-        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog", AttackSpeed = attackSpeed }]);
+        monsters.GetMonsters().Returns([new MonsterData { Id = Dog, Folder = "dog", TranslatedName = "Dog", AttackSpeed = attackSpeed, Skills = [new MonsterSkillData { Id = 900, Level = 27 }, new(), new(), new(), new()] }]);
         var log = new ListLogger<AnimationManager>();
-        var animations = new AnimationManager(monsters, log, new StructuredFileProvider(files), files);
+        var animations = new AnimationManager(monsters, log, new StructuredFileProvider(files), files, Options.Create(new GameOptions
+        {
+            MonsterSkills = new MonsterSkillsOptions { Enabled = skills, Monsters = { [Dog] = new MonsterSkillRow() } }
+        }));
         await animations.LoadAsync(TestContext.Current.CancellationToken);
         return (animations, log);
     }

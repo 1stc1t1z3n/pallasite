@@ -34,7 +34,7 @@ internal static class MotionEvents
                 start = s;
             }
 
-            if (type == AreaBlow && start is { } at) return at;
+            if (type == AreaBlow && start is { } at) return double.IsFinite(at) && at >= 0 ? at : null; // NaN or infinity: no time
         }
 
         return null;

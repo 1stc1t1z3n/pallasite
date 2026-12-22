@@ -28,6 +28,8 @@ internal sealed class MonsterSkillCaster
     private readonly MonsterSkillRow _row;
     private readonly int _level, _slot;
     private readonly TimeSpan _cooldown, _warning;
+    private readonly double _firstMin, _firstMax, _stun; // the row's, kept inside the bounds of the options
+    private readonly int _chance;
     private static readonly TimeSpan FightPause = TimeSpan.FromSeconds(10);
     private readonly List<PlayerEntity> _victims = [];
     private ServerTimestamp? _armedAt; // the fight began, or the last cast began: the wait counts from here
@@ -38,12 +40,20 @@ internal sealed class MonsterSkillCaster
     internal MonsterSkillCaster(MonsterEntity boss, SkillData skill, int level, MonsterSkillRow row, MonsterSkillsOptions options,
         TimeSpan? motionHit)
     {
-        (_boss, _skill, _level, _row, _slot) = (boss, skill, level, row, row.Slot);
+        (_boss, _skill, _level, _row, _slot) = (boss, skill, level, row, Math.Clamp(row.Slot, 0, 4));
         _program = SkillProgram.For(skill);
+        _firstMin = MonsterSkillsOptions.Bounded(row.FirstUseMinSeconds, 0, 60, 2);
+        _firstMax = Math.Max(_firstMin, MonsterSkillsOptions.Bounded(row.FirstUseMaxSeconds, 0, 60, 4));
+        _stun = MonsterSkillsOptions.Bounded(row.StunSeconds, 0, 10, 0);
+        _chance = Math.Clamp(row.ChancePercent, 0, 100);
         var at = new SkillFormulaVariables { K = Power(skill, level), Lv = level };
-        var seconds = CompiledFormula.TryCompile(skill.CooldownPoly) is { } poly && poly.TryEvaluate(at, boss.Random, out var value) ? value : 0;
-        _cooldown = TimeSpan.FromSeconds(seconds > 0 ? seconds : options.FallbackCooldownSeconds);
-        _warning = TimeSpan.FromSeconds(row.WarningSeconds > 0 ? row.WarningSeconds : motionHit?.TotalSeconds ?? options.FallbackWarningSeconds);
+        // what comes from the data (a formula, a motion file) is kept inside the bounds, and a NaN or an infinity takes the fallback
+        double? seconds = CompiledFormula.TryCompile(skill.CooldownPoly) is { } poly && poly.TryEvaluate(at, boss.Random, out var value) && value > 0 ? value : null;
+        _cooldown = TimeSpan.FromSeconds(MonsterSkillsOptions.Bounded(seconds, MonsterSkillsOptions.MinCooldownSeconds,
+            MonsterSkillsOptions.MaxCooldownSeconds, Math.Clamp(options.FallbackCooldownSeconds, MonsterSkillsOptions.MinCooldownSeconds, MonsterSkillsOptions.MaxCooldownSeconds)));
+        var fallback = Math.Clamp(options.FallbackWarningSeconds, MonsterSkillsOptions.MinWarningSeconds, MonsterSkillsOptions.MaxWarningSeconds);
+        _warning = TimeSpan.FromSeconds(MonsterSkillsOptions.Bounded(row.WarningSeconds > 0 ? row.WarningSeconds : motionHit?.TotalSeconds,
+            MonsterSkillsOptions.MinWarningSeconds, MonsterSkillsOptions.MaxWarningSeconds, fallback));
     }
 
     /// <summary>The skill's power at a level: as a class skill's (<see cref="SkillFormula.ClassSkillK"/>)</summary>
@@ -67,12 +77,11 @@ internal sealed class MonsterSkillCaster
         if (_armedAt is null)
         {
             _armedAt = ctx.Timestamp;
-            var min = Math.Max(0, _row.FirstUseMinSeconds);
-            _wait = TimeSpan.FromSeconds(min + _boss.Random.Next(0, 1001) / 1000.0 * Math.Max(0, _row.FirstUseMaxSeconds - min));
+            _wait = TimeSpan.FromSeconds(_firstMin + _boss.Random.Next(0, 1001) / 1000.0 * (_firstMax - _firstMin));
         }
 
         if (ctx.ElapsedSince(_armedAt.Value) < _wait || !AnyoneInReach()) return false;
-        if (_row.ChancePercent < 100 && _boss.Random.Next(1, 101) > _row.ChancePercent)
+        if (_chance < 100 && _boss.Random.Next(1, 101) > _chance)
         {
             (_armedAt, _wait) = (ctx.Timestamp, TimeSpan.FromSeconds(1)); // one roll a second
             return false;
@@ -149,9 +158,24 @@ internal sealed class MonsterSkillCaster
             if (Victim(other)) _victims.Add((PlayerEntity)other);
         }
 
+        // the main victim (the full damage, the stun) is the boss's target if it is in the radius, else the nearest one
+        var mainIndex = 0;
+        var best = double.MaxValue;
+        for (var i = 0; i < _victims.Count; i++)
+        {
+            if (ReferenceEquals(_victims[i], _boss.Target))
+            {
+                mainIndex = i;
+                break;
+            }
+
+            var distance = MathUtils.DistanceApprox(_victims[i].PositionX - _boss.PositionX, _victims[i].PositionY - _boss.PositionY);
+            if (distance < best) (best, mainIndex) = (distance, i);
+        }
+
         for (var i = 0; i < _victims.Count && !_boss.Dead; i++)
         {
-            Hit(_victims[i], main: i == 0);
+            Hit(_victims[i], main: i == mainIndex);
         }
 
         _victims.Clear();
@@ -195,9 +219,9 @@ internal sealed class MonsterSkillCaster
             _ => EDamageType.NONE
         };
         var dealt = victim.Damage(_boss, type, damage);
-        if (main && _row.StunSeconds > 0 && dealt >= 0 && !victim.Dead && !victim.IsStunned && !victim.IsImmune(Entity.ImmuneStun))
+        if (main && _stun > 0 && dealt >= 0 && !victim.Dead && !victim.IsStunned && !victim.IsImmune(Entity.ImmuneStun))
         {
-            victim.StartStun(TimeSpan.FromSeconds(_row.StunSeconds));
+            victim.StartStun(TimeSpan.FromSeconds(_stun));
         }
     }
 }

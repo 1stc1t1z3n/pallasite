@@ -616,6 +616,21 @@ public class MonsterSkillsOptions
 
     /// <summary>The monsters that use their skills, by the monster's id</summary>
     public Dictionary<uint, MonsterSkillRow> Monsters { get; set; } = new();
+
+    public const string Error = "Game:MonsterSkills: FallbackWarningSeconds is 0.1 to 10, FallbackCooldownSeconds 1 to 600; in a row Slot is 0 to 4, " +
+                                "FirstUseMinSeconds is 0 to 60 and not above FirstUseMaxSeconds (up to 60), ChancePercent 0 to 100, WarningSeconds 0 to 10, " +
+                                "StunSeconds 0 to 10";
+
+    /// <summary>The bounds of what the options say (the data of the skills is clamped to the same bounds where it is read)</summary>
+    public bool IsValid => FallbackWarningSeconds is >= MinWarningSeconds and <= MaxWarningSeconds &&
+                           FallbackCooldownSeconds is >= MinCooldownSeconds and <= MaxCooldownSeconds &&
+                           Monsters.Values.All(row => row is not null && row.IsValid);
+
+    public const double MinWarningSeconds = 0.1, MaxWarningSeconds = 10, MinCooldownSeconds = 1, MaxCooldownSeconds = 600;
+
+    /// <summary>A time in seconds from a formula or a file: the value if it is a number inside the bounds (to the nearest one), else the fallback</summary>
+    internal static double Bounded(double? seconds, double min, double max, double fallback) =>
+        seconds is { } s && double.IsFinite(s) ? Math.Clamp(s, min, max) : fallback;
 }
 
 /// <summary>What our table says about one monster's skill that the data does not (see <see cref="MonsterSkillsOptions"/>)</summary>
@@ -637,6 +652,10 @@ public class MonsterSkillRow
 
     /// <summary>Seconds the main target is stunned (the skill of a player stuns); 0: not at all, as a stun every few seconds takes the game out of the player's hands</summary>
     public double StunSeconds { get; set; }
+
+    public bool IsValid => Slot is >= 0 and <= 4 && FirstUseMinSeconds is >= 0 and <= 60 && FirstUseMaxSeconds is >= 0 and <= 60 &&
+                           FirstUseMinSeconds <= FirstUseMaxSeconds && ChancePercent is >= 0 and <= 100 &&
+                           WarningSeconds is >= 0 and <= 10 && StunSeconds is >= 0 and <= 10;
 }
 
 /// <summary>

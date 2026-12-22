@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Microsoft.Extensions.FileProviders;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Skills;
@@ -239,6 +240,108 @@ public class MonsterSkillTests
         for (var i = 0; i < 9; i++) boss.RegenTick(world.NextContext(1000));
 
         boss.Health.Should().Be(health, "the skill's hit restarted the count of the quiet time");
+        root.Delete(true);
+    }
+
+    [Fact]
+    public void TheOptionsAndTheirRows_AreCheckedAtTheStart()
+    {
+        new MonsterSkillsOptions().IsValid.Should().BeTrue();
+        new MonsterSkillsOptions { Monsters = { [1] = new MonsterSkillRow() } }.IsValid.Should().BeTrue();
+        new MonsterSkillsOptions { FallbackCooldownSeconds = 0.5 }.IsValid.Should().BeFalse();
+        new MonsterSkillsOptions { FallbackCooldownSeconds = 601 }.IsValid.Should().BeFalse();
+        new MonsterSkillsOptions { FallbackCooldownSeconds = double.NaN }.IsValid.Should().BeFalse();
+        new MonsterSkillsOptions { FallbackWarningSeconds = 0.05 }.IsValid.Should().BeFalse();
+        new MonsterSkillsOptions { FallbackWarningSeconds = double.PositiveInfinity }.IsValid.Should().BeFalse();
+        foreach (var row in new[]
+                 {
+                     new MonsterSkillRow { Slot = 5 }, new MonsterSkillRow { Slot = -1 }, new MonsterSkillRow { ChancePercent = 101 },
+                     new MonsterSkillRow { ChancePercent = -1 }, new MonsterSkillRow { WarningSeconds = 11 },
+                     new MonsterSkillRow { WarningSeconds = double.NaN }, new MonsterSkillRow { StunSeconds = 11 },
+                     new MonsterSkillRow { FirstUseMinSeconds = 5, FirstUseMaxSeconds = 1 }, new MonsterSkillRow { FirstUseMaxSeconds = 61 },
+                     new MonsterSkillRow { FirstUseMinSeconds = double.NaN }
+                 })
+        {
+            new MonsterSkillsOptions { Monsters = { [1] = row } }.IsValid.Should().BeFalse();
+        }
+    }
+
+    private static MonsterSkillCaster CasterOf(string cooldownPoly, MonsterSkillRow? row = null, TimeSpan? motionHit = null)
+    {
+        using var world = new TickWorld(mobs: 1, players: 0);
+        var skill = new SkillData { Id = ESkill.UNKNOWN, Number = 900, Name = "Crush", MaxLevel = 1, PointPoly = "-5*k*atk", CooldownPoly = cooldownPoly, SplashRange = 300 };
+        return new MonsterSkillCaster((MonsterEntity)world.AnyMonster, skill, 27, row ?? new MonsterSkillRow(), Options, motionHit);
+    }
+
+    [Theory]
+    [InlineData("0.2", 1)]
+    [InlineData("100000", 600)]
+    [InlineData("7", 7)]
+    [InlineData("0-3", 4)] // not above 0: the fallback
+    [InlineData("1/0", 4)] // infinity: the fallback, not an exception
+    [InlineData("", 4)]
+    public void TheCooldownOfTheData_StaysBetweenOneSecondAndTenMinutes(string poly, double seconds) =>
+        CasterOf(poly).Cooldown.Should().Be(TimeSpan.FromSeconds(seconds));
+
+    [Theory]
+    [InlineData(3600, 10)]
+    [InlineData(0.0001, 0.1)]
+    [InlineData(0.9, 0.9)]
+    public void TheWarningOfAMotionFile_StaysBetweenAHundredthAndTenSeconds(double seconds, double expected) =>
+        CasterOf("4", motionHit: TimeSpan.FromSeconds(seconds)).Warning.Should().Be(TimeSpan.FromSeconds(expected));
+
+    [Fact]
+    public void TheWarningOfARow_ThatIsNotANumber_TakesTheFallback() =>
+        CasterOf("4", new MonsterSkillRow { WarningSeconds = double.NaN }).Warning.Should().Be(TimeSpan.FromSeconds(0.6));
+
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-1")]
+    public void ABlowTimeThatIsNotAFiniteTime_IsNoBlowTime(string value) =>
+        MotionEvents.FirstBlowSeconds(["Group Event00", "MotionEventType 4", $"StartingTime {value}"]).Should().BeNull();
+
+    [Fact]
+    public async Task AFirstUseMinimumAboveTheMaximum_IsTheMaximumNotACrashAsync()
+    {
+        var (world, _, caster, root) = await SetUpAsync(new MonsterSkillRow { FirstUseMinSeconds = 5, FirstUseMaxSeconds = 1 });
+        using var _1 = world;
+
+        Advance(world, caster, 4.5);
+        caster.Casting.Should().BeFalse("the first use waits the 5 s of the minimum");
+        Advance(world, caster, 1.0);
+        caster.Casting.Should().BeTrue();
+        root.Delete(true);
+    }
+
+    [Fact]
+    public async Task TheMainVictim_IsTheTargetOfTheBoss_IfItIsInTheRadiusAsync()
+    {
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { StunSeconds = 3 });
+        using var _1 = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        boss.Target = b; // the second of the list nearby
+        Advance(world, caster, 3.0);
+
+        b.IsStunned.Should().BeTrue();
+        a.IsStunned.Should().BeFalse();
+        root.Delete(true);
+    }
+
+    [Fact]
+    public async Task TheMainVictim_WithoutATargetInTheRadius_IsTheNearestOneAsync()
+    {
+        var (world, boss, caster, root) = await SetUpAsync(new MonsterSkillRow { StunSeconds = 3 });
+        using var _1 = world;
+        var (a, b) = (world.Players[0], world.Players[1]);
+        boss.Target = null;
+        a.PositionX = boss.PositionX + 200; // the first of the list is the farther
+        b.PositionX = boss.PositionX + 50;
+        world.Tick(0);
+        Advance(world, caster, 3.0);
+
+        b.IsStunned.Should().BeTrue();
+        a.IsStunned.Should().BeFalse();
         root.Delete(true);
     }
 }

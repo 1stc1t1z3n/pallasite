@@ -31,3 +31,11 @@ Nothing of one monster is fixed in the code.
 - **The throw.** A crush of a player throws the victims; the server has no push of an entity (not for the players' skills either), so a boss's does not throw yet.
 - The special motion's blow in the original is a sphere of radius 150 placed 300 in front of the boss; we use the skill's radius (300) around the boss, only the time comes from the motion.
 - Only one skill for a monster (the row's slot); the other slots wait for another boss that needs them.
+
+## Bounds, the main victim and the motion files
+
+- Options are checked when the server starts (`Game:MonsterSkills`): fallback warning 0.1 to 10 s, fallback cooldown 1 to 600 s; in a row slot 0 to 4, first use 0 to 60 s with the minimum not above the maximum, chance 0 to 100, warning 0 to 10 s, stun 0 to 10 s. A value outside them stops the start with the message of the option.
+- What comes from the data is clamped to the same bounds where it is read (cooldown from the skill's formula, warning from the motion file). A formula or a file that gives NaN, infinity or a time that is not above 0 takes the fallback; nothing throws in the load or in the tick.
+- After a cast the next normal hit waits the monster's own attack interval (the one of its motion and attack speed), not a fixed 2 s.
+- The motion files of the skills are read only with `Game:MonsterSkills:Enabled` on, and only for the monsters listed in `Monsters`. A bad file cannot stop a start with the skills off; with them on, an unreadable file is logged and the skill takes the fallback warning.
+- The main victim (the full damage and the stun) is the boss's target if it is inside the radius, else the nearest player in it.

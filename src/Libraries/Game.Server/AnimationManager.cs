@@ -4,6 +4,8 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
+using Microsoft.Extensions.Options;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
@@ -18,13 +20,15 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
     private readonly ILogger<AnimationManager> _logger;
     private readonly IStructuredFileProvider _structuredFileProvider;
     private readonly IFileProvider _fileProvider;
+    private readonly MonsterSkillsOptions _skills;
     private int _withoutSpeed; // movement motions found but with no usable speed, said once at the end of the load
     private int _withoutAttack; // monsters with no usable attack motion: they hit every 2 s, said once too
     private int _attackClamped; // monsters whose time between hits was out of bounds, said once too
 
     public AnimationManager(IMonsterManager monsterManager, ILogger<AnimationManager> logger,
-        IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider)
+        IStructuredFileProvider structuredFileProvider, IFileProvider fileProvider, IOptions<GameOptions> options)
     {
+        _skills = options.Value.MonsterSkills;
         _monsterManager = monsterManager;
         _logger = logger;
         _structuredFileProvider = structuredFileProvider;
@@ -139,8 +143,8 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
             if (parts.Length != 4) continue;
             if (!parts[0].Equals("general", StringComparison.InvariantCultureIgnoreCase)) continue;
 
-            // the blow of a skill: only for the monsters that have skills (the motion files of the others are not read)
-            if (monster.Skills.Any(skill => skill.Id > 0) && Skills.MotionEvents.SlotOf(parts[1]) is var slot and >= 0)
+            // the blow of a skill: only with the skills on and for the monsters that use one (no other motion file is read, so a bad one stops nothing)
+            if (_skills.Enabled && _skills.Monsters.ContainsKey(monster.Id) && monster.Skills.Any(skill => skill.Id > 0) && Skills.MotionEvents.SlotOf(parts[1]) is var slot and >= 0)
             {
                 await LoadSpecialBlowAsync(monster.Id, slot, Path.Join(folder, parts[2]));
             }
@@ -193,9 +197,18 @@ internal sealed class AnimationManager : IAnimationManager, ILoadable
         if (!file.Exists) return;
 
         var lines = new List<string>();
-        await using var fs = file.CreateReadStream();
-        using var sr = new StreamReader(fs);
-        while (await sr.ReadLineAsync() is { } line) lines.Add(line);
+        try
+        {
+            await using var fs = file.CreateReadStream();
+            using var sr = new StreamReader(fs);
+            while (await sr.ReadLineAsync() is { } line) lines.Add(line);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "The motion {Path} of the skill of monster {Monster} cannot be read: the skill takes its fallback time", path, monster);
+            return;
+        }
+
         if (Skills.MotionEvents.FirstBlowSeconds(lines) is { } seconds) _blows.TryAdd((monster, slot), TimeSpan.FromSeconds(seconds));
     }
 

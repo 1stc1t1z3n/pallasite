@@ -307,7 +307,7 @@ public class SimpleBehaviour : IBehaviour
                     else if (_entity is MonsterEntity { Skills: { } skill } && skill.TryStart(ctx))
                     {
                         // a skill is cast or being cast: the next normal hit waits a whole interval after it
-                        _attackCooldown = TimeSpan.FromSeconds(2); // todo use attack speed
+                        _attackCooldown = ((MonsterEntity)_entity).AttackInterval;
                     }
                     else
                     {
