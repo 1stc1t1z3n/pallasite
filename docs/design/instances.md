@@ -1,0 +1,323 @@
+# Dungeon copies: the engine (DG-01 to DG-07)
+
+Author: `game-designer`, 22 Dec 2026. State: **proposal for the tech-lead**. Accepting it closes DG-01.
+
+A party gets its own copy of a map, does what a file says, and goes back out. This document says how that fits into the server as it is in
+`main` (`3b6e686c4`). It answers the five points of the review of `levels-70-to-78.md` and replaces section 4.3 of
+[creating-content.md](creating-content.md). What a player sees in the first dungeon stays in [levels-70-to-78.md](levels-70-to-78.md).
+
+**In short**
+- A copy is **one more `Map`** with the coordinates and the terrain of the original, outside the grid of the world.
+- Nothing of a copy is saved. **A player inside is always saved at the exit**, from before entering. So a crash needs no repair.
+- Entering charges nothing. The day's prize is counted when it is won. So there is nothing to give back either.
+- 30 idle copies with 60 monsters cost about 0.02 ms of a tick of 10 ms (measured).
+
+## 1. What a copy is
+
+| Piece | What it holds | Where it lives |
+|---|---|---|
+| **Definition** | the file of the dungeon, read and checked at start; never changes | `DungeonManager` |
+| **Copy** (`DungeonCopy`) | number, `Map`, definition, current phase, clocks, the places | list in `DungeonManager` |
+| **Place** (`DungeonPlace`) | character id, its copy, deaths, absent since when, prize won or not | `DungeonManager`, by character id |
+
+Everything belongs to the tick (ADR-001): no lock and no `await` in any of the three. There is one manager per game process.
+
+```
+      created ──> running (phase 1..n) ──> ended (60 s) ──> closing ──> gone
+                     └── time over, or nobody left ──────────^
+```
+
+### The map of a copy
+`Map.CopyOf(original)`, a second constructor:
+
+| Taken from the original | Its own | Not done |
+|---|---|---|
+| name, position, size, **terrain attributes** (the same object, only read) | entities, view tree, queues, number (`#12`, in the logs) | reading files, spawn points, writing `maps:{name}` in the cache, creating a metric |
+
+- **The spawn points are not shared.** A `SpawnPoint` is not read-only: it keeps its `CurrentGroup`. And a copy does not need them: its monsters are
+  the ones of the file. Groups made by the file have no spawn point, so they never respawn (`EnqueueGroupRespawn` already returns there).
+- The **town** of a copy is empty. Who restarts in town goes to the exit.
+
+### Where the server looks for a map
+The copy has the same coordinates as the original, so **a position no longer says which map**. This is all that has to change:
+
+| Today | Change |
+|---|---|
+| `World.SpawnEntity` uses `GetMapAt` for everything | a monster goes to **the map it was made with** (its constructor already receives it); a player with a place goes to the map of his place; `GetMapAt` for the rest |
+| `StoneBehaviour`, `Map.TrySpawnMonster` | nothing: they already give the right map to the constructor |
+| `/spawn`, `/group`, `/grrandom` ask `GetMapAt` | use `Player.Map`, as `/mob_ld` already does |
+| `World.DespawnPlayerOnTheTickAsync` | nothing: it uses `Map`, then `SpawnedOn` |
+| `GetMapHost`, `GetMapByName`, `FindMapsByName` | nothing: they see only the originals, which is right |
+| `Map` constructor creates the gauge `Map:{name}:EntityCount` | goes to `InitializeAsync`, which only originals run. A gauge is never removed, so it would also keep every closed copy in memory |
+
+Chat of the place, view, drops, attacks, party experience and duels use `player.Map` or the near list: they follow the copy without a change.
+
+## 2. The life of a copy
+
+### Made
+The leader talks to the guard. In **one step of the tick**, with no `await`:
+
+1. **Check everybody**: same party and all its members online; number and level inside the limits; on the guard's map and within 3000 units; alive; no trade,
+   shop, storage or dialog open; not leaving; no place in another copy; no prize waiting; a free copy.
+2. If anything fails, nothing happens, and the leader reads who and why.
+3. Make the copy, make the places, and warp each one.
+
+Nothing can change between the check and the copy, so nothing is checked twice. There is no reservation. With `minPlayers: 1`, a player without a party enters.
+
+*No confirmation by each member.* It would need a dialog on up to eight screens and a clock for the answers. Who does not want to go steps away from the guard, or leaves inside: it costs
+nothing.
+
+### Entered
+Changing map makes the client connect again, and the character is read from the database. The road is the one of every warp (`LeaveAndWarpAsync`), with two differences:
+
+- the `Warp` packet carries the entry of the dungeon; **the row that is saved has the exit** (section 3);
+- when the character is selected, `SelectGameCharacterHandler` asks the tick (`RunAsync`: it runs outside) if this character has a place. If so, the entity gets the position
+  of the place **before `SendBasicData`**, which is where the client learns what to load.
+
+`EnterGame` then spawns him in the copy. If the copy closed meanwhile, the existing refusal applies (`SpawnedOn` is null): the connection ends, and the next login is at the exit.
+
+The first phase starts when everybody is inside, or 60 seconds after the copy was made. The time limit counts from the same moment as the copy.
+
+### Moved between floors
+The next floor is another place of the same map. The players inside are put there with what restarting in town on the same map uses today
+(`Move`, then the character is shown again). No reconnection. Who is dead stands up there, unless he is out of deaths.
+
+### Left
+
+| How | What happens |
+|---|---|
+| Talking to the guard inside (he stands at the start of each floor) | place removed, warp to the exit |
+| Dead, "restart in town" | the same |
+| Dead, "restart here" | start of the floor, one death more. Out of deaths: refused, he lies there and can still leave |
+| Any other warp (a GM's, for example) | place removed |
+| **Leaving the party, or being put out of it** | **stays.** The place is the character's, not the party's: nobody is thrown out right before the prize |
+| Quit, character select, lost connection | place kept for 3 minutes |
+
+### Ended
+- **Won:** prize (section 4), a text, 60 seconds, then everybody still inside is warped to the exit.
+- **Time over:** warp at once, without prize.
+- **Nobody:** when the last place is removed, the copy closes.
+
+**Closing:** every monster and item is despawned through `DespawnEntity`, which already cancels the timers of the items on the ground. The map runs once more to empty its queues. It leaves the list only with
+**zero entities**. A player whose last save is slow holds it a little longer, and that is right.
+
+### The tick
+```
+events  ->  packets and posted work  ->  maps  ->  copies  ->  DungeonManager.Update
+```
+- Copies are **added** in the packets step and **removed** in the last one: never while the loop over them runs.
+- During `Map.Update` a death or a hit only **notes** it in the copy (a counter, the boss's life). The manager acts on it at the end of the same tick.
+- Once a second the manager looks at the places: is the character in the world and on this map? If not, `absent since` starts to count. This needs no hook in the many ways out of the game.
+
+## 3. What is saved, and what a player finds
+
+**One rule:** while a character has a place, every save writes the **exit** as its position. All saves pass by `PlayerEntity.SyncPosition`, so it is one line there:
+
+```csharp
+(Player.PositionX, Player.PositionY) = Place?.Exit ?? WarpTo ?? (PositionX, PositionY);
+```
+
+The place is set before the warp in, so the database **never** has a position inside a copy, not even for a moment. No flag to correct at login.
+
+| What happens | What he finds |
+|---|---|
+| Lost connection, back within 3 minutes | the same copy, at the **start of the current floor**, with the life he left with |
+| Back later, or the copy closed meanwhile | the exit |
+| The boss falls while he is out, and he comes back within 3 minutes | the exit or the copy, and **his prize**: the place remembers it was won and outlives the copy |
+| **The server crashes, or stops** | the exit. What he picked up and the experience are as in any crash. No prize counted, nothing to give back |
+| The database refuses the save when entering | the warp's own rule: the session ends, and the next login is where the database has him |
+
+**What is not saved:** phase, monsters, clocks, places. Saving them would only serve to resume a dungeon after a crash.
+
+**One core.** The dungeon's map and the exit have to be on the same process, because the places are in its memory. The start checks it. DG-13 stays for when one process is not enough.
+
+## 4. The prize
+
+An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves. No new table.
+
+| Saved | Meaning |
+|---|---|
+| flags `day.<id>`, `n.<id>` | the day, and how many prizes in it |
+| state `due.<id>` and flag `seed` | a prize waits, and which draw it is |
+
+1. **At the end**, for each member with a place who took part (the acts of [party-taking-part.md](party-taking-part.md), done at least once in this copy): the experience of the dungeon. If
+   he still has prizes today, day, count, seed and state are written **in one unit**.
+2. **At once**, and later at the guard if it did not fit, `CompleteAsync("due.<id>", "free", prize)` gives it: state, items, yang in one unit, or nothing.
+
+- **The items are drawn from the seed.** With a full bag the prize is refused and the seed stays: trying again gives the same prize, so nobody keeps the bag full to draw until he likes it.
+- A member with a prize waiting cannot enter. So there is never more than one, and one flag is enough.
+- The day changes at 06:00 in Lisbon: a function of the clock, compared at the end and nowhere else. **It does not wait for QM-08**; it uses the same setting when that comes.
+- The limits of the state are far: 3 flags per dungeon of 64. The id is lower case, digits, `_` or `.`, up to 28 characters.
+
+## 5. The file
+
+`dungeons/<id>.json` in the data folder, read at start:
+
+```jsonc
+{
+  "id": "upper_tower", "map": "metin2_map_deviltower1",
+  "entry": { "npc": 0, "minLevel": 70, "maxLevel": 80, "minPlayers": 2, "maxPlayers": 8 },
+  "exit": { "map": "metin2_map_milgyo", "x": 0, "y": 0 },
+  "timeLimitSeconds": 2700, "deaths": 3, "experiencePercent": 300, "noDrops": [0],
+  "phases": [
+    { "at": { "x": 0, "y": 0 }, "spawn": [{ "monster": 0, "x": 0, "y": 0, "count": 4 }], "until": { "killed": "all" }, "restSeconds": 30 },
+    { "at": { "x": 0, "y": 0 }, "waves": { "groups": [0, 0], "everySeconds": 40, "maxAlive": 60 }, "until": { "kills": [120, 180] }, "restSeconds": 30 },
+    { "at": { "x": 0, "y": 0 }, "spawn": [{ "monster": 0, "x": 0, "y": 0 }], "until": { "killed": 0 },
+      "thresholds": [{ "belowPercent": 75, "group": 0 }, { "belowPercent": 50, "group": 0 }, { "belowPercent": 25, "group": 0 }] }
+  ],
+  "prize": { "perDay": 2, "experience": 500000, "items": [{ "item": 0, "count": 1, "oneIn": 6 }], "yang": 60000 }
+}
+```
+
+- Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
+- **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
+  monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
+- With no file, nothing of this exists for a player. So every step below can go to `main` alone.
+
+## 6. The cost
+
+Measured on 22 Dec 2026 with a throwaway test on `TickWorld`, Release, one run of four rounds, on a machine in use: **indicative**. Maps of 3 by 3 squares, 60 monsters, no players.
+
+| | Time | |
+|---|---:|---|
+| make the map of a copy | 0.04 to 0.09 ms | |
+| make and place 60 monsters | 0.5 to 0.9 ms | once per wave at most |
+| **a tick of 30 copies with 60 idle monsters** | **0.02 to 0.04 ms** | 0.2 to 0.4 % of a tick of 10 ms |
+| memory of a copy | about 85 KB | terrain not counted: it is shared |
+
+- **Monsters with nobody near already sleep** (S2-02): 4000 of them cost 0.025 ms in the reference benchmark. Nothing to build.
+- **No spawning in small batches.** 60 at once cost less than a tenth of a tick. The limit of 60 per step holds it; batches come if DG-09 shows a need.
+- What costs is what the parties do: fights and packets to those who see them. They cost the same outside. DG-09 measures it with bots.
+
+| Limit | Value | Why |
+|---|---:|---|
+| copies at the same time (`Game:Dungeons:MaxCopies`) | 30 | the target of DG-09; full: a text to the leader |
+| monsters alive in a copy | 60, plus what stones and thresholds call | the target of DG-09 |
+| copies per character | 1 | |
+| time to come back | 3 min | |
+| time to leave at the end | 60 s | |
+
+Only the first is a setting.
+
+## 7. The steps
+
+Each is one PR, leaves `main` whole, and changes nothing for a player while no dungeon file exists.
+
+### DG-01. Accept this design (S, tech-lead)
+
+### DG-02. Copies of a map (M, server-core-engineer), two PRs
+**a. A monster goes to its own map.** The changes of the table in section 1. No copy yet.
+
+| Test | Expected |
+|---|---|
+| a monster made for a map that is not on the grid | enters that one, and the one at the same coordinates does not change |
+| `/spawn` by a GM on a map outside the grid | next to him |
+| a map that never ran `InitializeAsync` | adds no gauge |
+| the tests that exist | green without changes |
+
+**b. `Map.CopyOf` and the list in `World`.**
+
+| Test | Expected |
+|---|---|
+| two copies and the original, a player and a monster at the same point of each | each player sees only his monster |
+| making a copy | no call to the file, spawn or cache providers; blocked ground is blocked in it |
+| a stone in a copy loses life | its monsters are in the copy |
+| closing with monsters, items on the ground and a burning monster | zero entities, and the count of `EventSystem` as before |
+| closing asked during the update of that same copy | no error; gone at the end of the tick |
+| 500 copies made and closed | a `WeakReference` to the first is dead |
+| benchmark: 30 copies of 60 idle monsters; and the existing ones | a new line in `reference-benchmarks.md`; the others within 5 % |
+
+### DG-03. In and out (M, gameplay-engineer). Needs DG-02 and S1-142
+The file with entry, exit and time; guard; places; the line in `SyncPosition`; selection of the character; time over. A dungeon of this step is an empty map with a clock.
+
+| Test (E2E, except where said) | Expected |
+|---|---|
+| two bots enter | both in the same copy; the client was told the inner position; **the database has the exit** |
+| another party enters | another copy; no packet of one reaches the other |
+| each refusal of section 2: level, number, far, dead, trade open, not online, no free copy | nobody moves, no copy made, the leader reads the reason |
+| leaving by the guard; restarting in town; time over | at the exit, the copy gone |
+| a member put out of the party | still inside |
+| quitting inside, then login | at the exit (until DG-04) |
+| the server stopped and started with players inside | at the exit |
+| unit: each error of the file | the start stops, with the file and the reason |
+| unit: every way of saving (snapshot, trade, gold, warp in, logout) with a place | the exit in all |
+
+### DG-04. Coming back (S, persistence-engineer). Needs DG-03
+The 3 minutes and the look once a second. Smaller than in the backlog: there is nothing to give back.
+
+| Test, with a false clock | Expected |
+|---|---|
+| back after 2:59 | same copy, start of the floor |
+| back after 3:01 | exit |
+| the copy closed between selecting the character and entering | connection ended, next login at the exit |
+| everybody gone for 3 minutes | copy gone |
+| two logins of the same character at once | one entity, one place |
+
+### DG-05. Phases (M, gameplay-engineer). Needs DG-03
+Phases, waves, the three ends, moving between floors, deaths, percent of experience, `noDrops`. **No doors.**
+
+| Test | Expected |
+|---|---|
+| each end, with a fixed draw: at one kill less, and at the kill | nothing; next phase |
+| last kill and time over in the same tick | won: deaths are looked at before the clock |
+| floor change with one far, one dead, one absent | the first two at the new start; the third when he comes back |
+| the third death | restarting here refused, leaving allowed |
+| `experiencePercent` 300 with a kill that passes a tenth of the level | the tenth |
+| a monster of `noDrops` | nothing on the ground, experience as usual |
+| waves with 60 alive | wait |
+
+The percent is the same place in the code as `Game:Rates:Maps` of `levels-70-to-78.md`: whichever comes first builds it.
+
+### DG-06. Boss (S, gameplay-engineer). Needs DG-05
+The thresholds.
+
+| Test | Expected |
+|---|---|
+| one hit from 80 to 20 % | the three groups, once each |
+| a hit that kills from 60 % | no group |
+| the boss healed above a threshold and hurt again | not again |
+
+*Going back to his place with full life* leaves this step: in a copy nobody can pull him away for another party, and the deaths are limited.
+
+### DG-07. Prize (M, gameplay-engineer with persistence-engineer). Needs DG-05 and S2-68
+| Test | Expected |
+|---|---|
+| property, random order of: win, claim, full bag, database refusing, relog, crash | prizes given = prizes counted, or one waiting; never two |
+| full bag, room made, claim | the same items the seed gave the first time |
+| third win of the day | experience, no prize, a text |
+| won at 05:59 and at 06:00, also on the days the clock changes | two different days |
+| who did nothing | no experience and no prize, and the day's count is not used |
+| absent at the end, back at 2 minutes | prize |
+| waiting prize at the guard | entry refused, with the text |
+
+Then **DG-08** (full scenario), **DG-09** (30 copies, 240 bots, with these numbers as the start) and **DG-10** (abuse) as they are.
+
+```
+DG-02a -> DG-02b -> DG-03 -> DG-04
+                          -> DG-05 -> DG-06
+                                   -> DG-07 (and S2-68)
+S1-142 -> DG-03
+```
+
+## 8. What changes in the plan, for the producer
+
+| In the backlog or in `creating-content.md` | Here | Why |
+|---|---|---|
+| doors in DG-05 | out | neither first dungeon needs them: floors, or rooms, are places apart. They come with the first dungeon that cannot do without |
+| ticket and day's entry charged on entering, given back after a crash | nothing charged; the **prize** is counted | the approved tower has no ticket. It takes away the only repair after a crash |
+| each member confirms | no | section 2 |
+| who leaves the party leaves the dungeon | stays | nobody loses the prize to an unkind leader |
+| spawning in batches | out | measured |
+| boss goes back to his place | out | DG-06 |
+| DG-05 waits for CT-03, DG-07 for QM-08 | no | the file checks itself; the day is one function |
+| DG-04 M, DG-06 M | S, S | |
+
+Not here, because nobody asked for it: branches between phases, conditions such as levers or items used, resuming after a crash, watching a copy, several cores, a GM entering a copy (`/tp` leaves him on the
+original map).
+
+## 9. To confirm
+
+1. **The client:** being put on another floor of the same map far away, and entering twice in a row a map at the same coordinates. With the real client in DG-03, before DG-05.
+2. A character who is warped out **dead**: how he arrives today. A test in DG-03.
+3. **Found while reading, not of the dungeons:** `Map.TrySpawnMonster` tries 16 times to avoid blocked ground, but asks `monster.PositionIsAttr`, which looks at `monster.Map`, and that is only set when the monster enters.
+   So the answer is always "free". Read, not executed. The fix is to ask the map itself; it moves where monsters are born, so it is an item of its own. The copies ask the map from the start.
