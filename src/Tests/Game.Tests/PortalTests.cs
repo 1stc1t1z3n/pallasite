@@ -161,6 +161,22 @@ public sealed class PortalTests : IDisposable
         Texts(player).Should().BeEmpty();
     }
 
+    /// <summary>
+    /// At full speed (10 ms ticks) across the edge of the portal, 69 units of it on the way: the view is worked out only
+    /// every 100 units of a walk, but the portal under him is looked at on every tick
+    /// </summary>
+    [Fact]
+    public void WhoCrossesItsEdgeAtFullSpeed_IsMoved()
+    {
+        Stands();
+        var player = Player(y: Y + RADIUS - 2);
+
+        player.Goto(X - 1_000, Y + RADIUS - 2, _tick.Now);
+        for (var i = 0; i < 1_000 && player.State == EEntityState.MOVING; i++) _tick.Tick(10);
+
+        Travelled(player).Should().BeTrue();
+    }
+
     [Fact]
     public void WhoWalksIn_IsMoved_AndWhoStaysOutsideIsNot()
     {

@@ -85,11 +85,19 @@ public class Map : IMap, IMovementTerrain
     private readonly List<IEntity> _remove = new();
 
     /// <summary>
-    /// What <see cref="UpdateView"/> found, to ask in O(1) whether an entity is still in view: kept and cleared, so
-    /// nothing is allocated once it has grown to the largest view. It replaced a List.Remove per entity in view,
-    /// O(n²): 5.8 ms for one move among 2,040
+    /// The marks of <see cref="UpdateView"/>, two for each view worked out: an entity it found has the first
+    /// (<see cref="Entity.ViewMark"/>), one found and already in view the second. An integer compare in place of a set
+    /// (a hash, an add and a remove for each of 2,040); nothing is left from one view to the next. One count for every
+    /// map (an entity keeps its mark when it changes maps), atomic for the worlds of the tests that tick side by side
     /// </summary>
-    private readonly HashSet<IEntity> _found = new(ReferenceEqualityComparer.Instance);
+    private static long s_viewMark;
+
+    /// <summary>
+    /// A walker's view is worked out again once he is this far from where it last was, when he stops, and whenever the
+    /// server puts him somewhere: not on every tick of a walk. Against what stands, a view is at most this much late at
+    /// its border; between two walkers, up to three times (each is up to this far from where his own was)
+    /// </summary>
+    internal const int ViewRefreshDistance = 100;
     private readonly ConcurrentQueue<IEntity> _pendingRemovals = new();
     private readonly ConcurrentQueue<IEntity> _pendingSpawns = new();
     private readonly IMonsterManager _monsterManager;
@@ -534,6 +542,7 @@ public class Map : IMap, IMovementTerrain
     private void Enter(IEntity entity)
     {
         if (!_quadTree.Insert(entity)) return;
+        if (entity is Entity placed) (placed.ViewX, placed.ViewY) = (placed.PositionX, placed.PositionY); // its view is built here
 
         // Add this entity to all entities nearby
         var nearby = new List<IEntity>();
@@ -578,24 +587,43 @@ public class Map : IMap, IMovementTerrain
 
         if (entity.Type != EEntityType.PLAYER) return;
 
-        // what a move that threw half way (a LookAt) left: with the set, one gone out of range would stay in view
+        // the portals and the ground under him on every tick; his view only every ViewRefreshDistance of a walk
+        var mover = (Entity)entity;
+        long dx = mover.PositionX - mover.ViewX, dy = mover.PositionY - mover.ViewY;
+        if (mover.State != EEntityState.MOVING || dx * dx + dy * dy >= (long)ViewRefreshDistance * ViewRefreshDistance)
+        {
+            RefreshView(mover);
+        }
+
+        (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
+    }
+
+    /// <summary>Who the player sees, worked out again where he is: both sides of each pair change together</summary>
+    private void RefreshView(Entity entity)
+    {
+        (entity.ViewX, entity.ViewY) = (entity.PositionX, entity.PositionY);
+
+        // what a move that threw half way (a LookAt) left in the lists; the marks of it never match the new ones
         _nearby.Clear();
         _remove.Clear();
-        _found.Clear();
+        var found = Interlocked.Add(ref s_viewMark, 2);
+        var kept = found + 1;
 
         // Update entities nearby
         _quadTree.QueryAround(_nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE);
-        foreach (var e in _nearby) _found.Add(e);
+        foreach (var e in _nearby) ((Entity)e).ViewMark = found;
 
         // Check nearby entities and mark all entities which are too far away now
         foreach (var e in entity.NearbyEntities)
         {
+            var other = (Entity)e;
             // already in view: not added again below
-            if (_found.Remove(e))
+            if (other.ViewMark == found)
             {
-                // still in view: an aggressive monster, which only sees what enters its view, notices the player
-                // coming close (LookAt only sets its target: nothing here changes the list being walked)
-                if (e is MonsterEntity monster) monster.LookAt(entity);
+                other.ViewMark = kept;
+                // still in view: an aggressive monster with nobody to fight, which only sees what enters its view,
+                // notices the player coming close (LookAt only sets its target: nothing here changes the list walked)
+                if (e is MonsterEntity { MightTakeSomebody: true } monster) monster.LookAt(entity);
             }
             else
             {
@@ -614,7 +642,7 @@ public class Map : IMap, IMovementTerrain
         // Add new nearby entities on both sides, in the order they were found
         foreach (var e in _nearby)
         {
-            if (e == entity || !_found.Contains(e))
+            if (e == entity || ((Entity)e).ViewMark != found)
             {
                 continue; // do not add ourself, nor who was in view already
             }
@@ -625,9 +653,6 @@ public class Map : IMap, IMovementTerrain
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
-        _found.Clear();
-
-        (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
     }
 
     private void RemovePortal(MonsterEntity gone)
