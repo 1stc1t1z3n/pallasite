@@ -548,7 +548,7 @@ já deve estar a arrefecer.
 
 **Rewards (provisional).** XP 30,000 (29 % of level 14), 12,000 Yang, 5× 70038 Capa de Bravura.
 
-**Counting.** Both kinds of the Lobo Cinza count (`Game:Quests:SameMonster`: 106 and 176); one called by a stone or a boss does not. Once M6 has begun, the Captain offers only the quest in hand: when M5 is done he stops speaking of it.
+**Counting.** Both kinds of the Lobo Cinza count (`Game:Quests:SameMonster`: 106 and 176); one called by a stone or a boss does not. Once M5 is done, the Captain answers for M6 at once: under level 12 he says so (`Ainda és verde para isto. Volta no nível 12.`) and nothing starts, as M5 does at level 10. A duel that ends because somebody leaves the game does not count; only a death inside the duel does.
 
 **Failure and repetition.** One duel counts per character. A duel that is cancelled or expires (the `PvpManager`
 request lasts 10 minutes) does not count.

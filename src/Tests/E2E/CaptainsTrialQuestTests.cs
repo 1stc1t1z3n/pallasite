@@ -143,4 +143,24 @@ public sealed class CaptainsTrialQuestTests
 
         s.Quest.State.GetFlag("duel").Should().Be(0, "a friend of the same account earns nothing");
     }
+
+    [Fact]
+    public async Task UnderLevel12_TheCaptainSaysSo_AndNothingStarts_At12TheNextClickStartsItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var a = s.A;
+        await using var b = s.B;
+        await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrialQuest.MinimumLevel - 1));
+
+        (await TalkAsync(s, "verde", ct)).Text.Should().Contain("nível 12");
+        await s.A.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().BeEmpty("nothing started");
+
+        await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrialQuest.MinimumLevel));
+        await TalkAsync(s, "duelo", ct);
+        s.Quest.State.Name.Should().Be("run");
+    }
 }

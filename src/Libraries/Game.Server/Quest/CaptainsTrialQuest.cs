@@ -23,7 +23,7 @@ public sealed class CaptainsTrialQuest(QuestState state, IPlayerEntity player) :
     private const uint ExperienceReward = 30_000, GoldReward = 12_000;
     private const byte Capes = 5;
 
-    private bool CanStart => Player.Player.Level >= MinimumLevel && Player.Quests.Values.OfType<FallenStoneQuest>().Any(q => q.State.Name == "done");
+    private bool CanStart => Player.Quests.Values.OfType<FallenStoneQuest>().Any(q => q.State.Name == "done");
 
     public override void Init()
     {
@@ -50,6 +50,12 @@ public sealed class CaptainsTrialQuest(QuestState state, IPlayerEntity player) :
         switch (State.Name)
         {
             case "":
+                if (Player.Player.Level < MinimumLevel) // the Captain answers as soon as M5 is done: under the level, it says so and nothing starts
+                {
+                    Line("trial.green");
+                    break;
+                }
+
                 if (!State.TryTransition("", "run")) break;
                 for (var i = 1; i <= 6; i++) Line($"trial.{i}");
                 await NextAsync();
