@@ -250,7 +250,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
     /// S2-87: the session of the account belongs to a core (the owner key, <c>account:core:{id}</c>, holds <c>{core id}/{session key}</c>, as
     /// <c>SessionManager.Owner</c> writes it) and that core is gone: its <c>core:alive:{core id}</c> has expired, which takes at least 15 s of no
     /// renewal, three missed. Then both keys are freed at once, in one step and only while they still are that session's, so the login does not
-    /// wait for their TTL. No owner key (a login on its way to the game has an account key and no owner yet), an owner that is alive, or a cache
+    /// wait for their TTL. A core with no address of its own writes no alive key: its sessions are never freed this way. No owner key (a login on its way to the game has an account key and no owner yet), an owner that is alive, or a cache
     /// that cannot be read: nothing is freed and the login waits as before. A core that only stalled and comes back finds another session holding the account
     /// and ends its own connection; whatever it still writes is refused by the session number (ADR-004).
     /// </summary>
@@ -264,6 +264,11 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             if (owner is null) return false;
             var slash = owner.LastIndexOf('/');
             if (slash <= 0 || !uint.TryParse(owner.AsSpan(slash + 1), out var sessionKey)) return false;
+            // a core with no address of its own (unspecified, or none advertised) writes no alive key at all, so its silence says nothing
+            var host = owner[..slash];
+            var colon = host.LastIndexOf(':');
+            if (colon <= 0 || !IPAddress.TryParse(host[..colon].Trim('[', ']'), out var address) ||
+                address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)) return false;
             if (await shared.ExistsAsync($"core:alive:{owner[..slash]}") != 0) return false;
             if (await shared.DelIfEqualsAsync(ownerKey, owner, $"account:token:{accountId}", sessionKey) == 0) return false;
             _logger.LogWarning("The core that owned the session of {AccountId} is gone: its session keys are freed", accountId);

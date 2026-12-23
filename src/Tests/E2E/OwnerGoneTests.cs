@@ -88,4 +88,43 @@ public sealed class OwnerGoneTests
         await connection.Closing.WaitAsync(TimeSpan.FromSeconds(15), ct);
         server.Logs.Should().Contain(m => m.Contains("taken while this core was away", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task AnOwnerWithNoAddressOfItsOwn_IsNeverFreedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        await HoldAsync(server, "noaddr", "0.0.0.0:13001", 97, owner: true, alive: false);
+        await HoldAsync(server, "nohost", ":13001", 96, owner: true, alive: false);
+
+        (await LoginAsync(server, "noaddr", ct)).Should().Be("ALREADY", "a core with no address writes no alive key: its silence says nothing");
+        (await LoginAsync(server, "nohost", ct)).Should().Be("ALREADY");
+    }
+
+    [Fact]
+    public async Task AfterTheFreeing_TheWriteOfTheOldSessionIsRefused_OnceTheNewLoginSelectedItsCharacterAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (first, character) = await server.EnterGameAsync("freed", "Freed", ct);
+        await using var _a = first;
+        var oldPlayer = (Pallasite.Game.World.Entities.PlayerEntity)server.Player("Freed");
+        var oldSession = oldPlayer.Session!;
+        var connection = (GameConnection)oldPlayer.Connection;
+        var cache = server.Services.GetRequiredService<ICacheManager>().Shared;
+        await cache.DelAsync(SessionManager.AliveKey(connection.Server)); // its core looks gone: the login frees the keys without waiting
+
+        var (second, _) = await server.EnterGameAsync("freed", "Freed", ct);
+        await using var _b = second;
+
+        var queue = server.Services.GetRequiredService<Pallasite.Game.Persistence.WriteBehindQueue>();
+        var late = oldPlayer.Player.Clone();
+        late.Gold = 123456;
+        var write = async () => await queue.SavePlayerCommittedAsync(late, oldSession);
+        await write.Should().ThrowAsync<Exception>("the older session is behind the number the new login raised");
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<IPlayerManager>().GetPlayerAsync(character.Id))!.Gold.Should().NotBe(123456u);
+    }
 }

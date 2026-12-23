@@ -200,16 +200,17 @@ public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
     /// </summary>
     private async Task EndSessionsOfOthersAsync()
     {
-        foreach (var connection in _server.Connections.ToArray())
+        var checks = _server.Connections.ToArray().Select(async connection =>
         {
-            if (connection is not IGameConnection { AccountId: { } accountId, SessionKey: not 0 } game) continue;
+            if (connection is not IGameConnection { AccountId: { } accountId, SessionKey: not 0 } game) return;
             var current = await _cacheManager.Shared.GetAsync<uint>($"account:token:{accountId}");
             if (current != 0 && current != game.SessionKey)
             {
                 _logger.LogWarning("The session of {AccountId} was taken while this core was away: this connection closes", accountId);
                 connection.Close();
             }
-        }
+        });
+        await Task.WhenAll(checks); // the reads go out together, not one after the other
     }
 
     private async Task KeepAliveAsync(string aliveKey, CancellationToken token)
