@@ -147,6 +147,34 @@ One queue. The size (one or two) is what the player asked for; the two sizes nev
 - **To be listed:** 10 matches in that list. The list has 100 names, is read at most every 30 seconds for everybody, and leaves out the banned and the staff, as `GET /rankings/level` does: `TopAsync` does it in the core, because a feature does not know who is banned.
 - `/arena top` shows the first ten, `/arena me` one's own points.
 
+### The numbers of the first season (a season may change them)
+
+Everything here is off until `Features:arena:Season:Open` is true: the matches run, nothing is counted, and `/arena top` and `/arena me` say so.
+
+| What | Value |
+|---|---|
+| Start, K | 1000 in each list; K 32 (16 between equals), the formula of chess, rounded to the nearest |
+| Draw, forfeit | a draw is half a win; a forfeit (give-up, logout, the time runs out) is a defeat at the normal formula and a win for the other |
+| Left before the first round (or never came) | nothing moves and nothing counts; who left cannot queue for 5 minutes (`LeaveWaitMinutes`), 10 the second time on the same evening, and so on up to an hour; the others go back to the **head** of the queue |
+| The same opponents, per day | 1st match 100 %, 2nd 50 %, 3rd and after 0 (and they do not count towards the ten). Per pair of **accounts** across the teams, also in two against two, so changing the partner does not help. The day changes at 06:00 (arena time zone), as for the dungeons. Kept in memory: a restart forgets the day's counts |
+| Counted once | by the number of the match; a match that was aborted (server stopping, a failure) counts for nothing; a match of the other ranking moves no points |
+| Listed | from 10 matches in that list (`MatchesToBeListed`); the list is read at most every 30 s |
+| Lists | `points`, `wins`, `losses` and `matches` (draws count as matches, so a fourth list), each `-50-1`, `-50-2`, `-75-1`, `-75-2` |
+
+**Ranks** (the number goes to the client, which has the emblems; configurable: `Features:arena:Season:Ranks`, a list of `From`, `Pt`, `En`):
+
+| Number | Pt | En | From |
+|---|---|---|---|
+| 0 | Por provar | Unproven | fewer than 10 matches in that list |
+| 1 | Recruta | Recruit | below 1000 |
+| 2 | Soldado | Soldier | 1000 |
+| 3 | Veterano | Veteran | 1150 |
+| 4 | Capitão | Captain | 1300 |
+| 5 | Campeão | Champion | 1450 |
+| 6 | Lenda | Legend | 1600 |
+
+The rank of a character is read with `/arena me`; no packet carries the number to the client yet (it needs the protocol engineer).
+
 ### Where the points live
 The study proposed to keep them with the player, as the flags of a quest. **That does not work here:** who leaves in the middle has to lose, and by then he is not in
 the game, or is in another process. So they are **never kept in memory**. One table of the core, for any feature:
