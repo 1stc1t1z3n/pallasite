@@ -16,6 +16,52 @@ public partial class PlayerEntity
     internal override uint ImmuneFlags =>
         (GetBonus(EApplyType.IMMUNE_STUN) != 0 ? ImmuneStun : 0) | (GetBonus(EApplyType.IMMUNE_SLOW) != 0 ? ImmuneSlow : 0);
 
+    /// <summary>
+    /// The leap of a skill that ends behind its victim (the ninja's 32 and 36 in the classic): the server puts the player there, once, and says so to
+    /// the clients as it does a push, so the movement check goes on from the new place (<see cref="PushTo"/>) and the client reports nothing it
+    /// was not allowed. The place is <paramref name="behind"/> units past the victim on the line from the player, or on this side of it if that is
+    /// no ground; nothing is done when the line, or the place, is not ground a character may stand on (never through a wall), or the place is a
+    /// cell without PvP. The skill's own range and wait bound how far and how often.
+    /// </summary>
+    internal bool LeapBehind(Entity victim, int behind)
+    {
+        ArgumentNullException.ThrowIfNull(victim);
+        if (Map is not Map map || victim.Map != map || victim == this || victim.Dead || behind <= 0) return false;
+        if (Trade is not null || OwnShop is not null || Visiting is not null) return false;
+        double dx = victim.PositionX - PositionX, dy = victim.PositionY - PositionY;
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        if (length < 1 || length > LeapMaxReach) return false;
+        for (var side = 1; side >= -1; side -= 2)
+        {
+            var x = victim.PositionX + (int)Math.Round(dx / length * behind * side);
+            var y = victim.PositionY + (int)Math.Round(dy / length * behind * side);
+            if (!CanLeapTo(map, x, y)) continue;
+            PushAndTell(x, y);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The farthest victim a leap goes to (units): the skills' range is 800, so this never changes a use that was accepted, it only stops the call from being a way to travel</summary>
+    internal const int LeapMaxReach = 1000;
+
+    /// <summary>The straight line from here to the place is ground all along (sampled as the movement check does), and the place is no cell without PvP</summary>
+    private bool CanLeapTo(Map map, int x, int y)
+    {
+        var terrain = (IMovementTerrain)map;
+        double dx = x - PositionX, dy = y - PositionY;
+        var distance = Math.Sqrt(dx * dx + dy * dy);
+        var steps = (int)Math.Ceiling(distance / MovementValidator.PathSampleDistance);
+        for (var i = 1; i <= steps; i++)
+        {
+            var at = Math.Min(i * MovementValidator.PathSampleDistance, distance) / distance;
+            if (!terrain.IsWalkable(PositionX + (int)Math.Round(dx * at), PositionY + (int)Math.Round(dy * at))) return false;
+        }
+
+        return !map.IsAttr(new Pallasite.API.Coordinates((uint)x, (uint)y), Pallasite.API.Game.Types.EMapAttributes.NON_PVP);
+    }
+
     /// <summary>The server's clock in ms, the one the hit pace and the skill windows are measured with</summary>
     internal double ClockMs => Connection.Server.Clock.Elapsed.TotalMilliseconds;
 
@@ -46,7 +92,7 @@ public partial class PlayerEntity
     /// </summary>
     internal bool CanHurt(IEntity victim)
     {
-        if (victim.Dead || victim == this) return false;
+        if (victim.Dead || victim == this || victim is HorseEntity) return false; // nobody hits a called horse
         if (victim is MonsterEntity { Proto.Type: Pallasite.API.Game.Types.Entities.EEntityType.NPC }) return false;
         if (InSafeZone(this, victim)) return false;
         return victim is not IPlayerEntity other || _pvp.CanAttack(this, other);
@@ -126,7 +172,9 @@ public partial class PlayerEntity
         {
             if (Skills is not PlayerSkills skills) return;
             if (first != 0 && Map?.GetEntity(first) is { } main) skills.HitWithSkill(skill, main, byShot: true);
-            for (var i = 0; i < _addedFlyTargets.Count; i++)
+            // the extra targets only for a skill whose data has a formula for them, as many as it gives
+            var extra = _addedFlyTargets.Count == 0 ? 0 : Math.Min(_addedFlyTargets.Count, skills.ExtraTargetsAllowed(skill));
+            for (var i = 0; i < extra; i++)
             {
                 if (Map?.GetEntity(_addedFlyTargets[i]) is { } victim) skills.HitWithSkill(skill, victim, byShot: true);
             }

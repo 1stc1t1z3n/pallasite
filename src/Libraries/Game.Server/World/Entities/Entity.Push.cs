@@ -70,20 +70,26 @@ public abstract partial class Entity
 
         _pushedTick = map.Ticks;
         _pushedAt = now ?? map.Clock.Now; // a push of a player's skill counts too: the boss's cooldown goes from the last push, whoever made it
+        PushAndTell(x, y, alsoTell, except);
+        return true;
+    }
+
+    /// <summary>The server puts this entity at a place (<see cref="PushTo"/>) and tells the ones who see it, and the entity itself if it is a player, with the packet of the knockback</summary>
+    internal void PushAndTell(int x, int y, PlayerEntity? alsoTell = null, PlayerEntity? except = null)
+    {
         PushTo(x, y);
         var data = new byte[12];
         BinaryPrimitives.WriteUInt32LittleEndian(data, Vid);
         BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(4), x);
         BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(8), y);
         var packet = new SyncPositionOut { Data = data };
-        foreach (var viewer in NearbyEntities) // the ones who see the victim
+        foreach (var viewer in NearbyEntities) // the ones who see it
         {
             if (viewer is PlayerEntity player && player != except) player.Connection.Send(packet);
         }
 
         if (this is PlayerEntity thrown && thrown != except) thrown.Connection.Send(packet);
         if (alsoTell is not null && alsoTell != this) alsoTell.Connection.Send(packet);
-        return true;
     }
 
     /// <summary>How close to the entry of its place a pushed player may end, in a copy (units)</summary>

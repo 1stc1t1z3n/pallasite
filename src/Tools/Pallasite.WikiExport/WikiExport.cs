@@ -133,10 +133,14 @@ internal static class WikiExport
         Resistances = Resistances.Zip(monster.Resists, (name, value) => (name, value)).Where(r => r.value != 0).ToDictionary(r => r.name, r => (int)(sbyte)r.value)
     };
 
-    /// <summary>The time between two hits, as <see cref="MonsterEntity.AttackInterval"/>: without its attack motion in the data, the server's own default</summary>
-    private static double? AttackSeconds(MonsterData monster, WikiSource source) => Math.Round((source.Options.Battle.MobAttackSpeed
-        ? MonsterEntity.AttackIntervalOf(source.Animations.GetAnimation(monster.Id, AnimationType.ATTACK, AnimationSubType.GENERAL), monster.AttackSpeed, out _)
-        : MonsterEntity.DefaultAttackInterval).TotalSeconds, 2);
+    /// <summary>The time between two hits, as <see cref="MonsterEntity.AttackInterval"/> (the same function, with the realm's floor): without its attack motion in the data, the server's own default</summary>
+    private static double? AttackSeconds(MonsterData monster, WikiSource source)
+    {
+        var motion = source.Animations.GetAnimation(monster.Id, AnimationType.ATTACK, AnimationSubType.GENERAL);
+        var battle = source.Options.Battle;
+        return Math.Round(MonsterEntity.IntervalOf(battle.MobAttackSpeed, battle.MinAttackIntervalMs, Entity.LimitPoint(monster.AttackSpeed, Entity.MONSTER_SPEED_LIMIT),
+            MonsterEntity.AttackIntervalOf(motion, monster.AttackSpeed, out _), motion?.MotionDuration ?? 0).TotalSeconds, 2);
+    }
 
     private static object Skill(SkillData skill, bool obtainable) => new
     {

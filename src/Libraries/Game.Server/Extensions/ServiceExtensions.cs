@@ -54,8 +54,8 @@ public static class ServiceExtensions
                 $"Game:Rates:Exp needs a level (From) of 0 or more and a Rate between 0 and {RatesOptions.MaxRate}; " +
                 $"Game:Rates:Item, GoldDrop and GoldAmount are between 0 and {RatesOptions.MaxRate}; " +
                 $"Game:Rates:PartyBonus is empty or has {Pallasite.API.Game.Party.PartyData.MaxMembers - 1} values (2 to {Pallasite.API.Game.Party.PartyData.MaxMembers} members) from 0 to {RatesOptions.MaxPartyBonus}; Game:Rates:PartyTakePartSeconds and PartyBlessingMaxSeconds are 0 to 3600")
-            .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0,
-                "Game:Battle:MobDamageRate and Game:Battle:ElementApplyCap cannot be negative")
+            .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0 && o.Battle.MinAttackIntervalMs >= 0,
+                "Game:Battle:MobDamageRate, Game:Battle:ElementApplyCap and Game:Battle:MinAttackIntervalMs cannot be negative")
             .Validate(o => o.Battle.RefusedAttacksToKick > 0, "Game:Battle:RefusedAttacksToKick must be above 0")
             .Validate(o => o.Battle.Aggro.IsValid,
                 "Game:Battle:Aggro: the factors must be finite and above 0, HoldMs and DecayFlat cannot be negative, StepMs and the divisors must be above 0")
@@ -193,6 +193,10 @@ public static class ServiceExtensions
         services.AddLoadable<ItemAttributeTables, ItemAttributeTables>();
         services.AddLoadable<RefineTables, RefineTables>();
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
+        // the skill options are a part of Game:Skills: without this the container hands out an unbound default to whoever asks for IOptions<SkillsOptions>
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<SkillsOptions>>(provider =>
+            Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
+        services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
         services.AddSingleton<QuestTexts>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());

@@ -410,13 +410,13 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         using var world = World();
         var (player, mob) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, SWORD);
         player.GiveHorse(10);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
         Lands(world, player, mob, 1000).Should().BeFalse("a beginner's horse");
 
         player.GetOffHorse();
         player.GiveHorse(11);
         world.Tick(3000); // the two seconds between getting on and off
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
         Lands(world, player, mob, 1000).Should().BeTrue("a war horse");
     }
 
@@ -430,7 +430,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         var (player, _) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, weapon);
         player.AttackSpeed = 100;
         player.GiveHorse(15);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
 
         player.AttackInterval().Should().Be(expected);
     }
@@ -443,7 +443,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         var (player, mob) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, SWORD);
         player.AttackSpeed = 100;
         player.GiveHorse(15);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
 
         Lands(world, player, mob, 0).Should().BeTrue();
         Lands(world, player, mob, 60).Should().BeFalse("the limit is 102");
@@ -464,7 +464,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         player.GiveHorse(30);
         var maxHp = player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
 
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
 
         var str = Math.Max(player.Player.St, 63u);
         player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ST).Should().Be(str);
@@ -491,7 +491,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         if (horse > 0)
         {
             player.GiveHorse(horse);
-            player.GetOnHorse().Should().BeNull();
+            player.GetOnHorse(anywhere: true).Should().BeNull();
         }
 
         player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ST).Should().Be(expected);

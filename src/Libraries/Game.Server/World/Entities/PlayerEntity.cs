@@ -820,16 +820,31 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public uint MountVnum { get; private set; }
 
 
+    /// <summary>Changes the yang and tells the client: the one way for a script that takes or gives yang (the caller saves it)</summary>
+    internal void ChangeYang(int delta)
+    {
+        AddPoint(EPoint.GOLD, delta);
+        this.SendPointChange(EPoint.GOLD, delta);
+    }
+
     /// <summary>Health and stamina of his horse now, in thousandths of a bar</summary>
     internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow.UtcDateTime, MountVnum != 0, _horse));
 
     /// <summary>The client's command: gets on his horse. Why not: null if it did. The refusals of the place and the speed are the next pieces. Tick</summary>
-    internal Text? GetOnHorse()
+    internal Text? GetOnHorse(bool anywhere = false)
     {
         _simulation?.AssertTick();
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
+        // his own horse is mounted when it is out and within 3 m; the hired one comes with the ticket and the staff's /ride needs none
+        if (!hired && !anywhere)
+        {
+            if (CalledHorse is not { } near) return Texts.Horse.CallFirst;
+            if (DistanceTo(near) > HorseEntity.MountDistance) return Texts.Horse.TooFar;
+        }
+
+        DismissHorse(); // mounted, the horse is under him: the one he called goes home
         var (_, stamina) = hired ? (3, 3) : HorseBars;
         _rideChangedAt = HitClock;
         _ridingHired = hired;
@@ -903,10 +918,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Within reach of an NPC's dialog, on the same map</summary>
     internal bool IsNear(IEntity npc) => npc.Map == Map && DistanceTo(npc) <= PlayerUtils.SashWindow.MAX_DISTANCE;
 
+    /// <summary>The row of a ticket that is running (<see cref="AffectData.Duration"/>: the seconds left), saved with the affects: a journey or a login does not take the horse he paid for</summary>
+    internal const uint HiredHorseRow = 0xFF01;
+
+    /// <summary>The seconds a saved ticket row gives back: never more than a ticket lasts, as the mark's row is capped (a row written by hand or by another setting)</summary>
+    internal static int HiredSecondsLeft(int saved, HorseOptions options) => Math.Clamp(saved, 1, Math.Max(1, options.TicketSeconds));
+
     private TimeSpan _hiredUntil = TimeSpan.MinValue;
     private bool _ridingHired;
 
-    /// <summary>A ticket of the Stable Boy is running (in memory only: a warp or a login ends it, as it ends every ride)</summary>
+    /// <summary>A ticket of the Stable Boy is running: the time left goes with him over a warp and a login (clock standing still while he is away), but he arrives on foot</summary>
     internal bool Hired => HitClock < _hiredUntil;
 
     internal HorseOptions HorseOptions => _horse;
@@ -942,16 +963,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (WhyNotMount(hired: true, toggle: false) is { } refused) return refused; // before the yang: a ticket that cannot be ridden is not sold
 
-        if (_horse.TicketPrice > 0)
+        // the yang and the ticket's row are queued as one unit: a crash between the two cannot take the yang and leave no ticket
+        using (BeginWriteUnit())
         {
-            using (MoveScope.Begin(MoveReason.Quest))
+            if (_horse.TicketPrice > 0)
             {
-                AddPoint(EPoint.GOLD, -_horse.TicketPrice);
-                SavePlayerSnapshot(); // queued
+                using (MoveScope.Begin(MoveReason.Quest))
+                {
+                    ChangeYang(-_horse.TicketPrice);
+                    SavePlayerSnapshot(); // queued
+                }
             }
+
+            _hiredUntil = HitClock + TimeSpan.FromSeconds(_horse.TicketSeconds);
+            SaveAffects(); // queued
         }
 
-        _hiredUntil = HitClock + TimeSpan.FromSeconds(_horse.TicketSeconds);
         _rideChangedAt = TimeSpan.FromHours(-1); // the two seconds are for those who toggle, not for the first ride of a ticket
         this.SendText(Texts.Horse.TicketBought, Math.Max(1, _horse.TicketSeconds / 60));
         _rideChangedAt = TimeSpan.FromHours(-1);
@@ -995,6 +1022,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         public void Dispose() { }
     }
 
+    /// <summary>The seal calls again from this moment (the last call that succeeded plus <see cref="HorseOptions.CallPauseSeconds"/>)</summary>
+    private TimeSpan _callAgainAt = TimeSpan.MinValue;
+
     private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
 
     /// <summary>The client's key: gets off, unless he got on a moment ago. Why not: null if he did</summary>
@@ -1008,6 +1038,57 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
     private double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+
+    internal double FootSpeedPerMs => FootSpeed;
+
+    /// <summary>The horse he called with his seal, beside him and following; null if none. Memory only, like the ride</summary>
+    internal HorseEntity? CalledHorse { get; private set; }
+
+    /// <summary>
+    /// The seal (horse piece 6): calls the horse of a level he has, at the cost of SP by its kind, with the chance of the skill Horse
+    /// Summon; the SP goes whether it comes or not. The seal is not used up. Why not: null if it came or if it did not (the dice)
+    /// </summary>
+    internal Text? CallHorse(out int argument)
+    {
+        _simulation?.AssertTick();
+        argument = 0;
+        if (Player.HorseLevel == 0) return Texts.Horse.None;
+        if (Dead || Map is null || MountVnum != 0) return Texts.Horse.CannotMount;
+        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0) return Texts.Horse.Dead;
+        if (CalledHorse is not null) return Texts.Horse.Here;
+        if (HitClock < _callAgainAt) return Texts.Horse.CallWait;
+        var cost = HorseRules.CallCost(Player.HorseLevel);
+        if (Mana < cost)
+        {
+            argument = cost;
+            return Texts.Horse.NoSp;
+        }
+
+        Mana -= cost;
+        this.SendPointChange(EPoint.SP, -cost);
+        var skill = Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.HORSE_SUMMON) : 0;
+        if (RollInclusive(1, 100) > HorseRules.CallChance(skill)) return Texts.Horse.DidNotCome;
+
+        var horse = new HorseEntity(_scope.ServiceProvider.GetRequiredService<IAnimationManager>(), _world.GenerateVid(), this, Player.HorseLevel)
+        {
+            PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
+        };
+        CalledHorse = horse;
+        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
+        horse.Asked = Map;
+        Map.SpawnEntity(horse);
+        this.SendText(Texts.Horse.Came);
+        return null;
+    }
+
+    /// <summary>Sends the called horse home: logout, a map change, death, a copy, getting on and the key. Tick</summary>
+    internal void DismissHorse()
+    {
+        if (CalledHorse is not { } horse) return;
+        CalledHorse = null;
+        (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
+    }
 
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
 
@@ -1985,6 +2066,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var distance = DistanceTo(target);
         // a skill with no range of its own reaches as far as the player sees
         var reach = skill.TargetRange > 0 ? skill.TargetRange + 49L : VIEW_DISTANCE; // the original refuses from TargetRange + 50 on
+        // a bow skill reaches as far as the plain arrow does beyond its own range: the bow's bonus of distance, 100 units for each point
+        if (skill.TargetRange > 0 && PlayerSkills.UsesArrow(skill.Id)) reach += GetBonus(EApplyType.BOW_DISTANCE) * 100L;
         if (distance <= reach) return true;
 
         OutOfReach(target, distance, reach);
@@ -2290,6 +2373,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        DismissHorse();
         GetOffHorse(); // the dead do not ride: the horse is gone for the others too
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
@@ -2700,6 +2784,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
+
+        if (CalledHorse is { } called)
+        {
+            // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
+            if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            else called.Follow(HitClock, ctx.Timestamp);
+        }
 
         if (MountVnum != 0) RefreshHorseBars();
         if (MountVnum != 0 && HitClock >= _throwAt)
@@ -3654,6 +3745,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Queues the state of a quest (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
+    /// <summary>The quest of a line of the quest page by the index the client was given (the order of the player's quests), or null</summary>
+    internal Pallasite.Game.Quest.Quest? QuestOfLetter(uint index) =>
+        index is >= 1 and <= 1000 ? Quests.Values.ElementAtOrDefault((int)index - 1) as Pallasite.Game.Quest.Quest : null;
+
+    /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
+    internal void SendQuestLetters(string? questId = null)
+    {
+        foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
+        {
+            if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
+        }
+    }
+
     internal void SaveQuestState(QuestStateData state)
     {
         if (!_deadLettered) _writeBehind?.SaveQuestState(Player.Id, state, _session);
@@ -4192,10 +4296,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return 0; // todo: implement premium system
     }
 
-    public bool IsUsableSkillMotion(ESkill motion)
+    /// <summary>The move packets of a cast dropped because the motion is not one this player can announce</summary>
+    internal int MotionsRefused { get; set; }
+
+    public bool IsUsableSkillMotion(ESkill motion) => CheckSkillMotion((int)motion, 0, out _) == MotionVerdict.Ok;
+
+    /// <summary>
+    /// The move packet of a cast (the motion number is the skill's own plus 25 for each grade; 101 to 106 are the guild's, 121 to 123 the
+    /// horse's): a class motion is refused in the saddle, a horse motion on foot, and a class motion must belong to a skill the player has, at a
+    /// grade he has reached (<see cref="PlayerSkills.CheckMotion"/>). <paramref name="argument"/> comes back with the loops cut to what the skill gives.
+    /// </summary>
+    internal MotionVerdict CheckSkillMotion(int motion, byte argument, out byte checkedArgument)
     {
-        // todo: check if riding, mining or fishing
-        return true;
+        checkedArgument = argument;
+        if (motion is < 1 or > 127) return MotionVerdict.Close;
+        var horse = motion is >= 121 and <= 123;
+        if (MountVnum != 0 ? motion < SkillMotions.FirstSharedMotion : horse) return MotionVerdict.Refuse; // no foot skill in the saddle, no riding motion on foot
+        return Skills is PlayerSkills skills ? skills.CheckMotion(motion, ref checkedArgument) : MotionVerdict.Ok;
     }
 
     public bool HasUniqueGroupItemEquipped(uint itemProtoId)
@@ -4797,6 +4914,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 continue;
             }
 
+            if (a.Type == HiredHorseRow)
+            {
+                _hiredUntil = HitClock + TimeSpan.FromSeconds(HiredSecondsLeft(a.Duration, _horse)); // what was left goes on, from the moment he is back; on foot, he mounts by the key
+                continue;
+            }
+
             if (a.Type >= PlayerSkills.CooldownRowBase)
             {
                 (Skills as PlayerSkills)?.RestoreCooldown(a.Type - PlayerSkills.CooldownRowBase, a.Duration);
@@ -4851,6 +4974,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
         AppendMark(rows);
+        if (Hired) rows.Add(new AffectData(HiredHorseRow, 0, 0, 0, Math.Max(1, (int)Math.Ceiling((_hiredUntil - HitClock).TotalSeconds)), 0));
         return rows;
     }
 

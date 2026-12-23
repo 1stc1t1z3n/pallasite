@@ -27,6 +27,24 @@ public static partial class Texts
 
         public static readonly Text AfterPvp = new("horse.after-pvp", "Não podes montar logo depois de um combate contra jogadores.", "You cannot mount right after fighting players.");
 
+        public static readonly Text CallFirst = new("horse.call-first", "Chama primeiro o teu cavalo.", "Call your horse first.");
+
+        public static readonly Text TooFar = new("horse.too-far", "O teu cavalo está longe.", "Your horse is too far away.");
+
+        public static readonly Text HorseOf = new("horse.of", "Cavalo de {0}", "{0}'s horse");
+
+        public static readonly Text Came = new("horse.came", "O teu cavalo vem ter contigo.", "Your horse comes to you.");
+
+        public static readonly Text DidNotCome = new("horse.did-not-come", "O cavalo não veio. Tenta outra vez.", "The horse did not come. Try again.");
+
+        public static readonly Text NoSp = new("horse.no-sp", "Precisas de {0} SP para chamar o cavalo.", "You need {0} SP to call the horse.");
+
+        public static readonly Text CallWait = new("horse.call-wait", "Espera um pouco antes de chamares o cavalo outra vez.", "Wait a moment before you call your horse again.");
+
+        public static readonly Text Here = new("horse.here", "O teu cavalo já está aqui.", "Your horse is already here.");
+
+        public static readonly Text SentAway = new("horse.sent-away", "Mandaste o cavalo para casa.", "You sent the horse home.");
+
         public static readonly Text TicketLevel = new("horse.ticket.level", "Só podes alugar um cavalo a partir do nível {0}.", "You can hire a horse from level {0}.");
 
         public static readonly Text TicketOwn = new("horse.ticket.own", "Já tens um cavalo teu: não precisas de bilhete.", "You have a horse of your own: you need no ticket.");

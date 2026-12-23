@@ -30,12 +30,18 @@ TICK = .1
 
 RATE, POTION, HELMET = 2.5, 300, 5
 FIRST, SECOND = 1_000, 1_800                                            # experience of the first two quests
-DOG, HUNGRY, WOLF, HUNGRY_WOLF = 101, 171, 102, 172                     # 171 is the same dog to the eye, hits harder, and does not count for the quest
+DOG, HUNGRY, WOLF, HUNGRY_WOLF = 101, 171, 102, 172                     # 171 is the same dog to the eye and hits harder; both count for the quest
 # start life, STR, VIT, DEX, INT; weapon; folder of its motions; hits a swing
 CLASSES = {"warrior": (600, 6, 4, 3, 3, 10, "warrior/onehand_sword", 1), "ninja": (650, 4, 3, 6, 3, 1000, "assassin/dualhand_sword", 2),
            "sura": (650, 5, 3, 3, 5, 10, "sura/onehand_sword", 1), "shaman, bell": (700, 3, 4, 3, 6, 5000, "shaman/bell", 1),
            "shaman, fan": (700, 3, 4, 3, 6, 7000, "shaman/fan", 1)}
 ARMOUR = {"warrior": 11200, "ninja": 11400, "sura": 11600, "shaman, bell": 11800, "shaman, fan": 11800}
+
+
+def classic_pace(motion, speed):
+    """Seconds between two blows: 2 s at attack speed 100, and at least the attack motion, which the speed does not shorten."""
+    speed = max(0, min(250, speed))
+    return max(2 * (2 - speed / 100 if speed < 100 else 100 / speed), motion)
 
 
 class Realm:
@@ -47,7 +53,7 @@ class Realm:
             r = server_data.MONSTER.unpack_from(rows, at)
             if r[0] in (DOG, HUNGRY, WOLF, HUNGRY_WOLF):
                 self.mobs[r[0]] = dict(id=r[0], level=r[6], exp=r[10], hp=r[11], guard=r[6] + r[20] + r[14], st=r[18], dx=r[19], low=r[22], high=r[23], mult=r[37],
-                                       pace=self.mean(("monster", server_data.text(r[36])), "20", "MotionDuration") * 100 / r[24])
+                                       pace=classic_pace(self.mean(("monster", server_data.text(r[36])), "20", "MotionDuration"), r[24]))
         rows = server_data.read(self.path("item_proto"))[1]
         for at in range(0, len(rows), server_data.ITEM.size):
             r = server_data.ITEM.unpack_from(rows, at)
@@ -112,7 +118,7 @@ def fight(player, mobs, dice, life=None, reach=REACH, potions=0, grow=None):
             for m in alive[:reach]:
                 m[1] -= player.hit(m[0], dice)
             for m in [m for m in alive if m[1] <= 0]:
-                dead += m[0]["id"] == DOG
+                dead += m[0]["id"] in (DOG, HUNGRY)
                 if grow and grow(player, m[0]):
                     life, pool = player.max, 0
             alive = [m for m in alive if m[1] > 0]
@@ -256,6 +262,7 @@ def to_five(realm, runs):
 
 
 def selfcheck():
+    assert (classic_pace(1.5, 100), classic_pace(2.5, 60), classic_pace(1.5, 250), classic_pace(3, 100)) == (2, 2.8, 1.5, 3)
     assert abs(rating(90, 0, 1) - (60 + 210) / 300 + 5 / 95 * .3) < 1e-9
     toy = type("R", (), dict(need=[0, 100, 100, 100]))
     g = Growth.__new__(Growth)

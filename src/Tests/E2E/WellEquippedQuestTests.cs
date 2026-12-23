@@ -109,6 +109,7 @@ public sealed class WellEquippedQuestTests
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
         await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == NewcomerQuest.RedPotion, Timeout, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "helmet"), "the potion moved the step", ct);
+        await s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Vendedor de Armaduras", StringComparison.Ordinal), Timeout, ct); // where to go next
 
         // the armor seller gives the helmet of the class, once
         (await TalkAsync(s, s.Armor, "Test Helmet " + Helmet, ct)).Text.Should().Contain("Test Helmet " + Helmet);

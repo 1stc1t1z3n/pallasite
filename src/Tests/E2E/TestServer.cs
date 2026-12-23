@@ -100,7 +100,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
-    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006;
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, HorseSeal = 50051;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
@@ -154,6 +154,10 @@ public sealed class TestServer : IAsyncLifetime
         // 78: a toggle that strikes on its own, -1000 magic, 10 SP to start and 1 SP a second for 20 s
         "78\tFlameSpirit\t3\t1\t40\t0\tHP\t-1000\t10\t20\t1\t0\t-1000\t0\tATTACK,COMPUTE_MAGIC_DAMAGE,SPLASH,TOGGLE\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t1\t1\t800\t0\n" +
         // one attack skill for each of the other classes: 32 (ninja), 61 (sura), 93 (shaman), and the chain lightning 108
+        // 47: the arrow shower, a bow skill of the ninja (12 hits) with a small hit
+        "47\tArrowShower\t2\t1\t40\t0\tHP\t-5\t0\t0\t0\t0\t-5\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t12\t1\t2000\t0\n" +
+        // 107: the shaman's summoned lightning, a magic skill with a splash of 400 and a stun, as the realm's table has it
+        "107\tSummonLightning\t4\t1\t1\t0\tHP\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t50+150*k\t\t\t15\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t\tATTACK,SPLASH,ATTACK_STUN\t\tNONE\t50+1000*k/6\t5\t\t0\t0\tMAGIC\t15\t0.8\t1500\t400\t50+150*k\n" +
         "32\tFastAttack\t2\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "61\tFingerStrike\t3\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "93\tDragonRoar\t4\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t3\t1\t500\t0\n" +
@@ -202,6 +206,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>The files of <c>quests/</c> (name to content): the texts of the quests (QM-10)</summary>
     internal IReadOnlyDictionary<string, string> QuestTexts { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The text of <c>skill_motions.csv</c>, the realm's optional motion lengths; empty: no file</summary>
+    internal string SkillMotions { get; init; } = "";
 
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
@@ -268,6 +275,7 @@ public sealed class TestServer : IAsyncLifetime
             foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
+        if (SkillMotions.Length > 0) await File.WriteAllTextAsync(Path.Combine(_dataDir, "skill_motions.csv"), SkillMotions);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(_dataDir, proto));
@@ -526,6 +534,12 @@ public sealed class TestServer : IAsyncLifetime
             WearFlags = (uint)EWearFlags.ARROW, Values = [0, 0, 0, 3, 0, 0],
         };
 
+        private static readonly ItemData CapeProto = new()
+        {
+            Id = 70038, Name = "Cape of Valor", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData SpeedPotionProto = new()
         {
             Id = SpeedPotion, Name = "Purple Potion(L)", Size = 1, Type = (byte)EItemType.USE, Subtype = 7,
@@ -554,6 +568,7 @@ public sealed class TestServer : IAsyncLifetime
         private static ItemData Stackable(ItemData proto) { proto.Flags = 1 << 2; return proto; }
         private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
+        private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
 
         private static readonly ItemData RedPotionProto = new()
         {
@@ -575,7 +590,7 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData[] HelmetProtos = [.. Helmets.Select(id => new ItemData
         {
-            Id = id, Name = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
+            Id = id, Name = "투구 " + id, TranslatedName = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
             WearFlags = (uint)EWearFlags.HEAD, Values = [0, 0, 0, 0, 0, 0],
         })];
 
@@ -639,7 +654,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
-            Bow => BowProto, Arrows => ArrowsProto,
+            Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
@@ -647,7 +662,7 @@ public sealed class TestServer : IAsyncLifetime
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto,
-            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto,
             _ => items.GetItem(id),
         };
 

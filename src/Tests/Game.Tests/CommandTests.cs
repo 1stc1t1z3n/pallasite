@@ -1232,7 +1232,7 @@ public class CommandTests : IAsyncLifetime
         job.St = 5;
         var player = (PlayerEntity)_player;
         player.GiveHorse(horse);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
         _player.Player.St = 5;
         _player.Player.StatResetCount = 1;
         _player.Player.AvailableStatusPoints = 2;
@@ -1256,7 +1256,7 @@ public class CommandTests : IAsyncLifetime
         var player = (PlayerEntity)_player;
         player.Mana = 500;
         player.GiveHorse(horse);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
 
         player.Skills.UseActiveSkill(ESkill.BERSERKER_FURY).Should().BeFalse();
         player.Mana.Should().Be(500);
