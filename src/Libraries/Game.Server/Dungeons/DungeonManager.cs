@@ -384,10 +384,28 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         leader.SendText(Texts.Dungeons.Asking, seconds);
         foreach (var asked in waiting.Members.ToList())
         {
-            if (asked.Answer == Answer.Pending) _ = AskAsync(waiting, asked);
+            if (asked.Answer == Answer.Pending) _ = AskSafelyAsync(waiting, asked);
         }
 
         return true;
+    }
+
+    /// <summary>The question, with what it does not expect logged and counted as a "no" (nothing is lost without a line in the log)</summary>
+    private async Task AskSafelyAsync(Waiting waiting, Asked asked)
+    {
+        try
+        {
+            await AskAsync(waiting, asked);
+        }
+        catch (OperationCanceledException)
+        {
+            // the entry ended: nothing to say
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Dungeon {Id}: the question to {Name} failed", waiting.Dungeon.Id, asked.Player.Name);
+            asked.Answer = Answer.No;
+        }
     }
 
     /// <summary>The question of the dialogue of a member. The answer comes on the tick, from the packet of the client</summary>
@@ -420,42 +438,43 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             {
                 // everything is asked again: the answers took time (a window opened, somebody walked away)
                 if (Check(waiting.Leader, waiting.Dungeon, ctx.Timestamp, out var members)) Go(waiting.Leader, waiting.Dungeon, members, ctx.Timestamp);
+                else Wait(waiting.Leader, ctx.Timestamp);
             }
             else
             {
-                Cancel(waiting, over.Text!, over.Name, over.Refused, ctx.Timestamp);
+                Cancel(waiting, over.Text!, over.Name, ctx.Timestamp);
             }
         }
     }
 
-    private (bool Go, Pallasite.API.Text? Text, string Name, bool Refused)? Verdict(Waiting waiting, ServerTimestamp now)
+    private (bool Go, Pallasite.API.Text? Text, string Name)? Verdict(Waiting waiting, ServerTimestamp now)
     {
         var leader = waiting.Leader;
         // somebody who joined the party since the question was asked was not asked: nobody goes in (the leader reads it)
         if (leader.Party is { } now0 && now0.Members.Any(m => waiting.Members.All(a => a.Player.Player.Id != m.Id)))
-            return (false, Texts.Dungeons.PartyChanged, leader.Name, false);
+            return (false, Texts.Dungeons.PartyChanged, leader.Name);
         foreach (var asked in waiting.Members)
         {
             var p = asked.Player;
-            if (p.LeftTheGame || p.Map is null || p.WarpTo is not null || p.CopyPlace is not null) return (false, Texts.Dungeons.Left, p.Name, false);
-            if (p.Dead) return (false, Texts.Dungeons.Died, p.Name, false);
-            if (p.LastFightAt != asked.FightAt) return (false, Texts.Dungeons.Fought, p.Name, false);
+            if (p.LeftTheGame || p.Map is null || p.WarpTo is not null || p.CopyPlace is not null) return (false, Texts.Dungeons.Left, p.Name);
+            if (p.Dead) return (false, Texts.Dungeons.Died, p.Name);
+            if (p.LastFightAt != asked.FightAt) return (false, Texts.Dungeons.Fought, p.Name);
             if (leader.Party is not { } party || party.Id != waiting.PartyId || p.Party?.Id != waiting.PartyId || party.LeaderId != leader.Player.Id ||
                 !party.Members.Any(m => m.Id == p.Player.Id))
             {
-                return (false, Texts.Dungeons.PartyChanged, p.Name, false);
+                return (false, Texts.Dungeons.PartyChanged, p.Name);
             }
 
-            if (asked.Answer == Answer.No) return (false, Texts.Dungeons.Refused, p.Name, true);
+            if (asked.Answer == Answer.No) return (false, Texts.Dungeons.Refused, p.Name);
         }
 
-        if (waiting.Members.All(a => a.Answer == Answer.Yes)) return (true, null, "", false);
+        if (waiting.Members.All(a => a.Answer == Answer.Yes)) return (true, null, "");
         return clock.ElapsedBetween(waiting.Start, now) >= waiting.Time
-            ? (false, Texts.Dungeons.NoAnswer, waiting.Members.First(a => a.Answer == Answer.Pending).Player.Name, false)
+            ? (false, Texts.Dungeons.NoAnswer, waiting.Members.First(a => a.Answer == Answer.Pending).Player.Name)
             : null;
     }
 
-    private void Cancel(Waiting waiting, Pallasite.API.Text text, string name, bool refused, ServerTimestamp now)
+    private void Cancel(Waiting waiting, Pallasite.API.Text text, string name, ServerTimestamp now)
     {
         foreach (var asked in waiting.Members)
         {
@@ -463,8 +482,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             if (!asked.Player.LeftTheGame) asked.Player.SendText(text, name);
         }
 
-        if (refused) _refusedUntil[waiting.Leader.Player.Id] = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.RefusalWaitSeconds));
+        Wait(waiting.Leader, now);
     }
+
+    /// <summary>The leader waits <c>RefusalWaitSeconds</c> after every question that ended without an entry (a no, silence, a change): he cannot open a window for every member again at once</summary>
+    private void Wait(PlayerEntity leader, ServerTimestamp now) =>
+        _refusedUntil[leader.Player.Id] = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.RefusalWaitSeconds));
 
     /// <summary>Every tick: the copies that were made for a dungeon are told that the end is near, and closed at the end of their longest life</summary>
     internal void Update(TickContext ctx)

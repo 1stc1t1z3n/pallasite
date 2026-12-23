@@ -431,7 +431,7 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
-    public void NoAnswerInTime_CancelsTheEntry_AndClosesTheQuestion_WithNoWaitToAskAgain()
+    public void NoAnswerInTime_CancelsTheEntry_AndClosesTheQuestion_AndTheLeaderWaitsToAskAgain()
     {
         var file = DungeonFile.Parse("cave.json", Good);
         var (leader, member, _) = Party();
@@ -443,7 +443,9 @@ public sealed class DungeonTests : IDisposable
 
         member.CurrentQuest.Should().BeNull();
         _tick.World.Copies.Should().BeEmpty();
-        Mine.TryEnter(leader, file).Should().BeTrue("a silence is no refusal: no wait");
+        Mine.TryEnter(leader, file).Should().BeFalse("a silence costs the same wait as a no: no window for every member again at once");
+        Mine.Update(_tick.NextContext(31_000));
+        Mine.TryEnter(leader, file).Should().BeTrue("after the wait");
     }
 
     [Fact]
@@ -458,6 +460,7 @@ public sealed class DungeonTests : IDisposable
         Mine.Update(_tick.NextContext(100));
 
         _tick.World.Copies.Should().BeEmpty();
+        Mine.TryEnter(leader, file).Should().BeFalse("a cancel is a question that ended without an entry: the same wait");
     }
 
     [Fact]
