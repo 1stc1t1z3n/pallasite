@@ -46,7 +46,7 @@ public class ArenaQueueTests
         public bool Throws { get; set; }
         public Text? WhyNot(IPlayerEntity player) => null;
 
-        public MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds)
+        public MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds, ArenaSite? site)
         {
             if (Throws) throw new InvalidOperationException("boom");
             if (Result.Started) Started.Add(([.. teamA], [.. teamB], roundSeconds));

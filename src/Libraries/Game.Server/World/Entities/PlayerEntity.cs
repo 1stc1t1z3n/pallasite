@@ -1852,6 +1852,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        Revive(town);
+    }
+
+    /// <summary>The player gets up where he is (or in the town): the part of the restart that a match round also uses</summary>
+    private void Revive(bool town)
+    {
         Shop?.Close(this);
 
         Dead = false;
@@ -1911,6 +1917,33 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Before a round of a match: up if dead, full life and SP, no poison, fire, stun or slow, and at the start point of his team (a
+    /// move inside the copy). The waits of the skills go on. On the tick
+    /// </summary>
+    internal void StandForRound(int x, int y)
+    {
+        if (Dead) Revive(false);
+        OnBadStatusRemoved();
+        Health = GetPoint(EPoint.MAX_HP);
+        Mana = GetPoint(EPoint.MAX_SP);
+        this.SendPoints();
+        Move(x, y);
+    }
+
+    /// <summary>The match is over for him: up if dead, and out to the exit of his place</summary>
+    internal void LeaveMatch()
+    {
+        if (Dead)
+        {
+            Revive(false);
+            Health = Math.Max(1, GetPoint(EPoint.MAX_HP) / 4);
+            this.SendPoints();
+        }
+
+        LeaveToExit();
     }
 
     public void RecalculateStatusPoints()

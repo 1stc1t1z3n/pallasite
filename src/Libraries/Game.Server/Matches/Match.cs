@@ -38,6 +38,11 @@ public sealed class Match
     private readonly int[] _wins = new int[2];
     internal void AddWin(int team) => _wins[team]++;
 
+    /// <summary>The copy of the map this match is played in, and the start point of each character (by team and place in it)</summary>
+    internal World.Map? Copy { get; set; }
+
+    internal Dictionary<uint, (int X, int Y)> Starts { get; } = [];
+
     // who has come to the copy, and who is out for good (tick thread only)
     internal HashSet<uint> Arrived { get; } = [];
     internal HashSet<uint> Left { get; } = [];

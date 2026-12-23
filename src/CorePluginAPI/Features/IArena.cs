@@ -2,6 +2,12 @@ using Pallasite.API.Game.World;
 
 namespace Pallasite.API.Features;
 
+/// <summary>
+/// Where the matches are: the map (a copy of it is made for each match) and the start points of each team, in cells from the corner of the
+/// map (as the dungeons' entries). One point for each member of a team, in the order of the team; the first is used for a team of one
+/// </summary>
+public sealed record ArenaSite(string Map, IReadOnlyList<(int X, int Y)> TeamA, IReadOnlyList<(int X, int Y)> TeamB);
+
 /// <summary>How a start of a match went: who stopped it and why, or that it started</summary>
 /// <param name="Started">True: the match exists and the players are in it</param>
 /// <param name="PlayerId">Who cannot, or 0 when it is the match itself that cannot start now (no free copy, the feature of the arena has no map)</param>
@@ -22,7 +28,7 @@ public interface IArenaMatches
     int Running { get; }
 
     /// <summary>Makes the match of two teams (one or two characters each) in one step, or changes nothing and says who cannot and why. <paramref name="roundSeconds"/> is 10 to 600</summary>
-    MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds);
+    MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds, ArenaSite? site);
 
     /// <summary>A character leaves his match for good (<c>/arena leave</c>). Nothing happens if he is in none</summary>
     void Leave(uint playerId);
