@@ -404,18 +404,24 @@ public sealed class DungeonPhaseTests : IDisposable
         }
     }
 
-    /// <summary>A real death: Die runs (and takes the monster out of the run) before the experience is given, which asks the run again</summary>
-    private static void KillByDamage(PlayerEntity player, MonsterEntity monster)
+    /// <summary>
+    /// A real death: Die runs (and takes the monster out of the run) before the experience is given, which asks the run again. What the
+    /// player gains, with the level table of the server loaded (the test world has none, and then nothing is ever gained)
+    /// </summary>
+    private async Task<long> KillByDamageAsync(PlayerEntity player, MonsterEntity monster)
     {
+        await ((ILoadable)_tick.Get<IExperienceManager>()).LoadAsync();
+        var before = player.GetPoint(EPoint.EXPERIENCE);
         monster.Damage(player, EDamageType.NORMAL, 1_000_000);
         monster.Dead.Should().BeTrue();
+        return player.GetPoint(EPoint.EXPERIENCE) - before;
     }
 
     [Fact]
-    public void WhatAWaveGives_IsDecidedAtTheDeath_NotBeforeIt()
+    public async Task WhatAWaveGives_AQuarterOfTheSameMonsterInAPhaseWithNoWaves_IsDecidedAtTheDeathAsync()
     {
         var (run, copy) = Make(File($$"""
-            "timeLimitSeconds": 600, "experiencePercent": 200,
+            "timeLimitSeconds": 600,
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
                           "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60 }, "until": { "kills": [1000, 1000] } } ]
             """));
@@ -424,20 +430,21 @@ public sealed class DungeonPhaseTests : IDisposable
         var plain = run.AliveMonsters.Single();
         Step(run, 5_500);
         var wave = run.AliveMonsters.Single(m => m != plain);
+        _tick.Tick(); // the map takes them in: a monster has its map from then
 
-        KillByDamage(player, plain);
-        KillByDamage(player, wave);
+        var whole = await KillByDamageAsync(player, plain);
+        var fromAWave = await KillByDamageAsync(player, wave);
 
-        run.ExperiencePercentOf(plain).Should().Be(200, "asked after the death, as the experience is");
-        run.ExperiencePercentOf(wave).Should().Be(25, "the wave still says what it gives after its death");
+        whole.Should().BeGreaterThan(0, "the table is loaded: the kill gives experience");
+        fromAWave.Should().Be(whole / 4);
         wave.NoLoot.Should().BeTrue();
     }
 
     [Fact]
-    public void WhatABossCalls_GivesAQuarter_AtTheDeath_AndCarriesNothing()
+    public async Task WhatABossCalls_GivesAQuarter_AtTheDeath_AndCarriesNothingAsync()
     {
         var (run, copy) = Make(File("""
-            "timeLimitSeconds": 600, "experiencePercent": 200,
+            "timeLimitSeconds": 600,
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
                           "thresholds": [ { "belowPercent": 50, "monster": 42, "count": 1 } ] } ]
             """));
@@ -449,10 +456,13 @@ public sealed class DungeonPhaseTests : IDisposable
         boss.Damage(player, EDamageType.NORMAL, 1);
         Step(run);
         var called = run.AliveMonsters.Single(m => m != boss);
+        _tick.Tick();
+        var whole = await KillByDamageAsync(player, copy.SpawnMonster(42, 500, 500)!); // one of the same kind that the run did not put
 
-        KillByDamage(player, called);
+        var fromACall = await KillByDamageAsync(player, called);
 
-        run.ExperiencePercentOf(called).Should().Be(25, "asked after the death, as the experience is");
+        whole.Should().BeGreaterThan(0);
+        fromACall.Should().Be(whole / 4);
         called.NoLoot.Should().BeTrue();
     }
 
