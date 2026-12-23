@@ -48,12 +48,12 @@ public static partial class Texts
             "You have already chosen your skill path. It cannot be changed.");
 
         public static readonly Text SkillGroupUsage = new("commands.skill-group-usage",
-            "Grupo inválido. Usa /skillgroup 1 ou /skillgroup 2.",
-            "Invalid group. Use /skillgroup 1 or /skillgroup 2.");
+            "Grupo inválido. Escolhe o Grupo 1 ou o Grupo 2.",
+            "Invalid group. Pick Group 1 or Group 2.");
 
         public static readonly Text SkillGroupDone = new("commands.skill-group-done",
-            "Caminho escolhido! Abre a janela de Habilidades (K) e começa a subir as tuas habilidades.",
-            "Skill path chosen! Open the Skills window (K) and start levelling up your skills.");
+            "Caminho escolhido! Abre a janela de Habilidades e começa a subir as tuas habilidades.",
+            "Skill path chosen! Open the Skills window and start levelling up your skills.");
 
         public static readonly Text CostumeHeader = new("commands.costume-header",
             "Trajes vestidos:",

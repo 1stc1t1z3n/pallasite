@@ -171,7 +171,9 @@ public partial class PlayerEntity
         try
         {
             if (Skills is not PlayerSkills skills) return;
-            if (first != 0 && Map?.GetEntity(first) is { } main) skills.HitWithSkill(skill, main, byShot: true);
+            var main = first == 0 ? null : Map?.GetEntity(first);
+            if ((main is null && _addedFlyTargets.Count == 0) || !skills.TakeShot(skill)) return; // no target or no shot left: nothing counted
+            if (main is not null) skills.HitWithSkill(skill, main, byShot: true);
             // the extra targets only for a skill whose data has a formula for them, as many as it gives
             var extra = _addedFlyTargets.Count == 0 ? 0 : Math.Min(_addedFlyTargets.Count, skills.ExtraTargetsAllowed(skill));
             for (var i = 0; i < extra; i++)
@@ -184,6 +186,9 @@ public partial class PlayerEntity
             _addedFlyTargets.Clear();
         }
     }
+
+    /// <summary>The target a skill's shots keep is left by the cast's last shot or the end of its window, so a plain arrow never flies at it unnamed</summary>
+    private bool _flyTargetKept;
 
     private readonly List<uint> _addedFlyTargets = [];
     private const int MaxFlyTargets = 32;

@@ -128,6 +128,24 @@ public sealed class CrackedClapperQuestTests
         s.Player.Inventory.Items.Should().Contain(i => i.ItemId == CrackedClapper.LongSword);
     }
 
+    [Fact]
+    public async Task AStackDraggedWithACountOfOne_GivesWhatTheStepLacks_InOneGoAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+
+        await HandOverAsync(server, s, 8, 1, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be("done");
+        s.Quest.State.GetFlag("claws").Should().Be(5);
+        Claws(s.Player).Should().Be(3, "of the eight, five were lacking and the stack keeps the rest");
+    }
+
     [Theory]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapper.Dagger, false)]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapper.LongBow, true)]
