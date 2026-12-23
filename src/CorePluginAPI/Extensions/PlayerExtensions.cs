@@ -257,6 +257,13 @@ public static class PlayerExtensions
             player.SendChatInfo(text.Format(player.Language));
         }
 
+        /// <summary>The arguments of the text as an array (a <c>params object[]</c> passed on): never taken for one argument</summary>
+        public void SendText(Text text, object?[] args)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            player.SendChatInfo(text.Format(player.Language, args));
+        }
+
         public void SendText<T0>(Text text, T0 arg0)
         {
             ArgumentNullException.ThrowIfNull(text);

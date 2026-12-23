@@ -906,6 +906,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _takesPartUntil = TimeSpan.MinValue;
     private bool _toldNotTakingPart;
 
+    // Until when the time without taking part is not told: it counts from coming to this map or copy, or joining the party. He shares nothing meanwhile
+    private TimeSpan _arrivedUntil = TimeSpan.MinValue;
+
+    /// <summary>He came to this map or copy, or joined the party, now: "you have not taken part for two minutes" cannot be true before the two minutes pass</summary>
+    internal void JustArrived() => _arrivedUntil = HitClock + TimeSpan.FromSeconds(_rates.PartyTakePartSeconds);
+
     /// <summary>
     /// The player did something that takes part in a fight: it counts for <paramref name="seconds"/> (the setting by default), or the
     /// time it already had if that is later. Tick only, no allocation
@@ -929,6 +935,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void ForgetTakingPart()
     {
         _takesPartUntil = TimeSpan.MinValue;
+        _arrivedUntil = TimeSpan.MinValue;
         _toldNotTakingPart = false;
     }
 
@@ -961,7 +968,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 >= PartyExperience.Range) continue;
             if (!other.IsTakingPart)
             {
-                if (!other._toldNotTakingPart)
+                if (!other._toldNotTakingPart && HitClock > other._arrivedUntil)
                 {
                     other._toldNotTakingPart = true; // once, until it takes part again
                     other.SendText(Texts.Party.NotTakingPart, _rates.PartyTakePartSeconds / 60);
@@ -2010,6 +2017,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void SetParty(PartyData? party)
     {
+        if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
     }
 

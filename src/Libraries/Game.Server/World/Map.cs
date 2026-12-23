@@ -152,6 +152,24 @@ public class Map : IMap, IMovementTerrain
     internal MonsterEntity? SpawnMonster(uint vnum, int x, int y) =>
         TrySpawnMonster(vnum, new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y }, out var monster) ? monster : null;
 
+    /// <summary>
+    /// Whether a monster put at (x, y) (corner of the map, units of 100) can find free ground: a cell of the square its draw covers
+    /// that is not blocked, an object or no-PvP ground
+    /// </summary>
+    internal bool HasFreeGroundNear(int x, int y)
+    {
+        for (var dx = -SPAWN_BASE_OFFSET; dx < SPAWN_BASE_OFFSET; dx++)
+        {
+            for (var dy = -SPAWN_BASE_OFFSET; dy < SPAWN_BASE_OFFSET; dy++)
+            {
+                var (px, py) = ((int)Position.X + (x + dx) * SPAWN_POSITION_MULTIPLIER, (int)Position.Y + (y + dy) * SPAWN_POSITION_MULTIPLIER);
+                if (IsPositionInside(px, py) && !IsAttr(new Coordinates((uint)px, (uint)py), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP)) return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
     internal int PlayerCount { get; private set; }
 

@@ -117,31 +117,15 @@ public sealed class DungeonPrizeTests
     }
 
     [Fact]
-    public async Task AClaimThatKeepsFailing_IsTriedThreeTimes_ThenTheServerStopsTryingAsync()
+    public void AnOwedWin_IsAskedEverySecond_UntilTheTriesOfItsClaimAreUsed_ThenOnceAMinute()
     {
-        var budget = new ClaimBudget(3);
-        var (tries, thrown, last) = (0, 0, 0);
-        for (var i = 0; i < 10; i++)
-        {
-            if (await budget.RunAsync(() =>
-                {
-                    tries++;
-                    throw new InvalidOperationException("the database is not there");
-                }, _ => thrown++)) last = i;
-        }
+        var owed = new DungeonManager.Owed(null!, 1, default);
 
-        (tries, thrown, last).Should().Be((3, 3, 2), "three tries, the third one is the last");
-        budget.Exhausted.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task AClaimThatSucceeds_UsesNoTriesAsync()
-    {
-        var budget = new ClaimBudget(1);
-
-        (await budget.RunAsync(() => Task.FromResult(false), _ => { })).Should().BeFalse();
-
-        budget.Failures.Should().Be(0);
+        owed.Retry(3).Should().Be(TimeSpan.FromSeconds(1));
+        owed.Failures = 2;
+        owed.Retry(3).Should().Be(TimeSpan.FromSeconds(1), "one try is left");
+        owed.Failures = 3;
+        owed.Retry(3).Should().Be(TimeSpan.FromSeconds(60), "the server stops asking every second");
     }
 
     [Fact]
