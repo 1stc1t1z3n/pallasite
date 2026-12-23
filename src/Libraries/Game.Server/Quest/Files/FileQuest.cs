@@ -25,15 +25,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             RegisterNpcClickEvent(name, definition.Npcs[name], (_, _) => TalkAsync(), _ => Answers(name));
         }
 
-        if (definition.KillIds.Count > 0) RegisterEvent(QuestEventKind.Kill, KillAsync, e => definition.KillIds.Contains(e.Id));
-        if (definition.Steps.Any(s => s.Parts.Any(i => i.Kind == StepKind.Duel))) RegisterEvent(QuestEventKind.DuelEnd, DuelAsync, e => e.Other is not null);
         foreach (var step in definition.Steps)
         {
-            foreach (var part in step.Parts.Where(p => p.Kind == StepKind.Deliver))
-            {
-                RegisterNpcGiveEvent(part.Npc!, definition.Npcs[part.Npc!], (_, item, _) => HandOverAsync(step, part, item),
-                    (_, item, _) => State.Name == step.Id && item.ItemId == part.Item && State.GetFlag(part.Flag) < part.Count); // only the item the step still wants: the NPC's own work (refining) goes on for the others
-            }
+            foreach (var part in step.Parts) StepKinds.Of(part.Kind).Register(this, step, part);
 
             foreach (var drop in step.Drops)
             {
@@ -42,6 +36,15 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             }
         }
     }
+
+    internal QuestState Progress => State;
+
+    internal IPlayerEntity Who => Player;
+
+    internal void OnEvent(QuestEventKind kind, Func<QuestEventArgs, Task> callback, Func<QuestEventArgs, bool> condition) => RegisterEvent(kind, callback, condition);
+
+    internal void OnGive(string npc, Func<IPlayerEntity, ItemInstance, byte, Task> callback, Func<IPlayerEntity, ItemInstance, byte, bool> condition) =>
+        RegisterNpcGiveEvent(npc, definition.Npcs[npc], callback, condition);
 
     private StepDef? Active => definition.StepNamed(State.Name);
 
@@ -78,11 +81,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         }
     }
 
-    /// <summary>Whether a kill of <paramref name="monster"/> counts for the kill part: it is asked for, or it is in the entry chosen by level (the flag <c>kind</c>)</summary>
-    private bool Counts(StepDef part, uint monster) =>
-        part.Levels.Length == 0 ? Array.IndexOf(part.Monsters, monster) >= 0 : part.Levels.FirstOrDefault(l => l.Monsters[0] == (uint)State.GetFlag("kind"))?.Monsters.Contains(monster) == true;
-
-    private static bool Counts(StepDef part) => part.Kind is StepKind.Kill or StepKind.Deliver;
+    private static bool Counts(StepDef part) => StepKinds.Of(part.Kind).Counts;
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
 
@@ -94,36 +93,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         return true;
     }
 
-    private Task KillAsync(QuestEventArgs e)
-    {
-        if (Active is not { } step) return Task.CompletedTask;
-        foreach (var part in step.Parts)
-        {
-            if (part.Kind != StepKind.Kill || e.Called && !part.Called || !Counts(part, e.Id)) continue;
-            if (State.GetFlag(part.Flag) < part.Count) State.AddFlag(part.Flag, 1);
-        }
-
-        return Task.CompletedTask;
-    }
-
-    private Task DuelAsync(QuestEventArgs e)
-    {
-        if (Active is not { } step) return Task.CompletedTask;
-        foreach (var part in step.Parts)
-        {
-            if (part.Kind != StepKind.Duel || State.GetFlag(part.Flag) != 0) continue;
-            if (e.Other!.Player.Level >= part.OpponentLevel && (!part.OtherAccount || e.Other.Player.AccountId != Player.Player.AccountId)) State.SetFlag(part.Flag, 1);
-        }
-
-        return Task.CompletedTask;
-    }
-
     /// <summary>
     /// An item dragged onto the NPC. The client drags a stack with a count of 1, so what is taken is what the step still lacks from that stack, whatever count the
     /// packet carried. It is reserved in the counter before the first await, so two handovers at one instant cannot take more than the step asks, and given
     /// back if the take is refused. What was not needed stays in the bag
     /// </summary>
-    private async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
+    internal async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
     {
         var take = Math.Min((int)item.Count, part.Count - State.GetFlag(part.Flag));
         if (take <= 0)
