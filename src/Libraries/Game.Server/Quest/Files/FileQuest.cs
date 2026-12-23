@@ -118,11 +118,14 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         ? Math.Min(part.Count, State.GetFlag(part.Flag) + Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count))
         : Done(part);
 
-    private int Done(StepDef part) => StepKinds.Of(part.Kind).Instant ? 1 : Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
+    /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
+    private bool Open(StepDef part) => part.Kind != StepKind.Talk && Done(part) < Total(part);
+
+    private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
 
     private bool Finished(StepDef step)
     {
-        foreach (var part in step.Parts) if (Done(part) < Total(part)) return false;
+        foreach (var part in step.Parts) if (Open(part)) return false;
         return true;
     }
 
@@ -187,13 +190,22 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         await SayPagesAsync(start.Pages, level is null ? [] : [Say(level.Text)]);
     }
 
+    /// <summary>A key ending in <c>.{map}</c> is the text of the map the player is on, or the key without it where the map has none</summary>
+    private string Mapped(string key)
+    {
+        if (!key.EndsWith(MapKey.Suffix, StringComparison.Ordinal)) return key;
+        var plain = key[..^MapKey.Suffix.Length];
+        var onMap = $"{plain}.{Player.Map?.Name}";
+        return Files?.Find(State.QuestId, onMap) is not null ? onMap : plain;
+    }
+
     /// <summary>The pages one after the other, the player pressing Next between them</summary>
     private async Task SayPagesAsync(string[][] pages, params object[] args)
     {
         for (var i = 0; i < pages.Length; i++)
         {
             if (i > 0) await NextAsync();
-            foreach (var key in pages[i]) Line(key, args);
+            foreach (var key in pages[i]) Line(Mapped(key), args);
         }
     }
 
@@ -202,7 +214,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var undone = false;
         foreach (var part in step.Parts)
         {
-            if (Done(part) >= Total(part)) continue;
+            if (!Open(part)) continue;
             undone = true;
             if (Counts(part)) { if (part.Left is not null) Line(part.Left, part.Count - State.GetFlag(part.Flag)); }
             else if (part.Missing is not null) Line(part.Missing);
@@ -211,6 +223,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         if (undone)
         {
             foreach (var key in step.Reminder) Line(key);
+            if (step.Where is { } where) Line(Mapped(where));
             return;
         }
 
@@ -225,13 +238,15 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             alongside += () => (Player as PlayerEntity)?.ServerFlags?.Add(name); // in the unit of the reward: both are written, or neither
         }
 
-        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null, alongside);
+        var gives = !last && step.Gives.Length > 0 ? new QuestReward(Items: GivenOf(step.Gives)) : null;
+        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : gives, alongside);
         if (paid == QuestRewardResult.Granted)
         {
             if (last && definition.Reward?.Notice is { } notice) Ring(notice);
             if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
+            else if (!last) await SayPagesAsync(step.Pages);
         }
-        else if (paid != QuestRewardResult.WrongState && definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy); // a second click after the paid reward says nothing
+        else if (paid != QuestRewardResult.WrongState && (last ? definition.Reward?.Full : step.Full) is { } full && (last ? definition.Reward?.Busy : step.Busy) is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy); // a second click after the paid reward says nothing
     }
 
     /// <summary>The players of the map read it, each in his language; the ones of the same minute after the first are counted, not announced</summary>
@@ -252,18 +267,24 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     private QuestReward? RewardOf(RewardDef? reward)
     {
         if (reward is null) return null;
+        var items = GivenOf(reward.Items);
+        var experience = reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)reward.PercentOfMissing / 100) : reward.Experience;
+        return new QuestReward(reward.Yang, experience, items);
+    }
+
+    private List<QuestRewardItem> GivenOf(ItemDef[] defs)
+    {
         var job = Player.Player.PlayerClass.GetClass();
         var path = Player.Player.SkillGroup;
-        var items = new List<QuestRewardItem>(reward.Items.Length);
-        foreach (var item in reward.Items)
+        var items = new List<QuestRewardItem>(defs.Length);
+        foreach (var item in defs)
         {
             if (item.Classes.Length > 0 && Array.IndexOf(item.Classes, ClassName(job)) < 0) continue;
             if (item.Paths.Length > 0 && Array.IndexOf(item.Paths, PathName(path)) < 0) continue;
             items.Add(new QuestRewardItem(item.Item, item.Count));
         }
 
-        var experience = reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)reward.PercentOfMissing / 100) : reward.Experience;
-        return new QuestReward(reward.Yang, experience, items);
+        return items;
     }
 
     private static string ClassName(EPlayerClass job) => job switch

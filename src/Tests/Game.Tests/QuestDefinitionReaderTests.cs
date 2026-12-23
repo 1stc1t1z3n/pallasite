@@ -217,4 +217,37 @@ public class QuestDefinitionReaderTests
         d.Should().BeNull();
         faults.Should().Contain(x => x.Code == "missing_field");
     }
+
+    private const string Talk = """
+        { "format": 1, "id": "q_talk", "npcs": { "boss": 20355, "guard": 20354 }, "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "meet", "kind": "talk", "turnIn": { "npc": "guard" }, "shows": { "text": "g.step", "kind": "person" }, "gives": [{ "item": 27001, "count": 5 }],
+              "pages": [["g.1", "where.{map}"]], "full": "full", "busy": "busy" },
+            { "id": "hunt", "kind": "kill", "monsters": [101], "count": 3, "turnIn": { "npc": "guard", "text": "g.step" }, "left": "left", "where": "where.{map}",
+              "shows": { "text": "w.step", "kind": "monster" } }],
+          "reward": { "yang": 5, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void ATalkStep_GivesAndSaysWhenTheNpcTakesItIn_AndAMapKeyNeedsOnlyItsPlainText()
+    {
+        var (d, faults) = Read(Talk, "q_talk.quest.json");
+
+        faults.Should().BeEmpty();
+        var meet = d!.Steps[0];
+        (meet.Kind, meet.Gives.Single().Item, meet.Gives.Single().Count, meet.Pages.Single().Length).Should().Be((StepKind.Talk, 27001u, (byte)5, 2));
+        d.Steps[1].Where.Should().Be("where.{map}");
+        d.TextKeys.Should().Contain(["where", "g.1"]).And.NotContain("where.{map}");
+    }
+
+    [Theory]
+    [InlineData("\"left\": \"left\", ", "\"left\": \"left\", \"gives\": [{ \"item\": 27001 }], \"full\": \"full\", \"busy\": \"busy\", ")] // the last step gives: the reward does
+    [InlineData("[\"g.1\", \"where.{map}\"]], \"full\": \"full\", \"busy\": \"busy\" }", "[\"g.1\", \"where.{map}\"]] }")] // gives without full and busy
+    public void ABadTalkOrGives_IsAFault(string from, string to)
+    {
+        var (d, faults) = Read(Talk.Replace(from, to, StringComparison.Ordinal), "q_talk.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().NotBeEmpty();
+    }
 }

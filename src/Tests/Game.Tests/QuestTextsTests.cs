@@ -270,4 +270,38 @@ public class QuestTextsTests
 
         load.Should().NotThrow();
     }
+
+    [Fact]
+    public void ATextWithMarks_IsShownPlainWithTheNames_AndKeepsItsPiecesForTheWindow()
+    {
+        var texts = Texts(strict: true);
+        texts.Load(File(("hunt", "Abate *{0}* {monster:106|Lobos}.", "Slay *{0}* {monster:106|Wolves}.")));
+
+        texts.Say("sino_01", "hunt", Language.Pt, [20]).Should().Be("Abate 20 Lobos.");
+        texts.Say("sino_01", "hunt", Language.En, [20]).Should().Be("Slay 20 Wolves.");
+        texts.Pieces("sino_01", "hunt", Language.En).Should().NotBeNull();
+        texts.Find("sino_01", "hunt").Should().NotBeNull("the key exists for a quest that asks whether it has the text");
+    }
+
+    [Theory]
+    [InlineData("Abate {monster:abc}.", "Slay {monster:106}.")]
+    [InlineData("Abate {monster:106}.", "Slay.")]
+    [InlineData("Abate *{monster:106}.", "Slay *{monster:106}.")]
+    [InlineData("Escreve /skills.", "Type {key:skills}.")]
+    [InlineData("Abate {monster:106} [x].", "Slay {monster:106}.")]
+    public void ATextWithMarksThatBreaksARule_StopsTheStart(string pt, string en)
+    {
+        var load = () => Texts(strict: true).Load(File(("line", pt, en)));
+        load.Should().Throw<FatalLoadException>();
+    }
+
+    [Fact]
+    public void ATextWithMarks_IsMeasuredAsItIsShown_NotAsItIsWritten()
+    {
+        var texts = Texts(strict: true);
+        // written: 47 characters of marks, shown: far fewer; a long line of marks is within the limit of 50 when it shows less
+        texts.Load(File(("line", "{monster:106|Lobo} {item:70038|Capa} {key:skills|Magias}", "{monster:106|Wolf} {item:70038|Cape} {key:skills|Skills}")));
+        var tooLong = () => Texts(strict: true).Load(File(("line", new string('a', 45) + "{monster:106}", new string('a', 45) + "{monster:106}")));
+        tooLong.Should().Throw<FatalLoadException>("a monster counts as the longest name of its kind");
+    }
 }

@@ -4,6 +4,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
@@ -26,14 +27,11 @@ public sealed class NewcomerQuestTests
 
     private static TestServer NewServer()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
-        var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests", "sino_01.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [171], // the dog of every second pack: the same to the eye, it counts too
         };
     }
@@ -48,8 +46,8 @@ public sealed class NewcomerQuestTests
     {
         var (bot, _) = await server.EnterGameAsync("recemchegado", "Recem", ct);
         var player = server.Player("Recem");
-        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, NewcomerQuest.Captain);
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Newcomer.Captain);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
         return (bot, captain, guard);
@@ -60,7 +58,7 @@ public sealed class NewcomerQuestTests
         var player = server.Player("Recem");
         for (var i = 0; i < count; i++)
         {
-            var dog = server.SpawnMonster(i % 2 == 0 ? NewcomerQuest.WildDog : 171, player.PositionX, player.PositionY + 80);
+            var dog = server.SpawnMonster(i % 2 == 0 ? Newcomer.WildDog : 171, player.PositionX, player.PositionY + 80);
             dog.Called = called;
             await server.OnTheTickAsync(() =>
             {
@@ -75,7 +73,7 @@ public sealed class NewcomerQuestTests
     private static async Task<int> SavedDogsAsync(TestServer server, uint characterId)
     {
         using var scope = server.Services.CreateScope();
-        var saved = (await scope.ServiceProvider.GetRequiredService<IQuestStateRepository>().GetAsync(characterId)).SingleOrDefault(x => x.QuestId == NewcomerQuest.Id);
+        var saved = (await scope.ServiceProvider.GetRequiredService<IQuestStateRepository>().GetAsync(characterId)).SingleOrDefault(x => x.QuestId == Newcomer.Id);
         return saved?.Flags.FirstOrDefault(f => f.Key == "dogs").Value ?? -1;
     }
 
@@ -88,33 +86,24 @@ public sealed class NewcomerQuestTests
         var (bot, captain, guard) = await EnterAsync(server, ct);
         var characterId = server.Player("Recem").Player.Id;
 
-        // the Guard does not talk before the Captain
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Capitão");
-        await bot.ContinueQuestAsync(ct);
+        // the Guard says nothing before the Captain
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await Task.Delay(300, ct);
+        bot.TryTake<QuestScript>(null, out _).Should().BeFalse();
 
-        // the Captain: two pages, then the answer
+        // the Captain: two pages, and the quest begins
         var page = await TalkAsync(bot, captain, ct);
         page.HasNext.Should().BeTrue();
         page.Lines.Should().HaveCount(5);
         await bot.ContinueQuestAsync(ct);
-        page = await bot.ReadQuestAsync(Timeout, ct);
-        page.Choices.Should().Equal("Vou já.", "Agora não.");
-        await bot.AnswerQuestAsync(1, ct); // not now: nothing changes
-        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("O sino espera");
-        await bot.ContinueQuestAsync(ct);
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Capitão", "still the Captain first");
-        await bot.ContinueQuestAsync(ct);
-
-        await TalkAsync(bot, captain, ct);
-        await bot.ContinueQuestAsync(ct);
-        await bot.ReadQuestAsync(Timeout, ct);
-        await bot.AnswerQuestAsync(0, ct); // I am on my way
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.ContinueQuestAsync(ct);
 
         // the Guard: five potions, once
         page = await TalkAsync(bot, guard, ct);
-        page.Text.Should().Contain("Poções Vermelhas").And.Contain("antes de cair", "one line says when to drink");
+        page.Text.Should().Contain("Procura-os", "the Guard says on which side the dogs are");
+        await bot.ContinueQuestAsync(ct);
+        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poções Vermelhas").And.Contain("antes de cair", "one line says when to drink");
         await bot.ContinueQuestAsync(ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
@@ -143,11 +132,10 @@ public sealed class NewcomerQuestTests
 
             player.Player.Gold.Should().Be(goldBefore + 1_000);
             (Total(player) - totalBefore).Should().Be(1_000);
-            (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Boa caça");
-            await bot.ContinueQuestAsync(ct);
+            await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            await Task.Delay(300, ct);
+            bot.TryTake<QuestScript>(null, out _).Should().BeFalse("a quest that is done says nothing");
             player.Player.Gold.Should().Be(goldBefore + 1_000, "the reward is given once");
-            (await TalkAsync(bot, captain, ct)).Text.Should().Contain("sino");
-            await bot.ContinueQuestAsync(ct);
         }
     }
 
@@ -161,8 +149,6 @@ public sealed class NewcomerQuestTests
         await using var _ = bot;
         await TalkAsync(bot, captain, ct);
         await bot.ContinueQuestAsync(ct);
-        await bot.ReadQuestAsync(Timeout, ct);
-        await bot.AnswerQuestAsync(0, ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.ContinueQuestAsync(ct);
 

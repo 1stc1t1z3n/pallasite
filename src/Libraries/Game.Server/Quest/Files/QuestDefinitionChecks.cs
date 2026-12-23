@@ -68,6 +68,7 @@ internal static class QuestDefinitionChecks
                 if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
             }
 
+            for (var i = 0; i < step.Gives.Length; i++) Reward(step.Gives[i].Item, step.Gives[i].Count, $"{at}/gives/{i}");
             if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
             for (var i = 0; i < step.Drops.Length; i++)
             {
@@ -87,7 +88,7 @@ internal static class QuestDefinitionChecks
         if (d.Reward is { } reward)
         {
             if (reward.Yang > limits.MaxYang) Fault("/reward/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
-            if (reward.Items.Length > limits.MaxItemsPerReward) Fault("/reward/items", "over_limit", $"The reward gives {reward.Items.Length} items; Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}.");
+            if (reward.Items.Length > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault("/reward/items", "over_limit", $"The reward gives {reward.Items.Length} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
             if (reward.Experience > limits.MaxExperience) Fault("/reward/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"/reward/items/{i}");
         }

@@ -199,6 +199,7 @@ internal static partial class QuestDefinitionReader
 
             var reward = Reward(o.Object("reward"));
             o.End();
+            if (steps.Count > 0 && steps[^1] is { } lastStep && (lastStep.Gives.Length > 0 || lastStep.Pages.Length > 0)) Error("/steps", "bad_value", "The last step has no 'gives' or 'pages': the reward of the quest says and gives those.");
             if (id is null || start is null || (steps.Count == 0)) return null;
             if (steps[^1].Auto) Error($"/steps/{steps.Count - 1}/auto", "bad_value", "The last step is turned in to its NPC for the reward: it cannot be 'auto'.");
 
@@ -213,8 +214,9 @@ internal static partial class QuestDefinitionReader
         private string? TextKey(string? key, string pointer)
         {
             if (key is null) return null;
-            if (!Key().IsMatch(key)) Error(pointer, "bad_value", $"'{key}' is not a text key (lower case letters, digits, _ and .).");
-            else _keys.Add(key);
+            var plain = key.EndsWith(MapKey.Suffix, StringComparison.Ordinal) ? key[..^MapKey.Suffix.Length] : key; // "x.{map}": a text of each map beside the one for the rest
+            if (!Key().IsMatch(plain)) Error(pointer, "bad_value", $"'{key}' is not a text key (lower case letters, digits, _ and .).");
+            else _keys.Add(plain);
             return key;
         }
 
@@ -338,7 +340,7 @@ internal static partial class QuestDefinitionReader
             if (turnIn is not null)
             {
                 npc = NpcName(turnIn.Str("npc", true), $"{turnIn.Pointer}/npc");
-                back = TextKey(turnIn.Str("text", !string.Equals(kindName, "deliver", StringComparison.Ordinal)), $"{turnIn.Pointer}/text"); // the line of the panel when the step is done: go back to him
+                back = TextKey(turnIn.Str("text", kindName is not ("deliver" or "talk")), $"{turnIn.Pointer}/text"); // the line of the panel when the step is done: go back to him
                 turnIn.End();
             }
 
@@ -347,6 +349,12 @@ internal static partial class QuestDefinitionReader
 
             if (top && turnIn is null) Error(pointer, "missing_field", "A top-level step needs 'turnIn'.");
             if (!top && turnIn is not null) Error($"{pointer}/turnIn", "unknown_field", "Only a top-level step has 'turnIn'.");
+            var where = TextKey(o.Str("where"), $"{pointer}/where");
+            var gives = top ? ItemDefs(o, "gives").ToArray() : [];
+            var stepPages = top ? Pages(o, "pages") : [];
+            var stepFull = top ? TextKey(o.Str("full"), $"{pointer}/full") : null;
+            var stepBusy = top ? TextKey(o.Str("busy"), $"{pointer}/busy") : null;
+            if (gives.Length > 0 && (stepFull is null || stepBusy is null)) Error(pointer, "missing_field", "A step that gives items needs 'full' and 'busy'.");
             var left = TextKey(o.Str("left"), $"{pointer}/left");
             var missing = TextKey(o.Str("missing"), $"{pointer}/missing");
             var auto = o.Flag("auto", false);
@@ -365,7 +373,7 @@ internal static partial class QuestDefinitionReader
                     var called = o.Flag("called", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -374,7 +382,7 @@ internal static partial class QuestDefinitionReader
                     var other = o.Flag("otherAccount", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -384,23 +392,7 @@ internal static partial class QuestDefinitionReader
                     var wanted = o.Int("count", 1, 1000, true) ?? 1;
                     if (usable && receiver is not null)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
-                    }
-
-                    break;
-                case "partyKill":
-                    var partyMonsters = Monsters(o, pointer);
-                    var members = o.Int("members", 2, 8) ?? 2;
-                    if (usable)
-                    {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
-                    }
-
-                    break;
-                case "talk":
-                    if (usable)
-                    {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Back = back, Shows = shows, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
                     }
 
                     break;
@@ -420,7 +412,24 @@ internal static partial class QuestDefinitionReader
 
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Steps = [.. inner], Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Steps = [.. inner], Drops = drops };
+                    }
+
+                    break;
+                case "partyKill":
+                    var partyMonsters = Monsters(o, pointer);
+                    var members = o.Int("members", 2, 8) ?? 2;
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
+                    }
+
+                    break;
+                case "talk":
+                    if (!top) Error(pointer, "bad_value", "'talk' is a top-level step.");
+                    if (usable && top)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
                     }
 
                     break;
@@ -559,6 +568,30 @@ internal static partial class QuestDefinitionReader
             return [.. words];
         }
 
+        private List<ItemDef> ItemDefs(Obj o, string name)
+        {
+            var items = new List<ItemDef>();
+            if (o.Array(name) is not { } list) return items;
+            var i = 0;
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object)
+                {
+                    var io = new Obj(this, item, $"{o.Pointer}/{name}/{i}");
+                    var vnum = io.Int("item", 1, int.MaxValue, true);
+                    var count = io.Int("count", 1, 200) ?? 1;
+                    var classes = Words(io, "classes", "warrior", "ninja", "sura", "shaman");
+                    var paths = Words(io, "paths", "a", "b", "none");
+                    io.End();
+                    if (vnum is { } v) items.Add(new ItemDef((uint)v, (byte)count, classes, paths));
+                }
+                else Error($"{o.Pointer}/{name}/{i}", "bad_value", "An item is an object.");
+                i++;
+            }
+
+            return items;
+        }
+
         private RewardDef? Reward(Obj? o)
         {
             if (o is null) return null;
@@ -573,26 +606,7 @@ internal static partial class QuestDefinitionReader
                 x.End();
             }
 
-            var items = new List<ItemDef>();
-            if (o.Array("items") is { } list)
-            {
-                var i = 0;
-                foreach (var item in list.EnumerateArray())
-                {
-                    if (item.ValueKind == JsonValueKind.Object)
-                    {
-                        var io = new Obj(this, item, $"{o.Pointer}/items/{i}");
-                        var vnum = io.Int("item", 1, int.MaxValue, true);
-                        var count = io.Int("count", 1, 200) ?? 1;
-                        var classes = Words(io, "classes", "warrior", "ninja", "sura", "shaman");
-                        var paths = Words(io, "paths", "a", "b", "none");
-                        io.End();
-                        if (vnum is { } v) items.Add(new ItemDef((uint)v, (byte)count, classes, paths));
-                    }
-                    else Error($"{o.Pointer}/items/{i}", "bad_value", "An item of a reward is an object.");
-                    i++;
-                }
-            }
+            var items = ItemDefs(o, "items");
 
             var pages = Pages(o, "pages");
             var serverFlag = o.Str("serverFlag");

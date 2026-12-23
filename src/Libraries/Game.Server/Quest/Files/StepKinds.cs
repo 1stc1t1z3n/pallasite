@@ -14,9 +14,6 @@ internal interface IQuestStepKind
     /// <summary>Whether the step's flag is a count up to <see cref="StepDef.Count"/>; otherwise it is 0 or 1</summary>
     bool Counts { get; }
 
-    /// <summary>Whether the step is done as soon as it is the quest's: a conversation (<c>talk</c>) has nothing to wait for</summary>
-    bool Instant => false;
-
     /// <summary>Called once for each part of each step, when the quest is set up for a player</summary>
     void Register(FileQuest quest, StepDef step, StepDef part);
 }
@@ -28,7 +25,6 @@ internal static class StepKinds
     private static readonly DeliverStep Deliver = new();
     private static readonly AllStep All = new();
     private static readonly PartyKillStep PartyKill = new();
-    private static readonly TalkStep Talk = new();
 
     public static IQuestStepKind Of(StepKind kind) => kind switch
     {
@@ -36,7 +32,6 @@ internal static class StepKinds
         StepKind.Duel => Duel,
         StepKind.Deliver => Deliver,
         StepKind.PartyKill => PartyKill,
-        StepKind.Talk => Talk,
         _ => All,
     };
 }
@@ -96,18 +91,6 @@ internal sealed class DeliverStep : IQuestStepKind
     public void Register(FileQuest quest, StepDef step, StepDef part) =>
         quest.OnGive(part.Npc!, (_, item, _) => quest.HandOverAsync(step, part, item),
             (_, item, _) => quest.Progress.Name == step.Id && item.ItemId == part.Item && quest.Progress.GetFlag(part.Flag) < part.Count);
-}
-
-/// <summary>A conversation: the step has nothing to count, it is done when the player talks to the NPC of its turn-in</summary>
-internal sealed class TalkStep : IQuestStepKind
-{
-    public bool Counts => false;
-
-    public bool Instant => true;
-
-    public void Register(FileQuest quest, StepDef step, StepDef part)
-    {
-    }
 }
 
 /// <summary>

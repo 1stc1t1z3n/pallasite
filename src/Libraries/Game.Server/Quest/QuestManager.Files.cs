@@ -223,7 +223,7 @@ internal sealed partial class QuestManager
     }
 
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
-        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
+        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
 
     private void RegisterDefinition(QuestDefinition definition)
     {

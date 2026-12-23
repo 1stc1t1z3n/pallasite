@@ -212,7 +212,7 @@ Two blocks are not written as text: **what is asked** (from the steps) and **the
 
 The marks were worked out with the art director (the window's needs, not its look).
 
-**The packet of the window (server to client, header `0xEE`; the same `0xED` ask opens both).** One per page shown or changed: quest index(2), quest id (text 33), state(1: 0 offered, 1 running, 2 ready), page(1), pages(1), level asked(2, 0 none), title(text 33), speaker(text 33), body (length 2 + UTF-8 bytes with the marks as tokens: `0x01` kind(1) id(4) words(len 1 + bytes) `0x02`, `0x03` strong on/off, `0x04` paragraph; kinds item 1, monster 2, npc 3, place 4, count 5, key 7), steps (count 0..6; per step kind(1), done(2), total(2), text(33), sub(33)), prizes: experience(4), yang(4), choose(1), count(1, 0..6), per item vnum(4), count(2), fits(1), classes mask(1), paths mask(1). The client has the names of items and monsters by vnum, so `words` is empty for them; for the other kinds the server fills `words` in the player's language. There is no new answer packet: Accept is answer 0 of the page, Not now answer 1, Take the reward answer 0 of the turn-in page, and a chosen prize is its index in the `choose` list; an index not offered is ignored.
+**The packet of the window (server to client, header `0xEE`; the same `0xED` ask opens both).** One per page shown or changed: quest index(2), state(1: 0 offered, 1 running, 2 ready), page(1), pages(1), quest id (text 33), level asked(2, 0 none), title(text 33), speaker(text 33), body (length 2 + UTF-8 bytes with the marks as tokens: `0x01` kind(1) id(4) words(len 1 + bytes) `0x02`, `0x03` strong on/off, `0x04` paragraph; kinds item 1, monster 2, npc 3, place 4, count 5, key 7), steps (count 0..6; per step kind(1), done(2), total(2), text(33), sub(33)), prizes: experience(4), yang(4), choose(1), count(1, 0..6), per item vnum(4), count(2), fits(1), classes mask(1), paths mask(1). The client has the names of items and monsters by vnum, so `words` is empty for them; for the other kinds the server fills `words` in the player's language. There is no new answer packet: Accept is answer 0 of the page, Not now answer 1, Take the reward answer 0 of the turn-in page, and a chosen prize is its index in the `choose` list; an index not offered is ignored.
 
 ## 6. What stays code
 
@@ -233,3 +233,10 @@ one by one, with their E2E tests unchanged (that is the proof), after a saved st
 - The arrow needs no word in the file: the giver while the quest is offered, the `turnIn` person while it runs.
 - A `deliver` step counts handed over plus carried (at most its total); it is done only when handed over.
 - Other fields: `start.flags` (flags set at the start), `reward.serverFlag` (`{empire}` allowed), `reward.notice` (`text`, `with`; once a minute per map).
+
+## M1 as a file: the `talk` step, items given in the middle, a text for each map
+
+- `talk` (top-level): done by the click that takes it in, on the `turnIn` person. It needs `shows` (kind `person`). It has no `turnIn.text`.
+- A top-level step that is not the last may have `gives` (items, with class and path as in a reward), `pages` (said after the hand-in) and `full`/`busy` (said when the bag has no room or the player is busy; needed with `gives`). The last step has none of these: the reward gives and says them.
+- `where` (any top-level step): a text key said after the `left` line. A key ending in `.{map}` (`guard.where.{map}`) is read as `guard.where.<map name>`, and as `guard.where` where the map has no text of its own; only the plain key must exist in the texts. The same key can sit in a page.
+- Not in a file: the "not now" answer of the class quest's first page (the Captain's pages begin the quest), and the lines of a finished quest (a done quest is silent).
