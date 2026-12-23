@@ -135,6 +135,19 @@ public class PolymorphFormTests
     }
 
     [Fact]
+    public void InAForm_TheHorseCanBeGiven_ButNotRidden()
+    {
+        var (world, player, mob) = Fighters();
+        using var _w = world;
+        player.StaffForm(mob.EntityClass);
+
+        player.GiveHorse(25);
+
+        player.Player.HorseLevel.Should().Be(25, "getting the first horse is allowed in a form");
+        player.GetOnHorse().Should().Be(Pallasite.Game.Texts.Polymorph.NotNow, "riding is not");
+    }
+
+    [Fact]
     public void InAForm_NoMounting()
     {
         var (world, player, mob) = Fighters();

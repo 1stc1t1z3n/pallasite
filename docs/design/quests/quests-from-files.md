@@ -20,6 +20,7 @@ One quest = two files with the same id, side by side:
 A definition of the realm with the same id **replaces the whole shipped definition** (no merging of steps); texts stay layered per key, as now.
 
 - **Id**: lower case letters, digits and `_`, up to 32 (`sino_06`). Never reused for another quest. There is no rename of a quest in the first format (the `replaces` of the texts stays, for the old ids of the saved states).
+- **Fixed text keys.** `title`, `counter` and `letter.<step id>` are the names the quest page reads; a definition does not name them (there is no `title` field). `repeat` is written only when it is not `once`, and `enabled` only when it is `false`: the defaults are left out.
 - **Off without deleting**: `"enabled": false` (default true) switches the quest off and keeps the saved states of its players; it is also the way to withdraw a
   shipped quest (a realm file with the same id and `enabled: false`).
 - **Step id**: same alphabet, up to 24. It is the name of the state saved for the player, so it is part of the format and never changes
@@ -65,6 +66,7 @@ and keep the limits of the writing guide (line 50, button 30, `.step` 32, counte
 |---|---|
 | `npc` | name from `npcs`: the NPC whose click begins it (one or more names) |
 | `level` | `min`, `max` (both optional); `tooLow`: a text key shown under `min` (nothing starts) |
+| `pages` | what is said when it begins: a list of pages, a page is one text key or a list of keys (at most 6 lines), the player pressing Next between pages. **The offer is not a step**: nothing is saved until he accepts, and the first step is the one he is in after it |
 | `empires` | list of 1 to 3; empty: any |
 | `classes` | `warrior`, `ninja`, `sura`, `shaman`; empty: any |
 | `after` | quest ids that must be `done` |
@@ -84,7 +86,7 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 |---|---|---|
 | `talk` | `npc`, `pages`, optional `choices` | the pages were read (and the choice made) |
 | `kill` | `monsters` (kinds that count together, on top of `Game:Quests:SameMonster`), `count`, `own` (only his own kills; default: party mates in range count), `called` (count the monsters a boss called; default false), `party` (`{ "min": 2 }`: at least so many take part) | `count` kills |
-| `deliver` | `npc`, `item`, `count` | that many of the item were dragged onto the NPC (taken by the server's own count, a partial handover is kept) |
+| `deliver` | `npc`, `item`, `count` | that many of the item were dragged onto the NPC. The client drags a stack with a count of 1, so the server takes **what the step still lacks from that stack**, `min(stack, lacking)`, whatever count the packet carried; the amount is reserved in the counter before the first await and given back if the take is refused (one write unit) |
 | `duel` | `opponentLevel`, `otherAccount` | a duel ended against such a player (won or lost) |
 | `arrive` | `place`, `radius` | he stands at the place (a name, see below) |
 | `level` | `min` | he reached it |
@@ -100,7 +102,7 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
   no number); `arrow` is an NPC name or a place name. This is what the quest page (`QuestSteps`) and the arrow take, so no quest writes it in code.
 - **Dialog pages**: a text key is **one line** (as today: one key per line, layered per key). `pages` is a list of pages, and a page is one key or a list of keys (`["smith.1", "smith.2"]`: the lines of one window, at most 6). The check counts the letters of each line (50) and the lines of each page. A page with choices is `{ "text": key, "choices": [{ "text": key, "set": { "path": 1 } }] }`. A page that is
   too long for one window is split by the server at `[ENTER]` as today.
-- `turnIn` on a step: the NPC and the pages where it is handed in, and `left` (a text with `{0}` = what is left) when it is not done yet.
+- `turnIn` on a top-level step is only `{ "npc": name }`: who takes the step in. What is said while a part is not done is **on the part**, which knows what it counts: `left` on a `kill` or `deliver` (a text with `{0}` = what is left) and `missing` on a part with no count (a duel). They are said in the order of the parts.
 
 ### 2.3 Rewards (`reward`, and on any step the same object)
 
@@ -111,7 +113,7 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 | `items` | `{ "item", "count", "classes": [], "paths": [] }`; an item with `classes` (and, for a class that has two ways, `paths`) is paid only to a player of that class and path: M4's weapon is paid by class and path, and the player does not pick. `choose: true` on the list: the player picks one of the items that fit him (the window shows the rest as not for him) |
 | `serverFlag` | `{ "name": "sino_tocado_{empire}", "add": 1 }` (the name must begin with one of `FlagPrefixes`); `{empire}` is his kingdom |
 | `notice` | `{ "text": key, "scope": "map", "perMinute": 1 }`: a line to the players of the map, merged to one per minute |
-| `pages`, `full`, `busy` | the lines said when it is paid, when the bag has no room, and when the reward cannot be written now |
+| `pages`, `full`, `busy` | what is said when it is paid (`pages` is a list of pages exactly as `start.pages`), when the bag has no room, and when the reward cannot be written now |
 
 A quest can pay in the middle (the first quest does), so a reward may be on any step.
 
@@ -136,7 +138,7 @@ A tool or a person writes these files, so everything that gives is limited by op
 |---|---|---|
 | `MaxYang`, `MaxYangDaily` | yang of one reward (once, daily) | 100,000 / 20,000 |
 | `MaxExperiencePercent` | experience of one reward, as a percent of what the player's level needs (once / daily) | 50 / 10 |
-| `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining | 20 |
+| `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining. 200 because a stack of ammunition (arrows) holds 200, and a reward of one full stack must be possible; it also stops a file from giving many stacks of anything | 200 |
 | `MaxItemsPerReward`, `MaxDropPercent`, `MaxFlagAdd` | items of a reward, `drops` percent, one addition to a flag of the server | 6 / 25 / 10 |
 | `MaxDailyYangTotal`, `MaxDailyExperiencePercentTotal` | what **all** the `daily` quests together may give in a day: only a `warning` of the check of the whole folder (there is no total per player and day in the first format) | 50,000 / 25 |
 | `MaxDropsPerStep`, `MaxDropMonsters` | `drops` entries on one step, monsters in one entry | 4 / 20 |
@@ -168,7 +170,7 @@ A step id is never renamed; to drop one the file uses `stateAliases` (the check 
 
 The state of a quest from a file is the same `QuestState` as today: the name is the id of the **top-level step** the player is in (or `""`, `done`, and for a `daily` quest `rest` after the day it was done), and the flags are
 named by the **step's `flag`** (default: the step's id) for counts, and by fixed names for the marks: the choices, `paid_<step>`, the chosen monster (`kind`) and the saved day (`day`). The states a class saves today are the ones the file
-version must load: each quest that moves has a test that loads every state its class can save (name and flags) and plays on from it. The names `""`, `done` and `rest` are reserved, and so is every id that begins with `paid_`; no step has them.
+version must load: each quest that moves has a test that loads every state its class can save (name and flags) and plays on from it. The names `""`, `done`, `rest` and `quest` are reserved, and so is every id that begins with `paid_`; no step has them.
 
 **One rule: the state and the flags of a step change together, in one write unit.** Moving to a step sets the flags the step starts with (its counter at 0, the chosen monster, a mark) in the same call that moves the name (`QuestState.TryTransition(from, to, flags)`): one change is raised, so a reader, a save or a kill that comes in between sees the old step or the new one with its flags, never the new name without its flags. The engine does it for every `start`, step change and reward (`alongside` is the same unit); a limit that would be passed changes nothing. Found by a test that read the state between the two writes of a class that did them one after the other.
 
@@ -186,12 +188,13 @@ A text says what is important by **meaning, never by colour**. The marks are a *
 | `{npc:captain}` | the name of the NPC (a name from `npcs`) | the NPC |
 | `{place:field_edge_1}` | the place's name | the place, in the realm's options |
 | `{count:wolves}` | the number the step `wolves` asks for, so that text and quest cannot disagree | the step |
-| `{command:/pvp}` | what one types in the chat (apart from a key, which follows the player's settings) | one of the commands the server has |
 | `{key:skills}` | a key of the game's settings | one of a closed list |
 | `*word*` | a strong word or number | |
+
+**Numbers are digits in every text** (amounts, levels, times, distances: "Abate 20", "Slay 20"); only the article "um"/"uma" and an idiom stay words. **No text names a command or a key to type**: a player does everything through the interface, and the check refuses a text with a word that begins with `/` and a letter. `{key:skills}` stays for the real keys of the client's settings and shows the player's own key.
 | `{p}` | a new paragraph inside a page (the window wraps by itself and joins the lines of a page with a space; the original client still gets the lines as they are) | |
 
-- **Words of one's own**: `{monster:106|Lobos Cinza}`, `{item:30028|Garras de Lobo}`, `{count:wolves|vinte}`. The name in the data is singular and a sentence may need a plural, and each language has its own text, so each writes its own words. Without them the name from the data is used. The check **warns** when the words and the name have no letters in common (a typo or the wrong thing).
+- **Words of one's own**: `{monster:106|Lobos Cinza}`, `{item:30028|Garras de Lobo}` (a count has none: `{count:wolves}` is always the number the step asks for, in digits). The name in the data is singular and a sentence may need a plural, and each language has its own text, so each writes its own words. Without them the name from the data is used. The check **warns** when the words and the name have no letters in common (a typo or the wrong thing).
 - **An escape**: `{{`, `}}`, `{|}` and `{*}` show `{`, `}`, `|` and `*` as plain signs.
 - **Arguments are read once.** The text is parsed at the start into pieces (text, mark, words); nothing the player or the data sends is ever parsed as a mark, and a name that holds a mark is shown as plain text.
 - **What goes to which client.** To a client that knows our newer packets a mark goes as its **kind and id** (`item`, 70038), so that it draws the colour, the icon, the rarity and the hint itself; to the original client the plain name in the player's language (words of one's own when given), with `*strong*` as the plain text. The limits of letters count the text as shown, with the longest name of the kind; the check does the sum with each language.
@@ -205,11 +208,13 @@ Two blocks are not written as text: **what is asked** (from the steps) and **the
 - **Which answer accepts and which refuses.**
 - **It shows what will be paid.** The packet is built from the same compiled reward that the paying code uses, never from the text, so the window cannot promise something else than what is paid: a test compares the two for each quest.
 
-The first of these, the marks, was worked out with the art director (the window's needs, not its look).
+The marks were worked out with the art director (the window's needs, not its look).
+
+**The packet of the window (server to client, header `0xEE`; the same `0xED` ask opens both).** One per page shown or changed: quest index(2), quest id (text 33), state(1: 0 offered, 1 running, 2 ready), page(1), pages(1), level asked(2, 0 none), title(text 33), speaker(text 33), body (length 2 + UTF-8 bytes with the marks as tokens: `0x01` kind(1) id(4) words(len 1 + bytes) `0x02`, `0x03` strong on/off, `0x04` paragraph; kinds item 1, monster 2, npc 3, place 4, count 5, key 7), steps (count 0..6; per step kind(1), done(2), total(2), text(33), sub(33)), prizes: experience(4), yang(4), choose(1), count(1, 0..6), per item vnum(4), count(2), fits(1), classes mask(1), paths mask(1). The client has the names of items and monsters by vnum, so `words` is empty for them; for the other kinds the server fills `words` in the player's language. There is no new answer packet: Accept is answer 0 of the page, Not now answer 1, Take the reward answer 0 of the turn-in page, and a chosen prize is its index in the `choose` list; an index not offered is ignored.
 
 ## 6. What stays code
 
-A quest that needs more registers its own step kind through the plugin API (`IQuestStepKind`, public; the engine's own kinds sit behind an internal one: a name, the fields it reads from its JSON object, the events it listens to) and is then written in
+A quest that needs more gets its own step kind: the engine's kinds sit behind an **internal** `IQuestStepKind` (a name, the fields it reads from its JSON object, the events it listens to), and it becomes public only when a plugin needs it. Such a quest is then written in
 a file like the others. What does not become a file: the dungeons' own logic (waves, bosses, keys), mini-games, the horse's first quest until the engine can carry it, and any step
 whose rule is a calculation. The reason is the same for all: a file has no loops and no state of its own, so a thing that needs them is a program, and a program has to be reviewed and
 tested as one.

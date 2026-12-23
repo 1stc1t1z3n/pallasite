@@ -38,7 +38,7 @@ public sealed class CrackedClapperQuest(QuestState state, IPlayerEntity player) 
 
     private bool Gathering() => State.Name == "gather" && State.GetFlag("claws") < Needed;
 
-    protected override int? Left => State.Name == "gather" ? Math.Max(0, Needed - State.GetFlag("claws")) : null;
+    protected override IReadOnlyList<QuestStep>? Steps => State.Name == "gather" ? [new(QuestStepKind.Item, "claws.step", Math.Min(Needed, State.GetFlag("claws")), Needed)] : null;
 
     public override void Init()
     {

@@ -23,7 +23,9 @@ public sealed class CaptainsTrialQuest(QuestState state, IPlayerEntity player) :
     private const uint ExperienceReward = 30_000, GoldReward = 12_000;
     private const byte Capes = 5;
 
-    protected override int? Left => State.Name == "run" ? Math.Max(0, Wolves - State.GetFlag("wolves")) : null;
+    protected override IReadOnlyList<QuestStep>? Steps => State.Name == "run"
+        ? [new(QuestStepKind.Duel, "duel.step", State.GetFlag("duel") != 0 ? 1 : 0, 1), new(QuestStepKind.Monster, "wolves.step", Math.Min(Wolves, State.GetFlag("wolves")), Wolves)]
+        : null;
 
     private bool CanStart => Player.Quests.Values.OfType<FallenStoneQuest>().Any(q => q.State.Name == "done");
 

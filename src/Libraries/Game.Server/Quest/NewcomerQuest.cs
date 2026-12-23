@@ -23,6 +23,14 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
     private const byte Potions = 5;
     private const uint ExperienceReward = 1_000, GoldReward = 1_000;
 
+    protected override IReadOnlyList<QuestStep>? Steps => State.Name switch
+    {
+        "talk_guard" => [new(QuestStepKind.Person, "guard.step", 0, 1)],
+        "hunting" when State.GetFlag("dogs") >= Dogs => [new(QuestStepKind.Monster, "dogs.step", Dogs, Dogs), new(QuestStepKind.Person, "guard.step", 0, 1)],
+        "hunting" => [new(QuestStepKind.Monster, "dogs.step", State.GetFlag("dogs"), Dogs)],
+        _ => null,
+    };
+
     protected override uint? ArrowNpc => State.Name switch
     {
         "" => Captain,
@@ -30,8 +38,6 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
         "hunting" when State.GetFlag("dogs") >= Dogs => Guard,
         _ => null,
     };
-
-    protected override int? Left => State.Name == "hunting" ? Math.Max(0, Dogs - State.GetFlag("dogs")) : null;
 
     public override void Init()
     {

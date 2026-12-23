@@ -616,6 +616,18 @@ public sealed class TestServer : IAsyncLifetime
             Values = [0, 100, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData RedPotionMProto = new()
+        {
+            Id = 27002, Name = "Red Potion(M)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [100, 0, 0, 0, 0, 0],
+        };
+
+        private static readonly ItemData BluePotionMProto = new()
+        {
+            Id = 27005, Name = "Blue Potion(M)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 100, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData PrizeBoxProto = new()
         {
             Id = PrizeBox, Name = "Prize Box", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
@@ -663,7 +675,7 @@ public sealed class TestServer : IAsyncLifetime
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,

@@ -160,7 +160,7 @@ The original client has no struct for the packets below, so one that does not kn
 size in the table is not the code's, or a header is used inside a reserved range.
 
 **Rules of every feature that adds packets** (the party finder first, then the market's `docs/design/player-market.md`):
-- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, **0xED to 0xEF stay free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
+- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, 0xED is the quest panel's (`QuestStepsAsk` and `QuestSteps`), **0xEE to 0xEF stay free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
 - **The server sends them only on a connection that already sent one of them.** That is how a client says it knows them: it sends a request first. The original client never does, so it never gets one. The only thing sent without a question is the end of an ask (party finder).
 - The handlers are always registered. With the feature off they answer "closed" (a `Reply` with the code 100), because an unknown header would close the connection.
 - A request that is not valid counts on the abuse counter of the connection, as a dropped packet does; a refusal by the rules does not.
@@ -186,7 +186,9 @@ size in the table is not the code's, or a header is used inside a reserved range
 | 0xEA | server to client | PartyFinderParties | 11 + 221 each, 10 a page | The answer to "parties" | Sent a Get | Reply "closed" |
 | 0xEB | server to client | PartyFinderDrops | 16 + 18 each, 200 a packet | The answer to "drops" | Sent a Get | Reply "closed" |
 | 0xEC | server to client | PartyFinderMine | 17 + 32 each | The answer to "open", "my party" and to an act that worked | Sent a Get or an Act | Reply "closed" |
-| 0xED to 0xEF | reserved | - | - | - | - | Free: no feature may use them without changing this page and the security matrix. |
+| 0xED | client to server | QuestStepsAsk | 2 | Our client asks once after entering the game for the things its quests ask for (QM-12); a second ask does nothing until a login or a warp | It is the request | Nothing: a client that never asks gets nothing |
+| 0xED | server to client | QuestSteps | 6 + 38 each, 6 at most | The things a quest asks for, for the quest panel: when the client asks, when a step or a count changes, at login and after a warp | Sent a QuestStepsAsk | Nothing |
+| 0xEE to 0xEF | reserved | - | - | - | - | Free: no feature may use them without changing this page and the security matrix. |
 | 0xDC | server to client | AttackBroadcast | 33 | On every attack, to every player nearby | **Option `Game:Battle:AttackBroadcast`** (`All` by default, `NewerClients`, `Off`). According to our reading an original client may close the connection on it; a capture decides (S0-02, docs/qa/reference-client-validation.md) | `Game:Battle:AttackBroadcast` |
 | 0xF6 | client to server | CipherHello | 68 | The client asks for the cipher, first thing on a connection (ADR-005) | It is the request | A server with the cipher off closes the connection on it, as on an unknown header |
 | 0xF7 | server to client | CipherAccept | 139 | The answer to CipherHello | Sent a CipherHello | - |
