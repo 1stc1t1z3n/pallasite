@@ -1,4 +1,5 @@
-﻿using Pallasite.API.Game.World;
+﻿using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.World;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.World;
@@ -28,11 +29,13 @@ public class MonsterGroup
     /// <summary>The event that tries the missing members again, 0 when none is pending</summary>
     internal long MembersEventId { get; set; }
 
-    public void TriggerAll(IEntity attacker, MonsterEntity except)
+    /// <summary>One of it was hit: the others get a share of the weight (the leader is the first to join)</summary>
+    public void TriggerAll(IEntity attacker, MonsterEntity except, EDamageType damageType, uint damage)
     {
+        var leaderHit = Monsters.Count > 0 && ReferenceEquals(Monsters[0], except);
         foreach (var monster in Monsters)
         {
-            monster.Trigger(attacker);
+            if (!ReferenceEquals(monster, except)) monster.Trigger(attacker, damageType, damage, leaderHit);
         }
     }
 }
