@@ -38,6 +38,8 @@ internal sealed class PartyFinder
 
     private readonly Dictionary<uint, Listing> _listings = [];
     private readonly Dictionary<uint, Listing> _byLeader = [];
+    private readonly Dictionary<Guid, uint> _byAccount = [];
+    private readonly Dictionary<(EEmpire, ushort), int> _perTarget = [];
     private readonly Dictionary<uint, Ask> _asks = [];
     private readonly Dictionary<Guid, Limits> _accounts = [];
     private readonly Dictionary<(Guid Asker, Guid Leader), long> _pairs = [];
@@ -47,7 +49,8 @@ internal sealed class PartyFinder
     /// <summary>The ready lists, one for each kingdom and target that has a listing: they go with the listings, so they are never more than those</summary>
     private readonly Dictionary<(EEmpire, ushort), List<PartyView>> _pages = [];
 
-    private readonly DateTimeOffset _epoch;
+    private readonly long _start;
+    private IReadOnlyList<FinderTarget> _targets = [];
     private long _nextUpdate, _nextPurge;
 
     private sealed class Listing(uint number, uint leader, Guid account, EEmpire empire, FinderTarget target, long at)
@@ -106,10 +109,13 @@ internal sealed class PartyFinder
         ArgumentNullException.ThrowIfNull(options);
         (_time, _parties, _host, _options, _log) = (time, parties, host, options, log);
         _numbers = numbers ?? (() => BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4)));
-        _epoch = time.GetUtcNow();
+        _start = time.GetTimestamp();
     }
 
     public bool Enabled => _options.Enabled;
+
+    /// <summary>The targets a party may look for, in the order of the window</summary>
+    public IReadOnlyList<FinderTarget> Targets => _targets;
 
     public int Listings => _listings.Count;
 
@@ -117,7 +123,14 @@ internal sealed class PartyFinder
     public (int Listings, int Asks, int Accounts, int Pairs, int Ended, int Tells, int Pages) Sizes =>
         (_listings.Count, _asks.Count, _accounts.Count, _pairs.Count, _ended.Count, _tells.Count, _pages.Count);
 
-    private long Now => (long)(_time.GetUtcNow() - _epoch).TotalMilliseconds;
+    /// <summary>Milliseconds on the monotonic clock: a change of the wall clock moves no lifetime and no limit</summary>
+    private long Now => (long)_time.GetElapsedTime(_start).TotalMilliseconds;
+
+    /// <summary>Makes the catalogue, once the maps are loaded and only when the finder is on: the bosses of the spawn files do not change until a restart</summary>
+    public void Load()
+    {
+        if (Enabled) _targets = _host.Targets();
+    }
 
     private static long Ms(TimeSpan span) => (long)span.TotalMilliseconds;
 
@@ -137,7 +150,7 @@ internal sealed class PartyFinder
     private bool RoomForAccount(Guid account)
     {
         if (_accounts.ContainsKey(account) || _accounts.Count < MaxAccounts) return true;
-        Purge(Now);
+        PurgeFull(Now);
         return _accounts.Count < MaxAccounts;
     }
 
@@ -153,9 +166,9 @@ internal sealed class PartyFinder
         var party = _parties.GetPartyByMemberId(me.Pid);
         // 1
         if (party is not null && party.LeaderId != me.Pid) return new(FinderCode.LeaderOnly);
-        if (_byLeader.ContainsKey(me.Pid)) return new(FinderCode.AlreadyListed);
+        if (_byLeader.ContainsKey(me.Pid) || _byAccount.ContainsKey(me.Account)) return new(FinderCode.AlreadyListed); // one for each account, whatever the character or the party
         // 2
-        var targets = _host.Targets();
+        var targets = _targets;
         if (target >= targets.Count) return new(FinderCode.NoTarget);
         var wanted = targets[target];
         var members = new List<FinderPlayer> { me };
@@ -187,6 +200,8 @@ internal sealed class PartyFinder
         listing.Told.Add(me.Pid);
         _listings.Add(listing.Number, listing);
         _byLeader.Add(me.Pid, listing);
+        _byAccount.Add(me.Account, listing.Number);
+        _perTarget[(me.Empire, wanted.Number)] = _perTarget.GetValueOrDefault((me.Empire, wanted.Number)) + 1;
         Look(listing, me, first: true);
         if (_log?.IsEnabled(LogLevel.Information) == true) _log.LogInformation("Party finder: listing {Number} for target {Target} by player {Leader}", listing.Number, target, me.Pid);
         foreach (var line in listing.Lines)
@@ -245,7 +260,7 @@ internal sealed class PartyFinder
             return new(FinderCode.TryLater);
         if (_pairs.Count >= MaxPairs)
         {
-            Purge(now);
+            PurgeFull(now);
             if (_pairs.Count >= MaxPairs) return new(FinderCode.TryLater);
         }
 
@@ -274,30 +289,22 @@ internal sealed class PartyFinder
         var now = Now;
         if (!_byLeader.TryGetValue(leader.Pid, out var listing)) return new(FinderCode.NotListed);
         if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return new(FinderCode.NotFound);
-        if (_host.Find(ask.Pid) is not { Visible: true } asker) return new(FinderCode.NotHere); // he is changing map: the ask waits
+        // what is the leader's own is told to him; whatever keeps the asker out is one answer, without his state
         var target = listing.Target;
-        if (asker.InPlace || leader.InPlace) return new(FinderCode.InPlace);
-        if (!target.Allows(asker.Level)) return new(FinderCode.LevelRange);
-        if (asker.Fighting || leader.Fighting) return new(FinderCode.Fighting);
+        if (leader.InPlace) return new(FinderCode.InPlace);
+        if (leader.Fighting) return new(FinderCode.Fighting);
+        if ((_parties.GetPartyByMemberId(leader.Pid)?.Members.Count ?? 1) >= target.Room) return new(FinderCode.Full);
+        if (_host.Find(ask.Pid) is not { Visible: true } asker) return new(FinderCode.NotNow); // he is changing map: the ask waits
+        if (asker.InPlace || asker.Fighting || !target.Allows(asker.Level)) return new(FinderCode.NotNow);
         if (_parties.GetPartyByMemberId(asker.Pid) is not null)
         {
             Remove(ask, null, pair: false);
-            return new(FinderCode.InParty);
+            return new(FinderCode.NotNow);
         }
 
-        if ((_parties.GetPartyByMemberId(leader.Pid)?.Members.Count ?? 1) >= target.Room) return new(FinderCode.Full);
         var error = _host.Admit(leader.Pid, asker.Pid);
-        if (error != PartyJoinError.None)
-        {
-            return new(error switch
-            {
-                PartyJoinError.LevelGap => FinderCode.LevelGap,
-                PartyJoinError.PartyFull => FinderCode.Full,
-                PartyJoinError.DifferentEmpire => FinderCode.DifferentEmpire,
-                PartyJoinError.AlreadyInParty => FinderCode.InParty,
-                _ => FinderCode.NotHere,
-            });
-        }
+        if (error == PartyJoinError.PartyFull) return new(FinderCode.Full);
+        if (error != PartyJoinError.None) return new(FinderCode.NotNow);
 
         listing.HadParty = true;
         Remove(ask, FinderCode.Ok, pair: false);
@@ -336,6 +343,31 @@ internal sealed class PartyFinder
 
     /// <summary>The open ask of an account, or 0</summary>
     public uint AskOf(Guid account) => _accounts.TryGetValue(account, out var limits) && limits.Open is { } ask ? ask.Number : 0;
+
+    /// <summary>
+    /// What this player reads of his party's listing (as leader: with the asks) and of his own open ask. Everybody in his own party sees the names,
+    /// also of who hid it for the list. Not listed: listing 0.
+    /// </summary>
+    public MineView MineOf(uint pid, Guid account)
+    {
+        var ownAsk = _accounts.TryGetValue(account, out var limits) && limits.Open is { } open ? open.Listing.Number : 0;
+        var leader = _parties.GetPartyByMemberId(pid)?.LeaderId ?? pid;
+        if (!_byLeader.TryGetValue(leader, out var listing)) return new MineView(0, 0, ownAsk, []);
+        var lines = new List<MineLine>(PartyData.MaxMembers + MaxAsksPerListing);
+        foreach (var line in listing.Lines)
+        {
+            if (!line.Online) continue;
+            lines.Add(new MineLine(line.Pid == listing.Leader ? (byte)0 : listing.Hidden.Contains(line.Pid) ? (byte)3 : (byte)1, 0, line.Name, line.Class, line.Level));
+        }
+
+        if (leader == pid)
+        {
+            foreach (var ask in listing.Asks)
+                if (_host.Find(ask.Pid) is { } asker) lines.Add(new MineLine(2, ask.Number, asker.Name, asker.Class, asker.Level));
+        }
+
+        return new MineView(listing.Number, listing.Target.Number, ownAsk, lines);
+    }
 
     /// <summary>The window asks at most 60 times a minute for each account</summary>
     public bool AllowGet(Guid account)
@@ -379,9 +411,10 @@ internal sealed class PartyFinder
     /// </summary>
     public IReadOnlyList<PartyView> Parties(FinderPlayer viewer, ushort target)
     {
-        if (!Enabled || target >= _host.Targets().Count) return [];
+        if (!Enabled || target >= _targets.Count) return [];
+        if (!_perTarget.ContainsKey((viewer.Empire, target))) return []; // nothing is built, nothing is kept, for a target that has no listing
         if (!_pages.TryGetValue((viewer.Empire, target), out var page)) _pages[(viewer.Empire, target)] = page = Build(viewer.Empire, target);
-        if (viewer.Guild is not { } guild || _host.Targets()[target].Kind != TargetKind.Boss || _host.EnemiesOf(guild).Count == 0) return page;
+        if (viewer.Guild is not { } guild || _targets[target].Kind != TargetKind.Boss || _host.EnemiesOf(guild).Count == 0) return page;
         return [.. page.Where(v => _listings.TryGetValue(v.Number, out var l) && Seen(l, viewer))];
     }
 
@@ -429,6 +462,9 @@ internal sealed class PartyFinder
             }
         }
 
+        // a member who left is not told any more and has no hidden name: if he comes back he is a new one
+        listing.Told.RemoveWhere(p => !lines.Exists(l => l.Pid == p));
+        listing.Hidden.RemoveWhere(p => !lines.Exists(l => l.Pid == p));
         var shown = lines[0].Pid == listing.Leader && lines[0].Online;
         var full = ids.Count >= listing.Target.Room;
         // who joined or came back since the last look is told, once a minute at most
@@ -464,8 +500,12 @@ internal sealed class PartyFinder
         foreach (var ask in listing.Asks.ToArray()) Remove(ask, asksGet, pair: false);
         _listings.Remove(listing.Number);
         _byLeader.Remove(listing.Leader);
+        _byAccount.Remove(listing.Account);
+        var key = (listing.Empire, listing.Target.Number);
+        if (_perTarget.GetValueOrDefault(key) <= 1) _perTarget.Remove(key);
+        else _perTarget[key]--;
         Changed(listing);
-        if (_pages.TryGetValue((listing.Empire, listing.Target.Number), out var page) && page.Count == 0) _pages.Remove((listing.Empire, listing.Target.Number));
+        if (!_perTarget.ContainsKey(key)) _pages.Remove(key); // no page for a target that has no listing
         var now = Now;
         if (_ended.Count < MaxEnded) _ended[listing.Number] = now;
         if (RoomForAccount(listing.Account)) LimitsOf(listing.Account).ListAfter = now + Ms(ListWait);
@@ -580,6 +620,20 @@ internal sealed class PartyFinder
     }
 
     // ---- what ended is removed --------------------------------------------------------------------------------
+
+    /// <summary>How many purges a full table asked for (for the tests)</summary>
+    internal int FullPurges { get; private set; }
+
+    private long _lastFullPurge = long.MinValue / 2;
+
+    /// <summary>A full table asks for a purge: at most once a second, so that a flood of requests does not make a scan of the tables for each</summary>
+    private void PurgeFull(long now)
+    {
+        if (now - _lastFullPurge < Ms(UpdateEvery)) return;
+        _lastFullPurge = now;
+        FullPurges++;
+        Purge(now);
+    }
 
     /// <summary>Removes what ended: numbers kept for "gone", waits between two accounts, accounts with no limit running. What still runs stays</summary>
     private void Purge(long now)

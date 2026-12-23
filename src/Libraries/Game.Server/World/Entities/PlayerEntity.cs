@@ -335,6 +335,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncRow"/>). On the tick</summary>
     internal Place? CopyPlace { get; set; }
 
+    /// <summary>The place that put this player at its entry at the selection, until the spawn used or dropped it. On the tick</summary>
+    internal Place? PutAtEntry { get; set; }
+
     /// <summary>Where a warp that began takes this player, else null: what the saves write as its position. On the tick</summary>
     internal (int X, int Y)? WarpTo { get; private set; }
 
@@ -927,12 +930,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private void Warp(Coordinates position) => Warp((int)position.X, (int)position.Y);
 
-    private void Warp(int x, int y)
+    private void Warp(int x, int y) => Warp(x, y, entering: false);
+
+    /// <summary>The way into a copy: the warp to its entry. The place was given before, and the saves already write the exit</summary>
+    internal void EnterCopy(int x, int y) => Warp(x, y, entering: true);
+
+    private void Warp(int x, int y, bool entering)
     {
         // S1-60: the position is the tick's, and the tick never waits for the session key nor the database
         if (QueuesForTheTick && !_simulation!.IsCurrent)
         {
-            _simulation.Posted.Enqueue(() => Warp(x, y));
+            _simulation.Posted.Enqueue(() => Warp(x, y, entering));
             return;
         }
 
@@ -953,6 +961,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             _logger.LogWarning("Warp of {Name} to {X}|{Y} refused: no core has a map there (yet)", Name, x, y);
             this.SendText(Texts.Travel.CannotTravel);
             return;
+        }
+
+        // any warp that is not the way in ends the place (a staff warp, the way out): the saves write where the player goes
+        if (!entering && CopyPlace is not null)
+        {
+            (_world as World)?.RemovePlace(Player.Id);
+            CopyPlace = null;
         }
 
         _logger.LogInformation("Warp!");
@@ -1843,7 +1858,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         HpRecovery = SpRecovery = 0;
         PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
 
-        if (town && TryGetTownCoordinates(Player.Empire, Map!, out var coordinates))
+        if (town && CopyPlace is not null)
+        {
+            LeaveCopy(); // the town of a copy is its exit
+        }
+        else if (town && TryGetTownCoordinates(Player.Empire, Map!, out var coordinates))
         {
             Move(coordinates.Value);
         }
@@ -2751,6 +2770,29 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not
     /// stay in a copy that goes away, and the next login is at the exit. On the tick
     /// </summary>
+    internal bool LeaveCopy()
+    {
+        if (CopyPlace is null) return false;
+        _ = RunOnTheTickAsync(() =>
+        {
+            LeaveToExit();
+            return Task.CompletedTask;
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// The way out a player asks for (the guard, the command): not while it fights, unless it is dead. The server's own ways out (the end of the
+    /// copy, a death restart) call <see cref="LeaveToExit"/> and <see cref="LeaveCopy"/> and wait for nothing. False: there is no copy.
+    /// </summary>
+    internal bool LeaveByWill(int fightSeconds)
+    {
+        if (CopyPlace is null) return false;
+        if (!Dead && InFight(fightSeconds)) this.SendText(Texts.Dungeons.Fighting, fightSeconds);
+        else LeaveCopy();
+        return true;
+    }
+
     internal void LeaveToExit()
     {
         if (CopyPlace is not { } place || LeftTheGame || WarpTo is not null) return;

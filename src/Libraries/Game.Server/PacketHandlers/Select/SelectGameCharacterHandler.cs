@@ -91,6 +91,12 @@ public class SelectGameCharacterHandler : IGamePacketHandler<SelectCharacter>
                 return;
             }
 
+            // a character with a place on a copy is told it stands at the entry: the row has the exit
+            if (_world is Pallasite.Game.World.World real && entity is Pallasite.Game.World.Entities.PlayerEntity placed)
+            {
+                await real.PutAtTheEntryAsync(placed);
+            }
+
             // Send information about the player to the client
             entity.SendBasicData();
             entity.SendPoints();
