@@ -56,7 +56,7 @@ public sealed class AffectTests(TestServer server) : IClassFixture<TestServer>
             HeadlessClient.DefaultTimeout, ct);
         book.Duration.Should().BeGreaterThan(536870000);
         var restored = await again.WaitForAsync<AffectAdd>(a => a.Type == buff, HeadlessClient.DefaultTimeout, ct);
-        (restored.PointApplyOn, restored.ApplyValue).Should().Be(((byte)EApplyType.ATTACK_SPEED, 10));
+        (restored.PointApplyOn, restored.ApplyValue).Should().Be(((byte)Pallasite.API.Game.Types.Entities.EPoint.ATTACK_SPEED, 10));
         restored.Duration.Should().BeInRange(1, 600, "the time left at the logout");
         var relogged = (PlayerEntity)server.Player("Afeto");
         relogged.HasAffect(PlayerSkills.BookReadBonusAffect).Should().BeTrue();

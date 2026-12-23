@@ -119,6 +119,17 @@ Section: `Game:Drops`
 |---|---|---|---|---|---|
 |`OwnershipSeconds`|`int`|`30`|`false`|`10`|Seconds only the killer (or a member of the killer's party, for the killer) can pick up a monster item drop. The original uses 10, raised to 30 in its Europe locales; 30 is this project's choice; `0` = no ownership (negative values count as `0`). Ground items disappear after 5 minutes (gold dropped by a player after 150 s)|
 
+### PvP modes
+
+Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Modes`|`bool`|`false`|`false`|`true`|The classic PvP modes (`/pkmode`): peaceful, revenge, free and guild, the mark of an attacker and the protection of the low levels. The shipped game configuration turns it on. Off: in one kingdom only a duel or a war allows a hit, and every player is sent as peaceful|
+|`ProtectBelowLevel`|`int`|`30`|`false`|`30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
+|`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
+|`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
+
 ### Battle
 
 Section: `Game:Battle`
@@ -224,6 +235,10 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`SpeedPercent`|`int`|`260`|`false`|`Game:Horse:SpeedPercent=260`|the speed in the saddle as a percent of the speed on foot; the movement check allows exactly that while he rides|
 |`ToggleSeconds`|`int`|`2`|`false`|`Game:Horse:ToggleSeconds=2`|seconds between getting on and getting off, in either order|
 |`MountAfterPvpHitSeconds`|`int`|`0`|`false`|`Game:Horse:MountAfterPvpHitSeconds=0`|seconds after a hit given to or taken from a player in which mounting is refused; 0 allows it at once|
+|`StableBoyVnum`|`uint`|`20349`|`false`|`Game:Horse:StableBoyVnum=20349`|the NPC that hires a horse for a ticket|
+|`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|
+|`TicketPrice`|`int`|`2000`|`false`|`Game:Horse:TicketPrice=2000`|yang for one ticket|
+|`TicketSeconds`|`int`|`600`|`false`|`Game:Horse:TicketSeconds=600`|seconds a ticket lasts from the hire|
 |`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
 |`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
 |`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|
@@ -335,7 +350,7 @@ Section: `Game:Quests`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`Game:Quests:StrictTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
+|`Game:Quests:RefuseBadTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
 |`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
 |`Game:Quests:SameMonster`|`map of uint to uint`|`{}`|`false`|`{ "171": 101 }`|Monsters that look the same: the key is the second kind, the value the first. For every quest a kill of either counts as the first kind, and either drops what a quest drops. A quest names the first kind only. The eight pairs of the first quests (171 to 101, 172 to 102, 173 to 103, 174 to 104, 175 to 105, 176 to 106, 177 to 107, 179 to 109) ship in the appsettings of `Game` and `Single`; with nothing configured no id changes. The server does not start with a monster paired with itself, or with a chain (the first kind of one pair as the second kind of another)|
 

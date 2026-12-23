@@ -49,6 +49,16 @@ public class WhisperHandler : IGamePacketHandler<WhisperIncoming>
             return;
         }
 
+        // the box "refuse whispers" of the options window: said to who asked, as an error from the target (staff get through)
+        if (sender is PlayerEntity from && target is PlayerEntity to && to.RefusesFrom(from, Friends.BlockMode.Whisper))
+        {
+            sender.Connection.Send(new WhisperOutcoming
+            {
+                Type = WhisperType.ERROR, NameFrom = target.Name, Message = Texts.Chat.WhisperBlocked.Format(sender.Language, target.Name)
+            });
+            return;
+        }
+
         // The original's text tag check: refused as a whisper error from the target's name
         if (sender is PlayerEntity entity && !await ChatTags.PayAsync(entity, message))
         {

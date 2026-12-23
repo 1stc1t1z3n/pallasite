@@ -148,6 +148,9 @@ public partial class PlayerEntity
         return WarpTo is not null;
     }
 
+    /// <summary>The town the scroll of the city takes him to: that of his kingdom on the map he stands on; none inside a copy (a dungeon has its own way out) or on a map with no town</summary>
+    internal (int X, int Y)? TownForScroll() => CopyPlace is null ? TownPoint() : null;
+
     private bool MayTravel(EEmpire onlyFor, byte minLevel = 0, bool afterFight = false, bool inside = false)
     {
         if (WhyNotTravel(onlyFor, minLevel, afterFight, inside) is not { } why) return true;

@@ -121,7 +121,7 @@ public sealed class QuestTextsTests
             {
                 ["e2e_texts.json"] = $$$"""{"greet": {"pt": "{{{new string('a', 51)}}}", "en": "{{{new string('a', 51)}}}"}}""",
             },
-            GameSettings = o => o.Quests.StrictTexts = true,
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
 #pragma warning restore CA2000
 

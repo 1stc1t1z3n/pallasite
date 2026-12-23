@@ -26,6 +26,8 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public PvpOptions Pvp { get; set; } = new();
+
     public RestartOptions Restart { get; set; } = new();
 
     /// <summary>The experience a monster takes when it kills a character (docs/design/game-loop-and-balance.md, section 2.5)</summary>
@@ -863,6 +865,31 @@ public class SkillsOptions
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
 }
 
+/// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>
+public class PvpOptions
+{
+    /// <summary>The modes are used. Off: in one kingdom only a duel or a war allows a hit, and every player is peaceful</summary>
+    public bool Modes { get; set; }
+
+    /// <summary>Below this level a player is protected and cannot choose a mode</summary>
+    public int ProtectBelowLevel { get; set; } = 30;
+
+    /// <summary>How long the mark of an attacker lasts from the hit that set it</summary>
+    public int MarkSeconds { get; set; } = 30;
+
+    /// <summary>The kingdom each map belongs to, where its protected players are safe; a map not listed is neutral</summary>
+    public Dictionary<string, EEmpire> HomeMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["metin2_map_a1"] = EEmpire.SHINSOO, ["metin2_map_a3"] = EEmpire.SHINSOO,
+        ["metin2_map_b1"] = EEmpire.CHUNJO, ["metin2_map_b3"] = EEmpire.CHUNJO,
+        ["metin2_map_c1"] = EEmpire.JINNO, ["metin2_map_c3"] = EEmpire.JINNO,
+    };
+
+    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600;
+
+    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255 and Game:Pvp:MarkSeconds from 1 to 3600";
+}
+
 /// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
 public class MapsOptions
 {
@@ -1115,6 +1142,18 @@ public class HorseOptions
     /// <summary>The speed in the saddle as a percent of the speed on foot without any bonus of speed (260: 2.6 times as fast as a person, ours; the bonus of potions and skills does not count in the saddle)</summary>
     public int SpeedPercent { get; set; } = 260;
 
+    /// <summary>The NPC that hires a horse for a ticket (the Stable Boy of the classic game)</summary>
+    public uint StableBoyVnum { get; set; } = 20349;
+
+    /// <summary>The lowest character level that may hire a horse</summary>
+    public int TicketMinLevel { get; set; } = 10;
+
+    /// <summary>Yang for one ticket (docs/design/horse-numbers.md: 2,000)</summary>
+    public int TicketPrice { get; set; } = 2000;
+
+    /// <summary>Seconds a ticket lasts, counted from the hire, ridden or not (600: ten minutes)</summary>
+    public int TicketSeconds { get; set; } = 600;
+
     /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
     public int MountAfterPvpHitSeconds { get; set; }
 
@@ -1124,10 +1163,10 @@ public class HorseOptions
     /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
     public int StepGraceMs { get; set; } = 500;
 
-    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
 }
 
 public class QuestOptions
@@ -1136,7 +1175,7 @@ public class QuestOptions
     /// A quest text that breaks the limits of the writing guide (a line over 50 characters, a key in one language only...) stops the start.
     /// Off, as in production, it is logged and used; on in the development executable
     /// </summary>
-    public bool StrictTexts { get; set; }
+    public bool RefuseBadTexts { get; set; }
 
     /// <summary>
     /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers

@@ -157,6 +157,11 @@ public partial class World : IWorld
             }
         }
 
+        var stable = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.StableBoyVnum ?? 0;
+        if (stable != 0 && !_maps.Values.OfType<Map>().Any(m => m.SpawnPoints.Any(p => p.Monster == stable)) &&
+            !_groups.Values.Any(g => g.Leader == stable || g.Members.Any(x => x.Id == stable)))
+            _logger.LogWarning("Game:Horse:StableBoyVnum {Vnum} stands on no map of this server: nobody can hire a horse", stable);
+
         _serviceProvider.GetService<PartyFinding.PartyFinder>()?.Load(); // the bosses of the maps, now that their spawn files are read
         LoadShops();
         _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
@@ -175,6 +180,13 @@ public partial class World : IWorld
         {
             if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
                 throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
+        }
+
+        var pvp = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp;
+        foreach (var name in pvp is { Modes: true } ? pvp.HomeMaps.Keys : Enumerable.Empty<string>())
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Pvp:HomeMaps has {Map}, and this server has no map with that name", name);
         }
 
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
