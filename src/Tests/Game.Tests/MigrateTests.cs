@@ -510,6 +510,7 @@ public class MigrateTests(TestDatabases databases)
         var first = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
         var twin = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
         twin.Id = first.Id + 1000;
+        twin.Slot = (byte)(first.Slot + 1); // another slot of the account: only the name may be refused
         twin.Name = string.Equals(first.Name, first.Name.ToUpperInvariant(), StringComparison.Ordinal) ? first.Name.ToLowerInvariant() : first.Name.ToUpperInvariant();
         db.ChangeTracker.Clear();
         db.Players.Add(twin);
@@ -550,9 +551,9 @@ public class MigrateTests(TestDatabases databases)
     {
         var before = provider switch
         {
-            DatabaseProvider.SQLITE => "20261222220724_AddMarketLimits",
-            DatabaseProvider.MYSQL => "20261222220732_AddMarketLimits",
-            _ => "20261222220739_AddMarketLimits",
+            DatabaseProvider.SQLITE => "20261223085233_AddPlayerHorse",
+            DatabaseProvider.MYSQL => "20261223085400_AddPlayerHorse",
+            _ => "20261223085306_AddPlayerHorse",
         };
         var ct = TestContext.Current.CancellationToken;
         await using var services = BuildServices(provider, await databases.CreateAsync(provider));
