@@ -153,6 +153,39 @@ closes the connection like any unknown header.
 
 Each class names the matching original packet (TPacketCG... or TPacketGC..., with its number) and its layout in words in its XML comment, and `ClientPacketTests` checks its bytes one by one.
 
+## Packets only a newer client knows
+
+The original client has no struct for the packets below, so one that does not know them must never meet them. They are listed here, in one place, and
+`NewerClientPacketsDocTests` fails when a packet of the headers 0xE0 to 0xEF is missing from the table, a (header, direction) is used twice, a class or
+size in the table is not the code's, or a header is used inside a reserved range.
+
+**Rules of every feature that adds packets** (the party finder first, the market's `docs/design/player-market.md` later):
+- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE7 are reserved for the market, 0xE8 to 0xEC are the party finder's, **0xED to 0xEF stay free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
+- **The server sends them only on a connection that already sent one of them.** That is how a client says it knows them: it sends a request first. The original client never does, so it never gets one. The only thing sent without a question is the end of an ask (party finder).
+- The handlers are always registered. With the feature off they answer "closed" (a `Reply` with the code 100), because an unknown header would close the connection.
+- A request that is not valid counts on the abuse counter of the connection, as a dropped packet does; a refusal by the rules does not.
+- Sizes: a 16-bit `size` is the whole packet; client packets end with the sequence byte, which the size counts. None is above 4,096 bytes.
+
+<!-- newer-packets:start -->
+| Header | Direction | Packet | Size in bytes | Sent when | How a client says it knows it | Feature off |
+|---|---|---|---|---|---|---|
+| 0xE0 to 0xE7 | reserved | - | - | - | - | Reserved for the market (ME5 is not published): no packet exists yet. |
+| 0xE8 | client to server | PartyFinderGet | 10 | The window asks: open, parties, drops, my party | It is the request | Answers `Reply` "closed" |
+| 0xE9 | client to server | PartyFinderAct | 13 | The window acts: list, stop, ask, withdraw, accept, refuse, hide name, show name | It is the request | Answers `Reply` "closed" |
+| 0xE8 | server to client | PartyFinderReply | 12 | The answer to an act, or to a request that was refused; request 0 when an ask of the player ended | Sent a Get or an Act | Code 100 |
+| 0xE9 | server to client | PartyFinderTargets | 9 + 61 each, 60 a packet | The answer to "open" | Sent a Get | Reply "closed" |
+| 0xEA | server to client | PartyFinderParties | 11 + 221 each, 10 a page | The answer to "parties" | Sent a Get | Reply "closed" |
+| 0xEB | server to client | PartyFinderDrops | 16 + 18 each, 200 a packet | The answer to "drops" | Sent a Get | Reply "closed" |
+| 0xEC | server to client | PartyFinderMine | 17 + 32 each | The answer to "open", "my party" and to an act that worked | Sent a Get or an Act | Reply "closed" |
+| 0xED to 0xEF | reserved | - | - | - | - | Free: no feature may use them without changing this page and the security matrix. |
+| 0xDC | server to client | AttackBroadcast | 33 | On every attack, to every player nearby | **Option `Game:Battle:AttackBroadcast`** (`All` by default, `NewerClients`, `Off`). According to our reading an original client may close the connection on it; a capture decides (S0-02, docs/qa/reference-client-validation.md) | `Game:Battle:AttackBroadcast` |
+| 0xF6 | client to server | CipherHello | 68 | The client asks for the cipher, first thing on a connection (ADR-005) | It is the request | A server with the cipher off closes the connection on it, as on an unknown header |
+| 0xF7 | server to client | CipherAccept | 139 | The answer to CipherHello | Sent a CipherHello | - |
+<!-- newer-packets:end -->
+
+Features that add **no** header of their own: the channels (the original channel packet 0x79 and the status packets), friends (the original messenger packets 0x43 and 0x4A, with the layouts above) and
+the guild, party and private shop packets, which are the original's.
+
 ## The features behind them
 
 | Feature | Backlog item | Document |

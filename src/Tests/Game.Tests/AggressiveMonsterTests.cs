@@ -112,8 +112,13 @@ public class AggressiveMonsterTests
         player.Move(mob.PositionX + 500, mob.PositionY);
         Run(world, 3000);
         mob.Target.Should().BeNull();
+        Run(world, 7000); // to the end of the wait after the death (Game:Restart, 10 s in place)
+        mob.Target.Should().BeNull();
+        double dx = mob.PositionX - player.PositionX, dy = mob.PositionY - player.PositionY;
+        Math.Sqrt(dx * dx + dy * dy).Should().BeLessThan(SIGHT, "it has not walked out of sight in the wait");
 
         player.Respawn(false);
+        player.Dead.Should().BeFalse("the wait is over");
         world.Tick(10);
         mob.Target.Should().Be(player, "alive and 500 away: in the sight");
     }

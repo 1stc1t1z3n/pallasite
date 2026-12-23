@@ -26,6 +26,8 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public RestartOptions Restart { get; set; } = new();
+
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
     public ChatOptions Chat { get; set; } = new ChatOptions();
@@ -279,8 +281,36 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
+/// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
+public class RestartOptions
+{
+    /// <summary>Seconds after the death before "restart here"</summary>
+    public int HereSeconds { get; set; } = 10;
+
+    /// <summary>Seconds after the death before "restart in town"</summary>
+    public int TownSeconds { get; set; } = 7;
+}
+
+/// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
+public enum AttackBroadcastMode
+{
+    /// <summary>Every player in view, as before: an original client closes on it</summary>
+    All,
+
+    /// <summary>Only a connection that showed it knows the packets of this server: it sent one of the headers 0xE0 to 0xEF</summary>
+    NewerClients,
+
+    /// <summary>Nobody</summary>
+    Off,
+}
+
 public class BattleOptions
 {
+    /// <summary>
+    /// Who is sent the <c>AttackBroadcast</c> (0xDC). <see cref="AttackBroadcastMode.All"/> until a capture of the original client decides (S2-36).
+    /// </summary>
+    public AttackBroadcastMode AttackBroadcast { get; set; } = AttackBroadcastMode.All;
+
     /// <summary>
     /// Monsters recover life by their data (<c>RegenDelay</c> seconds, <c>RegenPercentage</c> of the life) once they were not hit, nor
     /// hit anyone, for <see cref="MonsterRegenIdleSeconds"/>. Off: nothing recovers, as before. Read at start.
@@ -467,6 +497,18 @@ public class GuildOptions
 
     /// <summary>Minutes in which a victim killed again by the same guild gives half the points the second time and none after</summary>
     public int RepeatKillMinutes { get; set; } = 5;
+
+    /// <summary>A player killed by an enemy guild in a war may restart where it died. True: as anywhere else</summary>
+    public bool WarRestartHere { get; set; } = true;
+
+    /// <summary>Seconds after a war death before either restart; 0: the usual waits (<c>Game:Restart</c>)</summary>
+    public int WarRestartSeconds { get; set; }
+
+    /// <summary>
+    /// A player killed by an enemy guild in a war who restarts where it died comes back with the whole life and SP (the owner's
+    /// rule); the town keeps the usual restart. False: the usual restart in both
+    /// </summary>
+    public bool WarRestartFull { get; set; } = true;
 
     /// <summary>Guilds that can ask one guild for a war at the same time</summary>
     public int WarMaxAsked { get; set; } = 3;

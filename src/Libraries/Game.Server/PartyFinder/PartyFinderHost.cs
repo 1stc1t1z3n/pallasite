@@ -7,6 +7,7 @@ using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.GuildWars;
+using Pallasite.Game.Services;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -26,7 +27,11 @@ internal static class PartyFinderHost
         var world = new Lazy<World.World>(() => (World.World)services.GetRequiredService<IWorld>());
         var parties = services.GetRequiredService<IPartyManager>();
         var wars = services.GetRequiredService<GuildWarManager>();
-        var options = services.GetRequiredService<IOptions<GameOptions>>().Value.PartyFinder;
+        var gameOptions = services.GetRequiredService<IOptions<GameOptions>>().Value;
+        var options = gameOptions.PartyFinder;
+        var monsters = services.GetRequiredService<IMonsterManager>();
+        var items = services.GetRequiredService<IItemManager>();
+        var dropProvider = services.GetRequiredService<IDropProvider>();
         var log = services.GetRequiredService<ILogger<PartyFinder>>();
         var host = new FinderHost
         {
@@ -35,6 +40,8 @@ internal static class PartyFinderHost
             Admit = (leader, asker) => world.Value.GetPlayerByPid(leader) is { } l && world.Value.GetPlayerByPid(asker) is { } a
                 ? PartyRules.Admit(l, a, parties, world.Value)
                 : PartyJoinError.AlreadyInParty,
+            Drops = (monster, level) => monsters.GetMonster(monster) is { } data ? DropChances.Rows(dropProvider, gameOptions, data, level) : [],
+            Item = items.GetItem,
             Targets = () => fixedTargets ?? BossesOf(world.Value, services, log),
             AskEnded = (pid, code) =>
             {

@@ -120,6 +120,7 @@ public class MatchRulesTests
         world.Connections[2].Log!.Count(t => t == typeof(ChatOutcoming)).Should().Be(2);
 
         registry.Remove(match);
+        world.Tick(10_000); // outside, the wait after the death of Game:Restart counts as for anybody
         b1.Respawn(false);
         b1.Dead.Should().BeFalse();
     }
