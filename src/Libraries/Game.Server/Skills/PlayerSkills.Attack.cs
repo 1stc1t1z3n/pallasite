@@ -75,6 +75,11 @@ public partial class PlayerSkills
 
         public int WindowMs { get; private set; }
 
+        /// <summary>Shots (Shoot packets) of this use so far, and the most its level gives (int.MaxValue: the hits' budget alone)</summary>
+        public int Shots { get; set; }
+
+        public int MaxShots { get; set; } = int.MaxValue;
+
         /// <summary>Hits it may still land, over every victim</summary>
         public int HitsLeft { get; set; }
 
@@ -118,6 +123,8 @@ public partial class PlayerSkills
             Used = true;
             Chain = 0;
             ChainMax = 0;
+            Shots = 0;
+            MaxShots = int.MaxValue;
             Use++;
             _targets.Clear();
         }
@@ -174,6 +181,9 @@ public partial class PlayerSkills
             Math.Max(1, _skillsOptions.DefaultMaxHit), Math.Max(1, _skillsOptions.MaxTargetsPerCast),
             now, _motions?.WindowMs(skillId, grade) ?? _skillsOptions.CastWindowMs);
         if (skillId == ESkill.LIGHTNING_CLAW) cast.ChainMax = ChainCount(level);
+        // a new use starts with no target: the target named by the last cast does not carry over
+        if (IsShotSkill(skillId)) _player.ForgetFlyTarget();
+        cast.MaxShots = ProjectilesAt(skillId, cast.K);
 
         if (HitsAtOnce(proto)) HitAround(cast, _player, _player);
     }

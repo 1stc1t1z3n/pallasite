@@ -37,6 +37,23 @@ public class BowTests
         Arrows(player)!.Count.Should().Be(9);
     }
 
+    /// <summary>A bow and arrows in the hands of a form that is not ranged: it does not shoot, and nothing is spent</summary>
+    [Fact]
+    public void Shot_InAMeleeForm_WithABowInHand_DoesNothing()
+    {
+        using var world = World();
+        var (player, mob) = Archer(world, arrows: 10);
+        mob.Proto.Type = EEntityType.MONSTER;
+        mob.Proto.BattleType = Pallasite.API.Game.Types.Combat.EBattleType.MELEE;
+        player.StaffForm(mob.EntityClass);
+        var health = mob.Health;
+
+        Shoot(world, player, mob);
+
+        mob.Health.Should().Be(health);
+        Arrows(player)!.Count.Should().Be(10);
+    }
+
     [Fact]
     public void Shot_TheLastArrow_LeavesTheBody()
     {

@@ -245,12 +245,37 @@ public class PolymorphFormTests
     }
 
     [Fact]
-    public void ARangedForm_DoesNotShootBeyondTheMonstersRange()
+    public void ARangedForm_ShootsAtExactlyTheRange_AndNotOneStepPast()
     {
-        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 3_000);
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_500);
         using var _w = world;
+        Shoot(world, player, mob).Should().BePositive("exactly at the range");
 
-        Shoot(world, player, mob).Should().Be(0);
+        var (world2, player2, mob2) = Shooter(EBattleType.RANGE, away: 1_501);
+        using var _w2 = world2;
+        Shoot(world2, player2, mob2).Should().Be(0, "one step past it");
+    }
+
+    [Fact]
+    public void AFormsShot_AtATargetForgottenWithTheSkillWindow_DoesNothing()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_000);
+        using var _w = world;
+        var before = mob.Health;
+
+        player.Shoot(0, world.Get<Pallasite.Game.PvpManager>()); // no FlyTargeting since: nothing is named
+
+        mob.Health.Should().Be(before);
+    }
+
+    [Fact]
+    public void InAForm_TheWeaponInHandIsNoResistanceOfTheTarget()
+    {
+        var (world, player, mob) = Fighters();
+        using var _w = world;
+        player.StaffForm(mob.EntityClass);
+
+        player.WeaponResistPoint.Should().BeNull();
     }
 
     [Fact]

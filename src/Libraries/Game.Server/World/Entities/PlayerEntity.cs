@@ -2103,7 +2103,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             (x, y) = (target.PositionX, target.PositionY);
             // AddFlyTargeting's targets are the extra ones of a skill that shoots at several (arrow shower)
             if (add) AddFlyTarget(targetVid);
-            else _flyTarget = targetVid;
+            else (_flyTarget, _flyTargetKept) = (targetVid, false);
         }
 
         var shown = target?.Vid ?? 0;
@@ -2121,6 +2121,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    /// <summary>A new cast starts with no fly target</summary>
+    internal void ForgetFlyTarget()
+    {
+        _flyTarget = 0;
+        _flyTargetKept = false;
+        _addedFlyTargets.Clear();
+    }
+
     /// <summary>
     /// The arrow at the target set by <see cref="FlyTarget"/>, as the original's shot (type 0): only a
     /// ninja with a bow and arrows worn; one arrow spent from the worn stack; the branch that is not the archer's pays
@@ -2132,13 +2140,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void Shoot(byte type, PvpManager pvp)
     {
         var vid = _flyTarget;
-        _flyTarget = 0;
         if (type > 1)
         {
+            // a skill with several projectiles: the client names the target once, the cast's shots all go to it
+            // (the cast's own count, time, range and target checks stop the rest); a new use or FlyTargeting changes it
             ShootSkill((ESkill)type, vid, pvp);
+            _flyTargetKept = Skills is PlayerSkills open && open.CanShoot((ESkill)type);
+            if (!_flyTargetKept) _flyTarget = 0; // the last projectile or the window's end: the target goes with the cast
             return;
         }
 
+        _flyTarget = 0;
+        if (_flyTargetKept) // what was left from a skill's shots is not a naming for a plain arrow
+        {
+            _flyTargetKept = false;
+            vid = 0;
+        }
+
+        // a form's shot holds to the same rule: a target forgotten with the skill's window is not a naming
         if (type == 0 && Form is not null)
         {
             ShootAsForm(vid, pvp);

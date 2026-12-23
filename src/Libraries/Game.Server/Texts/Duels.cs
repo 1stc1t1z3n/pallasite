@@ -28,16 +28,16 @@ public static partial class Texts
             "Wait a few seconds before challenging again.");
 
         public static readonly Text TooMany = new("pvp.too-many",
-            "Já tens {0} desafios à espera de resposta. Aguarda ou retira um com /pvp_refuse.",
-            "You already have {0} challenges waiting for an answer. Wait, or take one back with /pvp_refuse.");
+            "Já tens {0} desafios à espera de resposta. Aguarda ou retira um.",
+            "You already have {0} challenges waiting for an answer. Wait, or take one back.");
 
         public static readonly Text Blocked = new("pvp.blocked",
             "{0} não aceita duelos.",
             "{0} takes no duels.");
 
         public static readonly Text BlockOn = new("pvp.block-on",
-            "Já não recebes desafios para duelos. /pvp_block volta a ativá-los.",
-            "You no longer get duel challenges. /pvp_block turns them back on.");
+            "Já não recebes desafios para duelos. Podes voltar a ativá-los.",
+            "You no longer get duel challenges. You can turn them back on.");
 
         public static readonly Text BlockOff = new("pvp.block-off",
             "Voltas a receber desafios para duelos.",
@@ -48,8 +48,8 @@ public static partial class Texts
             "You already challenged {0}. Wait for the answer.");
 
         public static readonly Text Challenged = new("pvp.challenged",
-            "{0} desafiou-te para um duelo. Usa /pvp {0} para aceitar ou /pvp_refuse {0} para recusar. O pedido expira em {1} segundos.",
-            "{0} challenged you to a duel. Use /pvp {0} to accept or /pvp_refuse {0} to refuse. The request expires in {1} seconds.");
+            "{0} desafiou-te para um duelo. Aceita ou recusa. O pedido expira em {1} segundos.",
+            "{0} challenged you to a duel. Accept or refuse. The request expires in {1} seconds.");
 
         public static readonly Text ChallengeSent = new("pvp.challenge-sent",
             "Desafiaste {0} para um duelo.",

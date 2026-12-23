@@ -42,7 +42,7 @@ public static partial class Texts
             "You failed to read the skill book.");
 
         public static readonly Text ChooseGroup = new("skills.choose-group",
-            "Já podes escolher o teu caminho de habilidades! Abre a janela de Habilidades (K) e escolhe o Grupo 1 ou o Grupo 2.",
-            "You can now choose your skill path! Open the Skills window (K) and pick Group 1 or Group 2.");
+            "Já podes escolher o teu caminho de habilidades! Abre a janela de Habilidades e escolhe o Grupo 1 ou o Grupo 2.",
+            "You can now choose your skill path! Open the Skills window and pick Group 1 or Group 2.");
     }
 }
