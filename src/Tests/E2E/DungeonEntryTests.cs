@@ -40,6 +40,38 @@ public sealed class DungeonEntryTests
     };
 
     [Fact]
+    public async Task ACharacterSavedOnTheBaseMapOfADungeon_LogsInAtItsExitAsync()
+    {
+        const string Base = "metin2_map_base";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string>
+            {
+                ["base.json"] = File.Replace("\"id\": \"test_cave\", \"map\": \"metin2_map_a1\"", $"\"id\": \"test_cave\", \"map\": \"{Base}\"").Replace("\"entry\": {", "\"entry\": { \"map\": \"metin2_map_a1\","),
+            },
+            MoreMaps = [$"{Base} 0 0 4 4"],
+            GameSettings = o => o.Dungeons.EntryEverySeconds = 0,
+        };
+        await server.InitializeAsync();
+        var (first, _) = await server.EnterGameAsync("base1", "Base1", ct);
+        await first.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("base1", ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.Where(p => p.Name == "Base1")
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.PositionX, 50_000).SetProperty(p => p.PositionY, 50_000), ct); // on the base map
+        }
+
+        var (again, _) = await server.EnterGameAsync("base1", "Base1", ct);
+        await using var _a = again;
+
+        var player = (PlayerEntity)server.Player("Base1");
+        (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y), "the exit of the dungeon, not the base map where he was saved");
+        player.SpawnedOn!.Name.Should().Be("metin2_map_a1");
+    }
+
+    [Fact]
     public async Task TwoPartiesEnterTheirOwnCopies_AtTheSameCoordinates_OneComesBackAfterALostConnection_AllLeaveAtTheExitAsync()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -156,6 +156,12 @@ public partial class World : IWorld
                 _logger.LogWarning("Game:Portals:MinLevel has {Map}, and this server has no map with that name", name);
         }
 
+        foreach (var name in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps.Closed ?? [])
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
+        }
+
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
         {
@@ -249,7 +255,8 @@ public partial class World : IWorld
             map.Update(ctx);
         }
 
-        (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
+        if (!_finderLooked) (_finder, _finderLooked) = (_serviceProvider.GetService<PartyFinding.PartyFinder>(), true); // asked once: no finder is not asked again
+        _finder?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
@@ -273,6 +280,7 @@ public partial class World : IWorld
     private Matches.MatchManager? _matches;
 
     private PartyFinding.PartyFinder? _finder;
+    private bool _finderLooked;
 
     /// <summary>The maps of this process</summary>
     internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
@@ -479,6 +487,21 @@ public partial class World : IWorld
         return value;
     }
 
+    private IOnlyCopied? _onlyCopied;
+    private bool _onlyCopiedAsked;
+
+    /// <summary>Who knows which maps only exist to be copied, resolved once (every spawn asks)</summary>
+    private IOnlyCopied? OnlyCopied
+    {
+        get
+        {
+            if (_onlyCopiedAsked) return _onlyCopied;
+            _onlyCopied = _serviceProvider.GetService<IOnlyCopied>();
+            _onlyCopiedAsked = true;
+            return _onlyCopied;
+        }
+    }
+
     public void SpawnEntity(IEntity e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -510,11 +533,52 @@ public partial class World : IWorld
             }
         }
 
+        if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
+            OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name))
+        {
+            // saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the
+            // exit of the dungeon, else the town of the map. Staff walk where they want
+            (int X, int Y)? to = copied.ExitOf(onBase.Name) is var (exitMap, exitX, exitY) && GetMapByName(exitMap) is { } exitOf
+                ? ((int)exitOf.Position.X + exitX * 100, (int)exitOf.Position.Y + exitY * 100)
+                : null;
+            if (to is null && onBase.TownCoordinates is { } town)
+            {
+                var at = stray.Player.Empire switch { Pallasite.API.Game.Types.EEmpire.CHUNJO => town.Chunjo, Pallasite.API.Game.Types.EEmpire.JINNO => town.Jinno, _ => town.Shinsoo };
+                to = ((int)at.X, (int)at.Y);
+            }
+
+            if (to is { } point && GetMapAt((uint)point.X, (uint)point.Y) is { } exit)
+            {
+                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which only exists to be copied: sent to its exit", stray.Name, onBase.Name);
+                (stray.PositionX, stray.PositionY, map) = (point.X, point.Y, exit);
+            }
+        }
+
         if (map is null)
         {
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,
                 e.PositionY);
             return;
+        }
+
+        if (e is PlayerEntity { LeftTheGame: false } early && place is null && !early.MayEnter(map.Name))
+        {
+            // saved on a map that is not open: he logs in where a new character of his kingdom starts, or not at all
+            if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(early.Empire, out var town) == true &&
+                GetMapAt(town.X, town.Y) is { } home && early.MayEnter(home.Name))
+            {
+                early.PositionX = (int)town.X;
+                early.PositionY = (int)town.Y;
+                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which is not open: he logs in at the start of his kingdom", early.Name, map.Name);
+                map = home;
+            }
+            else
+            {
+                _logger.LogWarning("Player {PlayerName} was saved on {Map}, which is not open, and it has no town to send him to: not spawned", early.Name, map.Name);
+                early.LeftTheGame = true;
+                early.Disconnect();
+                return;
+            }
         }
 
         if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))

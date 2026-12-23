@@ -80,6 +80,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// </summary>
     public bool IsOnlyCopied(string mapName) => _onlyCopied.Contains(mapName);
 
+    public (string Map, int X, int Y)? ExitOf(string mapName) =>
+        _byId.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
+            .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
+
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
 
     /// <summary>For tests: the dungeons that were read, instead of the folder</summary>
@@ -145,6 +149,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
             var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
+            if (IsOnlyCopied(dungeon.Exit.Map))
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the exit is on {dungeon.Exit.Map}, which is the base map of a dungeon: nobody can be sent there");
             CheckGround(exitMap, Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y), dungeon, "exit");
         }
     }
@@ -223,6 +229,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     {
         members = [];
         var real = (World.World)world;
+        if (leader.WhyNotEnter(dungeon.Map) is { } closed)
+        {
+            leader.SendText(closed.Text, closed.Argument); // the same words as a portal
+            return false;
+        }
+
         var map = real.GetMapByName(dungeon.GuardMap) as Map; // where the guard stands and the party gathers
         if (map is null || leader.SpawnedOn != map || map.IsCopy)
         {
@@ -233,6 +245,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var found = Members(real, leader, dungeon);
         if (found is null) return false;
         members = found;
+        if (members.Any(m => !m.MayEnter(dungeon.Map)))
+        {
+            leader.SendText(Texts.Travel.MapClosed);
+            return false;
+        }
+
         foreach (var member in members)
         {
             if (!Ready(real, member, leader, map, dungeon)) return false;

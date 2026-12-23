@@ -11,7 +11,7 @@ namespace Pallasite.Game.Matches;
 /// <see cref="PrepareRound"/> and <see cref="Release"/> (stand up, the start points, the exit) need the copy and the places of DG-03: they
 /// join with the warp.
 /// </summary>
-internal sealed class WorldMatchHost(IServiceProvider services, ILogger<WorldMatchHost> logger) : IMatchHost
+internal sealed class WorldMatchHost(IServiceProvider services, Features.GameEvents events, ILogger<WorldMatchHost> logger) : IMatchHost
 {
     private IWorld World => services.GetRequiredService<IWorld>();
 
@@ -40,7 +40,10 @@ internal sealed class WorldMatchHost(IServiceProvider services, ILogger<WorldMat
     {
     }
 
-    public void Ended(MatchResult result) =>
+    public void Ended(MatchResult result)
+    {
+        events.MatchEnded.Raise(new(result.Number, result.Teams, result.Winner, result.Rounds, result.Wins, result.Left, result.Aborted));
         logger.LogDebug("Match {Number} ended: winner {Winner}, {Rounds} rounds, wins {A}-{B}", result.Number, result.Winner, result.Rounds,
             result.Wins[0], result.Wins[1]);
+    }
 }

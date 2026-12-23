@@ -32,7 +32,7 @@ jobs:
   test:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # a test that waits without end fails here, not at the default limit of 6 hours
+    timeout-minutes: 25 # a test that waits without end fails here, not at the default limit of 6 hours. The tests alone take 11 to 15 minutes on the runner
     permissions:
       contents: read
 
@@ -67,6 +67,15 @@ jobs:
       - name: Build benchmarks
         working-directory: src
         run: dotnet build --verbosity minimal -warnaserror -c Release Game.Benchmarks
+
+      # each name of the default of the benchmark workflow names a case, or every run of it stops (docs/docs/Guides/benchmarks.md)
+      - name: The default cases of the benchmark exist
+        working-directory: src
+        run: |
+          cases=$(sed -n "/^      cases:/,/default:/ s/^ *default: '\(.*\)'$/\1/p" ../.github/workflows/benchmark.yml)
+          [[ -n $cases ]] || { echo "::error::benchmark.yml has no default cases"; exit 1; }
+          read -ra names <<<"$cases"
+          dotnet Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe find "${names[@]}"
 
       - name: Test
         working-directory: src

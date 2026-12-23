@@ -7,6 +7,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Guild;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence.Entities.Guilds;
+using Pallasite.Game.World;
 
 namespace Pallasite.Game.GuildWars;
 
@@ -16,11 +17,17 @@ public interface IGuildWarRules
     /// <summary>The two players belong to guilds that fight a running war with each other</summary>
     bool AreEnemies(IPlayerEntity a, IPlayerEntity b);
 
+    /// <summary>The player's guild fights a running war with any guild</summary>
+    bool InWar(IPlayerEntity player);
+
     /// <summary>
     /// A player killed another one: if their guilds fight a running war, the killer's guild scores the victim's level.
     /// <c>true</c> when it was a war kill (which costs no alignment).
     /// </summary>
     bool Killed(IPlayerEntity killer, IPlayerEntity victim);
+
+    /// <summary>How a player killed in a war restarts, from the rule it had (<c>Game:Guild:WarRestart*</c>)</summary>
+    RestartRule Restart(RestartRule rule);
 }
 
 /// <summary>
@@ -253,6 +260,20 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         return false;
     }
 
+    public bool InWar(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var pairs = _running;
+        if (pairs.Length == 0 || player.Player.GuildId is not { } guild) return false;
+        var now = Now.Ticks;
+        foreach (var (x, y, ends) in pairs)
+        {
+            if (now < ends && (x == guild || y == guild)) return true;
+        }
+
+        return false;
+    }
+
     public bool Killed(IPlayerEntity killer, IPlayerEntity victim)
     {
         if (!AreEnemies(killer, victim)) return false;
@@ -271,6 +292,14 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         ApplyPoint(war, mine, scored, fresh);
         Announce(Of(MessageKind.Point, war, m => (m.Guild, m.Points, m.NewKill) = (mine, scored, fresh)));
         return true;
+    }
+
+    public RestartRule Restart(RestartRule rule)
+    {
+        var wait = TimeSpan.FromSeconds(_options.WarRestartSeconds);
+        if (wait > TimeSpan.Zero) rule = rule with { HereWait = wait, TownWait = wait };
+        rule = rule with { HereFull = _options.WarRestartFull };
+        return _options.WarRestartHere ? rule : rule with { HereAllowed = false };
     }
 
     private void PublishRunning() =>

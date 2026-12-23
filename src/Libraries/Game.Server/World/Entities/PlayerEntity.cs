@@ -240,6 +240,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly TimeSpan _snapshotInterval;
     private readonly double _refusedAttackScore;
     private readonly int _attackAbuseMargin;
+
+    /// <summary>Who is sent the AttackBroadcast of this player's hits (S2-36); read at login</summary>
+    internal AttackBroadcastMode AttackBroadcast { get; }
     private readonly double _fastAttackScore; // 0: only logged (Game:Battle:FastAttacksToKick = 0)
     private int _fastAttacks;
     private readonly int _speedHackBonus;
@@ -332,6 +335,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The map World.SpawnEntity put this player on: <see cref="Entity.Map"/> is only set by that map's next update</summary>
     internal IMap? SpawnedOn { get; set; }
 
+    private readonly RestartRule _standardRestart;
+    private TimeSpan _diedAt; // on HitClock
+
+    /// <summary>How this player may restart from its last death: set at the death, by its copy or the war that killed it. On the tick</summary>
+    internal RestartRule Restart { get; set; }
+
     /// <summary>The place this player has on a copy, else null: while it is set, every save writes its exit (see <see cref="SyncRow"/>). On the tick</summary>
     internal Place? CopyPlace { get; set; }
 
@@ -403,14 +412,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var battle = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Battle;
         _refusedAttackScore = MovementValidator.DisconnectScore / (battle?.RefusedAttacksToKick ?? 10);
         _attackAbuseMargin = battle?.AttackAbuseMargin ?? 500;
+        AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
         _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
         _onlyCopied = _scope.ServiceProvider.GetService<IOnlyCopied>();
         _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+        _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
+        var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
+        _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
@@ -795,7 +808,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (_pvp.InMatch(this)) return dealt;
             // a duel death scores nothing for a war; a war kill is no murder
             var duel = _pvp.Died(this, killer);
-            PunishMurder(killer, duel: duel || _pvp.WarKill(killer, this));
+            var war = !duel && _pvp.WarKill(killer, this);
+            PunishMurder(killer, duel: duel || war);
+            // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
+            if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
 
         return dealt;
@@ -935,12 +951,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The way into a copy: the warp to its entry. The place was given before, and the saves already write the exit</summary>
     internal void EnterCopy(int x, int y) => Warp(x, y, entering: true);
 
-    private void Warp(int x, int y, bool entering)
+    /// <summary>A staff summons (<c>/tphere</c>): he goes where the staff is, a map that is not open as well. Only that command calls it</summary>
+    internal void Summon(int x, int y) => Warp(x, y, entering: false, trusted: true);
+
+    /// <param name="x">Where to</param>
+    /// <param name="y">Where to</param>
+    /// <param name="entering">The way into a copy: no map is refused, the server's own</param>
+    /// <param name="trusted">The server's own way (the exit of a copy, a staff summons): a map that is not open does not refuse it</param>
+    private void Warp(int x, int y, bool entering, bool trusted = false)
     {
         // S1-60: the position is the tick's, and the tick never waits for the session key nor the database
         if (QueuesForTheTick && !_simulation!.IsCurrent)
         {
-            _simulation.Posted.Enqueue(() => Warp(x, y, entering));
+            _simulation.Posted.Enqueue(() => Warp(x, y, entering, trusted));
             return;
         }
 
@@ -959,6 +982,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             // no core has a map there: it does not exist, or the core of that map has not registered yet. Either way
             // there is nowhere to send the player: it stays where it is, and nothing of it changes
             _logger.LogWarning("Warp of {Name} to {X}|{Y} refused: no core has a map there (yet)", Name, x, y);
+            this.SendText(Texts.Travel.CannotTravel);
+            return;
+        }
+
+        // a map that is not open (Game:Maps:Closed): any way in ends here, as the base map of a dungeon below. The copy of one is entered as the server does (entering)
+        if (!entering && !trusted && _world.GetMapAt((uint)x, (uint)y) is { } closed && !MayEnter(closed.Name))
+        {
+            this.SendText(Texts.Travel.MapClosed);
+            return;
+        }
+
+        // the one place where every way to another map ends (a portal, an NPC, a quest, an item, /goto, a teleport): the base map of a dungeon only exists
+        // to be copied. Staff go anywhere; the way into a copy is the server's own (entering). It works where the map is on this process (another
+        // process is a RemoteMap here): the login of a character saved on a base map is what holds there (World.SpawnEntity). Who is in a copy is
+        // asked as everybody: the exit of a dungeon is never on a base map (DungeonManager.Validate)
+        if (!entering && Groups.Count == 0 && _onlyCopied is { } copied &&
+            _world.GetMapAt((uint)x, (uint)y) is Map target && copied.IsOnlyCopied(target.Name))
+        {
+            _logger.LogWarning("Warp of {Name} to {Map} refused: it only exists to be copied", Name, target.Name);
             this.SendText(Texts.Travel.CannotTravel);
             return;
         }
@@ -1775,6 +1817,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         OwnShop?.Close(Shops.ShopEndReason.Died);
         Visiting?.Leave(this);
         base.Die();
+        _diedAt = HitClock;
+        Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
         ClearAffectsOnDeath();
 
         var dead = new CharacterDead { Vid = Vid };
@@ -1852,19 +1896,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        if (!town && !Restart.HereAllowed)
+        {
+            this.SendText(Texts.Combat.RestartNotHere);
+            return;
+        }
+
+        var left = (town ? Restart.TownWait : Restart.HereWait) - (HitClock - _diedAt);
+        if (left > TimeSpan.Zero)
+        {
+            this.SendText(Texts.Combat.RestartWait, (int)Math.Ceiling(left.TotalSeconds));
+            return;
+        }
+
         Shop?.Close(this);
 
         Dead = false;
         HpRecovery = SpRecovery = 0;
         PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
 
-        if (town && CopyPlace is not null)
+        if (town && Restart.Town is null && CopyPlace is not null)
         {
             LeaveCopy(); // the town of a copy is its exit
         }
-        else if (town && TryGetTownCoordinates(Player.Empire, Map!, out var coordinates))
+        else if ((town ? Restart.Town ?? TownPoint() : Restart.Here) is { } point)
         {
-            Move(coordinates.Value);
+            Move(point.X, point.Y);
         }
 
         // todo spawn with invisible affect
@@ -1887,8 +1944,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             entity.ShowEntity(Connection);
         }
 
-        Health = PlayerConstants.RESPAWN_HEALTH;
-        Mana = PlayerConstants.RESPAWN_MANA;
+        // the maximum now: the affects the death took are gone already (ClearAffectsOnDeath)
+        (Health, Mana) = !town && Restart.HereFull
+            ? (GetPoint(EPoint.MAX_HP), GetPoint(EPoint.MAX_SP))
+            : (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA);
         this.SendPoints();
     }
 
@@ -2758,13 +2817,21 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     // What the row takes from the entity at each save. The exit first: inside a copy the position is the original map's
-    // coordinates, and the database must never have it. The life and the SP too, so a warp or a relogin does not heal
-    // (a dead player is saved with no life: the load gives it all back, as before)
+    // coordinates, and the database must never have it. The life and the SP too, so a warp or a relogin does not heal.
+    // A dead player is saved as after a restart in town, so closing the game is no way around the wait: its town point
+    // (the exit of a copy, first) and the life of a restart
     private void SyncRow()
     {
-        (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ?? (PositionX, PositionY);
-        (Player.Health, Player.Mana) = (Dead ? 0 : Health, Mana);
+        (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
+            (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
+        (Player.Health, Player.Mana) = Dead
+            ? (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
+            : (Health, Mana);
     }
+
+    /// <summary>The town of this player's empire on its map, if the map has one</summary>
+    private (int X, int Y)? TownPoint() =>
+        Map is not null && TryGetTownCoordinates(Player.Empire, Map, out var c) ? ((int)c.Value.X, (int)c.Value.Y) : null;
 
     /// <summary>
     /// The copy this player is in closes: it goes to the exit of its place. A warp that cannot be made ends the session: the player must not
@@ -2796,7 +2863,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void LeaveToExit()
     {
         if (CopyPlace is not { } place || LeftTheGame || WarpTo is not null) return;
-        Warp(place.Exit.X, place.Exit.Y);
+        var (x, y) = place.Exit;
+        // an exit on a map that is not open would keep him in the copy: he goes to the start of his kingdom
+        if (_world.GetMapAt((uint)x, (uint)y) is { } exitMap && !MayEnter(exitMap.Name) &&
+            _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(Empire, out var start) == true)
+            (x, y) = ((int)start.X, (int)start.Y);
+        Warp(x, y, entering: false, trusted: true);
         if (WarpTo is null) Connection.Close();
     }
 
@@ -2882,8 +2954,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
 
-    /// <summary>The player does not want to be asked into a party, and no party of the finder takes him; for the session, until the options window (F2-25) keeps it</summary>
-    internal bool RefusesParty { get; set; }
+    /// <summary>The player blocks requests to join a party (the box of the options window, sent as <c>/setblockmode</c> and saved with the character): no party of the finder takes him</summary>
+    internal bool RefusesParty => ((Friends.BlockMode)Player.BlockMode & Friends.BlockMode.PartyRequest) != 0;
 
     /// <summary>The flag of a guild war fight is on</summary>
     internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);
@@ -3934,8 +4006,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>
     /// The life and the SP of the last save, within the maximum the equipment and the affects give now (it may be less
-    /// than at the save: a level, an item or an affect less). Life at least 1. Who was saved dead (no life) comes back
-    /// with all of both, the rule from before the life was kept. A new character is created with the maximum of its
+    /// than at the save: a level, an item or an affect less). Life at least 1. A row with no life (0: never written with
+    /// one, as the rows of tests) comes back with all of both. A dead player is saved alive (SyncRow). A new character is created with the maximum of its
     /// class at level 1 (PlayerManager).
     /// </summary>
     private void RestoreLife()
