@@ -570,6 +570,8 @@ public class SimpleBehaviour : IBehaviour
                     continue;
                 }
 
+                if (attacker is PlayerEntity { ReviveProtected: true }) continue; // just up on the spot: kept, not taken
+
                 target = attacker;
                 maxDamage = damage;
             }
@@ -698,7 +700,7 @@ public class SimpleBehaviour : IBehaviour
                 continue;
             }
 
-            if (found is not { Dead: false } entity ||
+            if (found is not { Dead: false } entity || entity is PlayerEntity { ReviveProtected: true } ||
                 MathUtils.Distance(_entity.PositionX, _entity.PositionY, entity.PositionX, entity.PositionY) > _aggro.SwitchRange)
             {
                 continue;
@@ -740,6 +742,7 @@ public class SimpleBehaviour : IBehaviour
     private bool IsInAggressiveSight(IEntity entity)
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
+        if (entity is PlayerEntity { ReviveProtected: true }) return false; // just up on the spot (S1-145)
 
         // TODO: respect stealth/invisibility affects
         var sight = SightOf(_proto);
