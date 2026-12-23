@@ -3,7 +3,7 @@
 Owner: `persistence-engineer` (proposal, for the tech-lead's review before anything is built). Status: **draft**.
 
 Today every quest is a C# class. This page proposes the file that replaces the class for the quests that need nothing special, so that a quest is
-added, changed or switched off by editing data, by hand or from the back office's editor, with no build. What a file cannot say stays code (last section).
+added, changed or switched off by editing data, by hand or with the quest script (the tool that writes these files for the owner), with no build. What a file cannot say stays code (last section).
 
 It carries what the seven quests of the first chain, the daily one (D1), QC-09 to QC-12 and the first horse need, and no more.
 
@@ -24,14 +24,13 @@ A definition of the realm with the same id **replaces the whole shipped definiti
   shipped quest (a realm file with the same id and `enabled: false`).
 - **Step id**: same alphabet, up to 24. It is the name of the state saved for the player, so it is part of the format and never changes
   (section 5).
-- Unknown fields: a field that starts with `x-` is ignored (the editor keeps its own data there). Any other unknown field is an `error` of the check.
-- The JSON schema is `content/quests/quest.schema.json` (draft 2020-12, beside the files); the editor and the check use it.
+- Unknown fields: any field the format does not name is an `error` of the check (no ignored extras; a typo must not pass).
+- **`enabled` is read first.** `"enabled": false` in a realm's file counts even if the rest of the file is faulty: the quest is off, and the shipped one of that id does not run in its place.
 
 ## 2. The definition
 
 ```json
 {
-  "$schema": "./quest.schema.json",
   "format": 1,
   "id": "sino_06",
   "enabled": true,
@@ -69,7 +68,7 @@ and keep the limits of the writing guide (line 50, button 30, `.step` 32, counte
 | `empires` | list of 1 to 3; empty: any |
 | `classes` | `warrior`, `ninja`, `sura`, `shaman`; empty: any |
 | `after` | quest ids that must be `done` |
-| `repeat` | `once` (default), `daily` (open again at the daily reset, `Game:Quests:DailyResetTime`, 06:00 Lisbon). For a `daily` quest `done` means "done on the day saved"; a quest finished before it was `daily` and with no saved day counts as done today |
+| `repeat` | `once` (default), `daily` (open again at the daily reset, `Game:Quests:DailyResetTime`, 06:00 Lisbon). A `daily` quest never saves `done`: after the round it saves `rest` and the flag `day` (the number of the quest day). `rest` is open again when `day` is lower than today. A player saved as `done` by a version where the quest was not daily has no `day`: at his first load the engine reads `done` as `rest` with `day` = today (he is open again tomorrow) and saves it in one change |
 | `serverFlag` | optional `{ "name": ..., "min": n }`: the realm's flag (QM-09) must be at least n |
 
 The NPC is answered as soon as the conditions hold; the quest before it on the same NPC must be silent after its end (the same-NPC rule of the chain page).
@@ -96,10 +95,10 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 - **A drop only for the quest** is `"drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }]` on **any** step (M4: a `deliver` step whose claws drop only while it runs). The drop is for the player who has the step.
 - **A place is a name**, `"place": "field_edge_1"`, and the realm gives it its map, x, y in `Game:Quests:Places`. The public files never carry a coordinate of a realm.
 - **A time limit** is a field of any step: `"limit": { "seconds": 600, "text": "late" }`; when it runs out the quest goes back to the start of that step.
-- **A step by level** (D1: the monster depends on the level when it is accepted): `"monstersByLevel": [{ "max": 12, "monsters": [105, 109] }, ...]`, chosen once when the step begins.
-- **What a step shows**: `shows` is `{ "text": key, "kind": "monster|item|person|duel|place", "total": n, "arrow": name }`. `text` ends in `.step`; `total` defaults to the count (1:
+- **A step by level** (D1: the monster depends on the level when it is accepted): `"monstersByLevel": [{ "max": 12, "monsters": [105, 109] }, ...]`, chosen once when the step begins and saved as the flag `kind` in the same change as the step.
+- **What a step shows**: `shows` is `{ "text": key, "kind": "monster|item|person|duel|place", "total": n, "arrow": name, "sub": key }`. `text` ends in `.step`; `sub` is an optional second line of the step (what the monsters drop, for example), a text key like the others; `total` defaults to the count (1:
   no number); `arrow` is an NPC name or a place name. This is what the quest page (`QuestSteps`) and the arrow take, so no quest writes it in code.
-- **Dialog pages**: a text key is **one line** (as today: one key per line, layered per key). `pages` is a list of pages, and a page is one key or a list of keys (`["smith.1", "smith.2"]`: the lines of one window, at most 6); the editor shows a page as one block and writes the keys. The check counts the letters of each line (50) and the lines of each page. In the schema a field says if it holds a line or a page. A page with choices is a page with `choices` is `{ "text": key, "choices": [{ "text": key, "set": { "path": 1 } }] }`. A page that is
+- **Dialog pages**: a text key is **one line** (as today: one key per line, layered per key). `pages` is a list of pages, and a page is one key or a list of keys (`["smith.1", "smith.2"]`: the lines of one window, at most 6). The check counts the letters of each line (50) and the lines of each page. A page with choices is `{ "text": key, "choices": [{ "text": key, "set": { "path": 1 } }] }`. A page that is
   too long for one window is split by the server at `[ENTER]` as today.
 - `turnIn` on a step: the NPC and the pages where it is handed in, and `left` (a text with `{0}` = what is left) when it is not done yet.
 
@@ -109,7 +108,7 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 |---|---|
 | `xp` | `{ "amount": n }` or `{ "percentOfMissing": p }` (D1: part of what the next level still needs) |
 | `yang` | number |
-| `items` | `{ "item", "count", "classes": [], "paths": [] }`; a list with `classes` is the item of that class (M4's weapons); `choose: true` on the object: one of them, by the player's choice |
+| `items` | `{ "item", "count", "classes": [], "paths": [] }`; an item with `classes` (and, for a class that has two ways, `paths`) is paid only to a player of that class and path: M4's weapon is paid by class and path, and the player does not pick. `choose: true` on the list: the player picks one of the items that fit him (the window shows the rest as not for him) |
 | `serverFlag` | `{ "name": "sino_tocado_{empire}", "add": 1 }` (the name must begin with one of `FlagPrefixes`); `{empire}` is his kingdom |
 | `notice` | `{ "text": key, "scope": "map", "perMinute": 1 }`: a line to the players of the map, merged to one per minute |
 | `pages`, `full`, `busy` | the lines said when it is paid, when the bag has no room, and when the reward cannot be written now |
@@ -120,19 +119,17 @@ A reward is one write unit with the step and the server flag: all or nothing, as
 
 ## 3. Rules of a file
 
-0. **A check of one file runs against the whole folder**: `after` that names a quest that does not exist or is off, two quests that begin on the same NPC with overlapping conditions, a circle of `after`, a text key that is not in the texts file. `--previous <folder>` adds a warning for a step id that the version in use has and the file drops without a `stateAliases` entry.
-1. **Checked at the start** and by `Pallasite.Game --check-quests <folder|file> [--data <folder>]` without starting the server. It prints a JSON array,
-   each fault `{ "file" (the definition or the texts file), "pointer" (JSON pointer into that file), "code" (stable, such as `unknown_text_key`), "severity" (`error`|`warning`), "args" (the values, such as `{ "limit": 50, "found": 57 }`, so a tool writes its own sentence), "message" (English) }`, and exits 1 on an
-   `error`. With `--data` it also checks that the items, monsters, NPCs and places exist.
-1b. `--describe` prints as JSON what a file may use: the limits (`Game:Quests:Limits`), the place names with their map, `ItemsNeverGiven` and the items not for quests, the allowed flag name prefixes. The back office reads the same through the management API.
-2. **A fault switches off only its quest**: one line at Error in the log with the file and the first fault; the rest of the server and the other quests run. When the faulty file is the realm's, the shipped quest of that id runs in its place (with the line). The log also has the SHA-256 of each definition loaded.
+0. **A check of one file runs against the whole folder**: `after` that names a quest that does not exist or is off, two quests that begin on the same NPC with overlapping conditions, a circle of `after`, a text key that is not in the texts file. A step id that the version in use saved and the file drops without a `stateAliases` entry is a `warning` when the check is given the server's data folder (`--data`).
+1. **Checked at the start** and by `Pallasite.Game --check-quests <folder|file> [--data <folder>]` without starting the server. It reports **every fault at once**, as a JSON array of the shared shape of the content checks (`Pallasite.Game.Content`: `file`, `pointer` (JSON pointer), a stable `code`, `severity` `error`|`warning`, and a `message` in English that names the field, the value found and the limit, so a person or the quest script can act on it), and exits 1 on an
+   `error`. With `--data` it also checks that the items, monsters, NPCs and places exist. The checks read files with the shared safe reader (size, depth, path inside the folder) and log the hash of each file loaded.
+2. **A fault switches off only its quest**: one line at Error in the log with the file and the first fault; the rest of the server and the other quests run. When the faulty file is the realm's, the shipped quest of that id runs in its place (with the line), except for `"enabled": false` (section 1).
 3. A realm's file wins over the shipped one with the same id; both are checked, and the log says which one is in use.
 4. **Loaded at the start only.** A change needs a restart (no hot reload: players in the middle of a quest would see steps change under them).
 5. No scripting, no expressions beyond section 2.2, and a file may have at most 12 steps, 6 inner steps and 64 KB.
 
 ## 4. What a file may give, and what it may touch (security)
 
-An editor writes these files, so everything that gives is limited by options of the realm, and **a missing option means the safe default** (the zero or the smallest). A value over a limit is the check's `error`
+A tool or a person writes these files, so everything that gives is limited by options of the realm, and **a missing option means the safe default** (the zero or the smallest). A value over a limit is the check's `error`
 `over_limit`; the quest stays off, with a line that names the quest, the field and the limit. To give more the realm raises the option on purpose. Every number is clamped again when it is paid.
 
 | Option `Game:Quests:Limits:` | Guards | Default |
@@ -141,18 +138,19 @@ An editor writes these files, so everything that gives is limited by options of 
 | `MaxExperiencePercent` | experience of one reward, as a percent of what the player's level needs (once / daily) | 50 / 10 |
 | `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining | 20 |
 | `MaxItemsPerReward`, `MaxDropPercent`, `MaxFlagAdd` | items of a reward, `drops` percent, one addition to a flag of the server | 6 / 25 / 10 |
-| `MaxYangPerPlayerDay`, `MaxExperiencePercentPerPlayerDay` | what **all** quests from files together may give one player in a day | 200,000 / 100 |
-| `ItemsNeverGiven`, `NpcsNeverUsed` | lists: items (and the ones flagged not for quests) a file cannot give; NPCs with a duty of the system (portals, guild, bank) that a file cannot use; shops may talk | empty / the realm's |
+| `MaxDailyYangTotal`, `MaxDailyExperiencePercentTotal` | what **all** the `daily` quests together may give in a day: only a `warning` of the check of the whole folder (there is no total per player and day in the first format) | 50,000 / 25 |
+| `MaxDropsPerStep`, `MaxDropMonsters` | `drops` entries on one step, monsters in one entry | 4 / 20 |
+| `ItemsNeverGiven`, `NpcsNeverUsed` | lists the realm may **add to, never shrink**: the engine has a built-in minimum (money and bank items, items flagged not for quests; NPCs with a duty of the system such as portals, guild, bank), and the option adds to it. Shops may talk | built-in / built-in |
 | `FlagPrefixes` | the names of server flags a quest may change | `quest_`, `sino_tocado_` |
 
-A `daily` quest that gives an item that does not stack is a `warning`. The pace of a notice is the server's (`Game:Quests:NoticePerMinute`), not the file's.
+The limits of each reward and each quest stay hard (an `error`); only the sum over the daily quests is a warning. A `daily` quest that gives an item that does not stack is a `warning`. The pace of a notice is the server's (`Game:Quests:NoticePerMinute`), not the file's.
 
-- **Paid once, always.** Each quest and step has a saved mark "paid", checked in the same write unit that pays: no loop, order, change of file or time limit can pay twice.
-- **`choices` set only flags that the file declares as choices** (`"choices": ["path"]` at the top), never a counter or a step name. `onlyIf` that is false: the step is skipped and counts as done. An unknown field is an `error`
-  of the check (only `x-` is free).
+- **Paid once, always.** Each step that pays has a saved flag `paid_<step id>` (and the quest `paid_quest`), checked and set in the same write unit that pays: no loop, order, change of file or time limit can pay twice. **A step already left counts as paid**: a player who is in a step after it (today's players of the first chain, for instance in `hunting`) is read as having its mark, so a file that adds a payment to an earlier step never pays him again.
+- **`drops`** are limited as above, give only to the player who has the step, only from monsters in the step's list, and never an item of `ItemsNeverGiven`; the item of a drop must stack or the step's `max` is at most one stack.
+- **One namespace for names.** Inside a file the step ids, flags, choices, NPC names and place names are one list of words (`[a-z0-9_]`, up to 24): no word is two things (`duplicate_id`), and none is reserved (`done`, `rest`, an id that begins with `paid_`).
+- **`choices` set only flags that the file declares as choices** (`"choices": ["path"]` at the top), never a counter or a step name. `onlyIf` that is false: the step is skipped and counts as done. 
 - **`deliver`** takes the item from the bag only, near the NPC, while the step runs; an item that the quest itself gave cannot be delivered back. `choose` is an offer the server keeps, answered by its index.
-- **A file** is read only from inside the quests' folder, with size and depth limited before it is parsed, UTF-8, no control characters, no duplicate names; `$ref` and `$schema` are never fetched; at most 200 files and 100 faults;
-  a fault message never holds a long piece of the file. The check needs no database or keys, writes nothing and has a time limit.
+- **A file** is read only from inside the quests' folder, with size and depth limited before it is parsed, UTF-8, no duplicate names; at most 200 files. The check needs no database or keys and writes nothing.
 
 ## 5. Players in the middle of a quest when the file changes
 
@@ -164,27 +162,50 @@ The saved state is the name of a step (and the flags of the inner steps, named b
 - A flag that no step names is ignored (and kept).
 - A quest that goes away: its states stay in the database (the same as today).
 
-The editor must forbid renaming a step id and warn when a step is removed (it should offer the alias).
+A step id is never renamed; to drop one the file uses `stateAliases` (the check warns when a saved step id is gone).
 
 ## 5b. What is saved, and the format's number
 
 The state of a quest from a file is the same `QuestState` as today: the name is the id of the **top-level step** the player is in (or `""`, `done`, and for a `daily` quest `rest` after the day it was done), and the flags are
-named by the **step's `flag`** (default: the step's id) for counts, and by fixed names for the marks: the choices, `paid`, the chosen monster (`kind`) and the saved day (`day`). The states a class saves today are the ones the file
-version must load: each quest that moves has a test that loads every state its class can save (name and flags) and plays on from it. The names `""`, `done`, `rest` and `paid` are reserved; no step has them.
+named by the **step's `flag`** (default: the step's id) for counts, and by fixed names for the marks: the choices, `paid_<step>`, the chosen monster (`kind`) and the saved day (`day`). The states a class saves today are the ones the file
+version must load: each quest that moves has a test that loads every state its class can save (name and flags) and plays on from it. The names `""`, `done` and `rest` are reserved, and so is every id that begins with `paid_`; no step has them.
 
 **One rule: the state and the flags of a step change together, in one write unit.** Moving to a step sets the flags the step starts with (its counter at 0, the chosen monster, a mark) in the same call that moves the name (`QuestState.TryTransition(from, to, flags)`): one change is raised, so a reader, a save or a kill that comes in between sees the old step or the new one with its flags, never the new name without its flags. The engine does it for every `start`, step change and reward (`alongside` is the same unit); a limit that would be passed changes nothing. Found by a test that read the state between the two writes of a class that did them one after the other.
 
-The file has `"format": 1`. A server reads its own format and older ones; a file of a newer format is an `error`. `--upgrade <folder>` rewrites the files of an older format to the current one (and says what changed). The decision is
+The file has `"format": 1`. A server reads its own format and older ones; a file of a newer format is an `error`. The command that rewrites the files of an older format comes with the second format, not before. The decision is
 recorded in [ADR-010](../../plan/ADR-010-quests-from-files.md).
 
 ## 5c. Rich texts
 
-A text says what is important by **meaning, never by colour**: `{item:70038}`, `{monster:106}`, `{npc:captain}`, `{place:field_edge_1}`, `{key:skills}`, and `*twenty*` for a strong word or number. The server puts in the name in the player's
-language (nobody types the name of an item into a text, which ends the "???+0" fault), and the check knows whether the thing exists. To a client that knows our newer packets the mark goes with its meaning, so that it draws colour,
-icon and hint itself; to the original client the plain name, or the colour marks its quest script understands where that is safe. The limits of letters count the text as shown, with the longest name of the kind. The list of marks the
-window needs comes from the art director; the mechanism does not depend on it.
+A text says what is important by **meaning, never by colour**. The marks are a **closed table**; a mark that is not in it is an `error` of the check, and a person or a tool writes the text, not the colour.
 
-Two blocks are not written as text: **what is asked** (from the steps) and **the prizes** (from `reward`), sent as data for the window before he accepts and when he hands in, in a packet of ours beside `QuestSteps` that the original client never gets.
+| Mark | Shows | Needs to exist |
+|---|---|---|
+| `{item:70038}` | the item's name in the player's language | the item |
+| `{monster:106}` | the monster's name | the monster |
+| `{npc:captain}` | the name of the NPC (a name from `npcs`) | the NPC |
+| `{place:field_edge_1}` | the place's name | the place, in the realm's options |
+| `{count:wolves}` | the number the step `wolves` asks for, so that text and quest cannot disagree | the step |
+| `{command:/pvp}` | what one types in the chat (apart from a key, which follows the player's settings) | one of the commands the server has |
+| `{key:skills}` | a key of the game's settings | one of a closed list |
+| `*word*` | a strong word or number | |
+| `{p}` | a new paragraph inside a page (the window wraps by itself and joins the lines of a page with a space; the original client still gets the lines as they are) | |
+
+- **Words of one's own**: `{monster:106|Lobos Cinza}`, `{item:30028|Garras de Lobo}`, `{count:wolves|vinte}`. The name in the data is singular and a sentence may need a plural, and each language has its own text, so each writes its own words. Without them the name from the data is used. The check **warns** when the words and the name have no letters in common (a typo or the wrong thing).
+- **An escape**: `{{`, `}}`, `{|}` and `{*}` show `{`, `}`, `|` and `*` as plain signs.
+- **Arguments are read once.** The text is parsed at the start into pieces (text, mark, words); nothing the player or the data sends is ever parsed as a mark, and a name that holds a mark is shown as plain text.
+- **What goes to which client.** To a client that knows our newer packets a mark goes as its **kind and id** (`item`, 70038), so that it draws the colour, the icon, the rarity and the hint itself; to the original client the plain name in the player's language (words of one's own when given), with `*strong*` as the plain text. The limits of letters count the text as shown, with the longest name of the kind; the check does the sum with each language.
+- **Fallback**: when the thing cannot be found when it is shown (a mark that passed the check and then lost its item), the player sees the words of one's own, or the id as a plain number; the server logs it once and never fails the page.
+
+Two blocks are not written as text: **what is asked** (from the steps) and **the prizes** (from `reward`), sent as data to the window in a packet of ours beside `QuestSteps` (with the same rules: asked once per login or warp, answered once, an ask before there is a player ignored, an empty list when there is nothing) that the original client never gets:
+
+- **Head**: the title, the speaker, the level asked for, the page `x` of `y`, and the state (offered, running, ready to hand in).
+- **Each step**: kind, text, done, total, and its optional second line (`sub`).
+- **Prizes**: experience, yang and the items with count. For `choose` the list of items with the classes (and paths) of each one and whether **this player** may take it; the rest are shown as not for him.
+- **Which answer accepts and which refuses.**
+- **It shows what will be paid.** The packet is built from the same compiled reward that the paying code uses, never from the text, so the window cannot promise something else than what is paid: a test compares the two for each quest.
+
+The first of these, the marks, was worked out with the art director (the window's needs, not its look).
 
 ## 6. What stays code
 
@@ -195,17 +216,5 @@ tested as one.
 
 ## 7. What moves first
 
-First PR: `talk` (with choices), `kill`, `duel` and `all`, for M1, M4, M6, M7 and D1. Second PR, at once and not only when one of ours needs them (the owner will find them in the editor): `deliver`, `arrive`, `level`, `use`, `equip`, `buy`, `skill`, `wait`, the time limit and `choose`; M2, M3 and M5 move with it. They move
+First PR: `talk` (with choices), `kill`, `deliver` (with `drops`), `duel` and `all`, the `daily` repeat, `monstersByLevel` and `percentOfMissing`, for M1, M4, M6, M7 and D1. Second PR: `arrive`, `level`, `use`, `equip`, `buy`, `skill`, `wait`, the time limit and `choose`; M2, M3 and M5 move with it. They move
 one by one, with their E2E tests unchanged (that is the proof), after a saved state of today is loaded by the file version. The C# class of each is deleted when its test passes.
-
-## 8. For the editor (short answers)
-
-1. One file pair per quest (`<id>.quest.json` and `<id>.json`) in `data/quests/`; the id is a word; it never changes (`replaces` if it must).
-2. Kinds in 2.2; steps in order, `all` for side by side; choices set flags, no other branch.
-3. Conditions in 2.1.
-4. Texts in `<id>.json`, `pt` and `en`; limits: title 28, line 50, button 30, step text 32, counter 16.
-5. Reward at the end and on any step; the limits are in section 4; a choice of one item is `choose`.
-6. Section 5.
-7. The check takes a folder or a file; each fault has file, JSON pointer, a stable code and a severity.
-8. At the start only.
-9. Unknown fields: `x-` ignored silently, others a warning and ignored.
