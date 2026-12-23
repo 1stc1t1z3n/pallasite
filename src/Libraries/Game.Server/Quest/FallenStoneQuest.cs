@@ -37,7 +37,7 @@ public sealed class FallenStoneQuest(QuestState state, IPlayerEntity player) : Q
 
     public override void Init()
     {
-        RegisterNpcClickEvent("Captain", Captain, (_, _) => TalkAsync(), _ => !string.IsNullOrEmpty(State.Name) || CanStart);
+        RegisterNpcClickEvent("Captain", Captain, (_, _) => TalkAsync(), _ => State.Name is "stone" or "fell" || string.IsNullOrEmpty(State.Name) && CanStart); // done: the Captain has the next quest to offer
         RegisterEvent(QuestEventKind.Kill, FellAsync, e => e is { Id: Stone, Called: false });
     }
 
@@ -70,9 +70,6 @@ public sealed class FallenStoneQuest(QuestState state, IPlayerEntity player) : Q
                 var paid = await CompleteAsync("fell", "done", new QuestReward(GoldReward, ExperienceReward, ArmourOf(Player.Player.PlayerClass.GetClass())));
                 if (paid == QuestRewardResult.Granted) for (var i = 1; i <= 4; i++) Line($"captain.rewarded.{i}");
                 else Line(paid == QuestRewardResult.NoSpace ? "captain.full" : "captain.busy");
-                break;
-            default:
-                Line("captain.done");
                 break;
         }
 

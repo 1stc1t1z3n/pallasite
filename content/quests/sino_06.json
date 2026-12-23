@@ -1,0 +1,19 @@
+{
+  "trial.1": { "pt": "Os lobos atacam sempre da mesma maneira.", "en": "Wolves always attack the same way." },
+  "trial.2": { "pt": "As pessoas não. Antes de tocares o sino,", "en": "People do not. Before you ring the bell," },
+  "trial.3": { "pt": "quero ver-te num duelo a sério.", "en": "I want to see you in a real duel." },
+  "trial.4": { "pt": "Escreve /pvp e o nome do outro no chat.", "en": "Type /pvp and the other's name in the chat." },
+  "trial.5": { "pt": "Ele aceita com /pvp e o teu nome.", "en": "He accepts with /pvp and your name." },
+  "trial.6": { "pt": "Ganhar ou perder conta o mesmo: acaba-o.", "en": "Win or lose counts the same: finish it." },
+  "trial.7": { "pt": "E já agora: os Lobos Cinza desceram ao vale.", "en": "And by the way: the Grey Wolves came down." },
+  "trial.8": { "pt": "Abate vinte. Um duelo não enche a barriga", "en": "Slay twenty. A duel fills nobody's belly," },
+  "trial.9": { "pt": "a ninguém, e a ronda tem de se fazer.", "en": "and the round must be made." },
+  "trial.noduel": { "pt": "Ainda não acabaste um duelo com outro jogador.", "en": "You have not finished a duel with another player." },
+  "trial.left": { "pt": "Faltam {0} Lobos Cinza.", "en": "{0} Grey Wolves to go." },
+  "trial.rewarded.1": { "pt": "Não caíste, ou caíste e levantaste-te.", "en": "You did not fall, or you fell and rose." },
+  "trial.rewarded.2": { "pt": "É o que eu queria ver.", "en": "That is what I wanted to see." },
+  "trial.rewarded.3": { "pt": "Vai ao Ferreiro: o badalo novo", "en": "Go to the Smith: the new clapper" },
+  "trial.rewarded.4": { "pt": "já deve estar a arrefecer.", "en": "must be cooling by now." },
+  "trial.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
+  "trial.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." }
+}

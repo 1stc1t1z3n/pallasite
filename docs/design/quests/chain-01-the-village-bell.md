@@ -548,6 +548,8 @@ já deve estar a arrefecer.
 
 **Rewards (provisional).** XP 30,000 (29 % of level 14), 12,000 Yang, 5× 70038 Capa de Bravura.
 
+**Counting.** Both kinds of the Lobo Cinza count (`Game:Quests:SameMonster`: 106 and 176); one called by a stone or a boss does not. Once M6 has begun, the Captain offers only the quest in hand: when M5 is done he stops speaking of it.
+
 **Failure and repetition.** One duel counts per character. A duel that is cancelled or expires (the `PvpManager`
 request lasts 10 minutes) does not count.
 
