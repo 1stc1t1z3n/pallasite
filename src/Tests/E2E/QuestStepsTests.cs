@@ -53,6 +53,10 @@ public sealed class QuestStepsTests
             new QuestStepEntry(QuestSteps.Monster, 0, 20, first.Steps[1].Text));
         first.Steps[1].Text.Should().Be("Lobos Cinza");
 
+        await bot.SendAsync(new QuestStepsAsk(), ct); // after the first: does nothing
+        var again = async () => await bot.WaitForAsync<QuestSteps>(null, TimeSpan.FromSeconds(1), ct);
+        await again.Should().ThrowAsync<TimeoutException>("a second ask does nothing");
+
         await server.OnTheTickAsync(() =>
         {
             quest.State.SetFlag("duel", 1);
@@ -62,5 +66,8 @@ public sealed class QuestStepsTests
         var changed = await bot.WaitForAsync<QuestSteps>(null, Timeout, ct);
         changed.Index.Should().Be(first.Index);
         changed.Steps.Select(s => (s.Kind, s.Done, s.Total)).Should().Equal((QuestSteps.Duel, (ushort)1, (ushort)1), (QuestSteps.Monster, (ushort)5, (ushort)20));
+
+        await server.OnTheTickAsync(() => quest.State.SetName("waiting")); // a step that asks for nothing: the panel is told to drop the old list
+        (await bot.WaitForAsync<QuestSteps>(null, Timeout, ct)).Steps.Should().BeEmpty();
     }
 }

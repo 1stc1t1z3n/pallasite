@@ -185,7 +185,7 @@ public abstract class Quest : IQuest
     internal void FlushSteps()
     {
         if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is null) return;
-        var steps = HasLetter && Files.Find(State.QuestId, "title") is not null ? Steps : null;
+        var steps = HasLetter && Files.Find(State.QuestId, "title") is not null ? Steps ?? [] : null; // a step with nothing asked: the empty list, so the panel drops the old one
         if (steps is null)
         {
             _stepsSent = null;

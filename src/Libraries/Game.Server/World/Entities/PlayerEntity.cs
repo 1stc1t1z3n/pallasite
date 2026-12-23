@@ -69,6 +69,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace VisitPace { get; } = new();
     internal Shops.ShopPace LetterClickPace { get; } = new();
     internal Shops.ShopPace LetterInfoPace { get; } = new();
+
     internal TimeProvider Time => _time;
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
@@ -3639,6 +3640,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
     internal void SendQuestLetters(string? questId = null)
     {
+        if (questId is null) QuestStepsAnswered = false; // a login or a warp begins anew: the client may ask again
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
             if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again

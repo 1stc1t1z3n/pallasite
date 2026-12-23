@@ -13,11 +13,10 @@ internal sealed class QuestStepsAskHandler : IGamePacketHandler<QuestStepsAsk>
 {
     public Task ExecuteAsync(GamePacketContext<QuestStepsAsk> ctx, CancellationToken token = default)
     {
-        if (ctx.Connection.Player is not PlayerEntity player || ctx.Connection is not GameConnection connection)
-        {
-            ctx.Connection.Close();
-            return Task.CompletedTask;
-        }
+        // a client may ask a moment too early, before there is a player: ignored, the connection stays
+        if (ctx.Connection.Player is not PlayerEntity player || ctx.Connection is not GameConnection connection) return Task.CompletedTask;
+        if (player.QuestStepsAnswered) return Task.CompletedTask; // answered once: a second ask does nothing, and so costs nothing
+        player.QuestStepsAnswered = true;
 
         connection.KnowsNewerPackets = true; // it sent a packet of 0xE0 to 0xEF: only then does the server send it one
         player.QuestStepsAsked = true;
