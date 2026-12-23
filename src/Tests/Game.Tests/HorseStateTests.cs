@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Pallasite.API.Game;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
@@ -717,11 +717,146 @@ public sealed class HorseStateTests : IDisposable
     }
 
     [Fact]
+    public void AFood_GivesBackOnePoint_AndStartsTheHoursAgain_ButNotToADeadOrAFullHorse()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions();
+        var now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var p = new Pallasite.API.Core.Models.PlayerData { HorseLevel = 5, HorseHealth = 3, HorseOutMs = 5 * 3_600_000 };
+        HorseRules.Health(p, now, o).Should().Be(3);
+
+        HorseRules.Feed(p, now, o).Should().BeTrue();
+        HorseRules.Health(p, now, o).Should().Be(4);
+        p.HorseOutMs.Should().Be(0, "the six hours start again");
+
+        HorseRules.Feed(p, now, o).Should().BeTrue("4 of 8 points is not full yet");
+    }
+
+    [Fact]
+    public void AHorseAtFullHealth_AndADeadOne_RefuseFood_AndOnlyTheHerbOfItsKindRevives()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions();
+        var now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var full = new Pallasite.API.Core.Models.PlayerData { HorseLevel = 5, HorseHealth = HorseRules.MaxHealth(5) };
+        HorseRules.Feed(full, now, o).Should().BeFalse();
+
+        var dead = new Pallasite.API.Core.Models.PlayerData { HorseLevel = 15, HorseHealth = 0 };
+        HorseRules.Feed(dead, now, o).Should().BeFalse("only the herb brings it back");
+        HorseRules.Revive(dead);
+        HorseRules.Health(dead, now, o).Should().Be(HorseRules.MaxHealth(15));
+        dead.HorseStamina.Should().Be(HorseRules.Full);
+
+        (HorseRules.FoodOf(5), HorseRules.FoodOf(15), HorseRules.FoodOf(30)).Should().Be((50054u, 50055u, 50056u));
+        (HorseRules.HerbOf(5), HorseRules.HerbOf(15), HorseRules.HerbOf(30)).Should().Be((50057u, 50058u, 50059u));
+    }
+
+    [Fact]
+    public async Task TheWrongFood_IsRefused_AndTheKeyWithNoFoodSaysSoAsync()
+    {
+        var p = Caller(5, 500, 731); // a beginner's horse: the hay is its food
+        p.Player.HorseHealth = 3;
+        var carrot = new Pallasite.API.Core.Models.ItemInstance { ItemId = 50055, Count = 1 };
+        (await p.FeedHorseAsync(carrot)).Should().Be(Texts.Horse.WrongFood);
+        (await p.FeedHorseAsync(null)).Should().Be(Texts.Horse.NoFood);
+
+        p.Player.HorseHealth = HorseRules.MaxHealth(5);
+        (await p.FeedHorseAsync(null)).Should().Be(Texts.Horse.NotHungry);
+    }
+
+    [Fact]
+    public void TheCalledHorse_StarvesWhenItsHoursRunOut_AndGoesHome()
+    {
+        var p = Caller(5, 500, 732);
+        p.Player.HorseHealth = 1;
+        p.Player.HorseOutMs = 6 * 3_600_000 - 60_000; // a minute of life left
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromSeconds(30));
+        _tick.Tick();
+        p.CalledHorse.Should().NotBeNull();
+
+        clock.Advance(TimeSpan.FromSeconds(31));
+        _tick.Tick();
+
+        p.CalledHorse.Should().BeNull();
+        Said(p, Texts.Horse.Died).Should().BeTrue();
+        p.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.Dead);
+    }
+
+    [Fact]
     public void ASavedTicketRow_GivesBackNoMoreThanATicketLasts()
     {
         var o = new Pallasite.Game.Extensions.HorseOptions { TicketSeconds = 600 };
         PlayerEntity.HiredSecondsLeft(120, o).Should().Be(120);
         PlayerEntity.HiredSecondsLeft(100_000, o).Should().Be(600);
         PlayerEntity.HiredSecondsLeft(0, o).Should().Be(1);
+    }
+
+    /// <summary>
+    /// The life of a horse is the time it is outside, counted once: beside him or under him, and nothing at home. The two readings of getting
+    /// off are settled here: the clock stops there, because the horse goes home (as when he sends it away, warps or logs out)
+    /// </summary>
+    [Fact]
+    public void TheLifeLost_IsTheTimeOutside_CountedOnce_ThroughCallRideGetOffCallAndSendAway()
+    {
+        var p = Caller(5, 500, 740);
+        p.RollInclusive = (_, _) => 1;
+        const int Hour = 3_600_000;
+        p.CallHorse(out _).Should().BeNull(); // out: the clock runs
+        ClockAdvance(TimeSpan.FromHours(1));
+        _tick.Tick();
+        p.CalledHorse.Should().NotBeNull();
+
+        p.GetOnHorse(anywhere: true).Should().BeNull(); // under him, the same clock goes on
+        p.CalledHorse.Should().BeNull();
+        ClockAdvance(TimeSpan.FromMinutes(10));
+        _tick.Tick();
+        p.TryGetOffHorse().Should().BeNull();
+        p.Player.HorseOutSince.Should().BeNull("the horse is home: the clock stopped");
+        p.Player.HorseOutMs.Should().Be(Hour + 10 * 60_000);
+
+        ClockAdvance(TimeSpan.FromHours(5)); // at home: nothing counts
+        _tick.Tick();
+        HorseRules.Health(p.Player, ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).GetUtcNow().UtcDateTime, p.HorseOptions).Should().Be(8);
+
+        p.CallHorse(out _).Should().BeNull();
+        ClockAdvance(TimeSpan.FromHours(2)); // a total of 3 h 10 min
+        _tick.Tick();
+        p.DismissHorse(); // sent away; a warp and a logout do the same
+        p.Player.HorseOutMs.Should().Be(3 * Hour + 10 * 60_000);
+        p.Player.HorseHealth.Should().Be(8);
+
+        ClockAdvance(TimeSpan.FromSeconds(10));
+        p.CallHorse(out _).Should().BeNull();
+        ClockAdvance(TimeSpan.FromHours(3)); // 6 h 10 min: one point gone, ten minutes toward the next
+        _tick.Tick();
+        p.DismissHorse();
+        (p.Player.HorseHealth, p.Player.HorseOutMs).Should().Be((7, 10 * 60_000));
+    }
+
+    [Fact]
+    public void ACalledHorse_IsOnTheSavedRowAtOnce_SoACrashGivesNoLifeBack()
+    {
+        var p = Caller(5, 500, 741);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        p.Player.HorseOutSince.Should().NotBeNull();
+        p.SavePlayerSnapshot();
+        p.Player.HorseOutSince.Should().NotBeNull("the row says it is outside: the login counts to the last save");
+    }
+
+    [Fact]
+    public async Task OnAHiredHorse_FoodIsRefusedAsHired_AndHisOwnLosesNothingAsync()
+    {
+        var p = Hirer(12, 5_000, 742);
+        p.HireHorse(out _).Should().BeNull();
+        p.Player.HorseLevel = 12; // an own horse he is not riding
+        p.Player.HorseHealth = 5;
+        (await p.FeedHorseAsync(null)).Should().Be(Texts.Horse.HiredHorse);
+        ClockAdvance(TimeSpan.FromMinutes(5));
+        _tick.Tick();
+        p.Player.HorseHealth.Should().Be(5);
+        Said(p, Texts.Horse.Died).Should().BeFalse();
     }
 }
