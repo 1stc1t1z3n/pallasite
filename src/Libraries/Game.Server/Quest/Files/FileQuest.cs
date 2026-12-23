@@ -3,6 +3,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest.Files;
 
@@ -46,9 +47,13 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private bool BeginsHere => State.Name.Length == 0 && definition.Start.After.All(QuestDone);
 
+    /// <summary>A daily quest between its rounds. A player saved as <c>done</c> by a version where it was not daily is read the same way (see <see cref="TalkAsync"/>)</summary>
+    private bool Resting => definition.Start.Daily && State.Name is "rest" or "done";
+
     /// <summary>Whether the NPC <paramref name="name"/> has something to say to this player now: it begins the quest, or takes the step he is in</summary>
     private bool Answers(string name)
     {
+        if (Resting) return definition.Start.Npcs.Contains(name);
         if (State.Name.Length != 0) return Active?.TurnIn == name;
         var start = definition.Start;
         // under the level the person says so (tooLow) or, with nothing to say, stays silent and lets the others answer
@@ -72,6 +77,10 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         }
     }
 
+    /// <summary>Whether a kill of <paramref name="monster"/> counts for the kill part: it is asked for, or it is in the entry chosen by level (the flag <c>kind</c>)</summary>
+    private bool Counts(StepDef part, uint monster) =>
+        part.Levels.Length == 0 ? Array.IndexOf(part.Monsters, monster) >= 0 : part.Levels.FirstOrDefault(l => l.Monsters[0] == (uint)State.GetFlag("kind"))?.Monsters.Contains(monster) == true;
+
     private static bool Counts(StepDef part) => part.Kind is StepKind.Kill or StepKind.Deliver;
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
@@ -89,7 +98,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         if (Active is not { } step) return Task.CompletedTask;
         foreach (var part in step.Parts)
         {
-            if (part.Kind != StepKind.Kill || e.Called && !part.Called || Array.IndexOf(part.Monsters, e.Id) < 0) continue;
+            if (part.Kind != StepKind.Kill || e.Called && !part.Called || !Counts(part, e.Id)) continue;
             if (State.GetFlag(part.Flag) < part.Count) State.AddFlag(part.Flag, 1);
         }
 
@@ -139,7 +148,14 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private async Task TalkAsync()
     {
-        if (State.Name.Length == 0) await BeginAsync();
+        if (Resting)
+        {
+            // a player saved as done before the quest was daily is open again tomorrow: his day is today, saved at once
+            if (State.Name == "done") State.TryTransition("done", "rest", ("day", (Player as PlayerEntity)?.QuestDay ?? 0));
+            if (OpenAgain("day")) await BeginAsync();
+            else Line(definition.Start.Rest!);
+        }
+        else if (State.Name.Length == 0) await BeginAsync();
         else if (Active is { } step) await TurnInAsync(step);
         Done();
     }
@@ -153,17 +169,21 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
-        if (!State.TryTransition("", definition.Steps[0].Id)) return;
-        await SayPagesAsync(start.Pages);
+        var first = definition.Steps[0];
+        var chosen = first.Parts.Select(p => p.Levels).FirstOrDefault(l => l.Length > 0);
+        var level = chosen?.FirstOrDefault(l => l.Max == 0 || Player.Player.Level <= l.Max);
+        var flags = level is null ? [] : new[] { ("kind", (int)level.Monsters[0]) };
+        if (!State.TryTransition(State.Name, first.Id, flags)) return;
+        await SayPagesAsync(start.Pages, level is null ? [] : [Say(level.Text)]);
     }
 
     /// <summary>The pages one after the other, the player pressing Next between them</summary>
-    private async Task SayPagesAsync(string[][] pages)
+    private async Task SayPagesAsync(string[][] pages, params object[] args)
     {
         for (var i = 0; i < pages.Length; i++)
         {
             if (i > 0) await NextAsync();
-            foreach (var key in pages[i]) Line(key);
+            foreach (var key in pages[i]) Line(key, args);
         }
     }
 
@@ -180,9 +200,10 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
         if (undone) return;
         var index = Array.IndexOf(definition.Steps, step);
-        var next = index + 1 < definition.Steps.Length ? definition.Steps[index + 1].Id : "done";
-        var last = next == "done";
-        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null);
+        var last = index + 1 >= definition.Steps.Length;
+        var daily = definition.Start.Daily;
+        var next = !last ? definition.Steps[index + 1].Id : daily ? "rest" : "done";
+        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null, last && daily ? () => MarkToday("day") : null);
         if (paid == QuestRewardResult.Granted)
         {
             if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
@@ -204,7 +225,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             items.Add(new QuestRewardItem(item.Item, item.Count));
         }
 
-        return new QuestReward(reward.Yang, reward.Experience, items);
+        var experience = reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)reward.PercentOfMissing / 100) : reward.Experience;
+        return new QuestReward(reward.Yang, experience, items);
     }
 
     private static string ClassName(EPlayerClass job) => job switch

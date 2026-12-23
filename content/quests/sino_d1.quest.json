@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "sino_d1",
+  "npcs": { "captain": 20355 },
+  "start": {
+    "npc": "captain",
+    "after": ["sino_07"],
+    "repeat": "daily",
+    "rest": "patrol.today",
+    "pages": [["patrol.1", "patrol.2"]]
+  },
+  "steps": [
+    {
+      "id": "run", "kind": "kill", "flag": "kills", "count": 30, "turnIn": { "npc": "captain" }, "left": "patrol.left",
+      "monstersByLevel": [
+        { "max": 12, "monsters": [105, 109], "text": "mob.105" },
+        { "max": 15, "monsters": [106], "text": "mob.106" },
+        { "monsters": [107], "text": "mob.107" }
+      ],
+      "shows": { "text": "round.step", "kind": "monster" }
+    }
+  ],
+  "reward": {
+    "xp": { "percentOfMissing": 5 },
+    "yang": 2000,
+    "items": [{ "item": 27002, "count": 5 }],
+    "pages": [["patrol.done"]],
+    "full": "patrol.full",
+    "busy": "patrol.busy"
+  }
+}

@@ -29,6 +29,9 @@ internal sealed class StepDef
 
     public StepDef[] Steps { get; init; } = [];
 
+    /// <summary><c>kill</c> by level: the monsters are chosen once, when the quest begins, by the player's level, and saved as the flag <c>kind</c> (the first monster of the entry)</summary>
+    public LevelDef[] Levels { get; init; } = [];
+
     /// <summary><c>deliver</c>: the NPC (a name in <see cref="QuestDefinition.Npcs"/>) the item is dragged onto, and the item</summary>
     public string? Npc { get; init; }
 
@@ -43,16 +46,19 @@ internal sealed class StepDef
     private StepDef[]? _parts;
 }
 
+/// <summary>One entry of <c>monstersByLevel</c>: up to <paramref name="Max"/> (the last entry has none: 0), the monsters that count and the text that names them</summary>
+internal sealed record LevelDef(int Max, uint[] Monsters, string Text);
+
 internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max);
 
 /// <summary>What a step shows in the quest panel: its text (<c>.step</c>), its kind, and the total (0: the step's count)</summary>
 internal sealed record ShowDef(string Text, QuestStepKind Kind, int Total);
 
-internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages);
+internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages, bool Daily = false, string? Rest = null);
 
 internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths);
 
-internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy);
+internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy, int PercentOfMissing = 0);
 
 internal sealed class QuestDefinition
 {

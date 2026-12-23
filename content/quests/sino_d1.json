@@ -1,8 +1,6 @@
 {
   "patrol.1": { "pt": "A ronda de hoje: 30 {0}.", "en": "Today's round: 30 {0}." },
   "patrol.2": { "pt": "Quando voltares, há Yang e poções para ti.", "en": "When you are back, there is yang and potions." },
-  "opt.yes": { "pt": "Aceito.", "en": "I accept." },
-  "opt.no": { "pt": "Hoje não.", "en": "Not today." },
   "patrol.left": { "pt": "Faltam {0}. A ronda ainda não acabou.", "en": "{0} to go. The round is not over." },
   "patrol.done": { "pt": "Ronda feita. Amanhã há mais.", "en": "Round done. There is more tomorrow." },
   "patrol.today": { "pt": "Já fizeste a ronda de hoje. Volta amanhã.", "en": "You did today's round. Come back tomorrow." },

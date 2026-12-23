@@ -23,7 +23,7 @@ internal static partial class QuestDefinitionReader
     private static partial Regex QuestId();
 
     /// <summary>The words no step, flag or name may be: the saved states <c>done</c> and <c>rest</c>, the paid mark of the quest, and what begins with <c>paid_</c></summary>
-    private static bool Reserved(string word) => word is "done" or "rest" or "quest" || word.StartsWith("paid_", StringComparison.Ordinal);
+    private static bool Reserved(string word) => word is "done" or "rest" or "quest" or "kind" or "day" || word.StartsWith("paid_", StringComparison.Ordinal);
 
     /// <param name="file">The name shown in a fault: <c>quests/shipped/sino_06.quest.json</c></param>
     /// <param name="bytes">The file as it is</param>
@@ -286,10 +286,19 @@ internal static partial class QuestDefinitionReader
                 }
             }
 
-            if (o.Str("repeat") is { } repeat && repeat != "once") Error($"{o.Pointer}/repeat", "bad_value", "Only \"once\" is read by this version.");
+            var daily = false;
+            if (o.Str("repeat") is { } repeat)
+            {
+                daily = repeat == "daily";
+                if (!daily && repeat != "once") Error($"{o.Pointer}/repeat", "bad_value", "'repeat' is \"once\" or \"daily\".");
+            }
+
+            var rest = TextKey(o.Str("rest"), $"{o.Pointer}/rest");
+            if (daily && rest is null) Error(o.Pointer, "missing_field", "A daily quest needs 'rest': what the NPC says when the round of the day is done.");
+            if (!daily && rest is not null) Error($"{o.Pointer}/rest", "unknown_field", "'rest' is for a daily quest.");
             var pages = Pages(o, "pages");
             o.End();
-            return new StartDef([.. npcs], min, max, tooLow, [.. after], pages);
+            return new StartDef([.. npcs], min, max, tooLow, [.. after], pages, daily, rest);
         }
 
         private StepDef? Step(JsonElement element, string pointer, bool top)
@@ -337,12 +346,13 @@ internal static partial class QuestDefinitionReader
             switch (kindName)
             {
                 case "kill":
-                    var monsters = Monsters(o, pointer);
+                    var levels = Levels(o, pointer);
+                    var monsters = levels.Length > 0 ? [.. levels.SelectMany(l => l.Monsters).Distinct()] : Monsters(o, pointer);
                     var count = o.Int("count", 1, 1000, true) ?? 1;
                     var called = o.Flag("called", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Monsters = monsters, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -394,6 +404,43 @@ internal static partial class QuestDefinitionReader
 
             o.End();
             return result;
+        }
+
+        private int _levelSteps;
+
+        /// <summary><c>monstersByLevel</c>: [{ "max": 12, "monsters": [...], "text": key }, ..., { "monsters": [...], "text": key }], the last without a max; only one step has it</summary>
+        private LevelDef[] Levels(Obj o, string pointer)
+        {
+            if (o.Array("monstersByLevel") is not { } list) return [];
+            if (++_levelSteps > 1) Error($"{pointer}/monstersByLevel", "over_limit", "Only one step of a quest is chosen by level (its choice is the flag 'kind').");
+            var levels = new List<LevelDef>();
+            var n = list.GetArrayLength();
+            if (n is 0 or > 6) Error($"{pointer}/monstersByLevel", "over_limit", $"monstersByLevel has 1 to 6 entries; found {n}.");
+            var i = 0;
+            var last = 0;
+            foreach (var entry in list.EnumerateArray())
+            {
+                var at = $"{pointer}/monstersByLevel/{i}";
+                if (entry.ValueKind != JsonValueKind.Object) Error(at, "bad_value", "An entry is an object.");
+                else if (i < 6)
+                {
+                    var e = new Obj(this, entry, at);
+                    var max = e.Int("max", 1, 255) ?? 0;
+                    var isLast = i == n - 1;
+                    if (isLast && max != 0) Error($"{at}/max", "bad_value", "The last entry has no max: it is for every level above.");
+                    if (!isLast && max == 0) Error(at, "missing_field", "Every entry but the last has a 'max' level.");
+                    if (max != 0 && max <= last) Error($"{at}/max", "bad_value", "The max levels go up.");
+                    last = max;
+                    var monsters = Monsters(e, at);
+                    var text = TextKey(e.Str("text", true), $"{at}/text");
+                    e.End();
+                    if (monsters.Length > 0 && text is not null) levels.Add(new LevelDef(max, monsters, text));
+                }
+
+                i++;
+            }
+
+            return [.. levels];
         }
 
         private uint[] Monsters(Obj o, string pointer)
@@ -487,10 +534,13 @@ internal static partial class QuestDefinitionReader
         {
             if (o is null) return null;
             uint yang = 0, xp = 0;
+            var percent = 0;
             if (o.Int("yang", 0, int.MaxValue) is { } y) yang = (uint)y;
             if (o.Object("xp") is { } x)
             {
-                if (x.Int("amount", 0, int.MaxValue, true) is { } a) xp = (uint)a;
+                if (x.Has("percentOfMissing") == x.Has("amount")) Error(x.Pointer, "bad_value", "'xp' is one of 'amount' or 'percentOfMissing'.");
+                if (x.Int("amount", 0, int.MaxValue) is { } a) xp = (uint)a;
+                percent = x.Int("percentOfMissing", 1, 50) ?? 0;
                 x.End();
             }
 
@@ -519,7 +569,7 @@ internal static partial class QuestDefinitionReader
             var full = TextKey(o.Str("full", true), $"{o.Pointer}/full") ?? "";
             var busy = TextKey(o.Str("busy", true), $"{o.Pointer}/busy") ?? "";
             o.End();
-            return new RewardDef(yang, xp, [.. items], pages, full, busy);
+            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent);
         }
     }
 }
