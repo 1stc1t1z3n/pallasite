@@ -314,13 +314,13 @@ public sealed class PvpManager
     /// Whether one player may hit another: the one place that decides it, for hits, area skills, damage over time and
     /// knockbacks. A match decides alone; a guild at war with the victim's guild always; then the PvP modes
     /// (<see cref="Judge"/>), or with them off another empire; otherwise only a duel being fought, even for two
-    /// who joined one party after it began. Each hit of a duel keeps it alive. It marks nobody (<see cref="Marks"/>).
+    /// who joined one party after it began. Each hit of a duel keeps it alive. It marks nobody.
     /// No allocation; the duel lock only when the answer depends on a duel
     /// </summary>
     public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim) => CanAttack(attacker, victim, out _);
 
     /// <summary>
-    /// <see cref="CanAttack(IPlayerEntity, IPlayerEntity)"/> with the verdict of <see cref="Marks"/> from the same look: <paramref name="marks"/> is true
+    /// <see cref="CanAttack(IPlayerEntity, IPlayerEntity)"/>, and from the same look whether the hit marks the attacker: <paramref name="marks"/> is true
     /// when the hit is allowed by the attacker's mode (not by a match, a war, another kingdom, a marked victim or a duel) and so marks the attacker
     /// </summary>
     public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim, out bool marks)
@@ -354,20 +354,6 @@ public sealed class PvpManager
             duel.LastFight = _time.GetTimestamp();
             return true;
         }
-    }
-
-    /// <summary>
-    /// Whether an accepted hit of <paramref name="attacker"/> on <paramref name="victim"/> marks the attacker: the hit
-    /// was allowed by the attacker's mode, not by a match, a war, another kingdom, a marked victim or a duel. Asked
-    /// once, by <see cref="PlayerEntity.Damage"/>, after the hit was accepted
-    /// </summary>
-    public bool Marks(IPlayerEntity attacker, IPlayerEntity victim)
-    {
-        ArgumentNullException.ThrowIfNull(attacker);
-        ArgumentNullException.ThrowIfNull(victim);
-        if (_modes is not { } modes || attacker == victim || attacker.Empire != victim.Empire) return false;
-        if (Matches.MatchRules.MayHit(_matches, attacker, victim) is not null || _wars?.AreEnemies(attacker, victim) == true) return false;
-        return Judge(attacker, victim, modes) == Verdict.Marks;
     }
 
     private enum Verdict : byte
