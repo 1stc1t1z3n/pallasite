@@ -146,7 +146,9 @@ public partial class World : IWorld
             }
         }
 
+        _serviceProvider.GetService<PartyFinding.PartyFinder>()?.Load(); // the bosses of the maps, now that their spawn files are read
         LoadShops();
+        _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
         var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
         foreach (var name in portals.MinLevel.Keys)
         {
@@ -247,9 +249,11 @@ public partial class World : IWorld
             map.Update(ctx);
         }
 
+        (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
+        (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
     }
 
     private DungeonManager? _dungeonManager;
@@ -265,6 +269,13 @@ public partial class World : IWorld
             return _dungeonManager = _serviceProvider.GetService<DungeonManager>();
         }
     }
+
+    private Matches.MatchManager? _matches;
+
+    private PartyFinding.PartyFinder? _finder;
+
+    /// <summary>The maps of this process</summary>
+    internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
 
     private readonly List<Map> _copies = new(); // tick thread only
     private int _copyNumber;
@@ -545,7 +556,8 @@ public partial class World : IWorld
         if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))
         {
             // another process took the claim of this map: two hold it, and this one takes nobody new until the claim is its own again
-            _logger.LogError("Map {Name} is held by another process of channel {Id}: {Player} is not let in", map.Name, Channel.Id, refusedHere.Name);
+            if (claims.TryLogRefusal(map.Name, TimeProvider.System, out var refused))
+                _logger.LogError("Map {Name} is held by another process of channel {Id}: nobody new is let in ({Count} refused since the last line, the last {Player})", map.Name, Channel.Id, refused, refusedHere.Name);
             refusedHere.LeftTheGame = true;
             refusedHere.Disconnect();
             return;

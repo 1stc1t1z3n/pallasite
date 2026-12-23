@@ -176,6 +176,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         }
         finally
         {
+            Scope.ServiceProvider.GetService<Matches.MatchManager>()?.Stop(); // every match ends and frees everybody, on the tick thread
             _simulation?.Exit();
         }
     }
