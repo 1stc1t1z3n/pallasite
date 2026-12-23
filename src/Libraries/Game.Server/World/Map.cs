@@ -601,6 +601,30 @@ public class Map : IMap, IMovementTerrain
         entity.Map = this;
     }
 
+    /// <summary>
+    /// Puts an entity that is not a player at another place of this map in one step: out of the view of those who saw it, into the view of
+    /// those who see the new place (so one who sees both gets it removed and shown again). Tick
+    /// </summary>
+    internal void Relocate(Entity entity, int x, int y)
+    {
+        foreach (var e in entity.NearbyEntities.ToArray())
+        {
+            RemoveFromView(e, entity);
+            RemoveFromView(entity, e);
+        }
+
+        entity.Move(x, y);
+        entity.PositionChanged = false;
+        (entity.ViewX, entity.ViewY) = (x, y);
+        _quadTree.UpdatePosition(entity);
+        var near = new List<IEntity>();
+        _quadTree.QueryAround(near, x, y, Entity.VIEW_DISTANCE, EEntityType.PLAYER);
+        foreach (var e in near)
+        {
+            if (e != entity) AddToViews(entity, e);
+        }
+    }
+
     private void UpdateView(IEntity entity)
     {
         // Update position in our quad tree (used for faster nearby look up)

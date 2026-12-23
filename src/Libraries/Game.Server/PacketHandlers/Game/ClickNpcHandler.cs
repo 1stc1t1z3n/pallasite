@@ -38,6 +38,13 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             return Task.CompletedTask; // stale or unknown VID (e.g. the NPC just despawned): ignore, like the original
         }
 
+        if (entity is HorseEntity called)
+        {
+            // a click on his own called horse mounts it (within 3 m); on another's, nothing
+            if (player is PlayerEntity owner && called.Owner == owner && owner.GetOnHorse() is { } why) owner.SendText(why);
+            return Task.CompletedTask;
+        }
+
         if (entity is PlayerEntity { OwnShop: { } shop } seller && player is PlayerEntity visitor)
         {
             // a click on a player who sells: his shop window (S2-62); asked at most so often, and never in a trade
