@@ -89,9 +89,24 @@ public partial class PlayerSkills
             ? (int)Math.Clamp(Math.Floor(most), 1, 15)
             : int.MaxValue;
 
-    /// <summary>One more Shoot packet of the last cast of <paramref name="skill"/>: false past the projectiles its level gives</summary>
-    internal bool TakeShot(ESkill skill) =>
-        _casts.TryGetValue(skill, out var cast) && cast.Used && cast.Shots < cast.MaxShots && ++cast.Shots > 0;
+    /// <summary>The last cast of <paramref name="skill"/> may still shoot: used, inside its window, a projectile left</summary>
+    internal bool CanShoot(ESkill skill)
+    {
+        if (!_casts.TryGetValue(skill, out var cast) || !cast.Used || cast.Shots >= cast.MaxShots || cast.HitsLeft <= 0) return false;
+        var now = _player.ClockMs;
+        return !(cast.WindowMs > 0 && now - cast.StartedMs > cast.WindowMs) && !(cast.ExpiresMs > 0 && now > cast.ExpiresMs);
+    }
+
+    /// <summary>
+    /// One more Shoot packet of the last cast, counted only when a target was found and the cast can still shoot (a packet
+    /// that names nobody or comes after the window costs no projectile). False: nothing to shoot.
+    /// </summary>
+    internal bool TakeShot(ESkill skill)
+    {
+        if (!CanShoot(skill)) return false;
+        _casts[skill].Shots++;
+        return true;
+    }
 
     /// <summary>The extra targets one shot of <paramref name="skill"/> may take: what its formula gives, none when the skill has no formula</summary>
     internal int ExtraTargetsAllowed(ESkill skill)

@@ -464,6 +464,59 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Fired(world, player, mob, 1).Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)] // the cast's last projectile
+    [InlineData(true)] // the end of the window
+    public void TheTargetOfACast_IsNotKeptForAPlainArrow_AfterTheLastShotOrTheWindow(bool byWindow)
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT, 1); // two projectiles
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        if (byWindow)
+        {
+            Fired(world, player, mob, 1).Should().Be(1);
+            _ = world.NextContext(3000);
+            Fired(world, player, mob, 1).Should().Be(0, "a shot after the window does not hurt");
+        }
+        else
+        {
+            Fired(world, player, mob, 3).Should().Be(2);
+        }
+
+        var health = mob.Health;
+        player.Shoot(0, world.Get<PvpManager>());
+        mob.Health.Should().Be(health, "the plain arrow was never named a target");
+    }
+
+    [Fact]
+    public void AShotThatNamesNobody_OrComesAfterTheWindow_CostsNoProjectile()
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT, 1); // two projectiles
+        for (var i = 0; i < 5; i++) player.Shoot((byte)ESkill.REPETITIVE_SHOT, world.Get<PvpManager>()); // nobody named
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        Fired(world, player, mob, 5).Should().Be(2, "the empty packets took none of the two");
+    }
+
+    [Fact]
+    public void ANewUse_DoesNotKeepTheExtraTargetsOfTheLastCast()
+    {
+        var world = World(mobs: 3);
+        var player = Archer(world, ESkill.ARROW_SHOWER);
+        for (var i = 0; i < 3; i++) Mob(world, player, i);
+        Use(player, ESkill.ARROW_SHOWER);
+        player.FlyTarget(world.Monsters[1].Vid, 0, 0, add: true); // named, but the shot never came
+        Use(player, ESkill.ARROW_SHOWER);
+        var before = world.Monsters[1].Health;
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false);
+        player.Shoot((byte)ESkill.ARROW_SHOWER, world.Get<PvpManager>());
+        world.Monsters[1].Health.Should().Be(before);
+    }
+
     [Fact]
     public void ANewUse_DoesNotKeepTheTargetOfTheLastCast()
     {
