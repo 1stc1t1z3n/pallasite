@@ -17,6 +17,7 @@ using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Quest;
 using static Pallasite.API.Game.Types.Skills.ESkillLevelUtils;
 
 #pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a fixed one in tests (S1-81)
@@ -428,6 +429,7 @@ public partial class PlayerSkills : IPlayerSkills
 
         _player.SendPoints();
         SendSkillLevelsPacket();
+        _player.RaiseQuestEvent(new(QuestEventKind.SkillUp, (uint)proto.Id, (uint)GetSkillLevel(proto.Id)));
     }
 
     private bool IsLearnableSkill(ESkill skillId)

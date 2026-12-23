@@ -1,0 +1,195 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Party;
+using Pallasite.API.Game.World;
+using Pallasite.Game;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>QM-04: the events of a player that its quests listen to, with a condition: what fires and what does not</summary>
+public class QuestEventsTests
+{
+    private const uint Skipped = 999; // the probe's kill condition: every monster but this one
+
+    /// <summary>Listens to every event and writes down what it saw; the kill has a condition</summary>
+    internal sealed class Probe(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public List<QuestEventArgs> Seen { get; } = [];
+
+        public override void Init()
+        {
+            foreach (var kind in Enum.GetValues<QuestEventKind>())
+            {
+                RegisterEvent(kind, e =>
+                {
+                    Seen.Add(e);
+                    return Task.CompletedTask;
+                }, kind == QuestEventKind.Kill ? e => e.Id != Skipped : null);
+            }
+        }
+    }
+
+    /// <summary>Its kill callback throws, and another quest of the same player still has to hear the kill</summary>
+    internal sealed class Broken(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() => RegisterEvent(QuestEventKind.Kill, _ => throw new InvalidOperationException("a quest with a fault"));
+    }
+
+    private static MonsterEntity Mob(TickWorld world) => (MonsterEntity)world.AnyMonster;
+
+    private static QuestManager Quests(params Type[] types)
+    {
+        var quests = new QuestManager(new ServiceCollection().BuildServiceProvider(), NullLogger<QuestManager>.Instance);
+        foreach (var type in types) quests.RegisterQuest(type);
+        return quests;
+    }
+
+    private static TickWorld Party(QuestManager? quests, int members = 3)
+    {
+        var world = new TickWorld(mobs: 1, players: members);
+        var mob = Mob(world);
+        for (var i = 0; i < members; i++) world.Players[i].Player.Id = (uint)(i + 1);
+        var party = new PartyData
+        {
+            LeaderId = 1,
+            Members = [.. world.Players.Select(p => new PartyMember(p.Player.Id, p.Name))],
+        };
+        foreach (var player in world.Players)
+        {
+            player.SetParty(party);
+            player.Map = mob.Map;
+            player.PositionX = mob.PositionX;
+            player.PositionY = mob.PositionY;
+            quests?.InitializePlayer(player);
+        }
+
+        return world;
+    }
+
+    private static List<QuestEventArgs> Seen(PlayerEntity player) => player.GetQuestInstance<Probe>()!.Seen;
+
+    [Fact]
+    public void AnEvent_FiresOnlyForTheQuestsThatListenToIt()
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        var player = world.Players[0];
+        Quests(typeof(Probe)).InitializePlayer(player);
+        player.QuestListens.Should().Be((1 << Enum.GetValues<QuestEventKind>().Length) - 1);
+
+        player.RaiseQuestEvent(new(QuestEventKind.LevelUp, 5));
+        player.RaiseQuestEvent(new(QuestEventKind.ShopBuy, 27001, 3));
+
+        Seen(player).Should().Equal(new QuestEventArgs(QuestEventKind.LevelUp, 5), new QuestEventArgs(QuestEventKind.ShopBuy, 27001, 3));
+    }
+
+    [Fact]
+    public void AQuestThatListensToNothing_IsNeverAskedAnything()
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        var player = world.Players[0];
+        Quests(typeof(Broken)).InitializePlayer(player);
+        player.QuestListens.Should().Be(1 << (int)QuestEventKind.Kill);
+
+        player.RaiseQuestEvent(new(QuestEventKind.LevelUp, 5)); // nobody listens to it: nothing runs, nothing throws
+    }
+
+    [Fact]
+    public void TheCondition_DecidesWhichKillsCount()
+    {
+        using var world = Party(Quests(typeof(Probe)), members: 1);
+        var player = world.Players[0];
+
+        player.RaiseQuestEvent(new(QuestEventKind.Kill, 101));
+        player.RaiseQuestEvent(new(QuestEventKind.Kill, Skipped));
+
+        Seen(player).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, 101));
+    }
+
+    [Fact]
+    public void AQuestThatThrows_DoesNotStopTheOthers_NorTheKill()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var player = world.Players[0];
+        Quests(typeof(Broken), typeof(Probe)).InitializePlayer(player);
+
+        var kill = () => player.RaiseKillToQuests(Mob(world));
+
+        kill.Should().NotThrow();
+        Seen(player).Should().ContainSingle().Which.Id.Should().Be(Mob(world).EntityClass);
+    }
+
+    [Fact]
+    public void AKill_ReachesTheKillerAndTheMembersNear_NotTheOneFarAway()
+    {
+        using var world = Party(Quests(typeof(Probe)));
+        var mob = Mob(world);
+        world.Players[2].PositionX = mob.PositionX + 10_000; // outside the 5,000 units
+
+        world.Players[0].RaiseKillToQuests(mob);
+
+        Seen(world.Players[0]).Should().ContainSingle();
+        Seen(world.Players[1]).Should().ContainSingle("a member next to the monster counts, though he did not hit it");
+        Seen(world.Players[2]).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AKill_DoesNotReachAMemberOnAnotherMap()
+    {
+        using var world = Party(Quests(typeof(Probe)), members: 2);
+        world.Players[1].Map = null;
+
+        world.Players[0].RaiseKillToQuests(Mob(world));
+
+        Seen(world.Players[0]).Should().ContainSingle();
+        Seen(world.Players[1]).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ADuelThatEnds_ReachesBothFighters_WithWhoWon()
+    {
+        using var world = new TickWorld(mobs: 0, players: 2);
+        var (winner, loser) = (world.Players[0], world.Players[1]);
+        winner.Player.Id = 1;
+        loser.Player.Id = 2;
+        var quests = Quests(typeof(Probe));
+        quests.InitializePlayer(winner);
+        quests.InitializePlayer(loser);
+        var pvp = new PvpManager(world.World, new Pallasite.Core.Event.EventSystem(), TimeProvider.System);
+        pvp.Request(winner, loser);
+        pvp.Request(loser, winner);
+
+        pvp.Died(loser, winner).Should().BeTrue();
+
+        Seen(winner).Should().Equal(new QuestEventArgs(QuestEventKind.DuelEnd, Other: loser, Won: true));
+        Seen(loser).Should().Equal(new QuestEventArgs(QuestEventKind.DuelEnd, Other: winner));
+    }
+
+    [Fact]
+    public void WhenNobodyListens_AKillAllocatesNothing_AloneOrInAParty()
+    {
+        using var alone = new TickWorld(mobs: 1, players: 1);
+        using var party = Party(null);
+        for (var i = 0; i < 100; i++) // warm up
+        {
+            alone.Players[0].RaiseKillToQuests(Mob(alone));
+            party.Players[0].RaiseKillToQuests(Mob(party));
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1_000; i++)
+        {
+            alone.Players[0].RaiseKillToQuests(Mob(alone));
+            party.Players[0].RaiseKillToQuests(Mob(party));
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+    }
+}

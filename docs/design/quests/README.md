@@ -46,12 +46,12 @@ To choose the skill path there is `PlayerSkills.SetSkillGroup` (the player also 
 | Save the state (step reached, counters) | **yes** (QM-03) | `[Quest("id")]` and `State` (name and flags), saved by the write queue (write-behind); see `persistent-state.md` |
 | Flags per player | **yes** (QM-03) | `State.GetFlag`, `SetFlag`, `AddFlag`: up to 64 per quest and 256 per player |
 | Server flags (event flags) and per kingdom | **no** | No table, no GM command |
-| Kill X of Y | **no** | `MonsterEntity.Die` tells nobody; it has a `todo` for quest drops |
+| Kill X of Y | **yes** (QM-04) | `RegisterEvent(QuestEventKind.Kill, callback, condition)`: the killer and the party members alive, on the map, within 5,000 units of the monster, whether they took part or not. The count and the step are the quest's (flags) |
 | Quest-only drop | **no** | The same `todo` |
 | Go to a place | **no** | There is no area event or arrow on the map (`TargetCreate`) |
 | Quest letter and quest window (title, counter, clock) | **no** | `QuestInfo` (GC 81) and `ScriptButton` (CG 66) are missing. **Without the CG 66 handler, a click on a letter closes the connection** (unknown header, as in the original) |
-| Login, logout and level-up events | **no** | Only `Init()` exists on load. `LevelUpQuest` is empty |
-| Use item, equip, buy in the shop, raise a skill, end of a duel, join a group | **no** | There are no events for any of this |
+| Login, logout and level-up events | **yes** (QM-04) | `QuestEventKind.Login` and `Logout` also fire for a warp to another map (the entity is made again); `LevelUp` carries the new level. A `Logout` callback runs before the save and must not wait |
+| Use item, equip, buy in the shop, raise a skill, end of a duel, join a group | **yes** (QM-04) | `Use` (item and count, after the commit), `Equip`, `ShopBuy` (after the Yang was taken and the item stored), `SkillUp` (skill and new level), `DuelEnd` (won or lost and the other fighter), `PartyJoin`. A condition is a plain function of `QuestEventArgs`; with no quest listening an event costs one bit test |
 | Timers (per player and server) | **no** | Nothing runs on the tick for quests |
 | Daily and weekly quests | **no** | They need saved state and a reset time |
 | Server events (happy hour, OX, event drops) | **no** | They need the server flags and the timers |

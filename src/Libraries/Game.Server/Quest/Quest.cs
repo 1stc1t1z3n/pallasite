@@ -37,7 +37,25 @@ public abstract class Quest : IQuest
     internal List<GameEventManager.NpcClickEvent> NpcClickEvents { get; } = [];
     internal List<GameEventManager.NpcGiveEvent> NpcGiveEvents { get; } = [];
 
+    /// <summary>What this quest does for the events of its player (<see cref="RegisterEvent"/>); read by the player's tick</summary>
+    internal List<QuestEventHandler> Events { get; } = [];
+
+    /// <summary>Bit per <see cref="QuestEventKind"/> this quest listens to</summary>
+    internal int Listens { get; private set; }
+
     public abstract void Init();
+
+    /// <summary>
+    /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
+    /// <paramref name="condition"/> (if any) holds. The condition is a plain function of the event: it decides on
+    /// the tick and allocates nothing; the callback may wait, and fails alone (logged, the others still run)
+    /// </summary>
+    protected void RegisterEvent(QuestEventKind kind, Func<QuestEventArgs, Task> callback, Func<QuestEventArgs, bool>? condition = null)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        Events.Add(new QuestEventHandler(kind, callback, condition));
+        Listens |= 1 << (int)kind;
+    }
 
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,

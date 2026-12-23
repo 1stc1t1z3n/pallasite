@@ -26,6 +26,7 @@ using Pallasite.Extensions;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest;
 using Pallasite.Game.Skills;
 using Pallasite.Game.PacketHandlers.Game;
 
@@ -704,6 +705,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         for (var i = 0; i < uses.Count; i++)
         {
             var used = uses[i].Item;
+            RaiseQuestEvent(new(QuestEventKind.Use, used.ItemId, uses[i].Uses));
             if (counts[i] == uses[i].Uses)
             {
                 RemoveItem(used);
@@ -2201,6 +2203,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RecalculateStatusPoints();
         if (send) this.SendPoints();
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
+        RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
     }
 
@@ -3937,6 +3940,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                         await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
                         this.SendCharacterUpdate();
                         this.SendPoints();
+                        RaiseQuestEvent(new(QuestEventKind.Equip, item.ItemId));
                     }
                 }
                 else
