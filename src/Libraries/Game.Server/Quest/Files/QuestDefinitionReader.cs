@@ -451,20 +451,11 @@ internal static partial class QuestDefinitionReader
                 }
             }
 
-            var pages = new List<string>();
-            if (o.Array("pages") is { } lines)
-            {
-                foreach (var line in lines.EnumerateArray())
-                {
-                    if (line.ValueKind == JsonValueKind.String) pages.Add(TextKey(line.GetString(), $"{o.Pointer}/pages")!);
-                    else Error($"{o.Pointer}/pages", "bad_value", "'pages' holds text keys.");
-                }
-            }
-
+            var pages = Pages(o, "pages");
             var full = TextKey(o.Str("full", true), $"{o.Pointer}/full") ?? "";
             var busy = TextKey(o.Str("busy", true), $"{o.Pointer}/busy") ?? "";
             o.End();
-            return new RewardDef(yang, xp, [.. items], [.. pages], full, busy);
+            return new RewardDef(yang, xp, [.. items], pages, full, busy);
         }
     }
 }

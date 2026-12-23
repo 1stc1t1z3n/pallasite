@@ -90,7 +90,7 @@ public sealed class WellEquippedQuestTests
 
         // the store: the shop and the errand; the errand starts it
         var page = await TalkAsync(s, s.Store, "", ct);
-        page.Choices.Should().Equal("E2E store", "Recado do Guarda");
+        page.Choices.Should().Equal("E2E store", "Bem Equipado");
         await s.Bot.AnswerQuestAsync(1, ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poção Vermelha");
         await s.Bot.ContinueQuestAsync(ct);

@@ -86,11 +86,11 @@ public sealed class DailyPatrolQuestTests
             }
         }
 
-        (await ClickAsync("trinta Lobos Alfa Cinza")).Text.Should().Contain("trinta Lobos Alfa Cinza");
+        (await ClickAsync("30 Lobos Alfa Cinza")).Text.Should().Contain("30 Lobos Alfa Cinza");
         await bot.AnswerQuestAsync(1, ct); // today not
         quest.State.Name.Should().BeEmpty();
 
-        (await ClickAsync("trinta")).Choices.Should().HaveCount(2);
+        (await ClickAsync("30")).Choices.Should().HaveCount(2);
         await bot.AnswerQuestAsync(0, ct);
         // the answer is not a page the server sends after the step: the state moves first and the flags a moment later, so wait for the last of them
         await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the round runs", ct);
@@ -112,7 +112,7 @@ public sealed class DailyPatrolQuestTests
         quest.State.Name.Should().Be("rest");
 
         clock.Ahead = TimeSpan.FromDays(1);
-        (await ClickAsync("trinta")).Text.Should().Contain("trinta");
+        (await ClickAsync("30")).Text.Should().Contain("30");
         await bot.AnswerQuestAsync(0, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the round runs", ct);
     }

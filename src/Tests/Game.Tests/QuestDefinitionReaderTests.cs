@@ -85,4 +85,20 @@ public class QuestDefinitionReaderTests
         QuestDefinitionReader.SaysDisabled(Encoding.UTF8.GetBytes("{ \"enabled\": false, \"nonsense\": 1 }")).Should().BeTrue();
         QuestDefinitionReader.SaysDisabled(Encoding.UTF8.GetBytes("{ \"enabled\": true }")).Should().BeFalse();
     }
+
+    [Fact]
+    public void EveryDefinitionOfTheContentFolder_IsReadWithoutAFault()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
+        var files = Directory.GetFiles(folder, "*.quest.json");
+
+        files.Should().NotBeEmpty();
+        foreach (var path in files)
+        {
+            var faults = new List<QuestFault>();
+            QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), faults).Should().NotBeNull(string.Join("; ", faults.Select(f => f.Pointer + " " + f.Message)));
+        }
+    }
 }

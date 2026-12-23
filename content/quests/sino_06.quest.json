@@ -28,7 +28,7 @@
     "xp": { "amount": 30000 },
     "yang": 12000,
     "items": [{ "item": 70038, "count": 5 }],
-    "pages": ["trial.rewarded.1", "trial.rewarded.2", "trial.rewarded.3", "trial.rewarded.4"],
+    "pages": [["trial.rewarded.1", "trial.rewarded.2", "trial.rewarded.3", "trial.rewarded.4"]],
     "full": "trial.full",
     "busy": "trial.busy"
   }

@@ -168,8 +168,13 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         if (pair is null) return "the text is missing";
         if (pair.Why(LimitOf(key), template: true) is { } why) return why;
         if (pair.Pt.IndexOfAny(ScriptMarks) >= 0 || pair.En.IndexOfAny(ScriptMarks) >= 0) return "has one of [ ] ; |, which are the marks of the script";
+        if (Command().IsMatch(pair.Pt) || Command().IsMatch(pair.En)) return "names a command (a word that begins with / and a letter): a player does everything through the interface";
         return null;
     }
+
+    /// <summary>A word that begins with <c>/</c> and a letter: a chat command, which a quest text never asks a player to type</summary>
+    [GeneratedRegex(@"(^|\s)/[A-Za-z]", RegexOptions.CultureInvariant)]
+    private static partial Regex Command();
 
     private static readonly char[] ScriptMarks = ['[', ']', ';', '|'];
 

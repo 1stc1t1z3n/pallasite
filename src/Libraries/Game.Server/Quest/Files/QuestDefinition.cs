@@ -43,7 +43,7 @@ internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, strin
 
 internal sealed record ItemDef(uint Item, byte Count);
 
-internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[] Pages, string Full, string Busy);
+internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy);
 
 internal sealed class QuestDefinition
 {

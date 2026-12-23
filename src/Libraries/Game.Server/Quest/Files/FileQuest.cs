@@ -94,10 +94,16 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         }
 
         if (!State.TryTransition("", definition.Steps[0].Id)) return;
-        for (var i = 0; i < start.Pages.Length; i++)
+        await SayPagesAsync(start.Pages);
+    }
+
+    /// <summary>The pages one after the other, the player pressing Next between them</summary>
+    private async Task SayPagesAsync(string[][] pages)
+    {
+        for (var i = 0; i < pages.Length; i++)
         {
             if (i > 0) await NextAsync();
-            foreach (var key in start.Pages[i]) Line(key);
+            foreach (var key in pages[i]) Line(key);
         }
     }
 
@@ -121,7 +127,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var paid = await CompleteAsync(step.Id, next, reward);
         if (paid == QuestRewardResult.Granted)
         {
-            if (definition.Reward is { } done && next == "done") foreach (var key in done.Pages) Line(key);
+            if (definition.Reward is { } done && next == "done") await SayPagesAsync(done.Pages);
         }
         else if (definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy);
     }

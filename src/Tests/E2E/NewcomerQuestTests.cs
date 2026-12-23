@@ -138,7 +138,7 @@ public sealed class NewcomerQuestTests
             var player = server.Player("Recem");
             var (goldBefore, totalBefore) = (player.Player.Gold, Total(player));
 
-            (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Dez a menos");
+            (await TalkAsync(bot, guard, ct)).Text.Should().Contain("10 a menos");
             await bot.ContinueQuestAsync(ct);
 
             player.Player.Gold.Should().Be(goldBefore + 1_000);

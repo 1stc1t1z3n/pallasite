@@ -104,7 +104,7 @@ public sealed class CaptainsTrialQuestTests
 
         (await TalkAsync(s, "duelo", ct)).HasNext.Should().BeTrue();
         await s.A.ContinueQuestAsync(ct);
-        (await s.A.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("vinte");
+        (await s.A.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("20");
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("run");
 
