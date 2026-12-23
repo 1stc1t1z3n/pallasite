@@ -19,6 +19,8 @@ public static partial class Texts
 
         public static readonly Text Threw = new("horse.threw", "O cavalo está exausto e atirou-te ao chão.", "The horse is exhausted and threw you off.");
 
+        public static readonly Text NotInTheSaddle = new("horse.not-in-the-saddle", "Não podes fazer isso a cavalo.", "You cannot do that on horseback.");
+
         public static readonly Text Given = new("horse.given", "Cavalo de nível {0}.", "Horse of level {0}.");
 
         public static readonly Text BadLevel = new("horse.bad-level", "O nível do cavalo vai de 0 a {0}.", "The level of the horse goes from 0 to {0}.");

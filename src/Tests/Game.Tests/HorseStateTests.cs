@@ -17,11 +17,11 @@ public sealed class HorseStateTests : IDisposable
 
     public void Dispose() => _tick.Dispose();
 
-    private PlayerEntity Rider(byte level)
+    private PlayerEntity Rider(byte level, uint id = 700)
     {
         var data = new Pallasite.API.Core.Models.PlayerData
         {
-            Id = 700, Name = "Rider", PlayerClass = Pallasite.API.Game.Types.Players.EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000,
+            Id = id, Name = "Rider" + id, PlayerClass = Pallasite.API.Game.Types.Players.EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000,
         };
         var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
 #pragma warning disable CA2000 // the world owns it
@@ -191,5 +191,85 @@ public sealed class HorseStateTests : IDisposable
         rider.MountVnum.Should().Be(0u);
         rider.Player.HorseStamina.Should().Be(0);
         rider.GetOnHorse().Should().Be(Texts.Horse.Tired);
+    }
+
+    private static bool Said(PlayerEntity p, Text text) =>
+        Conn(p).Packets!.OfType<ChatOutcoming>().Any(m => m.Message.Is(text));
+
+    [Fact]
+    public void InTheSaddle_TheTradeAndTheStorageAreRefused_AMatchOrADuelAreNotWhatTheHorseAsks()
+    {
+        var rider = Rider(5);
+        rider.WhyNot(Activity.Trade).Should().BeNull();
+        rider.GetOnHorse();
+        rider.WhyNot(Activity.Trade)!.Value.Reason.Should().Be(Reason.Mounted);
+        rider.WhyNot(Activity.Storage)!.Value.Reason.Should().Be(Reason.Mounted);
+        rider.WhyNot(Activity.Sort).Should().BeNull("the bag is his own");
+        rider.WhyNot(Activity.Arena).Should().BeNull("the arena puts him off the horse: it does not refuse him");
+    }
+
+    [Fact]
+    public void InTheSaddle_APrivateShopIsNotOpened()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        Pallasite.Game.Shops.PrivateShop.TryOpen(rider, new MyShopBuild(), new Pallasite.Game.PrivateShopOptions()).Should().BeNull();
+
+        Said(rider, Texts.PrivateShops.CannotOpen).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_AnotherPlayerCannotBeAskedToTrade()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        Pallasite.Game.PlayerUtils.Trade.Start(rider, Rider(5, 701));
+
+        rider.Trade.Should().BeNull();
+        Said(rider, Texts.Trade.CannotTradeNow).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_TheShopOfAnNpcIsNotOpened()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+        var shop = new Pallasite.Game.World.Shop(_tick.Get<Pallasite.API.IItemManager>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+        shop.Open(rider, 77);
+
+        rider.Shop.Should().BeNull();
+        Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_TheSashWindowIsNotOpened()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        rider.SashWindow.Open(rider, NSubstitute.Substitute.For<IEntity>(), false);
+
+        rider.SashWindow.IsOpen.Should().BeFalse();
+        Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_TheBlacksmithIsNotAsked()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        rider.Refinement.OpenAtNpc(rider, NSubstitute.Substitute.For<IEntity>(), new ItemInstance { ItemId = 1, Count = 1 });
+
+        rider.Refinement.IsOpen.Should().BeFalse();
+        Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
     }
 }

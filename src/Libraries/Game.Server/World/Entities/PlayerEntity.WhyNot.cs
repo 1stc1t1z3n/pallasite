@@ -43,6 +43,9 @@ internal enum Reason
     /// <summary>In an arena match: nothing else is done there</summary>
     Match,
 
+    /// <summary>In the saddle: asked by the trade, the private shop and the storage (a duel, a war and a cave allow the horse)</summary>
+    Mounted,
+
     /// <summary>A market request is in flight</summary>
     MarketBusy,
 
@@ -92,6 +95,7 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
         Reason.Gone => null,
         Reason.Dead => Texts.Refusal.Dead,
         Reason.Match => Texts.Refusal.Match,
+        Reason.Mounted => Texts.Horse.NotInTheSaddle,
         Reason.Trade => Texts.Refusal.Trade,
         Reason.Copy => Texts.Refusal.Copy,
         Reason.Duel => Texts.Refusal.Duel,
@@ -116,6 +120,7 @@ public partial class PlayerEntity
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (InMatch) return new Refusal(Reason.Match);
+        if (MountVnum != 0 && what is Activity.Trade or Activity.Storage) return new Refusal(Reason.Mounted);
         if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);
