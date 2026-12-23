@@ -3,7 +3,7 @@ using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Toolchains.InProcess.Emit;
 
-if (args is ["probe", .. var rest]) return Game.Benchmarks.Probe.Run(rest); // to compare two builds: docs/docs/Guides/benchmarks.md
+if (args is ["probe", .. var rest]) return await Game.Benchmarks.Probe.RunAsync(rest); // to compare two builds: docs/docs/Guides/benchmarks.md
 
 // BenchmarkDotNet 0.15 does not recognise .NET 11 (its out-of-process toolchain throws on the SDK check), so every
 // job runs in process. ponytail: drop the mutator once a BenchmarkDotNet release knows net11.
