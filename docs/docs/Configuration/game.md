@@ -91,6 +91,18 @@ Section: `Game:Rates`
 |`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
 |`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
 
+### Death
+
+Section: `Game:Death`. The experience a death by a monster takes when the character restarts on the spot (design: `docs/design/game-loop-and-balance.md`, 2.5). Never taken: in the city, by a player, in a duel, a guild war or a match, below `MinLevel`, at the top level. The effect 511 (the item that gives it is used from the bag) spares one loss and is used up only then. Leaving the game dead counts as restarting on the spot.
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes experience|
+|`OneIn`|`int`|`3`|`false`|`3`|One death in this many takes experience. 1 to 1000|
+|`SharePercent`|`int`|`3`|`false`|`3`|The share of the experience the next level needs that is lost. 0 to 100|
+|`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
+|`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
+
 ### Sash
 
 Section: `Game:Sash`

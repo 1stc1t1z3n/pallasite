@@ -13,7 +13,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
-    DungeonText? Name = null, DungeonText? SayWon = null, DungeonText? SayLost = null)
+    DungeonText? Name = null, DungeonText? SayWon = null, DungeonText? SayLost = null, int? DeathLossPercent = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60;
@@ -85,6 +85,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
         if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
         if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
+        if (DeathLossPercent is < 0 or > 100) Fail("deathLossPercent is 0 to 100");
         if (Name?.Why(NameMaxLength) is { } nameWhy) Fail($"name: {nameWhy}");
         if (SayWon?.Why() is { } wonWhy) Fail($"sayWon: {wonWhy}");
         if (SayLost?.Why() is { } lostWhy) Fail($"sayLost: {lostWhy}");

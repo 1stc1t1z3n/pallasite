@@ -779,6 +779,50 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
 
+    /// <summary>The affect that spares the loss of experience at a death (an item of the mall; the original's number 511, named in our words)</summary>
+    internal const uint NoDeathLossAffect = 511;
+
+    /// <summary>A monster killed this character and the experience it takes has not been settled yet: it is, when he restarts on the spot or leaves the game dead</summary>
+    private bool _lossDue;
+
+    /// <summary>
+    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/game-loop-and-balance.md 2.5): once for each death that
+    /// asked for it, when he restarts on the spot. One death in <c>OneIn</c>; never below <c>MinLevel</c>, at the top level, by a player, in a duel,
+    /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
+    /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
+    /// </summary>
+    internal void SettleDeathLoss(bool tell = true)
+    {
+        if (!_lossDue) return;
+        _lossDue = false;
+        var settings = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions();
+        var level = (byte)GetPoint(EPoint.LEVEL);
+        var needed = _experienceManager.GetNeededExperience(level);
+        if (!settings.Enabled || level < settings.MinLevel || needed == 0) return; // no level to lose experience of: no word either
+        var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
+        var before = GetPoint(EPoint.EXPERIENCE);
+#pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
+        var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100) : 0;
+#pragma warning restore CA5394
+        if (lost == 0)
+        {
+            if (tell) this.SendText(Texts.Combat.DeathNothingLost);
+            return;
+        }
+
+        // the effect is used up only by a loss it spares
+        if (RemoveAffects(NoDeathLossAffect))
+        {
+            if (tell) this.SendText(Texts.Combat.DeathProtected);
+            return;
+        }
+
+        AddPoint(EPoint.EXPERIENCE, -(int)Math.Min(lost, int.MaxValue));
+        if (!tell) return;
+        this.SendPointChange(EPoint.EXPERIENCE, (long)GetPoint(EPoint.EXPERIENCE) - before);
+        this.SendText(Texts.Combat.DeathLost, lost);
+    }
+
     internal static readonly TimeSpan SafeZoneNoticeInterval = TimeSpan.FromSeconds(3);
     private TimeSpan? _lastSafeZoneNotice;
 
@@ -813,6 +857,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             PunishMurder(killer, duel: duel || war);
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
+        }
+        else if (!wasDead && Dead)
+        {
+            // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
+            _lossDue = !_pvp.IsDueling(this) && !_pvp.InWar(this) && !_pvp.InMatch(this);
         }
 
         return dealt;
@@ -1991,6 +2040,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         if (!town && Restart.Here is { } stand) Move(stand.X, stand.Y); // where its place says (the start of a floor), else where it died
+        if (!town) SettleDeathLoss();
         Revive(town);
     }
 
@@ -2002,6 +2052,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void Revive(bool town)
     {
         if (!Dead) return;
+        _lossDue = false; // a revive that is not a restart on the spot (a new floor, the town) costs nothing
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
@@ -3532,6 +3583,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public override void OnDespawn()
     {
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
+        if (Dead && WarpTo is null) SettleDeathLoss(tell: false); // leaving the game dead counts as restarting on the spot
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
         Storage.Close(this, notify: false);

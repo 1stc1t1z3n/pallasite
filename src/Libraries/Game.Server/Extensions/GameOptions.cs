@@ -28,6 +28,9 @@ public class GameOptions
 
     public RestartOptions Restart { get; set; } = new();
 
+    /// <summary>The experience a monster takes when it kills a character (docs/design/game-loop-and-balance.md, section 2.5)</summary>
+    public DeathOptions Death { get; set; } = new();
+
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
     public ChatOptions Chat { get; set; } = new ChatOptions();
@@ -327,6 +330,37 @@ public class ExpRateBand
 }
 
 /// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
+/// <summary>The loss of experience at a death by a monster, when the character restarts on the spot</summary>
+public class DeathOptions
+{
+    /// <summary>False: a death never takes experience</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>One death in this many takes experience (3: one in three)</summary>
+    public int OneIn { get; set; } = 3;
+
+    /// <summary>The share of the experience the next level needs that is lost, in percent</summary>
+    public int SharePercent { get; set; } = 3;
+
+    /// <summary>Nothing is lost below this level</summary>
+    public int MinLevel { get; set; } = 10;
+
+    /// <summary>The most one death takes, before the rate: it is multiplied by the experience rate of the level (<c>Game:Rates:Exp</c>) so that it costs the same time</summary>
+    public long CapBase { get; set; } = 800_000;
+
+    public bool IsValid => OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000;
+
+    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000";
+
+    /// <summary>What a death takes of a character with <paramref name="current"/> experience of a level that needs <paramref name="needed"/>, at a rate in percent. Never more than it has</summary>
+    public uint Lost(uint needed, uint current, int ratePercent, int dungeonPercent = 100)
+    {
+        var share = (long)needed * SharePercent / 100 * Math.Clamp(dungeonPercent, 0, 100) / 100;
+        var cap = RatesOptions.Scale(CapBase, ratePercent);
+        return (uint)Math.Min(Math.Min(share, cap), current);
+    }
+}
+
 public class RestartOptions
 {
     /// <summary>Seconds after the death before "restart here"</summary>
