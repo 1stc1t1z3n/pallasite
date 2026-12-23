@@ -16,7 +16,7 @@ namespace Pallasite.Game.Quest;
 /// is sold or thrown away is given once more (flag <c>elmo_reposto</c>). Not done yet: the third time, "buy one and any helmet of the class
 /// counts".
 /// </remarks>
-[Quest(Id)]
+[Quest(Id, Texts = true, Npcs = [Store, ArmorSeller])]
 public sealed class WellEquippedQuest(QuestState state, IPlayerEntity player, IItemManager items) : Quest(state, player)
 {
     public const string Id = "sino_02";

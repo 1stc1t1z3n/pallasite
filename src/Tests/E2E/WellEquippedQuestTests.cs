@@ -35,7 +35,8 @@ public sealed class WellEquippedQuestTests
         var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_02.json"), "content", "quests", "sino_02.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["sino_02.json"] = File.ReadAllText(file) },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_01.json"] = "{}" },
+            Npcs = [WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, NewcomerQuest.Captain, NewcomerQuest.Guard], // M1 must be on to be done
             GameSettings = o => o.Quests.StrictTexts = true,
         };
     }
