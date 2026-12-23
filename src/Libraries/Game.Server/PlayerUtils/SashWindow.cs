@@ -50,6 +50,12 @@ internal sealed class SashWindow(IItemManager items, int cap)
             return; // not while trading
         }
 
+        if (player.MountVnum != 0)
+        {
+            player.SendText(Texts.Horse.NotInTheSaddle);
+            return;
+        }
+
         if (!Near(player, npc))
         {
             return;

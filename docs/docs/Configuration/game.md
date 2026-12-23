@@ -119,6 +119,17 @@ Section: `Game:Drops`
 |---|---|---|---|---|---|
 |`OwnershipSeconds`|`int`|`30`|`false`|`10`|Seconds only the killer (or a member of the killer's party, for the killer) can pick up a monster item drop. The original uses 10, raised to 30 in its Europe locales; 30 is this project's choice; `0` = no ownership (negative values count as `0`). Ground items disappear after 5 minutes (gold dropped by a player after 150 s)|
 
+### PvP modes
+
+Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Modes`|`bool`|`false`|`false`|`true`|The classic PvP modes (`/pkmode`): peaceful, revenge, free and guild, the mark of an attacker and the protection of the low levels. The shipped game configuration turns it on. Off: in one kingdom only a duel or a war allows a hit, and every player is sent as peaceful|
+|`ProtectBelowLevel`|`int`|`30`|`false`|`30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
+|`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
+|`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
+
 ### Battle
 
 Section: `Game:Battle`
@@ -223,6 +234,7 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
 |`SpeedPercent`|`int`|`260`|`false`|`Game:Horse:SpeedPercent=260`|the speed in the saddle as a percent of the speed on foot; the movement check allows exactly that while he rides|
 |`ToggleSeconds`|`int`|`2`|`false`|`Game:Horse:ToggleSeconds=2`|seconds between getting on and getting off, in either order|
+|`MountAfterPvpHitSeconds`|`int`|`0`|`false`|`Game:Horse:MountAfterPvpHitSeconds=0`|seconds after a hit given to or taken from a player in which mounting is refused; 0 allows it at once|
 |`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
 |`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
 |`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|

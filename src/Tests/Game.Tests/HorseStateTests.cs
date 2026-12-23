@@ -46,7 +46,7 @@ public sealed class HorseStateTests : IDisposable
 
         player.MountVnum.Should().Be(20107u);
         Conn(player).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.MountVnum == 20107u);
-        Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message == "horse_state 2 3 3");
+        Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message == "horse_state 25 3 3");
     }
 
     [Fact]
@@ -121,21 +121,6 @@ public sealed class HorseStateTests : IDisposable
     }
 
     [Fact]
-    public void GettingOff_KeepsTheSpeedOfTheSaddleForTheStepUnderWay_AndNotMuchLonger()
-    {
-        var rider = Rider(5);
-        rider.GetOnHorse();
-        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
-        clock.Advance(TimeSpan.FromSeconds(3));
-        rider.TryGetOffHorse().Should().BeNull();
-        rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
-        rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue("the step under way from the saddle");
-
-        clock.Advance(TimeSpan.FromSeconds(1));
-        rider.AcceptClientPosition(rider.PositionX + 6000, rider.PositionY).Should().BeFalse("a moment later it is the speed on foot");
-    }
-
-    [Fact]
     public void TwoSecondsMustPass_BetweenGettingOnAndOff_InEitherOrder()
     {
         var rider = Rider(5);
@@ -194,6 +179,83 @@ public sealed class HorseStateTests : IDisposable
     }
 
     [Fact]
+    public void InTheSaddle_TheTradeAndTheStorageAreRefused_AMatchOrADuelAreNotWhatTheHorseAsks()
+    {
+        var rider = Rider(5);
+        rider.WhyNot(Activity.Trade).Should().BeNull();
+        rider.GetOnHorse();
+        rider.WhyNot(Activity.Trade)!.Value.Reason.Should().Be(Reason.Mounted);
+        rider.WhyNot(Activity.Storage)!.Value.Reason.Should().Be(Reason.Mounted);
+        rider.WhyNot(Activity.Sort).Should().BeNull("the bag is his own");
+        rider.WhyNot(Activity.Arena).Should().BeNull("the arena puts him off the horse: it does not refuse him");
+    }
+
+    [Fact]
+    public void InTheSaddle_APrivateShopIsNotOpened()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        Pallasite.Game.Shops.PrivateShop.TryOpen(rider, new Pallasite.API.Packets.PrivateShop.MyShopBuild(), new Pallasite.Game.Extensions.PrivateShopOptions()).Should().BeNull();
+
+        Said(rider, Texts.PrivateShops.CannotOpen).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_AnotherPlayerCannotBeAskedToTrade()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        Pallasite.Game.PlayerUtils.Trade.Start(rider, Rider(5, 701));
+
+        rider.Trade.Should().BeNull();
+        Said(rider, Texts.Trade.CannotTradeNow).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_TheShopOfAnNpcIsNotOpened()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+        var shop = new Pallasite.Game.World.Shop(_tick.Get<Pallasite.API.IItemManager>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+        shop.Open(rider, 77);
+
+        rider.Shop.Should().BeNull();
+        Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_TheSashWindowIsNotOpened()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        rider.SashWindow.Open(rider, NSubstitute.Substitute.For<Pallasite.API.Game.World.IEntity>(), false);
+
+        rider.SashWindow.IsOpen.Should().BeFalse();
+        Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
+    }
+
+    [Fact]
+    public void InTheSaddle_TheBlacksmithIsNotAsked()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        rider.Refinement.OpenAtNpc(rider, NSubstitute.Substitute.For<Pallasite.API.Game.World.IEntity>(), new Pallasite.API.Core.Models.ItemInstance { ItemId = 1, Count = 1 });
+
+        rider.Refinement.IsOpen.Should().BeFalse();
+        Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
+    }
+
+    [Fact]
     public void ABonusOfSpeed_CountsOnFoot_AndNotInTheSaddle()
     {
         var foot = Rider(5);
@@ -230,4 +292,173 @@ public sealed class HorseStateTests : IDisposable
 
     private static bool Said(PlayerEntity p, Text text) =>
         Conn(p).Packets!.OfType<ChatOutcoming>().Any(m => m.Message.Is(text, Language.En));
+
+    [Fact]
+    public void GettingOff_CutsTheBudgetToWhatAWalkerMayHave_AtOnce()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        rider.TryGetOffHorse().Should().BeNull();
+
+        rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue("the first step of a full walker's burst");
+        rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeFalse("not the budget of the saddle: it was cut when he got off");
+    }
+
+    [Theory]
+    [InlineData(0, 500, false)]
+    [InlineData(1, 500, true)]
+    [InlineData(1, 1500, false)]
+    [InlineData(2, 2000, true)]
+    public void TheToggleGap_IsAtLeastOneSecondAndCoversTheGraceOfAStep(int toggle, int grace, bool valid) =>
+        new Pallasite.Game.Extensions.HorseOptions { ToggleSeconds = toggle, StepGraceMs = grace }.IsValid.Should().Be(valid);
+
+    private static Pallasite.Game.Extensions.HorseOptions OptionsOf(PlayerEntity p) =>
+        (Pallasite.Game.Extensions.HorseOptions)typeof(PlayerEntity).GetField("_horse", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(p)!;
+
+    [Fact]
+    public void InACopy_ThereIsNoHorse_ButInAVillageWithAKeptPlaceThereIs()
+    {
+        var rider = Rider(5);
+        var copy = _tick.World.MakeCopy("test_map", 10)!;
+        rider.CopyPlace = new Pallasite.Game.World.Place(rider.Player.Id, copy, (rider.PositionX, rider.PositionY), (0, 0));
+
+        rider.GetOnHorse().Should().BeNull("he stands in a village and only keeps a place for a return");
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        rider.GetOffHorse();
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+
+        rider.Map = copy;
+        rider.GetOnHorse().Should().Be(Texts.Horse.NotHere);
+    }
+
+    [Fact]
+    public void MountAfterAPvpHit_AtZeroMountsAtOnce_AtFiveRefusesUntilFive_AMonsterDoesNotCount()
+    {
+        var rider = Rider(5);
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        rider.NotePvpHit();
+        rider.GetOnHorse().Should().BeNull("0 by default: mounts right after a hit");
+        clock.Advance(TimeSpan.FromSeconds(3));
+        rider.GetOffHorse();
+        clock.Advance(TimeSpan.FromSeconds(3));
+
+        OptionsOf(rider).MountAfterPvpHitSeconds = 5;
+        rider.NotePvpHit();
+        clock.Advance(TimeSpan.FromSeconds(4));
+        rider.GetOnHorse().Should().Be(Texts.Horse.AfterPvp);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        rider.GetOnHorse().Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 1)]
+    [InlineData(true, true, 2)]
+    public void TheCoatOfTheHorse_SaysNoGuildMemberOrLeader(bool inAGuild, bool leads, uint coat)
+    {
+        var rider = Rider(5);
+        if (inAGuild)
+            typeof(PlayerEntity).GetProperty("Guild")!.SetValue(rider, new Pallasite.API.Game.Guild.GuildData { Id = 4, OwnerId = leads ? rider.Player.Id : 999 });
+
+        rider.GetOnHorse();
+
+        rider.MountVnum.Should().Be(20101u + 3 * 0 + coat);
+    }
+
+    [Fact]
+    public void AtTheMount_TheRiderGetsTheSpeedOfTheSaddle_AndTheBarsAreSentAgainWhenOneChanges()
+    {
+        var rider = Rider(1); // 24 minutes of riding
+        rider.GetOnHorse().Should().BeNull();
+        var lines = () => Conn(rider).Packets!.OfType<ChatOutcoming>().Select(m => m.Message).ToList();
+        lines().Should().Contain("horse_speed 260");
+        lines().Count(l => l.StartsWith("horse_state", StringComparison.Ordinal)).Should().Be(1);
+
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromMinutes(2));
+        _tick.Tick();
+        lines().Count(l => l.StartsWith("horse_state", StringComparison.Ordinal)).Should().Be(1, "no bar changed level in two minutes");
+
+        clock.Advance(TimeSpan.FromMinutes(6)); // below 70 % of the stamina
+        _tick.Tick();
+        lines().Should().Contain("horse_state 1 3 2");
+    }
+
+    [Fact]
+    public void PutIntoACopy_WhileRiding_HeStandsOnFoot_OnHisScreenAndOnAnothers()
+    {
+        var rider = Rider(5);
+        var watcher = Rider(5, 701);
+        rider.GetOnHorse().Should().BeNull();
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        Conn(rider).Packets!.Clear();
+        Conn(watcher).Packets!.Clear();
+        var copy = _tick.World.MakeCopy("test_map", 10)!;
+
+        _tick.World.Enter(rider.Player.Id, copy, (rider.PositionX, rider.PositionY), (40_000, 40_000)).Should().NotBeNull();
+
+        rider.MountVnum.Should().Be(0u);
+        Conn(rider).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.Vid == rider.Vid && p.MountVnum == 0u);
+        Conn(watcher).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.Vid == rider.Vid && p.MountVnum == 0u);
+        Conn(rider).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message == "hide_horse_state");
+        rider.Player.HorseOutSince.Should().BeNull("the horse went home as at a normal dismount");
+        rider.Player.HorseStamina.Should().BeLessThan(3000, "the bars are kept as they were when he got off");
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        rider.Map = copy; // the spawn on the copy is the next tick's work: he is inside it now
+        rider.GetOnHorse().Should().Be(Texts.Horse.NotHere);
+    }
+
+    private const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+    public static TheoryData<string> OpenThings => ["shop", "ownshop", "visiting", "trade", "storage", "sash", "refine", "pending", "reward"];
+
+    [Theory]
+    [MemberData(nameof(OpenThings))]
+    public void WhileSomethingIsOpen_HeCannotGetOn_AndWhenItIsClosedHeCan(string thing)
+    {
+        var rider = Rider(5);
+        object Fake(Type t) => System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t);
+        Action open = thing switch
+        {
+            "shop" => () => rider.Shop = NSubstitute.Substitute.For<Pallasite.API.IShop>(),
+            "ownshop" => () => rider.OwnShop = (Pallasite.Game.Shops.PrivateShop)Fake(typeof(Pallasite.Game.Shops.PrivateShop)),
+            "visiting" => () => rider.Visiting = (Pallasite.Game.Shops.PrivateShop)Fake(typeof(Pallasite.Game.Shops.PrivateShop)),
+            "trade" => () => rider.Trade = (Pallasite.Game.PlayerUtils.Trade)Fake(typeof(Pallasite.Game.PlayerUtils.Trade)),
+            "storage" => () => rider.Storage.GetType().GetField("_state", Private)!.SetValue(rider.Storage, Enum.ToObject(rider.Storage.GetType().GetField("_state", Private)!.FieldType, 1)),
+            "sash" => () => rider.SashWindow.GetType().GetField("_npc", Private)!.SetValue(rider.SashWindow, NSubstitute.Substitute.For<Pallasite.API.Game.World.IEntity>()),
+            "refine" => () => rider.Refinement.GetType().GetField("_offer", Private)!.SetValue(rider.Refinement, Fake(rider.Refinement.GetType().GetField("_offer", Private)!.FieldType)),
+            "pending" => () => rider.PendingTrades = 1,
+            _ => () => rider.RewardPending = true,
+        };
+        Action close = thing switch
+        {
+            "shop" => () => rider.Shop = null,
+            "ownshop" => () => rider.OwnShop = null,
+            "visiting" => () => rider.Visiting = null,
+            "trade" => () => rider.Trade = null,
+            "storage" => () => rider.Storage.GetType().GetField("_state", Private)!.SetValue(rider.Storage, Enum.ToObject(rider.Storage.GetType().GetField("_state", Private)!.FieldType, 0)),
+            "sash" => () => rider.SashWindow.GetType().GetField("_npc", Private)!.SetValue(rider.SashWindow, null),
+            "refine" => () => rider.Refinement.GetType().GetField("_offer", Private)!.SetValue(rider.Refinement, null),
+            "pending" => () => rider.PendingTrades = 0,
+            _ => () => rider.RewardPending = false,
+        };
+
+        open();
+        rider.GetOnHorse().Should().NotBeNull(thing + " is open: no horse");
+        rider.MountVnum.Should().Be(0u);
+
+        close();
+        rider.GetOnHorse().Should().BeNull("closed again");
+    }
+
+    [Fact]
+    public void InTheSaddle_AnotherPlayersPrivateShopIsNotVisited_AndTheMarketIsNotAskedToStop()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        rider.WhyNot(Activity.Visit)!.Value.Reason.Should().Be(Reason.Mounted);
+        rider.WhyNot(Activity.Market).Should().BeNull("the market is allowed everywhere, the saddle included");
+    }
 }
