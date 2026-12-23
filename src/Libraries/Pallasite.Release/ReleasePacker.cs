@@ -55,6 +55,8 @@ public static class ReleasePacker
             throw new ArgumentException("The release folder cannot be inside the source folder");
         Directory.CreateDirectory(Path.Combine(output, "packs"));
         Directory.CreateDirectory(Path.Combine(output, "index"));
+        // what a run that was cut left behind: a pack that was never named, a file that was being written
+        foreach (var leftover in Directory.EnumerateFiles(output, "*.tmp", SearchOption.AllDirectories)) File.Delete(leftover);
 
         var previousIndex = previous is null ? null : ReadIndex(previous);
         var known = new Dictionary<string, Chunk>(StringComparer.Ordinal);
@@ -70,9 +72,12 @@ public static class ReleasePacker
         var fresh = 0;
         try
         {
-            foreach (var file in Directory.EnumerateFiles(source, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
-                         .Select(f => (Full: f, Relative: Path.GetRelativePath(source, f).Replace('\\', '/')))
-                         .OrderBy(f => f.Relative, StringComparer.Ordinal))
+            var listed = Directory.EnumerateFiles(source, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 })
+                .Select(f => (Full: f, Relative: Path.GetRelativePath(source, f).Replace('\\', '/')))
+                .OrderBy(f => f.Relative, StringComparer.Ordinal)
+                .ToList();
+            RefuseCaseCollisions(listed.Select(f => f.Relative));
+            foreach (var file in listed)
             {
                 if (!ManifestPath.IsSafe(file.Relative)) throw new ArgumentException("Path not allowed in a manifest: " + file.Relative);
                 if (file.Relative.StartsWith("_release/", StringComparison.Ordinal)) throw new ArgumentException("The folder _release is reserved: " + file.Relative);
@@ -159,6 +164,35 @@ public static class ReleasePacker
         var index = ReleaseIndex.Parse(bytes);
         index.CheckAgainst(manifest.Files);
         return index;
+    }
+
+    /// <summary>
+    /// Two paths that differ only in upper and lower case are two files on Linux and one on Windows (and on a Mac's default disk): a release
+    /// that holds both cannot be installed on a player's machine. Refused when the release is made, so that it is never signed.
+    /// </summary>
+    /// <exception cref="ArgumentException"/>
+    public static void RefuseCaseCollisions(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            if (seen.TryGetValue(path, out var other) && other != path)
+                throw new ArgumentException($"These paths differ only in case, and are one file on Windows: {other} and {path}");
+            seen[path] = path;
+        }
+
+        // a folder and a file with the same name apart from the case collide too (a/B and A/b/c is fine; a and A/b is not)
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in seen.Values)
+        {
+            for (var i = path.IndexOf('/', StringComparison.Ordinal); i > 0; i = path.IndexOf('/', i + 1)) folders.Add(path[..i]);
+        }
+
+        foreach (var path in seen.Values)
+        {
+            if (folders.Contains(path)) throw new ArgumentException($"A file and a folder have the same name, apart from the case: {path}");
+        }
     }
 
     private static bool HasReparsePoint(string file, string root)

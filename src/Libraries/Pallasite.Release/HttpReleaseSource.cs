@@ -54,6 +54,9 @@ public sealed class HttpReleaseSource : IReleaseSource, IDisposable
             // a 200 would be the whole file: not what was asked for
             if (response.StatusCode != HttpStatusCode.PartialContent) throw new HttpRequestException($"{name}: HTTP {(int)response.StatusCode}", null, response.StatusCode);
             if (response.Content.Headers.ContentLength != last - first + 1) throw new HttpRequestException(name + ": wrong length");
+            // the answer must say it is these bytes of a file that reaches at least as far: a range past the end of the pack is refused
+            if (response.Content.Headers.ContentRange is not { Unit: "bytes", From: { } from, To: { } to, Length: { } length } || from != first || to != last || length <= last)
+                throw new HttpRequestException(name + ": the range answered is not the range asked for");
             return new ResponseStream(response, await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false));
         }
         catch

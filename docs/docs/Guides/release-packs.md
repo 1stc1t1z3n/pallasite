@@ -49,7 +49,7 @@ you pass the same `--issued-at`. Pin the .NET SDK (`global.json`) when you need 
 ## Limits
 
 - A file above 1 GiB is refused (the packer reads a file whole).
-- Links and a folder named `_release` in the source are refused; so is any path the manifest would refuse.
+- Links and a folder named `_release` in the source are refused; so is any path the manifest would refuse, and two paths that differ only in upper and lower case (one file on Windows), in `pack` and in `create`. A run that was cut leaves `*.tmp` files in the release folder; the next `pack` into it deletes them first.
 - The release folder cannot be inside the source folder.
 
 ## Updating a folder
@@ -69,7 +69,7 @@ What it does, in this order (a refusal at any step leaves the installed files as
 1. Downloads `manifest.json` and its signature and opens them with `ManifestSigning.TryOpen`: signature first, then validity, the version that only goes up, paths. It also refuses a clock set back behind the last update.
 2. Downloads the index named in the manifest and checks its hash, its form and that it describes exactly the manifest's files.
 3. Decides which files must be built: those that are missing, or that the installed release did not have with the same hash (with `repair`, those whose bytes are wrong).
-4. Checks the free space, then fetches the chunks it does not hold, with `Range` requests, one request for each run of nearby chunks. Chunks it already has are read from the installed files (checked against their id). Every fetched chunk is checked against its id and kept in `_release/staging`.
+4. Checks the free space, then fetches the chunks it does not hold, with `Range` requests, one request for each run of nearby chunks. Chunks it already has are read from the installed files (checked against their id). Every fetched chunk is checked against its id and kept in `_release/staging`. A range must be answered with exactly the bytes asked for (the `Content-Range` is checked, and a pack that ends before a chunk the index places in it is refused), and a frame that declares a window above 2^22 is refused.
 5. Builds each changed file beside the folder and checks it against the manifest.
 6. Writes a journal, then moves the files into place (replacing, with a few retries if another program holds one) and deletes what the new release no longer has. The record of what is installed is written last.
 

@@ -13,6 +13,12 @@ public sealed class DirectorySource(params string[] folders) : IReleaseSource
     public long CutAfter { get; set; } = -1;
 
     public bool CorruptPacks { get; set; }
+
+    /// <summary>Range answers that end this many bytes early (a pack that is shorter than the index says)</summary>
+    public int ShortBy { get; set; }
+
+    /// <summary>Range answers that carry this many bytes more than were asked for</summary>
+    public int ExtraBytes { get; set; }
     public byte[]? ManifestOverride { get; set; }
 
     private string Find(string name) =>
@@ -34,6 +40,9 @@ public sealed class DirectorySource(params string[] folders) : IReleaseSource
             file.Seek(first, SeekOrigin.Begin);
             file.ReadExactly(bytes);
         }
+
+        if (ShortBy > 0) bytes = bytes[..Math.Max(0, bytes.Length - ShortBy)];
+        if (ExtraBytes > 0) bytes = [.. bytes, .. new byte[ExtraBytes]];
 
         if (CorruptPacks && bytes.Length > 100) bytes[100] ^= 0xFF;
         return Task.FromResult<Stream>(new CuttingStream(this, bytes));
@@ -79,6 +88,9 @@ public sealed class LoopbackServer : IDisposable
 
     public Uri Address { get; }
     public string? RedirectManifestTo { get; set; }
+
+    /// <summary>Answers every range with a Content-Range that is shifted by one byte</summary>
+    public bool WrongContentRange { get; set; }
 
     public LoopbackServer(string folder)
     {
@@ -138,7 +150,7 @@ public sealed class LoopbackServer : IDisposable
                 var parts = range["bytes=".Length..].Split('-');
                 (from, to) = (long.Parse(parts[0]), long.Parse(parts[1]));
                 response.StatusCode = 206;
-                response.AddHeader("Content-Range", $"bytes {from}-{to}/{bytes.Length}");
+                response.AddHeader("Content-Range", WrongContentRange ? $"bytes {from + 1}-{to + 1}/{bytes.Length}" : $"bytes {from}-{to}/{bytes.Length}");
             }
 
             response.ContentLength64 = to - from + 1;

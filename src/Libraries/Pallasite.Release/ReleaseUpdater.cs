@@ -112,7 +112,9 @@ public sealed class ReleaseUpdater
         if (!repair && state.Hash == verified.ContentHash && state.Version == manifest.Version)
             return new UpdateResult(manifest.Version, true, _bytes, _requests, 0, 0, 0, 0);
 
-        var indexBytes = await _source.GetAsync("index/" + indexEntry.Sha256 + ".idx", ReleaseIndex.MaxBytes, ct).ConfigureAwait(false);
+        // the size the signed manifest declares is checked before anything is downloaded, and the download is cut at it
+        if (indexEntry.Size is < 1 or > ReleaseIndex.MaxBytes) throw new UpdateException(UpdateFailure.IndexRefused, "The index declares a size the format does not allow");
+        var indexBytes = await _source.GetAsync("index/" + indexEntry.Sha256 + ".idx", indexEntry.Size, ct).ConfigureAwait(false);
         _requests++;
         _bytes += indexBytes.Length;
         if (!indexEntry.Matches(indexBytes)) throw new UpdateException(UpdateFailure.IndexRefused, "The index does not match the manifest");
@@ -325,7 +327,16 @@ public sealed class ReleaseUpdater
                 }
 
                 var stored = new byte[c.StoredLength];
-                await stream.ReadExactlyAsync(stored, ct).ConfigureAwait(false);
+                try
+                {
+                    await stream.ReadExactlyAsync(stored, ct).ConfigureAwait(false);
+                }
+                catch (EndOfStreamException)
+                {
+                    // the index says this chunk is in the pack, at this offset: a pack that ends before it is not the pack
+                    throw new UpdateException(UpdateFailure.DataMismatch, "The pack ends before the chunk the index places in it: " + c.Id[..12]);
+                }
+
                 _bytes += c.StoredLength;
                 position = c.Offset + c.StoredLength;
                 var raw = ChunkCodec.Decode(c, stored) ?? throw new UpdateException(UpdateFailure.DataMismatch, "A chunk from the server is not the chunk the index names: " + c.Id[..12]);
@@ -333,6 +344,10 @@ public sealed class ReleaseUpdater
                 WriteStaged(StagedChunk(c.Id), raw, false);
                 _chunksDownloaded++;
             }
+
+            // exactly what was asked for: more bytes than the range is an answer from a server that does not do what it says
+            if (await stream.ReadAsync(gap.AsMemory(0, 1), ct).ConfigureAwait(false) != 0)
+                throw new UpdateException(UpdateFailure.DataMismatch, "The server sent more than the range that was asked for");
         }
     }
 

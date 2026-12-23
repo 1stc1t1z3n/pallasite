@@ -359,4 +359,95 @@ public sealed class ReleaseUpdaterTests : IDisposable
         await Assert.ThrowsAsync<HttpRequestException>(() => redirected.GetAsync("manifest.json", 1000));
         Assert.Throws<ArgumentException>(() => new HttpReleaseSource(new Uri("http://example.org/")));
     }
+
+    private string CraftedManifest(Func<ReleaseManifest, ReleaseManifest> change)
+    {
+        var crafted = _data.At("crafted" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(crafted);
+        var manifest = JsonSerializer.Deserialize<ReleaseManifest>(File.ReadAllBytes(Path.Combine(_rel1, "manifest.json")), Web)!;
+        var bytes = ManifestSigning.Serialize(change(manifest));
+        File.WriteAllBytes(Path.Combine(crafted, "manifest.json"), bytes);
+        File.WriteAllBytes(Path.Combine(crafted, "manifest.json.sig"), ManifestSigning.Sign(_key, bytes));
+        return crafted;
+    }
+
+    [Fact]
+    public async Task AServerThatSendsMoreThanTheRange_IsRefused()
+    {
+        var folder = _data.At("a");
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, new DirectorySource(_rel1) { ExtraBytes = 7 }).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.DataMismatch);
+        Untouched(folder).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task APackThatEndsBeforeAChunkTheIndexPlacesInIt_IsRefused()
+    {
+        var folder = _data.At("a");
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, new DirectorySource(_rel1) { ShortBy = 3 }).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.DataMismatch);
+        Untouched(folder).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnIndexThatDeclaresMoreThanTheFormatAllows_IsRefusedBeforeAnythingIsDownloaded()
+    {
+        var crafted = CraftedManifest(m => m with
+        {
+            Files = [.. m.Files.Select(f => f.Path == ReleaseIndex.ManifestFilePath ? f with { Size = ReleaseIndex.MaxBytes + 1 } : f)],
+        });
+        var source = new DirectorySource(crafted, _rel1);
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), source).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.IndexRefused);
+        source.BodyBytes.Should().Be(0, "no pack was asked for");
+    }
+
+    [Fact]
+    public async Task AnExpiredManifest_IsRefused_EvenIfItIsTheNewestOneTheServerHas()
+    {
+        var late = new ManualClock(Issued.AddDays(8));
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), new DirectorySource(_rel1), Fast(clock: late)).UpdateAsync());
+        e.ManifestError.Should().Be(ManifestError.Expired);
+        Untouched(_data.At("a")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnOldReleaseThatIsAlsoExpired_ShownByAHostileServer_IsRefused_AndTheFolderStays()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        await InstallAsync(folder, _rel2, _rel1);
+        var late = new ManualClock(Issued.AddDays(8));
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, new DirectorySource(_rel1), Fast(clock: late)).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.ManifestRefused);
+        Same(folder, _src2).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TheSameVersionWithOtherContent_ShownByAHostileServer_IsRefused()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        await InstallAsync(folder, _rel2, _rel1);
+        var other = Release(_src1, "rel2b", 2, null); // the same version number, signed by the same key, other files
+        var e = await Assert.ThrowsAsync<UpdateException>(() => InstallAsync(folder, other));
+        e.ManifestError.Should().Be(ManifestError.SameVersionOtherContent);
+        Same(folder, _src2).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OverHttp_ARangeAnsweredWithAnotherContentRange_IsRefused()
+    {
+        foreach (var f in Directory.EnumerateFiles(_rel1, "*", SearchOption.AllDirectories))
+        {
+            var dest = Path.Combine(_data.At("bucket2"), Path.GetRelativePath(_rel1, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(f, dest, true);
+        }
+
+        using var server = new LoopbackServer(_data.At("bucket2")) { WrongContentRange = true };
+        using var source = new HttpReleaseSource(server.Address);
+        await Assert.ThrowsAsync<HttpRequestException>(() => Updater(_data.At("a"), source).UpdateAsync());
+        Untouched(_data.At("a")).Should().BeTrue();
+    }
 }
