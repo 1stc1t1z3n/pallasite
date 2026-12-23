@@ -1,6 +1,7 @@
 ﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Features;
+using Pallasite.API.Packets;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.Game.Matches;
 using Pallasite.Game.World.Entities;
@@ -231,6 +232,63 @@ public sealed class ArenaCopyTests
         }
     }
 
+
+    [Fact]
+    public async Task WhoWinsARoundAlive_IsToldWhereHeStandsForTheNext_AndBothReadWhoWonAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("arena9", "Arena9", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("arena10", "Arena10", ct);
+        await using var _b = b;
+        var service = server.Services.GetRequiredService<ArenaService>();
+        var registry = server.Services.GetRequiredService<MatchRegistry>();
+        uint idA = 0, idB = 0;
+        var result = default(MatchStartResult);
+        Match match = null!;
+        await server.OnTheTickAsync(() =>
+        {
+            (idA, idB) = (server.Player("Arena9").Player.Id, server.Player("Arena10").Player.Id);
+            result = service.TryStart([idA], [idB], 60, Site);
+            match = registry.Of(idA)!;
+        });
+        result.Started.Should().BeTrue($"{result.Why}");
+        await Task.WhenAll(server.FollowWarpAsync("arena9", a, "Arena9", ct), server.FollowWarpAsync("arena10", b, "Arena10", ct));
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the first round", TimeSpan.FromSeconds(30), ct);
+
+        // he walks away from the start point, then wins the round standing
+        var vidA = server.Player("Arena9").Vid;
+        int OwnSpawns() => a.PacketLog.Count(e => !e.Sent && e.Packet is SpawnCharacter spawn && spawn.Vid == vidA);
+        (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue();
+        var spawnsBefore = OwnSpawns();
+        var heardA = a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("(1-0)", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var heardB = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("(1-0)", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Arena10")).Damage((PlayerEntity)server.Player("Arena9"), EDamageType.NORMAL, int.MaxValue));
+        (await heardA).Message.Should().Contain("Arena9", "the text names who won the round");
+        await heardB;
+
+        // the next round puts him back at the start point, and his client is told: it does not go on from where it walked to
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.Round == 2), "the second round", TimeSpan.FromSeconds(30), ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(OwnSpawns() > spawnsBefore), "he is told where he stands", TimeSpan.FromSeconds(15), ct);
+        a.Position.Should().Be((409600 + 80_000, 896000 + 80_000));
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the second round begins", TimeSpan.FromSeconds(30), ct);
+        (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("his first steps of the round are accepted: the client and the server agree on where he is");
+        await a.SyncAsync(ct); // still connected
+
+        // both were told the pair is a fight at each round, and that it is not at the end of the match
+        foreach (var client in new[] { a, b })
+        {
+            client.PacketLog.Select(e => e.Packet).OfType<Pvp>().Should().Contain(p => p.Mode == 2);
+        }
+
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<MatchManager>().Stop());
+        foreach (var client in new[] { a, b })
+        {
+            await client.WaitForAsync<Pvp>(p => p.Mode == 0, TimeSpan.FromSeconds(15), ct);
+        }
+    }
 
     // /arena leave in a match gives it up: it counts as lost for him, the other wins, and both are out
     [Theory]

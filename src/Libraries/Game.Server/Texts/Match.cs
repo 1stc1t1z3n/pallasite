@@ -21,6 +21,14 @@ public static partial class Texts
         public static readonly Text UseArena = new("match.use-arena",
             "Estás num combate de arena: usa /arena leave para desistir.", "You are in an arena match: use /arena leave to give up.");
 
+        public static readonly Text RoundWon = new("match.round-won", "Ronda {0} para {1} ({2})", "Round {0} to {1} ({2})");
+
+        public static readonly Text RoundDrawn = new("match.round-drawn", "Ronda {0} empatada ({1})", "Round {0} drawn ({1})");
+
+        public static readonly Text MatchWon = new("match.won", "Combate para {0} ({1})", "Match won by {0} ({1})");
+
+        public static readonly Text MatchDrawn = new("match.drawn", "Combate empatado ({0})", "Match drawn ({0})");
+
         public static readonly Text NoTransfer = new("match.no-transfer",
             "Não podes largar nem apanhar itens ou yang durante um combate de arena.", "You cannot drop or pick up items or yang during an arena match.");
     }

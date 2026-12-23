@@ -91,8 +91,7 @@ public partial class PlayerEntity
         else if (MayTravel(portal.Empire, inside: true))
         {
             _lastGoto = HitClock;
-            Move(portal.X, portal.Y); // on the map of the player: a GOTO inside a copy stays in it
-            ShowAgain();
+            Move(portal.X, portal.Y); // on the map of the player: a GOTO inside a copy stays in it (it shows him again)
         }
     }
 
