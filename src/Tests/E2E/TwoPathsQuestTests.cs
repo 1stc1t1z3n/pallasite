@@ -30,10 +30,11 @@ public sealed class TwoPathsQuestTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_03.json"] = File.ReadAllText(Path.Combine(root, "sino_03.json")),
-                ["shipped/sino_02.json"] = "{}", // M2 must be on to be done
+                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
+                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile, // M2 must be on to be done
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
+            Npcs = [TwoPathsQuest.OldWoman, WellEquipped.Store, WellEquipped.ArmorSeller],
             Copies = [TwoPathsQuest.Wolf, 172],
         };
     }
@@ -51,7 +52,7 @@ public sealed class TwoPathsQuestTests
             player.SetPoint(EPoint.LEVEL, TwoPathsQuest.MinimumLevel);
             player.Player.Experience = 0;
             player.Player.SkillGroup = group;
-            player.Quests.Values.OfType<WellEquippedQuest>().Single().State.SetName("done");
+            player.QuestOf(WellEquipped.Id).State.SetName("done");
         });
         return new Scene(bot, player, npc, player.Quests.Values.OfType<TwoPathsQuest>().Single());
     }

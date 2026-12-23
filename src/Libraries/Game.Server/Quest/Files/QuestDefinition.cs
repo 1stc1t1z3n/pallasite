@@ -6,7 +6,7 @@ internal static class MapKey
     public const string Suffix = ".{map}";
 }
 
-internal enum StepKind { Kill, Duel, Deliver, All, Talk, PartyKill }
+internal enum StepKind { Kill, Duel, Deliver, All, Talk, PartyKill, Buy, Equip }
 
 /// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
 internal sealed class StepDef
@@ -34,6 +34,12 @@ internal sealed class StepDef
 
     /// <summary>The step is left when its events are done, with no NPC to turn it in to: the quest moves on to the next step at once</summary>
     public bool Auto { get; init; }
+
+    /// <summary>A chat line told to the player when an <see cref="Auto"/> step has moved the quest on (nothing else says where to go next)</summary>
+    public string? Tell { get; init; }
+
+    /// <summary><c>equip</c>: what is said when the item was given once more already and the player has none: buy one</summary>
+    public string? Lost { get; init; }
 
     /// <summary>The lines said by the NPC of the step while it is not done, after what <see cref="Left"/> and <see cref="Missing"/> say</summary>
     public string[] Reminder { get; init; } = [];
@@ -89,7 +95,7 @@ internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, strin
 
 internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths);
 
-internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy, int PercentOfMissing = 0, string? ServerFlag = null, NoticeDef? Notice = null);
+internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy, int PercentOfMissing = 0, string? ServerFlag = null, NoticeDef? Notice = null, int LateBelow = 0, string? Late = null);
 
 /// <summary>A notice for the players of the map where the quest was paid: the text, and the keys of the words it holds as <c>{0}</c>, <c>{1}</c>... (<c>{empire}</c> in a key is the kingdom of the player, 1 to 3). At most one a minute for a map</summary>
 internal sealed record NoticeDef(string Text, string[] With);

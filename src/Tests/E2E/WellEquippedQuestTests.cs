@@ -24,7 +24,7 @@ namespace E2E;
 public sealed class WellEquippedQuestTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
-    private static readonly uint Helmet = WellEquippedQuest.HelmetOf(EPlayerClass.SURA); // the bot of the tests is a sura
+    private static readonly uint Helmet = WellEquipped.HelmetOf(EPlayerClass.SURA); // the bot of the tests is a sura
 
     private static long Total(PlayerEntity p) => new[] { 0, 300, 1100, 2600, 5100 }[p.Player.Level - 1] + p.Player.Experience;
 
@@ -35,13 +35,13 @@ public sealed class WellEquippedQuestTests
         var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_02.json"), "content", "quests", "sino_02.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
-            Npcs = [WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_02.quest.json"] = Newcomer.Shipped("sino_02.quest.json"), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            Npcs = [WellEquipped.Store, WellEquipped.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
 
-    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Store, MonsterEntity Armor, WellEquippedQuest Quest);
+    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Store, MonsterEntity Armor, Pallasite.Game.Quest.Quest Quest);
 
     private static async Task<Scene> EnterAsync(TestServer server, string name, bool finishedM1, CancellationToken ct)
     {
@@ -49,13 +49,13 @@ public sealed class WellEquippedQuestTests
         var player = (PlayerEntity)server.Player(name);
         var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<WellEquippedQuestTests>>());
         shop.AddItem(Newcomer.RedPotion, 1, 50);
-        GameEventManager.RegisterNpcClickEvent("E2E store", WellEquippedQuest.Store, (p, vid) =>
+        GameEventManager.RegisterNpcClickEvent("E2E store", WellEquipped.Store, (p, vid) =>
         {
             shop.Open(p, vid);
             return Task.CompletedTask;
         }, p => p.Name == name);
-        var store = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, WellEquippedQuest.Store);
-        var armor = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, WellEquippedQuest.ArmorSeller);
+        var store = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, WellEquipped.Store);
+        var armor = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, WellEquipped.ArmorSeller);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == store.Vid, Timeout, ct);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == armor.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
@@ -64,7 +64,7 @@ public sealed class WellEquippedQuestTests
             player.Player.Experience = 0;
             if (finishedM1) player.QuestOf(Newcomer.Id).State.SetName("done");
         });
-        return new Scene(bot, player, store, armor, player.Quests.Values.OfType<WellEquippedQuest>().Single());
+        return new Scene(bot, player, store, armor, player.QuestOf(WellEquipped.Id));
     }
 
     /// <summary>Clicks the NPC and reads pages until one has <paramref name="expected"/> (windows that closed earlier may have left an empty one)</summary>
@@ -130,8 +130,8 @@ public sealed class WellEquippedQuestTests
         s.Player.Player.Gold.Should().Be(gold + 1_500);
         (Total(s.Player) - total).Should().Be(1_800);
         s.Quest.State.Name.Should().Be("done");
-        (await TalkAsync(s, s.Armor, "agasalhado", ct)).Text.Should().Contain("agasalhado");
-        await s.Bot.ContinueQuestAsync(ct);
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Armor.Vid }, ct);
+        await Task.Delay(500, ct);
         s.Player.Player.Gold.Should().Be(gold + 1_500, "the reward is given once");
     }
 

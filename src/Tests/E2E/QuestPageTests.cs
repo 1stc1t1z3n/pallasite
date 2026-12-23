@@ -166,9 +166,8 @@ public sealed class QuestPageTests
 
     private static string KindOf(string quest) => quest switch
     {
-        "sino_02" => nameof(WellEquippedQuest),
         "sino_03" => nameof(TwoPathsQuest),
-        _ => nameof(FallenStoneQuest),
+        _ => throw new ArgumentOutOfRangeException(nameof(quest)),
     };
 
     [Fact]
@@ -180,8 +179,8 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("vista", "Vista", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Vista");
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX + 9800, player.PositionY, NewcomerQuest.Guard); // a little inside the view, not inside the arrow's own limit
+        var quest = player.QuestOf(Newcomer.Id);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX + 9800, player.PositionY, Newcomer.Guard); // a little inside the view, not inside the arrow's own limit
         await TestServer.WaitUntilAsync(() => Task.FromResult(guard.Map is not null), "the guard is on the map", ct);
 
         await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
@@ -202,9 +201,9 @@ public sealed class QuestPageTests
         await server.InitializeAsync();
         var (first, _) = await server.EnterGameAsync("seta2", "Seta2", ct);
         var player = (PlayerEntity)server.Player("Seta2");
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await first.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
-        await server.OnTheTickAsync(() => player.Quests.Values.OfType<NewcomerQuest>().Single().State.SetName("talk_guard"));
+        await server.OnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.SetName("talk_guard"));
         await first.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
         await first.DisposeAsync();
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Seta2") is null), "the player left", ct);
@@ -215,10 +214,7 @@ public sealed class QuestPageTests
     }
 
     [Theory]
-    [InlineData("sino_02", "buy", 9003u)]
-    [InlineData("sino_02", "report", 9002u)]
     [InlineData("sino_03", "hunt", 9006u)]
-    [InlineData("sino_05", "fell", 20355u)]
     public async Task TheQuestsThatAreClasses_NameThePersonOfTheirStepAsync(string quest, string step, uint npc)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -226,7 +222,7 @@ public sealed class QuestPageTests
         {
             QuestTexts = Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}"),
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, TwoPathsQuest.OldWoman],
+            Npcs = [Newcomer.Captain, Newcomer.Guard, WellEquipped.Store, WellEquipped.ArmorSeller, TwoPathsQuest.OldWoman],
             Copies = [TwoPathsQuest.Wolf, 172],
         };
         await server.InitializeAsync();

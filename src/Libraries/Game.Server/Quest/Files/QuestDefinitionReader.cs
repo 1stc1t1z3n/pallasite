@@ -358,6 +358,8 @@ internal static partial class QuestDefinitionReader
             var left = TextKey(o.Str("left"), $"{pointer}/left");
             var missing = TextKey(o.Str("missing"), $"{pointer}/missing");
             var auto = o.Flag("auto", false);
+            var tell = TextKey(o.Str("tell"), $"{pointer}/tell");
+            var lost = TextKey(o.Str("lost"), $"{pointer}/lost");
             var reminder = Pages(o, "reminder").SelectMany(p => p).ToArray();
             if (auto && !top) Error($"{pointer}/auto", "bad_value", "'auto' is for a top-level step.");
 
@@ -373,7 +375,7 @@ internal static partial class QuestDefinitionReader
                     var called = o.Flag("called", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -382,7 +384,7 @@ internal static partial class QuestDefinitionReader
                     var other = o.Flag("otherAccount", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -392,7 +394,7 @@ internal static partial class QuestDefinitionReader
                     var wanted = o.Int("count", 1, 1000, true) ?? 1;
                     if (usable && receiver is not null)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
                     }
 
                     break;
@@ -412,7 +414,23 @@ internal static partial class QuestDefinitionReader
 
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Steps = [.. inner], Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Steps = [.. inner], Drops = drops };
+                    }
+
+                    break;
+                case "buy":
+                    var bought = o.Int("item", 1, int.MaxValue, true) ?? 0;
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Tell = tell, Kind = StepKind.Buy, Flag = flag!, TurnIn = npc, Back = back, Item = (uint)bought, Shows = shows, Drops = drops };
+                    }
+
+                    break;
+                case "equip":
+                    if (gives.Length == 0) Error($"{pointer}/gives", "missing_field", "'equip' names the item worn in 'gives' (one for each class).");
+                    if (usable && gives.Length > 0)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Tell = tell, Kind = StepKind.Equip, Flag = flag!, TurnIn = npc, Back = back, Shows = shows, Missing = missing, Lost = lost, Drops = drops };
                     }
 
                     break;
@@ -421,7 +439,7 @@ internal static partial class QuestDefinitionReader
                     var members = o.Int("members", 2, 8) ?? 2;
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -429,14 +447,14 @@ internal static partial class QuestDefinitionReader
                     if (!top) Error(pointer, "bad_value", "'talk' is a top-level step.");
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
                     }
 
                     break;
                 case null:
                     break;
                 default:
-                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, partyKill, duel, deliver, talk and all are).");
+                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, partyKill, duel, deliver, buy, equip, talk and all are).");
                     break;
             }
 
@@ -632,10 +650,19 @@ internal static partial class QuestDefinitionReader
                 if (text is not null) notice = new NoticeDef(text, [.. with]);
             }
 
+            int lateBelow = 0;
+            string? late = null;
+            if (o.Object("late") is { } l)
+            {
+                lateBelow = l.Int("below", 2, 255, true) ?? 0;
+                late = TextKey(l.Str("text", true), $"{l.Pointer}/text");
+                l.End();
+            }
+
             var full = TextKey(o.Str("full", true), $"{o.Pointer}/full") ?? "";
             var busy = TextKey(o.Str("busy", true), $"{o.Pointer}/busy") ?? "";
             o.End();
-            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent, serverFlag, notice);
+            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent, serverFlag, notice, lateBelow, late);
         }
     }
 }

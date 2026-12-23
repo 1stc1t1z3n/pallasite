@@ -1,3 +1,4 @@
+using Pallasite.API.Extensions;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
@@ -44,8 +45,40 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     {
         if (!step.Auto || State.Name != step.Id || !Finished(step)) return;
         var index = Array.IndexOf(definition.Steps, step);
-        if (index + 1 < definition.Steps.Length) State.TryTransition(step.Id, definition.Steps[index + 1].Id);
+        if (index + 1 < definition.Steps.Length && State.TryTransition(step.Id, definition.Steps[index + 1].Id) && step.Tell is { } tell) Player.SendChatInfo(Say(tell)); // nothing else says where to go next
     }
+
+    /// <summary>The events of a step that is left by them (<c>equip</c>) move the quest to the next step</summary>
+    internal void MoveOn(StepDef step)
+    {
+        var index = Array.IndexOf(definition.Steps, step);
+        if (State.Name == step.Id && index + 1 < definition.Steps.Length) State.TryTransition(step.Id, definition.Steps[index + 1].Id);
+    }
+
+    /// <summary>One line of the file to the player (the dialog's page)</summary>
+    internal void Speak(string key) => Line(key);
+
+    /// <summary>The items the step's <c>gives</c> names for the class of this player</summary>
+    internal IEnumerable<uint> Wanted(StepDef step) => GivenOf(step.Gives).Select(i => i.Vnum);
+
+    /// <summary>The player has one of them, in the bag or on his head</summary>
+    internal bool Holds(StepDef step)
+    {
+        var wanted = Wanted(step).ToArray();
+        return Player.Inventory.Items.Any(i => Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
+    }
+
+    /// <summary>The item is given once more (it was sold or thrown away): the step's flag says it was, in the same unit as the gift</summary>
+    internal async Task GiveAgainAsync(StepDef step)
+    {
+        var paid = await CompleteAsync(step.Id, step.Id, new QuestReward(Items: GivenOf(step.Gives)), () => State.SetFlag(step.Flag, 1));
+        if (paid == QuestRewardResult.Granted) await SayPagesAsync(step.Pages, NamesOf(step.Gives));
+        else if (step.Full is { } full && step.Busy is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy);
+    }
+
+    /// <summary>The names of the items a step gives for this player's class, in his language, for <c>{0}</c> of the pages</summary>
+    private object[] NamesOf(ItemDef[] gives) =>
+        [.. GivenOf(gives).Select(i => (object)(Files?.Names?.NameOf(MarkKind.Item, i.Vnum.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? ""))];
 
     internal IPlayerEntity Who => Player;
 
@@ -121,7 +154,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
     private bool Open(StepDef part) => part.Kind != StepKind.Talk && Done(part) < Total(part);
 
-    private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
+    private static bool Manual(StepDef part) => StepKinds.Of(part.Kind).Manual;
+
+    private int Done(StepDef part) => Manual(part) ? 0 : Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
 
     private bool Finished(StepDef step)
     {
@@ -168,7 +203,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             else Line(definition.Start.Rest!);
         }
         else if (State.Name.Length == 0) await BeginAsync();
-        else if (Active is { } step) await TurnInAsync(step);
+        else if (Active is { } step && !await StepKinds.Of(step.Kind).TalkAsync(this, step)) await TurnInAsync(step);
         Done();
     }
 
@@ -243,8 +278,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         if (paid == QuestRewardResult.Granted)
         {
             if (last && definition.Reward?.Notice is { } notice) Ring(notice);
-            if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
-            else if (!last) await SayPagesAsync(step.Pages);
+            if (last && definition.Reward is { } done)
+            {
+                await SayPagesAsync(done.Pages);
+                if (done.Late is { } late && Player.Player.Level < done.LateBelow) Line(late);
+            }
+            else if (!last) await SayPagesAsync(step.Pages, NamesOf(step.Gives));
         }
         else if (paid != QuestRewardResult.WrongState && (last ? definition.Reward?.Full : step.Full) is { } full && (last ? definition.Reward?.Busy : step.Busy) is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy); // a second click after the paid reward says nothing
     }
