@@ -23,7 +23,7 @@ public sealed class ArenaFeature : IFeature
             .Validate(o => o.BusySeconds is >= 5 and <= 600, $"Features:{Id}:BusySeconds goes from 5 to 600")
             .Validate(o => o.RoundSeconds is >= 10 and <= 600 && o.PairRoundSeconds is >= 10 and <= 600, $"Features:{Id}: the seconds of a round go from 10 to 600")
             .Validate(o => o.Windows.All(w => w.End > w.Start), $"Features:{Id}:Windows: End has to be after Start (a window does not cross midnight: write two)")
-            .Validate(o => o.Map.Length == 0 || (o.Points.TeamA.Count == 2 && o.Points.TeamB.Count == 2), $"Features:{Id}:Points: two points for each team when a Map is given")
+            .Validate(o => o.Map.Length == 0 || (o.Points.TeamA.Count is >= 1 and <= 8 && o.Points.TeamB.Count is >= 1 and <= 8), $"Features:{Id}:Points: one to eight points for each team when a Map is given (a match of n a side uses the first n; a team of two needs two)")
             .Validate(o => TimeZoneInfo.TryFindSystemTimeZoneById(o.TimeZone, out _), $"Features:{Id}:TimeZone is not a time zone this machine knows");
         feature.Add<Arena>();
         feature.AddCommand<ArenaCommand>();
@@ -42,7 +42,7 @@ public sealed class ArenaOptions
     /// <summary>The map of the matches (a map of this process that the client has: small, flat, outside a safe zone). Empty: the arena is not available</summary>
     public string Map { get; set; } = "";
 
-    /// <summary>The start points of each team, in cells from the corner of the map: two for each team (one for each member)</summary>
+    /// <summary>The start points of each team, in cells from the corner of the map: one to eight for each team; a match of n a side uses the first n</summary>
     public ArenaPoints Points { get; } = new();
     public int AnswerSeconds { get; set; } = 20;
     public int RefuseMinutes { get; set; } = 2;
