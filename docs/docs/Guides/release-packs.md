@@ -52,8 +52,35 @@ you pass the same `--issued-at`. Pin the .NET SDK (`global.json`) when you need 
 - Links and a folder named `_release` in the source are refused; so is any path the manifest would refuse.
 - The release folder cannot be inside the source folder.
 
-## For a patcher
+## Updating a folder
 
-Use `Pallasite.Release`: `ReleaseIndex.Parse` checks the index, `ReleaseIndex.CheckAgainst` checks it against the verified manifest, and `ChunkCodec.Decode`
-turns the bytes of a chunk into the chunk and refuses anything that is not it. Verify the manifest first (`ManifestSigning.TryOpen`), take the index hash from it, and check every
-downloaded byte against a hash it gave.
+`ReleaseUpdater` (in `Pallasite.Release`) brings an installed folder to a release. It needs the public signing key(s) the patcher was built with and a source of files:
+`HttpReleaseSource` (HTTPS; plain HTTP only on a loopback address; no redirects) or your own `IReleaseSource`.
+
+```csharp
+using var source = new HttpReleaseSource(new Uri("https://updates.example.org/release/"));
+using var key = ManifestSigning.ImportPublicKey(publicKeyBase64);
+var updater = new ReleaseUpdater(installFolder, source, [key], new UpdaterOptions { Progress = progress });
+UpdateResult result = await updater.UpdateAsync();          // or UpdateAsync(repair: true): hash everything, rebuild what is wrong
+```
+
+What it does, in this order (a refusal at any step leaves the installed files as they were):
+
+1. Downloads `manifest.json` and its signature and opens them with `ManifestSigning.TryOpen`: signature first, then validity, the version that only goes up, paths. It also refuses a clock set back behind the last update.
+2. Downloads the index named in the manifest and checks its hash, its form and that it describes exactly the manifest's files.
+3. Decides which files must be built: those that are missing, or that the installed release did not have with the same hash (with `repair`, those whose bytes are wrong).
+4. Checks the free space, then fetches the chunks it does not hold, with `Range` requests, one request for each run of nearby chunks. Chunks it already has are read from the installed files (checked against their id). Every fetched chunk is checked against its id and kept in `_release/staging`.
+5. Builds each changed file beside the folder and checks it against the manifest.
+6. Writes a journal, then moves the files into place (replacing, with a few retries if another program holds one) and deletes what the new release no longer has. The record of what is installed is written last.
+
+A failure at any point keeps what was fetched: run `UpdateAsync` again and it continues. A power cut during step 6 is finished by the next run before anything else, without
+downloading. Failures are `UpdateException` with an `UpdateFailure` (`ManifestRefused`, `IndexRefused`, `DataMismatch`, `UnsafePath`, `NotEnoughSpace`, `ClockBehind`, `Busy`). I/O and HTTP errors are retried
+(`UpdaterOptions.Retries`) before they surface.
+
+Things to know:
+
+- The updater keeps its state in `_release/` inside the folder (the installed manifest, the index, a journal, the staging area, a lock so two updates of one folder cannot run at once). A manifest that names a file there is refused.
+- It writes only inside the folder, so it needs no administrator rights; the folder can be in the user's own profile. It refuses a path that leaves the folder and a link (junction or symbolic link) already in the folder that leads out of it.
+- Nothing runs from the downloaded data. Closing the program the files belong to (the game) is the caller's job: a file that stays held after the retries makes the update fail and it can be run again.
+- Without `repair`, a file the installed release already had is trusted by its record, not read again. Run `repair` after a crash or when a file looks wrong.
+- Not here (a launcher adds them): news, the realm's state, updating the launcher itself, a user interface, parallel downloads and a priority order for the files.

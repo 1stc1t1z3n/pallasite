@@ -1,0 +1,362 @@
+#pragma warning disable xUnit1051, CA1849, VSTHRD103 // tests: small synchronous file work and no cancellation to pass on
+#pragma warning disable CA2000 // tests: keys, streams and sources live as long as the test
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using AwesomeAssertions;
+using Pallasite.Networking.Manifest;
+using Pallasite.Release;
+using Xunit;
+
+namespace Release.Tests;
+
+public sealed class ReleaseUpdaterTests : IDisposable
+{
+    private static readonly DateTimeOffset Issued = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private readonly ReleaseTestData _data = new();
+    private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly ManualClock _clock = new(Issued.AddHours(1));
+    private readonly string _src1;
+    private readonly string _src2;
+    private readonly string _rel1;
+    private readonly string _rel2;
+
+    public ReleaseUpdaterTests()
+    {
+        _src1 = _data.MakeTree("src1");
+        _src2 = _data.MakeTree("src2", 2);
+        _rel1 = Release(_src1, "rel1", 1, null);
+        _rel2 = Release(_src2, "rel2", 2, _rel1);
+    }
+
+    public void Dispose()
+    {
+        _key.Dispose();
+        _data.Dispose();
+    }
+
+    private string Release(string source, string name, long version, string? previous)
+    {
+        var folder = _data.At(name);
+        ReleasePacker.Pack(source, folder, new PackOptions(version, TimeSpan.FromDays(7), 16 * 1024, Issued), previous);
+        Sign(folder);
+        return folder;
+    }
+
+    private void Sign(string folder)
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(folder, "manifest.json"));
+        File.WriteAllBytes(Path.Combine(folder, "manifest.json.sig"), ManifestSigning.Sign(_key, bytes));
+    }
+
+    private ReleaseUpdater Updater(string folder, IReleaseSource source, UpdaterOptions? options = null) =>
+        new(folder, source, [_key], options ?? Fast());
+
+    private UpdaterOptions Fast(int retries = 0, Action<int>? afterMove = null, Action<string, long>? beforeWrite = null, Func<string, long>? freeSpace = null,
+        ManualClock? clock = null) => new()
+    {
+        Retries = retries, RetryDelay = TimeSpan.FromMilliseconds(5), ReplaceDelay = TimeSpan.FromMilliseconds(100), Clock = clock ?? _clock,
+        AfterMove = afterMove, BeforeWrite = beforeWrite, FreeSpace = freeSpace,
+    };
+
+    /// <summary>Same files and bytes; the updater's own folder does not count</summary>
+    private static bool Same(string installed, string source)
+    {
+        var x = ReleaseTestData.Hashes(installed).Where(kv => !kv.Key.StartsWith("_release/", StringComparison.Ordinal)).ToDictionary();
+        var y = ReleaseTestData.Hashes(source);
+        return x.Count == y.Count && x.All(kv => y.TryGetValue(kv.Key, out var v) && v == kv.Value);
+    }
+
+    private static bool Untouched(string folder) =>
+        !Directory.Exists(folder) || Directory.EnumerateFileSystemEntries(folder).All(e => Path.GetFileName(e) == ReleaseUpdater.StateFolder);
+
+    private async Task<UpdateResult> InstallAsync(string folder, string release, params string[] older) =>
+        await Updater(folder, new DirectorySource([release, .. older])).UpdateAsync();
+
+    [Fact]
+    public async Task AFreshInstall_GivesTheFolderOfTheRelease()
+    {
+        var folder = _data.At("a");
+        var result = await InstallAsync(folder, _rel1);
+        Same(folder, _src1).Should().BeTrue();
+        result.Version.Should().Be(1);
+        result.UpToDate.Should().BeFalse();
+        File.Exists(Path.Combine(folder, "empty.dat")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnUpdate_FetchesLittle_ReusesTheDisk_AndAppliesChangesAdditionsAndDeletions()
+    {
+        var folder = _data.At("a");
+        var first = await InstallAsync(folder, _rel1);
+        var update = await InstallAsync(folder, _rel2, _rel1);
+        Same(folder, _src2).Should().BeTrue();
+        update.BytesDownloaded.Should().BeLessThan(first.BytesDownloaded / 3);
+        update.BytesReusedFromDisk.Should().BeGreaterThan(0, "the changed file is built partly from what the old one had");
+        (await InstallAsync(folder, _rel2, _rel1)).UpToDate.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ACutInTheMiddle_LeavesTheFolderWhole_AndTheNextRunContinues()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var measure = _data.At("measure");
+        await InstallAsync(measure, _rel1);
+        var fullUpdate = await InstallAsync(measure, _rel2, _rel1);
+
+        var source = new DirectorySource(_rel2, _rel1) { CutAfter = fullUpdate.BytesDownloaded / 2 };
+        var cut = await Assert.ThrowsAsync<IOException>(() => Updater(folder, source).UpdateAsync());
+        cut.Message.Should().Contain("cut");
+        Same(folder, _src1).Should().BeTrue("nothing is moved into place before every file is built and checked");
+        Directory.GetFiles(Path.Combine(folder, "_release", "staging", "chunks")).Should().NotBeEmpty("what arrived is kept");
+
+        var resumed = await Updater(folder, source).UpdateAsync();
+        Same(folder, _src2).Should().BeTrue();
+        resumed.BytesDownloaded.Should().BeLessThan(fullUpdate.BytesDownloaded, "only what was missing");
+    }
+
+    [Fact]
+    public async Task ATransientFailure_IsRetriedByTheUpdaterItself()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var source = new DirectorySource(_rel2, _rel1) { CutAfter = 20_000 };
+        await Updater(folder, source, Fast(retries: 2)).UpdateAsync();
+        Same(folder, _src2).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task APowerCutInTheMiddleOfTheCommit_IsFinishedByTheNextRunWithoutDownloading()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var source = new DirectorySource(_rel2, _rel1);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Updater(folder, source, Fast(afterMove: n => { if (n == 2) throw new InvalidOperationException("power cut"); })).UpdateAsync());
+        Same(folder, _src1).Should().BeFalse();
+        Same(folder, _src2).Should().BeFalse("two files moved, the rest not");
+        File.Exists(Path.Combine(folder, "_release", "pending.txt")).Should().BeTrue();
+
+        var before = source.BodyBytes;
+        await Updater(folder, source).UpdateAsync();
+        Same(folder, _src2).Should().BeTrue();
+        source.BodyBytes.Should().Be(before, "the staged files were enough");
+    }
+
+    [Fact]
+    public async Task ATamperedPack_IsRefused_AndNothingIsInstalled()
+    {
+        var folder = _data.At("a");
+        var source = new DirectorySource(_rel1) { CorruptPacks = true };
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, source).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.DataMismatch);
+        Untouched(folder).Should().BeTrue();
+        source.CorruptPacks = false;
+        await Updater(folder, source).UpdateAsync();
+        Same(folder, _src1).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ATamperedManifest_IsRefusedBySignature_AndTheFolderIsUntouched()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var text = File.ReadAllText(Path.Combine(_rel2, "manifest.json"));
+        var at = text.IndexOf("\"sha256\": \"", StringComparison.Ordinal) + 11;
+        var source = new DirectorySource(_rel2, _rel1) { ManifestOverride = System.Text.Encoding.UTF8.GetBytes(text[..at] + (text[at] == 'a' ? 'b' : 'a') + text[(at + 1)..]) };
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, source).UpdateAsync());
+        (e.Failure, e.ManifestError).Should().Be((UpdateFailure.ManifestRefused, ManifestError.BadSignature));
+        Same(folder, _src1).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AnOlderButValidlySignedManifest_IsRefused()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        await InstallAsync(folder, _rel2, _rel1);
+        var e = await Assert.ThrowsAsync<UpdateException>(() => InstallAsync(folder, _rel1));
+        e.ManifestError.Should().Be(ManifestError.Older);
+        Same(folder, _src2).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AClockSetBack_IsRefused()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, new DirectorySource(_rel2, _rel1), Fast(clock: new ManualClock(Issued.AddHours(-5)))).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.ClockBehind);
+    }
+
+    [Fact]
+    public async Task ASignedManifestWithAPathThatLeavesTheFolder_IsRefused_AndNothingIsWrittenOutside()
+    {
+        var evil = _data.At("evil");
+        Directory.CreateDirectory(evil);
+        var manifest = ManifestSigning.Serialize(new ReleaseManifest(1, 50, Issued, Issued.AddDays(1), [new ManifestFile("../evil.txt", new string('0', 64), 1)], []));
+        File.WriteAllBytes(Path.Combine(evil, "manifest.json"), manifest);
+        File.WriteAllBytes(Path.Combine(evil, "manifest.json.sig"), ManifestSigning.Sign(_key, manifest));
+        var folder = Path.Combine(_data.At("outer"), "game");
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, new DirectorySource(evil)).UpdateAsync());
+        e.ManifestError.Should().Be(ManifestError.BadPath);
+        File.Exists(Path.Combine(_data.At("outer"), "evil.txt")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ASignedManifestThatWritesInTheUpdatersFolder_IsRefused()
+    {
+        var manifest = JsonSerializer.Deserialize<ReleaseManifest>(File.ReadAllBytes(Path.Combine(_rel1, "manifest.json")), Web)!;
+        var files = manifest.Files.Append(new ManifestFile("_release/state.txt", new string('0', 64), 1)).OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
+        var folder = _data.At("crafted");
+        Directory.CreateDirectory(folder);
+        var bytes = ManifestSigning.Serialize(manifest with { Files = files });
+        File.WriteAllBytes(Path.Combine(folder, "manifest.json"), bytes);
+        File.WriteAllBytes(Path.Combine(folder, "manifest.json.sig"), ManifestSigning.Sign(_key, bytes));
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), new DirectorySource(folder, _rel1)).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.UnsafePath);
+    }
+
+    [Fact]
+    public async Task ASignedIndexThatNamesAPackOutsidePacks_IsRefused()
+    {
+        var crafted = _data.At("crafted");
+        Directory.CreateDirectory(Path.Combine(crafted, "index"));
+        var manifest = JsonSerializer.Deserialize<ReleaseManifest>(File.ReadAllBytes(Path.Combine(_rel1, "manifest.json")), Web)!;
+        var entry = manifest.Files.Single(f => f.Path == ReleaseIndex.ManifestFilePath);
+        var text = File.ReadAllText(Path.Combine(_rel1, "index", entry.Sha256 + ".idx"));
+        var firstPack = text.Split('\n').First(l => l.StartsWith("P ", StringComparison.Ordinal));
+        var indexBytes = System.Text.Encoding.UTF8.GetBytes(text.Replace(firstPack, "P ../../../evil.pack", StringComparison.Ordinal));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(indexBytes));
+        File.WriteAllBytes(Path.Combine(crafted, "index", hash + ".idx"), indexBytes);
+        var files = manifest.Files.Select(f => f.Path == ReleaseIndex.ManifestFilePath ? new ManifestFile(f.Path, hash, indexBytes.Length) : f).ToList();
+        var bytes = ManifestSigning.Serialize(manifest with { Files = files });
+        File.WriteAllBytes(Path.Combine(crafted, "manifest.json"), bytes);
+        File.WriteAllBytes(Path.Combine(crafted, "manifest.json.sig"), ManifestSigning.Sign(_key, bytes));
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), new DirectorySource(crafted, _rel1)).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.IndexRefused);
+        Untouched(_data.At("a")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ALinkInsideTheFolderThatLeadsOut_IsRefused_AndNothingIsWrittenThroughIt()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var outside = _data.At("outside");
+        Directory.CreateDirectory(outside);
+        Directory.Delete(Path.Combine(folder, "maps"), true);
+        if (OperatingSystem.IsWindows())
+        {
+            using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{Path.Combine(folder, "maps")}\" \"{outside}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!;
+            process.WaitForExit();
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(Path.Combine(folder, "maps"), outside);
+        }
+
+        var e = await Assert.ThrowsAsync<UpdateException>(() => InstallAsync(folder, _rel2, _rel1));
+        e.Failure.Should().Be(UpdateFailure.UnsafePath);
+        Directory.GetFileSystemEntries(outside).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AFileHeldForAMoment_IsReplacedOnceItIsLetGo()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var held = new FileStream(Path.Combine(folder, "maps", "m2.txt"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(400);
+            held.Dispose();
+        });
+        await InstallAsync(folder, _rel2, _rel1);
+        await release;
+        Same(folder, _src2).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Repair_FixesADamagedAndAMissingFile()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        File.WriteAllBytes(Path.Combine(folder, "data", "b.bin"), new byte[100]);
+        File.Delete(Path.Combine(folder, "maps", "m3.txt"));
+        Same(folder, _src1).Should().BeFalse();
+        var result = await Updater(folder, new DirectorySource(_rel1)).UpdateAsync(repair: true);
+        Same(folder, _src1).Should().BeTrue();
+        result.FilesWritten.Should().BeGreaterThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public async Task NotEnoughFreeSpace_IsSaidBeforeAnythingIsFetchedOrWritten()
+    {
+        var folder = _data.At("a");
+        var source = new DirectorySource(_rel1);
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, source, Fast(freeSpace: _ => 1000)).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.NotEnoughSpace);
+        source.BodyBytes.Should().Be(0);
+        Directory.Exists(Path.Combine(folder, "_release", "staging")).Should().BeFalse();
+        Untouched(folder).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ADiskThatFillsUpInTheMiddle_StopsCleanly_AndTheNextRunContinues()
+    {
+        var folder = _data.At("a");
+        var source = new DirectorySource(_rel1);
+        var writes = 0;
+        var full = Fast(beforeWrite: (_, _) =>
+        {
+            if (++writes == 30) throw new IOException("There is not enough space on the disk", unchecked((int)0x80070070));
+        });
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(folder, source, full).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.NotEnoughSpace);
+        Untouched(folder).Should().BeTrue("no game file was touched");
+        var fetched = source.BodyBytes;
+        fetched.Should().BeGreaterThan(0);
+
+        var fresh = (await InstallAsync(_data.At("fresh"), _rel1)).BytesDownloaded;
+        var result = await Updater(folder, source).UpdateAsync();
+        Same(folder, _src1).Should().BeTrue();
+        result.BytesDownloaded.Should().BeLessThan(fresh, "the second run fetches only what the first did not");
+    }
+
+    [Fact]
+    public async Task TwoUpdatersOnTheSameFolder_DoNotRunAtOnce()
+    {
+        var folder = _data.At("a");
+        Directory.CreateDirectory(Path.Combine(folder, "_release"));
+        using var gate = new FileStream(Path.Combine(folder, "_release", "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var e = await Assert.ThrowsAsync<UpdateException>(() => InstallAsync(folder, _rel1));
+        e.Failure.Should().Be(UpdateFailure.Busy);
+    }
+
+    [Fact]
+    public async Task OverHttp_OnLoopback_TheSameUpdateWorks_AndARedirectIsNotFollowed()
+    {
+        using var server = new LoopbackServer(_data.At("bucket"));
+        foreach (var rel in new[] { _rel1, _rel2 })
+        {
+            foreach (var f in Directory.EnumerateFiles(rel, "*", SearchOption.AllDirectories))
+            {
+                var dest = Path.Combine(_data.At("bucket"), Path.GetRelativePath(rel, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(f, dest, true);
+            }
+
+            var folder = _data.At("http");
+            using var source = new HttpReleaseSource(server.Address);
+            await Updater(folder, source).UpdateAsync();
+            Same(folder, rel == _rel1 ? _src1 : _src2).Should().BeTrue();
+        }
+
+        server.RedirectManifestTo = "http://127.0.0.1:1/elsewhere";
+        using var redirected = new HttpReleaseSource(server.Address);
+        await Assert.ThrowsAsync<HttpRequestException>(() => redirected.GetAsync("manifest.json", 1000));
+        Assert.Throws<ArgumentException>(() => new HttpReleaseSource(new Uri("http://example.org/")));
+    }
+}

@@ -1,7 +1,7 @@
 # ADR-009 — Release packs: chunks by content, an index the manifest covers
 
 Status: **proposed** (December 2026). Continues [ADR-006](ADR-006-signed-manifest.md), whose "Open" list names partial transfer of the files.
-This ADR is the format and the writer. How a patcher uses it is a second step (the reader side: resume, journal, atomic replace).
+This ADR is the format, the writer and the reader side a patcher uses (`ReleaseUpdater`: resume, journal, atomic replace).
 
 ## Problem
 
@@ -78,6 +78,19 @@ chunks), so a build that must be bit-for-bit repeatable pins the .NET SDK, as `g
   place for an operator to look. The packer never reads a private key: signing stays the separate, offline `sign`.
 - Any game or launcher can use the library or the format; nothing in either names a game.
 
+### 8. The updater
+
+`ReleaseUpdater` follows ADR-006's client rules and adds the transfer. Order: manifest (signature first) -> index (hash from the manifest) -> chunks -> files built
+beside the folder and checked -> journal -> moves. Properties the format relies on:
+
+- **Nothing is installed before everything is verified.** A refusal, a failed hash or a cut leaves the installed files as they were; what was fetched is kept (chunks are named by content, so they are good for any later target).
+- **A commit that is cut is finished, not undone.** The journal lists the moves; each move is done again safely; the record of what is installed (manifest, state) is written last.
+- **Paths**: the manifest reader refuses `..` and the like; the updater also refuses a link already in the folder that leads out of it, a journal that names anything outside its own staging area, and any manifest path under `_release/` other than the index.
+- **Transport**: HTTPS (HTTP only on loopback), no redirects, no proxy, no automatic decompression; a ranged answer must be a 206 of exactly the length asked.
+- **Downgrade and clock**: the version and the hash of the last manifest taken into use, and the latest date seen, are kept; an older version, the same version with other content, and a clock behind the last date are refused.
+- **Space**: the free space is checked before fetching (the files to build plus the largest, plus a margin); a disk-full error while writing stops the update cleanly and is reported as such.
+- **One at a time**: a lock file in `_release/` keeps two updates of one folder from running together.
+
 ## Alternatives
 
 - **Loose files over HTTP, compressed one by one**: the simplest; measured against chunks on a real 1.8 GB tree, chunks were 6 % smaller for a first install and
@@ -100,3 +113,4 @@ chunks), so a build that must be bit-for-bit repeatable pins the .NET SDK, as `g
 - A per-file priority (what a client needs to start, and what can come later) in the index.
 - Files above 1 GiB (the packer reads a file whole; a streaming chunker lifts the limit).
 - Cleaning of unused packs on the server.
+- Parallel downloads, and a priority order, which belong to the launcher.
