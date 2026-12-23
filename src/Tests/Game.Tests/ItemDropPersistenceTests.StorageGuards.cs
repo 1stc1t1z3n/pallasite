@@ -363,8 +363,8 @@ public partial class ItemDropPersistenceTests
         var calls = new List<Task<bool>>();
         for (var i = 0; i < 3; i++)
         {
-            calls.Add(Queue.CountWrongStorageTryAsync(STORAGE_ACCOUNT, StorageWindow.MaxWrongTries, until, PLAYER_ID));
-            calls.Add(QueueB.CountWrongStorageTryAsync(STORAGE_ACCOUNT, StorageWindow.MaxWrongTries, until, OTHER_PLAYER));
+            calls.Add(Queue.CountWrongStorageTryAsync(STORAGE_ACCOUNT, StorageWindow.MaxWrongTries, until, PLAYER_ID, null));
+            calls.Add(QueueB.CountWrongStorageTryAsync(STORAGE_ACCOUNT, StorageWindow.MaxWrongTries, until, OTHER_PLAYER, null));
         }
 
         var locked = await Task.WhenAll(calls);
