@@ -100,7 +100,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
-    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005;
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
@@ -549,6 +549,8 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData StrengthFoodProto = UseProto(StrengthFood, 7, (int)EApplyType.STR, 600, 10);
         private static readonly ItemData ExperiencePotionProto = UseProto(ExperiencePotion, 8, 510, (int)EApplyType.MALL_EXP_BONUS, 50, 1800);
         private static readonly ItemData TownScrollProto = UseProto(TownScroll, 1, 1);
+        private static readonly ItemData ReturnScrollProto = Stackable(UseProto(ReturnScroll, 1, 2)); // it stacks, until it has a mark
+        private static ItemData Stackable(ItemData proto) { proto.Flags = 1 << 2; return proto; }
         private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
 
@@ -643,7 +645,7 @@ public sealed class TestServer : IAsyncLifetime
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
-            StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto,
+            StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto,
             _ => items.GetItem(id),
         };
