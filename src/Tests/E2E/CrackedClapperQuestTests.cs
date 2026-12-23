@@ -18,7 +18,7 @@ public sealed class CrackedClapperQuestTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
-    private static TestServer NewServer()
+    private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_04.json"))) dir = dir.Parent;
@@ -33,6 +33,10 @@ public sealed class CrackedClapperQuestTests
                 ["shipped/sino_02.json"] = "{}",
             },
             GameSettings = o => o.Quests.StrictTexts = true,
+            ReplaceServices = services =>
+            {
+                if (beforeItemRepository is not null) CloseSaveTests.Decorate<Pallasite.API.IItemRepository>(services, beforeItemRepository);
+            },
             Npcs = [CrackedClapperQuest.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
             Copies = [CrackedClapperQuest.AlphaWolf, CrackedClapperQuest.BlueWolf, 173, 174],
         };
@@ -163,5 +167,25 @@ public sealed class CrackedClapperQuestTests
 
         Claws(s.Player).Should().Be(5, "ten were given to hold, five were taken and five stay");
         s.Quest.State.GetFlag("claws").Should().Be(5);
+    }
+
+    [Fact]
+    public async Task WhenTheWriteOfTheStackFails_TheClawsAreNotCountedAsHandedOverAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fail = false;
+        await using var server = NewServer(_ => fail ? throw new IOException("the database is down") : Task.CompletedTask);
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 4);
+        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 4, Timeout, ct);
+        fail = true;
+        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 2 }, ct);
+        await Task.Delay(500, ct);
+
+        s.Quest.State.GetFlag("claws").Should().Be(0, "the take did not happen, so nothing may stay counted");
     }
 }

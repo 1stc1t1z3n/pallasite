@@ -8,7 +8,7 @@ namespace Pallasite.Game.Quest;
 
 /// <summary>
 /// QC-04, M4 "The Cracked Clapper" (<c>sino_04</c>, docs/design/quests/chain-01-the-village-bell.md): the Blacksmith asks for five Wolf Claws,
-/// which the Alpha and Blue Wolves (and their second kinds, see <see cref="MonsterKinds"/>) drop for whoever has the step; the player drags them onto him.
+/// which the Alpha and Blue Wolves (and their second kinds, see <c>Game:Quests:SameMonster</c>) drop for whoever has the step; the player drags them onto him.
 /// </summary>
 /// <remarks>
 /// States: none, <c>gather</c>, <c>done</c>; flag <c>claws</c> counts what was handed over. A handover reserves its claws in the counter before
@@ -78,9 +78,18 @@ public sealed class CrackedClapperQuest(QuestState state, IPlayerEntity player) 
         }
 
         State.AddFlag("claws", take); // before the first await: a second handover at this instant sees the five as taken
-        if (!await Player.TakeItemAsync(item, (byte)take))
+        var taken = false;
+        try
         {
-            State.AddFlag("claws", -take);
+            taken = await Player.TakeItemAsync(item, (byte)take);
+        }
+        finally
+        {
+            if (!taken) State.AddFlag("claws", -take); // refused or thrown (a refused write): the bag has the stack, so the count must not keep them
+        }
+
+        if (!taken)
+        {
             Done();
             return;
         }
