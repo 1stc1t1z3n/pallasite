@@ -35,7 +35,7 @@ public sealed class QuestDefinitionChecksTests
         var report = new ContentReport();
         var d = QuestDefinitionReader.Read("q_one.quest.json", Encoding.UTF8.GetBytes(json), report);
         d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
-        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report, ordinary);
+        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report, null, ordinary);
         return report;
     }
 
