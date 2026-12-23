@@ -150,8 +150,12 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 - **Decided by the team, the owner may change it:**
   - Who has no deaths left at the win gets no prize and no experience (and is told).
   - Who left the copy before the win (no place any more) gets nothing. Who only logged out, with the place still open, gets it if he is back within `Game:Dungeons:PrizeWaitSeconds` (120) of the win.
-  - "Took part" is the mark the party rule sets on the place (`Place.Took`: a hit, a hit taken, a heal or a blessing in this copy). Who did nothing gets neither experience nor prize, and the day's count is not used.
+  - "Took part" for the prize is stricter than the party rule: he must have **acted** (damage dealt, a heal or a blessing given to a member; being hit or blessed is not enough) in at least `Game:Dungeons:PrizeActPercent` (50) of the phases that ran while he was in the copy, and in at least one. Who did not gets neither experience nor prize, and the day's count is not used. The rule for sharing a kill (S2-68) is unchanged.
+  - A prize that waits closes only the dungeon it belongs to; for the others the character is reminded. A win counted while another prize waits is kept (the waiting one is tried first), never dropped.
+  - Known limit: who is owed lives in the memory of the core that won; a login on another core within the wait gets nothing (backlog row).
   - The win is counted once: the experience, the day, the count, the draw and the state `due.<id>` are one write unit; giving (items, yang, state `free`) is another, and is tried again at the guard while it does not fit. A stop between the win and the count counts nothing and uses nothing of the day (the win is lost, the day's chances are not); a stop after the count leaves `due.<id>` saved and the prize is given at the next try, never twice.
+  - The seed is saved, the list is not: if the file of the prize changes between the count and the claim, the saved seed is drawn against the new list (the character gets what the new file says that seed gives).
+  - A win that cannot be counted (dead, a reward waiting for the database) is asked again every second while the character is connected, and for `PrizeWaitSeconds` if he is away; after that it is dropped with a line in the log (information).
   - The day (`DayStart`, `TimeZone`) is read at the count. A character with a prize waiting cannot enter any dungeon, and the guard tries to give it.
 - The limits of the state are far: 3 flags per dungeon of 64. The id is lower case, digits, `_` or `.`, up to 28 characters.
 

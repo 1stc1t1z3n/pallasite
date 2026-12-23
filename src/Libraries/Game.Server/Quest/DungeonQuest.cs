@@ -27,13 +27,21 @@ public class DungeonQuest : Quest
     internal async Task<(QuestRewardResult Result, bool Counted)> WinAsync(string id, DungeonPrize prize, int today, int seed)
     {
         if (Player is not PlayerEntity player) return (QuestRewardResult.Unavailable, false);
+        if (PrizeBook.Due(State) is not null) return (QuestRewardResult.Busy, false); // another prize waits: the win waits for it, it is never dropped
         if (!PrizeBook.CanCount(State)) return (QuestRewardResult.WrongState, false);
         var count = PrizeBook.CountOn(State, id, today);
         if (count >= prize.PerDay)
         {
             // the experience alone: no state moves, so nothing can be counted twice
-            var done = await player.GrantAsync(new PlayerEntity.Grant([], 0, prize.Experience));
-            return (done.Outcome == PlayerEntity.GrantOutcome.Granted ? QuestRewardResult.Granted : QuestRewardResult.Unavailable, false);
+            try
+            {
+                var done = await player.GrantAsync(new PlayerEntity.Grant([], 0, prize.Experience));
+                return (done.Outcome == PlayerEntity.GrantOutcome.Granted ? QuestRewardResult.Granted : QuestRewardResult.Unavailable, false);
+            }
+            catch (InvalidOperationException)
+            {
+                return (QuestRewardResult.Granted, false); // after the commit or with the session ended: asking again could give the experience twice
+            }
         }
 
         var result = await CompleteAsync(State.Name, PrizeBook.DueState(id), new QuestReward(0, prize.Experience),
@@ -44,8 +52,9 @@ public class DungeonQuest : Quest
     /// <summary>The prize that waits: yang and items in one unit with the state going to <c>free</c>; with no room, nothing changes and the same draw comes again</summary>
     internal Task<QuestRewardResult> ClaimAsync(uint yang, IReadOnlyList<PrizeItem> items)
     {
+        if (PrizeBook.Due(State) is not { } id) return Task.FromResult(QuestRewardResult.WrongState); // nothing waits: a second claim of the same prize gives nothing
         var list = new List<QuestRewardItem>(items.Count);
         foreach (var item in items) list.Add(new QuestRewardItem(item.Item, (byte)item.Count));
-        return CompleteAsync(State.Name, PrizeBook.Free, new QuestReward(yang, 0, list), () => PrizeBook.Settle(State));
+        return CompleteAsync(PrizeBook.DueState(id), PrizeBook.Free, new QuestReward(yang, 0, list), () => PrizeBook.Settle(State));
     }
 }

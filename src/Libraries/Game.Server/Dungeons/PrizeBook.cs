@@ -24,14 +24,15 @@ internal static class PrizeBook
     public static string DueState(string id) => DuePrefix + id;
 
     /// <summary>How many prizes of <paramref name="today"/> this dungeon gave to the character</summary>
-    public static int CountOn(QuestState state, string id, int today) => state.GetFlag("day." + id) == today ? state.GetFlag("n." + id) : 0;
+    public static int CountOn(QuestState state, string id, int today) => state.GetFlag("day." + id) >= today ? // a clock that went back stays on the day it counted
+             state.GetFlag("n." + id) : 0;
 
     public static int SeedOf(QuestState state) => state.GetFlag(SeedFlag);
 
     /// <summary>Counts a prize (the state itself moves to <see cref="DueState"/> in the same unit)</summary>
     public static void Owe(QuestState state, string id, int today, int count, int seed)
     {
-        state.SetFlag("day." + id, today);
+        state.SetFlag("day." + id, Math.Max(today, state.GetFlag("day." + id)));
         state.SetFlag("n." + id, count);
         state.SetFlag(SeedFlag, seed == 0 ? 1 : seed); // a flag at 0 is a flag that is not there
     }

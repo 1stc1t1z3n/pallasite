@@ -76,6 +76,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
         if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
         if (Prize?.Why() is { } prizeWhy) Fail(prizeWhy);
+        if (Prize is not null && PhaseList.Count == 0) Fail("a dungeon with a prize has phases: with none nothing ever wins it");
         if (PhaseList.Count > MaxPhases) Fail($"at most {MaxPhases} phases");
         for (var i = 0; i < PhaseList.Count; i++)
         {

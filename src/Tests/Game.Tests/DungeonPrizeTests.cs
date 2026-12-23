@@ -95,11 +95,20 @@ public sealed class DungeonPrizeTests
     [Fact]
     public void AGoodPrize_IsRead()
     {
-        var file = DungeonFile.Parse("cave.json", Head + "\"prize\": { \"perDay\": 2, \"experience\": 500000, \"items\": [ { \"item\": 7, \"count\": 1, \"oneIn\": 6 } ], \"yang\": 60000 } }");
+        var file = DungeonFile.Parse("cave.json", Head + Phase + "\"prize\": { \"perDay\": 2, \"experience\": 500000, \"items\": [ { \"item\": 7, \"count\": 1, \"oneIn\": 6 } ], \"yang\": 60000 } }");
 
         file.Prize.Should().BeEquivalentTo(new DungeonPrize(2, 500000, [new PrizeItem(7, 1, 6)], 60000));
         DungeonFile.Parse("cave.json", Head + "\"timeLimitSeconds\": 600 }").Prize.Should().BeNull("a dungeon with no prize");
     }
+
+    [Fact]
+    public void APrizeWithNoPhases_StopsTheStart()
+    {
+        var parse = () => DungeonFile.Parse("cave.json", Head + "\"prize\": { \"perDay\": 1, \"yang\": 10 } }");
+        parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("phases");
+    }
+
+    private const string Phase = "\"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 500, \"y\": 500 } ], \"until\": { \"killed\": \"all\" } } ], ";
 
     private sealed class Model(int perDay)
     {

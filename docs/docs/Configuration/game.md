@@ -226,6 +226,7 @@ Section: `Game:Dungeons`
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
 |`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|
+|`PrizeActPercent`|`int`|`50`|`false`|`50`|percent of the phases that ran while a character was inside in which he must have acted (damage dealt, a heal or a blessing given), at least one, to have the prize and the experience of the win. 0 to 100|
 |`DayStart`|`string`|`06:00`|`false`|`06:00`|`HH:mm` on the clock of `TimeZone`: the day of the prizes of the dungeons changes then (a prize counts for each character and day)|
 |`TimeZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|the time zone of the system for the day of the prizes; also on the days the clock changes the day changes at `DayStart` of the wall clock|
 |`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|

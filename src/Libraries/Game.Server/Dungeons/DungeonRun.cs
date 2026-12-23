@@ -106,6 +106,21 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         return false;
     }
 
+    /// <summary>A phase ends: each character that is in the copy now had it run with him inside, and acted in it or not (the prize asks for half of them)</summary>
+    private void ClosePhase()
+    {
+        foreach (var place in world.PlacesOn(Copy))
+        {
+            if (world.GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } p && p.SpawnedOn == Copy)
+            {
+                place.PhasesRan++;
+                if (place.ActedNow) place.PhasesActed++;
+            }
+
+            place.ActedNow = false;
+        }
+    }
+
     private bool End()
     {
         Copy.Closing = true;
@@ -158,6 +173,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private void Finish(TickContext ctx)
     {
+        ClosePhase();
         _since = ctx.Timestamp;
         foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
         _alive.Clear();

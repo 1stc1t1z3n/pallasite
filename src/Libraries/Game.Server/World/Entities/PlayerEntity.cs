@@ -866,7 +866,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var until = HitClock + TimeSpan.FromSeconds(seconds < 0 ? _rates.PartyTakePartSeconds : seconds);
         if (until > _takesPartUntil) _takesPartUntil = until;
         _toldNotTakingPart = false;
-        if (CopyPlace is { } place) place.Took = true; // the dungeon's prize asks it at the win
+    }
+
+    /// <summary>The player dealt damage, healed or blessed a member: the dungeon's prize counts the phases in which that happened (<see cref="Place.ActedNow"/>)</summary>
+    internal void Acted()
+    {
+        if (CopyPlace is { } place) place.ActedNow = true;
     }
 
     /// <summary>Changing map and leaving the game forget it (dying does not)</summary>

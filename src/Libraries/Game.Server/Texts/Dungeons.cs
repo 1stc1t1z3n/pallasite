@@ -104,6 +104,9 @@ public static partial class Texts
         public static readonly Text PrizeWaiting = new("dungeon.prize-waiting",
             "{0} tem um prémio por receber. Faz espaço no inventário e fala com o guarda.", "{0} has a prize waiting. Make room in the bag and talk to the guard.");
 
+        public static readonly Text PrizeReminder = new("dungeon.prize-reminder",
+            "Tens um prémio de outro calabouço por receber: faz espaço no inventário e fala com o guarda dele.", "You have a prize from another dungeon waiting: make room in the bag and talk to its guard.");
+
         public static readonly Text PrizeNoRoom = new("dungeon.prize-no-room",
             "O prémio do calabouço espera por ti: faz espaço no inventário e fala com o guarda.", "Your dungeon prize waits: make room in the bag and talk to the guard.");
 

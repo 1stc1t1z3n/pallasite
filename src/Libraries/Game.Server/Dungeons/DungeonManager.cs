@@ -2,6 +2,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
@@ -152,6 +153,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// </summary>
     internal void Validate(IWorld loaded)
     {
+        // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
+        var withPrize = _byId.Values.Count(d => d.Prize is not null);
+        if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
+            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
         foreach (var dungeon in _byId.Values)
         {
             Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
@@ -159,7 +164,11 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             foreach (var item in dungeon.Prize?.ItemList ?? [])
             {
-                if (items is not null && items.GetItem(item.Item) is null) throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
+                if (items is null) continue;
+                var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
+                var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
+                if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
             }
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
@@ -453,9 +462,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             leader.SendText(Texts.Dungeons.Dead, member.Name);
         }
-        else if (member.GetQuestInstance<Quest.DungeonQuest>() is { } due && PrizeBook.Due(due.State) is not null)
+        else if (member.GetQuestInstance<Quest.DungeonQuest>() is { } due && PrizeBook.Due(due.State) == dungeon.Id)
         {
-            leader.SendText(Texts.Dungeons.PrizeWaiting, member.Name); // a prize waits: one at a time, so a second is never counted over it
+            leader.SendText(Texts.Dungeons.PrizeWaiting, member.Name); // the prize of this dungeon waits: one at a time, so a second is never counted over it
             _ = RunOnTheTickAsync(() => ClaimAsync(member)); // and the try is made now, so the next talk to the guard finds it given if the bag has room
         }
         else if (member.CopyPlace is not null || real.PlaceOf(member.Player.Id) is not null)
@@ -474,6 +483,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
         else
         {
+            if (member.GetQuestInstance<Quest.DungeonQuest>() is { } other && PrizeBook.Due(other.State) is not null)
+            {
+                member.SendText(Texts.Dungeons.PrizeReminder); // the prize of another dungeon waits: this one is open, and the try to give it is made now
+                _ = RunOnTheTickAsync(() => ClaimAsync(member));
+            }
+
             return true;
         }
 
@@ -611,7 +626,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         foreach (var place in run.Places())
         {
             var id = place.CharacterId; // a place is the right to be in the copy: who left it before the win has none
-            if (!place.Took) continue; // did nothing: no experience, no prize, and the day is not used
+            // acted (damage, a heal, a blessing given) in the share of the phases that ran with him inside: else no experience, no prize, and the day is not used
+            if (place.PhasesActed < 1 || place.PhasesActed * 100 < place.PhasesRan * options.Value.Dungeons.PrizeActPercent) continue;
             if (run.OutOfDeaths(id))
             {
                 if (run.PlayerOf(id) is { LeftTheGame: false } out1) out1.SendText(Texts.Dungeons.PrizeOutOfDeaths);
@@ -628,15 +644,19 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         for (var i = _owed.Count - 1; i >= 0; i--)
         {
             var owed = _owed[i];
-            if (owed.Done || ctx.ElapsedSince(owed.Until) > TimeSpan.Zero)
+            // past the wait: dropped, unless he is connected (a dead one who has not restarted, a reward that waits for the database) and not counted yet
+            var connected = owed.Run.PlayerOf(owed.Character) is { LeftTheGame: false };
+            if (owed.Done || (ctx.ElapsedSince(owed.Until) > TimeSpan.Zero && !connected))
             {
-                if (!owed.Busy) _owed.RemoveAt(i);
+                if (owed.Busy) continue;
+                if (!owed.Done) logger.LogInformation("Dungeon {Id}: the win of character {Character} was not counted: he was away for {Seconds} s", owed.Run.File.Id, owed.Character, options.Value.Dungeons.PrizeWaitSeconds);
+                _owed.RemoveAt(i);
                 continue;
             }
 
             if (owed.Busy || ctx.ElapsedSince(owed.Next) < TimeSpan.Zero) continue;
             owed.Next = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(1));
-            if (world.GetPlayerByPid(owed.Character) is not PlayerEntity { LeftTheGame: false } player) continue; // away: it is asked again when he is back
+            if (owed.Run.PlayerOf(owed.Character) is not { LeftTheGame: false } player) continue; // away: it is asked again when he is back
             owed.Busy = true;
             _ = RunOnTheTickAsync(() => PayAsync(owed, player));
         }
@@ -656,9 +676,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
 
 #pragma warning disable CA5394 // the draw of a prize is a game draw, saved with the count so that it is the same later
+            if (PrizeBook.Due(quest.State) is not null) await ClaimAsync(player); // a prize of another dungeon waits: it is given first, if it fits
             var (result, counted) = await quest.WinAsync(owed.Run.File.Id, prize, today, Dice.Next(1, int.MaxValue));
 #pragma warning restore CA5394
-            if (result is Quest.QuestRewardResult.Busy or Quest.QuestRewardResult.Unavailable) return; // not now: asked again in a second
+            if (result is Quest.QuestRewardResult.Busy or Quest.QuestRewardResult.Unavailable) return; // not now: asked again in a second, for as long as he is connected
             owed.Done = true;
             if (result != Quest.QuestRewardResult.Granted) return;
             if (counted) await ClaimAsync(player);
@@ -666,7 +687,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
         catch (DeadLetterException e)
         {
-            owed.Done = true; // the session ended: the write was refused, nothing was counted
+            // the session ended: the write was refused, nothing was counted, and he is asked again if he is back in the wait
             logger.LogWarning(e, "Dungeon {Id}: the prize of the character {Character} was not written", owed.Run.File.Id, owed.Character);
         }
         finally
