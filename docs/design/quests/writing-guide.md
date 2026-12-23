@@ -109,7 +109,7 @@ inventory or does the steps out of order.
 Rules for rewards:
 
 - XP is also written as a percentage of the XP missing for the next level, at the
-  recommended level (classic table: level 1 → 300, 5 → 4,300, 10 → 33,000, 15 → 130,000, 19 → 365,000).
+  recommended level (our `exp.csv`: level 1 → 300, 5 → 3,010, 10 → 38,700, 15 → 133,000, 19 → 357,000).
 - Items only if the client has them and the player can use them at the level at which they receive them.
 - No shop items (XP rings, premium elixirs): the ROADMAP promises "a shop without power".
 - Full inventory: the quest does not end and the NPC says why. The reward is never lost.

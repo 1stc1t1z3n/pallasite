@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
+using Pallasite.API.Game.Types.Monsters;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,6 +95,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Purple Potion (L), USE_ABILITY_UP: movement speed +40 for 600 s, not in the seed either</summary>
     public const uint SpeedPotion = 27105;
+
+    /// <summary>Marked not to be dropped, and marked not to be given away (the flags of the proto)</summary>
+    public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
@@ -500,6 +504,16 @@ public sealed class TestServer : IAsyncLifetime
             Values = [(int)EApplyType.MOV_SPEED, 600, 40, 0, 0, 0],
         };
 
+        private static readonly ItemData NoDropItemProto = new()
+        {
+            Id = NoDropItem, Name = "No Drop", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, AntiFlags = (uint)EAntiFlags.DROP,
+        };
+
+        private static readonly ItemData NoGiveItemProto = new()
+        {
+            Id = NoGiveItem, Name = "No Give", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, AntiFlags = (uint)EAntiFlags.GIVE,
+        };
+
         private static readonly ItemData RedPotionProto = new()
         {
             Id = RedPotion, Name = "Red Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
@@ -566,7 +580,8 @@ public sealed class TestServer : IAsyncLifetime
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto, QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
+            PrizeBox => PrizeBoxProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             _ => items.GetItem(id),
         };
 
