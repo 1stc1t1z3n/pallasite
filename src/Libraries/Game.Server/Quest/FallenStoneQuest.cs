@@ -35,6 +35,13 @@ public sealed class FallenStoneQuest(QuestState state, IPlayerEntity player) : Q
 
     private bool CanStart => QuestDone("sino_04");
 
+    protected override uint? ArrowNpc => State.Name switch
+    {
+        "" when CanStart && Player.Player.Level >= MinimumLevel => Captain,
+        "fell" => Captain,
+        _ => null,
+    };
+
     public override void Init()
     {
         RegisterNpcClickEvent("Captain", Captain, (_, _) => TalkAsync(), _ => State.Name is "stone" or "fell" || string.IsNullOrEmpty(State.Name) && CanStart); // done: the Captain has the next quest to offer

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
@@ -55,7 +56,26 @@ public partial class PlayerEntity
     /// <summary>Some quest changed what it asks for in this tick: the tick sends what changed, once</summary>
     internal bool QuestStepsDirty { get; set; }
 
+    /// <summary>How many times a state or a flag of any of his quests changed: the quest arrows work out their person again only when it moves</summary>
+    internal int QuestChanges { get; set; }
+
     /// <summary>The panel is sent everything again (<paramref name="all"/>) or only what changed since the last packet</summary>
+    private ServerTimestamp? _lastArrowCheck;
+
+    /// <summary>
+    /// The arrows of the quests are looked at about every half second: one that could not be sent (the player was not on a map yet) is sent, and one over
+    /// a person changes between his vid and his place as he comes into view or goes. A player with no quest costs nothing
+    /// </summary>
+    private void TickQuestArrows(TickContext ctx)
+    {
+        if (Quests.Count == 0 || _lastArrowCheck is { } last && ctx.ElapsedSince(last) < QuestArrowEvery) return;
+        _lastArrowCheck = ctx.Timestamp;
+        foreach (var quest in Quests.Values)
+            if (quest is Quest.Quest q) q.TickArrow();
+    }
+
+    private static readonly TimeSpan QuestArrowEvery = TimeSpan.FromMilliseconds(500);
+
     internal void FlushQuestSteps(bool all = false)
     {
         QuestStepsDirty = false;
