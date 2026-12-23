@@ -78,7 +78,7 @@ public class Notice : IPacketSerializable
         payload[7] = second.Race;
         BitConverter.TryWriteBytes(payload.AsSpan(8, 2), second.Level);
         (payload[10], payload[11], payload[12], payload[13]) = (round, wonByUs, wonByThem, rounds);
-        return new Notice { Kind = KindArenaState, Payload = payload };
+        return Create(KindArenaState, payload);
     }
 
     public void Serialize(byte[] bytes, in int offset = 0)
