@@ -32,7 +32,7 @@ jobs:
   test:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # a test that waits without end fails here, not at the default limit of 6 hours
+    timeout-minutes: 25 # a test that waits without end fails here, not at the default limit of 6 hours. The tests alone take 11 to 15 minutes on the runner
     permissions:
       contents: read
 
