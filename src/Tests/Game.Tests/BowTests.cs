@@ -37,6 +37,21 @@ public class BowTests
         Arrows(player)!.Count.Should().Be(9);
     }
 
+    /// <summary>A stunned archer shoots nothing and spends no arrow: the client sends no shot while the stun lasts</summary>
+    [Fact]
+    public void Shot_WhileStunned_DoesNothing()
+    {
+        using var world = World();
+        var (player, mob) = Archer(world, arrows: 10);
+        var health = mob.Health;
+        player.StartStun(TimeSpan.FromSeconds(5));
+
+        Shoot(world, player, mob);
+
+        mob.Health.Should().Be(health);
+        Arrows(player)!.Count.Should().Be(10);
+    }
+
     /// <summary>A bow and arrows in the hands of a form that is not ranged: it does not shoot, and nothing is spent</summary>
     [Fact]
     public void Shot_InAMeleeForm_WithABowInHand_DoesNothing()
