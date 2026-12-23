@@ -24,12 +24,18 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         if (player is not PlayerEntity p || p.Map?.GetEntity(vid) is not { } npc || !p.IsNear(npc)) return;
         var o = p.HorseOptions;
         Text(Texts.Horse.StableHello, Math.Max(1, o.TicketSeconds / 60), o.TicketMinLevel);
-        var choice = await ChoiceAsync(false, Say(Texts.Horse.StableHire, o.TicketPrice), Say(Texts.Horse.StableClose));
+        var choice = await ChoiceAsync(false, Say(Texts.Horse.StableHire, o.TicketPrice), Say(Texts.Horse.StableRevive), Say(Texts.Horse.StableClose));
         Done(true);
-        if (choice != 0) return;
+        if (choice > 1) return;
         // the answer took time: near, and everything is asked again
         if (p.Map?.GetEntity(vid) is not { } still || !p.IsNear(still))
         {
+            return;
+        }
+
+        if (choice == 1)
+        {
+            if (await p.ReviveHorseAsync() is { } no) p.SendText(no);
             return;
         }
 
