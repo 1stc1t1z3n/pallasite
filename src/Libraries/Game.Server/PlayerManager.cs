@@ -4,9 +4,11 @@ using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game;
 
@@ -17,11 +19,13 @@ public class PlayerManager : IPlayerManager
     private readonly ILogger<PlayerManager> _logger;
     private readonly IJobManager _jobManager;
     private readonly GameOptions _gameOptions;
+    private readonly IItemManager _itemManager;
 
     public PlayerManager(IDbPlayerRepository dbPlayerRepository, ICachePlayerRepository cachePlayerRepository,
-        ILogger<PlayerManager> logger, IJobManager jobManager, IOptions<GameOptions> gameOptions)
+        ILogger<PlayerManager> logger, IJobManager jobManager, IOptions<GameOptions> gameOptions, IItemManager itemManager)
     {
         ArgumentNullException.ThrowIfNull(gameOptions);
+        _itemManager = itemManager;
         _dbPlayerRepository = dbPlayerRepository;
         _cachePlayerRepository = cachePlayerRepository;
         _logger = logger;
@@ -149,11 +153,59 @@ public class PlayerManager : IPlayerManager
             BodyPart = appearance
         };
 
+        var start = _gameOptions.NewCharacter;
+        var items = new List<StartingItem>();
+        if (start.Enabled)
+        {
+            player.Gold = start.Gold;
+            player.AvailableStatusPoints = start.StatusPoints;
+            player.AvailableSkillPoints = start.SkillPoints;
+            items.AddRange(StartingItems(start, @class));
+        }
 
-        await _dbPlayerRepository.CreateAsync(player);
+        // the character and what it starts with are one write: no character without its kit, no kit without its character
+        await _dbPlayerRepository.CreateAsync(player, items);
         await _cachePlayerRepository.CreateAsync(player);
 
         return player;
+    }
+
+    private List<StartingItem> StartingItems(NewCharacterOptions start, EPlayerClassGendered @class)
+    {
+        var items = new List<StartingItem>();
+        var taken = new bool[InventoryConstants.DEFAULT_INVENTORY_WIDTH * InventoryConstants.DEFAULT_INVENTORY_HEIGHT]; // the first page
+        var worn = (uint)(InventoryConstants.DEFAULT_INVENTORY_WIDTH * InventoryConstants.DEFAULT_INVENTORY_HEIGHT * InventoryConstants.DEFAULT_INVENTORY_PAGES);
+        foreach (var item in start.ItemsOf(@class))
+        {
+            var proto = _itemManager.GetItem(item.Vnum);
+            if (proto is null)
+            {
+                _logger.LogWarning("Game:NewCharacter: item {Vnum} is not in the item table, so a new {Class} does not get it", item.Vnum, NewCharacterOptions.ClassName(@class));
+                continue;
+            }
+
+            // a worn item sits after the bag's pages, at its slot; the others take the first free cells of the first page (a tall item takes the cells below)
+            if (item.Slot is { } slot)
+            {
+                items.Add(new StartingItem(item.Vnum, 1, (byte)WindowType.INVENTORY, worn + (byte)slot));
+                continue;
+            }
+
+            var width = InventoryConstants.DEFAULT_INVENTORY_WIDTH;
+            var height = Math.Max((int)proto.Size, 1);
+            var place = Enumerable.Range(0, taken.Length).FirstOrDefault(p => p + (height - 1) * width < taken.Length &&
+                                                                              Enumerable.Range(0, height).All(r => !taken[p + r * width]), -1);
+            if (place < 0)
+            {
+                _logger.LogWarning("Game:NewCharacter: no room in the bag for item {Vnum} of a new {Class}", item.Vnum, NewCharacterOptions.ClassName(@class));
+                continue;
+            }
+
+            for (var r = 0; r < height; r++) taken[place + r * width] = true;
+            items.Add(new StartingItem(item.Vnum, item.Count, (byte)WindowType.INVENTORY, (uint)place));
+        }
+
+        return items;
     }
 
     public async Task<bool> DeletePlayerAsync(PlayerData player)

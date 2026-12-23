@@ -377,6 +377,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // the tests start with an empty-handed character, as they always did; NewCharacterTests turns the kit on
+            opts.NewCharacter.Enabled = false;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);

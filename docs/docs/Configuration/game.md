@@ -261,6 +261,21 @@ Section: `Game:Dungeons`
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 
+### NewCharacter
+
+What a character is given when it is created. It is written in the same transaction as the character: either both exist or neither does.
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`true`|`false`: a new character starts with nothing|
+|`Gold`|`uint`|`0`|yang at the start, up to 2000000000. Yang can be traded, so it is the one thing an alternative account can hand to a main one: keep it small|
+|`StatusPoints`, `SkillPoints`|`byte`|`0`|points to spend at level 1|
+|`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed keeps the kit; an empty list gives it nothing. At most 20 items a class|
+
+The classic kit is the first weapon and the first body armour of the class, worn. A vnum that the item table does not have is skipped and logged when the character is made. The level 1 stats are the class's own and do not change.
+
+Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or leave `Enabled` off.
+
 ### Respawn
 
 Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
