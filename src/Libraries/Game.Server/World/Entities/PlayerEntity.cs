@@ -976,6 +976,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
     private TimeSpan _throwAt = TimeSpan.MaxValue;
 
+    /// <summary>The seal calls again from this moment (the last call that succeeded plus <see cref="HorseOptions.CallPauseSeconds"/>)</summary>
+    private TimeSpan _callAgainAt = TimeSpan.MinValue;
+
     private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
 
     /// <summary>The client's key: gets off, unless he got on a moment ago. Why not: null if he did</summary>
@@ -1008,6 +1011,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
         if (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0) return Texts.Horse.Dead;
         if (CalledHorse is not null) return Texts.Horse.Here;
+        if (HitClock < _callAgainAt) return Texts.Horse.CallWait;
         var cost = HorseRules.CallCost(Player.HorseLevel);
         if (Mana < cost)
         {
@@ -1025,6 +1029,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
         };
         CalledHorse = horse;
+        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
+        horse.Asked = Map;
         Map.SpawnEntity(horse);
         this.SendText(Texts.Horse.Came);
         return null;
@@ -1035,7 +1041,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (CalledHorse is not { } horse) return;
         CalledHorse = null;
-        horse.Map?.DespawnEntity(horse);
+        (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;

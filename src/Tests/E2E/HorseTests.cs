@@ -202,4 +202,81 @@ public class HorseTests
         await owner.DisposeAsync();
         await leaves;
     }
+
+    /// <summary>
+    /// A horse put beside its owner far away (30 m or more) leaves the view of those who saw the old place, comes into the view of those who
+    /// see the new one, and is removed and shown again to one who sees both
+    /// </summary>
+    [Fact]
+    public async Task AHorsePutBesideItsOwnerFarAway_IsHiddenAtTheOldPlace_ShownAtTheNew_AndRefreshedForBothAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (owner, _) = await server.EnterGameAsync("jumper1", "Jumper1", ct);
+        await using var _o = owner;
+        var (old, _) = await server.EnterGameAsync("viewold", "ViewOld", ct);
+        await using var _a = old;
+        var (both, _) = await server.EnterGameAsync("viewboth", "ViewBoth", ct);
+        await using var _b = both;
+        var (fresh, _) = await server.EnterGameAsync("viewnew", "ViewNew", ct);
+        await using var _c = fresh;
+        var p = (PlayerEntity)server.Player("Jumper1");
+        var (wBoth, wNew) = ((PlayerEntity)server.Player("ViewBoth"), (PlayerEntity)server.Player("ViewNew"));
+        var (sx, sy) = (p.PositionX, p.PositionY);
+        var map = p.Map!;
+        var d = map.IsPositionInside(sx + 20000, sy) ? 1 : -1;
+
+        var called = old.WaitForAsync<SpawnCharacter>(s => s.CharacterType == EEntityType.HORSE, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(5);
+            p.Mana = 500;
+            p.RollInclusive = (_, _) => 1;
+            p.CallHorse(out _).Should().BeNull();
+        });
+        var horse = await called;
+        await both.WaitForAsync<SpawnCharacter>(s => s.Vid == horse.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        // the two other watchers go where they see: both places, or only the new one
+        await server.OnTheTickAsync(() =>
+        {
+            wBoth.Move(sx + d * 7000, sy);
+            wNew.Move(sx + d * 18000, sy);
+        });
+        await Task.Delay(500, ct);
+
+        var gone = old.WaitForAsync<RemoveCharacter>(r => r.Vid == horse.Vid, HeadlessClient.DefaultTimeout, ct);
+        var again = both.WaitForAsync<SpawnCharacter>(s => s.Vid == horse.Vid && Math.Abs(s.PositionX - (sx + d * 15000)) < 400, HeadlessClient.DefaultTimeout, ct);
+        var arrives = fresh.WaitForAsync<SpawnCharacter>(s => s.Vid == horse.Vid && Math.Abs(s.PositionX - (sx + d * 15000)) < 400, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => p.Move(sx + d * 15000, sy));
+        await gone;
+        (await again).Vid.Should().Be(horse.Vid);
+        var shown = await arrives;
+        Math.Abs(shown.PositionX - (sx + d * 15000)).Should().BeLessThan(400, $"beside its owner at the new place (start {sx},{sy} direction {d}, owner {p.PositionX},{p.PositionY}, horse {p.CalledHorse?.PositionX}, new bot {wNew.PositionX}, both {wBoth.PositionX}, shown {shown.PositionX},{shown.PositionY})");
+    }
+
+    /// <summary>A horse called and sent away before the map's next update never stays on the map without an owner</summary>
+    [Fact]
+    public async Task AHorseCalledAndSentAwayInOneTick_NeverEntersTheMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("flick1", "Flick1", ct);
+        await using var _b = bot;
+        var p = (PlayerEntity)server.Player("Flick1");
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(5);
+            p.Mana = 500;
+            p.RollInclusive = (_, _) => 1;
+            p.CallHorse(out _).Should().BeNull();
+            p.DismissHorse();
+        });
+        await Task.Delay(500, ct);
+        var left = false;
+        await server.OnTheTickAsync(() => left = p.Map!.Entities.OfType<HorseEntity>().Any());
+        left.Should().BeFalse();
+    }
 }

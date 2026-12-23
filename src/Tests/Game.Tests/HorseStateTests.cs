@@ -679,4 +679,40 @@ public sealed class HorseStateTests : IDisposable
         p.MountVnum.Should().NotBe(0u);
         p.CalledHorse.Should().BeNull("under him now");
     }
+
+    private bool AnyHorseOnTheMap() => _tick.World.GetMapAt(0, 0)!.Entities.OfType<HorseEntity>().Any();
+
+    [Fact]
+    public void AHorseSentAwayBeforeTheMapTakesItIn_NeverEntersTheMap()
+    {
+        var sent = Caller(5, 500, 740);
+        sent.RollInclusive = (_, _) => 1;
+        sent.CallHorse(out _).Should().BeNull();
+        sent.DismissHorse(); // the key, a logout, a warp or a death: the spawn is still queued
+        _tick.Tick();
+        AnyHorseOnTheMap().Should().BeFalse();
+
+        var mounted = Caller(5, 500, 741);
+        mounted.RollInclusive = (_, _) => 1;
+        mounted.CallHorse(out _).Should().BeNull();
+        mounted.GetOnHorse(anywhere: true).Should().BeNull(); // mounting sends the called one home
+        _tick.Tick();
+        AnyHorseOnTheMap().Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheSeal_CallsAgainOnlyAfterThePause_AndSaysSo()
+    {
+        var p = Caller(5, 900, 742);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        p.DismissHorse();
+        p.CallHorse(out _).Should().Be(Texts.Horse.CallWait);
+        p.Mana.Should().Be(900 - HorseRules.CallCost(5), "a refused call costs nothing");
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(4));
+        _tick.Tick();
+        p.CallHorse(out _).Should().BeNull();
+    }
 }

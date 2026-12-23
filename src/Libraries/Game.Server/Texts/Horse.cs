@@ -39,6 +39,8 @@ public static partial class Texts
 
         public static readonly Text NoSp = new("horse.no-sp", "Precisas de {0} SP para chamar o cavalo.", "You need {0} SP to call the horse.");
 
+        public static readonly Text CallWait = new("horse.call-wait", "Espera um pouco antes de chamares o cavalo outra vez.", "Wait a moment before you call your horse again.");
+
         public static readonly Text Here = new("horse.here", "O teu cavalo já está aqui.", "Your horse is already here.");
 
         public static readonly Text SentAway = new("horse.sent-away", "Mandaste o cavalo para casa.", "You sent the horse home.");
