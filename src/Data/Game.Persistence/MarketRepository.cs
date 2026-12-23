@@ -135,13 +135,19 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         return DateTime.SpecifyKind(await db.Database.SqlQueryRaw<DateTime>(sql).SingleAsync(), DateTimeKind.Utc);
     }
 
-    public async Task<MarketListing?> TryHoldAsync(uint number, Guid holder, MarketHoldKind kind, Guid accountId, int holdSeconds,
-        long price = 0)
+    /// <summary>One statement: a deadlock or a lock wait that ran out rolled it back, and it is tried again a few times (<see cref="TransientFailures"/>)</summary>
+    public Task<MarketListing?> TryHoldAsync(uint number, Guid holder, MarketHoldKind kind, Guid accountId, int holdSeconds, long price = 0) =>
+        TransientFailures.RetryAsync(() => HoldOnceAsync(number, holder, kind, accountId, holdSeconds, price));
+
+    private async Task<MarketListing?> HoldOnceAsync(uint number, Guid holder, MarketHoldKind kind, Guid accountId, int holdSeconds, long price)
     {
         var now = await NowAsync();
         var until = now.AddSeconds(holdSeconds);
-        // an account whose balance the staff holds claims nothing (listing rows, box rows): a hold put meanwhile counts, in the same statement
-        var rows = db.MarketListings.Where(x => x.Number == number && !db.MarketBalances.Any(b => b.AccountId == accountId && b.Frozen));
+        // An account whose balance the staff holds claims nothing (listing rows, box rows). The balance is read by a statement of its own, before
+        // and after the claim, never inside the UPDATE: a subquery in an UPDATE takes shared locks on MySQL (the gap of the balances table too), and the
+        // unit of a sale that inserts the first balance row of an account waited for them while the claim waited for the listing row (a deadlock)
+        if (await FrozenAsync(accountId)) return null;
+        var rows = db.MarketListings.Where(x => x.Number == number);
         rows = kind switch
         {
             MarketHoldKind.Withdraw => rows.Where(x => x.SellerAccountId == accountId && x.EndsAt > now &&
@@ -158,14 +164,22 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
             .SetProperty(x => x.HolderAccountId, (Guid?)accountId)
             .SetProperty(x => x.State, x => x.State == MarketState.Box ? MarketState.Box : MarketState.Held));
         if (won != 1) return null;
+        if (await FrozenAsync(accountId))
+        {
+            await ReleaseAsync(number, holder); // held while the staff put the hold on the account: the claim does not stand
+            return null;
+        }
+
         return await db.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Number == number && x.HeldBy == holder);
     }
 
-    public async Task ReleaseAsync(uint number, Guid holder) =>
-        await db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder).ExecuteUpdateAsync(s => s
+    private Task<bool> FrozenAsync(Guid accountId) => db.MarketBalances.AsNoTracking().AnyAsync(b => b.AccountId == accountId && b.Frozen);
+
+    public Task ReleaseAsync(uint number, Guid holder) =>
+        TransientFailures.RetryAsync(() => db.MarketListings.Where(x => x.Number == number && x.HeldBy == holder).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.State, x => x.State == MarketState.Held ? MarketState.Open : x.State)
             .SetProperty(x => x.HeldBy, (Guid?)null).SetProperty(x => x.HeldUntil, (DateTime?)null)
-            .SetProperty(x => x.HolderAccountId, (Guid?)null));
+            .SetProperty(x => x.HolderAccountId, (Guid?)null)));
 
     public async Task<IReadOnlyList<MarketListing>> SellingAsync(Guid accountId)
     {
