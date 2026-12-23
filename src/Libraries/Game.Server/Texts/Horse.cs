@@ -1,4 +1,4 @@
-﻿using Pallasite.API;
+using Pallasite.API;
 
 namespace Pallasite.Game;
 

@@ -25,7 +25,7 @@ public class HorseTests
         await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Horse1")).GiveHorse(25));
 
         var comes = b.WaitForAsync<CharacterUpdate>(p => p.Vid == vid && p.MountVnum == 20107u, TimeSpan.FromSeconds(15), ct);
-        var state = a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state 2", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
+        var state = a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state 25", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
         await a.ChatAsync("/user_horse_ride", ct);
         await comes;
         await state;

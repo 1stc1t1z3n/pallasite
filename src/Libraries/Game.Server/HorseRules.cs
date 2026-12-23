@@ -12,7 +12,7 @@ public static class HorseRules
     public const int Full = 3000;
     public const byte MaxLevel = 30;
 
-    /// <summary>0 beginner (1 to 10), 1 war (11 to 20), 2 military (21 to 30)</summary>
+    /// <summary>0 beginner (1 to 10), 1 war (11 to 20), 2 military (21 to 30): for the number others see on a rider; <c>horse_state</c> carries the horse's level, not this</summary>
     public static int Kind(byte level) => (level - 1) / 10;
 
     /// <summary>The number others see on a rider: 20101 to 20109, by kind and coat (0 no guild, 1 member, 2 leader)</summary>

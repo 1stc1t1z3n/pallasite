@@ -778,17 +778,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
-        if (CopyPlace is not null || InMatch) return Texts.Horse.NotHere;
+        // inside a copy, not for the place he keeps for a return while he is in a village
+        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
         if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
         var (health, stamina) = HorseBars;
         if (health == 0) return Texts.Horse.Dead;
         if (stamina == 0) return Texts.Horse.Tired;
+        if (WhyNot(Activity.Mount) is { Reason: not Reason.Gone } busy) return busy.Text; // the windows still open from foot (Gone is nobody to read it)
+        if (Refinement.IsOpen) return Texts.Refusal.Window;
         if (TooSoonToChange()) return Texts.Horse.TooSoon;
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
         _rideChangedAt = HitClock;
         var staminaMs = (double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse) * 1000;
         _throwAt = HitClock + TimeSpan.FromMilliseconds(Math.Min(staminaMs, HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse))); // one event for the first bar to empty, no count on the tick
-        MountVnum = HorseRules.MountVnum(Player.HorseLevel, Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1);
+        MountVnum = HorseRules.MountVnum(Player.HorseLevel, Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
         this.SendCharacterUpdate();
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
@@ -801,7 +804,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (health, stamina) = HorseBars;
         var (healthBar, staminaBar) = (HorseRules.HealthBar(health, Player.HorseLevel), HorseRules.StaminaBar(stamina));
         _barsSent = (healthBar, staminaBar);
-        this.SendChatCommand($"horse_state {HorseRules.Kind(Player.HorseLevel)} {healthBar} {staminaBar}");
+        this.SendChatCommand($"horse_state {Player.HorseLevel} {healthBar} {staminaBar}");
     }
 
     private (int Health, int Stamina) _barsSent;
