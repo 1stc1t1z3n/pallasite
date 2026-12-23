@@ -17,8 +17,9 @@ public class StorageQuest : Quest
 
     public override void Init()
     {
-        RegisterNpcClickEvent("Storage", STOREKEEPER, TalkAsync);
-        RegisterNpcClickEvent("StorageVillage", STOREKEEPER_VILLAGE, TalkAsync);
+        // the button is chosen when the player clicks, in the language he has then (not the one of the login)
+        RegisterNpcClickEvent("Storage", STOREKEEPER, TalkAsync, label: Texts.Storage.ButtonName);
+        RegisterNpcClickEvent("StorageVillage", STOREKEEPER_VILLAGE, TalkAsync, label: Texts.Storage.ButtonName);
     }
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)

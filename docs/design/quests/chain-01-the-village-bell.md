@@ -101,7 +101,7 @@ Rules common to all:
 3. Click on the Guarda da Cidade (20354): dialog B; receives 5× Poção Vermelha(P) (27001).
 4. "Arrived at the place" event at the edge of the field (QM-07): a point to be chosen by the `gameplay-engineer`
    next to the first group of Cães Selvagens of each map. Without QM-07 this step is skipped.
-5. Kill 10× Cão Selvagem (101). Counter "Cães Selvagens" 0/10.
+5. Kill 10× Cão Selvagem (101 or 171). Counter "Cães Selvagens" 0/10.
 6. Click on the Guarda: dialog C and reward.
 
 The original has a similar starter quest, which takes the player to the town guard and then to the
@@ -160,8 +160,8 @@ Passa pela Loja Geral antes que a noite caia.
 counter where it was. If they are already above level 5 when they first enter (an old character),
 the chain starts all the same, but only if they click the Capitão (no automatic letter).
 
-**The server validates.** Range to the NPC (the same as S1-14) on each click; only kills of 101
-count; the potions of step 3 are given once (flag `pocoes_dadas`), even if the dialog repeats.
+**The server validates.** Range to the NPC (the same as S1-14) on each click; only kills of 101 and 171
+(the dog of every second pack, the same to the eye) count; the potions of step 3 are given once (flag `pocoes_dadas`), even if the dialog repeats.
 
 **E2E scenario.** New bot enters → receives the letter (or the message) → clicks 20355 and answers 0
 ("Vou já") → clicks 20354 and has 5× 27001 in the inventory → the test puts 10 Cães Selvagens next to it

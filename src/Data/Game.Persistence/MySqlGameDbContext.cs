@@ -1,4 +1,5 @@
-﻿using Core.Persistence;
+﻿using System.Collections.Concurrent;
+using Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Hosting;
@@ -10,6 +11,9 @@ namespace Pallasite.Game.Persistence;
 
 internal class MySqlGameDbContext : GameDbContext
 {
+    /// <summary>The server's version, asked once for each connection string in the process (asking it opens a connection): a database that is upgraded needs a restart of the game</summary>
+    private static readonly ConcurrentDictionary<string, ServerVersion> Versions = new();
+
     private readonly IOptionsSnapshot<DatabaseOptions> _options;
 
     public MySqlGameDbContext(IOptionsSnapshot<DatabaseOptions> options, ILoggerFactory loggerFactory,
@@ -23,7 +27,7 @@ internal class MySqlGameDbContext : GameDbContext
     {
         base.OnConfiguring(optionsBuilder);
         var opts = _options.Get(HostingOptions.MODE_GAME);
-        optionsBuilder.UseMySql(opts.ConnectionString, ServerVersion.AutoDetect(opts.ConnectionString), mysql =>
+        optionsBuilder.UseMySql(opts.ConnectionString, Versions.GetOrAdd(opts.ConnectionString, ServerVersion.AutoDetect), mysql =>
         {
             // because MySQL does not support schemas: https://github.com/PomeloFoundation/Pomelo.EntityFrameworkCore.MySql/issues/1100
             mysql.SchemaBehavior(MySqlSchemaBehavior.Translate, (schema, table) => $"{schema}.{table}");

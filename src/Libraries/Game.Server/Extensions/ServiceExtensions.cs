@@ -42,6 +42,7 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
@@ -77,6 +78,7 @@ public static class ServiceExtensions
             .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
+            .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(

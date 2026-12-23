@@ -101,7 +101,7 @@ public sealed class QuestDropTests
     public async Task TheSecondKindOfTheMonster_DropsToo_AndCountsAsTheFirstAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { Wolves = [171] };
+        await using var server = new TestServer { Copies = [171] };
         await server.InitializeAsync();
         server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Gatherer));
         var (bot, _) = await server.EnterGameAsync("coletor", "Coletor", ct);

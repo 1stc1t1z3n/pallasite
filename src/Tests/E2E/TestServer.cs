@@ -201,6 +201,8 @@ public sealed class TestServer : IAsyncLifetime
     internal bool WithoutRefineData { get; init; }
 
     /// <summary>Applied to the game options, e.g. the chat limits back on</summary>
+    internal static readonly (uint Second, uint First)[] ShippedKinds = [(171, 101), (172, 102), (173, 103), (174, 104), (175, 105), (176, 106), (177, 107), (179, 109)];
+
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
@@ -211,7 +213,7 @@ public sealed class TestServer : IAsyncLifetime
     internal IReadOnlyList<uint> Npcs { get; init; } = [];
 
     /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
-    internal IReadOnlyList<uint> Wolves { get; init; } = [];
+    internal IReadOnlyList<uint> Copies { get; init; } = [];
 
     /// <summary>More rows of the experience table (one number and a line break each), for a test that needs levels beyond the fifth</summary>
     internal string ExtraExperience { get; init; } = "";
@@ -395,6 +397,10 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // what the appsettings that ship with the server say: the second kinds of the first quests
+            foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
+            // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
+            opts.NewCharacter.Enabled = false;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
@@ -410,13 +416,13 @@ public sealed class TestServer : IAsyncLifetime
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
             new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
-        if (Npcs.Count > 0 || Wolves.Count > 0)
+        if (Npcs.Count > 0 || Copies.Count > 0)
         {
             var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
             builder.Services.Remove(monsters);
-            var (npcs, wolves) = (Npcs, Wolves);
+            var (npcs, copies) = (Npcs, Copies);
             builder.Services.AddSingleton<IMonsterManager>(provider =>
-                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, wolves));
+                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, copies));
         }
 
         ReplaceServices(builder.Services);
@@ -424,13 +430,13 @@ public sealed class TestServer : IAsyncLifetime
     }
 
     /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
-    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> wolves) : IMonsterManager, ILoadable
+    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> copies) : IMonsterManager, ILoadable
     {
         public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
 
         public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id)
         {
-            if (!npcs.Contains(id) && !wolves.Contains(id)) return real.GetMonster(id);
+            if (!npcs.Contains(id) && !copies.Contains(id)) return real.GetMonster(id);
             var proto = new Pallasite.API.Core.Models.MonsterData();
             foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
                 property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
@@ -611,8 +617,8 @@ public sealed class TestServer : IAsyncLifetime
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, QuestClaw => QuestClawProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
-            NewcomerPotion => NewcomerPotionProto,
+            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             _ => items.GetItem(id),
         };
 

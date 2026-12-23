@@ -34,7 +34,7 @@ public sealed class CrackedClapperQuestTests
             },
             GameSettings = o => o.Quests.StrictTexts = true,
             Npcs = [CrackedClapperQuest.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
-            Wolves = [CrackedClapperQuest.AlphaWolf, CrackedClapperQuest.BlueWolf, 173, 174],
+            Copies = [CrackedClapperQuest.AlphaWolf, CrackedClapperQuest.BlueWolf, 173, 174],
         };
     }
 
