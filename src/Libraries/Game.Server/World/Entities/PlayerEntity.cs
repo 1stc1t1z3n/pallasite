@@ -2989,9 +2989,31 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// connection thread. Disposing under it closed the SQLite connection with an active statement ("Tick failed",
     /// SQLite Error 5) or failed the save with ObjectDisposedException.
     /// </summary>
+    /// <summary>Packet handlers of this player that are still running (they may read through <see cref="Services"/>)</summary>
+    private int _handlers;
+
+    /// <summary>
+    /// Runs a packet handler of this player. The scope of the player is not disposed while one runs: the last one to end disposes it if the player
+    /// was disposed meanwhile (as the save does), so a handler in the middle of founding a guild or reading the storage never meets a disposed context.
+    /// </summary>
+    internal async Task RunHandlerAsync(Func<Task> handler)
+    {
+        Interlocked.Increment(ref _handlers);
+        try
+        {
+            await handler();
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _handlers);
+            Thread.MemoryBarrier(); // store-load, as in Dispose: the count is visible before the flag is read
+            if (_disposeRequested) TryDisposeScope();
+        }
+    }
+
     private void TryDisposeScope()
     {
-        if (!_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
+        if (Volatile.Read(ref _handlers) > 0 || !_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
         try
         {
             if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0) _scope.Dispose();
