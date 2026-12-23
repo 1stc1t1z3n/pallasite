@@ -42,7 +42,7 @@ public sealed class HorseStateTests : IDisposable
     {
         var player = Rider(25);
 
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
 
         player.MountVnum.Should().Be(20107u);
         Conn(player).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.MountVnum == 20107u);
@@ -53,7 +53,7 @@ public sealed class HorseStateTests : IDisposable
     public void GettingOff_PutsHimOnFoot_AndHidesTheState()
     {
         var player = Rider(5);
-        player.GetOnHorse();
+        player.GetOnHorse(anywhere: true);
         Conn(player).Packets!.Clear();
 
         player.GetOffHorse();
@@ -67,15 +67,15 @@ public sealed class HorseStateTests : IDisposable
     public void WithoutAHorse_OnADeadOne_OrTired_HeStaysOnFoot()
     {
         var none = Rider(0);
-        none.GetOnHorse().Should().Be(Texts.Horse.None);
+        none.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.None);
 
         var dead = Rider(3);
         dead.Player.HorseHealth = 0;
-        dead.GetOnHorse().Should().Be(Texts.Horse.Dead);
+        dead.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.Dead);
 
         var tired = Rider(3);
         tired.Player.HorseStamina = 0;
-        tired.GetOnHorse().Should().Be(Texts.Horse.Tired);
+        tired.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.Tired);
         tired.MountVnum.Should().Be(0u);
     }
 
@@ -83,7 +83,7 @@ public sealed class HorseStateTests : IDisposable
     public void LeavingTheGame_GetsHimOff_AndKeepsTheBars()
     {
         var player = Rider(1);
-        player.GetOnHorse();
+        player.GetOnHorse(anywhere: true);
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromMinutes(12)); // half of 24 minutes
 
         player.GetOffHorse();
@@ -95,7 +95,9 @@ public sealed class HorseStateTests : IDisposable
     [Fact]
     public async Task TheKey_InTheSaddle_GetsHimOff_AndOnFootGetsHimOnAsync()
     {
-        var player = Rider(5);
+        var player = Caller(5, 500, 729);
+        player.RollInclusive = (_, _) => 1;
+        player.CallHorse(out _).Should().BeNull(); // his own horse is mounted when it is out and near
         var ride = new HorseRideCommand();
 
         await ride.ExecuteAsync(new CommandContext(player));
@@ -114,7 +116,7 @@ public sealed class HorseStateTests : IDisposable
         foot.AcceptClientPosition(foot.PositionX + 4000, foot.PositionY).Should().BeFalse("on foot the burst is spent");
 
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
         rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue("2.6 times the burst is not spent by 2000");
         rider.AcceptClientPosition(rider.PositionX + 6400, rider.PositionY).Should().BeFalse("one step above the speed of the horse is corrected");
@@ -126,15 +128,15 @@ public sealed class HorseStateTests : IDisposable
         var rider = Rider(5);
         var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
         clock.Advance(TimeSpan.FromSeconds(10));
-        rider.GetOnHorse().Should().BeNull();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
         clock.Advance(TimeSpan.FromMilliseconds(1999));
         rider.TryGetOffHorse().Should().Be(Texts.Horse.TooSoon);
         rider.MountVnum.Should().NotBe(0u);
         clock.Advance(TimeSpan.FromMilliseconds(1));
         rider.TryGetOffHorse().Should().BeNull();
-        rider.GetOnHorse().Should().Be(Texts.Horse.TooSoon);
+        rider.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.TooSoon);
         clock.Advance(TimeSpan.FromSeconds(2));
-        rider.GetOnHorse().Should().BeNull();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
     }
 
     [Fact]
@@ -151,7 +153,7 @@ public sealed class HorseStateTests : IDisposable
     public void WhoDiesInTheSaddle_IsOffItAtTheDeath_AndTheOthersAreTold()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         Conn(rider).Packets!.Clear();
 
         rider.Die();
@@ -164,7 +166,7 @@ public sealed class HorseStateTests : IDisposable
     public void AtNoStamina_TheHorseThrowsTheRiderOff_OnTheTick_AndHeCannotMountAtOnce()
     {
         var rider = Rider(1); // 24 minutes of riding
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
         clock.Advance(TimeSpan.FromMinutes(23));
         _tick.Tick();
@@ -175,7 +177,7 @@ public sealed class HorseStateTests : IDisposable
 
         rider.MountVnum.Should().Be(0u);
         rider.Player.HorseStamina.Should().Be(0);
-        rider.GetOnHorse().Should().Be(Texts.Horse.Tired);
+        rider.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.Tired);
     }
 
     [Fact]
@@ -183,7 +185,7 @@ public sealed class HorseStateTests : IDisposable
     {
         var rider = Rider(5);
         rider.WhyNot(Activity.Trade).Should().BeNull();
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         rider.WhyNot(Activity.Trade)!.Value.Reason.Should().Be(Reason.Mounted);
         rider.WhyNot(Activity.Storage)!.Value.Reason.Should().Be(Reason.Mounted);
         rider.WhyNot(Activity.Sort).Should().BeNull("the bag is his own");
@@ -194,7 +196,7 @@ public sealed class HorseStateTests : IDisposable
     public void InTheSaddle_APrivateShopIsNotOpened()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         Conn(rider).Packets!.Clear();
 
         Pallasite.Game.Shops.PrivateShop.TryOpen(rider, new Pallasite.API.Packets.PrivateShop.MyShopBuild(), new Pallasite.Game.Extensions.PrivateShopOptions()).Should().BeNull();
@@ -206,7 +208,7 @@ public sealed class HorseStateTests : IDisposable
     public void InTheSaddle_AnotherPlayerCannotBeAskedToTrade()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         Conn(rider).Packets!.Clear();
 
         Pallasite.Game.PlayerUtils.Trade.Start(rider, Rider(5, 701));
@@ -219,7 +221,7 @@ public sealed class HorseStateTests : IDisposable
     public void InTheSaddle_TheShopOfAnNpcIsNotOpened()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         Conn(rider).Packets!.Clear();
         var shop = new Pallasite.Game.World.Shop(_tick.Get<Pallasite.API.IItemManager>(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
 
@@ -233,7 +235,7 @@ public sealed class HorseStateTests : IDisposable
     public void InTheSaddle_TheSashWindowIsNotOpened()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         Conn(rider).Packets!.Clear();
 
         rider.SashWindow.Open(rider, NSubstitute.Substitute.For<Pallasite.API.Game.World.IEntity>(), false);
@@ -246,7 +248,7 @@ public sealed class HorseStateTests : IDisposable
     public void InTheSaddle_TheBlacksmithIsNotAsked()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         Conn(rider).Packets!.Clear();
 
         rider.Refinement.OpenAtNpc(rider, NSubstitute.Substitute.For<Pallasite.API.Game.World.IEntity>(), new Pallasite.API.Core.Models.ItemInstance { ItemId = 1, Count = 1 });
@@ -265,7 +267,7 @@ public sealed class HorseStateTests : IDisposable
 
         var rider = Rider(5, 702);
         rider.MovementSpeed = 250;
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
         rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue();
         rider.AcceptClientPosition(rider.PositionX + 6400, rider.PositionY).Should().BeFalse("in the saddle the bonus does not count: the same limit as without it");
@@ -277,7 +279,7 @@ public sealed class HorseStateTests : IDisposable
         var rider = Rider(1);
         rider.Player.HorseHealth = 1;
         rider.Player.HorseOutMs = 6 * 3_600_000 - 60_000; // one minute of life left
-        rider.GetOnHorse().Should().BeNull();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
         var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
         clock.Advance(TimeSpan.FromSeconds(30));
         _tick.Tick();
@@ -297,7 +299,7 @@ public sealed class HorseStateTests : IDisposable
     public void GettingOff_CutsTheBudgetToWhatAWalkerMayHave_AtOnce()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
         rider.TryGetOffHorse().Should().BeNull();
 
@@ -323,13 +325,13 @@ public sealed class HorseStateTests : IDisposable
         var copy = _tick.World.MakeCopy("test_map", 10)!;
         rider.CopyPlace = new Pallasite.Game.World.Place(rider.Player.Id, copy, (rider.PositionX, rider.PositionY), (0, 0));
 
-        rider.GetOnHorse().Should().BeNull("he stands in a village and only keeps a place for a return");
+        rider.GetOnHorse(anywhere: true).Should().BeNull("he stands in a village and only keeps a place for a return");
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
         rider.GetOffHorse();
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
 
         rider.Map = copy;
-        rider.GetOnHorse().Should().Be(Texts.Horse.NotHere);
+        rider.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.NotHere);
     }
 
     [Fact]
@@ -338,7 +340,7 @@ public sealed class HorseStateTests : IDisposable
         var rider = Rider(5);
         var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
         rider.NotePvpHit();
-        rider.GetOnHorse().Should().BeNull("0 by default: mounts right after a hit");
+        rider.GetOnHorse(anywhere: true).Should().BeNull("0 by default: mounts right after a hit");
         clock.Advance(TimeSpan.FromSeconds(3));
         rider.GetOffHorse();
         clock.Advance(TimeSpan.FromSeconds(3));
@@ -346,9 +348,9 @@ public sealed class HorseStateTests : IDisposable
         OptionsOf(rider).MountAfterPvpHitSeconds = 5;
         rider.NotePvpHit();
         clock.Advance(TimeSpan.FromSeconds(4));
-        rider.GetOnHorse().Should().Be(Texts.Horse.AfterPvp);
+        rider.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.AfterPvp);
         clock.Advance(TimeSpan.FromSeconds(1));
-        rider.GetOnHorse().Should().BeNull();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
     }
 
     [Theory]
@@ -361,7 +363,7 @@ public sealed class HorseStateTests : IDisposable
         if (inAGuild)
             typeof(PlayerEntity).GetProperty("Guild")!.SetValue(rider, new Pallasite.API.Game.Guild.GuildData { Id = 4, OwnerId = leads ? rider.Player.Id : 999 });
 
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
 
         rider.MountVnum.Should().Be(20101u + 3 * 0 + coat);
     }
@@ -370,7 +372,7 @@ public sealed class HorseStateTests : IDisposable
     public void AtTheMount_TheRiderGetsTheSpeedOfTheSaddle_AndTheBarsAreSentAgainWhenOneChanges()
     {
         var rider = Rider(1); // 24 minutes of riding
-        rider.GetOnHorse().Should().BeNull();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
         var lines = () => Conn(rider).Packets!.OfType<ChatOutcoming>().Select(m => m.Message).ToList();
         lines().Should().Contain("horse_speed 260");
         lines().Count(l => l.StartsWith("horse_state", StringComparison.Ordinal)).Should().Be(1);
@@ -390,7 +392,7 @@ public sealed class HorseStateTests : IDisposable
     {
         var rider = Rider(5);
         var watcher = Rider(5, 701);
-        rider.GetOnHorse().Should().BeNull();
+        rider.GetOnHorse(anywhere: true).Should().BeNull();
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
         Conn(rider).Packets!.Clear();
         Conn(watcher).Packets!.Clear();
@@ -407,7 +409,7 @@ public sealed class HorseStateTests : IDisposable
 
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
         rider.Map = copy; // the spawn on the copy is the next tick's work: he is inside it now
-        rider.GetOnHorse().Should().Be(Texts.Horse.NotHere);
+        rider.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.NotHere);
     }
 
     private const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -446,18 +448,18 @@ public sealed class HorseStateTests : IDisposable
         };
 
         open();
-        rider.GetOnHorse().Should().NotBeNull(thing + " is open: no horse");
+        rider.GetOnHorse(anywhere: true).Should().NotBeNull(thing + " is open: no horse");
         rider.MountVnum.Should().Be(0u);
 
         close();
-        rider.GetOnHorse().Should().BeNull("closed again");
+        rider.GetOnHorse(anywhere: true).Should().BeNull("closed again");
     }
 
     [Fact]
     public void InTheSaddle_AnotherPlayersPrivateShopIsNotVisited_AndTheMarketIsNotAskedToStop()
     {
         var rider = Rider(5);
-        rider.GetOnHorse();
+        rider.GetOnHorse(anywhere: true);
         rider.WhyNot(Activity.Visit)!.Value.Reason.Should().Be(Reason.Mounted);
         rider.WhyNot(Activity.Market).Should().BeNull("the market is allowed everywhere, the saddle included");
     }
@@ -498,7 +500,7 @@ public sealed class HorseStateTests : IDisposable
         ClockAdvance(TimeSpan.FromMinutes(2));
         _tick.Tick();
         ten.MountVnum.Should().Be(0u, "off after ten minutes");
-        ten.GetOnHorse().Should().Be(Texts.Horse.None, "the ticket is over");
+        ten.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.None, "the ticket is over");
     }
 
     [Fact]
@@ -536,5 +538,190 @@ public sealed class HorseStateTests : IDisposable
 
         p.Player.Gold.Should().Be(5_000u);
         p.Hired.Should().BeFalse();
+    }
+
+    // the called horse (piece 6)
+
+    private PlayerEntity Caller(byte horse, int sp, uint id)
+    {
+        var p = Rider(horse, id);
+        p.Mana = sp;
+        return p;
+    }
+
+    private bool HorseOnTheMap(PlayerEntity p) => p.CalledHorse is { } h && _tick.World.GetMapAt(0, 0)!.Entities.Contains(h);
+
+    /// <summary>The dice at 10 %: 50 refuses and 5 comes; the SP goes both times, 100 for a beginner's horse; the seal is not used up</summary>
+    [Fact]
+    public void TheSeal_CostsSpWhetherItComesOrNot_AndTheChanceIsTenPercentWithoutTheSkill()
+    {
+        var p = Caller(5, 500, 720);
+        p.RollInclusive = (_, _) => 50;
+
+        p.CallHorse(out _).Should().Be(Texts.Horse.DidNotCome);
+        p.Mana.Should().Be(400);
+        p.CalledHorse.Should().BeNull();
+
+        p.RollInclusive = (_, _) => 10; // the chance is 10: this comes
+        p.CallHorse(out _).Should().BeNull();
+        p.Mana.Should().Be(300);
+        _tick.Tick();
+        HorseOnTheMap(p).Should().BeTrue();
+        p.CallHorse(out _).Should().Be(Texts.Horse.Here, "one at a time, and nothing is paid");
+        p.Mana.Should().Be(300);
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(1, 15)]
+    [InlineData(5, 52)]
+    [InlineData(10, 100)]
+    public void TheChance_FollowsTheSkill(int skill, int percent) => HorseRules.CallChance(skill).Should().Be(percent);
+
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(15, 200)]
+    [InlineData(30, 300)]
+    public void TheCost_FollowsTheKind(byte level, int sp) => HorseRules.CallCost(level).Should().Be(sp);
+
+    [Fact]
+    public void WithoutTheSp_OrAHorse_OrDeadOrTired_NothingComes()
+    {
+        var poor = Caller(15, 199, 721);
+        poor.CallHorse(out var need).Should().Be(Texts.Horse.NoSp);
+        (need, poor.Mana).Should().Be((200, 199));
+
+        Caller(0, 500, 722).CallHorse(out _).Should().Be(Texts.Horse.None);
+        var dead = Caller(5, 500, 723);
+        dead.Player.HorseHealth = 0;
+        dead.CallHorse(out _).Should().Be(Texts.Horse.Dead);
+        dead.Mana.Should().Be(500);
+    }
+
+    /// <summary>It stands still while he stands, walks when he is more than 3 m away, and is put beside him when he is carried far off</summary>
+    [Fact]
+    public void TheHorse_Follows_AndIsPutBesideHimWhenFarBehind()
+    {
+        var p = Caller(5, 500, 724);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        var horse = p.CalledHorse!;
+        var (x, y) = (horse.PositionX, horse.PositionY);
+        _tick.Tick();
+        (horse.PositionX, horse.PositionY).Should().Be((x, y), "the owner stands: nothing moves");
+
+        p.PositionX += 1000;
+        _tick.Tick();
+        _tick.Tick(600);
+        horse.TargetPositionX.Should().BeInRange(p.PositionX - 200, p.PositionX, "it walks to a point 1.5 m short of him");
+
+        p.PositionX += 6000;
+        _tick.Tick();
+        Math.Abs(horse.PositionX - p.PositionX).Should().BeLessThan(300, "put beside him, not run across the map");
+    }
+
+    [Fact]
+    public void TheHorse_GoesHome_WhenHeMounts_AMapChangesOrACopyTakesHim()
+    {
+        var p = Caller(5, 900, 725);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        p.GetOnHorse(anywhere: true).Should().BeNull();
+        p.CalledHorse.Should().BeNull("mounted: the horse is under him");
+        _tick.Tick();
+        HorseOnTheMap(p).Should().BeFalse();
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        p.GetOffHorse();
+        p.CallHorse(out _).Should().BeNull();
+        var copy = _tick.World.MakeCopy("test_map", 10)!;
+        _tick.World.Enter(p.Player.Id, copy, (p.PositionX, p.PositionY), (40_000, 40_000)).Should().NotBeNull();
+        p.CalledHorse.Should().BeNull("a copy takes no horse");
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        var q = Caller(5, 900, 726);
+        q.RollInclusive = (_, _) => 1;
+        q.CallHorse(out _).Should().BeNull();
+        q.Die();
+        q.CalledHorse.Should().BeNull("the dead call no horse along");
+    }
+
+    /// <summary>Nobody hits it, targets it with a skill or walks into it: the attack handler and the skills' check ignore it</summary>
+    [Fact]
+    public void TheHorse_CannotBeHurt()
+    {
+        var p = Caller(5, 500, 727);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+
+        p.CanHurt(p.CalledHorse!).Should().BeFalse();
+    }
+
+    /// <summary>His own horse is mounted only when it is out and within 3 m; the staff's way (and the ticket) need none</summary>
+    [Fact]
+    public void TheKey_MountsOnlyAHorseThatIsOutAndNear()
+    {
+        var p = Caller(5, 500, 728);
+        p.GetOnHorse().Should().Be(Texts.Horse.CallFirst);
+
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        p.PositionX += 1000; // he walks off, the horse is still where it was
+        p.GetOnHorse().Should().Be(Texts.Horse.TooFar);
+        p.MountVnum.Should().Be(0u);
+
+        p.PositionX -= 900; // 1 m from where the horse stands
+        p.GetOnHorse().Should().BeNull();
+        p.MountVnum.Should().NotBe(0u);
+        p.CalledHorse.Should().BeNull("under him now");
+    }
+
+    private bool AnyHorseOnTheMap() => _tick.World.GetMapAt(0, 0)!.Entities.OfType<HorseEntity>().Any();
+
+    [Fact]
+    public void AHorseSentAwayBeforeTheMapTakesItIn_NeverEntersTheMap()
+    {
+        var sent = Caller(5, 500, 740);
+        sent.RollInclusive = (_, _) => 1;
+        sent.CallHorse(out _).Should().BeNull();
+        sent.DismissHorse(); // the key, a logout, a warp or a death: the spawn is still queued
+        _tick.Tick();
+        AnyHorseOnTheMap().Should().BeFalse();
+
+        var mounted = Caller(5, 500, 741);
+        mounted.RollInclusive = (_, _) => 1;
+        mounted.CallHorse(out _).Should().BeNull();
+        mounted.GetOnHorse(anywhere: true).Should().BeNull(); // mounting sends the called one home
+        _tick.Tick();
+        AnyHorseOnTheMap().Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheSeal_CallsAgainOnlyAfterThePause_AndSaysSo()
+    {
+        var p = Caller(5, 900, 742);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        p.DismissHorse();
+        p.CallHorse(out _).Should().Be(Texts.Horse.CallWait);
+        p.Mana.Should().Be(900 - HorseRules.CallCost(5), "a refused call costs nothing");
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(4));
+        _tick.Tick();
+        p.CallHorse(out _).Should().BeNull();
+    }
+
+    [Fact]
+    public void ASavedTicketRow_GivesBackNoMoreThanATicketLasts()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions { TicketSeconds = 600 };
+        PlayerEntity.HiredSecondsLeft(120, o).Should().Be(120);
+        PlayerEntity.HiredSecondsLeft(100_000, o).Should().Be(600);
+        PlayerEntity.HiredSecondsLeft(0, o).Should().Be(1);
     }
 }

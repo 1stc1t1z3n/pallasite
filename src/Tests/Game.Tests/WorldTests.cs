@@ -2,6 +2,7 @@ using Game.Tests.Extensions;
 using System.Net;
 using AwesomeAssertions;
 using Core.Persistence;
+using Pallasite.Game.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -89,6 +90,12 @@ public class WorldTests : IAsyncLifetime
                 mock.Subscribe().Returns(Substitute.For<IRedisSubscriber>());
                 return mock;
             }, ServiceLifetime.Singleton))
+            .Replace(new ServiceDescriptor(typeof(IGameFlagRepository), _ => // no database here: the table is read from this stand-in, empty
+            {
+                var flags = Substitute.For<IGameFlagRepository>();
+                flags.GetAllAsync(Arg.Any<CancellationToken>()).Returns(new Dictionary<string, long>());
+                return flags;
+            }, ServiceLifetime.Scoped))
             .Replace(new ServiceDescriptor(typeof(ICommandManager), null,
                 (_, _) => Substitute.For<ICommandManager, ILoadable>(), ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(INpcShopProvider), null, (_, _) =>
