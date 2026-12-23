@@ -36,6 +36,30 @@ public sealed class AccountMuteTests
         account.Loaded.Should().BeTrue();
     }
 
+    /// <summary>Read A starts, the mute changes, read B starts, B ends first with the mute, A ends later with "none": the older answer does not overwrite</summary>
+    [Fact]
+    public async Task AnOlderReadThatEndsLast_DoesNotOverwriteANewerOne()
+    {
+        var sanctions = Substitute.For<ISanctionService>();
+        var readA = new TaskCompletionSource<SanctionData?>();
+        var readB = new TaskCompletionSource<SanctionData?>();
+        var mute = new SanctionData(Guid.NewGuid(), Account, SanctionKind.MUTE, "test", "GM", DateTime.UtcNow, null, null, null, null);
+        sanctions.GetMuteAsync(Account, Arg.Any<CancellationToken>()).Returns(readA.Task, readB.Task);
+        var account = new AccountMute();
+        var now = DateTimeOffset.UtcNow;
+
+        var a = account.LoadAsync(sanctions, Account, now, NullLogger.Instance, TestContext.Current.CancellationToken);
+        account.Invalidate();
+        var b = account.LoadAsync(sanctions, Account, now, NullLogger.Instance, TestContext.Current.CancellationToken);
+        readB.SetResult(mute);
+        await b;
+        readA.SetResult(null);
+        await a;
+
+        account.Loaded.Should().BeTrue();
+        account.IsMuted(now.UtcDateTime, out _).Should().BeTrue("the newer read said muted");
+    }
+
     [Fact]
     public async Task ALoadedMute_IsNotReadAgain_UntilInvalidated()
     {

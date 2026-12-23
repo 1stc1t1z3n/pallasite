@@ -21,12 +21,6 @@ internal sealed class AccountMute
 
     public bool Loaded => _loaded;
 
-    public void Set(SanctionData? mute)
-    {
-        _mute = mute;
-        _loaded = true;
-    }
-
     /// <summary>A change that arrives while the value is being read is not lost: a read that was already running does not count as loaded</summary>
     public void Invalidate()
     {
@@ -51,8 +45,17 @@ internal sealed class AccountMute
             var found = await sanctions.GetMuteAsync(accountId, token);
             lock (_gate)
             {
-                _mute = found;
-                if (_version == version) _loaded = true;
+                if (_version == version)
+                {
+                    _mute = found;
+                    _loaded = true;
+                }
+                else if (!_loaded)
+                {
+                    _mute = found; // the best known for this line; it is read again at the next one
+                }
+
+                // else: a newer read already ended, and this older one must not overwrite it
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
