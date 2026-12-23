@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using AwesomeAssertions;
+using Microsoft.Extensions.Configuration;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
@@ -79,6 +80,25 @@ public class LeapTests
         player.LeapBehind(mob, 100).Should().BeTrue();
 
         player.PositionX.Should().Be(X + 300);
+    }
+
+    [Fact]
+    public void ASkillSetToZero_InTheSettings_HasNoLeap_AndAnEmptyListTurnsNothingOff()
+    {
+        var (world, player, mob) = Setup();
+        using var _w = world;
+        var settings = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Game:Skills:Leaps:32"] = "0"
+        }).Build();
+        var options = new Pallasite.Game.Extensions.SkillsOptions();
+        Pallasite.API.Extensions.OptionsExtensions.BindOptions(settings.GetSection("Game:Skills"), options);
+
+        options.Leaps[32].Should().Be(0);
+        options.Leaps[36].Should().Be(100, "the built-in ones stay: the settings are added to them");
+        player.LeapBehind(mob, options.Leaps[32]).Should().BeFalse();
+        (player.PositionX, player.PositionY).Should().Be((X, Y));
+        Told(world, player.Vid).Should().BeNull();
     }
 
     [Fact]

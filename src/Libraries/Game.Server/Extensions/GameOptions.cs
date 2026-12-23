@@ -790,7 +790,7 @@ public class SkillsOptions
 
     /// <summary>
     /// The skills that end behind their victim (a skill number and the units past the victim): the server puts the player there once for each use
-    /// and tells the clients, on ground the line to it allows. A skill not listed does not move its user; none listed turns it off.
+    /// and tells the clients, on ground the line to it allows. A skill not listed does not move its user. The settings are added to these: a skill is turned off by giving it 0 (<c>"32": 0</c>), an empty list turns nothing off.
     /// </summary>
     public Dictionary<byte, int> Leaps { get; set; } = new()
     {
