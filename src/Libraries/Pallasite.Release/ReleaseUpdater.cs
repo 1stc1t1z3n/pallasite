@@ -125,9 +125,56 @@ public sealed class ReleaseUpdater
 
     private static bool IsDiskFull(IOException e) => (e.HResult & 0xFFFF) is 112 or 39 or 28;
 
+    /// <summary>
+    /// What the folder holds, without the network: null if nothing is installed. A player may start the game while offline when <c>Error</c> is None
+    /// (the stored manifest is signed by a trusted key and has not expired); with another error the installed files may still be there, but the release is
+    /// no longer vouched for
+    /// </summary>
+    public InstalledRelease? ReadInstalled()
+    {
+        var manifestFile = Path.Combine(_state, "manifest.json");
+        var signatureFile = Path.Combine(_state, "manifest.json.sig");
+        if (!File.Exists(manifestFile) || !File.Exists(signatureFile)) return null;
+        FileStream gate;
+        try
+        {
+            // the folder's lock, without waiting: while an update runs, the record is being moved and says nothing yet
+#pragma warning disable CA2000 // disposed by the using below, on every path that gets past this try
+            gate = new FileStream(Path.Combine(_state, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+#pragma warning restore CA2000
+        }
+        catch (IOException e) when (IsSharingViolation(e))
+        {
+            return new InstalledRelease(0, null, ManifestError.Malformed, false, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new InstalledRelease(0, null, ManifestError.Malformed);
+        }
+
+        using (gate)
+        try
+        {
+            // looked for again with the lock held: an update that began a moment ago may have written its journal
+            if (File.Exists(Path.Combine(_state, "pending.txt"))) return null;
+            var now = _options.Clock.GetUtcNow();
+            var state = ReadState();
+            // what RunAsync passes: an older signed manifest put into the folder does not count
+            var error = ManifestSigning.TryOpen(File.ReadAllBytes(manifestFile), File.ReadAllBytes(signatureFile), _keys, now, state.Version, state.Hash, out var verified);
+            // the same check as UpdateAsync makes: with the clock set back, an expired manifest would count again
+            var behind = state.LastSeen is { } seen && now < seen - ManifestSigning.ClockSkew;
+            return new InstalledRelease(verified?.Manifest.Version ?? state.Version, verified?.Manifest.ExpiresAt, error, behind);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new InstalledRelease(0, null, ManifestError.Malformed);   // a file that cannot be read vouches for nothing
+        }
+    }
+
     private async Task<UpdateResult> RunAsync(bool repair, CancellationToken ct)
     {
-        if (File.Exists(Path.Combine(_state, "pending.txt"))) ApplyPending(); // a commit that was cut short: finish it first
+        if (File.Exists(Path.Combine(_state, "pending.txt"))) ApplyPending("finish"); // a commit that was cut short: finish it first
+        _options.Progress?.Report(new UpdateProgress("check", 0, 0));
 
         byte[] manifestBytes, signature;
         try
@@ -193,8 +240,10 @@ public sealed class ReleaseUpdater
 
         // which files must be built: missing, another size, another hash (repair), or another content than the installed release had
         var todo = new List<ManifestFile>();
+        var looked = 0;
         foreach (var f in wanted)
         {
+            _options.Progress?.Report(new UpdateProgress("check", looked++, wanted.Count));
             var path = Dest(f.Path);
             var info = new FileInfo(path);
             var same = info.Exists && info.Length == f.Size &&
@@ -489,7 +538,7 @@ public sealed class ReleaseUpdater
 
     /// <summary>Does what the journal says, step by step and in a way that can be done again: after a cut, the next run calls this first</summary>
     /// <returns>false if the journal was damaged and was dropped (the update begins again on the next run)</returns>
-    private bool ApplyPending()
+    private bool ApplyPending(string phase = "replace")
     {
         var journal = Path.Combine(_state, "pending.txt");
         var records = ReadJournal(journal);
@@ -505,6 +554,7 @@ public sealed class ReleaseUpdater
         string version = "0", hash = "", seen = "";
         var moved = 0;
         var steps = 0;
+        var toMove = records.Count(r => r[0] == "M");
         foreach (var f in records)
         {
             if (f[0] == "M")
@@ -526,7 +576,9 @@ public sealed class ReleaseUpdater
                     throw new UpdateException(UpdateFailure.DataMismatch, "The journal names a file that is nowhere: " + f[2]);
                 }
 
-                _options.AfterMove?.Invoke(++moved);
+                moved++;
+                _options.AfterMove?.Invoke(moved);
+                _options.Progress?.Report(new UpdateProgress(phase, moved, toMove));
                 _options.AfterStep?.Invoke(++steps);
             }
             else if (f[0] == "D")
