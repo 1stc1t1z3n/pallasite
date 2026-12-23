@@ -164,7 +164,7 @@ namespace Pallasite.LoadTest
         private static readonly TimeSpan HitTimeout = TimeSpan.FromSeconds(2);
 
         /// <summary>As a player at the restart window</summary>
-        private static readonly TimeSpan RestartDelay = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan RestartDelay = TimeSpan.FromSeconds(11); // the server's wait (Game:Restart:HereSeconds, 10) and a margin
 
         /// <summary>How far a step walks, and how far from where it entered the game a bot may go</summary>
         private const int StepRange = 700, HomeRange = 1500;

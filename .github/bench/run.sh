@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compares two commits: builds both in Release and measures them in turns (docs/docs/Guides/benchmarks.md).
 #   TARGET   a branch, or the number of a pull request (on your machine, any commit)
-#   BASE     a branch or a commit; empty: where TARGET left main
+#   BASE     a branch or a commit; empty: where TARGET left main. The same as TARGET: what it costs, compared with nothing
 #   CASES    parts of the names of the cases, with a space between them
 #   MINUTES  how long to measure, 1 to 45
 set -euo pipefail
@@ -19,6 +19,7 @@ commit_of() { # <branch or commit>
 [[ ${MINUTES:=40} =~ ^[0-9]+$ ]] && ((MINUTES >= 1 && MINUTES <= 45)) || fail "The minutes go from 1 to 45"
 [[ ${CASES:?} =~ ^[A-Za-z0-9_.,=()\ -]+$ ]] || fail "The cases have only letters, numbers and _ . , = ( ) -"
 read -ra cases <<<"$CASES"
+for one in "${cases[@]}"; do [[ $one =~ ^[A-Za-z0-9] ]] || fail "A case begins with a letter or a number"; done
 
 if [[ ${TARGET:?} =~ ^[0-9]{1,7}$ ]]; then
   git fetch --quiet origin "refs/pull/$TARGET/head" || fail "There is no pull request $TARGET"
@@ -27,13 +28,19 @@ else
   target=$(commit_of "$TARGET")
 fi
 
-# Only what is in a branch of this repository, which only its people can push. The code of a fork does not run here
-if [[ ${GITHUB_ACTIONS:-} == true && -z $(git branch --remotes --list 'origin/*' --contains "$target") ]]; then
-  fail "$TARGET is not in a branch of this repository. A pull request of a fork is first read, and pushed to a branch here"
+if [[ -n ${BASE:-} ]]; then
+  base=$(commit_of "$BASE")
+else
+  base=$(git merge-base origin/main "$target")
+  [[ $base != "$target" ]] || fail "$TARGET is in main already: say what to compare it with (base)"
 fi
 
-if [[ -n ${BASE:-} ]]; then base=$(commit_of "$BASE"); else base=$(git merge-base origin/main "$target"); fi
-[[ $base != "$target" ]] || fail "$TARGET is in main already: say what to compare it with (base)"
+# Only what is in a branch of this repository, which only its people can push. The code of a fork does not run here
+for commit in "$target" "$base"; do
+  if [[ ${GITHUB_ACTIONS:-} == true && -z $(git branch --remotes --list 'origin/*' --contains "$commit") ]]; then
+    fail "${commit:0:9} is not in a branch of this repository. A pull request of a fork is first read, and pushed to a branch here"
+  fi
+done
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/bench.XXXXXX")

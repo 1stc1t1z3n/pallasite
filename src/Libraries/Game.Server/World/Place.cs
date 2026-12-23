@@ -21,4 +21,16 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
 
     /// <summary>Since when the character is not in the world on this map (null: it is, or it was not looked at yet)</summary>
     public ServerTimestamp? AbsentSince { get; set; }
+
+    /// <summary>
+    /// How a death on this copy restarts (a dungeon's floor, an arena); null: the server's own rule. It wins wholly over the rule of
+    /// a guild war (its wait, <see cref="RestartRule.HereAllowed"/> and <see cref="RestartRule.HereFull"/>).
+    /// Known limit: who logs out dead comes back alive in town at the next login, so a wait longer than a relogin can be skipped by
+    /// one. Not measured: with the defaults (10 s and 7 s) it costs little, as the server holds no logout of its own (the client's
+    /// countdown is the client's); a copy with a longer wait shares the limit.
+    /// </summary>
+    public RestartRule? Restart { get; set; }
+
+    /// <summary>The character was told, once, that what is left on the ground is lost with the copy</summary>
+    public bool Told { get; set; }
 }

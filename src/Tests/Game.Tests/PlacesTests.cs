@@ -38,7 +38,7 @@ public sealed class PlacesTests : IDisposable
 
     private World World => _tick.World;
 
-    private Map Copy(uint owner = 0) => World.MakeCopy("test_map", owner)!;
+    private Map Copy(long owner = 0) => World.MakeCopy("test_map", owner)!;
 
     private (PlayerEntity Player, FakeConnection Connection) NewPlayer(PlayerData? saved = null, TickWorld? on = null)
     {
@@ -103,6 +103,24 @@ public sealed class PlacesTests : IDisposable
         (player.Player.PositionX, player.Player.PositionY).Should().Be((EXIT_X, EXIT_Y), "the database has the exit from the moment of the entry");
         player.SavePlayerSnapshot();
         (player.Player.PositionX, player.Player.PositionY).Should().Be((EXIT_X, EXIT_Y));
+    }
+
+    [Fact]
+    public async Task APlaceThatEndsBetweenTheEntryAndTheSpawn_SendsTheCharacterToTheExit_NotToTheSharedMapAtTheEntry()
+    {
+        var copy = Copy();
+        var (player, _) = NewPlayer();
+        World.Enter(player.Player.Id, copy, (ENTRY_X, ENTRY_Y), (EXIT_X, EXIT_Y)).Should().NotBeNull();
+        await World.PutAtTheEntryAsync(player);
+        (player.PositionX, player.PositionY).Should().Be((ENTRY_X, ENTRY_Y), "the selection put it at the entry");
+
+        World.RemovePlace(player.Player.Id); // the absence, or the end of the copy, in the moment between
+        World.SpawnEntity(player);
+
+        (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        player.SpawnedOn.Should().BeSameAs(World.GetMapByName("test_map"), "the shared map, at the exit");
+        player.CopyPlace.Should().BeNull();
+        copy.PlayerCount.Should().Be(0);
     }
 
     [Fact]
@@ -279,6 +297,26 @@ public sealed class PlacesTests : IDisposable
     }
 
     [Fact]
+    public void ARefusedSpawnOnAClosingCopy_LeavesNothingRegistered_AndTheNextLoginComesIn()
+    {
+        var copy = Copy();
+        var (first, _) = NewPlayer();
+        World.Enter(first.Player.Id, copy, (ENTRY_X, ENTRY_Y), (EXIT_X, EXIT_Y));
+        copy.Closing = true;
+
+        World.SpawnEntity(first);
+
+        World.GetPlayer(first.Name).Should().BeNull("the name is not taken by a player that never came in");
+        World.GetPlayerByPid(first.Player.Id).Should().BeNull();
+        _tick.Tick(); // the copy ends its places
+        var (again, _) = NewPlayer(first.Player);
+        World.SpawnEntity(again);
+        _tick.Tick();
+        World.GetPlayer(first.Name).Should().BeSameAs(again, "the next login is not refused as a second entry");
+        again.SpawnedOn.Should().BeSameAs(World.GetMapByName("test_map"));
+    }
+
+    [Fact]
     public void WhatFallsInAClosingCopy_IsNotKept()
     {
         var copy = Copy();
@@ -304,6 +342,15 @@ public sealed class PlacesTests : IDisposable
         _tick.Tick();
 
         World.MakeCopy("test_map", 7).Should().NotBeNull("the first one has its player");
+    }
+
+    [Fact]
+    public void TheOwnerIsAPartyId_ALong_AboveWhatAnUintHolds()
+    {
+        const long party = 7_000_000_000;
+        Copy(owner: party).Owner.Should().Be(party);
+        World.MakeCopy("test_map", party).Should().BeNull("the first one waits still");
+        World.MakeCopy("test_map", party + (1L << 32)).Should().NotBeNull("it is another party, not the same one cut to 32 bits");
     }
 
     [Fact]

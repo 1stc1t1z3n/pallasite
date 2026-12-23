@@ -46,6 +46,9 @@ public partial class PlayerEntity
     /// <summary>A hit given or taken, of a player or a monster, also one that was blocked</summary>
     internal void NoteFight() => _lastFight = HitClock;
 
+    /// <summary>A hit was given or taken in the last <paramref name="seconds"/> seconds (0 turns it off): the one clock of the portals and of the way out of a copy</summary>
+    internal bool InFight(int seconds) => seconds > 0 && _lastFight is { } at && HitClock - at < TimeSpan.FromSeconds(seconds);
+
     /// <summary>
     /// The player came into the world, on a map: whatever portal is there does not take it. The wait for the next warp counts from here, as
     /// every warp makes a new entity, maybe on another process
