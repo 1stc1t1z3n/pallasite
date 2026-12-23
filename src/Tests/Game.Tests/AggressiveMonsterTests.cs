@@ -141,7 +141,51 @@ public class AggressiveMonsterTests
         player.Respawn(false);
         player.Dead.Should().BeFalse("the wait is over");
         world.Tick(10);
+        mob.Target.Should().BeNull("up on the spot: protected for 5 s (Game:Restart:ProtectSeconds)");
+        for (var i = 0; i < 5100; i += 10) world.ServerTick(10); // with the timed events: the affect's end
+        player.ReviveProtected.Should().BeFalse();
         mob.Target.Should().Be(player, "alive and 500 away: in the sight");
+    }
+
+    [Fact]
+    public void RespawnedInPlace_HisOwnHitEndsTheProtection_AStepDoesNot()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        player.Die();
+        player.Move(mob.PositionX + 500, mob.PositionY);
+        Run(world, 10_000);
+        player.Respawn(false);
+        player.ReviveProtected.Should().BeTrue();
+
+        player.Move(mob.PositionX + 400, mob.PositionY);
+        Run(world, 100);
+        mob.Target.Should().BeNull("a step does not end it");
+
+        mob.Damage(player, EDamageType.NORMAL, 1);
+        player.ReviveProtected.Should().BeFalse("his own hit");
+        Run(world, 20);
+        mob.Target.Should().Be(player);
+    }
+
+    [Fact]
+    public void RespawnedInTown_OrWithTheProtectionOff_IsNotProtected()
+    {
+        var (world, _, player) = Setup();
+        using var _w = world;
+        player.Die();
+        Run(world, 10_000);
+        player.Respawn(true);
+        player.ReviveProtected.Should().BeFalse("in town");
+
+        using var off = new TickWorld(mobs: 0, players: 1,
+            settings: new Dictionary<string, string?> { ["Game:Restart:ProtectSeconds"] = "0" });
+        var other = off.Players[0];
+        other.Die();
+        Run(off, 10_000);
+        other.Respawn(false);
+        other.Dead.Should().BeFalse();
+        other.ReviveProtected.Should().BeFalse("0 turns it off");
     }
 
     [Fact]

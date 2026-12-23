@@ -428,6 +428,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
+        _protectSeconds = Math.Max(0, restart.ProtectSeconds);
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
@@ -2100,6 +2101,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!town && Restart.Here is { } stand) Move(stand.X, stand.Y); // where its place says (the start of a floor), else where it died
         if (!town) SettleDeathLoss();
         Revive(town);
+        if (!town && _protectSeconds > 0)
+        {
+            // up on the spot: the monsters there do not take him for a while (the client shows him faded)
+            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, _protectSeconds, 0, evenIfZero: true);
+        }
+    }
+
+    private readonly int _protectSeconds;
+
+    /// <summary>
+    /// Just restarted on the spot (<see cref="RestartOptions.ProtectSeconds"/>): no monster takes him as its target. Kept beside the affect, which
+    /// says it to the client, so a monster's look costs one read
+    /// </summary>
+    internal bool ReviveProtected { get; private set; }
+
+    /// <summary>His own hit or skill ends the protection of the restart; a step does not</summary>
+    internal void EndReviveProtection()
+    {
+        if (ReviveProtected) RemoveAffects(ReviveInvisibleAffect);
     }
 
     /// <summary>
@@ -2127,8 +2147,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Dead = false;
         HpRecovery = SpRecovery = 0;
         PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
-
-        // todo spawn with invisible affect
 
         this.SendChatCommand("CloseRestartWindow");
         Connection.SetPhase(EPhase.GAME);
@@ -4239,6 +4257,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Add(affect);
         _affectBonus[(byte)applyOn] += value;
+        if (type == ReviveInvisibleAffect) ReviveProtected = true;
 
         Connection.Send(new AffectAdd
         {
@@ -4535,6 +4554,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var seen = Seen;
         if (!_activeAffects.Remove(affect)) return;
         _affectBonus[(byte)affect.ApplyOn] -= affect.Value;
+        if (affect.Type == ReviveInvisibleAffect)
+        {
+            ReviveProtected = false;
+            PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
+        }
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = (byte)affect.ApplyOn });
@@ -4558,6 +4582,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Clear();
         Array.Clear(_affectBonus);
+        ReviveProtected = false;
     }
 
     /// <summary>Server-side (window, position) to the slot id the original client expects

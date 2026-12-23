@@ -677,6 +677,8 @@ public partial class PlayerSkills : IPlayerSkills
             _player.Mana -= cost;
         }
 
+        _player.EndReviveProtection(); // a skill he used, paid for: the monsters may take him again
+
         // S2-68: what helps a member of the party takes part in its fight: a heal that had life to give, a blessing for its time, a cleansing
         // that had something to take off. On oneself, or on somebody outside the party, it counts for nothing
         var helpsAMember = recipient != _player && _player.Party is { } party && recipient.Party?.Id == party.Id;
