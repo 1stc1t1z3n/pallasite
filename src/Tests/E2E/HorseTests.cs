@@ -83,6 +83,8 @@ public class HorseTests
         await walker.SendAsync(Step(2, fx + 4000, fy), ct);
         await Task.Delay(1500, ct);
         foot.PositionX.Should().BeLessThan(fx + 4000, "on foot the second step is above the speed");
+        walker.PacketLog.Where(e => !e.Sent && e.Connection == "game").Select(e => e.Packet).OfType<RemoveCharacter>()
+            .Should().Contain(r => r.Vid == foot.Vid, "he was put back, not only late");
 
         // after getting off and the grace: the same steps are refused too
         await Task.Delay(2200, ct);

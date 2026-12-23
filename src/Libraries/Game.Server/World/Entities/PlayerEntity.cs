@@ -778,6 +778,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
+        if (CopyPlace is not null || InMatch) return Texts.Horse.NotHere;
+        if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
         var (health, stamina) = HorseBars;
         if (health == 0) return Texts.Horse.Dead;
         if (stamina == 0) return Texts.Horse.Tired;
@@ -786,7 +788,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _rideChangedAt = HitClock;
         var staminaMs = (double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse) * 1000;
         _throwAt = HitClock + TimeSpan.FromMilliseconds(Math.Min(staminaMs, HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse))); // one event for the first bar to empty, no count on the tick
-        MountVnum = HorseRules.MountVnum(Player.HorseLevel, Player.GuildId is null ? 0 : 1); // ponytail: the leader's coat (2) when the guild in memory says who leads
+        MountVnum = HorseRules.MountVnum(Player.HorseLevel, Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1);
         this.SendCharacterUpdate();
         SendHorseState();
         return null;
@@ -798,6 +800,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var (health, stamina) = HorseBars;
         this.SendChatCommand($"horse_state {HorseRules.Kind(Player.HorseLevel)} {HorseRules.HealthBar(health, Player.HorseLevel)} {HorseRules.StaminaBar(stamina)}");
     }
+
+    private TimeSpan? _lastPvpHit;
+
+    /// <summary>A hit given to or taken from another player: only that counts for <c>Game:Horse:MountAfterPvpHitSeconds</c> (a monster does not)</summary>
+    internal void NotePvpHit() => _lastPvpHit = HitClock;
+
+    private double PvpHitSecondsAgo => _lastPvpHit is { } at ? (HitClock - at).TotalSeconds : double.MaxValue;
 
     private TimeSpan _rideChangedAt = TimeSpan.FromHours(-1); // not MinValue: the clock minus it would overflow
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
@@ -815,6 +824,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
+    private double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
 
     /// <summary>Gets off: the bars as they are now are kept and the horse goes home. Also at a map change and a logout. Tick</summary>
@@ -823,6 +834,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (MountVnum == 0) return;
         HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         MountVnum = 0;
+        _movement.Cap(FootSpeed * MovementValidator.BurstMs); // what a walker may have, from this moment
         _throwAt = TimeSpan.MaxValue;
         _rideChangedAt = HitClock;
         _rideSpeedUntil = HitClock + TimeSpan.FromMilliseconds(_horse.StepGraceMs);
@@ -1435,8 +1447,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
         var animationSpeed = GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
         var speed = animationSpeed * factor;
+        // the step under way after getting off refills at the speed of the saddle but never above what a walker may have
+        double? burstSpeed = MountVnum == 0 && factor > 1.0 ? FootSpeed : null;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
-        var verdict = _movement.Check(x, y, now, speed, Map as IMovementTerrain);
+        var verdict = _movement.Check(x, y, now, speed, Map as IMovementTerrain, burstSpeed);
         switch (verdict)
         {
             case MovementVerdict.Accepted:

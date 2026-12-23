@@ -162,9 +162,13 @@ internal sealed class MovementValidator
     /// <param name="nowMs">Server time in ms (monotonic)</param>
     /// <param name="unitsPerMs">Nominal movement speed of the character, in map units per ms</param>
     /// <param name="terrain">Walls and map limits, or null to skip that part</param>
-    public MovementVerdict Check(int x, int y, double nowMs, double unitsPerMs, IMovementTerrain? terrain)
+    /// <param name="burstUnitsPerMs">The speed the budget is capped at, when that is not the speed it refills at (the step under way after getting off the horse); null: the same</param>
+    /// <summary>Cuts the budget to at most this many map units (what a walker may have: the one who gets off a horse)</summary>
+    public void Cap(double units) => _budget = Math.Min(_budget, units);
+
+    public MovementVerdict Check(int x, int y, double nowMs, double unitsPerMs, IMovementTerrain? terrain, double? burstUnitsPerMs = null)
     {
-        var burst = unitsPerMs * BurstMs;
+        var burst = (burstUnitsPerMs ?? unitsPerMs) * BurstMs;
         if (!_started)
         {
             // starts full: a character that just spawned or was placed has been standing still
