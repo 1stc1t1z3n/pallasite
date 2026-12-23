@@ -54,11 +54,11 @@ public sealed class DungeonPhaseTests : IDisposable
         return (run, copy);
     }
 
-    private PlayerEntity Player(Map copy, int level = 10)
+    private PlayerEntity Player(Map copy, int level = 10, uint? id = null, bool enter = true)
     {
         var data = new PlayerData
         {
-            Id = _nextId++, Name = $"F{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
+            Id = id ?? _nextId++, Name = $"F{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
         };
         var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
 #pragma warning disable CA2000 // the world owns it
@@ -66,7 +66,7 @@ public sealed class DungeonPhaseTests : IDisposable
 #pragma warning restore CA2000
         connection.Player = player;
         player.SetPoint(EPoint.LEVEL, (uint)level);
-        _tick.World.Enter(data.Id, copy, Corner(copy, 500, 500), (40_000, 40_000));
+        if (enter) _tick.World.Enter(data.Id, copy, Corner(copy, 500, 500), (40_000, 40_000));
         _tick.World.SpawnEntity(player);
         _tick.Tick();
         return player;
@@ -333,6 +333,145 @@ public sealed class DungeonPhaseTests : IDisposable
         Step(run, 100);
 
         run.Alive.Should().Be(8, "4 left and the group of 4 come");
+    }
+
+    [Fact]
+    public void AtTheWin_OnlyWhoDidSomething_AndStillHasAPlaceAndDeaths_IsOwedThePrize()
+    {
+        var file = DungeonFile.Parse("cave.json", File($$"""
+            "timeLimitSeconds": 600, "deaths": 1,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """));
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([file]);
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600, "deaths": 1,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """));
+        run.OnWon = manager.Won;
+        var (worked, idle, outOfDeaths, left) = (Player(copy), Player(copy), Player(copy), Player(copy));
+        foreach (var p in new[] { worked, outOfDeaths, left }) p.Acted();
+        run.PlayerDied(outOfDeaths); // the one death it has
+        _tick.World.RemovePlace(left.Player.Id); // left the copy before the win
+        Step(run);
+        manager.OwedCharacters.Should().BeEmpty("nothing is owed before the win");
+
+        Kill(run, 1);
+        Step(run);
+
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        manager.OwedCharacters.Should().Equal([worked.Player.Id], "who did nothing, who left and who has no deaths left get neither the experience nor the prize");
+        idle.CopyPlace.Should().NotBeNull();
+    }
+
+    private (DungeonManager Manager, DungeonRun Run, Map Copy, PlayerEntity Away) WonWithAnAbsent()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        Player(copy);
+        Step(run); // the phase begins with the one who is here
+        var away = Player(copy);
+        (_tick.World.PlaceOf(away.Player.Id)!.PhasesRan, _tick.World.PlaceOf(away.Player.Id)!.PhasesActed) = (1, 1); // he worked in the phase that ran, and logged out
+        away.LeftTheGame = true;
+        Kill(run, 1);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        return (manager, run, copy, away);
+    }
+
+    [Theory]
+    [InlineData(1, 2, true)]   // half of the phases that ran: enough
+    [InlineData(1, 3, false)]  // a third: not
+    [InlineData(0, 2, false)]  // none: never, whatever the share
+    [InlineData(3, 3, true)]
+    public void ThePrizeAsksForActsInHalfOfThePhasesThatRan(int acted, int ran, bool owed)
+    {
+        const uint Who = 9_010;
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        var (run, copy) = Make(json);
+        _tick.World.Enter(Who, copy, Corner(copy, 500, 500), (40_000, 40_000));
+        (_tick.World.PlaceOf(Who)!.PhasesRan, _tick.World.PlaceOf(Who)!.PhasesActed) = (ran, acted);
+
+        manager.Won(run);
+
+        manager.OwedCharacters.Contains(Who).Should().Be(owed);
+    }
+
+    [Fact]
+    public void APhaseCountsForWhoHasEntered_AlsoWhileHeIsAway_SoComingBackForTheLastOneIsNotEnough()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" }, "restSeconds": 5 },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" }, "restSeconds": 5 },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        var worker = Player(copy);
+        var late = Player(copy);
+        Step(run);
+        worker.Acted();
+        Kill(run, 1);
+        Step(run); // phase 0 ends with both inside: late did nothing
+        late.LeftTheGame = true; // away for the second phase
+        Step(run, 5_100);
+        worker.Acted();
+        Kill(run, 1);
+        Step(run);
+        late.LeftTheGame = false; // back for the last one, where he works
+        Step(run, 5_100);
+        worker.Acted();
+        late.Acted();
+        Kill(run, 1);
+        Step(run);
+
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        var place = _tick.World.PlaceOf(late.Player.Id)!;
+        (place.PhasesRan, place.PhasesActed).Should().Be((3, 1), "the phase he was away for ran for him too");
+        manager.OwedCharacters.Should().Equal([worker.Player.Id], "1 of 3 is not half");
+    }
+
+    [Fact]
+    public void ALoggedOutMember_BackInTheWaitIsCounted_AfterItNothingIsOwed()
+    {
+        var (manager, _, _, away) = WonWithAnAbsent();
+        var Absent = away.Player.Id;
+        manager.OwedCharacters.Should().Contain(Absent);
+        _tick.Tick(100_000, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().Contain(Absent, "100 s after the win: the wait is 120");
+        _tick.Tick(30_000, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().NotContain(Absent, "past the wait and away: dropped, with a line in the log");
+    }
+
+    [Fact]
+    public void ALoggedOutMember_WhoComesBackInTheWait_IsAskedForTheCountAtOnce()
+    {
+        var (manager, _, _, away) = WonWithAnAbsent();
+        var Absent = away.Player.Id;
+        _tick.Tick(60_000, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().Contain(Absent);
+        away.LeftTheGame = false; // back, 60 s after the win
+        _tick.Tick(1_500, ctx => manager.Update(ctx));
+        _tick.Tick(1_500, ctx => manager.Update(ctx));
+        manager.OwedCharacters.Should().NotContain(Absent, "he is online and the count was asked for, long before the wait ends");
     }
 
     [Fact]

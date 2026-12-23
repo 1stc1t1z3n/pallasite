@@ -608,4 +608,109 @@ public sealed class ReleaseUpdaterTests : IDisposable
         lines.Where(l => l[0] == "D").Select(l => l[2]).Should().NotContain(p => moved.Contains(p));
         lines.Any(l => l[0] == "M" && l.Length > 3 && l[3] == "Docs/Readme.txt").Should().BeTrue("the old name rides on the move of the new one");
     }
+
+    private sealed class Collector : IProgress<UpdateProgress>
+    {
+        public List<UpdateProgress> Seen { get; } = [];
+
+        public void Report(UpdateProgress value) => Seen.Add(value);
+    }
+
+    [Fact]
+    public async Task AnUpdate_ReportsCheck_ThenDownload_ThenReplace_AndEndsWhereItAdded()
+    {
+        var progress = new Collector();
+        var options = new UpdaterOptions
+        {
+            Clock = _clock, IsPrivileged = () => false, ReplaceDelay = TimeSpan.FromMilliseconds(100), Progress = progress,
+        };
+        var result = await Updater(_data.At("a"), new DirectorySource(_rel1), options).UpdateAsync();
+        var phases = progress.Seen.Select(p => p.Phase).Distinct().ToList();
+        phases.Should().Equal("check", "download", "replace");
+        var order = progress.Seen.Select(p => Array.IndexOf(["check", "download", "replace"], p.Phase)).ToList();
+        order.Should().BeInAscendingOrder();
+        var last = progress.Seen.Last(p => p.Phase == "replace");
+        last.Done.Should().Be(last.Total);
+        last.Done.Should().Be(result.FilesWritten);
+        var download = progress.Seen.Last(p => p.Phase == "download");
+        download.Done.Should().Be(download.Total);
+    }
+
+    [Fact]
+    public async Task ReadInstalled_SaysWhatIsThere_WithoutTheNetwork_AndWhetherItStillHolds()
+    {
+        var folder = _data.At("a");
+        Updater(folder, new DirectorySource(_rel1)).ReadInstalled().Should().BeNull("nothing is installed yet");
+        var first = await InstallAsync(folder, _rel1);
+        var now = Updater(folder, new DirectorySource()).ReadInstalled()!;
+        (now.Version, now.Error, now.Holds).Should().Be((first.Version, ManifestError.None, true));
+        now.ExpiresAt.Should().NotBeNull();
+
+        var late = new ManualClock(Issued.AddDays(8));
+        var old = Updater(folder, new DirectorySource(), Fast(clock: late)).ReadInstalled()!;
+        old.Error.Should().Be(ManifestError.Expired);
+        old.Holds.Should().BeFalse();
+        old.Version.Should().Be(first.Version, "the version is known even when the record no longer holds");
+    }
+
+    [Fact]
+    public async Task ReadInstalled_WithTheClockSetBack_DoesNotVouch()
+    {
+        var folder = _data.At("a");
+        await Updater(folder, new DirectorySource(_rel1), Fast(clock: new ManualClock(Issued.AddDays(6)))).UpdateAsync();
+        var back = Updater(folder, new DirectorySource(), Fast(clock: new ManualClock(Issued))).ReadInstalled()!;
+        back.Error.Should().Be(ManifestError.None, "the manifest itself looks fine to a clock that is early");
+        (back.ClockBehind, back.Holds).Should().Be((true, false));
+    }
+
+    [Fact]
+    public async Task ReadInstalled_DoesNotCountAnOlderSignedManifestPutIntoTheFolder()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        await InstallAsync(folder, _rel2, _rel1);
+        File.Copy(Path.Combine(_rel1, "manifest.json"), Path.Combine(folder, ReleaseUpdater.StateFolder, "manifest.json"), true);
+        File.Copy(Path.Combine(_rel1, "manifest.json.sig"), Path.Combine(folder, ReleaseUpdater.StateFolder, "manifest.json.sig"), true);
+        var read = Updater(folder, new DirectorySource()).ReadInstalled()!;
+        read.Error.Should().Be(ManifestError.Older);
+        read.Holds.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReadInstalled_OfARecordThatCannotBeRead_Answers_NotVouchedFor_AndDoesNotThrow()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        var record = Path.Combine(folder, ReleaseUpdater.StateFolder, "manifest.json");
+        File.Delete(record);
+        Directory.CreateDirectory(record);   // a folder where the file should be: unreadable on every system
+        var read = Updater(folder, new DirectorySource()).ReadInstalled();
+        (read?.Holds ?? false).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReadInstalled_WhileAnUpdateRuns_AnswersBusy_WithoutWaiting()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        using var gate = new FileStream(Path.Combine(folder, ReleaseUpdater.StateFolder, "lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var clock = Stopwatch.StartNew();
+        var read = Updater(folder, new DirectorySource()).ReadInstalled()!;
+        (read.Busy, read.Holds).Should().Be((true, false));
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public async Task AJournalLeftOver_IsFinishedInAPhaseOfItsOwn_BeforeTheCheckBegins()
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Updater(folder, new DirectorySource(_rel2, _rel1), Fast(afterStep: n => { if (n == 1) throw new InvalidOperationException("cut"); })).UpdateAsync());
+        var progress = new Collector();
+        var options = new UpdaterOptions { Clock = _clock, IsPrivileged = () => false, ReplaceDelay = TimeSpan.FromMilliseconds(100), Progress = progress };
+        await Updater(folder, new DirectorySource(_rel2, _rel1), options).UpdateAsync();
+        var phases = progress.Seen.Select(p => p.Phase).Distinct().ToList();
+        phases.Should().Equal("finish", "check");
+    }
 }

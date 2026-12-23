@@ -51,7 +51,25 @@ public sealed class UpdateException : Exception
     }
 }
 
+/// <summary>
+/// Where an update is. <c>Phase</c> is "check" (the manifest, the index and the files on disk: Done of Total files, Total 0 while it is not known),
+/// "download" (bytes of packs), "replace" (files moved into place: Done of Total) or "finish" (a commit that an earlier run left half done is being
+/// finished first: the same kind of count as "replace", before the check begins, so that a bar does not go back)
+/// </summary>
 public sealed record UpdateProgress(string Phase, long Done, long Total);
+
+/// <summary>
+/// What a folder holds now, read from the record the updater keeps (no network). It vouches for the RECORD of the release (a manifest signed by a trusted key
+/// that has not expired, read with a clock that is not behind the last run), not for the files on the disk: only an update with repair looks at those.
+/// <c>Error</c> is None when the signed manifest still holds; <c>ClockBehind</c> is true when the clock stands before the last time the folder was updated
+/// (an expired manifest could look valid); <c>Busy</c> is true when another update of the folder is running (ask again in a little while). <c>Holds</c> is all three together.
+/// A record that cannot be read is answered as not vouched for ("Malformed"), never as an exception
+/// </summary>
+public sealed record InstalledRelease(long Version, DateTimeOffset? ExpiresAt, Pallasite.Networking.Manifest.ManifestError Error, bool ClockBehind = false, bool Busy = false)
+{
+    /// <summary>The record vouches for the release: trusted signature, not expired, not older than the one stored, a clock that is not behind, and no update running now</summary>
+    public bool Holds => Error == Pallasite.Networking.Manifest.ManifestError.None && !ClockBehind && !Busy;
+}
 
 public sealed record UpdateResult(long Version, bool UpToDate, long BytesDownloaded, int Requests, int FilesWritten, int FilesDeleted, int ChunksDownloaded, long BytesReusedFromDisk);
 

@@ -868,6 +868,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _toldNotTakingPart = false;
     }
 
+    /// <summary>The player dealt damage, healed or blessed a member: the dungeon's prize counts the phases in which that happened (<see cref="Place.ActedNow"/>)</summary>
+    internal void Acted()
+    {
+        if (CopyPlace is { } place) place.ActedNow = true;
+    }
+
     /// <summary>Changing map and leaving the game forget it (dying does not)</summary>
     internal void ForgetTakingPart()
     {
@@ -1936,11 +1942,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return true;
     }
 
+    private int _guildRefreshes;
+
     public async Task RefreshGuildAsync()
     {
         // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
         using var own = _scopeFactory.CreateScope();
-        Guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
+        var version = Interlocked.Increment(ref _guildRefreshes);
+        var found = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
+        // two refreshes of one member can end out of order: the one that began last has the newest read, and an older one that ends later is dropped
+        if (version != Volatile.Read(ref _guildRefreshes)) return;
+        Guild = found;
         Player.GuildId = Guild?.Id;
         SendGuildInfo();
         this.SendCharacterUpdate();
@@ -2083,19 +2095,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private bool CheckLevelUp()
     {
-        var exp = GetPoint(EPoint.EXPERIENCE);
-        var needed = GetPoint(EPoint.NEEDED_EXPERIENCE);
-
-        if (needed > 0 && exp >= needed)
+        var up = false;
+        // every level the experience pays, then all the points once (each level sent them before: n levels, n + 1 packets of 1 KB)
+        while (GetPoint(EPoint.NEEDED_EXPERIENCE) is var needed and > 0 && GetPoint(EPoint.EXPERIENCE) is var exp && exp >= needed)
         {
-            SetPoint(EPoint.EXPERIENCE, exp - needed);
-            LevelUp();
+            Player.Experience = (uint)(exp - needed); // not SetPoint: it calls CheckLevelUp, which would send the points again
+            up = true;
+            if (!LevelUp(1, send: false)) break; // at the last level: nothing to gain, nothing to loop on
+        }
 
-            if (!CheckLevelUp())
-            {
-                this.SendPoints();
-            }
-
+        if (up)
+        {
+            this.SendPoints();
             return true;
         }
 
@@ -2103,11 +2114,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return false;
     }
 
-    private void LevelUp(int level = 1)
+    /// <summary>Raises the level; <paramref name="send"/> false leaves all the points to the caller (once for several levels)</summary>
+    private bool LevelUp(int level = 1, bool send = true)
     {
         if (Player.Level + level > _experienceManager.MaxLevel)
         {
-            return;
+            return false;
         }
 
         AddPoint(EPoint.SKILL, level);
@@ -2141,8 +2153,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         RecalculateStatusPoints();
-        this.SendPoints();
+        if (send) this.SendPoints();
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
+        return true;
     }
 
     /// <summary>

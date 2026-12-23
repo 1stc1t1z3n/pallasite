@@ -101,6 +101,24 @@ public static partial class Texts
         public static readonly Text AskAgainWait = new("dungeon.ask-again-wait",
             "Alguém recusou. Espera {0} segundos antes de pedir outra vez.", "Somebody refused. Wait {0} seconds before asking again.");
 
+        public static readonly Text PrizeWaiting = new("dungeon.prize-waiting",
+            "{0} tem um prémio por receber. Faz espaço no inventário e fala com o guarda.", "{0} has a prize waiting. Make room in the bag and talk to the guard.");
+
+        public static readonly Text PrizeReminder = new("dungeon.prize-reminder",
+            "Tens um prémio de outro calabouço por receber: faz espaço no inventário e fala com o guarda dele.", "You have a prize from another dungeon waiting: make room in the bag and talk to its guard.");
+
+        public static readonly Text PrizeNoRoom = new("dungeon.prize-no-room",
+            "O prémio do calabouço espera por ti: faz espaço no inventário e fala com o guarda.", "Your dungeon prize waits: make room in the bag and talk to the guard.");
+
+        public static readonly Text PrizeGiven = new("dungeon.prize-given",
+            "Recebeste o prémio do calabouço.", "You received the dungeon prize.");
+
+        public static readonly Text PrizeCapped = new("dungeon.prize-capped",
+            "Já recebeste o prémio de hoje: só ganhas a experiência.", "You already got today's prize: you only get the experience.");
+
+        public static readonly Text PrizeOutOfDeaths = new("dungeon.prize-out-of-deaths",
+            "Sem mortes restantes: sem prémio nem experiência da vitória.", "No deaths left: no prize and no experience from the win.");
+
         public static readonly Text NotInACopy = new("dungeon.not-in-a-copy",
             "Não estás numa cópia.", "You are not in a copy.");
     }

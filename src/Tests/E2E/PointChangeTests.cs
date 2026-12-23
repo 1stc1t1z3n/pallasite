@@ -2,6 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.Game.Services;
@@ -58,5 +59,38 @@ public sealed class PointChangeTests(TestServer server) : IClassFixture<TestServ
         // matters here is that the client is told the life the server has
         var seen = await again.WaitForAsync<CharacterPoints>(null, HeadlessClient.DefaultTimeout, ct);
         seen.Points[(int)EPoint.HP].Should().Be((uint)server.Player("Ferido").Health);
+    }
+
+    /// <summary>
+    /// A kill sends the experience alone (CharacterPointChange) and not all the points: the bot's bar follows the
+    /// server's experience, kill after kill
+    /// </summary>
+    [Fact]
+    public async Task EachKill_SendsTheNewExperienceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("cacador", "Cacador", ct);
+        await using var _ = bot;
+        var player = server.Player("Cacador");
+        for (var kill = 0; kill < 3; kill++)
+        {
+            uint experience = 0;
+            await server.OnTheTickAsync(() =>
+            {
+                // a dog on no map: dies from one hit and gives its experience
+                var dog = new MonsterEntity(server.Services.GetRequiredService<IMonsterManager>(),
+                    server.Services.GetRequiredService<IDropProvider>(),
+                    server.Services.GetRequiredService<IAnimationManager>(), server.Services, player.Map!,
+                    server.Services.GetRequiredService<ILogger<TestServer>>(), TestServer.WildDog, player.PositionX + 100,
+                    player.PositionY) { Health = 1 };
+                dog.Damage(player, EDamageType.NORMAL, 10);
+                experience = player.GetPoint(EPoint.EXPERIENCE);
+            });
+
+            experience.Should().BeGreaterThan(0, "a wild dog gives experience");
+            var change = await bot.WaitForAsync<CharacterPointChange>(
+                p => p.Type == (byte)EPoint.EXPERIENCE && p.Value == (int)experience, HeadlessClient.DefaultTimeout, ct);
+            change.Vid.Should().Be(player.Vid);
+        }
     }
 }
