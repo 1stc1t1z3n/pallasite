@@ -177,7 +177,7 @@ public sealed class CostumeTests : IAsyncDisposable
         _player.AddAffect(1, EApplyType.STR, 5, 0, -1, 0, isPassive: true);
         Protos[1] = Proto(1, EItemType.COSTUME, 0, 0, limits: (ELimitType.STR, limit));
         _player.GiveHorse(30);
-        _player.GetOnHorse().Should().BeNull();
+        _player.GetOnHorse(anywhere: true).Should().BeNull();
 
         CanWear(1).Should().Be(wearable);
         _player.GetPoint(EPoint.ST).Should().Be(68u, "the horse's 63 and the 5 he wears, for the fight");

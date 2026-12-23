@@ -57,10 +57,32 @@ public abstract class Quest : IQuest
     /// <summary>What this quest does for the events of its player (<see cref="RegisterEvent"/>); read by the player's tick</summary>
     internal List<QuestEventHandler> Events { get; } = [];
 
+    /// <summary>The places this quest waits for its player to come into (<see cref="RegisterArrival"/>)</summary>
+    internal List<QuestArea> Areas { get; } = [];
+
     /// <summary>Bit per <see cref="QuestEventKind"/> this quest listens to</summary>
     internal int Listens { get; private set; }
 
     public abstract void Init();
+
+    /// <summary>
+    /// QM-08: runs <paramref name="work"/> once on the tick after <paramref name="delay"/>, for this quest's player. It stops when he leaves the game and does
+    /// not survive a restart: what has to (a seal a day later) is a saved day or time. Dispose the result to cancel it
+    /// </summary>
+    protected IDisposable After(TimeSpan delay, Action work) =>
+        Player is PlayerEntity p ? p.StartTimer(delay, work) : throw new InvalidOperationException("Timers need a player of the game");
+
+    /// <summary>
+    /// QM-08: the daily thing saved under <paramref name="flag"/> is open again: nothing is saved, or the day saved is before today (the day changes at
+    /// <c>Game:Quests:DailyResetTime</c>, 06:00 in Lisbon). A clock put back does not open it twice
+    /// </summary>
+    protected bool OpenAgain(string flag) => Player is not PlayerEntity p || p.QuestDayIsOpen(State.GetFlag(flag));
+
+    /// <summary>QM-08: saves today under <paramref name="flag"/>, for <see cref="OpenAgain"/>; in the step's own unit when called from <c>alongside</c> of <see cref="CompleteAsync"/></summary>
+    protected void MarkToday(string flag)
+    {
+        if (Player is PlayerEntity p) State.SetFlag(flag, p.QuestDay);
+    }
 
     /// <summary>
     /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
@@ -75,6 +97,75 @@ public abstract class Quest : IQuest
         ArgumentNullException.ThrowIfNull(callback);
         Events.Add(new QuestEventHandler(kind, callback, condition));
         Listens |= 1 << (int)kind;
+    }
+
+    /// <summary>
+    /// QM-07: <paramref name="callback"/> runs when the validated movement of this quest's player comes into the circle of
+    /// <paramref name="radius"/> units around (<paramref name="x"/>, <paramref name="y"/>) on <paramref name="map"/> (the map's name, the world's
+    /// coordinates). It runs once for each entering: leaving the circle and coming back runs it again. Same rules as <see cref="RegisterEvent"/>.
+    /// A step that starts and ends outside the circle does not count, whatever it crossed.
+    /// <paramref name="when"/> is the step the quest waits for it in (<c>() =&gt; State.Name == "hunting"</c>): while it is false the place is not asked for at all and counts as not entered.
+    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Only this quest hears it, whatever number other quests use
+    /// </summary>
+    protected void RegisterArrival(uint id, string map, int x, int y, int radius, Func<Task> callback, Func<bool>? when = null)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(callback);
+        ArgumentOutOfRangeException.ThrowIfLessThan(radius, 1);
+        Areas.Add(new QuestArea(id, map, x, y, radius, when));
+        RegisterEvent(QuestEventKind.Arrive, _ => callback(), e => e.Id == id && (when is null || when()));
+    }
+
+    private const byte TargetPlace = 1;
+
+    /// <summary>
+    /// QM-07: puts this quest's arrow number <paramref name="slot"/> (1 to 15; the quest's own, two quests never share a number) at a place on the player's minimap and in the world (GC 125 then GC 123).
+    /// Showing a number that is already shown sends its <c>TargetDelete</c> first: a second create with the same number would make a second entry in the client.
+    /// The coordinates are the world's. Tick only. The name is cut at 32 characters
+    /// </summary>
+    protected void ShowArrow(int slot, string name, int x, int y)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(slot, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(slot, SlotsPerQuest - 1);
+        ShowTarget(OwnNumber(slot), name, x, y);
+    }
+
+    /// <summary>The numbers of the targets the server builds: a quest's own arrows from 10000 (16 for each quest), the NPC arrows from 1000 (one for each quest)</summary>
+    private const int SlotsPerQuest = 16, OwnBase = 10_000, NpcBase = 1_000;
+
+    private int? _index;
+
+    /// <summary>The quest's place in the player's list when it first needed a number, kept: the delete always names the number that was sent</summary>
+    private int Index => _index ??= Player is PlayerEntity p ? p.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() : 0;
+
+    private int OwnNumber(int slot) => OwnBase + Index * SlotsPerQuest + slot;
+
+    private void ShowTarget(int id, string name, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (Player is not PlayerEntity { Connection: { } connection }) return;
+        if (!_shown.Add(id)) connection.Send(new TargetDelete { Id = id });
+        connection.Send(new TargetCreate { Id = id, Name = name.Length > 32 ? name[..32] : name, Type = TargetPlace });
+        connection.Send(new TargetUpdate { Id = id, X = x, Y = y });
+    }
+
+    /// <summary>QM-07: takes this quest's arrow number <paramref name="slot"/> away (GC 124)</summary>
+    protected void HideArrow(int slot) => HideTarget(OwnNumber(slot));
+
+    private void HideTarget(int id)
+    {
+        if (Player is PlayerEntity { Connection: { } connection } && _shown.Remove(id)) connection.Send(new TargetDelete { Id = id });
+    }
+
+    private readonly HashSet<int> _shown = [];
+
+    /// <summary>At login and after a warp the client has forgotten every target: nothing counts as shown, so nothing is deleted and the arrow is sent again</summary>
+    internal void ForgetArrows()
+    {
+        _shown.Clear();
+        _arrowNpc = null;
+        _arrowMap = null; // the NPC is looked for again
+        foreach (var area in Areas) area.Inside = false; // a warp: standing in a place on arriving counts as entering it
     }
 
     /// <summary>NPC click event for this quest's player only</summary>
@@ -217,6 +308,42 @@ public abstract class Quest : IQuest
     internal void SendLetter()
     {
         if (Player is PlayerEntity { QuestStepsAsked: true } asked) asked.QuestStepsDirty = true;
+        SendLetterLine();
+        SendArrow();
+    }
+
+    /// <summary>
+    /// QM-07: the number of the NPC this quest's player should go to in the step he is in, or null for none. The arrow follows it
+    /// (<see cref="SendArrow"/>); an NPC that is not on the player's map has no arrow
+    /// </summary>
+    protected virtual uint? ArrowNpc => null;
+
+    private uint? _arrowNpc, _arrowWanted;
+    private IMap? _arrowMap;
+
+    /// <summary>The arrow of this quest (its target number is the quest's place in the player's list) on the NPC of <see cref="ArrowNpc"/>: put, moved or taken away. Tick only</summary>
+    private void SendArrow()
+    {
+        if (Player is not PlayerEntity { Connection: { } connection, Map: { } map } player) return;
+        var wanted = ArrowNpc;
+        // the map is walked only when the step changes or he came to another map (or logged in): not on each counted kill
+        if (wanted == _arrowWanted && ReferenceEquals(map, _arrowMap)) return;
+        _arrowWanted = wanted;
+        _arrowMap = map;
+        MonsterEntity? npc = null;
+        if (wanted is { } id)
+            foreach (var entity in map.Entities)
+                if (entity is MonsterEntity m && m.Proto.Id == id) { npc = m; break; }
+
+        var found = npc is null ? null : wanted;
+        var target = NpcBase + Index;
+        if (_arrowNpc is not null) HideTarget(target);
+        _arrowNpc = found;
+        if (npc is not null) ShowTarget(target, npc.Proto.TranslatedName, npc.PositionX, npc.PositionY);
+    }
+
+    private void SendLetterLine()
+    {
         if (Player is not PlayerEntity { Connection: { } connection } player || Files is null) return;
         var show = HasLetter && Files.Find(State.QuestId, "title") is not null;
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);

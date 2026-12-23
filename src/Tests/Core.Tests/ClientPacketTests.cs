@@ -152,6 +152,15 @@ public class ClientPacketTests
         ["QuestStepsAsk"] = new(new QuestStepsAsk(), "ED 00"),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
+        // ---- the arrow and the places of a quest (QM-07; TargetUpdate is 14 bytes, the last one reserved)
+        ["TargetCreate (place)"] = new(new TargetCreate { Id = 0x01020304, Name = "Ana", Type = TargetCreate.Place },
+            "7D 04 03 02 01 41 6E 61 z30 00 00 00 00 01", false),
+        ["TargetCreate (character)"] = new(new TargetCreate { Id = 5, Name = "Guard", Vid = 0x0A0B0C0D, Type = TargetCreate.Character },
+            "7D 05 00 00 00 47 75 61 72 64 z28 0D 0C 0B 0A 02", false),
+        ["TargetUpdate"] = new(new TargetUpdate { Id = 5, X = 0x01020304, Y = 0x0A0B0C0D },
+            "7B 05 00 00 00 04 03 02 01 0D 0C 0B 0A 00", false),
+        ["TargetDelete"] = new(new TargetDelete { Id = 0x01020304 }, "7C 04 03 02 01", false),
+
         // ---- private shops (S2-62)
         ["MyShopBuild"] = new(new MyShopBuild { Sign = "Shop", Days = 1, Items = TwoItems() },
             "37 53 68 6F 70 z29 02 01 " +

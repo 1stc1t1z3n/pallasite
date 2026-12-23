@@ -28,6 +28,18 @@ public class ServerFlagsTests(TestDatabases databases) : IAsyncLifetime
     private readonly WriteFailures _writeFailures = new();
     private WriteBehindQueue _queue = null!;
 
+    [Fact]
+    public async Task ATableThatCannotBeRead_StopsTheStart_WithAClearWordAsync()
+    {
+        var broken = Substitute.For<IGameFlagRepository>();
+        broken.GetAllAsync(Arg.Any<CancellationToken>()).Returns<Dictionary<string, long>>(_ => throw new InvalidOperationException("no such table: GameFlags"));
+        await using var services = new ServiceCollection().AddSingleton(broken).BuildServiceProvider();
+
+        var load = async () => await new ServerFlags(services.GetRequiredService<IServiceScopeFactory>()).LoadAsync(TestContext.Current.CancellationToken);
+
+        (await load.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("server flags could not be read");
+    }
+
     public async ValueTask InitializeAsync()
     {
         var provider = TestDatabases.CurrentProvider;
