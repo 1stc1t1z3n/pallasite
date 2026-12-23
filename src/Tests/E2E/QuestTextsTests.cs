@@ -36,15 +36,21 @@ public sealed class QuestTextsTests
 
         private async Task AskAsync()
         {
-            try
+            var refused = 0;
+            foreach (var bad in new[] { "a;b", "a|b", "a]b" })
             {
-                await ChoiceAsync(false, "ok", "a;b");
+                try
+                {
+                    await ChoiceAsync(false, "ok", bad);
+                }
+                catch (ArgumentException)
+                {
+                    refused++;
+                }
             }
-            catch (ArgumentException)
-            {
-                Text("refused");
-                Done();
-            }
+
+            Text($"refused {refused}");
+            Done();
         }
     }
 
@@ -64,8 +70,9 @@ public sealed class QuestTextsTests
         await bot.SendAsync(new ClickNpc { Vid = npc.Vid }, ct);
 
         var script = await bot.WaitForAsync<QuestScript>(_ => true, HeadlessClient.DefaultTimeout, ct);
-        Assert.Contains("refused", script.Source, StringComparison.Ordinal);
+        Assert.Contains("refused 3", script.Source, StringComparison.Ordinal);
         Assert.DoesNotContain("a;b", script.Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("a]b", script.Source, StringComparison.Ordinal);
     }
 
     [Fact]

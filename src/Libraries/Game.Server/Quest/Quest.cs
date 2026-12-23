@@ -37,6 +37,23 @@ public abstract class Quest : IQuest
     internal List<GameEventManager.NpcClickEvent> NpcClickEvents { get; } = [];
     internal List<GameEventManager.NpcGiveEvent> NpcGiveEvents { get; } = [];
 
+    /// <summary>The quest drops of this quest (<see cref="RegisterDrop"/>); read when a monster of its player dies</summary>
+    internal List<QuestDrop> Drops { get; } = [];
+
+    /// <summary>
+    /// QM-05: <paramref name="monster"/> (a proto id) drops <paramref name="item"/> with <paramref name="percent"/> % (0 to 100), for the player of
+    /// this quest only, owned by him like any drop of his kill, while <paramref name="when"/> says the step is active (null: always) and he holds
+    /// fewer than <paramref name="max"/> of the item. Nothing drops from a monster that was called or gives no loot (anybody could make it
+    /// happen at will). The roll uses the server's random
+    /// </summary>
+    protected void RegisterDrop(uint monster, uint item, double percent, int max, Func<bool>? when = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(percent);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100);
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
+        Drops.Add(new QuestDrop(monster, item, percent, max, when));
+    }
+
     /// <summary>What this quest does for the events of its player (<see cref="RegisterEvent"/>); read by the player's tick</summary>
     internal List<QuestEventHandler> Events { get; } = [];
 
@@ -62,10 +79,10 @@ public abstract class Quest : IQuest
 
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
-        Func<IPlayerEntity, bool>? condition = null) =>
+        Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null) =>
         NpcClickEvents.Add(new GameEventManager.NpcClickEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label
         });
 
     /// <summary>NPC give event for this quest's player only; the count is how many of the stack were given</summary>
@@ -180,7 +197,7 @@ public abstract class Quest : IQuest
     protected void Text<T0, T1>(Pallasite.API.Text text, T0 arg0, T1 arg1)
     {
         ArgumentNullException.ThrowIfNull(text);
-        Text(text.Format(Player.Language, arg0, arg1));
+        Text(text.Format(Player.Language, QuestTexts.Arg(arg0, Player.Language), QuestTexts.Arg(arg1, Player.Language)));
     }
 
     /// <summary>A text in the player's language, for a page or a choice</summary>
@@ -193,7 +210,7 @@ public abstract class Quest : IQuest
     protected string Say<T0>(Pallasite.API.Text text, T0 arg0)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Format(Player.Language, arg0);
+        return text.Format(Player.Language, QuestTexts.Arg(arg0, Player.Language));
     }
 
     /// <summary>
@@ -238,8 +255,8 @@ public abstract class Quest : IQuest
         // not an assertion, and before anything is written: in Release too, an option with a mark would split the script into another option
         foreach (var option in options)
         {
-            if (option.Contains(';') || option.Contains('|'))
-                throw new ArgumentException("An option of a choice has ; or |, the marks of the script", nameof(options));
+            if (option.AsSpan().IndexOfAny(";|]") >= 0)
+                throw new ArgumentException("An option of a choice has ; | or ], the marks of the script", nameof(options));
         }
 
         _currentChoiceTask?.TrySetCanceled();

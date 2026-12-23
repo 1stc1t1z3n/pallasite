@@ -91,6 +91,18 @@ Section: `Game:Rates`
 |`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
 |`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
 
+### Death
+
+Section: `Game:Death`. The experience a death by a monster takes when the character restarts on the spot (design: `docs/design/game-loop-and-balance.md`, 2.5). Never taken: in the city, by a player, in a duel, a guild war or a match, below `MinLevel`, at the top level. The effect 511 (the item that gives it is used from the bag) spares one loss and is used up only then. Leaving the game dead counts as restarting on the spot.
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes experience|
+|`OneIn`|`int`|`3`|`false`|`3`|One death in this many takes experience. 1 to 1000|
+|`SharePercent`|`int`|`3`|`false`|`3`|The share of the experience the next level needs that is lost. 0 to 100|
+|`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
+|`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
+
 ### Sash
 
 Section: `Game:Sash`
@@ -248,6 +260,21 @@ Section: `Game:Dungeons`
 |`RefusalWaitSeconds`|`int`|`30`|`false`|`30`|seconds a leader waits to ask again after a member refused. 0 to 600|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
+
+### NewCharacter
+
+What a character is given when it is created. It is written in the same transaction as the character: either both exist or neither does.
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`false`|`false`: a new character starts with nothing. The `appsettings.json` of the game server and of `Single` turn it on with the classic kit|
+|`Gold`|`uint`|`0`|yang at the start, up to 2000000000. Yang can be traded, so it is the one thing an alternative account can hand to a main one: keep it small|
+|`StatusPoints`, `SkillPoints`|`byte`|`0`|points to spend at level 1|
+|`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed, or has an empty list, gets nothing. At most 20 items a class. The configuration merges lists by index across files, so a realm that overrides a class in a second file must write the whole list of that class|
+
+The shipped kit is the first weapon and the first body armour of each class, worn (the shaman's is the fan). A vnum that the item table does not have is skipped and logged when the character is made. A worn item has to fit its place by the rules of the game (the place, level 1 and the stats of the class); if not it goes into the bag with a line in the log, and a count above 1 on an item that does not stack is written as 1, also with a line. The character list shows the worn armour from the start. The level 1 stats are the class's own and do not change.
+
+Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or turn `Enabled` off.
 
 ### Respawn
 

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using Game.Benchmarks.Benchmarks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Game.Benchmarks;
 
@@ -82,7 +84,61 @@ internal static class GcProbe
         return 0;
     }
 
-    public static Task<int> RunAsync(string[] args) => args is ["sync", ..] ? SyncAsync() : Task.FromResult(Run(args));
+    public static Task<int> RunAsync(string[] args) =>
+        args is ["sync", ..] ? SyncAsync() : args is ["ctx", ..] ? ContextAsync() : Task.FromResult(Run(args));
+
+    /// <summary>
+    /// `gcprobe ctx`: what a database context costs: a scope that resolves the market's repository (no query), the same with one trivial query (the database's
+    /// clock), and the same query on a context that is kept, 300 times each, on the database of the environment.
+    /// </summary>
+    private static async Task<int> ContextAsync()
+    {
+        using var bench = new MarketTickBenchmark { Mode = MarketTickBenchmark.Load.Idle, Listings = 100 };
+        bench.GlobalSetup();
+        var scopes = bench.World.Get<IServiceScopeFactory>();
+        const int Rounds = 300;
+
+        async Task OneAsync(string name, Func<Task> body)
+        {
+            for (var i = 0; i < 20; i++) await body();
+            var a = GC.GetTotalAllocatedBytes(true);
+            var t0 = Stopwatch.GetTimestamp();
+            for (var i = 0; i < Rounds; i++) await body();
+            var ms = Stopwatch.GetElapsedTime(t0).TotalMilliseconds / Rounds;
+            Console.WriteLine($"CTXPROBE {name,-34}: {ms:F2} ms, {(GC.GetTotalAllocatedBytes(true) - a) / 1024d / Rounds:F0} KB each");
+        }
+
+        if (Environment.GetEnvironmentVariable("PALLASITE_BENCH_MYSQL") is { Length: > 0 } cs)
+            await OneAsync("open a pooled connection + SELECT VERSION", async () =>
+            {
+                await using var connection = new MySqlConnector.MySqlConnection(cs);
+                await connection.OpenAsync();
+                await using var command = new MySqlConnector.MySqlCommand("SELECT VERSION()", connection);
+                _ = await command.ExecuteScalarAsync();
+            });
+
+        await OneAsync("scope + resolve the repository", () =>
+        {
+            using var scope = scopes.CreateScope();
+            _ = scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>();
+            return Task.CompletedTask;
+        });
+        await OneAsync("scope + repository + one query", async () =>
+        {
+            using var scope = scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>().NowAsync();
+        });
+        await OneAsync("scope + repository + find by number", async () =>
+        {
+            using var scope = scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>().FindAsync(1);
+        });
+        using var kept = scopes.CreateScope();
+        var keptRepo = kept.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>();
+        await OneAsync("kept context + one query", () => keptRepo.NowAsync());
+        await OneAsync("kept context + find by number", () => keptRepo.FindAsync(1));
+        return 0;
+    }
 
     private static int Run(string[] args)
     {
@@ -101,13 +157,17 @@ internal static class GcProbe
                 mobs.GlobalSetup();
                 (step, world) = (mobs.MobCrowdAttack_Tick, mobs);
                 break;
-            case "market":
-                var market = new MarketTickBenchmark { Mode = MarketTickBenchmark.Load.Full, Listings = 20_000 };
+            case "market" or "marketoff" or "marketidle" or "marketsearch":
+                var market = new MarketTickBenchmark
+                {
+                    Mode = args[0] switch { "marketoff" => MarketTickBenchmark.Load.Off, "marketidle" => MarketTickBenchmark.Load.Idle, "marketsearch" => MarketTickBenchmark.Load.Search, _ => MarketTickBenchmark.Load.Full },
+                    Listings = 20_000,
+                };
                 market.GlobalSetup();
                 (step, world) = (market.MarketTick, market);
                 break;
             default:
-                Console.WriteLine("gcprobe <crowd|mobcrowd|market> [seconds]");
+                Console.WriteLine("gcprobe <crowd|mobcrowd|market|marketoff|marketidle|marketsearch> [seconds]");
                 return 1;
         }
 
@@ -116,6 +176,7 @@ internal static class GcProbe
         GC.Collect();
         Thread.Sleep(500); // the events of that collection arrive late
         pauses.Clear();
+        var allocated = GC.GetTotalAllocatedBytes();
         var before = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration());
         var times = new double[seconds * 100];
         var next = Stopwatch.GetTimestamp();
@@ -140,7 +201,7 @@ internal static class GcProbe
         Console.WriteLine($"GCPROBE {args[0]} {seconds}s tick us: mean {times.Average():F0} p50 {P(times, .5):F0} p99 {P(times, .99):F0} p99.9 {P(times, .999):F0} max {times[^1]:F0} | " +
                           $"GCs {GC.CollectionCount(0) - before.Item1}/{GC.CollectionCount(1) - before.Item2}/{GC.CollectionCount(2) - before.Item3}, pauses {list.Count} " +
                           $"total {spent.TotalMilliseconds:F0} ms p99 {P([.. list], .99):F1} longest {(list.Count == 0 ? 0 : list[^1]):F1} ms | " +
-                          $"heap {info.HeapSizeBytes / mb:F0} MB committed {info.TotalCommittedBytes / mb:F0} MB workingset {me.WorkingSet64 / mb:F0} MB peak {me.PeakWorkingSet64 / mb:F0} MB private {me.PrivateMemorySize64 / mb:F0} MB");
+                          $"allocated {(GC.GetTotalAllocatedBytes() - allocated) / 1024 / 1024d / seconds:F1} MB/s, heap {info.HeapSizeBytes / mb:F0} MB committed {info.TotalCommittedBytes / mb:F0} MB workingset {me.WorkingSet64 / mb:F0} MB peak {me.PeakWorkingSet64 / mb:F0} MB private {me.PrivateMemorySize64 / mb:F0} MB");
         world.Dispose();
         return 0;
     }
