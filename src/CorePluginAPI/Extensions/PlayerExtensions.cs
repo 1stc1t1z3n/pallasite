@@ -182,7 +182,8 @@ public static class PlayerExtensions
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
                 PvpMode = player.PvpMode,
-                Parts = player.Parts()
+                Parts = player.Parts(),
+                MountVnum = player.MountVnum
             });
         }
 
@@ -199,7 +200,8 @@ public static class PlayerExtensions
                 RankPoints = player.ShownAlignment(),
                 State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
                 PvpMode = player.PvpMode,
-                Level = player.Player.Level
+                Level = player.Player.Level,
+                MountVnum = player.MountVnum
             };
 
             player.Connection.Send(packet);

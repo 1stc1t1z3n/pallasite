@@ -78,6 +78,7 @@ public static class ServiceExtensions
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
             .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
+            .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
             .ValidateOnStart();

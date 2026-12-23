@@ -578,3 +578,7 @@ Not breaking: `ISkillManager.GetMonsterSkill(int number)` and `IAnimationManager
 ## Points of the arena (AR-07)
 
 Breaking only for a plugin compiled against the old contract (the constructors have one more optional parameter; the source compiles as it is): `MatchEnded` has a new last parameter `Fought` (default `true`: false when the match ended before the first round began), and `MatchStartResult` has a new last parameter `Number` (default 0: the number of the match that started, the one `MatchEnded` carries). A plugin that only reads them is not affected: recompile it.
+
+## The horse (piece 2a)
+
+`IPlayerEntity` gained `uint MountVnum { get; }` (the horse the player rides, 0 on foot). A class that implements `IPlayerEntity` outside the server must add it; `PlayerData` gained the `Horse...` members (new, with defaults).
