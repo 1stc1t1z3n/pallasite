@@ -798,7 +798,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var settings = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions();
         var level = (byte)GetPoint(EPoint.LEVEL);
         var needed = _experienceManager.GetNeededExperience(level);
-        if (!settings.Enabled || level < settings.MinLevel || needed == 0) return; // no level to lose experience of: no word either
+        if (!settings.Enabled || level < settings.MinLevel) return;
+        if (needed == 0) return; // the highest level: no level to lose experience of, and no word either
         var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
         var before = GetPoint(EPoint.EXPERIENCE);
 #pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
@@ -821,6 +822,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!tell) return;
         this.SendPointChange(EPoint.EXPERIENCE, (long)GetPoint(EPoint.EXPERIENCE) - before);
         this.SendText(Texts.Combat.DeathLost, lost);
+    }
+
+    /// <summary>
+    /// A duel with someone who is on this map and in sight: a duel kept open by two accounts, with the partner somewhere else, spares nothing
+    /// </summary>
+    private bool DuelsInSight()
+    {
+        foreach (var entity in NearbyEntities)
+        {
+            if (entity is PlayerEntity other && other != this && _pvp.InDuel(this, other)) return true;
+        }
+
+        return false;
     }
 
     internal static readonly TimeSpan SafeZoneNoticeInterval = TimeSpan.FromSeconds(3);
@@ -861,7 +875,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         else if (!wasDead && Dead)
         {
             // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
-            _lossDue = !_pvp.IsDueling(this) && !_pvp.InWar(this) && !_pvp.InMatch(this);
+            _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this);
         }
 
         return dealt;
@@ -3591,7 +3605,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public override void OnDespawn()
     {
         CurrentQuest?.Cancel(); // nobody is left to answer the dialog
-        if (Dead && WarpTo is null) SettleDeathLoss(tell: false); // leaving the game dead counts as restarting on the spot
         ClearAffects();
         Shop?.Close(this); // logout, lost connection and map change (warp) all end here
         Storage.Close(this, notify: false);
@@ -3604,6 +3617,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task OnDespawnAsync()
     {
+        // leaving the game dead counts as restarting on the spot; before the save, so that it writes the experience and the effect used up
+        if (Dead && WarpTo is null) SettleDeathLoss(tell: false);
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();

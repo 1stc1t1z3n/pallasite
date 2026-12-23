@@ -329,7 +329,6 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
-/// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
 /// <summary>The loss of experience at a death by a monster, when the character restarts on the spot</summary>
 public class DeathOptions
 {
@@ -361,6 +360,7 @@ public class DeathOptions
     }
 }
 
+/// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
 public class RestartOptions
 {
     /// <summary>Seconds after the death before "restart here"</summary>

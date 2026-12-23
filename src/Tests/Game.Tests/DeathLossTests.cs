@@ -1,9 +1,12 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.Game.Persistence;
 using NSubstitute;
 using Pallasite.API;
 using Pallasite.Game.GuildWars;
 using Microsoft.Extensions.Options;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
@@ -57,7 +60,7 @@ public sealed class DeathLossTests
 
     private static async Task<(TickWorld World, PlayerEntity Player, MonsterEntity Mob, FakeConnectionLike Packets)> StandAsync(int level = 30, uint experience = 500_000)
     {
-        var world = new TickWorld(mobs: 1, players: 1);
+        var world = new TickWorld(mobs: 1, players: 1, firstPlayerId: 7);
         await ((Pallasite.API.ILoadable)world.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var options = world.Get<IOptions<GameOptions>>().Value;
         options.Restart.HereSeconds = 0;
@@ -74,6 +77,21 @@ public sealed class DeathLossTests
     {
         public IEnumerable<CharacterPointChange> Changes => Connection.Packets!.OfType<CharacterPointChange>().Where(p => p.Type == (byte)EPoint.EXPERIENCE);
         public bool Told(string start) => Connection.Packets!.OfType<ChatOutcoming>().Any(c => c.Message.StartsWith(start, StringComparison.Ordinal));
+    }
+
+    /// <summary>The row the character has before the logout, as the database has it after a login</summary>
+    private static async Task RowAsync(TickWorld world, PlayerEntity player, CancellationToken ct)
+    {
+        await using var scope = world.Get<IServiceProvider>().CreateAsyncScope();
+        var data = player.Player;
+        scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.Add(new Pallasite.Game.Persistence.Entities.Player
+        {
+            Id = data.Id, AccountId = data.AccountId, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow, Empire = EEmpire.SHINSOO,
+            PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = data.Level, Experience = data.Experience, Gold = 0, St = 0, Ht = 0, Dx = 0, Iq = 0,
+            PositionX = data.PositionX, PositionY = data.PositionY, Health = 100, Mana = 100, Stamina = 100, BodyPart = 0, HairPart = 0,
+            Name = data.Name, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0,
+        });
+        await scope.ServiceProvider.GetRequiredService<GameDbContext>().SaveChangesAsync(ct);
     }
 
     private static void KillByMonster(TickWorld world, PlayerEntity player, MonsterEntity mob)
@@ -154,18 +172,87 @@ public sealed class DeathLossTests
         victim.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
     }
 
+    /// <summary>Dead and moved without a restart: the ways a player goes by his own will (portals, teleporters, and the scrolls that go through the same questions) refuse a dead one</summary>
     [Fact]
-    public async Task LeavingTheGameDead_CountsAsARestartOnTheSpotAsync()
+    public async Task ADeadPlayer_IsRefusedByEveryWayOfTravellingAsync()
     {
         var (world, player, mob, _) = await StandAsync();
         using var _w = world;
         KillByMonster(world, player, mob);
 
-#pragma warning disable VSTHRD103, CA1849 // the tick's own despawn: the rows are written by the async one
-        player.OnDespawn();
-#pragma warning restore VSTHRD103, CA1849
+        player.WhyNotTravel().Should().NotBeNull("dead: no way of going anywhere but the restart");
+        player.TryTravel(player.PositionX + 100, player.PositionY).Should().BeFalse();
+        player.Dead.Should().BeTrue();
+    }
 
-        player.Player.Experience.Should().BeLessThan(500_000);
+    /// <summary>A duel spares the loss only when the partner is in sight: a duel left open with someone elsewhere makes no hunt free</summary>
+    [Theory]
+    [InlineData(true, 500_000u)]
+    [InlineData(false, 0u)] // 0: less than he had
+    public async Task ADuel_SparesTheLossOnlyWithThePartnerInSightAsync(bool inSight, uint expected)
+    {
+        var world = new TickWorld(mobs: 1, players: 2, firstPlayerId: 7);
+        using var _w = world;
+        await ((Pallasite.API.ILoadable)world.Get<IExperienceManager>()).LoadAsync(TestContext.Current.CancellationToken);
+        world.Get<IOptions<GameOptions>>().Value.Death.OneIn = 1;
+        world.Get<IOptions<GameOptions>>().Value.Restart.HereSeconds = 0;
+        var (victim, partner) = (world.Players[0], world.Players[1]);
+        victim.Player.Level = 30;
+        victim.Player.Experience = 500_000;
+        world.Tick(10);
+        var pvp = world.Get<PvpManager>();
+        pvp.Request(victim, partner);
+        pvp.Request(partner, victim);
+        pvp.InDuel(victim, partner).Should().BeTrue();
+        if (!inSight)
+        {
+            partner.PlaceAt(victim.PositionX + 2_000_000, victim.PositionY);
+            world.Tick(10);
+            victim.NearbyEntities.Should().NotContain(e => e == partner, "out of sight");
+        }
+
+        KillByMonster(world, victim, world.Monsters[0]);
+        victim.Respawn(town: false);
+
+        if (inSight) victim.GetPoint(EPoint.EXPERIENCE).Should().Be(expected);
+        else victim.GetPoint(EPoint.EXPERIENCE).Should().BeLessThan(500_000);
+    }
+
+    [Fact]
+    public async Task LeavingTheGameDead_TheEffectIsUsedUpBeforeTheSave_AndTheExperienceIsWholeAsync()
+    {
+        var (world, player, mob, _) = await StandAsync();
+        using var _w = world;
+        var ct = TestContext.Current.CancellationToken;
+        player.AddAffect(PlayerEntity.NoDeathLossAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true);
+        await RowAsync(world, player, ct);
+        KillByMonster(world, player, mob);
+
+        // the save of the logout: OnDespawnAsync alone, so that what the entity holds after it is what it wrote (the map's despawn comes later)
+        await player.OnDespawnAsync();
+
+        player.AffectsToSave().Should().NotContain(a => a.Type == PlayerEntity.NoDeathLossAffect, "used up by the loss it spared, before it was written");
+        await using var scope = world.Get<IServiceProvider>().CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking()
+            .SingleAsync(p => p.Id == player.Player.Id, ct)).Experience.Should().Be(500_000);
+    }
+
+    [Fact]
+    public async Task LeavingTheGameDead_WithNoEffect_TheSaveHasTheLowerExperienceAsync()
+    {
+        var (world, player, mob, _) = await StandAsync();
+        using var _w = world;
+        var ct = TestContext.Current.CancellationToken;
+        var lost = (uint)((long)player.GetPoint(EPoint.NEEDED_EXPERIENCE) * 3 / 100);
+        await RowAsync(world, player, ct);
+        KillByMonster(world, player, mob);
+
+        await world.World.DespawnPlayerAsync(player);
+        await world.Get<WriteBehindQueue>().FlushAsync();
+
+        await using var scope = world.Get<IServiceProvider>().CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking()
+            .SingleAsync(p => p.Id == player.Player.Id, ct)).Experience.Should().Be(500_000 - lost);
     }
 
     [Fact]
