@@ -976,6 +976,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
     private TimeSpan _throwAt = TimeSpan.MaxValue;
 
+    /// <summary>When the called horse starves, on the player's clock: one event, not a count on the tick</summary>
+    private TimeSpan _horseDiesAt = TimeSpan.MaxValue;
+
     private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
 
     /// <summary>The client's key: gets off, unless he got on a moment ago. Why not: null if he did</summary>
@@ -1025,6 +1028,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
         };
         CalledHorse = horse;
+        HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
+        _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
         Map.SpawnEntity(horse);
         this.SendText(Texts.Horse.Came);
         return null;
@@ -1035,6 +1040,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (CalledHorse is not { } horse) return;
         CalledHorse = null;
+        _horseDiesAt = TimeSpan.MaxValue;
+        if (MountVnum == 0) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse, riding: false); // home: the bars as they are, no time counts there
         horse.Map?.DespawnEntity(horse);
     }
 
@@ -2734,6 +2741,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
             if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            else if (HitClock >= _horseDiesAt)
+            {
+                var starved = HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0;
+                DismissHorse();
+                if (starved) this.SendText(Texts.Horse.Died);
+            }
             else called.Follow(HitClock, ctx.Timestamp);
         }
 

@@ -21,7 +21,7 @@ public static partial class Texts
 
         public static readonly Text NotInTheSaddle = new("horse.not-in-the-saddle", "Não podes fazer isso a cavalo.", "You cannot do that on horseback.");
 
-        public static readonly Text Died = new("horse.died", "O teu cavalo morreu de cansaço.", "Your horse died of exhaustion.");
+        public static readonly Text Died = new("horse.died", "O teu cavalo morreu de fome.", "Your horse died of hunger.");
 
         public static readonly Text NotHere = new("horse.not-here", "Não podes montar numa masmorra nem num combate de arena.", "You cannot ride in a dungeon or an arena match.");
 
@@ -56,6 +56,24 @@ public static partial class Texts
         public static readonly Text TicketHeld = new("horse.ticket.held", "Já alugaste um cavalo: restam {0} minuto(s). Não pagas outra vez.", "You have hired a horse already: {0} minute(s) left. You do not pay again.");
 
         public static readonly Text TicketEnded = new("horse.ticket.ended", "O bilhete acabou e o cavalo voltou para a cavalariça.", "Your ticket has run out and the horse went back to the stable.");
+
+        public static readonly Text Fed = new("horse.fed", "O teu cavalo comeu.", "Your horse ate.");
+
+        public static readonly Text WrongFood = new("horse.wrong-food", "Esta comida não serve ao teu cavalo.", "This food does not suit your horse.");
+
+        public static readonly Text NotHungry = new("horse.not-hungry", "O teu cavalo não tem fome.", "Your horse is not hungry.");
+
+        public static readonly Text NoFood = new("horse.no-food", "Não tens comida para o teu cavalo.", "You have no food for your horse.");
+
+        public static readonly Text NotDead = new("horse.not-dead", "O teu cavalo está vivo.", "Your horse is alive.");
+
+        public static readonly Text NoHerb = new("horse.no-herb", "Falta-te a erva certa para o teu cavalo.", "You lack the right herb for your horse.");
+
+        public static readonly Text Revived = new("horse.revived", "O teu cavalo voltou à vida.", "Your horse is back to life.");
+
+        public static readonly Text HerbAtStable = new("horse.herb-at-stable", "Entrega a erva ao Rapaz do Estábulo.", "Give the herb to the Stable Boy.");
+
+        public static readonly Text StableRevive = new("horse.stable.revive", "Reviver o meu cavalo", "Revive my horse");
 
         public static readonly Text StableHello = new("horse.stable.hello", "Bem-vindo à cavalariça! Alugo cavalos por {0} minutos, a partir do nível {1}.", "Welcome to the stable! I hire out horses for {0} minutes, from level {1}.");
 

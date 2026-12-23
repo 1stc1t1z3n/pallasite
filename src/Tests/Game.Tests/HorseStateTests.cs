@@ -679,4 +679,72 @@ public sealed class HorseStateTests : IDisposable
         p.MountVnum.Should().NotBe(0u);
         p.CalledHorse.Should().BeNull("under him now");
     }
+
+    [Fact]
+    public void AFood_GivesBackOnePoint_AndStartsTheHoursAgain_ButNotToADeadOrAFullHorse()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions();
+        var now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var p = new Pallasite.API.Core.Models.PlayerData { HorseLevel = 5, HorseHealth = 3, HorseOutMs = 5 * 3_600_000 };
+        HorseRules.Health(p, now, o).Should().Be(3);
+
+        HorseRules.Feed(p, now, o).Should().BeTrue();
+        HorseRules.Health(p, now, o).Should().Be(4);
+        p.HorseOutMs.Should().Be(0, "the six hours start again");
+
+        HorseRules.Feed(p, now, o).Should().BeTrue("4 of 8 points is not full yet");
+    }
+
+    [Fact]
+    public void AHorseAtFullHealth_AndADeadOne_RefuseFood_AndOnlyTheHerbOfItsKindRevives()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions();
+        var now = new DateTime(2030, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var full = new Pallasite.API.Core.Models.PlayerData { HorseLevel = 5, HorseHealth = HorseRules.MaxHealth(5) };
+        HorseRules.Feed(full, now, o).Should().BeFalse();
+
+        var dead = new Pallasite.API.Core.Models.PlayerData { HorseLevel = 15, HorseHealth = 0 };
+        HorseRules.Feed(dead, now, o).Should().BeFalse("only the herb brings it back");
+        HorseRules.Revive(dead);
+        HorseRules.Health(dead, now, o).Should().Be(HorseRules.MaxHealth(15));
+        dead.HorseStamina.Should().Be(HorseRules.Full);
+
+        (HorseRules.FoodOf(5), HorseRules.FoodOf(15), HorseRules.FoodOf(30)).Should().Be((50054u, 50055u, 50056u));
+        (HorseRules.HerbOf(5), HorseRules.HerbOf(15), HorseRules.HerbOf(30)).Should().Be((50057u, 50058u, 50059u));
+    }
+
+    [Fact]
+    public async Task TheWrongFood_IsRefused_AndTheKeyWithNoFoodSaysSoAsync()
+    {
+        var p = Caller(5, 500, 731); // a beginner's horse: the hay is its food
+        p.Player.HorseHealth = 3;
+        var carrot = new Pallasite.API.Core.Models.ItemInstance { ItemId = 50055, Count = 1 };
+        (await p.FeedHorseAsync(carrot)).Should().Be(Texts.Horse.WrongFood);
+        (await p.FeedHorseAsync(null)).Should().Be(Texts.Horse.NoFood);
+
+        p.Player.HorseHealth = HorseRules.MaxHealth(5);
+        (await p.FeedHorseAsync(null)).Should().Be(Texts.Horse.NotHungry);
+    }
+
+    [Fact]
+    public void TheCalledHorse_StarvesWhenItsHoursRunOut_AndGoesHome()
+    {
+        var p = Caller(5, 500, 732);
+        p.Player.HorseHealth = 1;
+        p.Player.HorseOutMs = 6 * 3_600_000 - 60_000; // a minute of life left
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromSeconds(30));
+        _tick.Tick();
+        p.CalledHorse.Should().NotBeNull();
+
+        clock.Advance(TimeSpan.FromSeconds(31));
+        _tick.Tick();
+
+        p.CalledHorse.Should().BeNull();
+        Said(p, Texts.Horse.Died).Should().BeTrue();
+        p.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.Dead);
+    }
 }
