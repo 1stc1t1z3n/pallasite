@@ -449,6 +449,14 @@ handovers at the same instant only deduct once.
 2. "Joined a group" event (or is already in a group of 2 or more).
 3. Kill 1× Metin do Combate (8002) with the group: counts for all group members on the same map within
    5,000 units of the stone when it is destroyed and who have this step active.
+   **No queue.** A map has only two of these stones, so the stone is not kept for one group: when it falls, the kill
+   counts for the killer's group and for every other group (and player) that hit it and is within 5,000 units. Each
+   one still needs a group of 2 or more at that moment, because the lesson is the group, not the stone. Groups can
+   fight at the same stone together; nobody waits for it to respawn. To be told of the kill, a group (all its members
+   together) or a player alone must have taken at least 5 % of the stone's life (`StoneShareMinimumPercent`): one hit from
+   the side must not be enough to be told of a metin that others destroyed. The group's second member must be online,
+   alive, near the stone and taking part (he has hit it lately); one who is away, far or idle does not make a group. One
+   metin counts once for a group, however many of its members hit it. (Metin 8003 is level 15: it does not count.)
 4. Click on the Capitão: dialog B and reward.
 
 **Dialogs.**
@@ -477,7 +485,7 @@ do que és capaz frente a outra pessoa.
 class: Guerreiro 11210 Armadura de Ferro+0, Ninja 11410 Quimono Marfim+0, Sura 11610 Armadura
 Tempestade+0, Xamã 11810 Robe Turquesa+0.
 
-**Failure and repetition.** Alone, the stone does not count. If the group breaks up before the stone falls, it does not
+**Failure and repetition.** Alone, the stone does not count (a player alone who hits a stone that other groups destroy gets nothing). If the group breaks up before the stone falls, it does not
 count for anyone. With few people online (closed beta), the `producer` may decide to accept 2 stones destroyed alone; it stays as a configuration option, turned off.
 
 **The server validates.** The group has 2 or more members at the moment of destruction; the distance of each

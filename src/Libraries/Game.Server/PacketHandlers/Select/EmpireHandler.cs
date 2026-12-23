@@ -1,5 +1,4 @@
 ﻿using Pallasite.API.Game.Types;
-using EnumsNET;
 using Game.Caching;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -13,40 +12,40 @@ internal class EmpireHandler : IGamePacketHandler<Empire>
 {
     private readonly ILogger<EmpireHandler> _logger;
     private readonly IPlayerManager _playerManager;
-    private readonly IRedisStore _cacheManager;
     private readonly ICachePlayerRepository _playerCache;
 
-    public EmpireHandler(ILogger<EmpireHandler> logger, IPlayerManager playerManager, ICacheManager cacheManager,
-        ICachePlayerRepository playerCache)
+    public EmpireHandler(ILogger<EmpireHandler> logger, IPlayerManager playerManager, ICachePlayerRepository playerCache)
     {
         _logger = logger;
         _playerManager = playerManager;
-        _cacheManager = cacheManager.Server;
         _playerCache = playerCache;
     }
 
     public async Task ExecuteAsync(GamePacketContext<Empire> ctx, CancellationToken token = default)
     {
-        if (ctx.Packet.EmpireId.IsDefined())
-        {
-            _logger.LogInformation("Empire selected: {Empire}", ctx.Packet.EmpireId);
-            var cacheKey = $"account:{ctx.Connection.AccountId}:game:select:selected-player";
-            var player = await _cacheManager.GetAsync<uint?>(cacheKey);
-            if (player is not null)
-            {
-                await _playerManager.SetPlayerEmpireAsync(ctx.Connection.AccountId!.Value, player.Value,
-                    ctx.Packet.EmpireId);
-                await _cacheManager.DelAsync(cacheKey);
-            }
-            else
-            {
-                // No player created yet. This is the first time an empire is selected before creating an account
-                await _playerCache.SetTempEmpireAsync(ctx.Connection.AccountId!.Value, ctx.Packet.EmpireId);
-            }
-        }
-        else
+        if (ctx.Connection.AccountId is not { } accountId) return;
+        if (ctx.Packet.EmpireId is not (EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO))
         {
             _logger.LogWarning("Unexpected empire choice {Empire}", ctx.Packet.EmpireId);
+            return;
         }
+
+        // the kingdom is chosen before the first character, and is that of every character after it: asked of the database
+        if ((await _playerManager.GetPlayersAsync(accountId)).Length > 0)
+        {
+            _logger.LogWarning("Account {AccountId} chose a kingdom while it has characters: ignored", accountId);
+            return;
+        }
+
+        // before the first character the choice may change as often as he likes; the kingdom kept from the last character deleted stays (in
+        // the cache only: a restart of the cache forgets it, and the account chooses again)
+        if (await _playerCache.GetKeptEmpireAsync(accountId) is not null)
+        {
+            _logger.LogWarning("Account {AccountId} chose a kingdom after its last character was deleted: ignored", accountId);
+            return;
+        }
+
+        _logger.LogInformation("Empire selected: {Empire}", ctx.Packet.EmpireId);
+        await _playerCache.SetTempEmpireAsync(accountId, ctx.Packet.EmpireId);
     }
 }

@@ -1222,6 +1222,50 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(15);
     }
 
+    // horse piece 5: from the saddle the commands still count his own points, not the horse's
+    [Theory]
+    [InlineData(11)]
+    [InlineData(30)]
+    public async Task StatCommands_InTheSaddle_CountTheOwnPointsAsync(byte horse)
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        job.St = 5;
+        var player = (PlayerEntity)_player;
+        player.GiveHorse(horse);
+        player.GetOnHorse().Should().BeNull();
+        _player.Player.St = 5;
+        _player.Player.StatResetCount = 1;
+        _player.Player.AvailableStatusPoints = 2;
+        player.GetPoint(EPoint.ST).Should().BeGreaterThan(5u, "the horse's strength");
+
+        await _commandManager.HandleAsync(_connection, "/stat- st");
+        _player.Player.St.Should().Be(5, "already at the start value of the class");
+
+        await _commandManager.HandleAsync(_connection, "/stat st 2");
+        _player.Player.St.Should().Be(7);
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
+    }
+
+    // the page: every active skill is refused in the saddle, nothing spent, and it works again on foot
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void Skills_InTheSaddle_AreRefusedWithoutCost_AndWorkOnFoot(byte horse)
+    {
+        PrepareBerserk();
+        var player = (PlayerEntity)_player;
+        player.Mana = 500;
+        player.GiveHorse(horse);
+        player.GetOnHorse().Should().BeNull();
+
+        player.Skills.UseActiveSkill(ESkill.BERSERKER_FURY).Should().BeFalse();
+        player.Mana.Should().Be(500);
+        AttackSpeedBonus.Should().Be(0);
+
+        player.GetOffHorse();
+        player.Skills.UseActiveSkill(ESkill.BERSERKER_FURY).Should().BeTrue();
+    }
+
     private async Task<IWorld> PrepareWorldAsync()
     {
         if (!Directory.Exists("data")) Directory.CreateDirectory("data");
@@ -2065,7 +2109,7 @@ public class CommandTests : IAsyncLifetime
     [InlineData(210u, false)] // stun
     [InlineData(220u, false)] // polymorph
     [InlineData(1000u, false)] // a quest affect
-    [InlineData(215u, true)] // revive invisibility (never saved)
+    [InlineData(215u, false)] // revive invisibility: his death ends it
     [InlineData(222u, true)] // war flag (never saved)
     [InlineData(223u, true)] // chat block
     [InlineData(500u, true)] // premium

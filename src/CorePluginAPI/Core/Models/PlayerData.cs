@@ -86,6 +86,9 @@ public sealed class PlayerData
     public int Alignment { get; set; }
     public EEmpire Empire { get; set; }
     public byte Slot { get; set; }
+
+    /// <summary>The body shape chosen at the create (0 or 1): the look without an armour or a body costume (<see cref="BodyPart"/> is what is worn)</summary>
+    public byte Shape { get; set; }
     public uint AvailableSkillPoints { get; set; }
     public uint? GuildId { get; set; }
 

@@ -351,6 +351,56 @@ public sealed class MonsterEntity : Entity
     internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>
         _damagers.Add(attacker.Player.Id, attacker.Party?.Id ?? 0, dealt, lethal);
 
+    /// <summary>
+    /// The share of a stone's life (percent) that a group, all of it together, or a player alone must have taken for the stone's kill to
+    /// count for the quests: one hit must not be enough to be told of a metin that others destroyed
+    /// </summary>
+    internal const int StoneShareMinimumPercent = 5;
+
+    /// <summary>
+    /// The kill event of a stone for each player or party that took at least <see cref="StoneShareMinimumPercent"/> of its life (the damage of
+    /// the party's members added) and is still near, each told once: groups share one stone, so they do not queue for it. Tick only.
+    /// </summary>
+    internal void RaiseKillToDamagers(PlayerEntity killer)
+    {
+        Lines<object?> told = default;
+        Span<object?> parties = told;
+        var m = 0;
+        var needed = (long)GetPoint(EPoint.MAX_HP) * StoneShareMinimumPercent / 100;
+        for (var i = 0; i < _damagers.Count; i++)
+        {
+            var p = Taker(_damagers[i].PlayerId, killer);
+            if (p is null) continue;
+            if (p.Party is { } party)
+            {
+                if (Told(parties, m, party)) continue;
+                if (m < parties.Length) parties[m++] = party;
+            }
+
+            long share = 0; // the damage of this player, or of all the party's members that hit it
+            for (var j = 0; j < _damagers.Count; j++)
+            {
+                var other = Taker(_damagers[j].PlayerId, killer);
+                if (other is not null && (ReferenceEquals(other, p) || other.Party is { } same && ReferenceEquals(same, p.Party))) share += _damagers[j].Damage;
+            }
+
+            if (share >= needed) p.RaiseKillToQuests(this);
+        }
+    }
+
+    /// <summary>The player of a damage line if he can be told of the kill: the killer, or one online, alive, on this map and near</summary>
+    private PlayerEntity? Taker(uint id, PlayerEntity killer) =>
+        id == killer.Player.Id ? killer
+        : killer.FindOnline(id) is { Dead: false } p && ReferenceEquals(p.Map, Map) &&
+          MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range ? p : null;
+
+    private static bool Told(Span<object?> parties, int count, object party)
+    {
+        for (var i = 0; i < count; i++)
+            if (ReferenceEquals(parties[i], party)) return true;
+        return false;
+    }
+
     [InlineArray(DamageTable.MaxLines)]
     private struct Lines<T>
     {

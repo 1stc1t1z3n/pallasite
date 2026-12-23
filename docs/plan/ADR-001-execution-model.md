@@ -47,6 +47,13 @@ Code analysis in December 2026 (after the upstream merge):
 9. **Async forbidden in the tick:** a (Roslyn) analyzer flags `await`, `.Wait()`, `.Result`
    in types marked `[SimulationThread]`.
 
+**The tick's thread carries its own synchronization context.** Code the tick starts and awaits (a handler, a listener's write, a
+quest) goes on on the tick after the await, so it may touch the world there. `ConfigureAwait(false)` is the deliberate way off
+it, for work that must not touch the world (hashing a password, a read from the database whose answer comes back as a message).
+A blocking wait on the tick's thread (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) hangs the whole server: the task it
+waits for needs the tick to finish, and the tick is the thread that waits. The posted work has a share of each tick (5 ms):
+at least one piece runs in each tick, in strict order, and a closing server runs everything left.
+
 ## Consequences
 
 - No more races and random disconnections; the gameplay code becomes simple (no locks).

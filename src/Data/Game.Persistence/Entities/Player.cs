@@ -57,6 +57,12 @@ public class Player
     /// <summary>What the player refuses (a bit mask: exchange, party, guild, whisper, friend requests)</summary>
     [DefaultValue(0)] public byte BlockMode { get; set; }
 
+    /// <summary>The place of the character on the select screen (0 to 3): chosen at its create, unique in the account, never moved</summary>
+    [DefaultValue(0)] public byte Slot { get; set; }
+
+    /// <summary>The body shape chosen at the create (0 or 1): what is shown when no armour or costume is worn. Never changed</summary>
+    [DefaultValue(0)] public byte Shape { get; set; }
+
     /// <summary>
     /// Counts the selections of this character: only the last session that selected it can write it (ADR-003).
     /// Raised by character select alone, never by the write-behind queue, and not part of <c>PlayerData</c>.
@@ -83,10 +89,17 @@ public class Player
     public ICollection<PlayerQuickSlot> QuickSlots { get; set; } = null!;
     public ICollection<PlayerAffect> Affects { get; set; } = null!;
 
+    /// <summary>One character per slot of an account: two creates that race for a slot, the index decides</summary>
+    public const string SLOT_INDEX = "IX_Players_AccountId_Slot";
+
+    /// <summary>How SQLite names the same index when it refuses a row: by its columns, not by its name</summary>
+    public const string SLOT_INDEX_SQLITE = "Players.AccountId, Players.Slot";
+
     internal static void Configure(EntityTypeBuilder<Player> builder, DatabaseFacade database)
     {
         // the order of the level ranking of the site (management API): the top is read from the index, not sorted
         builder.HasIndex(x => new { x.Level, x.Experience, x.Id }).IsDescending(true, true, false);
+        builder.HasIndex(x => new { x.AccountId, x.Slot }).IsUnique().HasDatabaseName(SLOT_INDEX);
         if (database.IsSqlite() || database.IsNpgsql())
         {
             builder.Property(x => x.CreatedAt).HasDefaultValueSql("current_timestamp");

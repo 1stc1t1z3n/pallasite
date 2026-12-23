@@ -49,6 +49,16 @@ public partial class World : IWorld
     private static readonly System.Diagnostics.Metrics.Histogram<int> WorkPosted =
         GameServer.Meter.CreateHistogram<int>("TickWorkPosted",
             description: "Work posted to the tick: commands, warps, the parts of handlers and logouts (S1-60)");
+
+    private static readonly System.Diagnostics.Metrics.Histogram<int> WorkPostedLeft =
+        GameServer.Meter.CreateHistogram<int>("TickWorkPostedLeft",
+            description: "Posted work left for the next tick when one tick's share of time for it ran out");
+
+    /// <summary>
+    /// The time of a tick for the posted work, half of the 10 ms of the usual tick rate: what is left waits for the next tick.
+    /// ponytail: a constant; an option when a server shows TickWorkPostedLeft often
+    /// </summary>
+    internal static readonly TimeSpan PostedBudget = TimeSpan.FromMilliseconds(5);
     private TickPacketHandlers? _handlers;
     private readonly Dictionary<uint, SpawnGroup> _groups = new();
     private readonly Dictionary<uint, SpawnGroupCollection> _groupCollections = new();
@@ -407,18 +417,7 @@ public partial class World : IWorld
         if (posted.IsEmpty) return;
 
         WorkPosted.Record(posted.Count);
-
-        for (var n = posted.Count; n > 0 && posted.TryDequeue(out var action); n--)
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, "Work posted to the tick failed");
-            }
-        }
+        if (_simulation.RunPosted(PostedBudget) is > 0 and var left) WorkPostedLeft.Record(left);
     }
 
     public IMap? GetMapAt(uint x, uint y)

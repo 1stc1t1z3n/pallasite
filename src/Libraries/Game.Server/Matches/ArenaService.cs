@@ -11,11 +11,13 @@ namespace Pallasite.Game.Matches;
 /// What the features ask of the core for the arena (<see cref="IArenaMatches"/>). The check is the one list of
 /// <see cref="PlayerEntity.WhyNot"/>. The start checks everybody in one step and changes nothing when one cannot; the copy of the map and the
 /// warps join it (DG-03): until then a start that passes the checks says that the arena is not available.
+/// Called by the features on the tick: each of the three checks it in Debug (<see cref="SimulationThread.AssertTick"/>).
 /// </summary>
-internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<ArenaService>? logger = null) : IArenaMatches
+internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<ArenaService>? logger = null, SimulationThread? simulation = null) : IArenaMatches
 {
     public Text? WhyNot(IPlayerEntity player)
     {
+        simulation?.AssertTick();
         ArgumentNullException.ThrowIfNull(player);
         if (player is not PlayerEntity p) return Text.None;
         if (p.WhyNot(Activity.Arena) is { } why) return why.Text ?? Text.None;
@@ -27,6 +29,7 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
 
     public MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds, ArenaSite? site)
     {
+        simulation?.AssertTick();
         ArgumentNullException.ThrowIfNull(teamA);
         ArgumentNullException.ThrowIfNull(teamB);
         if (teamA.Count is < 1 or > 2 || teamA.Count != teamB.Count || teamA.Intersect(teamB).Any()) throw new ArgumentException("Two teams of one or two, of different characters");
@@ -118,5 +121,9 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
 
     private static (int X, int Y) Corner(Pallasite.Game.World.Map map, (int X, int Y) cell) => ((int)map.Position.X + cell.X * 100, (int)map.Position.Y + cell.Y * 100);
 
-    public bool Leave(uint playerId) => matches.Leave(playerId, matches.Now);
+    public bool Leave(uint playerId)
+    {
+        simulation?.AssertTick();
+        return matches.Leave(playerId, matches.Now);
+    }
 }

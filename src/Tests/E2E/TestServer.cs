@@ -108,7 +108,7 @@ public sealed class TestServer : IAsyncLifetime
     public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
 
     /// <summary>The weapons the clapper quest gives: long sword, dagger, long bow, iron fan</summary>
-    public static readonly uint[] QuestWeapons = [20, 1001, 2010, 7010];
+    public static readonly uint[] QuestWeapons = [20, 1001, 2010, 7010, 11210, 11410, 11610, 11810]; // the weapons and the armours of the quests, all given as a test weapon
 
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
@@ -456,6 +456,7 @@ public sealed class TestServer : IAsyncLifetime
                 property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
             proto.Id = id;
             if (npcs.Contains(id)) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
+            if (id == 8002) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.STONE; // the Combat Metin
             return proto;
         }
 

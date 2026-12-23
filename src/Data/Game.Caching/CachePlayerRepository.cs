@@ -46,9 +46,7 @@ public class CachePlayerRepository : ICachePlayerRepository
         // Add player to cache
         await _cacheManager.SetAsync($"player:{player.Id.ToString()}", player);
 
-        var existingKeys = await _cacheManager.KeysAsync($"players:{player.AccountId.ToString()}:*");
-        var index = existingKeys.Length;
-        await _cacheManager.SetAsync($"players:{player.AccountId.ToString()}:{index}", player);
+        await _cacheManager.SetAsync($"players:{player.AccountId.ToString()}:{player.Slot}", player);
     }
 
     public async Task DeletePlayerAsync(PlayerData player)
@@ -70,14 +68,25 @@ public class CachePlayerRepository : ICachePlayerRepository
         }
     }
 
-    public async Task<EEmpire?> GetTempEmpireAsync(Guid accountId)
-    {
-        var empireRedisKey = $"temp:empire-selection:{accountId}";
-        return await _cacheManager.GetAsync<EEmpire?>(empireRedisKey);
-    }
+    public async Task<EEmpire?> GetTempEmpireAsync(Guid accountId) =>
+        await GetKeptEmpireAsync(accountId) ?? await _cacheManager.GetAsync<EEmpire?>($"temp:empire-selection:{accountId}") switch
+        {
+            (EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO) and var chosen => chosen,
+            _ => null,
+        };
 
     public async Task SetTempEmpireAsync(Guid accountId, EEmpire empire)
     {
         await _cacheManager.SetAsync($"temp:empire-selection:{accountId}", empire);
     }
+
+    public async Task KeepTempEmpireAsync(Guid accountId, EEmpire empire)
+    {
+        await _cacheManager.SetAsync($"temp:empire-kept:{accountId}", empire);
+    }
+
+    public async Task<EEmpire?> GetKeptEmpireAsync(Guid accountId) =>
+        await _cacheManager.GetAsync<EEmpire?>($"temp:empire-kept:{accountId}") is (EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO) and var kept
+            ? kept
+            : null;
 }
