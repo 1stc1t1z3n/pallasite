@@ -2168,6 +2168,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             vid = 0;
         }
 
+        // a form's shot holds to the same rule: a target forgotten with the skill's window is not a naming
+        if (type == 0 && Form is not null)
+        {
+            ShootAsForm(vid, pvp);
+            return;
+        }
+
         if (type != 0 || vid == 0 || CannotUseSkills || Job != EPlayerClass.NINJA) return;
 
         var victim = Map?.GetEntity(vid);
@@ -2267,6 +2274,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal int AttackInterval()
     {
+        // in a form the client plays the monster's one attack motion at the form's attack speed, whatever the player wears: the same margin on that
+        if (Form is not null && _animationManager.GetAnimation(Form.Id, AnimationType.ATTACK, AnimationSubType.GENERAL) is { MotionDuration: > 0 } motion)
+        {
+            return (int)(motion.MotionDuration * 1000 * 100 / (_speedHackBonus + AttackSpeed));
+        }
+
         var weapon = Inventory.EquipmentWindow.Weapon;
         var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
         var combo = proto is not null && proto.IsType(EItemType.WEAPON)

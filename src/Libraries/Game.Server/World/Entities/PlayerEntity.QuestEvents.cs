@@ -168,7 +168,7 @@ public partial class PlayerEntity
             if (mates[i] is not { LeftTheGame: false } other || other.Dead || other.Map != Map ||
                 (other.QuestListens & (1 << (int)QuestEventKind.Kill)) == 0) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY) >= PartyExperience.Range) continue;
-            other.RaiseQuestEvent((args ??= KillArgs(victim)));
+            other.RaiseQuestEvent((args ??= KillArgs(victim)) with { Own = false });
         }
     }
 

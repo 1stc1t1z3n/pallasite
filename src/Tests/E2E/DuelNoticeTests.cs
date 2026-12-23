@@ -39,7 +39,7 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         var (red, blue) = await PairAsync("1", ct);
         await using var _ = red;
         await using var __ = blue;
-        (await NoticeAsync(blue, Notice.BlockState, ct)).Reason.Should().Be(0, "he takes duels: told once after the ask");
+        (await NoticeAsync(blue, Notice.BlockState, ct)).Reason.Should().Be(DuelReason.BlockOff, "he takes duels: told once after the ask");
 
         await red.ChatAsync("/pvp Nb1", ct);
         var asked = await NoticeAsync(blue, Notice.AskedYou, ct);
@@ -52,8 +52,8 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         await blue.WaitForAsync<Pvp>(p => p.Mode == 1, Timeout, ct);
 
         await blue.ChatAsync("/pvp Nr1", ct);
-        (await NoticeAsync(red, Notice.Ended, ct)).Reason.Should().Be(6, "it started");
-        (await NoticeAsync(blue, Notice.Ended, ct)).Reason.Should().Be(6);
+        (await NoticeAsync(red, Notice.Ended, ct)).Reason.Should().Be(DuelReason.Started, "it started");
+        (await NoticeAsync(blue, Notice.Ended, ct)).Reason.Should().Be(DuelReason.Started);
         await red.WaitForAsync<Pvp>(p => p.Mode == 2, Timeout, ct);
 
         await red.SyncAsync(ct);
@@ -73,8 +73,8 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         await NoticeAsync(blue, Notice.AskedYou, ct);
 
         await blue.ChatAsync("/pvp_refuse Nr2", ct);
-        (await NoticeAsync(blue, Notice.Ended, ct)).Reason.Should().Be(2, "refused by this player");
-        (await NoticeAsync(red, Notice.Ended, ct)).Reason.Should().Be(1, "refused by the other");
+        (await NoticeAsync(blue, Notice.Ended, ct)).Reason.Should().Be(DuelReason.RefusedByYou, "refused by this player");
+        (await NoticeAsync(red, Notice.Ended, ct)).Reason.Should().Be(DuelReason.RefusedByOther, "refused by the other");
         await red.WaitForAsync<Pvp>(p => p.Mode == 0, Timeout, ct);
 
         var (red2, blue2) = await PairAsync("3", ct);
@@ -83,8 +83,8 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         await red2.ChatAsync("/pvp Nb3", ct);
         await NoticeAsync(blue2, Notice.AskedYou, ct);
         await red2.ChatAsync("/pvp_refuse Nb3", ct);
-        (await NoticeAsync(red2, Notice.Ended, ct)).Reason.Should().Be(4, "withdrawn by this player");
-        (await NoticeAsync(blue2, Notice.Ended, ct)).Reason.Should().Be(3, "withdrawn by the other");
+        (await NoticeAsync(red2, Notice.Ended, ct)).Reason.Should().Be(DuelReason.WithdrawnByYou, "withdrawn by this player");
+        (await NoticeAsync(blue2, Notice.Ended, ct)).Reason.Should().Be(DuelReason.WithdrawnByOther, "withdrawn by the other");
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         await NoticeAsync(blue, Notice.AskedYou, ct);
 
         var late = TimeSpan.FromSeconds(45);
-        (await NoticeAsync(red, Notice.Ended, ct, late)).Reason.Should().Be(5);
-        (await NoticeAsync(blue, Notice.Ended, ct, late)).Reason.Should().Be(5);
+        (await NoticeAsync(red, Notice.Ended, ct, late)).Reason.Should().Be(DuelReason.Expired);
+        (await NoticeAsync(blue, Notice.Ended, ct, late)).Reason.Should().Be(DuelReason.Expired);
     }
 
     [Fact]
@@ -111,16 +111,16 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
         await NoticeAsync(blue, Notice.BlockState, ct);
 
         await blue.ChatAsync("/pvp_block on", ct);
-        (await NoticeAsync(blue, Notice.BlockState, ct)).Reason.Should().Be(1);
+        (await NoticeAsync(blue, Notice.BlockState, ct)).Reason.Should().Be(DuelReason.BlockOn);
         await red.ChatAsync("/pvp Nb5", ct);
-        (await NoticeAsync(red, Notice.Denied, ct)).Reason.Should().Be(4, "he takes no duels");
+        (await NoticeAsync(red, Notice.Denied, ct)).Reason.Should().Be(DuelReason.TakesNoDuels, "he takes no duels");
 
         await blue.DisposeAsync(); // he leaves and comes back: the block stays
         await Task.Delay(500, ct);
         var (back, _) = await server.EnterGameAsync("nb5", "Nb5", ct);
         await using var __ = back;
         await back.SendAsync(new QuestStepsAsk(), ct);
-        (await NoticeAsync(back, Notice.BlockState, ct)).Reason.Should().Be(1, "kept per character");
+        (await NoticeAsync(back, Notice.BlockState, ct)).Reason.Should().Be(DuelReason.BlockOn, "kept per character");
     }
 
     [Fact]
@@ -133,6 +133,6 @@ public sealed class DuelNoticeTests(TestServer server) : IClassFixture<TestServe
 
         await red.ChatAsync("/pvp Nobody6", ct);
 
-        (await NoticeAsync(red, Notice.Denied, ct)).Reason.Should().Be(1, "not found");
+        (await NoticeAsync(red, Notice.Denied, ct)).Reason.Should().Be(DuelReason.NotFound, "not found");
     }
 }

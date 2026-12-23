@@ -115,7 +115,7 @@ public sealed class HorseTicketTests(HorseTicketServer fixture) : IClassFixture<
         await bot.SendAsync(new ClickNpc { Vid = npc }, ct);
         await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
         var told = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.Revived.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
-        await bot.SendAsync(new QuestAnswer { Answer = 1 }, ct);
+        await bot.SendAsync(new QuestAnswer { Answer = 0 }, ct);
         await told;
 
         player.Player.HorseHealth.Should().Be(HorseRules.MaxHealth(5));

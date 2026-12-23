@@ -21,8 +21,8 @@ public class PvpCommand : ICommandHandler<PvpCommandOptions>
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
         var target = Find(_world, context.Arguments.Target);
-        if (target is null) PvpManager.NotFound(context.Player);
-        else _pvp.Request(context.Player, target);
+        if (target is null) PvpManager.NotFound(context.Player, context.Arguments.Target);
+        else _pvp.Request(context.Player, target, context.Arguments.Target);
         return Task.CompletedTask;
     }
 
@@ -46,7 +46,7 @@ public class PvpRefuseCommand : ICommandHandler<PvpCommandOptions>
     public Task ExecuteAsync(CommandContext<PvpCommandOptions> context)
     {
         var target = PvpCommand.Find(_world, context.Arguments.Target);
-        if (target is null) PvpManager.NotFound(context.Player);
+        if (target is null) PvpManager.NotFound(context.Player, context.Arguments.Target);
         else _pvp.Refuse(context.Player, target);
         return Task.CompletedTask;
     }

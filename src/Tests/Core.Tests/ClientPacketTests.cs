@@ -323,6 +323,14 @@ public class ClientPacketTests
     }
 
     [Fact]
+    public void ANotice_IsRefusedWhereItIsBuilt_WhenTheFrameWouldPass512Bytes()
+    {
+        Notice.Create(9, new byte[Notice.MaxSize - 4]).GetSize().Should().Be(Notice.MaxSize);
+        var tooBig = () => Notice.Create(9, new byte[Notice.MaxSize - 3]);
+        tooBig.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
     public void GuildNewsAdd_ATextOfMoreThanOneByteOfLength_CannotBeWritten()
     {
         var packet = new GuildNewsAddPacket { Message = new string('x', 256) };

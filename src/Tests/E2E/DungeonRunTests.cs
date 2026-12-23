@@ -330,4 +330,34 @@ public sealed class DungeonRunTests
         await server.FollowWarpAsync("aviso1", a, "Aviso1", ct);
         (await AskAsync()).Should().Be((false, "", 0));
     }
+
+    [Fact]
+    public async Task APrizeThatWaits_OfADungeonThatIsOff_IsStillPaidOnce_ThenTheStateIsFreedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile.Replace("\"id\": \"prize_cave\",", "\"id\": \"prize_cave\", \"enabled\": false,") },
+        };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("apaga1", "Apaga1", ct);
+        await using var _a = a;
+        var pa = (PlayerEntity)server.Player("Apaga1");
+        var manager = server.Services.GetRequiredService<DungeonManager>();
+        manager.Count.Should().Be(0, "it is off: no way in");
+        var yang = await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD));
+        await server.OnTheTickAsync(() =>
+        {
+            var state = pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State;
+            state.SetName("due.prize_cave");
+            state.SetFlag("seed", 5);
+            _ = manager.ClaimAsync(pa);
+        });
+
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD) == yang + 5000), "the prize of the dungeon that is off", ct);
+        (await OnTheTickAsync(server, () => pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State.Name)).Should().Be("free");
+        await server.OnTheTickAsync(() => _ = manager.ClaimAsync(pa));
+        await a.SyncAsync(ct);
+        (await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD))).Should().Be(yang + 5000, "paid once");
+    }
 }

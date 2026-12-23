@@ -793,6 +793,23 @@ public sealed class HorseStateTests : IDisposable
         PlayerEntity.HiredSecondsLeft(0, o).Should().Be(1);
     }
 
+    [Fact]
+    public void TheFirstHorseOptions_AreValid_AndTheSealIsOfTheKindOfTheLevel()
+    {
+        new Pallasite.Game.Extensions.HorseOptions { SealHours = 100_000 }.IsValid.Should().BeFalse("hours times 3600 overflows");
+        new Pallasite.Game.Extensions.HorseOptions { FirstTestMinutes = 1_000_000 }.IsValid.Should().BeFalse("minutes times 60 overflows");
+        new Pallasite.Game.Extensions.HorseOptions { FirstPrice = int.MaxValue }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions().IsValid.Should().BeTrue();
+        new Pallasite.Game.Extensions.HorseOptions { FirstTestKills = 0 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { FirstTestMinutes = 0 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { FirstPrice = -1 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { SealHours = -1 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { FirstLevel = 0 }.IsValid.Should().BeFalse();
+        HorseRules.SealOf(1).Should().Be(50051u);
+        HorseRules.SealOf(15).Should().Be(50052u);
+        HorseRules.SealOf(30).Should().Be(50053u);
+    }
+
     /// <summary>
     /// The life of a horse is the time it is outside, counted once: beside him or under him, and nothing at home. The two readings of getting
     /// off are settled here: the clock stops there, because the horse goes home (as when he sends it away, warps or logs out)
@@ -858,5 +875,22 @@ public sealed class HorseStateTests : IDisposable
         _tick.Tick();
         p.Player.HorseHealth.Should().Be(5);
         Said(p, Texts.Horse.Died).Should().BeFalse();
+    }
+
+    /// <summary>A called horse's step carries the 32-bit wire time, which wraps after 2^32 ms of uptime; it stopped at uint.MaxValue</summary>
+    [Fact]
+    public void AHorsesStep_CarriesTheWrappedTime()
+    {
+        var p = Caller(5, 500, 731);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        var horse = p.CalledHorse!;
+        Conn(p).Packets!.Clear();
+        _tick.NextContext((1L << 32) + 1000 - _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>().Elapsed.TotalMilliseconds);
+
+        horse.Goto(horse.PositionX + 300, horse.PositionY, _tick.Now);
+
+        ((long)Conn(p).Packets!.OfType<CharacterMoveOut>().Last(m => m.Vid == horse.Vid).Time).Should().BeCloseTo(1000, 1);
     }
 }
