@@ -385,6 +385,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
+        else if (member.WhyNotTravel(afterFight: true) is { } why)
+        {
+            // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
+            // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
+            leader.SendText(Texts.Dungeons.MemberWhy, member.Name, why.Text?.Format(leader.Language, why.Argument) ?? Texts.Dungeons.Busy.Format(leader.Language, member.Name));
+        }
         else
         {
             return true;

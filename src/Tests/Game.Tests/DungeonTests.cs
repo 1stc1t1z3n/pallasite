@@ -31,6 +31,10 @@ public sealed class DungeonTests : IDisposable
     private readonly TickWorld _tick = new(0, 0);
     private uint _nextId = 900;
 
+    public DungeonTests() => Portals.WarpSeconds = 0; // a player who has just come in may use the guard, unless a test says otherwise
+
+    private PortalOptions Portals => _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Portals;
+
     public void Dispose() => _tick.Dispose();
 
     private DungeonManager Manager => _tick.Get<DungeonManager>();
@@ -531,5 +535,65 @@ public sealed class DungeonTests : IDisposable
         Mine.Update(_tick.NextContext(100));
 
         _tick.World.Copies.Should().BeEmpty("the new member was not asked");
+    }
+
+    // the travel question of a portal and of the teleporter, asked of every member: a duel, an enemy of a war in sight, a travel just made,
+    // a hit a second ago. A war alone does not refuse
+    [Fact]
+    public void ALeaderHitASecondAgo_IsRefused_LikeAtTheTeleporter()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, _) = NewPlayer();
+        leader.NoteFight();
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ALeaderWhoJustTravelled_WaitsTheTimeBetweenTwoTravels()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        Portals.WarpSeconds = 5;
+        var (leader, _) = NewPlayer();
+        leader.EnterAt(null);
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AMemberInADuel_StopsTheParty()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, other) = (NewPlayer().Player, NewPlayer().Player);
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(leader, other);
+        pvp.Request(other, leader);
+        pvp.IsDueling(leader).Should().BeTrue("the set-up is a duel");
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnEnemyOfARunningWarInSight_Refuses_ButAWarAloneDoesNot()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, enemy) = (NewPlayer().Player, NewPlayer().Player);
+        leader.Player.GuildId = 1;
+        enemy.Player.GuildId = 2;
+        var wars = Substitute.For<Pallasite.Game.GuildWars.IGuildWarRules>();
+        typeof(PvpManager).GetField("_wars", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(_tick.Get<PvpManager>(), wars);
+        wars.AreEnemies(leader, enemy).Returns(true);
+        wars.InWar(leader).Returns(true);
+        _tick.Tick();
+
+        Mine.TryEnter(leader, file).Should().BeFalse("the enemy is in sight");
+        _tick.World.Copies.Should().BeEmpty();
+
+        wars.AreEnemies(leader, enemy).Returns(false); // the war goes on, but nobody of it is near
+        Mine.TryEnter(leader, file).Should().BeTrue("a war alone does not refuse");
     }
 }

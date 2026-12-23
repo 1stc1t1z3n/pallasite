@@ -25,6 +25,8 @@ public static partial class Texts
         public static readonly Text TooFar = new("dungeon.too-far",
             "{0} está longe daqui.", "{0} is too far from here.");
 
+        public static readonly Text MemberWhy = new("dungeon.member-why", "{0}: {1}", "{0}: {1}");
+
         public static readonly Text Busy = new("dungeon.busy",
             "{0} está ocupado (troca, loja, janela aberta ou a viajar).", "{0} is busy (trade, shop, open window or travelling).");
 

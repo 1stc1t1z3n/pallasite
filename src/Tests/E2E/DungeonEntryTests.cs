@@ -36,7 +36,7 @@ public sealed class DungeonEntryTests
     private static TestServer NewServer(string file = File) => new()
     {
         Dungeons = new Dictionary<string, string> { ["test_cave.json"] = file },
-        GameSettings = o => o.Dungeons.EntryEverySeconds = 0,
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds) = (0, 0), // the guard asks the travel wait too: a bot that has just come in may use it
     };
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class DungeonEntryTests
                 ["base.json"] = File.Replace("\"id\": \"test_cave\", \"map\": \"metin2_map_a1\"", $"\"id\": \"test_cave\", \"map\": \"{Base}\"").Replace("\"entry\": {", "\"entry\": { \"map\": \"metin2_map_a1\","),
             },
             MoreMaps = [$"{Base} 0 0 4 4"],
-            GameSettings = o => o.Dungeons.EntryEverySeconds = 0,
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds) = (0, 0), // the guard asks the travel wait too: a bot that has just come in may use it
         };
         await server.InitializeAsync();
         var (first, _) = await server.EnterGameAsync("base1", "Base1", ct);
@@ -180,6 +180,7 @@ public sealed class DungeonEntryTests
         await using var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File.Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 10") },
+            GameSettings = o => o.Portals.WarpSeconds = 0,
         };
         await server.InitializeAsync();
         var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
