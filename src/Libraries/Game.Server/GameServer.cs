@@ -142,16 +142,15 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
             return true;
         });
 
-        StartListening();
-
         // The tick runs on its own thread, not on the thread pool, so a busy pool (handlers, sends, I/O) can't
         // delay it. ExecuteAsync ends when the thread does, so StopAsync waits for the last tick.
+        var ticking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
             {
-                RunTicks(stoppingToken);
+                RunTicks(ticking, stoppingToken);
                 stopped.SetResult();
             }
             catch (Exception e)
@@ -160,15 +159,21 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
             }
         }) { IsBackground = true, Name = "Game tick" };
         thread.Start();
+
+        // the port opens only once the tick runs: before it, a connection's first packets would run on its own
+        // thread (SimulationThread.RunAsync with no tick). A tick that fails to start, or a stop first: no port
+        await Task.WhenAny(ticking.Task, stopped.Task).ConfigureAwait(false);
+        if (ticking.Task.IsCompletedSuccessfully) StartListening();
         await stopped.Task.ConfigureAwait(false);
     }
 
-    private void RunTicks(CancellationToken stoppingToken)
+    private void RunTicks(TaskCompletionSource ticking, CancellationToken stoppingToken)
     {
         using var sleeper = new TickSleeper(_logger);
         _logger.LogInformation("Tick thread started at {Hz} Hz (high resolution timer: {HighResolution})",
             TimeSpan.FromSeconds(1) / _targetElapsedTime, sleeper.HighResolution);
         _simulation?.Enter();
+        ticking.SetResult();
         try
         {
             new TickLoop(Clock.TimeProvider, _targetElapsedTime, _maxElapsedTime, sleeper.Sleep)
