@@ -111,4 +111,37 @@ public sealed class ReleaseIndexTests : IDisposable
         ChunkCodec.Decode(chunk with { RawLength = chunk.RawLength - 1 }, stored).Should().BeNull("the declared length is the buffer: more output than that is refused");
         ChunkCodec.Decode(chunk with { Id = new string('0', 64) }, stored).Should().BeNull("not the chunk the index names");
     }
+
+    private static readonly string Pack0 = new('a', 64);
+    private static readonly string Id0 = new('b', 64);
+
+    private static byte[] Text(string files) => Encoding.UTF8.GetBytes($"PALLASITE-INDEX 1 16384\nP {Pack0}.pack\nC {Id0} 0 0 10 10 0\n{files}");
+
+    [Fact]
+    public void AFileWithMoreChunksThanAFileCanHave_IsRefusedBeforeItsListIsRead()
+    {
+        var refs = string.Join(',', Enumerable.Repeat("0", ReleaseIndex.MaxChunksPerFile + 1));
+        Assert.Throws<ReleaseFormatException>(() => ReleaseIndex.Parse(Text($"F a\t{refs}\n")));
+        ReleaseIndex.Parse(Text("F a\t0\n")).Files["a"].Should().Equal(0);
+    }
+
+    [Theory]
+    [InlineData("F a\t00\n")]
+    [InlineData("F a\t+0\n")]
+    [InlineData("F a\t0,\n")]
+    [InlineData("F a\t 0\n")]
+    [InlineData("F b\t0\nF a\t0\n")]
+    [InlineData("F a\t0\nF a\t0\n")]
+    public void ARecordThatIsNotInTheOneForm_IsRefused(string files) => Assert.Throws<ReleaseFormatException>(() => ReleaseIndex.Parse(Text(files)));
+
+    [Fact]
+    public void RecordsOutOfOrder_AreRefused()
+    {
+        var text = $"PALLASITE-INDEX 1 16384\nP {Pack0}.pack\nF a\t0\nC {Id0} 0 0 10 10 0\n";
+        Assert.Throws<ReleaseFormatException>(() => ReleaseIndex.Parse(Encoding.UTF8.GetBytes(text)));
+    }
+
+    [Fact]
+    public void AnIndexOverTheLimit_IsRefusedWithoutBeingRead() =>
+        Assert.Throws<ReleaseFormatException>(() => ReleaseIndex.Parse(new byte[ReleaseIndex.MaxBytes + 1]));
 }
