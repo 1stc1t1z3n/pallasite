@@ -10,6 +10,7 @@ using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Party;
 using Pallasite.Game;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
@@ -116,8 +117,11 @@ public sealed class BlockModeTests(TestServer server) : IClassFixture<TestServer
         var (a, b, pa, pb) = await PairAsync("BloqEquipa1", "BloqEquipa2", 8 | 2, ct);
         await using var _ = a;
         await using var __ = b;
-        await server.OnTheTickAsync(() => pa.Groups.Add(Guid.NewGuid()));
+        await server.OnTheTickAsync(() => pa.Groups.Add(Guid.NewGuid())); // a group without the moderation permission: not staff
+        await a.SendAsync(new WhisperIncoming { NameTo = "BloqEquipa2", Message = "ola" }, ct);
+        await a.WaitForAsync<WhisperOutcoming>(w => w.Type == WhisperType.ERROR, Timeout, ct);
 
+        await server.OnTheTickAsync(() => pa.Groups.Add(PermGroup.OperatorGroup));
         await a.SendAsync(new WhisperIncoming { NameTo = "BloqEquipa2", Message = "ola" }, ct);
         await b.WaitForAsync<WhisperOutcoming>(w => w.Type == WhisperType.CHAT, Timeout, ct);
         await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);

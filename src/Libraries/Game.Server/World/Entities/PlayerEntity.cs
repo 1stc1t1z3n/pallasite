@@ -99,17 +99,25 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     private void SendVitalsIfChanged(TickContext ctx)
     {
-        var percent = HealthPercentage;
-        if (percent == _percentSent) return;
+        if (HealthPercentage == _percentSent) return;
         if (_percentSentAt is { } at && ctx.ElapsedSince(at) < VitalsInterval) return;
-        _percentSent = percent;
+        SendVitals();
         _percentSentAt = ctx.Timestamp;
+    }
+
+    /// <summary>Tells the ones who have this player as target, and his party, the life as it is now (a hit does it at once; the tick then sends nothing for the same value)</summary>
+    internal void SendVitals()
+    {
+        var percent = _percentSent = HealthPercentage;
+        _percentSentAt = null; // a hit is not held back, and the next change is not either
         foreach (var viewer in TargetedBy) viewer.SendTarget();
-        if (Party is not { } party || Map?.World is not { } world) return;
-        foreach (var member in party.Members)
+        var members = Party?.Members;
+        if (members is null) return;
+        var mates = MatesOf(members);
+        for (var i = 0; i < mates.Length; i++) // no foreach: its enumerator allocates
         {
-            if (member.Id == Player.Id || world.GetPlayerByPid(member.Id) is not { } mate) continue;
-            mate.Connection.Send(PartyRules.Update(party, Player.Id, percent));
+            if (mates[i] is not { LeftTheGame: false } mate || ReferenceEquals(mate, this)) continue;
+            mate.Connection.Send(PartyRules.Update(Party!, Player.Id, percent));
         }
     }
 
@@ -3486,8 +3494,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The player has this box of the options window on (<see cref="Friends.BlockMode"/>)</summary>
     internal bool Blocks(Friends.BlockMode what) => ((Friends.BlockMode)Player.BlockMode & what) != 0;
 
-    /// <summary>Staff have a permission group (a player has none)</summary>
-    internal bool IsStaff => Groups.Count > 0;
+    /// <summary>Staff may use the moderation commands (the operator group may all)</summary>
+    internal bool IsStaff => Groups.Count > 0 && _scope.ServiceProvider.GetService<ICommandManager>() is { } commands && commands.CanUseCommand(this, StaffPermission);
+
+    /// <summary>The permission that makes somebody staff for the boxes of the options window: the one of the moderation commands (a group for supporters has not got it)</summary>
+    internal const string StaffPermission = "ban";
 
     /// <summary>This player refuses <paramref name="what"/> from <paramref name="asker"/>: the box is on, and the one who asks is not staff</summary>
     internal bool RefusesFrom(PlayerEntity asker, Friends.BlockMode what) => Blocks(what) && !asker.IsStaff;
