@@ -2833,6 +2833,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         base.Update(ctx);
         if (QuestStepsDirty) FlushQuestSteps();
+        TickQuestArrows(ctx);
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
