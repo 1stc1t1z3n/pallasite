@@ -797,6 +797,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         MountVnum = HorseRules.MountVnum(Math.Max(Player.HorseLevel, (byte)1), Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
+        CalculateDefence(); // the horse's VIT counts above his own
         this.SendCharacterUpdate();
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
@@ -944,6 +945,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!_ridingHired) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         _ridingHired = false;
         MountVnum = 0;
+        CalculateDefence();
         _movement.Cap(FootSpeed * MovementValidator.BurstMs); // what a walker may have, from this moment
         _throwAt = TimeSpan.MaxValue;
         _rideChangedAt = HitClock;
@@ -1798,6 +1800,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lastWhisperMs = Connection.Server.Clock.Elapsed.TotalMilliseconds;
     }
 
+    /// <summary>The classic's 50 points of attack speed in the saddle, added to the pace check, or it refuses honest hits (horse-numbers.md)</summary>
+    internal const int RIDING_SPEED_BONUS = 50;
+
+    /// <summary>The level of the horse he rides, 0 on foot or on a hired one (no stats, no hits)</summary>
+    internal byte RidingLevel => MountVnum != 0 && !_ridingHired ? Player.HorseLevel : (byte)0;
+
+    /// <summary>In the saddle a normal hit is for the war and military horses only (11 to 30): the beginner's and the hired one cannot hit at all</summary>
+    internal bool RiderCannotHit => MountVnum != 0 && HorseRules.Kind(RidingLevel == 0 ? (byte)1 : RidingLevel) == 0;
+
     /// <summary>The original's reach of a player's normal hit, the same for every weapon</summary>
     internal const int MELEE_REACH = 300;
 
@@ -1820,6 +1831,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal bool AcceptAttackTarget(IEntity victim)
     {
+        if (RiderCannotHit) return false;
         // the original skips this check for a building; there are none yet
         var distance = MathUtils.DistanceApprox(victim.PositionX - PositionX, victim.PositionY - PositionY);
         var reach = MeleeReach(victim);
@@ -1947,6 +1959,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        if (RiderCannotHit) return;
         var distance = DistanceTo(victim);
         var reach = BowReach(GetBonus(EApplyType.BOW_DISTANCE));
         if (distance > reach)
@@ -2030,9 +2043,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var weapon = Inventory.EquipmentWindow.Weapon;
         var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
         var combo = proto is not null && proto.IsType(EItemType.WEAPON)
-            ? _comboSpeeds?.Fastest(Player.PlayerClass, (EWeaponType)proto.Subtype) ?? ComboSpeeds.Unloaded
+            ? _comboSpeeds?.Fastest(Player.PlayerClass, (EWeaponType)proto.Subtype, MountVnum != 0) ?? ComboSpeeds.Unloaded
             : 1000;
-        var interval = combo * 100 / (_speedHackBonus + AttackSpeed);
+        var interval = combo * 100 / (_speedHackBonus + AttackSpeed + (MountVnum != 0 ? RIDING_SPEED_BONUS : 0));
         return proto?.Subtype == (byte)EWeaponType.DAGGER ? interval / 2 : interval;
     }
 
@@ -3162,13 +3175,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_SP:
                 return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800);
             case EPoint.ST:
-                return Player.St;
+                return RidingLevel == 0 ? Player.St : (uint)Math.Max(Player.St, HorseRules.Stats(RidingLevel).Str);
             case EPoint.HT:
-                return Player.Ht;
+                return RidingLevel == 0 ? Player.Ht : (uint)Math.Max(Player.Ht, HorseRules.Stats(RidingLevel).Vit); // the defence only: the life is worked out from the own VIT
             case EPoint.DX:
-                return Player.Dx;
+                return RidingLevel == 0 ? Player.Dx : (uint)Math.Max(Player.Dx, HorseRules.Stats(RidingLevel).Dex);
             case EPoint.IQ:
-                return Player.Iq;
+                return RidingLevel == 0 ? Player.Iq : (uint)Math.Max(Player.Iq, HorseRules.Stats(RidingLevel).Int);
             case EPoint.ATTACK_SPEED: // the whole sum, as the original reads it (a point is unsigned here)
                 return (uint)Math.Max(_attackSpeedPoint, 0);
             case EPoint.MOVE_SPEED:
@@ -3184,12 +3197,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_ATTACK_DAMAGE:
                 return ShownAttack(GetMaxDamage());
             case EPoint.ATTACK_GRADE:
-                // ponytail: never mounted until the mounts (F2-06) exist
                 return AttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.ST),
                     _jobManager.Get(Player.PlayerClass)?.AttackStatus is EPoint stat and (EPoint.ST or EPoint.DX or
                         EPoint.IQ or EPoint.HT)
                         ? GetPoint(stat)
-                        : GetPoint(EPoint.ST), GetBonus(EApplyType.ATT_GRADE_BONUS));
+                        : GetPoint(EPoint.ST), GetBonus(EApplyType.ATT_GRADE_BONUS), RidingLevel > 0, RidingLevel,
+                    Player.PlayerClass.GetClass() == EPlayerClass.SURA && Player.SkillGroup == ESkillGroup.BRANCH_A);
             case EPoint.DEFENCE:
             case EPoint.DEFENCE_GRADE:
                 return _defence + (uint)Math.Max(0,
@@ -4189,10 +4202,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var have = (ELimitType)limit.Type switch
             {
                 ELimitType.LEVEL => Player.Level,
-                ELimitType.STR => GetPoint(EPoint.ST),
-                ELimitType.DEX => GetPoint(EPoint.DX),
-                ELimitType.INT => GetPoint(EPoint.IQ),
-                ELimitType.CON => GetPoint(EPoint.HT),
+                ELimitType.STR => Player.St, // his own: the horse's stats do not wear a piece
+                ELimitType.DEX => Player.Dx,
+                ELimitType.INT => Player.Iq,
+                ELimitType.CON => Player.Ht,
                 _ => long.MaxValue,
             };
             if (have < limit.Value)

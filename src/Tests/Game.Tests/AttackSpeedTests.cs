@@ -375,6 +375,7 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
             Motion("pc/warrior/onehand_sword/combo_02.msa", "0.000000");
             Motion("pc/warrior/onehand_sword/combo_03.msa", null);
             Motion("pc/warrior/bow/attack.msa", "0.9");
+            Motion("pc/warrior/horse_onehand_sword/combo_01.msa", "0.4"); // in the saddle: 399
             Motion("pc/assassin/dualhand_sword/combo_01.msa", "0.5");
             Motion("pc/assassin/dualhand_sword/combo_02.msa", "0.45");
             Motion("pc/assassin/onehand_sword/combo_01.msa", "0.8");
@@ -400,5 +401,79 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
             Files.Dispose();
             Directory.Delete(_root, recursive: true);
         }
+    }
+
+    /// <summary>The fight in the saddle (horse piece 5): level 10 cannot hit, level 11 can, at the pace of the riding motion</summary>
+    [Fact]
+    public void InTheSaddle_Level10CannotHit_Level11Hits()
+    {
+        using var world = World();
+        var (player, mob) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, SWORD);
+        player.GiveHorse(10);
+        player.GetOnHorse().Should().BeNull();
+        Lands(world, player, mob, 1000).Should().BeFalse("a beginner's horse");
+
+        player.GetOffHorse();
+        player.GiveHorse(11);
+        world.Tick(3000); // the two seconds between getting on and off
+        player.GetOnHorse().Should().BeNull();
+        Lands(world, player, mob, 1000).Should().BeTrue("a war horse");
+    }
+
+    /// <summary>The pace in the saddle is the riding motion's with the classic's 50 more points; with no riding motion, the foot one with them</summary>
+    [Theory]
+    [InlineData(SWORD, 102)] // 399 x 100 / (240 + 100 + 50)
+    [InlineData(BOW, 230)] // the bow has none: 899 x 100 / 390
+    public void InTheSaddle_ThePaceIsTheRidingMotions(uint weapon, int expected)
+    {
+        using var world = World();
+        var (player, _) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, weapon);
+        player.AttackSpeed = 100;
+        player.GiveHorse(15);
+        player.GetOnHorse().Should().BeNull();
+
+        player.AttackInterval().Should().Be(expected);
+    }
+
+    /// <summary>The pace is checked as on foot: a hit sooner than the motion's own time is refused, and so is the reach</summary>
+    [Fact]
+    public void InTheSaddle_TheCadenceAndTheReachAreChecked()
+    {
+        using var world = World();
+        var (player, mob) = Fighters(world, EPlayerClassGendered.WARRIOR_MALE, SWORD);
+        player.AttackSpeed = 100;
+        player.GiveHorse(15);
+        player.GetOnHorse().Should().BeNull();
+
+        Lands(world, player, mob, 0).Should().BeTrue();
+        Lands(world, player, mob, 60).Should().BeFalse("the limit is 102");
+        Lands(world, player, mob, 110).Should().BeTrue();
+        player.AcceptAttackTarget(mob).Should().BeTrue();
+        mob.Stop();
+        mob.PositionX += 400;
+        player.AcceptAttackTarget(mob).Should().BeFalse("out of reach, as on foot");
+    }
+
+    /// <summary>The attack in the saddle is the table of AttackGradeTests with the horse's STR where it is above his own; the VIT is the defence, not the life</summary>
+    [Fact]
+    public void InTheSaddle_TheAttackIsTheTable_AndTheVitIsTheDefence()
+    {
+        using var world = World();
+        var player = world.Players[0];
+        player.Player.PlayerClass = EPlayerClassGendered.WARRIOR_MALE;
+        player.GiveHorse(30);
+        var maxHp = player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
+
+        player.GetOnHorse().Should().BeNull();
+
+        var str = Math.Max(player.Player.St, 63u);
+        player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ST).Should().Be(str);
+        player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ATTACK_GRADE).Should().Be(
+            PlayerEntity.AttackGrade(player.Player.Level, str, str, 0, mounted: true, 30));
+        player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP).Should().Be(maxHp);
+        var mounted = player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.DEFENCE);
+
+        player.GetOffHorse();
+        player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.DEFENCE).Should().BeLessThan(mounted);
     }
 }
