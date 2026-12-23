@@ -277,6 +277,48 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task TheLightRebuild_KeepsTheKnownRows_ReadsOnlyTheNewOnes_DropsTheGoneOnes_AndTheSearchStillJudgesByItsOwnClock()
+    {
+        await MarketSceneAsync();
+        var now = _time.GetUtcNow().UtcDateTime;
+        MarketListing Make(uint n, DateTime visible, DateTime ends) => new()
+        {
+            Number = n, ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 1_000 * n, SellerAccountId = Guid.NewGuid(), SellerPlayerId = 1,
+            SellerName = "A", VisibleAt = visible, EndsAt = ends, CreatedAt = now,
+        };
+        var first = new[] { Make(1, now, now.AddDays(1)), Make(2, now, now.AddDays(1)), Make(3, now, now.AddMinutes(1)) };
+        var fourth = Make(4, now.AddSeconds(30), now.AddDays(1)); // becomes visible between two rebuilds
+        var repo = Substitute.For<IMarketRepository>();
+        repo.UsualPricesAsync(Arg.Any<IReadOnlyCollection<uint>>(), Arg.Any<int>()).Returns(new Dictionary<uint, long>());
+        var numbers = new List<uint> { 3, 2, 1 };
+        repo.OnSaleNumbersAsync(Arg.Any<int>(), Arg.Any<ICollection<uint>>()).Returns(call =>
+        {
+            foreach (var n in numbers) call.ArgAt<ICollection<uint>>(1).Add(n);
+            return Task.CompletedTask;
+        });
+        repo.OnSaleByNumberAsync(Arg.Any<IReadOnlyCollection<uint>>()).Returns(call => Task.FromResult<IReadOnlyList<MarketListing>>([.. new[] { fourth }.Where(x => call.Arg<IReadOnlyCollection<uint>>().Contains(x.Number))]));
+        var index = new MarketIndex(_itemManager, _time);
+        var copy = await index.BuildAsync(first, repo);
+        var filter = new MarketFilter(255, 255, 255, 0, 255, 0, uint.MaxValue, "");
+        MarketIndex.Search(copy, filter, Guid.NewGuid(), now, null).Select(x => x.Number).Should().BeEquivalentTo([1u, 2u, 3u]);
+
+        (await index.LightAsync(copy, repo)).Should().BeSameAs(copy, "nothing came and nothing went");
+
+        numbers = [4, 3, 2]; // 1 was sold, 4 is new
+        var light = await index.LightAsync(copy, repo);
+        light.Rows.Select(x => x.Row.Number).Should().Equal(4u, 3u, 2u);
+        light.Rows[1].Row.Should().BeSameAs(copy.Rows[2].Row, "a known row is kept, not read again");
+        light.Rows[2].Row.Should().BeSameAs(copy.Rows[1].Row);
+        await repo.Received(1).OnSaleByNumberAsync(Arg.Is<IReadOnlyCollection<uint>>(x => x.Count == 1 && x.Contains(4u)));
+
+        // both sides of the moment a listing becomes visible, and of the moment one ends: the clock is the search's
+        MarketIndex.Search(light, filter, Guid.NewGuid(), now.AddSeconds(29), null).Select(x => x.Number).Should().BeEquivalentTo([2u, 3u]);
+        MarketIndex.Search(light, filter, Guid.NewGuid(), now.AddSeconds(30), null).Select(x => x.Number).Should().BeEquivalentTo([2u, 3u, 4u]);
+        MarketIndex.Search(light, filter, Guid.NewGuid(), now.AddSeconds(59), null).Select(x => x.Number).Should().Contain(3u);
+        MarketIndex.Search(light, filter, Guid.NewGuid(), now.AddSeconds(60), null).Select(x => x.Number).Should().NotContain(3u);
+    }
+
+    [Fact]
     public async Task OnlyNumberZero_AnUnknownKind_AndASubtypeWithoutAType_AreCounted_AnHonestSellerIsNot()
     {
         await MarketSceneAsync();

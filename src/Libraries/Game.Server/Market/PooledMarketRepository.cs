@@ -34,6 +34,10 @@ internal sealed class PooledMarketRepository(IMarketRepository inner) : IMarketR
 
     public Task<IReadOnlyList<MarketListing>> OnSaleAsync(int max) => Task.Run(() => inner.OnSaleAsync(max));
 
+    public Task OnSaleNumbersAsync(int max, ICollection<uint> into) => Task.Run(() => inner.OnSaleNumbersAsync(max, into));
+
+    public Task<IReadOnlyList<MarketListing>> OnSaleByNumberAsync(IReadOnlyCollection<uint> numbers) => Task.Run(() => inner.OnSaleByNumberAsync(numbers));
+
     public Task<IReadOnlyList<OwnSale>> OwnSalesAsync(Guid accountId, DateTime since, int take) => Task.Run(() => inner.OwnSalesAsync(accountId, since, take));
 
     public Task<(int Purchases, long Yang, DateTime? LastPurchase)> SalesSinceAsync(Guid accountId, DateTime since) => Task.Run(() => inner.SalesSinceAsync(accountId, since));

@@ -69,6 +69,12 @@ public interface IMarketRepository
     /// <summary>Every listing on sale (open or held, not ended): the source of the search copy</summary>
     Task<IReadOnlyList<MarketListing>> OnSaleAsync(int max);
 
+    /// <summary>Adds to <paramref name="into"/> only the numbers of what <see cref="OnSaleAsync"/> would return (newest first): the cheap read of a light rebuild of the search copy, into a list the caller reuses</summary>
+    Task OnSaleNumbersAsync(int max, ICollection<uint> into);
+
+    /// <summary>The listings with these numbers that are still on sale, with the kingdom of the seller as <see cref="OnSaleAsync"/> gives it</summary>
+    Task<IReadOnlyList<MarketListing>> OnSaleByNumberAsync(IReadOnlyCollection<uint> numbers);
+
     /// <summary>
     /// The sales of the last days of ONE account, as that account saw them: the query is selected by the account given by the
     /// connection, never by a number the client sent, and the other account is not in the projection.
@@ -203,6 +209,26 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
     {
         var now = await NowAsync();
         var rows = await (from l in db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).OrderByDescending(x => x.Number).Take(max)
+                          from p in db.Players.AsNoTracking().Where(p => p.Id == l.SellerPlayerId).DefaultIfEmpty()
+                          select new { Listing = l, Empire = p == null ? (EEmpire?)null : p.Empire }).ToListAsync();
+        foreach (var row in rows) row.Listing.SellerEmpire = row.Empire;
+        return rows.Select(x => x.Listing).ToList();
+    }
+
+    public async Task OnSaleNumbersAsync(int max, ICollection<uint> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        var now = await NowAsync();
+        await foreach (var n in db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).OrderByDescending(x => x.Number).Take(max).Select(x => x.Number).AsAsyncEnumerable())
+            into.Add(n);
+    }
+
+    public async Task<IReadOnlyList<MarketListing>> OnSaleByNumberAsync(IReadOnlyCollection<uint> numbers)
+    {
+        ArgumentNullException.ThrowIfNull(numbers);
+        if (numbers.Count == 0) return [];
+        var now = await NowAsync();
+        var rows = await (from l in db.MarketListings.AsNoTracking().Where(x => numbers.Contains(x.Number) && x.State != MarketState.Box && x.EndsAt > now)
                           from p in db.Players.AsNoTracking().Where(p => p.Id == l.SellerPlayerId).DefaultIfEmpty()
                           select new { Listing = l, Empire = p == null ? (EEmpire?)null : p.Empire }).ToListAsync();
         foreach (var row in rows) row.Listing.SellerEmpire = row.Empire;
