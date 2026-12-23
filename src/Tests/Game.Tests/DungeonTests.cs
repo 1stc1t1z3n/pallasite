@@ -295,6 +295,20 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void ARestartRuleWhoseTownIsOnAnotherMap_EndsInAWarp_NotAPlacementOutsideTheMap()
+    {
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1;
+        _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Portals.WarpSeconds = 0;
+        var (player, _) = NewPlayer();
+        player.Restart = player.Restart with { Town = (70_000, 70_000) };
+        player.Dead = true;
+
+        player.Revive(true);
+
+        player.WarpTo.Should().Be((70_000, 70_000), "Move turns a point outside this map into a warp");
+    }
+
+    [Fact]
     public void ALoginOnTheBaseMapOfADungeon_GoesToItsExit_AndStaffStays()
     {
         Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"entry\": {", "\"entry\": { \"map\": \"town\","))]);

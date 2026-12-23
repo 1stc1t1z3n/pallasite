@@ -18,6 +18,9 @@ public static partial class Texts
         public static readonly Text NoUse = new("match.no-use",
             "Não podes usar itens durante um combate de arena.", "You cannot use items during an arena match.");
 
+        public static readonly Text UseArena = new("match.use-arena",
+            "Estás num combate de arena: usa /arena leave para desistir.", "You are in an arena match: use /arena leave to give up.");
+
         public static readonly Text NoTransfer = new("match.no-transfer",
             "Não podes largar nem apanhar itens ou yang durante um combate de arena.", "You cannot drop or pick up items or yang during an arena match.");
     }

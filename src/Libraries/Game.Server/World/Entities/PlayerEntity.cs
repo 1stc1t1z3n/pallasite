@@ -1864,7 +1864,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
-        if (CopyPlace?.Brought is null) ClearAffectsOnDeath(); // a match costs nothing: what he brought stays
+        // a death in a match clears nothing: what he brought stays, the round's start takes the bad ones and the exit what came inside
+        if (CopyPlace?.Brought is null) ClearAffectsOnDeath();
 
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
@@ -1972,7 +1973,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
         else if ((town ? Restart.Town ?? TownPoint() : Restart.Here) is { } point)
         {
-            PlaceAt(point.X, point.Y); // the movement check starts from the restart point
+            Move(point.X, point.Y); // Move ends in PlaceAt on the tick, and keeps its guards: a point on another map is a warp, blocked ground is refused
         }
 
         // todo spawn with invisible affect
@@ -2951,7 +2952,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal bool LeaveByWill(int fightSeconds)
     {
         if (CopyPlace is null) return false;
-        if (!Dead && InFight(fightSeconds)) this.SendText(Texts.Dungeons.Fighting, fightSeconds);
+        if (InMatch) this.SendText(Texts.Match.UseArena); // the exit of a match is /arena leave: it puts back what he had and takes what came inside
+        else if (!Dead && InFight(fightSeconds)) this.SendText(Texts.Dungeons.Fighting, fightSeconds);
         else LeaveCopy();
         return true;
     }
@@ -4134,6 +4136,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var rows = new List<AffectData>();
         foreach (var a in _activeAffects)
         {
+            // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
+            if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
             if (a.IsPassive || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {

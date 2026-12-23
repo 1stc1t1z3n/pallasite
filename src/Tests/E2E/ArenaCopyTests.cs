@@ -41,6 +41,8 @@ public sealed class ArenaCopyTests
         await Task.WhenAll(server.FollowWarpAsync("arena1", a, "Arena1", ct), server.FollowWarpAsync("arena2", b, "Arena2", ct));
         var (pa, pb) = ((PlayerEntity)server.Player("Arena1"), (PlayerEntity)server.Player("Arena2"));
         pa.SpawnedOn.Should().BeSameAs(pb.SpawnedOn);
+        await server.OnTheTickAsync(() => pa.LeaveByWill(10).Should().BeTrue());
+        pa.CopyPlace.Should().NotBeNull("in the countdown /leave_copy is no way out of a match");
         ((Pallasite.Game.World.Map)pa.SpawnedOn!).IsCopy.Should().BeTrue();
         (pa.PositionX, pa.PositionY).Should().Be((409600 + 80_000, 896000 + 80_000));
         (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
@@ -52,6 +54,8 @@ public sealed class ArenaCopyTests
             await server.OnTheTickAsync(() => match = registry.Of(idA)!);
             return match.State == MatchState.Round;
         }, "the first round", TimeSpan.FromSeconds(30), ct);
+        await server.OnTheTickAsync(() => pa.LeaveByWill(10).Should().BeTrue());
+        pa.CopyPlace.Should().NotBeNull("/leave_copy is no way out of a match: it is /arena leave");
         // the start of the round put them at their points: the first steps from there are accepted, not put back
         (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps in the copy are accepted, not put back");
         (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue();
@@ -68,6 +72,8 @@ public sealed class ArenaCopyTests
             return ready;
         }, "the second round, with the dead one up", TimeSpan.FromSeconds(40), ct);
         pb.Health.Should().Be(pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP));
+        await server.OnTheTickAsync(() => pa.LeaveByWill(10).Should().BeTrue());
+        pa.CopyPlace.Should().NotBeNull("nor between the rounds");
         (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
         (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps after a revive and a new round are accepted");
 
@@ -155,6 +161,8 @@ public sealed class ArenaCopyTests
             (idA, idB) = (server.Player("Arena5").Player.Id, server.Player("Arena6").Player.Id);
             hurt = server.Player("Arena6").Health / 2; // what he has at the entry is what he has at the exit
             server.Player("Arena6").Health = hurt;
+            ((PlayerEntity)server.Player("Arena6")).AddAffect(8, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true); // brought
+            ((PlayerEntity)server.Player("Arena6")).SaveAffects();
             result = service.TryStart([idA], [idB], 60, Site);
         });
         result.Started.Should().BeTrue();
@@ -168,6 +176,11 @@ public sealed class ArenaCopyTests
         }, "the first round", TimeSpan.FromSeconds(30), ct);
 
         // he dies and logs out in the round: he is out of the match, and the next login finds him alive at the exit
+        await server.OnTheTickAsync(() =>
+        {
+            pb.AddAffect(7, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true); // came inside
+            pb.SaveAffects();
+        });
         await server.OnTheTickAsync(() => pb.Damage(pa, EDamageType.NORMAL, int.MaxValue));
         await b.DisposeAsync();
         await server.WaitForTheSessionToEndAsync("arena6", ct);
@@ -176,6 +189,8 @@ public sealed class ArenaCopyTests
         pb = (PlayerEntity)server.Player("Arena6");
         pb.Dead.Should().BeFalse();
         pb.Health.Should().Be(hurt, "the match heals nobody, not even who died in it and left");
+        pb.HasAffect(8).Should().BeTrue("what he brought is saved");
+        pb.HasAffect(7).Should().BeFalse("what came inside is not");
         pb.CopyPlace.Should().BeNull();
         (pb.PositionX, pb.PositionY).Should().Be((EXIT_X, EXIT_Y));
         pb.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "not in the running round");
