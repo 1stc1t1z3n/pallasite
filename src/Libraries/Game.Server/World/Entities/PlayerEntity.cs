@@ -2224,7 +2224,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>At the highest level of the experience table: no experience is taken, none is shown (the table still lists what the next level would cost)</summary>
-    private bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
+    internal bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
 
     private bool CheckLevelUp()
     {

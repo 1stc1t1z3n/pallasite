@@ -838,7 +838,8 @@ public partial class PlayerSkills : IPlayerSkills
             return false;
         }
 
-        if (_player.GetPoint(EPoint.EXPERIENCE) < _skillsOptions.SkillBookNeededExperience)
+        // at the last level there is no experience to ask for or to take: the book still has its wait, its chance and its reads
+        if (!_player.AtLastLevel && _player.GetPoint(EPoint.EXPERIENCE) < _skillsOptions.SkillBookNeededExperience)
         {
             _player.SendText(Texts.Skills.NotEnoughExperience);
             return false;
@@ -902,10 +903,13 @@ public partial class PlayerSkills : IPlayerSkills
             _player.SendText(Texts.Skills.ScrollSkipsWait);
         }
 
-        var experienceBefore = _player.GetPoint(EPoint.EXPERIENCE);
-        _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
-        // its own packet: a kill no longer sends all the points, which used to show this too
-        _player.SendPointChange(EPoint.EXPERIENCE, (long)_player.GetPoint(EPoint.EXPERIENCE) - experienceBefore);
+        if (!_player.AtLastLevel) // nothing is taken at the last level, and no packet of 0 goes out
+        {
+            var experienceBefore = _player.GetPoint(EPoint.EXPERIENCE);
+            _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
+            // its own packet: a kill no longer sends all the points, which used to show this too
+            _player.SendPointChange(EPoint.EXPERIENCE, (long)_player.GetPoint(EPoint.EXPERIENCE) - experienceBefore);
+        }
 
         var previousLevel = skill.Level;
         if (skill.ReadsRequired == 0) skill.ReadsRequired = ReadsToLevelUp(skill.Level); // saved before G+ counted
