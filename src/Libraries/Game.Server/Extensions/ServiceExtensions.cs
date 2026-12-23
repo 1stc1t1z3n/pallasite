@@ -190,6 +190,9 @@ public static class ServiceExtensions
         services.AddLoadable<ItemAttributeTables, ItemAttributeTables>();
         services.AddLoadable<RefineTables, RefineTables>();
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
+        // the skill options are a part of Game:Skills: without this the container hands out an unbound default to whoever asks for IOptions<SkillsOptions>
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<SkillsOptions>>(provider =>
+            Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
         services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
         services.AddSingleton<QuestTexts>();

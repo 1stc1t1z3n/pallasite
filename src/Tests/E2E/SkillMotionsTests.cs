@@ -23,11 +23,16 @@ public sealed class SkillMotionsTests
     public async Task TheHitsOfACast_LandInTheWindow_AndNotAfter_AndOneTargetTooManyDoesNotAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        // skill 47 announces itself with motion 17 and its last hit comes at 1000 ms: its window is 1500 ms; one extra target at most
+        // skill 47 announces itself with motion 17 and its last hit comes at 2500 ms: its window is 3000 ms; one extra target at most
         await using var server = new TestServer
         {
-            SkillMotions = "skill,grade,motion,last_hit_ms\n47,0,17,1000\n",
-            GameSettings = o => o.Skills.ExtraTargets = new Dictionary<byte, string> { [47] = "1" }
+            SkillMotions = "skill,grade,motion,last_hit_ms\n47,0,17,2500\n",
+            GameSettings = o =>
+            {
+                o.Skills.ExtraTargets = new Dictionary<byte, string> { [47] = "1" };
+                o.Skills.HitsPerTarget[47] = 12; // each arrow of the shower hits the one aimed at
+                o.Battle.SpeedHackLimitBonus = 1_000_000; // the shots come faster than a bow shoots: the pace is not what is tested
+            }
         };
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("flechas", "Flechas", ct, EPlayerClassGendered.NINJA_FEMALE);
@@ -52,12 +57,12 @@ public sealed class SkillMotionsTests
         dogs[1].Health.Should().BeLessThan(full[1], "the one extra target the formula gives");
         dogs[2].Health.Should().Be(full[2], "the second extra target is one too many");
 
-        await Task.Delay(700, ct); // 700 ms after the use: inside the 1500 ms window
+        // a moment after the use: inside the 3000 ms window
         var before = dogs[0].Health;
         await ShootAsync(bot, dogs, ct);
-        dogs[0].Health.Should().BeLessThan(before, "a hit at 0.7 s is in time");
+        dogs[0].Health.Should().BeLessThan(before, "a second shot of the same cast is in time");
 
-        await Task.Delay(1100, ct); // about 1.8 s after the use: past the window
+        await Task.Delay(3100, ct); // more than 3 s after the use: past the window
         before = dogs[0].Health;
         await ShootAsync(bot, dogs, ct);
         dogs[0].Health.Should().Be(before, "a hit after the window does not land");

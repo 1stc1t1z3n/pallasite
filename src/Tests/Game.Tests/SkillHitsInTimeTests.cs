@@ -16,6 +16,8 @@ using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
+using Pallasite.API.Packets;
+using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
@@ -70,7 +72,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
 
     // ---- the world: a ninja with a bow ----
 
-    private TickWorld World(string? rows = null, int mobs = 1)
+    private TickWorld World(string? rows = null, int mobs = 1, int players = 1)
     {
         if (rows is not null) File.WriteAllText(Path.Combine(_data, "skill_motions.csv"), rows);
         var files = new PhysicalFileProvider(_data);
@@ -88,7 +90,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
                 PointPoly = "-50", PointOn = "HP", MaxHit = 5, TargetRange = 500
             },
         }) skills[entry.Key] = entry.Value;
-        var world = new TickWorld(mobs, 1, unpacedAttacks: true, data: files, items: new TickAllocationTests.Protos(
+        var world = new TickWorld(mobs, players, unpacedAttacks: true, data: files, items: new TickAllocationTests.Protos(
                 Weapon(BOW, EWeaponType.BOW, [0, 0, 0, 10, 20, 0]), Weapon(ARROW, EWeaponType.ARROW, [0, 0, 0, 7, 0, 0])),
             firstPlayerId: 1, configure: services =>
             {
@@ -265,7 +267,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Check(player, 17).Should().Be(MotionVerdict.Refuse, "the arrow shower is not his");
         Check(player, 16 + 25).Should().Be(MotionVerdict.Refuse, "he has not reached the grade 1");
         Check(player, 16 + 75).Should().Be(MotionVerdict.Refuse);
-        Check(player, 60).Should().Be(MotionVerdict.Drop, "no skill of the realm has this number");
+        Check(player, 60).Should().Be(MotionVerdict.Refuse, "no skill of the realm has this number: dropped and counted");
 
         player.Skills.SetLevel(ESkill.REPETITIVE_SHOT, ESkillLevel.MASTER_M1);
         Check(player, 16 + 25).Should().Be(MotionVerdict.Ok);
@@ -283,7 +285,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Check(player, 121).Should().Be(MotionVerdict.Refuse, "the saddle rules do not depend on the file");
         world.Get<SkillMotions>().WindowMs(ESkill.FIRE_ARROW, 0).Should().Be(3500, "the default window");
         var archer = Archer(World(Rows), ESkill.REPETITIVE_SHOT);
-        Check(archer, 60).Should().Be(MotionVerdict.Drop, "with every skill listed an unknown number is dropped");
+        Check(archer, 60).Should().Be(MotionVerdict.Refuse, "with every skill listed an unknown number is dropped");
     }
 
     [Fact]
@@ -299,7 +301,9 @@ public sealed class SkillHitsInTimeTests : IDisposable
         logger.Lines.Should().ContainSingle(l => l.Contains("no row for 1 skills", StringComparison.Ordinal) && l.Contains("48 ", StringComparison.Ordinal));
     }
 
-    private sealed class LineLogger : ILogger<SkillMotions>
+    private sealed class LineLogger : LineLogger<SkillMotions>;
+
+    private class LineLogger<T> : ILogger<T>
     {
         public List<string> Lines { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
@@ -326,7 +330,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
 
         Check(player, 99).Should().Be(MotionVerdict.Ok);
         Check(player, 121).Should().Be(MotionVerdict.Refuse, "a riding motion on foot");
-        Check(player, 0).Should().Be(MotionVerdict.Refuse);
+        Check(player, 0).Should().Be(MotionVerdict.Close, "no client sends it");
         player.GiveHorse(25);
         player.GetOnHorse().Should().BeNull();
         Check(player, 16).Should().Be(MotionVerdict.Refuse, "no foot skill in the saddle");
@@ -349,6 +353,66 @@ public sealed class SkillHitsInTimeTests : IDisposable
         moving.Should().Be((byte)(0x10 | most), "bit 4 (a moving skill) stays");
         player.CheckSkillMotion(16, 2, out var honest).Should().Be(MotionVerdict.Ok);
         honest.Should().Be(2);
+    }
+
+    // ---- through the handler: what the others get and what happens to the connection ----
+
+    private static CharacterMove SkillMove(PlayerEntity player, int motion, byte argument) => new()
+    {
+        MovementType = (CharacterMovementType)((byte)CharacterMovementType.SKILL_FLAG | motion), Argument = argument,
+        PositionX = player.PositionX, PositionY = player.PositionY
+    };
+
+    [Fact]
+    public void TheHandler_SendsTheCappedLoops_ToThePlayersInView()
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+        var most = (byte)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(17, 1)));
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 16, 15), NullLogger<CharacterMoveHandler>.Instance);
+
+        seen.OfType<CharacterMoveOut>().Should().ContainSingle().Which.Argument.Should().Be(most);
+        world.Connections[0].Closed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheHandler_RightAfterMounting_DropsAClassMotion_CountsIt_AndKeepsTheConnection()
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+        player.GiveHorse(25);
+        player.GetOnHorse().Should().BeNull();
+        player.MountVnum.Should().NotBe(0u, "he is in the saddle");
+        var logger = new LineLogger<CharacterMoveHandler>();
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 16, 2), logger);
+
+        seen.OfType<CharacterMoveOut>().Should().BeEmpty("the others do not see a foot skill in the saddle");
+        world.Connections[0].Closed.Should().BeFalse();
+        player.MotionsRefused.Should().Be(1);
+        logger.Lines.Should().ContainSingle(l => l.Contains("dropped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheHandler_ANumberOutsideWhatAClientSends_ClosesTheConnection_AndANumberNoSkillHasDoesNot()
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 60, 0), NullLogger<CharacterMoveHandler>.Instance);
+        world.Connections[0].Closed.Should().BeFalse("a number no skill has is only dropped");
+        seen.Should().BeEmpty();
+        player.MotionsRefused.Should().Be(1);
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 0, 0), NullLogger<CharacterMoveHandler>.Instance);
+        world.Connections[0].Closed.Should().BeTrue();
     }
 
     // ---- the extra targets of a shot ----
