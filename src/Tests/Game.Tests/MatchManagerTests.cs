@@ -496,4 +496,29 @@ public class MatchManagerTests
         r.Match.State.Should().Be(MatchState.Countdown);
         r.Host.Prepared.Should().Be(2, "the clean-up of poison and life happens in the host, before each round");
     }
+#if DEBUG
+    [Fact]
+    public void TheArenasCalls_OffTheTick_FailTheDebugCheck()
+    {
+        var simulation = new Pallasite.Game.SimulationThread();
+        var arena = new ArenaService(NSubstitute.Substitute.For<Pallasite.API.Game.World.IWorld>(), new MatchManager(new MatchRegistry(), new FakeHost()),
+            simulation: simulation);
+        var entered = new Thread(simulation.Enter); // the tick is another thread
+        entered.Start();
+        entered.Join();
+        try
+        {
+            ((Action)(() => arena.Leave(1))).Should().Throw<InvalidOperationException>().WithMessage("Leave ran on thread *");
+            ((Action)(() => arena.TryStart([1], [2], 60, null))).Should().Throw<InvalidOperationException>().WithMessage("TryStart ran on thread *");
+            ((Action)(() => arena.WhyNot(NSubstitute.Substitute.For<Pallasite.API.Game.World.IPlayerEntity>())))
+                .Should().Throw<InvalidOperationException>().WithMessage("WhyNot ran on thread *");
+        }
+        finally
+        {
+            simulation.Exit();
+        }
+
+        arena.Leave(1).Should().BeFalse("no tick runs: allowed");
+    }
+#endif
 }
