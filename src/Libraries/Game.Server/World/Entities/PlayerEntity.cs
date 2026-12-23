@@ -890,9 +890,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             }
         }
 
-        _hiredUntil = HitClock + TimeSpan.FromMinutes(_horse.TicketMinutes);
+        _hiredUntil = HitClock + TimeSpan.FromSeconds(_horse.TicketSeconds);
         _rideChangedAt = TimeSpan.FromHours(-1); // the two seconds are for those who toggle, not for the first ride of a ticket
-        this.SendText(Texts.Horse.TicketBought, _horse.TicketMinutes);
+        this.SendText(Texts.Horse.TicketBought, Math.Max(1, _horse.TicketSeconds / 60));
         if (GetOnHorse() is { } why) this.SendText(why); // paid, and the ticket runs: he can mount by the key when this says why not
         return null;
     }
