@@ -119,7 +119,7 @@ dungeon files; comments and trailing commas allowed, the same strict start):
 }
 ```
 
-In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
+The texts of the quests that ship with the server are in `content/quests/` (the realm copies them to the `quests/` folder of its data). In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
 `{0}`, `{1}`... as every text of the game does. The files are read once, at the start: another text needs a restart, not a build. A key
 the files do not have shows as `<quest.key>` in the game and is logged; it never throws.
 

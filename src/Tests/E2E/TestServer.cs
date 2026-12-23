@@ -94,7 +94,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint SpeedPotion = 27105;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
-    public const uint RedPotion = 27010, QuickPotion = 27011;
+    public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
 
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
@@ -480,6 +480,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData NewcomerPotionProto = new()
+        {
+            Id = NewcomerPotion, Name = "Red Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [100, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData PrizeBoxProto = new()
         {
             Id = PrizeBox, Name = "Prize Box", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
@@ -522,7 +528,7 @@ public sealed class TestServer : IAsyncLifetime
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto,
+            PrizeBox => PrizeBoxProto, NewcomerPotion => NewcomerPotionProto,
             _ => items.GetItem(id),
         };
 
