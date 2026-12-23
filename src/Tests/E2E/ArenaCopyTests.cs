@@ -242,7 +242,7 @@ public sealed class ArenaCopyTests
     {
         ArgumentNullException.ThrowIfNull(when);
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer();
+        await using var server = new TestServer { Configuration = new Dictionary<string, string?> { ["Features:arena:Enabled"] = "true" } }; // the command is the feature's
         await server.InitializeAsync();
         var (nameA, nameB) = ($"Giveup{when.Length}A", $"Giveup{when.Length}B");
         var (a, _) = await server.EnterGameAsync(nameA.ToLowerInvariant(), nameA, ct);
@@ -262,10 +262,10 @@ public sealed class ArenaCopyTests
         });
         result.Started.Should().BeTrue($"{result.Why}");
 
-        if (when != "waiting")
-        {
-            await Task.WhenAll(server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct), server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct));
-        }
+        // waiting: he has come and the other has not, so the match still waits
+        if (when == "waiting") await server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct);
+        else await Task.WhenAll(server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct), server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct));
+        if (when == "waiting") match.State.Should().Be(MatchState.Waiting);
 
         if (when is "round" or "between rounds")
         {
@@ -281,14 +281,15 @@ public sealed class ArenaCopyTests
 
         await a.ChatAsync("/arena leave", ct);
 
-        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Closed), "the match closed", TimeSpan.FromSeconds(30), ct);
+        // the result is known at once (Ended); the copy closes a little later
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State is MatchState.Ended or MatchState.Closed), "the result", TimeSpan.FromSeconds(30), ct);
         match.Left.Should().Contain(idA, "he gave it up");
         match.Winner.Should().Be(1, "the one who gave up lost, the other won");
-        await TestServer.WaitUntilAsync(async () =>
-        {
-            var inCopy = true;
-            await server.OnTheTickAsync(() => inCopy = ((PlayerEntity)server.Player(nameA)).CopyPlace is not null || ((PlayerEntity)server.Player(nameB)).CopyPlace is not null);
-            return !inCopy;
-        }, "both out of the copy", TimeSpan.FromSeconds(30), ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Closed), "the match closed", TimeSpan.FromSeconds(60), ct);
+        // the exit: each who was in the copy follows his warp out
+        await server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct);
+        if (when != "waiting") await server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(nameA)).CopyPlace.Should().BeNull("he is out"));
+        if (when != "waiting") await server.OnTheTickAsync(() => ((PlayerEntity)server.Player(nameB)).CopyPlace.Should().BeNull("the winner is out too"));
     }
 }
