@@ -167,16 +167,36 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (asked) Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
-                    return;
-                }
+                    if (!asked) return;
+                    if (!existing.Revenge)
+                    {
+                        Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
+                        return;
+                    }
 
-                existing.LastFight = _time.GetTimestamp();
-                existing.WasFight = true;
-                duel = existing;
-                started = true;
-                scheduleExpiry = !existing.ExpiryScheduled;
-                existing.ExpiryScheduled = true;
+                    // The winner of a duel asks again: the record of the fight only waits for the loser's revenge, so this is a new challenge
+                    var stamp = _time.GetTimestamp();
+                    if (_lastAsk.TryGetValue(fromPid, out var last) && _time.GetElapsedTime(last, stamp) < AskerWait)
+                    {
+                        Deny(from, typed, DuelReason.TooSoon, Texts.Duels.AskerBusy);
+                        return;
+                    }
+
+                    _lastAsk[fromPid] = stamp;
+                    existing.Revenge = false;
+                    existing.LastFight = stamp;
+                    duel = existing;
+                    started = false;
+                }
+                else
+                {
+                    existing.LastFight = _time.GetTimestamp();
+                    existing.WasFight = true;
+                    duel = existing;
+                    started = true;
+                    scheduleExpiry = !existing.ExpiryScheduled;
+                    existing.ExpiryScheduled = true;
+                }
             }
             else
             {

@@ -96,6 +96,30 @@ public class PvpManagerTests
         _pvp.CanAttack(a, enemy).Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWinnerOfADuel_CanChallengeAgain_AndTheLoserAnswersIt(bool firstAskerWins)
+    {
+        var (a, b) = (Player(1), Player(2));
+        var (winner, loser) = firstAskerWins ? (a, b) : (b, a);
+        _pvp.Request(a, b);
+        _pvp.Request(b, a);
+        _pvp.Died(loser, winner);
+        Wait(PvpManager.AskerWait);
+
+        _pvp.Request(winner, loser);
+
+        ShouldHaveBeenTold(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name));
+        ShouldNotHaveBeenTold(winner, Say(winner, Texts.Duels.AlreadyAsked, loser.Name));
+        ShouldHaveBeenTold(loser, Texts.Duels.Challenged.Format(loser.Language, winner.Name, (int)PvpManager.ChallengeExpiry.TotalSeconds));
+        _pvp.CanAttack(winner, loser).Should().BeFalse("it waits for the loser's answer");
+
+        _pvp.Request(loser, winner);
+
+        _pvp.CanAttack(winner, loser).Should().BeTrue();
+    }
+
     [Fact]
     public void Kill_EndsTheFight_AndTheLoserTakesRevengeWithPvp()
     {
