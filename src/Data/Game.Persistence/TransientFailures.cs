@@ -3,6 +3,8 @@ namespace Pallasite.Game.Persistence;
 /// <summary>
 /// A deadlock, a lock wait that ran out and a busy database are ordinary answers of a database under load: the statement or the unit was rolled back and
 /// nothing of it happened, so trying it again is harmless. The same three kinds on the three providers.
+/// Careful with MySQL 1205 (lock wait timeout): it rolls back only the statement that waited, not the transaction. A unit of several statements is safe to
+/// try again only after its transaction was rolled back (a deadlock, 1213, rolls the whole transaction back).
 /// </summary>
 public static class TransientFailures
 {

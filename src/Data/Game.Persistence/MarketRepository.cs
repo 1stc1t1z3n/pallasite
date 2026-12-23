@@ -135,18 +135,18 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         return DateTime.SpecifyKind(await db.Database.SqlQueryRaw<DateTime>(sql).SingleAsync(), DateTimeKind.Utc);
     }
 
-    /// <summary>One statement: a deadlock or a lock wait that ran out rolled it back, and it is tried again a few times (<see cref="TransientFailures"/>)</summary>
-    public Task<MarketListing?> TryHoldAsync(uint number, Guid holder, MarketHoldKind kind, Guid accountId, int holdSeconds, long price = 0) =>
-        TransientFailures.RetryAsync(() => HoldOnceAsync(number, holder, kind, accountId, holdSeconds, price));
-
-    private async Task<MarketListing?> HoldOnceAsync(uint number, Guid holder, MarketHoldKind kind, Guid accountId, int holdSeconds, long price)
+    /// <summary>
+    /// Each statement is tried again by itself when the database rolls it back (a deadlock, a lock that ran out: <see cref="TransientFailures"/>). The update
+    /// is never tried again after it won: a second try would find the listing held by this very claim.
+    /// </summary>
+    public async Task<MarketListing?> TryHoldAsync(uint number, Guid holder, MarketHoldKind kind, Guid accountId, int holdSeconds, long price = 0)
     {
         var now = await NowAsync();
         var until = now.AddSeconds(holdSeconds);
         // An account whose balance the staff holds claims nothing (listing rows, box rows). The balance is read by a statement of its own, before
         // and after the claim, never inside the UPDATE: a subquery in an UPDATE takes shared locks on MySQL (the gap of the balances table too), and the
         // unit of a sale that inserts the first balance row of an account waited for them while the claim waited for the listing row (a deadlock)
-        if (await FrozenAsync(accountId)) return null;
+        if (await TransientFailures.RetryAsync(() => FrozenAsync(accountId))) return null;
         var rows = db.MarketListings.Where(x => x.Number == number);
         rows = kind switch
         {
@@ -159,18 +159,35 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
             _ => rows.Where(x => x.OwnerAccountId == accountId && x.State == MarketState.Box &&
                                  (x.HeldBy == null || x.HeldUntil < now)),
         };
-        var won = await rows.ExecuteUpdateAsync(s => s
+        var won = await TransientFailures.RetryAsync(() => rows.ExecuteUpdateAsync(s => s
             .SetProperty(x => x.HeldBy, (Guid?)holder).SetProperty(x => x.HeldUntil, (DateTime?)until)
             .SetProperty(x => x.HolderAccountId, (Guid?)accountId)
-            .SetProperty(x => x.State, x => x.State == MarketState.Box ? MarketState.Box : MarketState.Held));
+            .SetProperty(x => x.State, x => x.State == MarketState.Box ? MarketState.Box : MarketState.Held)));
         if (won != 1) return null;
-        if (await FrozenAsync(accountId))
+        try
         {
-            await ReleaseAsync(number, holder); // held while the staff put the hold on the account: the claim does not stand
-            return null;
-        }
+            if (await TransientFailures.RetryAsync(() => FrozenAsync(accountId)))
+            {
+                await ReleaseAsync(number, holder); // held while the staff put the hold on the account: the claim does not stand
+                return null;
+            }
 
-        return await db.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Number == number && x.HeldBy == holder);
+            return await TransientFailures.RetryAsync(() => db.MarketListings.AsNoTracking().FirstOrDefaultAsync(x => x.Number == number && x.HeldBy == holder));
+        }
+        catch
+        {
+            // the claim won and cannot be confirmed: let go of it now, not when the hold runs out (best effort: the end of the hold frees it anyway)
+            try
+            {
+                await ReleaseAsync(number, holder);
+            }
+            catch (Exception e) when (TransientFailures.IsTransient(e))
+            {
+                // the hold ends by itself
+            }
+
+            throw;
+        }
     }
 
     private Task<bool> FrozenAsync(Guid accountId) => db.MarketBalances.AsNoTracking().AnyAsync(b => b.AccountId == accountId && b.Frozen);
