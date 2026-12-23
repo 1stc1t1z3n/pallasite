@@ -27,6 +27,18 @@ against an old version can fail to load or throw `MissingMethodException` at run
 - The server's `IPlayerManager.CreateAsync` takes the slot (after the account) and returns null when the slot is not free or not one of the
   account's, or no kingdom was chosen; it no longer throws for these. `PlayerData.Slot` is now stored with the character and never changes.
 - `PlayerData.Shape` is new: the body shape chosen at the create, shown when no armour or body costume is worn. `BodyPart` stays what is worn.
+- `IPlayerManager.CreateAsync` looks at the name itself, after the slot and the kingdom, and throws `NameInUseException` when it is
+  taken: a caller no longer needs `IsNameInUseAsync` first.
+
+## The option `Game:Quests:StrictTexts` is now `Game:Quests:RefuseBadTexts`
+
+The option that stops the start of the server for a quest text that breaks the limits of the writing guide has a name that says what it does. `QuestOptions.StrictTexts`
+is `QuestOptions.RefuseBadTexts`, and the key in `appsettings.json` changes with it; the old key is no longer read (a settings file that still has it starts with the
+check off). Nothing else changes.
+
+## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
+
+- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
 
 ## A quest names the button of its NPC event in the player's language
 

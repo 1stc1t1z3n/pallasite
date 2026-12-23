@@ -99,6 +99,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Marked not to be dropped, and marked not to be given away (the flags of the proto)</summary>
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
+    /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005;
+
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
     /// <summary>The helmets of the four classes (QC-02), level 0</summary>
@@ -394,6 +397,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // Single's settings turn the PvP modes on; the tests of the modes turn them on again (PvpModeTests)
+            opts.Pvp.Modes = false;
             // what the appsettings that ship with the server say: the second kinds of the first quests
             foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
             // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
@@ -530,6 +535,17 @@ public sealed class TestServer : IAsyncLifetime
             Id = NoGiveItem, Name = "No Give", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, AntiFlags = (uint)EAntiFlags.GIVE,
         };
 
+        private static ItemData UseProto(uint id, byte subtype, params int[] values) => new()
+        {
+            Id = id, Name = $"Use {id}", Size = 1, Type = (byte)EItemType.USE, Subtype = subtype, Values = [.. values, .. new int[6 - values.Length]],
+        };
+
+        private static readonly ItemData StrengthFoodProto = UseProto(StrengthFood, 7, (int)EApplyType.STR, 600, 10);
+        private static readonly ItemData ExperiencePotionProto = UseProto(ExperiencePotion, 8, 510, (int)EApplyType.MALL_EXP_BONUS, 50, 1800);
+        private static readonly ItemData TownScrollProto = UseProto(TownScroll, 1, 1);
+        private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
+        private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
+
         private static readonly ItemData RedPotionProto = new()
         {
             Id = RedPotion, Name = "Red Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
@@ -609,6 +625,8 @@ public sealed class TestServer : IAsyncLifetime
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
+            StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto,
             _ => items.GetItem(id),
         };
 

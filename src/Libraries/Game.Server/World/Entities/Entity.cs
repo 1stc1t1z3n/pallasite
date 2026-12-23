@@ -647,6 +647,7 @@ public abstract partial class Entity : IEntity
             }
         }
 
+        value += value * GetPoint(EPoint.MALL_ATT_BONUS) / 100; // the potions of the shop (item_proto 510): a share of the whole hit
         return (int)Math.Clamp(value, int.MinValue, int.MaxValue);
     }
 

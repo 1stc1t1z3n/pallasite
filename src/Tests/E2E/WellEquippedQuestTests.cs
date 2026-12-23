@@ -37,7 +37,7 @@ public sealed class WellEquippedQuestTests
         {
             QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_01.json"] = "{}" },
             Npcs = [WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, NewcomerQuest.Captain, NewcomerQuest.Guard], // M1 must be on to be done
-            GameSettings = o => o.Quests.StrictTexts = true,
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
 
