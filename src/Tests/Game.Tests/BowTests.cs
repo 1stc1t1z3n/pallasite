@@ -86,25 +86,22 @@ public class BowTests
     }
 
     /// <summary>
-    /// The pace check in a form goes by the monster's attack motion at the form's attack speed (1.4 s at 130, with the usual margin: a hit
-    /// every 0.38 s at the least), whatever is worn: a sword's combo would let one through every 0.1 s
+    /// The honest blow in a form is the monster's attack motion at the form's attack speed (1.4 s at 130: 1077 ms), whatever is worn: the budget
+    /// fills by that, not by a sword's combo
     /// </summary>
     [Fact]
-    public void AFormsHitPace_IsTheMonstersMotion_NotTheWeaponsCombo()
+    public void AFormsHonestBlow_IsTheMonstersMotion_NotTheWeaponsCombo()
     {
         using var world = World(paced: true, mobAttack: new Animation(1.4f, 0, 0, 0));
         var (player, mob) = Archer(world, arrows: 0, weapon: SWORD);
         mob.Proto.Type = EEntityType.MONSTER;
         mob.Proto.AttackSpeed = 130;
-        var ownInterval = player.AttackInterval();
+        var own = player.HonestBlowMs();
 
         player.StaffForm(mob.EntityClass);
 
-        player.AttackInterval().Should().Be(1400 * 100 / (240 + 130), "the motion at the form's speed with the margin");
-        player.AttackInterval().Should().BeGreaterThan(ownInterval, "not the sword's");
-        player.AttackInterval().Should().BeLessThan(1400, "an honest hit, once every 1.4 s, is never too soon");
-        player.IsSpeedHack(mob).Should().BeFalse("the first hit");
-        player.IsSpeedHack(mob).Should().BeTrue("a second at once is too soon, whatever is worn");
+        player.HonestBlowMs().Should().BeApproximately(1400 * 100 / 130.0, 1, "the motion at the form's speed");
+        player.HonestBlowMs().Should().BeGreaterThan(own, "not the sword's");
     }
 
     [Fact]
@@ -216,7 +213,7 @@ public class BowTests
         world.Connections[0].Closed.Should().Be(closes);
     }
 
-    /// <summary>The pace of the original's attack speed check: an arrow too soon after the last is refused, nothing spent</summary>
+    /// <summary>The pace is the budget of swings: the sixth arrow at once is refused, nothing spent; a second later one lands again</summary>
     [Fact]
     public void Shot_TooSoon_IsRefused()
     {
@@ -224,13 +221,13 @@ public class BowTests
         var (player, mob) = Archer(world, arrows: 10);
         var health = mob.Health;
 
-        Shoot(world, player, mob);
+        for (var i = 0; i < 5; i++) Shoot(world, player, mob);
         var afterOne = mob.Health;
         Shoot(world, player, mob);
 
         afterOne.Should().BeLessThan(health);
         mob.Health.Should().Be(afterOne);
-        Arrows(player)!.Count.Should().Be(9);
+        Arrows(player)!.Count.Should().Be(5);
 
         world.Tick(1000);
         Shoot(world, player, mob);

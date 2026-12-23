@@ -53,7 +53,7 @@ internal static partial class QuestMarks
     [GeneratedRegex(@"^[a-z0-9_.]{1,32}$", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
 
-    [GeneratedRegex(@"^(\d{1,3})(:[0-9A-Za-z#.,]{1,16})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\d{1,3})(:([A-Za-z][0-9]{0,2}|[#0.,]{1,8}))?$", RegexOptions.CultureInvariant)]
     private static partial Regex Argument();
 
     /// <summary>The keys of the client's settings a text may name (<c>{key:skills}</c>): the number is the one the window gets</summary>

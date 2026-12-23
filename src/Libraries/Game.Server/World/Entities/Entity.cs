@@ -100,11 +100,6 @@ public abstract partial class Entity : IEntity
     public abstract byte HealthPercentage { get; }
     public bool Dead { get; protected set; }
 
-    /// <summary>S2-04: the player who hit this last and when (ms of the server clock), as the original keeps it</summary>
-    internal uint AttackedByPid;
-
-    internal double AttackedAtMs = double.NegativeInfinity;
-
     public IMap? Map { get; set; }
 
     // QuadTree cache

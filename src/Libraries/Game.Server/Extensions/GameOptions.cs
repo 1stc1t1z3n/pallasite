@@ -522,10 +522,16 @@ public class BattleOptions
     public int FastAttacksToKick { get; set; } = 50;
 
     /// <summary>
-    /// S2-04: the original's attack speed allowance (80, a setting there too): the limit between two hits is the
-    /// fastest combo step × 100 / (3 × this + the attack speed). Higher is looser.
+    /// The budget of swings over all the plain hits and shots of a player (skills have their own): what it holds, in swings. A swing is paid when the client
+    /// opens it with its blow's move; it is filled by one for each honest interval (the average of the first three blows at the server's attack
+    /// speed) with <see cref="HitBudgetMarginPercent"/> on top. A hit with no swing left is dropped and counts on the same score
+    /// (<see cref="FastAttacksToKick"/>). 0: no budget, no pace at all. 5 lets a line that stalls for 1.4 seconds
+    /// deliver at the highest attack speed
     /// </summary>
-    public int SpeedHackLimitBonus { get; set; } = 80;
+    public int HitBudgetSwings { get; set; } = 5;
+
+    /// <summary>How much faster than the honest rate the budget fills, in percent: 15 leaves room for the timing of a real line</summary>
+    public int HitBudgetMarginPercent { get; set; } = 15;
 }
 
 /// <summary>S2-10: the chat flood limits of each player</summary>

@@ -26,7 +26,7 @@
   "guard.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
   "guard.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
   "guard.left": { "pt": "Ainda faltam *{0}* {monster:101|Cães Selvagens}.", "en": "*{0}* {monster:101|Wild Dogs} still remain." },
-  "guard.rewarded.1": { "pt": "10 a menos. Os outros vão pensar duas vezes.", "en": "10 fewer. The rest will think twice." },
+  "guard.rewarded.1": { "pt": "10 a menos. Os outros vão pensar outra vez.", "en": "10 fewer. The rest will think again." },
   "guard.rewarded.2": { "pt": "Tens jeito para isto, mas essa roupa não", "en": "You have a knack for this, but those clothes" },
   "guard.rewarded.3": { "pt": "aguenta uma dentada de lobo.", "en": "will not survive a wolf bite." },
   "guard.rewarded.4": { "pt": "Passa pela Loja Geral antes que a noite caia.", "en": "Visit the General Store before night falls." },
