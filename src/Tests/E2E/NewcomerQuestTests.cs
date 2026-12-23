@@ -117,7 +117,7 @@ public sealed class NewcomerQuestTests
         page.Text.Should().Contain("Poções Vermelhas");
         await bot.ContinueQuestAsync(ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10");
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
         await bot.ContinueQuestAsync(ct);
         server.Player("Recem").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5, "given once");
 
