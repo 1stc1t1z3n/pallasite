@@ -81,40 +81,15 @@ public partial class _20261223085233_AddPlayerHorse : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DropColumn(
-            name: "HorseHealth",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseLevel",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseName",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseNameUntil",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseOutMs",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseOutSince",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseStamina",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseStaminaAt",
-            table: "Players");
-
-        migrationBuilder.DropColumn(
-            name: "HorseTestDay",
-            table: "Players");
+        // SQLite's own DROP COLUMN: EF's DropColumn rebuilds the table, and the rebuild loses the lower(Name) index
+        // that is SQL, not in the model (UniqueNamesIgnoreCase)
+        foreach (var column in new[]
+                 {
+                     "HorseHealth", "HorseLevel", "HorseName", "HorseNameUntil", "HorseOutMs", "HorseOutSince", "HorseStamina",
+                     "HorseStaminaAt", "HorseTestDay"
+                 })
+        {
+            migrationBuilder.Sql($"ALTER TABLE \"Players\" DROP COLUMN \"{column}\"");
+        }
     }
 }
