@@ -248,12 +248,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             foreach (var type in usedUp) entity.RemoveAffects(type); // already saved without them, with the book
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_AFFECT && player is PlayerEntity user &&
-                 ((uint)itemProto.Values[0] is PlayerSkills.BookReadBonusAffect or PlayerSkills.NoBookDelayAffect ||
+                 ((uint)itemProto.Values[0] is PlayerSkills.BookReadBonusAffect or PlayerSkills.NoBookDelayAffect or PlayerEntity.NoDeathLossAffect ||
                   ((uint)itemProto.Values[0] == ItemEffects.MallAffect && ItemEffects.MallIsBuilt((EApplyType)itemProto.Values[1]))))
         {
             // The original's USE_AFFECT: values are the affect type, its apply, value and duration (the
-            // book affects: 512 or 513, none, 0, 536870911 s). Only the book affects for now: the others (510 mall
-            // stats, 511 no death penalty) do nothing here yet, so their items are not used up. Once per type and
+            // book affects: 512 or 513, none, 0, 536870911 s). The book affects and 511 (the one that spares the loss of experience
+            // at a death), and the 510 mall stats that the server counts (ItemEffects.MallIsBuilt): the others do nothing here yet, so their items are not used up. Once per type and
             // apply; one of the stack and the affect written first, in one unit: if the database refuses (dead
             // letter) the item stays and nothing is added, and a crash keeps both or neither.
             var type = (uint)itemProto.Values[0];

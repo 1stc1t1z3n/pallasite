@@ -288,9 +288,12 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// Waits for the <see cref="Warp"/> and answers it as the client does: it connects to the game server again with the key the login
     /// gave (the server issued it again before the Warp), takes the same character and enters the game. Returns the Warp.
     /// </summary>
-    public async Task<Warp> FollowWarpAsync(CancellationToken cancellationToken = default)
+    public async Task<Warp> FollowWarpAsync(CancellationToken cancellationToken = default) => await FollowWarpAsync(_timeout, cancellationToken);
+
+    /// <summary>The same, waiting up to <paramref name="timeout"/> for the Warp: one that the server's clock sends (the end of a copy) is no race with the default wait</summary>
+    public async Task<Warp> FollowWarpAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        var warp = await WaitForAsync<Warp>(null, _timeout, cancellationToken);
+        var warp = await WaitForAsync<Warp>(null, timeout, cancellationToken);
         await ReconnectAsync(cancellationToken);
         return warp;
     }
@@ -469,22 +472,6 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// <summary>Presses the Next of the page (or closes its window)</summary>
     public Task ContinueQuestAsync(CancellationToken cancellationToken = default) =>
         AnswerQuestAsync(QuestPage.Continue, cancellationToken);
-
-    /// <summary>
-    /// Waits, up to <paramref name="timeout"/>, for what this client was told to be true: <paramref name="what"/> reads only what
-    /// the client has seen (<see cref="Position"/>, the packets it took), and is asked again every 20 ms
-    /// </summary>
-    public static async Task WaitUntilAsync(Func<bool> what, string description, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(what);
-        var until = Stopwatch.GetTimestamp() + (long)((timeout ?? DefaultTimeout).TotalSeconds * Stopwatch.Frequency);
-        while (!what())
-        {
-            if (Stopwatch.GetTimestamp() > until)
-                throw new TimeoutException($"Not true within {(timeout ?? DefaultTimeout).TotalSeconds:0} s: {description}");
-            await Task.Delay(20, cancellationToken);
-        }
-    }
 
     /// <inheritdoc cref="PacketConnection.TryTake{T}"/>
     public bool TryTake<T>(Func<T, bool>? predicate, [MaybeNullWhen(false)] out T packet) =>

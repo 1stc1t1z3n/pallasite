@@ -640,6 +640,9 @@ public sealed class DungeonPhaseTests : IDisposable
 
             run.NoDrops(first).Should().BeFalse("what the phase put is as every monster");
             run.NoDrops(wave).Should().Be(!drops);
+            wave.Called.Should().BeTrue("a wave comes by the clock, with drops or not: a quest does not count its kills");
+            wave.CalledOrEmpty.Should().BeTrue();
+            first.Called.Should().BeFalse();
         }
     }
 
@@ -1013,7 +1016,7 @@ public sealed class DungeonPhaseTests : IDisposable
     [Fact]
     public void ALineOfMoreThanTheClientTakes_StopsTheStart()
     {
-        var long1 = new string('a', DungeonText.MaxLength + 1);
+        var long1 = new string('a', TextPair.MaxLength + 1);
         var parse = () => DungeonFile.Parse("cave.json", File($"\"name\": {{ \"pt\": \"{long1}\", \"en\": \"b\" }}, \"timeLimitSeconds\": 600"));
         parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("at most");
     }

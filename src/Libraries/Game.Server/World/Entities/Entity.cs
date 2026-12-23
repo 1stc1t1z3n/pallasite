@@ -887,6 +887,7 @@ public abstract partial class Entity : IEntity
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
                 GiveKillExperience(attackerPlayer);
+                attackerPlayer.RaiseKillToQuests(this);
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));
