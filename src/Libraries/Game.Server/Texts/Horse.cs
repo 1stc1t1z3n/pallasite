@@ -59,6 +59,8 @@ public static partial class Texts
 
         public static readonly Text TicketEnded = new("horse.ticket.ended", "O bilhete acabou e o cavalo voltou para a cavalariça.", "Your ticket has run out and the horse went back to the stable.");
 
+        public static readonly Text HiredHorse = new("horse.hired", "É um cavalo alugado.", "It is a hired horse.");
+
         public static readonly Text Fed = new("horse.fed", "O teu cavalo comeu.", "Your horse ate.");
 
         public static readonly Text WrongFood = new("horse.wrong-food", "Esta comida não serve ao teu cavalo.", "This food does not suit your horse.");

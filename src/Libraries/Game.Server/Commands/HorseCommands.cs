@@ -25,7 +25,7 @@ public class HorseFeedCommand : ICommandHandler
 {
     public async Task ExecuteAsync(CommandContext context)
     {
-        if (context.Player is not PlayerEntity player) return;
+        if (context.Player is not PlayerEntity player || !player.FeedPace.Allow(player.Time, 20)) return; // 20 a minute
         if (await player.FeedHorseAsync(null) is { } why) player.SendText(why);
     }
 }

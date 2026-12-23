@@ -67,6 +67,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
+
+    /// <summary>The key that feeds the horse: asked at most so often, so nobody floods the tick with item writes</summary>
+    internal Shops.ShopPace FeedPace { get; } = new();
     internal TimeProvider Time => _time;
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
@@ -1052,6 +1055,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CalledHorse = horse;
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
         _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
+        SavePlayerSnapshot(); // queued: the clock is on the row from now, as it is when he mounts
         _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
         horse.Asked = Map;
         Map.SpawnEntity(horse);
@@ -3644,7 +3648,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // (the exit of a copy, first) and the life of a restart
     private void SyncRow()
     {
-        if (MountVnum != 0) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse);
+        if (MountVnum != 0 || CalledHorse is not null) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse, riding: MountVnum != 0); // outside, ridden or beside him: a crash gives no life back
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
         (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead

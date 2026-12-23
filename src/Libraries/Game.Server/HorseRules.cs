@@ -132,11 +132,11 @@ public static class HorseRules
     /// What a save of a mounted player writes: the bars as they are now and the clock started again from now, so a crash is counted
     /// only up to this save (<see cref="AtLogin"/>)
     /// </summary>
-    public static void Checkpoint(PlayerData p, DateTime now, HorseOptions o)
+    public static void Checkpoint(PlayerData p, DateTime now, HorseOptions o, bool riding = true)
     {
         ArgumentNullException.ThrowIfNull(p);
         if (p.HorseOutSince is null) return;
-        Dismount(p, now, o);
+        Dismount(p, now, o, riding);
         p.HorseOutSince = now;
         p.HorseStaminaAt = now;
     }

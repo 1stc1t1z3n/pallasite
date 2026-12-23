@@ -17,7 +17,8 @@ public partial class PlayerEntity
     internal async Task<Text?> FeedHorseAsync(ItemInstance? food)
     {
         _simulation?.AssertTick();
-        if (Player.HorseLevel == 0 || _ridingHired) return Texts.Horse.None;
+        if (_ridingHired) return Texts.Horse.HiredHorse; // not his own: it neither eats nor goes hungry
+        if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (Dead || Map is null) return Texts.Horse.CannotMount;
         var suits = HorseRules.FoodOf(Player.HorseLevel);
         if (food is not null && food.ItemId != suits) return Texts.Horse.WrongFood;
