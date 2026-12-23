@@ -1,0 +1,83 @@
+using System.Text.Json;
+
+namespace Pallasite.Game.Content;
+
+/// <summary>
+/// One fault of a file of the realm's content (quests, dungeons): where it is, a stable code a tool can switch on, how bad it is, a sentence in
+/// English. docs/design/quests/quests-from-files.md, section 3
+/// </summary>
+/// <param name="File">The file, as the caller names it (a name inside the folder, never a full path)</param>
+/// <param name="Pointer">A JSON pointer into that file ("/steps/0/count"); empty for the whole file</param>
+/// <param name="Code">Stable: <see cref="ContentCodes"/> and the codes of each kind of file</param>
+/// <param name="Severity"><see cref="ContentFault.Error"/> or <see cref="ContentFault.Warning"/></param>
+/// <param name="Message">English, short: never a piece of the file</param>
+internal sealed record ContentFault(string File, string Pointer, string Code, string Severity, string Message)
+{
+    public const string Error = "error";
+    public const string Warning = "warning";
+}
+
+/// <summary>The codes that quests and dungeons share</summary>
+internal static class ContentCodes
+{
+    public const string InvalidJson = "invalid_json";
+    public const string InvalidUtf8 = "invalid_utf8";
+    public const string ControlCharacter = "control_character";
+    public const string DuplicateName = "duplicate_name";
+    public const string TooDeep = "too_deep";
+    public const string TooBig = "too_big";
+    public const string FileUnreadable = "file_unreadable";
+    public const string PathOutsideFolder = "path_outside_folder";
+    public const string TooManyFiles = "too_many_files";
+    public const string TooManyFaults = "too_many_faults";
+    public const string UnknownField = "unknown_field";
+    public const string MissingField = "missing_field";
+    public const string BadValue = "bad_value";
+    public const string OverLimit = "over_limit";
+    public const string DuplicateId = "duplicate_id";
+    public const string UnknownItem = "unknown_item";
+    public const string UnknownMonster = "unknown_monster";
+    public const string UnknownText = "unknown_text_key";
+}
+
+/// <summary>
+/// The faults of a check: at most <see cref="MaxFaults"/> are kept (the last one says so), a message is cut at <see cref="MaxMessage"/> characters, and
+/// the output is a JSON array. The exit code is 1 when there is an error, whatever else was found.
+/// </summary>
+internal sealed class ContentReport
+{
+    public const int MaxFaults = 100;
+    public const int MaxMessage = 200;
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+    private readonly List<ContentFault> _faults = [];
+
+    public IReadOnlyList<ContentFault> Faults => _faults;
+
+    public bool Full => _faults.Count > MaxFaults;
+
+    public bool HasErrors => _faults.Any(f => f.Severity == ContentFault.Error);
+
+    public int ExitCode => HasErrors ? 1 : 0;
+
+    public void Add(string file, string pointer, string code, string severity, string message)
+    {
+        if (_faults.Count > MaxFaults) return; // one past the limit is the "too many" line itself
+        if (_faults.Count == MaxFaults)
+        {
+            _faults.Add(new ContentFault(file, "", ContentCodes.TooManyFaults, ContentFault.Error, $"more than {MaxFaults} faults: the rest are not listed"));
+            return;
+        }
+
+        _faults.Add(new ContentFault(file, pointer, code, severity, message.Length > MaxMessage ? message[..MaxMessage] : message));
+    }
+
+    public void Error(string file, string pointer, string code, string message) => Add(file, pointer, code, ContentFault.Error, message);
+
+    public void Warn(string file, string pointer, string code, string message) => Add(file, pointer, code, ContentFault.Warning, message);
+
+    /// <summary>The faults of one file</summary>
+    public IEnumerable<ContentFault> Of(string file) => _faults.Where(f => f.File == file);
+
+    public string ToJson() => JsonSerializer.Serialize(_faults, Json);
+}
