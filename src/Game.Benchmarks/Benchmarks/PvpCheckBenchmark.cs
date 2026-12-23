@@ -1,5 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game;
 using Pallasite.Tests;
 
@@ -29,7 +30,7 @@ public class PvpCheckBenchmark : IDisposable
         {
             var player = _world.Players[i];
             player.Empire = player.Player.Empire = i % 2 == 0 ? EEmpire.SHINSOO : EEmpire.JINNO;
-            player.Player.Level = 50;
+            player.SetPoint(EPoint.LEVEL, 50); // as a GM sets it: the mode is worked out with the level
         }
     }
 

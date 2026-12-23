@@ -117,6 +117,12 @@ default, comes with the horse (`docs/design/horse.md`).
 ## Cost on the hot path
 
 - It reads fields of the two players: mode, mark, alignment, empire, party, guild. There is no allocation.
-- The duel lock is taken only when the answer depends on a duel: two of one kingdom whose modes do not allow the hit.
-  Another kingdom and an allowed mode answer before it.
-- `PvpCheckBenchmark` (ten players of two kingdoms, each checking each other, modes off and on), before and after.
+- What changes seldom is worked out when it changes, not at each hit:
+  - the mode, at the login, a level, the choice and a change of guild;
+  - whether a protected player is on a map of his kingdom, once for each map he is on;
+  - the mark, as one flag.
+- Two kingdoms are settled by the two modes. Only a protected player asks where he is.
+- With nobody in a match the matches are not asked. With no duel at all the duel lock is not taken.
+  It is taken only when the answer depends on a duel: two of one kingdom whose modes do not allow the hit.
+- Measured by `PvpCheckBenchmark` (ten players of two kingdoms, each checking each other) and `PvpFightBenchmark` (a tick
+  of three hits that land: two kingdoms, a duel, the free mode), modes off and on, before and after.

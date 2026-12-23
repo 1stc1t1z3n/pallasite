@@ -28,7 +28,7 @@ public sealed class PvpModeTests : IDisposable
         foreach (var player in _world.Players)
         {
             player.Empire = player.Player.Empire = EEmpire.SHINSOO;
-            player.Player.Level = 50;
+            player.SetPoint(EPoint.LEVEL, 50); // the level the way a GM sets it: the mode follows
             player.RollInclusive = (_, max) => max; // a murder is never spared
         }
 
@@ -60,7 +60,7 @@ public sealed class PvpModeTests : IDisposable
     {
         var (a, b, _) = Start();
         a.ChoosePvpMode((int)EPvpMode.FREE);
-        b.Player.Level = 10; // protected at home
+        b.SetPoint(EPoint.LEVEL, 10); // protected at home
 
         Hit(a, b).Should().BeFalse();
         a.CanHurt(b).Should().BeFalse();
@@ -169,7 +169,8 @@ public sealed class PvpModeTests : IDisposable
         _pvp.CanAttack(a, b).Should().BeFalse();
         _pvp.CanAttack(a, c).Should().BeTrue();
 
-        a.Player.GuildId = null; // left it: peaceful, not free
+        a.Player.GuildId = null; // left it: peaceful, not free (the refresh of his guild works the mode out again)
+        a.RefreshPvpMode();
         a.PvpMode.Should().Be(EPvpMode.PEACEFUL);
         _pvp.CanAttack(a, c).Should().BeFalse();
     }
@@ -178,13 +179,13 @@ public sealed class PvpModeTests : IDisposable
     public void BelowTheLevel_TheModeIsProtected_AndCannotBeChanged_ItEndsAtTheLevel()
     {
         var (a, _, _) = Start();
-        a.Player.Level = 29;
+        a.SetPoint(EPoint.LEVEL, 29);
 
         a.ChoosePvpMode((int)EPvpMode.PEACEFUL).Should().BeFalse(); // not even peaceful: that would end the protection
         a.ChoosePvpMode((int)EPvpMode.FREE).Should().BeFalse();
 
         a.PvpMode.Should().Be(EPvpMode.PROTECTED);
-        a.Player.Level = 30;
+        a.SetPoint(EPoint.LEVEL, 30);
         a.PvpMode.Should().Be(EPvpMode.PEACEFUL);
         a.ChoosePvpMode((int)EPvpMode.PROTECTED).Should().BeFalse();
         a.ChoosePvpMode(5).Should().BeFalse();
@@ -194,7 +195,7 @@ public sealed class PvpModeTests : IDisposable
     public void Protected_OnAMapOfItsKingdom_NobodyHitsIt_NorDoesItHit_ButADuel()
     {
         var (low, free, foreign) = Start();
-        low.Player.Level = 10;
+        low.SetPoint(EPoint.LEVEL, 10);
         free.ChoosePvpMode((int)EPvpMode.FREE);
         foreign.Empire = foreign.Player.Empire = EEmpire.JINNO;
 
@@ -211,7 +212,7 @@ public sealed class PvpModeTests : IDisposable
     public void Protected_OnAnotherKingdomsMap_IsNotSafe()
     {
         var (low, free, foreign) = Start(home: EEmpire.JINNO);
-        low.Player.Level = 10;
+        low.SetPoint(EPoint.LEVEL, 10);
         free.ChoosePvpMode((int)EPvpMode.FREE);
         foreign.Empire = foreign.Player.Empire = EEmpire.CHUNJO;
 

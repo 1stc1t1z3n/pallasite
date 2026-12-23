@@ -3,6 +3,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Game;
+using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -90,7 +91,7 @@ public sealed class PvpModeTests
         var (bot, _) = await server.EnterGameAsync("modo10", "Modo10", ct);
         await using var _1 = bot;
         var player = server.Player("Modo10");
-        await server.OnTheTickAsync(() => player.Player.Level = 2);
+        await server.OnTheTickAsync(() => player.SetPoint(EPoint.LEVEL, 2));
         player.PvpMode.Should().Be(EPvpMode.PROTECTED);
 
         await server.OnTheTickAsync(() => player.AddPoint(EPoint.LEVEL, 1));
@@ -102,7 +103,11 @@ public sealed class PvpModeTests
     private static Task GrownAsync(TestServer server, params IPlayerEntity[] players) =>
         server.OnTheTickAsync(() =>
         {
-            foreach (var player in players) player.Player.Level = 50; // the test data's experience table stops before
+            foreach (var player in players)
+            {
+                player.Player.Level = 50; // the test data's experience table stops before: the level as it would be, and its mode
+                ((PlayerEntity)player).RefreshPvpMode();
+            }
         });
 
     [Fact]

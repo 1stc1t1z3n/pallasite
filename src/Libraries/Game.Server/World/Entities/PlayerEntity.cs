@@ -432,6 +432,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES);
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
         Player = player;
+        RefreshPvpMode();
         if (_writeBehind is not null)
         {
             _writeBehind.PlayerDeadLettered += OnDeadLettered;
@@ -754,6 +755,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
         Guild = await guildManager.GetGuildForPlayerAsync(Player.Id);
         Player.GuildId = Guild?.Id;
+        RefreshPvpMode();
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
@@ -1971,7 +1973,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (version != Volatile.Read(ref _guildRefreshes)) return;
         Guild = found;
         Player.GuildId = Guild?.Id;
-        LeftTheGuildsMode();
+        RefreshPvpMode();
         SendGuildInfo();
         this.SendCharacterUpdate();
     }
@@ -2195,6 +2197,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AddPoint(EPoint.SUB_SKILL, level < 10 ? 0 : level - Math.Max((int)Player.Level, 9));
 
         Player.Level = (byte)(Player.Level + level);
+        RefreshPvpMode();
 
         // Each level-up draws its HP/SP gain once and keeps it; the level-up also refills HP and SP
         for (var i = 0; i < level; i++)
@@ -2727,6 +2730,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
                 // Setting the level (GM) redraws the gain like the original's point reset:
                 // one draw times the levels above 1
+                RefreshPvpMode();
                 var (hp, sp) = RollLevelGain();
                 Player.RandomHp = (uint)(Player.Level - 1) * hp;
                 Player.RandomSp = (uint)(Player.Level - 1) * sp;

@@ -16,16 +16,41 @@ public partial class PlayerEntity
     private ServerTimestamp? _markedUntil;
     private DateTimeOffset _markEnd; // the same end in UTC, for the save: the last one runs when the player has left the map
 
-    /// <summary>Protected below the level whatever was chosen; the chosen mode from there; peaceful with the modes off</summary>
-    public EPvpMode PvpMode => !_pvpOptions.Modes ? EPvpMode.PEACEFUL
-        : Player.Level < _pvpOptions.ProtectBelowLevel ? EPvpMode.PROTECTED
-        : _chosenMode == EPvpMode.GUILD && Player.GuildId is null ? EPvpMode.PEACEFUL
-        : _chosenMode;
+    /// <summary>
+    /// Protected below the level whatever was chosen; the chosen mode from there; peaceful with the modes off. Read by every check of a hit,
+    /// so worked out when what it depends on changes (<see cref="RefreshPvpMode"/>), not at each question
+    /// </summary>
+    public EPvpMode PvpMode { get; private set; } = EPvpMode.PEACEFUL;
 
-    /// <summary>The guild mode of one who left his guild (or whose guild ended) is the peaceful one, not the free one</summary>
-    private void LeftTheGuildsMode()
+    /// <summary>
+    /// The mode again, after a change of the level, the guild or the choice. A guild mode of one who left his guild (or whose guild ended)
+    /// becomes the peaceful one, not the free one
+    /// </summary>
+    internal void RefreshPvpMode()
     {
         if (_chosenMode == EPvpMode.GUILD && Player.GuildId is null) _chosenMode = EPvpMode.PEACEFUL;
+        PvpMode = !_pvpOptions.Modes ? EPvpMode.PEACEFUL
+            : Player.Level < _pvpOptions.ProtectBelowLevel ? EPvpMode.PROTECTED
+            : _chosenMode;
+    }
+
+    private Map? _homeAsked; // the map the answer below is of: a change of map asks again
+    private bool _atHome;
+
+    /// <summary>On a map of its own kingdom (<see cref="PvpOptions.HomeMaps"/>): looked up once for each map he is on</summary>
+    internal bool AtHome
+    {
+        get
+        {
+            var map = Map as Map;
+            if (!ReferenceEquals(map, _homeAsked))
+            {
+                _homeAsked = map;
+                _atHome = map is not null && _pvpOptions.HomeMaps.TryGetValue(map.Name, out var home) && home == Empire;
+            }
+
+            return _atHome;
+        }
     }
 
     /// <summary>
@@ -50,10 +75,11 @@ public partial class PlayerEntity
         if (!_pvpOptions.Modes || left <= TimeSpan.Zero) return;
         if (left > TimeSpan.FromSeconds(_pvpOptions.MarkSeconds)) left = TimeSpan.FromSeconds(_pvpOptions.MarkSeconds);
         _markEnd = DateTimeOffset.UtcNow.Add(left);
-        _markToRestore = true;
+        _markToRestore = Marked = true;
     }
 
-    public bool Marked => _markedUntil is not null || _markToRestore;
+    /// <summary>Marked, or to be marked again at the first tick: one flag, read by every check of a hit</summary>
+    public bool Marked { get; private set; }
 
     private bool _markToRestore; // read with the affects before the player is on its map: put on at its first tick
 
@@ -75,6 +101,7 @@ public partial class PlayerEntity
         var chosen = (EPvpMode)mode == EPvpMode.GUILD && Player.GuildId is null ? EPvpMode.FREE : (EPvpMode)mode;
         if (chosen == _chosenMode) return true;
         _chosenMode = chosen;
+        RefreshPvpMode();
         this.SendCharacterUpdate();
         return true;
     }
@@ -84,6 +111,7 @@ public partial class PlayerEntity
     {
         if (Marked || Map is not Map map) return;
         _markedUntil = map.Clock.Advance(TimeSpan.FromSeconds(_pvpOptions.MarkSeconds));
+        Marked = true;
         _markEnd = DateTimeOffset.UtcNow.AddSeconds(_pvpOptions.MarkSeconds);
         this.SendCharacterUpdate();
         SaveAffects(); // the mark goes with the player
@@ -93,7 +121,7 @@ public partial class PlayerEntity
     private void Unmark()
     {
         if (!Marked) return;
-        (_markedUntil, _markToRestore) = (null, false);
+        (_markedUntil, _markToRestore, Marked) = (null, false, false);
         this.SendCharacterUpdate();
         SaveAffects();
     }
@@ -104,7 +132,12 @@ public partial class PlayerEntity
         {
             _markToRestore = false;
             var left = _markEnd - DateTimeOffset.UtcNow;
-            if (left <= TimeSpan.Zero) return;
+            if (left <= TimeSpan.Zero)
+            {
+                Marked = false; // ended between the read and the first tick: nobody was shown it
+                return;
+            }
+
             _markedUntil = map.Clock.Advance(now, left);
             this.SendCharacterUpdate();
             return;

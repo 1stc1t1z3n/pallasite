@@ -325,6 +325,8 @@ public sealed class PvpManager
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
         if (_modes is { } modes ? Judge(attacker, victim, modes) != Verdict.No : attacker.Empire != victim.Empire) return true;
 
+        if (_duels.Count == 0) return false; // no duel at all, the usual answer, without the lock: one that begins meanwhile counts from the next hit
+
         lock (_lock)
         {
             if (!_duels.TryGetValue(Key(attacker.Player.Id, victim.Player.Id), out var duel) || !duel.IsFight)
@@ -360,7 +362,8 @@ public sealed class PvpManager
 
     /// <summary>
     /// The modes of docs/design/pvp-modes.md, after the match and the war: a protected player on a map of its own
-    /// kingdom (either of the two), then another kingdom, one party, a marked victim, and last the attacker's mode
+    /// kingdom (either of the two), then another kingdom, one party, a marked victim, and last the attacker's mode.
+    /// Two kingdoms are settled by the two modes: only a protected one asks where he is
     /// </summary>
     private static Verdict Judge(IPlayerEntity attacker, IPlayerEntity victim, PvpOptions modes)
     {
@@ -388,8 +391,9 @@ public sealed class PvpManager
     }
 
     private static bool ProtectedAtHome(IPlayerEntity player, EPvpMode mode, PvpOptions modes) =>
-        mode == EPvpMode.PROTECTED && player.Map is { } map && modes.HomeMaps.TryGetValue(map.Name, out var home) &&
-        home == player.Empire;
+        mode == EPvpMode.PROTECTED && (player is PlayerEntity entity
+            ? entity.AtHome // looked up once for each map
+            : player.Map is { } map && modes.HomeMaps.TryGetValue(map.Name, out var home) && home == player.Empire);
 
     private static bool SameGuild(IPlayerEntity a, IPlayerEntity b) =>
         a.Player.GuildId is { } guild && guild == b.Player.GuildId;
