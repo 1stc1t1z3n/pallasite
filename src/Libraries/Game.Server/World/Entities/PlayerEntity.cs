@@ -438,6 +438,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
+        _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
         SashWindow = new SashWindow(itemManager, _sashCap);
         Storage = new StorageWindow(itemManager, time, logger);
         _jobManager = jobManager;
@@ -967,6 +969,28 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _rideChangedAt = TimeSpan.FromHours(-1); // not MinValue: the clock minus it would overflow
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
     private TimeSpan _throwAt = TimeSpan.MaxValue;
+
+    private readonly Quest.QuestTimers? _questTimers;
+    private readonly Quest.DailyReset? _dailyReset;
+
+    /// <summary>His running timers (QM-08): stopped when he leaves the game</summary>
+    internal List<Quest.QuestTimers.Timer> Timers { get; } = [];
+
+    /// <summary>Runs <paramref name="work"/> once on the tick after <paramref name="delay"/>; it never runs for a player who left. Tick</summary>
+    internal IDisposable StartTimer(TimeSpan delay, Action work)
+    {
+        _simulation?.AssertTick();
+        return LeftTheGame || _questTimers is null ? NoTimer.Instance : _questTimers.Start(delay, work, this);
+    }
+
+    /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
+    internal int QuestDay => _dailyReset?.Today ?? 0;
+
+    private sealed class NoTimer : IDisposable
+    {
+        public static readonly NoTimer Instance = new();
+        public void Dispose() { }
+    }
 
     private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
 

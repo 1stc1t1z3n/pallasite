@@ -352,6 +352,8 @@ Section: `Game:Quests`
 |---|---|---|---|---|---|
 |`Game:Quests:RefuseBadTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
 |`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
+|`Game:Quests:DailyResetTime`|`string`|`06:00`|`false`|`06:00`|The time of day the daily quests open again, hours and minutes in `DailyResetZone`. A quest saves the number of the quest day (`Today`) and is open when it differs; a clock set forward or back, and the summer time, change the answer at once|
+|`Game:Quests:DailyResetZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|The time zone of `DailyResetTime`, a name of the system's list|
 |`Game:Quests:SameMonster`|`map of uint to uint`|`{}`|`false`|`{ "171": 101 }`|Monsters that look the same: the key is the second kind, the value the first. For every quest a kill of either counts as the first kind, and either drops what a quest drops. A quest names the first kind only. The eight pairs of the first quests (171 to 101, 172 to 102, 173 to 103, 174 to 104, 175 to 105, 176 to 106, 177 to 107, 179 to 109) ship in the appsettings of `Game` and `Single`; with nothing configured no id changes. The server does not start with a monster paired with itself, or with a chain (the first kind of one pair as the second kind of another)|
 
 ## Features

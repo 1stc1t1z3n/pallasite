@@ -63,6 +63,16 @@ public abstract class Quest : IQuest
     public abstract void Init();
 
     /// <summary>
+    /// QM-08: runs <paramref name="work"/> once on the tick after <paramref name="delay"/>, for this quest's player. It stops when he leaves the game and does
+    /// not survive a restart: what has to (a seal a day later) is a saved day or time. Dispose the result to cancel it
+    /// </summary>
+    protected IDisposable After(TimeSpan delay, Action work) =>
+        Player is PlayerEntity p ? p.StartTimer(delay, work) : throw new InvalidOperationException("Timers need a player of the game");
+
+    /// <summary>QM-08: the number of the quest day; it goes up at <c>Game:Quests:DailyResetTime</c> (06:00 in Lisbon). Save it in a flag: the quest is open again when it differs</summary>
+    protected int Today => Player is PlayerEntity p ? p.QuestDay : 0;
+
+    /// <summary>
     /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
     /// <paramref name="condition"/> (if any) holds. The condition is a plain function of the event: it decides on
     /// the tick and allocates nothing; the callback may wait, and fails alone (logged, the others still run).

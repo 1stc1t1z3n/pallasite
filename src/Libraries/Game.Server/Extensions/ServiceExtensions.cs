@@ -81,6 +81,7 @@ public static class ServiceExtensions
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
+            .Validate(o => o.Quests.DailyResetIsValid, QuestOptions.DailyResetError)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
@@ -174,6 +175,8 @@ public static class ServiceExtensions
         services.AddHostedService<Market.MarketEndJob>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
+        services.AddSingleton(provider => new Pallasite.Game.Quest.DailyReset(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Quests));
+        services.AddSingleton<Pallasite.Game.Quest.QuestTimers>();
         services.AddSingleton<SimulationThread>();
         services.AddSingleton<Features.GameEvents>();
         services.AddSingleton<Features.FeatureHost>();

@@ -36,6 +36,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     private readonly SimulationThread? _simulation;
     private readonly IWorld _world;
     private readonly EventSystem _events;
+    private readonly Quest.QuestTimers? _questTimers;
     private readonly TickStats? _tickStats;
     private readonly Management.ManagementTickQueue? _managementQueue;
 
@@ -62,6 +63,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         _commandManager = commandManager;
         _world = world;
         _events = events;
+        _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _tickStats = tickStats;
         _managementQueue = managementQueue;
         _targetElapsedTime = TimeSpan.FromSeconds(1) /
@@ -102,6 +104,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     {
         _managementQueue?.Drain(); // at most MaxPerTick commands of the management API
         _events.Update(ctx);
+        _questTimers?.Update();
 
         _world.Update(ctx);
     }
