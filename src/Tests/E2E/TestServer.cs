@@ -351,6 +351,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.MaxConnectionsPerIp = 0;
             opts.MaxLoginFailuresPerIp = 10_000;
             opts.PacketLimits = Unlimited();
+            // the tests that prove the way of a take-over wait for the old session to save, however slow the machine is; those that prove the wait set their own
+            opts.LoginTakeOverWait = TimeSpan.FromSeconds(10);
             Hosting(HostingOptions.MODE_AUTH, opts);
         });
         builder.Services.Configure<GameOptions>(opts =>

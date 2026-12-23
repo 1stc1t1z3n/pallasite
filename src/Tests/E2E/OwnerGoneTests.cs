@@ -61,12 +61,14 @@ public sealed class OwnerGoneTests
     public async Task NoOwner_OrALivingOne_WaitsAsBeforeAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer();
+        await using var server = new TestServer { Hosting = (mode, o) => { if (mode == HostingOptions.MODE_AUTH) o.LoginTakeOverWait = TimeSpan.FromSeconds(1); } };
         await server.InitializeAsync();
         await HoldAsync(server, "onway", "10.9.9.9:13001", 99, owner: false, alive: false); // a login on its way to the game
         await HoldAsync(server, "living", "10.9.9.8:13001", 98, owner: true, alive: true);
 
+        var waited = System.Diagnostics.Stopwatch.StartNew();
         (await LoginAsync(server, "onway", ct)).Should().Be("ALREADY");
+        waited.Elapsed.Should().BeGreaterThan(TimeSpan.FromMilliseconds(900), "the login waited the whole of LoginTakeOverWait before it was refused");
         (await LoginAsync(server, "living", ct)).Should().Be("ALREADY");
     }
 
@@ -93,7 +95,7 @@ public sealed class OwnerGoneTests
     public async Task AnOwnerWithNoAddressOfItsOwn_IsNeverFreedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer();
+        await using var server = new TestServer { Hosting = (mode, o) => { if (mode == HostingOptions.MODE_AUTH) o.LoginTakeOverWait = TimeSpan.FromSeconds(1); } };
         await server.InitializeAsync();
         await HoldAsync(server, "noaddr", "0.0.0.0:13001", 97, owner: true, alive: false);
         await HoldAsync(server, "nohost", ":13001", 96, owner: true, alive: false);
