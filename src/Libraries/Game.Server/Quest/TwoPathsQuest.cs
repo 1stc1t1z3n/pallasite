@@ -41,6 +41,14 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
 
     protected override IReadOnlyList<QuestStep>? Steps => State.Name == "hunt" ? [new(QuestStepKind.Monster, "wolves.step", Math.Min(Wolves, State.GetFlag("wolves")), Wolves)] : null;
 
+    protected override uint? ArrowNpc => State.Name switch
+    {
+        "" when CanStart => OldWoman,
+        "skill" when (byte)Player.Player.SkillGroup == 0 => OldWoman,
+        "hunt" when State.GetFlag("wolves") >= Wolves => OldWoman,
+        _ => null,
+    };
+
     public override void Init()
     {
         RegisterNpcClickEvent("OldWoman", OldWoman, (_, vid) => TalkAsync(vid), _ => !string.IsNullOrEmpty(State.Name) || CanStart);

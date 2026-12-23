@@ -302,6 +302,33 @@ internal sealed class TickWorld : IDisposable
 
     public ServerTimestamp Now => _clock.Now;
 
+    /// <summary>
+    /// Gives every player <paramref name="count"/> running quests whose person is on another map (the usual case while he hunts), so that the tick
+    /// pays for the arrows of players who are not near their person. Returns them, one list for each player
+    /// </summary>
+    public List<Pallasite.Game.Quest.Quest> GiveAwayQuests(int count)
+    {
+        var all = new List<Pallasite.Game.Quest.Quest>();
+        foreach (var player in Players)
+            for (var i = 0; i < count; i++)
+            {
+                var quest = new AwayQuest(new Pallasite.API.Core.Models.QuestState($"away{i}"), player);
+                player.Quests[$"away{i}"] = quest;
+                all.Add(quest);
+            }
+
+        return all;
+    }
+
+    private sealed class AwayQuest(Pallasite.API.Core.Models.QuestState state, IPlayerEntity player) : Pallasite.Game.Quest.Quest(state, player)
+    {
+        protected override uint? ArrowNpc => 20355; // there is nobody of this number on the map
+
+        public override void Init()
+        {
+        }
+    }
+
     /// <summary>The context of a tick of <paramref name="elapsedMilliseconds"/> of game time, for a test that calls one part of the world and not the whole tick</summary>
     public TickContext NextContext(double elapsedMilliseconds) => Context(elapsedMilliseconds);
 

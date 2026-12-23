@@ -140,12 +140,13 @@ public abstract class Quest : IQuest
 
     private int OwnNumber(int slot) => OwnBase + Index * SlotsPerQuest + slot;
 
-    private void ShowTarget(int id, string name, int x, int y)
+    private void ShowTarget(int id, string name, int x, int y, uint? vid = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         if (Player is not PlayerEntity { Connection: { } connection }) return;
         if (!_shown.Add(id)) connection.Send(new TargetDelete { Id = id });
-        connection.Send(new TargetCreate { Id = id, Name = name.Length > 32 ? name[..32] : name, Type = TargetPlace });
+        // a person in view is named by his vid, so that the arrow stands over him; a place is named by its point
+        connection.Send(new TargetCreate { Id = id, Name = name.Length > 32 ? name[..32] : name, Type = vid is null ? TargetPlace : TargetCreate.Character, Vid = vid ?? 0 });
         connection.Send(new TargetUpdate { Id = id, X = x, Y = y });
     }
 
@@ -163,8 +164,10 @@ public abstract class Quest : IQuest
     internal void ForgetArrows()
     {
         _shown.Clear();
-        _arrowNpc = null;
+        _arrowMode = 0;
+        _arrowEntity = null;
         _arrowMap = null; // the NPC is looked for again
+        _arrowStamp = (-1, -1, null);
         foreach (var area in Areas) area.Inside = false; // a warp: standing in a place on arriving counts as entering it
     }
 
@@ -325,29 +328,57 @@ public abstract class Quest : IQuest
     /// </summary>
     protected virtual uint? ArrowNpc => null;
 
-    private uint? _arrowNpc, _arrowWanted;
+    private uint? _arrowWanted;
     private IMap? _arrowMap;
+    private MonsterEntity? _arrowEntity;
+    private byte _arrowMode; // what the client has: 0 nothing, 1 the place, 2 the person (his vid)
+    private (int Changes, int Level, IMap? Map) _arrowStamp = (-1, -1, null); // what ArrowNpc was last worked out for
 
-    /// <summary>The arrow of this quest (its target number is the quest's place in the player's list) on the NPC of <see cref="ArrowNpc"/>: put, moved or taken away. Tick only</summary>
+    /// <summary>How far inside the view the person must come before the arrow changes over from the place to him: a player at the edge does not flip it every second</summary>
+    private const int ViewSlack = 500;
+
+    /// <summary>
+    /// The arrow of this quest (its target number is the quest's place in the player's list) on the NPC of <see cref="ArrowNpc"/>: put, moved or taken away.
+    /// The person is named by his vid while he is in the player's view (the client draws the arrow over him and follows him), and by his place while he is not
+    /// (the minimap and the big map keep the point); the two change over as he comes into view or goes. Tick only. <see cref="ArrowNpc"/> is worked out
+    /// again only when a quest of his changed state or flags, his level or his map changed; the person is one lookup in the map's index; the once-a-second
+    /// pass (<see cref="TickArrow"/>) is then a compare and one distance, and sends the arrow once the player is on a map
+    /// ponytail: what a quest reads from outside those (the bag) is seen at the next change of state, level or map
+    /// </summary>
     private void SendArrow()
     {
         if (Player is not PlayerEntity { Connection: { } connection, Map: { } map } player) return;
-        var wanted = ArrowNpc;
-        // the map is walked only when the step changes or he came to another map (or logged in): not on each counted kill
-        if (wanted == _arrowWanted && ReferenceEquals(map, _arrowMap)) return;
-        _arrowWanted = wanted;
-        _arrowMap = map;
-        MonsterEntity? npc = null;
-        if (wanted is { } id)
-            foreach (var entity in map.Entities)
-                if (entity is MonsterEntity m && m.Proto.Id == id) { npc = m; break; }
-
-        var found = npc is null ? null : wanted;
+        var stamp = (player.QuestChanges, (int)player.Player.Level, map);
         var target = NpcBase + Index;
-        if (_arrowNpc is not null) HideTarget(target);
-        _arrowNpc = found;
-        if (npc is not null) ShowTarget(target, npc.Proto.TranslatedName, npc.PositionX, npc.PositionY);
+        if (stamp != _arrowStamp || _arrowEntity is { } gone && !ReferenceEquals(gone.Map, map))
+        {
+            _arrowStamp = stamp;
+            var wanted = ArrowNpc;
+            if (wanted != _arrowWanted || !ReferenceEquals(map, _arrowMap) || _arrowEntity is not null && !ReferenceEquals(_arrowEntity.Map, map))
+            {
+                _arrowWanted = wanted;
+                _arrowMap = map;
+                HideTarget(target);
+                _arrowMode = 0;
+                _arrowEntity = null;
+            }
+        }
+
+        // the person may have come after the first look (the map was loading): one lookup, until he is found
+        if (_arrowEntity is null && _arrowWanted is { } id && map is Pallasite.Game.World.Map known) _arrowEntity = known.PersonOf(id);
+        if (_arrowEntity is not { } e) return;
+        var dx = (double)player.PositionX - e.PositionX;
+        var dy = (double)player.PositionY - e.PositionY;
+        var limit = Entity.VIEW_DISTANCE - (_arrowMode == TargetCreate.Character ? 0 : ViewSlack);
+        var inView = dx * dx + dy * dy <= (double)limit * limit;
+        var mode = inView ? TargetCreate.Character : TargetPlace;
+        if (mode == _arrowMode) return;
+        _arrowMode = mode;
+        ShowTarget(target, e.Proto.TranslatedName, e.PositionX, e.PositionY, inView ? e.Vid : null);
     }
+
+    /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
+    internal void TickArrow() => SendArrow();
 
     private void SendLetterLine()
     {

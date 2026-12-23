@@ -2921,6 +2921,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
+            TickQuestArrows();
         }
 
         var (hpBefore, spBefore) = (Health, Mana);

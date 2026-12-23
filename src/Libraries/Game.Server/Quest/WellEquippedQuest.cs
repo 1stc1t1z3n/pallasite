@@ -38,6 +38,15 @@ public sealed class WellEquippedQuest(QuestState state, IPlayerEntity player, II
     /// <summary>M1 is done and he has the level: only then does the store offer the errand</summary>
     private bool CanStart => Player.Player.Level >= 2 && QuestDone("sino_01");
 
+    protected override uint? ArrowNpc => State.Name switch
+    {
+        "" when CanStart => Store,
+        "buy" => Store,
+        "helmet" or "report" => ArmorSeller,
+        "equip" when !HoldsTheHelmet() => ArmorSeller,
+        _ => null,
+    };
+
     public override void Init()
     {
         RegisterNpcClickEvent(Say("shop.option"), Store, (_, _) => StoreAsync(), _ => State.Name == "buy" || (string.IsNullOrEmpty(State.Name) && CanStart));
