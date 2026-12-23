@@ -97,4 +97,38 @@ public class HorseTests
         await Task.Delay(1500, ct);
         riding.PositionX.Should().BeLessThan(ox + 4000, "on foot again the same two steps are not allowed");
     }
+
+    /// <summary>Horse piece 5: from the saddle of a level 10 horse the hit does nothing; from a level 11 one it lands</summary>
+    [Fact]
+    public async Task InTheSaddle_Level10CannotHit_Level11HitsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("horse5", "Horse5", ct);
+        await using var _a = bot;
+        var player = (PlayerEntity)server.Player("Horse5");
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await server.OnTheTickAsync(() => player.GiveHorse(10));
+        await bot.ChatAsync("/user_horse_ride", ct);
+        for (var i = 0; i < 40 && player.MountVnum == 0; i++) await Task.Delay(100, ct);
+        player.MountVnum.Should().NotBe(0u);
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        await bot.SyncAsync(ct);
+        dog.Health.Should().Be((int)dog.Proto.Hp, "a beginner's horse: no hit");
+
+        await Task.Delay(2200, ct);
+        await bot.ChatAsync("/user_horse_ride", ct);
+        for (var i = 0; i < 40 && player.MountVnum != 0; i++) await Task.Delay(100, ct);
+        await server.OnTheTickAsync(() => player.GiveHorse(11));
+        await Task.Delay(2200, ct);
+        await bot.ChatAsync("/user_horse_ride", ct);
+        for (var i = 0; i < 40 && player.MountVnum == 0; i++) await Task.Delay(100, ct);
+        player.MountVnum.Should().NotBe(0u);
+
+        (await bot.AttackAsync(dog.Vid, ct)).Damage.Should().BePositive("a war horse");
+    }
 }

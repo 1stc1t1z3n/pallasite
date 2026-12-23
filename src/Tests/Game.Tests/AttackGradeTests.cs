@@ -21,6 +21,14 @@ public class AttackGradeTests
     public void OnFoot(uint level, uint st, uint jobStat, int bonus, uint expected) =>
         PlayerEntity.AttackGrade(level, st, jobStat, bonus).Should().Be(expected);
 
+    /// <summary>The doubling the page asks to pin: a warrior of level 50 with 60 strength has 220 on foot and 452 on a level 30 horse (the horse's 63 above his 60)</summary>
+    [Fact]
+    public void AWarriorOfLevel50_OnFoot_AndOnAHorseOfLevel30()
+    {
+        PlayerEntity.AttackGrade(50, 60, 60, 0).Should().Be(220u);
+        PlayerEntity.AttackGrade(50, 63, 63, 0, mounted: true, 30).Should().Be(452u);
+    }
+
     [Theory]
     // level, ST, job stat, horse level, sura of group 1 -> attack grade, mounted
     [InlineData(50u, 31u, 10u, 0u, false, 162u)] // stat attack 48 raised to 2·ST = 62: 100 + 62
