@@ -47,7 +47,9 @@ public class PongHandler : IGamePacketHandler<Pong>
 
         var expiration = SessionLifetime();
         _logger.LogDebug("Received pong from {Username}", ctx.Connection.AccountId);
-        if (!await _cacheManager.RenewSessionAsync(ctx.Connection, expiration))
+        var renewed = await _cacheManager.RenewSessionAsync(ctx.Connection, expiration);
+        if (renewed == 2) _logger.LogInformation("The session key of {AccountId} was gone and is back", ctx.Connection.AccountId);
+        if (renewed == 0)
         {
             // another session of the account has the key: this connection is the older one, closed as at a login (its end takes nothing of the newer one's)
             _logger.LogInformation("The session of {AccountId} was taken by another login: this connection closes", ctx.Connection.AccountId);
@@ -55,8 +57,11 @@ public class PongHandler : IGamePacketHandler<Pong>
             return;
         }
 
-        await _cacheManager.Server.ExpireAsync($"account:{ctx.Connection.AccountId}:game:select:selected-player",
-            expiration);
+        if (renewed != 3)
+        {
+            await _cacheManager.Server.ExpireAsync($"account:{ctx.Connection.AccountId}:game:select:selected-player",
+                expiration);
+        }
 
         // Send a Ping packet to acknowledge the Pong. This won't be responded to with a Pong by the client
         ctx.Connection.Send(new Ping());

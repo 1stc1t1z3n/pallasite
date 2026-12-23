@@ -2625,8 +2625,8 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         public ValueTask<long> ExpireIfEqualsAsync(string key, object value, TimeSpan expiry) =>
             inner.ExpireIfEqualsAsync(key, value, expiry);
 
-        public ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry) =>
-            inner.RenewOrRestoreAsync(key, value, expiry);
+        public ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry, string dependentKey, object dependentValue) =>
+            inner.RenewOrRestoreAsync(key, value, expiry, dependentKey, dependentValue);
         public ValueTask<long> DelIfEqualsAsync(string key, object value) => inner.DelIfEqualsAsync(key, value);
         public ValueTask<long> DelIfEqualsAsync(string key, object value, string dependentKey, object dependentValue) =>
             inner.DelIfEqualsAsync(key, value, dependentKey, dependentValue);

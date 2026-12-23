@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -7,8 +8,16 @@ namespace Pallasite.Game.Dungeons;
 /// A dungeon, as <c>dungeons/&lt;id&gt;.json</c> says it (docs/design/instances.md section 5). This step knows the way in, the way out and the
 /// longest life of the copy; the phases come with DG-05. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map.
 /// </summary>
-internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds)
+internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
+    int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null)
 {
+    public const int MaxPhases = 30;
+    public const int MaxMonstersAtOnce = 60;
+    public const int MaxRestSeconds = 600;
+
+    /// <summary>The phases, empty when the file has none (a dungeon of one open room: it ends by the clock)</summary>
+    public IReadOnlyList<DungeonPhase> PhaseList => Phases ?? [];
+
     /// <summary>The map where the guard stands and the party gathers: <c>entry.map</c>, else the map that is copied</summary>
     public string GuardMap => Entry.Map ?? Map;
 
@@ -64,6 +73,15 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
             Fail($"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
         if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
+        if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
+        if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
+        if (PhaseList.Count > MaxPhases) Fail($"at most {MaxPhases} phases");
+        for (var i = 0; i < PhaseList.Count; i++)
+        {
+            if (PhaseList[i] is not { } phase) { Fail($"phases[{i}] is empty"); continue; }
+            if (phase.Why() is { } why) Fail($"phases[{i}]: {why}");
+        }
+
         return this;
     }
 }

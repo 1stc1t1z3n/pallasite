@@ -18,7 +18,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -28,7 +28,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
     private readonly Dictionary<string, DungeonFile> _byId = new();
     private Dictionary<uint, DungeonFile> _byNpc = new();
-    private readonly List<Running> _running = [];
+    private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
     private readonly List<Waiting> _waiting = [];
     private readonly Dictionary<uint, ServerTimestamp> _refusedUntil = new();
@@ -57,14 +57,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private int Left(Waiting waiting, ServerTimestamp now) =>
         (int)Math.Ceiling(Math.Max(0, (waiting.Time - clock.ElapsedBetween(waiting.Start, now)).TotalSeconds));
 
-    private sealed class Running(Map copy, DungeonFile file, ServerTimestamp start, Guid account)
-    {
-        public Guid Account { get; } = account;
-        public Map Copy { get; } = copy;
-        public DungeonFile File { get; } = file;
-        public ServerTimestamp Start { get; } = start;
-        public bool Warned { get; set; }
-    }
+    /// <summary>For tests: the dice that draw the number of kills of a phase</summary>
+    internal Random Dice { get; set; } = Random.Shared;
+
+    internal DungeonRun? RunOf(Map copy) => _running.FirstOrDefault(r => r.Copy == copy);
 
     internal int Count => _byId.Count;
 
@@ -146,12 +142,70 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
+            if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
             var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
             if (IsOnlyCopied(dungeon.Exit.Map))
                 throw new FatalLoadException($"dungeons/{dungeon.Id}: the exit is on {dungeon.Exit.Map}, which is the base map of a dungeon: nobody can be sent there");
             CheckGround(exitMap, Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y), dungeon, "exit");
+            for (var i = 0; i < dungeon.PhaseList.Count; i++)
+            {
+                var phase = dungeon.PhaseList[i];
+                CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                if (loaded is World.World real)
+                {
+                    foreach (var (what, list) in new[] { ("spawn", phase.Spawn), ("waves.spawn", phase.Waves?.Spawn) })
+                    {
+                        var size = (list ?? []).Sum(s => DungeonRun.SizeOf(real, s));
+                        if (size > DungeonFile.MaxMonstersAtOnce)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    }
+
+                    // each phase can end: a wave waits for room for the whole of it, and kills are only counted from what is put
+                    var wave = (phase.Waves?.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s));
+                    if (phase.Waves is { } w && wave > w.MaxAlive)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].waves puts {wave} monsters at once and allows {w.MaxAlive} alive: no wave would ever come");
+                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills)
+                    {
+                        var put = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s)) +
+                                  (phase.Thresholds ?? []).Sum(t => t.Group != 0 ? t.Count * (1 + (real.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
+                        if (phase.Until.Kills![1] > put)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends after up to {phase.Until.Kills[1]} kills and puts only {put} monsters (no waves): it could never end");
+                    }
+                }
+
+                if (loaded is World.World calls && phase.Thresholds is { Count: > 0 } called)
+                {
+                    // what the boss calls comes on top of what the phase put: together they stay inside the limit
+                    var together = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(calls, s)) +
+                                   called.Sum(t => t.Group != 0 ? t.Count * (1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
+                    if (together > DungeonFile.MaxMonstersAtOnce)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    foreach (var t in called.Where(t => t.Group != 0 && calls.GetGroup(t.Group) is { } g && (g.Leader == phase.Until.Vnum || g.Members.Any(m => m.Id == phase.Until.Vnum))))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which has the boss's own kind");
+                }
+
+                if (phase.Waves is { ExperiencePercent: > 100 }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] waves give {Percent} % of the experience: more than the monsters themselves", dungeon.Id, i, phase.Waves.ExperiencePercent);
+                if (phase.Waves is { Drops: true }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] has waves that drop: farming them is possible, the time of the copy is the limit", dungeon.Id, i);
+                foreach (var t in phase.Thresholds ?? [])
+                {
+                    if (t.Group != 0 && (loaded as World.World)?.GetGroup(t.Group) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which is not in group.txt");
+                    if (t.Group == 0 && monsters is not null && monsters.GetMonster(t.Monster) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the monster {t.Monster}, which is not in mob_proto");
+                }
+
+                foreach (var s in (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []))
+                {
+                    if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
+                    if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
+                    if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster outside the map {map.Name}");
+                }
+            }
         }
     }
 
@@ -159,7 +213,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         loaded.GetMapByName(name) as Map ??
         throw new FatalLoadException($"dungeons/{dungeon.Id}: {what} {name} is not a map of this process (the places live in its memory)");
 
-    private static (int X, int Y) Corner(Map map, int x, int y) => ((int)map.Position.X + x * 100, (int)map.Position.Y + y * 100);
+    internal static (int X, int Y) Corner(Map map, int x, int y) => ((int)map.Position.X + x * 100, (int)map.Position.Y + y * 100);
 
     private static void CheckGround(Map map, (int X, int Y) at, DungeonFile dungeon, string what)
     {
@@ -307,7 +361,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _lastMade[account] = now;
-        _running.Add(new Running(copy, dungeon, now, account));
+        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds));
+        copy.Rules = run;
+        _running.Add(run);
         foreach (var member in made)
         {
             member.EnterCopy(entry.X, entry.Y);
@@ -526,20 +582,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 continue;
             }
 
-            var left = TimeSpan.FromSeconds(running.File.TimeLimitSeconds) - ctx.ElapsedSince(running.Start);
-            if (left <= TimeSpan.Zero)
-            {
-                running.Copy.Closing = true; // the world sends everybody to the exit, then empties it
-                _running.RemoveAt(i);
-            }
-            else if (!running.Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, running.File.TimeLimitSeconds / 2)))
-            {
-                running.Warned = true;
-                foreach (var entity in running.Copy.Entities)
-                {
-                    if (entity is PlayerEntity player) player.SendText(Texts.Dungeons.ClosesIn, (int)Math.Ceiling(left.TotalSeconds));
-                }
-            }
+            if (running.Step(ctx)) _running.RemoveAt(i);
         }
 
         if (_lastMade.Count > 256) PruneLastMade(ctx);
