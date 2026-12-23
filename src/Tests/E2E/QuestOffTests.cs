@@ -35,7 +35,8 @@ public sealed class QuestOffTests
     {
         await using var server = new TestServer { Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard] };
         await AssertOffAsync(server, TestContext.Current.CancellationToken);
-        Assert.Contains(server.Logs, l => l.Contains("quests/sino_01.json is missing", StringComparison.Ordinal));
+        // an error, not a line among others: a release without its shipped texts must be noticed
+        Assert.Contains(server.Logs, l => l.StartsWith("Error ", StringComparison.Ordinal) && l.Contains("quests/sino_01.json is missing", StringComparison.Ordinal));
     }
 
     [Fact]

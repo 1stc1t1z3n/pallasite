@@ -1,0 +1,19 @@
+<Project>
+
+    <!-- The quests that ship with the server (content/quests/*.json) are written anew to quests/shipped/ of the server's data folder, the one it reads
+         (a "data" folder beside the executable in a release, in the container image and in a publish; the "data" folder of the project when it runs from its
+         build output). The realm's own files are in the data folder's quests/, with only what it changes, and are never touched. A CI check
+         (tests/ci/check-shipped-quests.sh) fails when a publish or the image does not have them -->
+    <ItemGroup>
+        <ShippedQuest Include="$(MSBuildThisFileDirectory)..\..\content\quests\*.json"/>
+    </ItemGroup>
+    <Target Name="ShipQuestsOnBuild" AfterTargets="Build">
+        <RemoveDir Directories="$(MSBuildProjectDirectory)\data\quests\shipped"/>
+        <Copy SourceFiles="@(ShippedQuest)" DestinationFolder="$(MSBuildProjectDirectory)\data\quests\shipped"/>
+    </Target>
+    <Target Name="ShipQuestsOnPublish" AfterTargets="Publish">
+        <RemoveDir Directories="$(PublishDir)data\quests\shipped"/>
+        <Copy SourceFiles="@(ShippedQuest)" DestinationFolder="$(PublishDir)data\quests\shipped"/>
+    </Target>
+
+</Project>
