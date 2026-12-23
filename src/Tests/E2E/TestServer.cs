@@ -254,6 +254,11 @@ public sealed class TestServer : IAsyncLifetime
             }
         }
 
+        // the tick thread starts after the game server listens: a test that spawns something at once would run it on its own thread
+        // (SimulationThread.RunAsync runs work inline while no tick runs) and race the tick that starts meanwhile
+        var simulation = _host!.Services.GetRequiredService<SimulationThread>();
+        while (!simulation.IsRunning) await Task.Delay(5, cts.Token);
+
         StartupTime = stopwatch.Elapsed;
     }
 
