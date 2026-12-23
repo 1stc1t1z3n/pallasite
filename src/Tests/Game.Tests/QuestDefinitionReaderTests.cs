@@ -70,6 +70,40 @@ public class QuestDefinitionReaderTests
         faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/1/auto");
     }
 
+    private const string Helmet = """
+        { "format": 1, "id": "q_helmet", "npcs": { "boss": 9002 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "buy", "kind": "buy", "item": 27001, "auto": true, "tell": "t", "shows": { "text": "b.step", "kind": "item" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "equip", "kind": "equip", "flag": "again", "gives": [{ "item": 12200, "classes": ["warrior"] }], "pages": [["p"]], "missing": "wear", "lost": "buy",
+              "full": "full", "busy": "busy", "shows": { "text": "e.step", "kind": "item" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "report", "kind": "talk", "shows": { "text": "r.step", "kind": "person" }, "turnIn": { "npc": "boss" } }],
+          "reward": { "xp": { "amount": 100 }, "late": { "below": 5, "text": "late" }, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void ABuyAndAnEquipStep_AreReadWithTheirItemTellAndLostLines()
+    {
+        var (d, faults) = Read(Helmet, "q_helmet.quest.json");
+
+        faults.Should().BeEmpty();
+        d!.Steps[0].Item.Should().Be(27001u);
+        d.Steps[0].Tell.Should().Be("t");
+        (d.Steps[1].Kind, d.Steps[1].Lost, d.Steps[1].Missing).Should().Be((StepKind.Equip, "buy", "wear"));
+        d.Steps[1].Gives.Single().Item.Should().Be(12200u);
+        d.Reward!.LateBelow.Should().Be(5);
+        d.TextKeys.Should().Contain(["t", "wear", "buy", "late"]);
+    }
+
+    [Fact]
+    public void AnEquipWithNoItem_IsRefused()
+    {
+        var (d, faults) = Read(Helmet.Replace("\"gives\": [{ \"item\": 12200, \"classes\": [\"warrior\"] }], ", ""), "q_helmet.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == "missing_field" && f.Pointer == "/steps/1/gives");
+    }
+
     [Fact]
     public void AGroupOfOne_IsNotAGroup()
     {

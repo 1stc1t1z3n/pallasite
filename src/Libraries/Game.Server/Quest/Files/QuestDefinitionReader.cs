@@ -429,7 +429,7 @@ internal static partial class QuestDefinitionReader
                     var bought = o.Int("item", 1, int.MaxValue, true) ?? 0;
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Tell = tell, Kind = StepKind.Buy, Flag = flag!, TurnIn = npc, Back = back, Item = (uint)bought, Shows = shows, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Tell = tell, Kind = StepKind.Buy, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Item = (uint)bought, Shows = shows, Drops = drops };
                     }
 
                     break;
@@ -437,7 +437,7 @@ internal static partial class QuestDefinitionReader
                     if (gives.Length == 0) Error($"{pointer}/gives", "missing_field", "'equip' names the item worn in 'gives' (one for each class).");
                     if (usable && gives.Length > 0)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Tell = tell, Kind = StepKind.Equip, Flag = flag!, TurnIn = npc, Back = back, Shows = shows, Missing = missing, Lost = lost, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Tell = tell, Kind = StepKind.Equip, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Missing = missing, Lost = lost, Drops = drops };
                     }
 
                     break;
@@ -446,7 +446,7 @@ internal static partial class QuestDefinitionReader
                     var members = o.Int("members", 2, 8) ?? 2;
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
