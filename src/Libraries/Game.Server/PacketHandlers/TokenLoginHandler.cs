@@ -11,6 +11,7 @@ using Pallasite.Cache;
 using Pallasite.Caching;
 using Pallasite.Core.Networking;
 using Pallasite.Extensions;
+using Game.Caching;
 using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.PacketHandlers;
@@ -28,12 +29,14 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     private readonly Language _defaultLanguage;
     private readonly Channels.ChannelState? _channel;
     private readonly IStaffAccounts? _staff;
+    private readonly ICachePlayerRepository? _playerCache;
 
     public TokenLoginHandler(ILogger<TokenLoginHandler> logger, ICacheManager cacheManager, IWorld world,
         IPlayerManager playerManager, IGuildManager guildManager, IOptionsMonitor<HostingOptions> hosting,
         ISanctionService? sanctions = null, IOptions<GameOptions>? game = null, Channels.ChannelState? channel = null,
-        IStaffAccounts? staff = null)
+        IStaffAccounts? staff = null, ICachePlayerRepository? playerCache = null)
     {
+        _playerCache = playerCache;
         _channel = channel;
         _staff = staff;
         _defaultLanguage = Languages.Parse(game?.Value.DefaultLanguage) ?? Language.Pt;
@@ -211,9 +214,14 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             characters.GuildNames[slot] = guild?.Name ?? "";
         }
 
-        // When there are no characters belonging to the account, the empire status is stored in the cache.
-        var empire = EEmpire.SHINSOO;
-        if (charactersFromCacheOrDb.Length > 0)
+        // With no character, the kingdom chosen in this session's select (in the cache), else none: the client then opens its
+        // choice of a kingdom
+        var empire = EEmpire.NEUTRAL;
+        if (charactersFromCacheOrDb.Length == 0)
+        {
+            empire = (_playerCache is null ? null : await _playerCache.GetTempEmpireAsync(token.AccountId)) ?? EEmpire.NEUTRAL;
+        }
+        else
         {
             empire = charactersFromCacheOrDb[0].Empire;
             await _cacheManager.Server.SetAsync($"account:{ctx.Connection.AccountId}:game:select:selected-player",

@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Characters keep their slot: `SlotInUseException`, `IPlayerManager.CreateAsync`
+
+- `SlotInUseException` is new: a create whose slot another create of the account took at the same moment. Nothing to change in a plugin.
+- The server's `IPlayerManager.CreateAsync` takes the slot (after the account) and returns null when the slot is not free or not one of the
+  account's, or no kingdom was chosen; it no longer throws for these. `PlayerData.Slot` is now stored with the character and never changes.
+
 ## An array of arguments is the arguments: `Text` and `SendText`
 
 - `Text.Format(Language, object?[])`, `Text.Line(object?[])` and `SendText(Text, object?[])` were added. An array passed to a text now fills its placeholders one by one; before, it was taken as one argument and printed as "System.Object[]". A plugin that wants the array printed as one value passes it as `(object)array`. Source compatible; recompile to pick up the new overloads.

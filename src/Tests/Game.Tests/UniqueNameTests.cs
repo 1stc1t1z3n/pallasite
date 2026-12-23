@@ -201,7 +201,7 @@ public class UniqueNameTests(TestDatabases databases)
     public async Task CreateCharacter_NameTakenByARacingCreate_AnswersNameInUseAsync()
     {
         var players = Substitute.For<IPlayerManager>();
-        players.CreateAsync(Arg.Any<Guid>(), "Caixa", Arg.Any<EPlayerClassGendered>(), Arg.Any<byte>())
+        players.CreateAsync(Arg.Any<Guid>(), Arg.Any<byte>(), "Caixa", Arg.Any<EPlayerClassGendered>(), Arg.Any<byte>())
             .ThrowsAsync(new NameInUseException());
         var connection = Substitute.For<IGameConnection>();
         connection.AccountId.Returns(Guid.NewGuid());
@@ -210,7 +210,7 @@ public class UniqueNameTests(TestDatabases databases)
             .ExecuteAsync(new GamePacketContext<CreateCharacter>(new CreateCharacter { Name = "Caixa" }, connection),
                 TestContext.Current.CancellationToken);
 
-        connection.Received(1).Send(Arg.Any<CreateCharacterFailure>());
+        connection.Received(1).Send(Arg.Is<CreateCharacterFailure>(f => f.Error == 1));
         connection.DidNotReceive().Send(Arg.Any<CreateCharacterSuccess>());
         connection.DidNotReceiveWithAnyArgs().Close();
     }

@@ -46,9 +46,7 @@ public class CachePlayerRepository : ICachePlayerRepository
         // Add player to cache
         await _cacheManager.SetAsync($"player:{player.Id.ToString()}", player);
 
-        var existingKeys = await _cacheManager.KeysAsync($"players:{player.AccountId.ToString()}:*");
-        var index = existingKeys.Length;
-        await _cacheManager.SetAsync($"players:{player.AccountId.ToString()}:{index}", player);
+        await _cacheManager.SetAsync($"players:{player.AccountId.ToString()}:{player.Slot}", player);
     }
 
     public async Task DeletePlayerAsync(PlayerData player)

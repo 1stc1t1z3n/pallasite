@@ -260,8 +260,9 @@ public sealed class HeadlessClient : IAsyncDisposable
 
             if (list.All(c => c.Id == 0))
             {
-                // like the empire selection screen of a new account
-                await Game.SendAsync(new Empire { EmpireId = AccountEmpire }, cancellationToken);
+                // like the empire selection screen of a new account (the server sends none until one was chosen)
+                await Game.SendAsync(new Empire { EmpireId = AccountEmpire == EEmpire.NEUTRAL ? EEmpire.SHINSOO : AccountEmpire },
+                    cancellationToken);
             }
 
             await Game.SendAsync(new CreateCharacter { Slot = (byte)slot, Name = name, Class = playerClass },

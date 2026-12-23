@@ -27,7 +27,7 @@ internal class EmpireHandler : IGamePacketHandler<Empire>
 
     public async Task ExecuteAsync(GamePacketContext<Empire> ctx, CancellationToken token = default)
     {
-        if (ctx.Packet.EmpireId.IsDefined())
+        if (ctx.Packet.EmpireId is EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO)
         {
             _logger.LogInformation("Empire selected: {Empire}", ctx.Packet.EmpireId);
             var cacheKey = $"account:{ctx.Connection.AccountId}:game:select:selected-player";
