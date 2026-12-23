@@ -25,6 +25,15 @@ public static class HorseRules
         return (str, str * 4 / 3, str * 2 / 3, str / 3);
     }
 
+    /// <summary>The seals that call a horse (Horse Picture, Armed Horse Book, Military Horse Book): used, not used up</summary>
+    public static bool IsSeal(uint vnum) => vnum is >= 50051 and <= 50053;
+
+    /// <summary>SP a call costs, by the kind of the horse: 100, 200 or 300</summary>
+    public static int CallCost(byte level) => 100 * (Kind(level) + 1);
+
+    /// <summary>Chance in percent that the horse comes: 10 without the skill Horse Summon (131), 15 to 100 at its levels 1 to 10</summary>
+    public static int CallChance(int skillLevel) => skillLevel <= 0 ? 10 : 15 + (Math.Min(skillLevel, 10) - 1) * 85 / 9;
+
     /// <summary>The number others see on a rider: 20101 to 20109, by kind and coat (0 no guild, 1 member, 2 leader)</summary>
     public static uint MountVnum(byte level, int coat) => (uint)(20101 + Kind(level) * 3 + coat);
 

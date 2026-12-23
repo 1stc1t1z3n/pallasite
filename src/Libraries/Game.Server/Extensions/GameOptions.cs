@@ -1198,13 +1198,16 @@ public class HorseOptions
     /// <summary>Seconds that must pass between getting on and getting off, and the other way round (ours)</summary>
     public int ToggleSeconds { get; set; } = 2;
 
+    /// <summary>Seconds after a call that succeeded before the seal calls again (ours: no summoning in a loop, and no entity churn)</summary>
+    public int CallPauseSeconds { get; set; } = 3;
+
     /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
     public int StepGraceMs { get; set; } = 500;
 
-    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
 }
 
 public class QuestOptions
@@ -1222,6 +1225,20 @@ public class QuestOptions
 #pragma warning disable CA1819 // configuration binds an array
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
+
+    /// <summary>The time of day the daily quests open again (<c>Game:Quests:DailyResetTime</c>), as hours and minutes in <see cref="DailyResetZone"/></summary>
+    public string DailyResetTime { get; set; } = "06:00";
+
+    /// <summary>The time zone of <see cref="DailyResetTime"/> (<c>Game:Quests:DailyResetZone</c>): a name of the system's list, such as <c>Europe/Lisbon</c></summary>
+    public string DailyResetZone { get; set; } = "Europe/Lisbon";
+
+    /// <summary><see cref="DailyResetTime"/> as a time of day; zero if it is not valid</summary>
+    public TimeSpan ResetAt => TimeSpan.TryParseExact(DailyResetTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : TimeSpan.Zero;
+
+    public bool DailyResetIsValid => TimeSpan.TryParseExact(DailyResetTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) && at < TimeSpan.FromDays(1) &&
+        TimeZoneInfo.TryFindSystemTimeZoneById(DailyResetZone, out _);
+
+    public const string DailyResetError = "Game:Quests: DailyResetTime is hours and minutes as 06:00 and DailyResetZone a time zone of the system, such as Europe/Lisbon";
 
     /// <summary>
     /// The monsters that look the same and are one for every quest: the key is the second kind, the value the first (<c>Game:Quests:SameMonster:171</c> = <c>101</c>).

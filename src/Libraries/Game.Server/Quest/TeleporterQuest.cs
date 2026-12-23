@@ -175,14 +175,14 @@ internal sealed class TeleporterQuest : Quest
             using (MoveScope.Begin(MoveReason.TeleporterPrice)) // the price has its reason in the ledger
             using (p.BeginPaying()) // no portal or other NPC takes him while the price is written; TryTravel is called after it
             {
-                p.AddPoint(EPoint.GOLD, -(int)price);
+                p.ChangeYang(-(int)price);
                 p.SavePlayerSnapshot(); // queued; the warp waits for the queue
             }
         }
 
         if (p.TryTravel(x, y, d.OnlyFor, (byte)d.Lowest, afterFight: true) || price == 0) return;
         using var back = MoveScope.Begin(MoveReason.TeleporterPrice); // the refund, with the same reason
-        p.AddPoint(EPoint.GOLD, (int)price); // nothing began: what was taken goes back
+        p.ChangeYang((int)price); // nothing began: what was taken goes back
         p.SavePlayerSnapshot();
     }
 }

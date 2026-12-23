@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
@@ -51,6 +52,35 @@ public sealed class QuestPageTests
 
         await server.OnTheTickAsync(() => quest.State.SetName("done"));
         (await bot.WaitForAsync<QuestInfo>(q => q.Begin == false, Timeout, ct)).Index.Should().Be(begin.Index);
+    }
+
+    [Fact]
+    public async Task TheArrow_IsOnTheNpcOfTheStep_AndMovesWithItAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("seta", "Seta", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Seta");
+        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
+        var create = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Place, Timeout, ct);
+        var at = await bot.WaitForAsync<TargetUpdate>(t => t.Id == create.Id, Timeout, ct);
+        (at.X, at.Y).Should().Be((guard.PositionX, guard.PositionY), "the arrow is on the Guard");
+
+        await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
+        (await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct)).Id.Should().Be(create.Id, "the field has no arrow here");
+
+        await server.OnTheTickAsync(() => quest.State.AddFlag("dogs", 10));
+        await bot.WaitForAsync<TargetUpdate>(t => t.Id == create.Id, Timeout, ct); // all ten: back to the Guard
+
+        await server.OnTheTickAsync(() => quest.State.SetName("done"));
+        await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct);
     }
 
     [Fact]
