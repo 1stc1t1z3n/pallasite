@@ -173,7 +173,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     }
 
     /// <summary>A word that begins with <c>/</c> and a letter: a chat command, which a quest text never asks a player to type</summary>
-    [GeneratedRegex(@"(^|\s)/[A-Za-z]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(^|[\s(\{""'\u201C\u2018\u00AB])/[A-Za-z]", RegexOptions.CultureInvariant)]
     private static partial Regex Command();
 
     private static readonly char[] ScriptMarks = ['[', ']', ';', '|'];

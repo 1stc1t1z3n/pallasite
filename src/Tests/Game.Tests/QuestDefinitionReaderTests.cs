@@ -18,8 +18,8 @@ public class QuestDefinitionReaderTests
 
     private static (QuestDefinition? Definition, List<ContentFault> Faults) Read(string json, string file = "q_one.quest.json")
     {
-        var faults = new List<ContentFault>();
-        return (QuestDefinitionReader.Read(file, Encoding.UTF8.GetBytes(json), faults), faults);
+        var report = new ContentReport();
+        return (QuestDefinitionReader.Read(file, Encoding.UTF8.GetBytes(json), report), [.. report.Faults]);
     }
 
     [Fact]
@@ -77,14 +77,13 @@ public class QuestDefinitionReaderTests
     }
 
     [Fact]
-    public void AFileOverTheSizeIsNotRead_AndEnabledFalseIsStillSeenInABrokenOne()
+    public void AFileOverTheSizeIsNotRead_AndAnEnabledFalseFileMustBeRightToo()
     {
         var (d, faults) = Read(new string(' ', QuestDefinitionReader.MaxBytes + 1));
 
         d.Should().BeNull();
-        faults.Should().ContainSingle(f => f.Code == "over_limit");
-        QuestDefinitionReader.SaysDisabled(Encoding.UTF8.GetBytes("{ \"enabled\": false, \"nonsense\": 1 }")).Should().BeTrue();
-        QuestDefinitionReader.SaysDisabled(Encoding.UTF8.GetBytes("{ \"enabled\": true }")).Should().BeFalse();
+        faults.Should().ContainSingle(f => f.Code == "too_big");
+        Read(Good.Replace("\"id\": \"q_one\",", "\"id\": \"q_one\", \"enabled\": false, \"nonsense\": 1,")).Faults.Should().Contain(f => f.Code == "unknown_field");
     }
 
     [Fact]
@@ -98,8 +97,8 @@ public class QuestDefinitionReaderTests
         files.Should().NotBeEmpty();
         foreach (var path in files)
         {
-            var faults = new List<ContentFault>();
-            QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), faults).Should().NotBeNull(string.Join("; ", faults.Select(f => f.Pointer + " " + f.Message)));
+            var report = new ContentReport();
+            QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), report).Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
         }
     }
 
