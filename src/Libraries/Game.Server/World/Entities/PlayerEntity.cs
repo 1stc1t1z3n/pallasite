@@ -4309,8 +4309,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 CalculateMovement();
                 CalculateAttackSpeed();
                 break;
-            case EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.RESIST_MAGIC or EApplyType.MAX_HP_PCT
-                or EApplyType.MAX_SP_PCT or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
+            case EApplyType.MAX_HP_PCT or EApplyType.MAX_SP_PCT or EApplyType.MAX_HP or EApplyType.MAX_SP:
+                ClampHpSp(); // when it ends (or is taken away) life and SP are cut to the lower maximum, as the equipment does
+                this.SendPoints();
+                break;
+            case EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.RESIST_MAGIC
+                or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
                 or EApplyType.MALL_EXP_BONUS or EApplyType.MALL_ITEM_BONUS or EApplyType.MALL_GOLD_BONUS:
                 this.SendPoints(); // the character window shows the new numbers
                 break;

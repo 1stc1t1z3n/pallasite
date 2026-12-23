@@ -22,6 +22,34 @@ public sealed class MallBonusTests
         player.CalculateAttackBonus(world.Monsters[0], 1000).Should().Be(plain + plain * 20 / 100);
     }
 
+    [Theory]
+    [InlineData(EApplyType.MAX_HP_PCT)]
+    [InlineData(EApplyType.MAX_SP_PCT)]
+    [InlineData(EApplyType.MAX_HP)]
+    [InlineData(EApplyType.MAX_SP)]
+    public void AnEffectThatRaisesAMaximum_TakesLifeAndSpBackToTheNormalOneWhenItEnds(EApplyType apply)
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        var player = world.Players[0];
+        world.Tick(10);
+        (player.Player.MaxHp, player.Player.MaxSp) = (1000, 500); // a percentage of nothing is nothing
+        var (maxHp, maxSp) = (player.GetPoint(EPoint.MAX_HP), player.GetPoint(EPoint.MAX_SP));
+        player.Health = maxHp;
+        player.Mana = maxSp;
+
+        player.AddAffect(300, apply, 50, 0, 600, 0);
+        var raised = (player.GetPoint(EPoint.MAX_HP), player.GetPoint(EPoint.MAX_SP));
+        raised.Should().NotBe((maxHp, maxSp));
+        player.Health = raised.Item1;
+        player.Mana = raised.Item2; // healed to the higher maximum
+
+        player.RemoveAffects(300);
+
+        (player.GetPoint(EPoint.MAX_HP), player.GetPoint(EPoint.MAX_SP)).Should().Be((maxHp, maxSp));
+        player.Health.Should().BeLessThanOrEqualTo(maxHp);
+        player.Mana.Should().BeLessThanOrEqualTo(maxSp);
+    }
+
     [Fact]
     public void TheDefencePotion_AddsItsShareToTheDefence_AndTakesItOffWhenItEnds()
     {
