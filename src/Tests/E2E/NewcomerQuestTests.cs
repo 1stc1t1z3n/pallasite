@@ -114,7 +114,7 @@ public sealed class NewcomerQuestTests
 
         // the Guard: five potions, once
         page = await TalkAsync(bot, guard, ct);
-        page.Text.Should().Contain("Poções Vermelhas");
+        page.Text.Should().Contain("Poções Vermelhas").And.Contain("antes de cair", "one line says when to drink");
         await bot.ContinueQuestAsync(ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
