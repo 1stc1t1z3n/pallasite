@@ -64,14 +64,20 @@ public sealed class Match
 public interface IMatches
 {
     Match? Of(uint characterId);
+
+    /// <summary>Somebody is in a match: without one, a check of a hit asks nothing more of the matches</summary>
+    bool Any { get; }
 }
 
 /// <summary>The matches that run, by character. Read by any thread that asks a hit; changed only by the manager, on the tick</summary>
 public sealed class MatchRegistry : IMatches
 {
     private readonly ConcurrentDictionary<uint, Match> _byCharacter = new();
+    private int _characters; // of _byCharacter, kept beside it: its own count takes every lock of the dictionary
 
     public Match? Of(uint characterId) => _byCharacter.GetValueOrDefault(characterId);
+
+    public bool Any => Volatile.Read(ref _characters) > 0;
 
     /// <summary>False, and nothing changes, when a character of the match is in another already</summary>
     internal bool Add(Match match)
@@ -79,17 +85,24 @@ public sealed class MatchRegistry : IMatches
         ArgumentNullException.ThrowIfNull(match);
         var all = match.Teams.SelectMany(t => t).ToList();
         if (all.Any(id => _byCharacter.ContainsKey(id))) return false;
-        foreach (var id in all) _byCharacter[id] = match;
+        foreach (var id in all)
+        {
+            if (_byCharacter.TryAdd(id, match)) Interlocked.Increment(ref _characters);
+        }
+
         return true;
     }
 
     internal void Remove(Match match)
     {
         ArgumentNullException.ThrowIfNull(match);
-        foreach (var id in match.Teams.SelectMany(t => t)) _byCharacter.TryRemove(new KeyValuePair<uint, Match>(id, match));
+        foreach (var id in match.Teams.SelectMany(t => t)) Remove(match, id);
     }
 
-    internal void Remove(Match match, uint characterId) => _byCharacter.TryRemove(new KeyValuePair<uint, Match>(characterId, match));
+    internal void Remove(Match match, uint characterId)
+    {
+        if (_byCharacter.TryRemove(new KeyValuePair<uint, Match>(characterId, match))) Interlocked.Decrement(ref _characters);
+    }
 }
 
 /// <summary>Who may hit whom, and who may help whom, in a match (section 3). The answer is final: no kingdom, party, guild or war counts</summary>
@@ -98,7 +111,7 @@ internal static class MatchRules
     /// <summary>Null: neither is in a match, the other rules ask. Else yes only for opposite teams of one match, in a round, both standing</summary>
     public static bool? MayHit(IMatches? matches, IPlayerEntity attacker, IPlayerEntity victim)
     {
-        if (matches is null) return null;
+        if (matches is not { Any: true }) return null;
         var (a, v) = (matches.Of(attacker.Player.Id), matches.Of(victim.Player.Id));
         if (a is null && v is null) return null;
         if (a is null || !ReferenceEquals(a, v)) return false;
@@ -108,7 +121,7 @@ internal static class MatchRules
     /// <summary>Null: neither is in a match. Else whether they are in the same team of the same one</summary>
     public static bool? Teammates(IMatches? matches, IPlayerEntity a, IPlayerEntity b)
     {
-        if (matches is null) return null;
+        if (matches is not { Any: true }) return null;
         var (ma, mb) = (matches.Of(a.Player.Id), matches.Of(b.Player.Id));
         if (ma is null && mb is null) return null;
         return ma is not null && ReferenceEquals(ma, mb) && ma.TeamOf(a.Player.Id) == ma.TeamOf(b.Player.Id);

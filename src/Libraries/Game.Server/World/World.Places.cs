@@ -76,6 +76,7 @@ public partial class World
         // in the world already: its saves write the exit from now, and the database has it at once
         if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false } player)
         {
+            player.GetOffHorse(); // no horse in a copy or a match: the one place that gives a place (the dungeons and the arena both come here)
             player.CopyPlace = place;
             player.SavePlayerSnapshot();
         }

@@ -155,6 +155,24 @@ public class MatchRulesTests
         registry.Of(999).Should().BeNull("nothing of the refused one stays");
     }
 
+    [Fact]
+    public void Any_CountsTheCharactersIn_ARefusedMatchAddsNone_EachWayOutTakesOne()
+    {
+        var registry = new MatchRegistry();
+        registry.Any.Should().BeFalse("with nobody in a match a hit asks nothing of the matches");
+        var match = new Match(1, [1, 2], [3]);
+        registry.Add(match).Should().BeTrue();
+        registry.Add(new Match(2, [3], [4])).Should().BeFalse();
+        registry.Any.Should().BeTrue();
+
+        registry.Remove(match, 1);
+        registry.Remove(match, 1); // gone already: not counted twice
+        registry.Remove(match);
+        registry.Any.Should().BeFalse();
+        registry.Add(new Match(2, [3], [4])).Should().BeTrue();
+        registry.Any.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(MatchState.Waiting, true)]
     [InlineData(MatchState.Countdown, true)]

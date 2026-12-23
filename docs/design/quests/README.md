@@ -105,7 +105,7 @@ takes only what is missing (M4) is not affected. Nothing drops from a monster th
 
 Rules for a quest that uses drops, so that the item stays the quest's:
 - **The item is quest property.** Its flags must forbid trade (`GIVE`), sale to a shop (`SELL`), the safebox (`SAFEBOX`) and a private shop (`MYSHOP`).
-  The first player of a quest checks it: a missing flag is a warning that names quest, item and flag; with `Game:Quests:StrictTexts` on (development)
+  The first player of a quest checks it: a missing flag is a warning that names quest, item and flag; with `Game:Quests:RefuseBadTexts` on (development)
   it is an error and the quest is left off.
 - **`max` bounds the roll, not what one holds.** A player can hold more (a pile from before, a bag from a shop). The hand-over takes only what the
   step still needs and pays nothing for the extra.
@@ -147,7 +147,7 @@ the files do not have shows as `<quest.key>` in the game and is logged; it never
 The limits of `writing-guide.md` are checked at the start. The last part of the key says what the text is: `title` 28 characters,
 `counter` 16, `target` 32, a key that starts with `option` 30, anything else is a line of a page: 50. A `{n}` counts as 3. Only code
 page 1252 and no control characters (the check every pair of languages has, dungeons included), none of `[ ] ; |`, and the same
-arguments in both languages. With `Game:Quests:StrictTexts` on (the development executable has it on) one broken text stops the start
+arguments in both languages. With `Game:Quests:RefuseBadTexts` on (the development executable has it on) one broken text stops the start
 with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
 that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
 

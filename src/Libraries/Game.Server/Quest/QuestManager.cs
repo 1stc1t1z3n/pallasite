@@ -106,14 +106,14 @@ internal sealed class QuestManager : IQuestManager, ILoadable
     /// <summary>
     /// QM-05: what a quest drops is quest property: it must not be tradable, sellable, storable or fit for a private shop (the flags of its item), or
     /// it is farmed and sold. Checked once per quest, at its first instance, when the items are read. A missing flag is a warning that names the quest,
-    /// the item and the flag; with <see cref="QuestOptions.StrictTexts"/> (development) it is an error and the quest is left off. True: off
+    /// the item and the flag; with <see cref="QuestOptions.RefuseBadTexts"/> (development) it is an error and the quest is left off. True: off
     /// </summary>
     private bool CheckDropsOnce(string key, Quest quest)
     {
         lock (_dropsChecked)
         {
             if (_dropsChecked.TryGetValue(key, out var off)) return off;
-            var strict = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.StrictTexts == true;
+            var strict = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.RefuseBadTexts == true;
             var items = _serviceProvider.GetService<IItemManager>();
             var problems = 0;
             foreach (var drop in quest.Drops)
