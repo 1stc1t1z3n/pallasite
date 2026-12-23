@@ -106,6 +106,24 @@ A hit raises no event, and a kill by one player raises three: about 10 ns, 0.15 
 
 Two copies of the same code differ as much as the two versions, so this neither shows a loss nor rules out one under 5 %. The allocation is the same (1.74 to 1.77 KB). Repeat it on a machine with nothing else running before reading more into it.
 
+### CrowdBenchmark: a crowd in one view
+
+240 players and 1,800 monsters at one spot (a guild war, a boss, the town), 960 of the monsters fighting. `Crowd_Tick`: a tick of 10 ms with 6 hits and 5 moves;
+`Crowd_Move`: one move and the tick after it. Before and after the view in O(n) (`perf/view-in-a-crowd`, 2026-12-23, this machine with other work on it, the benchmark
+on demand with 5 rounds: the direction, not a judgement of 5 %). The CPU time of one call, the median:
+
+| Case | Before | After | Change [95 % interval] |
+|---|--:|--:|--:|
+| `Crowd.Crowd_Tick` | 57.9 ms | 4.2 ms | -92.8 % [-96.6, -77.8] |
+| `Crowd.Crowd_Move` | 13.9 ms | 1.2 ms | -91.3 % [-93.6, -89.3] |
+| `WalkAmongMonsters.Walk(portals=0)` | 134 µs | 39 µs | -70.7 % |
+| `PlayerMove.Player_Move(playerAmount=50)` | 28.4 µs | 17.5 µs | -38.4 % [-50.8, +0.7] |
+| `WorldUpdate.World_Tick(mobAmount=1000,playerAmount=10)` | 19.0 µs | 19.3 µs | +1.6 % [-15.2, +32.6] |
+
+- Before, each entity in the view of the one who moved was looked up in a list of what the quad tree found: O(n²), 2,040 × 2,040 for one move.
+- What is left of a move in the crowd (about 1 ms) is the query of the quad tree over 2,040 entities and the work for each one in view; to be measured on a runner.
+- Both cases are among the default cases of the benchmark on demand.
+
 ### On a runner of GitHub: the party finder and the copies of dungeons
 
 These come from the benchmark on demand ([guide](../docs/Guides/benchmarks.md)), 2026-12-23, with the same commit on both sides: what a case costs, not a comparison. They are the CPU time
