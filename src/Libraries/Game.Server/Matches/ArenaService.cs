@@ -27,6 +27,14 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
 
     public int Running => matches.Count;
 
+    public ArenaMatchView? ViewOf(uint playerId)
+    {
+        if (matches.Of(playerId) is not { } match) return null;
+        var team = match.TeamOf(playerId);
+        if (team < 0) return null;
+        return new ArenaMatchView(Math.Max(1, match.Round), match.Wins[team], match.Wins[1 - team], matches.MaxRounds, match.State >= MatchState.Ended);
+    }
+
     public MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds, ArenaSite? site)
     {
         simulation?.AssertTick();

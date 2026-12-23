@@ -97,6 +97,22 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     internal TimeSpan Now => time.GetElapsedTime(_origin);
 
     public int Waiting => _queue.Count;
+
+    /// <summary>One player of the queue, for the notices: seconds waited, and while called the seconds left to answer and the opponents</summary>
+    internal readonly record struct ArenaSlot(uint Id, int Size, bool Called, int Waited, int Left, uint[] Opponents);
+
+    /// <summary>Every player who is in the queue or in a call now, added to <paramref name="into"/></summary>
+    internal void Slots(List<ArenaSlot> into)
+    {
+        var now = Now;
+        foreach (var entry in _queue)
+        {
+            var call = entry.Called ? CallOf(entry.Ids[0]) : null;
+            var others = call is null ? [] : ReferenceEquals(call.A, entry) ? call.B.Ids : call.A.Ids;
+            var left = call is null ? 0 : (int)Math.Ceiling((call.Expires - now).TotalSeconds);
+            foreach (var id in entry.Ids) into.Add(new ArenaSlot(id, entry.Size, call is not null, (int)(now - entry.Since).TotalSeconds, Math.Max(0, left), others));
+        }
+    }
     public int Calls => _calls.Count;
 
     private static bool Has(Entry e, uint id)
