@@ -7,6 +7,7 @@ using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Content;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
@@ -102,10 +103,16 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
 
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
+    /// <summary>Why each dungeon that the world check switched off is off (the last call of <see cref="Validate"/>)</summary>
+    internal List<string> SwitchedOff { get; } = [];
+
+    private readonly HashSet<string> _off = new(StringComparer.OrdinalIgnoreCase); // the maps of the dungeons that are off: closed to walkers all the same
 
     /// <summary>For tests: the dungeons that were read, instead of the folder</summary>
-    internal void Set(IEnumerable<DungeonFile> dungeons)
+    internal void Set(IEnumerable<DungeonFile> dungeons, IEnumerable<string>? closed = null)
     {
+        _off.Clear();
+        _off.UnionWith(closed ?? []);
         _byId.Clear();
         var byNpc = new Dictionary<uint, DungeonFile>();
         foreach (var dungeon in dungeons)
@@ -116,41 +123,47 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         _byNpc = byNpc;
         var guards = _byId.Values.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _onlyCopied = _byId.Values.Select(d => d.Map).Where(m => !guards.Contains(m)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _onlyCopied = _byId.Values.Select(d => d.Map).Where(m => !guards.Contains(m)).Concat(_off).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task LoadAsync(CancellationToken token = default)
     {
-        var loaded = new List<DungeonFile>();
+        var report = new ContentReport();
+        var raw = new List<(string, byte[])>();
         var folder = files.GetDirectoryContents("dungeons");
         if (folder.Exists)
         {
             foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                         .OrderBy(f => f.Name, StringComparer.Ordinal))
+                         .OrderBy(f => f.Name, StringComparer.Ordinal).Take(ContentFiles.MaxFiles))
             {
-                string text;
                 try
                 {
                     await using var stream = info.CreateReadStream();
-                    using var reader = new StreamReader(stream);
-                    text = await reader.ReadToEndAsync(token);
+                    using var buffer = new MemoryStream();
+                    await stream.CopyToAsync(buffer, token);
+                    if (buffer.Length > DungeonCheck.MaxBytes) report.Error(info.Name, "", ContentCodes.TooBig, $"the file has {buffer.Length} bytes, at most {DungeonCheck.MaxBytes}");
+                    else raw.Add((info.Name, buffer.ToArray()));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    // any other error of a Loadable is only logged, and then no map counts as copied only: a file that cannot be read stops the start
-                    throw new FatalLoadException($"dungeons/{info.Name}: the file cannot be read: {e.Message}");
+                    report.Error(info.Name, "", ContentCodes.FileUnreadable, "the file cannot be read");
                 }
-
-                var file = DungeonFile.Parse(info.Name, text);
-                if (loaded.Any(d => d.Id == file.Id)) throw new FatalLoadException($"dungeons/{info.Name}: the id {file.Id} is in another file");
-                if (loaded.FirstOrDefault(d => d.Entry.Npc == file.Entry.Npc) is { } same)
-                    throw new FatalLoadException($"dungeons/{info.Name}: the guard {file.Entry.Npc} is the guard of {same.Id} already");
-                loaded.Add(file);
             }
         }
 
-        Set(loaded);
-        if (loaded.Count > 0) logger.LogInformation("{Count} dungeons: {Ids}", loaded.Count, string.Join(", ", loaded.Select(d => d.Id)));
+        var loadOff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report, loadOff);
+        foreach (var name in raw.Select(r => r.Item1).Concat(report.Faults.Select(f => f.File)).Distinct())
+        {
+            var mine = report.Of(name).ToList();
+            if (mine.FirstOrDefault(f => f.Severity == ContentFault.Error) is { } first)
+                logger.LogError("dungeons/{File}: switched off, {Count} fault(s), the first at {Pointer}: {Message} (--check-dungeons lists them all)", name, mine.Count(f => f.Severity == ContentFault.Error), first.Pointer, first.Message);
+            foreach (var warning in mine.Where(f => f.Severity == ContentFault.Warning))
+                logger.LogWarning("dungeons/{File} {Pointer}: {Message}", name, warning.Pointer, warning.Message);
+        }
+
+        Set(good.Select(g => g.File), loadOff);
+        if (good.Count > 0) logger.LogInformation("{Count} dungeons: {Ids}", good.Count, string.Join(", ", good.Select(d => d.File.Id)));
     }
 
     /// <summary>
@@ -163,7 +176,29 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var withPrize = _byId.Values.Count(d => d.Prize is not null);
         if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
             throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
-        foreach (var dungeon in _byId.Values)
+        var bad = new List<DungeonFile>();
+        SwitchedOff.Clear();
+        foreach (var dungeon in _byId.Values.ToList())
+        {
+            try
+            {
+                ValidateOne(loaded, dungeon);
+            }
+            catch (FatalLoadException e)
+            {
+                // only this dungeon is off: the others run, and its base map stays closed
+                logger.LogError("{Message}: switched off", e.Message);
+                SwitchedOff.Add(e.Message);
+                bad.Add(dungeon);
+            }
+        }
+
+        if (bad.Count == 0) return;
+        Set(_byId.Values.Where(d => !bad.Contains(d)).ToList(), _off.Concat(bad.Select(d => d.Map)).ToList());
+    }
+
+    private void ValidateOne(IWorld loaded, DungeonFile dungeon)
+    {
         {
             Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
             var map = Local(loaded, dungeon.Map, dungeon, "map");

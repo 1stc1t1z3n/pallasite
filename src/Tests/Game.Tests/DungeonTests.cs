@@ -37,6 +37,13 @@ public sealed class DungeonTests : IDisposable
 
     public void Dispose() => _tick.Dispose();
 
+    /// <summary>Validates, and throws what the dungeon was switched off for (the server only logs it and goes on)</summary>
+    private static void Validated(DungeonManager manager, Pallasite.API.Game.World.IWorld world)
+    {
+        manager.Validate(world);
+        if (manager.SwitchedOff.Count > 0) throw new FatalLoadException(string.Join("; ", manager.SwitchedOff));
+    }
+
     private DungeonManager Manager => _tick.Get<DungeonManager>();
 
     // the manager of the DI has the world of the container, not the one of the TickWorld: this one has this world, for the way in
@@ -118,7 +125,7 @@ public sealed class DungeonTests : IDisposable
         void Check(string json)
         {
             Manager.Set([DungeonFile.Parse("cave.json", json)]);
-            Manager.Validate(_tick.World);
+            Validated(Manager, _tick.World);
         }
 
         ((Action)(() => Check(Good.Replace("\"x\": 500, \"y\": 500", "\"x\": 999999, \"y\": 500")))).Should().Throw<FatalLoadException>()
@@ -144,7 +151,7 @@ public sealed class DungeonTests : IDisposable
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": {{x}}, "y": {{y}} } ], "until": { "killed": "all" } } ]
             """))]);
 
-        var act = () => manager.Validate(walled.World);
+        var act = () => Validated(manager, walled.World);
 
         if (fine) act.Should().NotThrow();
         else act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("phases[0]").And.Contain("no ground");
@@ -157,7 +164,7 @@ public sealed class DungeonTests : IDisposable
     [Theory]
     [InlineData("\"other\"", 9000, "guard 9000")]
     [InlineData("\"cave\"", 9001, "id cave")]
-    public async Task TwoFilesWithTheSameIdOrTheSameGuard_StopTheStart_AndSaySoAsync(string second, uint npc, string why)
+    public async Task TwoFilesWithTheSameIdOrTheSameGuard_TheSecondIsOff_TheFirstRunsAsync(string second, uint npc, string why)
     {
         var folder = Directory.CreateTempSubdirectory("qc-dungeons-");
         try
@@ -168,9 +175,11 @@ public sealed class DungeonTests : IDisposable
                 Good.Replace("\"cave\"", second).Replace("9000", npc.ToString(System.Globalization.CultureInfo.InvariantCulture)), TestContext.Current.CancellationToken);
 
             using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
-            var act = () => ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
+            var manager = ManagerOver(files);
+            await manager.LoadAsync(TestContext.Current.CancellationToken);
 
-            (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("dungeons/b.json").And.Contain(why);
+            manager.Count.Should().Be(1, why);
+            manager.GetByNpc(9000)!.Id.Should().Be("cave");
         }
         finally
         {
@@ -179,7 +188,7 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
-    public async Task AFileThatCannotBeRead_StopsTheStart_WithItsNameAsync()
+    public async Task AFileThatCannotBeRead_IsOff_AndTheServerGoesOnAsync()
     {
         var info = Substitute.For<Microsoft.Extensions.FileProviders.IFileInfo>();
         info.Name.Returns("broken.json");
@@ -191,9 +200,10 @@ public sealed class DungeonTests : IDisposable
         var files = Substitute.For<Microsoft.Extensions.FileProviders.IFileProvider>();
         files.GetDirectoryContents("dungeons").Returns(folder);
 
-        var act = () => ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
+        var manager = ManagerOver(files);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
 
-        (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("dungeons/broken.json").And.Contain("the disk said no");
+        manager.Count.Should().Be(0);
     }
 
     [Fact]
@@ -394,7 +404,7 @@ public sealed class DungeonTests : IDisposable
         Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"map\": \"base\"")
             .Replace("\"entry\": {", "\"entry\": { \"map\": \"town\",").Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"base\""))]);
 
-        var act = () => Manager.Validate(world);
+        var act = () => Validated(Manager, world);
 
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("base map");
     }

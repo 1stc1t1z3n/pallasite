@@ -275,10 +275,18 @@ A process also claims each map it holds as `ch<id>:owner:<map>`: a second proces
 
 Section: `Game:Dungeons`
 
+A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file switches off only that dungeon (one Error line in the log with the first fault; its map stays closed); `"enabled": false` leaves one out on purpose. Unknown fields are an error.
+`Pallasite.Game --check-dungeons <file|folder>` prints every fault as a JSON array (`file`, `pointer`, `code`, `severity`, `message`) without starting the server, and exits 1 when there is an error.
+
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map for dungeons that may exist at once in this process (the arena has `MaxArenaCopies`); at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
 |`MaxArenaCopies`|`int`|`10`|`false`|`10`|copies for the arena at once, apart from `MaxCopies`: a full arena never takes the room of a dungeon, nor the other way. 0 to 500|
+|`Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|most yang a dungeon file's prize may give; a prize over a limit is the error `over_limit` and that dungeon stays off|
+|`Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|most experience of a dungeon prize|
+|`Limits:MaxItemCount`|`int`|`20`|`false`|`20`|most of one item in a prize|
+|`Limits:MaxItemsPerPrize`|`int`|`10`|`false`|`10`|most items in a prize|
+|`Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[50001]`|items a dungeon file can never give|
 |`NoActCloseSeconds`|`int`|`600`|`false`|`600`|a dungeon with a phase under way where no character dealt damage, healed or blessed a member for this long closes (told 2 minutes before). `0` turns it off, otherwise 30 to 86400|
 |`ClaimTries`|`int`|`3`|`false`|`3`|how many times the server tries by itself to give a prize that waits; after that a line of error is logged and the guard gives it. 1 to 20|
 |`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player (and no place, see below) lives before it closes by itself. 10 to 86400|

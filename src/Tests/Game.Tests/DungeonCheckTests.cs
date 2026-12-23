@@ -1,0 +1,106 @@
+﻿using AwesomeAssertions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Pallasite.Game.Content;
+using Pallasite.Game.Dungeons;
+using Pallasite.Game.Extensions;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>The check of dungeon files: every fault with its pointer, one dungeon off at a time, enabled false, the limits and --check-dungeons</summary>
+public sealed class DungeonCheckTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("dungeons").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private static string Dungeon(string id = "cave", uint guard = 9000, string extra = "") => $$"""
+        { "id": "{{id}}", "map": "test_map", {{extra}}
+          "entry": { "npc": {{guard}}, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
+          "exit": { "map": "test_map", "x": 600, "y": 600 }, "timeLimitSeconds": 600 }
+        """;
+
+    private static (string, byte[]) F(string name, string json) => (name, System.Text.Encoding.UTF8.GetBytes(json));
+
+    [Fact]
+    public void EveryFaultOfAFile_IsReported_WithItsPointer_NotOnlyTheFirst()
+    {
+        var report = new ContentReport();
+        var bad = Dungeon(extra: "\"deaths\": 99, \"experiencePercent\": 0, \"colour\": 1,").Replace("\"minPlayers\": 1", "\"minPlayers\": 9");
+        DungeonCheck.Run([F("cave.json", bad)], new DungeonLimits(), report).Should().BeEmpty();
+        report.Faults.Select(f => (f.Pointer, f.Code)).Should().Contain([("/colour", ContentCodes.UnknownField), ("/deaths", ContentCodes.BadValue), ("/experiencePercent", ContentCodes.BadValue), ("/entry", ContentCodes.BadValue)]);
+        report.ExitCode.Should().Be(1);
+    }
+
+    [Fact]
+    public void AGoodFile_IsLoaded_AndAnErrorOfAnotherFile_SwitchesOffOnlyThatOne()
+    {
+        var report = new ContentReport();
+        var off = new HashSet<string>();
+        var good = DungeonCheck.Run([F("a.json", Dungeon("a", 9001)), F("b.json", "{ not json"), F("c.json", Dungeon("c", 9003))], new DungeonLimits(), report, off);
+        good.Select(g => g.File.Id).Should().Equal("a", "c");
+        report.Faults.Should().ContainSingle(f => f.File == "b.json" && f.Code == ContentCodes.InvalidJson);
+    }
+
+    [Fact]
+    public void EnabledFalse_LeavesTheDungeonOut_InSilence_AndItsMapClosed()
+    {
+        var report = new ContentReport();
+        var off = new HashSet<string>();
+        DungeonCheck.Run([F("a.json", Dungeon(extra: "\"enabled\": false,"))], new DungeonLimits(), report, off).Should().BeEmpty();
+        report.Faults.Should().BeEmpty();
+        off.Should().Contain("test_map");
+    }
+
+    [Fact]
+    public void ASecondFileWithTheIdOrTheGuardOfAnother_IsTheOneLeftOut_AndTheFaultNamesBoth()
+    {
+        var report = new ContentReport();
+        var good = DungeonCheck.Run([F("a.json", Dungeon("cave", 9000)), F("b.json", Dungeon("cave", 9001)), F("c.json", Dungeon("other", 9000))], new DungeonLimits(), report);
+        good.Select(g => g.Name).Should().Equal("a.json");
+        report.Faults.Should().Contain(f => f.File == "b.json" && f.Message.Contains("a.json")).And.Contain(f => f.File == "c.json" && f.Message.Contains("a.json"));
+    }
+
+    [Fact]
+    public void APrizeOverALimit_IsAnError_AndARaisedLimitLetsItThrough()
+    {
+        var json = Dungeon(extra: "\"prize\": { \"perDay\": 1, \"yang\": 500000, \"items\": [ { \"item\": 10, \"count\": 5 }, { \"item\": 11 } ] }, \"phases\": [ { \"at\": { \"x\": 1, \"y\": 1 }, \"spawn\": [ { \"monster\": 42, \"x\": 1, \"y\": 1 } ], \"until\": { \"killed\": \"all\" } } ],");
+        var report = new ContentReport();
+        DungeonCheck.Run([F("a.json", json)], new DungeonLimits { MaxItemCount = 4, ItemsNeverGiven = [11u] }, report).Should().BeEmpty();
+        report.Faults.Where(f => f.Code == ContentCodes.OverLimit).Select(f => f.Pointer).Should().BeEquivalentTo("/prize/yang", "/prize/items/0/count", "/prize/items/1/item");
+
+        var ok = new ContentReport();
+        DungeonCheck.Run([F("a.json", json)], new DungeonLimits { MaxYang = 500_000 }, ok).Should().ContainSingle();
+        ok.Faults.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TheCheckCommand_PrintsTheFaultsAsJson_AndExitsOneOnAnError_AndZeroWhenAllIsWell()
+    {
+        File.WriteAllText(Path.Combine(_dir, "a.json"), Dungeon("a", 9001));
+        using var all = new StringWriter();
+        ContentCommands.TryRun(["--check-dungeons", _dir], all).Should().Be(0);
+        all.ToString().Trim().Should().Be("[]");
+
+        File.WriteAllText(Path.Combine(_dir, "b.json"), Dungeon("b", 9002, "\"colour\": 1,"));
+        using var bad = new StringWriter();
+        ContentCommands.TryRun(["--check-dungeons", Path.Combine(_dir, "b.json")], bad).Should().Be(1);
+        bad.ToString().Should().Contain("\"code\": \"unknown_field\"").And.Contain("\"pointer\": \"/colour\"").And.Contain("\"severity\": \"error\"");
+        ContentCommands.TryRun(["--other"]).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TheLoader_SwitchesOffTheBrokenDungeon_AndKeepsTheOthers()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_dir, "dungeons")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "a.json"), Dungeon("a", 9001), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "b.json"), Dungeon("b", 9002, "\"colour\": 1,"), TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_dir);
+        var manager = new DungeonManager(NullLogger<DungeonManager>.Instance, files, null!, Options.Create(new GameOptions()), null!);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+        manager.GetByNpc(9001).Should().NotBeNull();
+        manager.GetByNpc(9002).Should().BeNull();
+    }
+}
