@@ -82,16 +82,16 @@ of events and a state with a name and flags, and to put the **texts** outside th
 
 ### Texts of the quests (QM-10)
 
-What an NPC says is not in the code. Each quest has two files in the data folder, one per language: `quests/<quest id>.pt.json` and
-`quests/<quest id>.en.json`, where the id is the one of `[Quest("<id>")]`. A file is a flat JSON object of key to text, read like the
-files of `dungeons/` (comments and trailing commas allowed, the same strict start):
+What an NPC says is not in the code. Each quest has one file in the data folder, `quests/<quest id>.json`, where the id is the one of
+`[Quest("<id>")]`. A file is a JSON object of key to a pair of texts, both languages in the entry (the same shape as the lines of the
+dungeon files; comments and trailing commas allowed, the same strict start):
 
 ```json
 {
-  "greet": "Bom dia, {0}.",
-  "intro.title": "Recém-Chegado",
-  "hunt.counter": "Cães Selvagens",
-  "ask.option1": "Sim"
+  "greet":       { "pt": "Bom dia, {0}.", "en": "Good morning, {0}." },
+  "intro.title": { "pt": "Recém-Chegado", "en": "Newcomer" },
+  "hunt.counter":{ "pt": "Cães Selvagens", "en": "Wild Dogs" },
+  "ask.option1": { "pt": "Sim",           "en": "Yes" }
 }
 ```
 
@@ -101,9 +101,16 @@ the files do not have shows as `<quest.key>` in the game and is logged; it never
 
 The limits of `writing-guide.md` are checked at the start. The last part of the key says what the text is: `title` 28 characters,
 `counter` 16, `target` 32, a key that starts with `option` 30, anything else is a line of a page: 50. A `{n}` counts as 3. Only code
-page 1252, none of `[ ] ; |`, both languages for every key, and the same arguments in both. With `Game:Quests:StrictTexts` on (the
-development executable has it on) one broken text stops the start with the file, the key and the reason; with it off (production) each is
-logged as a warning and the text is used as it is. A file that is not valid JSON, or has another name, stops the start in both modes.
+page 1252 and no control characters (the check every pair of languages has, dungeons included), none of `[ ] ; |`, and the same
+arguments in both languages. With `Game:Quests:StrictTexts` on (the development executable has it on) one broken text stops the start
+with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
+that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
+
+What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
+and one day something a player typed, cannot end a line, open a tag or add an option); the text itself is not touched. A choice whose
+option has `;` or `|` throws. The check of the length counts each `{n}` as 3 characters, but a player's name can have up to 23: a line
+with a name in it is written for 23 characters in that place (`{0}` leaves 23 of the 50), and when the line that is made is longer than
+its limit the server logs a warning (a few times) and sends it as it is.
 
 ## 2. What the client expects
 

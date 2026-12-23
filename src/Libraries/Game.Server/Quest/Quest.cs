@@ -62,7 +62,7 @@ public abstract class Quest : IQuest
     internal QuestTexts? Files { get; set; }
 
     /// <summary>
-    /// A text of this quest's files (<c>quests/&lt;id&gt;.pt.json</c>, <c>.en.json</c>) in the player's language, for a page or a choice.
+    /// A text of this quest's files (<c>quests/&lt;id&gt;.json</c>) in the player's language, for a page or a choice.
     /// A key the files do not have shows as <c>&lt;quest.key&gt;</c> and is logged
     /// </summary>
     protected string Say(string key, params object?[] args)
@@ -214,6 +214,13 @@ public abstract class Quest : IQuest
         ArgumentNullException.ThrowIfNull(options);
         Debug.Assert(options.Length > 0);
 
+        // not an assertion, and before anything is written: in Release too, an option with a mark would split the script into another option
+        foreach (var option in options)
+        {
+            if (option.Contains(';') || option.Contains('|'))
+                throw new ArgumentException("An option of a choice has ; or |, the marks of the script", nameof(options));
+        }
+
         _currentChoiceTask?.TrySetCanceled();
         _currentChoiceTask = new TaskCompletionSource<byte>();
         _currentChoiceCount = options.Length;
@@ -226,9 +233,6 @@ public abstract class Quest : IQuest
             {
                 _questScript += "|";
             }
-
-            Debug.Assert(!options[i].Contains(';'));
-            Debug.Assert(!options[i].Contains('|'));
 
             _questScript += $"{i + 1};" + options[i];
         }
