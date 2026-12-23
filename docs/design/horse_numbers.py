@@ -194,7 +194,7 @@ class Fighter:
         hit, total, pack, busy = max(3, atk - guard), 0, 0, 0
         for s in self.skills:
             row = self.realm.skill[s]
-            times = {1: 3, 33: 3}.get(s, 1)                             # hits of one cast on one victim; the server's list says 10 for 139, counted as 1
+            times = {1: 3, 33: 3}.get(s, 1)                             # hits of one cast on one victim; 139 strikes once around the rider, whatever HitsPerTarget says
             often = 1 / (self.value(row[11]) + CAST)
             one = -self.value(row[7], atk=atk, ar=ar, mwep=(v[1] + v[2]) / 2 + v[5])
             one = max(0, one - guard) if row[22] == "MELEE" else one

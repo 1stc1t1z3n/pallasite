@@ -68,7 +68,7 @@ Make it a setting (`Game:Horse:AttackDivisor`, 30). At "none" nobody would fight
 **For piece 5:**
 - the horse's VIT raises the defence, **not the life**: take it in the point, not in `RecalculateMaxHpSp`;
 - the speed check uses the riding motions and adds the classic's 50 points in the saddle, or it refuses honest hits;
-- the server allows Power Wave (139) ten hits on one victim in a cast. I counted one. Ten would make it the best skill of the game: to check with the client first;
+- Power Wave (139) lands **one hit on each victim, twelve victims at most**: the skill table's 12 is the hits of the whole cast, and our server strikes once around the rider and refuses attack packets for it. The 139 in `HitsPerTarget` (10) is the original's ceiling against forged packets, and does nothing here;
 - **left out (ours):** the classic gives 20 defence to a horse with a name. A name costs yang and should give looks only.
 
 ## 3. Medals and herbs
