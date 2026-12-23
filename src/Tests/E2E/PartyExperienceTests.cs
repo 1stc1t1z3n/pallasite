@@ -25,8 +25,6 @@ public sealed class PartyExperienceTests
         await friend.WaitForAsync<PartyInvite>(p => p.LeaderVid == lead.Vid, Timeout, ct);
         await friend.SendAsync(new PartyInviteAnswer { LeaderVid = lead.Vid, Accept = 1 }, ct);
         await killer.WaitForAsync<PartyLink>(p => p.Pid == guest.Player.Id, Timeout, ct);
-        // They came to the map and joined the party just now, which counts as taking part: these scenarios start from two idle members
-        await server.OnTheTickAsync(() => { ((PlayerEntity)lead).ForgetTakingPart(); ((PlayerEntity)guest).ForgetTakingPart(); });
         return (killer, friend, (PlayerEntity)lead, (PlayerEntity)guest);
     }
 

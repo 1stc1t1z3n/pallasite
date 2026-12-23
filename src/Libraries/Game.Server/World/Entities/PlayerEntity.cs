@@ -857,10 +857,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _takesPartUntil = TimeSpan.MinValue;
     private bool _toldNotTakingPart;
 
-    // Who has just come to this map or copy, or joined the party, has not been idle: the time without taking part counts from then
+    // Until when the time without taking part is not told: it counts from coming to this map or copy, or joining the party. He shares nothing meanwhile
     private TimeSpan _arrivedUntil = TimeSpan.MinValue;
 
-    /// <summary>He came to this map or copy, or joined the party, now: the two minutes without taking part start here, not at the beginning of the game</summary>
+    /// <summary>He came to this map or copy, or joined the party, now: "you have not taken part for two minutes" cannot be true before the two minutes pass</summary>
     internal void JustArrived() => _arrivedUntil = HitClock + TimeSpan.FromSeconds(_rates.PartyTakePartSeconds);
 
     /// <summary>
@@ -893,7 +893,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         TookPart(Math.Clamp(durationSeconds, _rates.PartyTakePartSeconds, Math.Max(_rates.PartyTakePartSeconds, _rates.PartyBlessingMaxSeconds)));
 
     /// <summary>Takes part now (the one function that the party and the dungeons ask), with the rule on; with it off everybody does</summary>
-    internal bool IsTakingPart => _rates.PartyTakePartSeconds <= 0 || HitClock <= _takesPartUntil || HitClock <= _arrivedUntil;
+    internal bool IsTakingPart => _rates.PartyTakePartSeconds <= 0 || HitClock <= _takesPartUntil;
 
     /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
     internal int PartyBonusPercent(int sharing, PartyData? party) =>
@@ -917,7 +917,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 >= PartyExperience.Range) continue;
             if (!other.IsTakingPart)
             {
-                if (!other._toldNotTakingPart)
+                if (!other._toldNotTakingPart && HitClock > other._arrivedUntil)
                 {
                     other._toldNotTakingPart = true; // once, until it takes part again
                     other.SendText(Texts.Party.NotTakingPart, _rates.PartyTakePartSeconds / 60);

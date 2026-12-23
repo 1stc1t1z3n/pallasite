@@ -47,7 +47,6 @@ public sealed class PartyTakingPartSkillTests(TestServer server) : IClassFixture
         var (healer, healerPlayer) = await ShamanAsync(name + "H", ct);
         var (friend, friendPlayer) = await ShamanAsync(name + "F", ct);
         await PartyAsync(healer, healerPlayer, friend, friendPlayer, ct);
-        await server.OnTheTickAsync(() => { healerPlayer.ForgetTakingPart(); friendPlayer.ForgetTakingPart(); }); // joining counts as taking part: start idle
         return (healer, healerPlayer, friend, friendPlayer);
     }
 

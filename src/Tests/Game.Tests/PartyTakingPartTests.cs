@@ -2,6 +2,7 @@
 using AwesomeAssertions;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Packets;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
@@ -28,7 +29,6 @@ public class PartyTakingPartTests
             player.Map = mob.Map;
             player.PositionX = mob.PositionX;
             player.PositionY = mob.PositionY;
-            player.ForgetTakingPart(); // in the party since long ago: nobody has just arrived
         }
 
         return world;
@@ -62,36 +62,45 @@ public class PartyTakingPartTests
     }
 
     [Fact]
-    public void WhoJustArrived_IsNotIdle_UntilTwoMinutesAfterArriving()
+    public void WhoJustArrived_ShareNothing_AndIsToldOnlyAfterTheTwoMinutes()
     {
         using var world = Party();
-        world.Players[0].TookPart();
-        world.Tick(300_000); // the others have been there, doing nothing, for five minutes
+        world.Connections[1].Packets = [];
         world.Players[0].TookPart();
         world.Players[1].JustArrived(); // came to this map or copy now
-        Sharing(world).Should().Be(2, "the newcomer is not idle yet");
-        world.Players[1].IsTakingPart.Should().BeTrue();
-        world.Players[2].IsTakingPart.Should().BeFalse("he did not arrive");
-
-        world.Tick(121_000);
+        Sharing(world).Should().Be(1, "he has done nothing: no share, not even in the first seconds");
+        world.Tick(119_000);
         world.Players[0].TookPart();
-        Sharing(world).Should().Be(1, "after the two minutes, the rule is the usual one");
+        Sharing(world).Should().Be(1);
+        Told(world, 1).Should().Be(0, "it would not be true yet");
+
+        world.Tick(2_000);
+        world.Players[0].TookPart();
+        Sharing(world).Should().Be(1);
+        Told(world, 1).Should().Be(1, "two minutes have passed since he came");
     }
 
     [Fact]
-    public void WhoJoinsTheParty_CountsFromThenToo()
+    public void WhoJoinsAPartyAgain_StartsTheCountAgain_ButTheSameOneDoesNot()
     {
         using var world = Party();
+        world.Connections[2].Packets = [];
         world.Tick(300_000);
         world.Players[0].TookPart();
         var other = new PartyData { LeaderId = 1, Members = [.. world.Players.Select(p => new PartyMember(p.Player.Id, p.Name))] };
         world.Players[2].SetParty(other);
-        world.Players[2].IsTakingPart.Should().BeTrue();
-        world.Players[1].IsTakingPart.Should().BeFalse();
-        world.Players[2].SetParty(other); // the same party again is not a new arrival: no new time
-        world.Tick(121_000);
-        world.Players[2].IsTakingPart.Should().BeFalse();
+        Sharing(world).Should().Be(1);
+        Told(world, 2).Should().Be(0, "he has just joined");
+        world.Tick(60_000);
+        world.Players[2].SetParty(other); // the same party again is not a new joining
+        world.Tick(61_000);
+        world.Players[0].TookPart();
+        Sharing(world).Should().Be(1);
+        Told(world, 2).Should().Be(1);
     }
+
+    private static int Told(TickWorld world, int player) =>
+        world.Connections[player].Packets!.OfType<ChatOutcoming>().Count(m => m.Message.Contains("2 min", StringComparison.Ordinal));
 
     [Fact]
     public void WhoTookPartInTheLastTwoMinutes_Shares_AndStopsAfterThem()
@@ -189,6 +198,8 @@ public class PartyTakingPartTests
         var other = world.Players[1];
         world.Connections[1].Packets = [];
         var told = () => world.Connections[1].Packets!.Count;
+        world.Tick(121_000); // the two minutes since he joined have passed: only then is it true
+        killer.TookPart();
         var before = told();
 
         Sharing(world);
@@ -216,10 +227,8 @@ public class PartyTakingPartTests
         a.EnterAt(null);
         b.Disconnect();
 
+        a.IsTakingPart.Should().BeFalse("a new map");
         b.IsTakingPart.Should().BeFalse("a logout");
-        a.IsTakingPart.Should().BeTrue("a new map: the time without taking part counts from arriving");
-        world.Tick(121_000);
-        a.IsTakingPart.Should().BeFalse("and what he did before the map is forgotten");
     }
 
     [Fact]
