@@ -151,7 +151,16 @@ public sealed class PvpManager
         (byte, bool) state;
         lock (_lock)
         {
-            if (_duels.TryGetValue(Key(fromPid, toPid), out var existing))
+            _duels.TryGetValue(Key(fromPid, toPid), out var existing);
+            if (existing is { IsFight: false, Revenge: true } && existing.Agrees(fromPid))
+            {
+                // The winner of a duel asks again: the record of the fight only waits for the loser's revenge, so this is a new challenge,
+                // with a record of its own (it replaces the old one only once every question of any other challenge is passed; the old one's
+                // ten-minute end then finds another record and does nothing)
+                existing = null;
+            }
+
+            if (existing is not null)
             {
                 var wasFight = existing.IsFight;
                 var asked = existing.Agrees(fromPid);
@@ -167,26 +176,8 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (!asked) return;
-                    if (!existing.Revenge)
-                    {
-                        Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
-                        return;
-                    }
-
-                    // The winner of a duel asks again: the record of the fight only waits for the loser's revenge, so this is a new challenge
-                    var stamp = _time.GetTimestamp();
-                    if (_lastAsk.TryGetValue(fromPid, out var last) && _time.GetElapsedTime(last, stamp) < AskerWait)
-                    {
-                        Deny(from, typed, DuelReason.TooSoon, Texts.Duels.AskerBusy);
-                        return;
-                    }
-
-                    _lastAsk[fromPid] = stamp;
-                    existing.Revenge = false;
-                    existing.LastFight = stamp;
-                    duel = existing;
-                    started = false;
+                    if (asked) Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
+                    return;
                 }
                 else
                 {

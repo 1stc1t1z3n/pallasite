@@ -120,6 +120,72 @@ public class PvpManagerTests
         _pvp.CanAttack(winner, loser).Should().BeTrue();
     }
 
+    private (IPlayerEntity Winner, IPlayerEntity Loser) AFinishedDuel()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        _pvp.Request(b, a);
+        _pvp.Died(b, a);
+        return (a, b);
+    }
+
+    [Fact]
+    public void TheWinnersNewChallenge_IsRefusedByTheLosersBlock_AndTheRevengeStays()
+    {
+        var (winner, loser) = AFinishedDuel();
+        Wait(PvpManager.AskerWait);
+        _pvp.SetBlocked(loser, true);
+
+        _pvp.Request(winner, loser);
+
+        ShouldHaveBeenTold(winner, Say(winner, Texts.Duels.Blocked, loser.Name));
+        _pvp.Request(loser, winner); // the loser's own revenge is not a challenge he is refused
+        _pvp.CanAttack(winner, loser).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheWinnersNewChallenge_WaitsTheSamePaceAsAnyOther()
+    {
+        var (winner, loser) = AFinishedDuel(); // the winner asked a moment ago
+
+        _pvp.Request(winner, loser);
+
+        ShouldHaveBeenTold(winner, Say0(winner, Texts.Duels.AskerBusy));
+    }
+
+    [Fact]
+    public void TheWinnersNewChallenge_CountsAmongHisWaitingOnes_AndTheOldTenMinuteEndDoesNotEndTheNewFight()
+    {
+        var (a, b) = (Player(1), Player(2));
+        _pvp.Request(a, b);
+        _pvp.Request(b, a);
+        Wait(TimeSpan.FromSeconds(590)); // the first fight's ten minutes end 10 s from now
+        _pvp.Died(b, a);
+        Wait(PvpManager.AskerWait);
+        _pvp.Request(a, b); // a new record, a waiting challenge of a
+        _pvp.Request(b, a); // answered at once: the new fight
+        _pvp.CanAttack(a, b).Should().BeTrue();
+
+        Wait(TimeSpan.FromSeconds(20)); // the old record's ten minutes pass
+
+        _pvp.CanAttack(a, b).Should().BeTrue("the new fight is a record of its own, not ended by the old one's timer");
+        Wait(TimeSpan.FromMinutes(10));
+        _pvp.CanAttack(a, b).Should().BeFalse("its own ten minutes are over");
+    }
+
+    [Fact]
+    public void ADenial_CutsTheTypedNameToItsField()
+    {
+        var (a, b) = (Player(1), Player(2));
+        a.NoticesAsked.Returns(true);
+        _pvp.SetBlocked(b, true);
+
+        _pvp.Request(a, b, new string('Z', 60));
+
+        a.Connection.Received(1).Send(Arg.Is<Notice>(n => n.Payload.Count == Notice.DuelPayloadSize
+            && n.Payload.Skip(5).Take(Notice.NameSize - 1).All(x => x == 'Z') && n.Payload[5 + Notice.NameSize - 1] == 0 && n.Payload[30] == 0));
+    }
+
     [Fact]
     public void Kill_EndsTheFight_AndTheLoserTakesRevengeWithPvp()
     {
