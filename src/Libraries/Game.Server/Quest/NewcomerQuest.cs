@@ -18,7 +18,7 @@ namespace Pallasite.Game.Quest;
 public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Quest(state, player)
 {
     public const string Id = "sino_01";
-    public const uint Captain = 20355, Guard = 20354, WildDog = 101, PackDog = 171, RedPotion = 27001;
+    public const uint Captain = 20355, Guard = 20354, WildDog = 101, RedPotion = 27001;
     public const int Dogs = 10;
     private const byte Potions = 5;
     private const uint ExperienceReward = 1_000, GoldReward = 1_000;
@@ -28,7 +28,7 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
         RegisterNpcClickEvent("Captain", Captain, (_, _) => CaptainAsync());
         RegisterNpcClickEvent("Guard", Guard, (_, _) => GuardAsync());
         // the event is a hint, not a count: the counter is the flag, raised before anything is awaited
-        RegisterEvent(QuestEventKind.Kill, _ => CountKillAsync(), e => e is { Id: WildDog or PackDog, Called: false });
+        RegisterEvent(QuestEventKind.Kill, _ => CountKillAsync(), e => e is { Id: WildDog, Called: false });
     }
 
     private Task CountKillAsync()
