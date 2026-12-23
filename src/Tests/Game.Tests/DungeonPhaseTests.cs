@@ -567,7 +567,7 @@ public sealed class DungeonPhaseTests : IDisposable
     {
         var (manager, _, _, _) = WonWithAnAbsent();
 
-        manager.LogOwed().Should().Be(manager.OwedCharacters.Count).And.BeGreaterThan(0);
+        manager.Stop().Should().Be(manager.OwedCharacters.Count).And.BeGreaterThan(0);
     }
 
     [Fact]

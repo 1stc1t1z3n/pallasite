@@ -182,6 +182,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         finally
         {
             Scope.ServiceProvider.GetService<Matches.MatchManager>()?.Stop(); // every match ends and frees everybody, on the tick thread
+            Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.Stop(); // a line for each win that was owed and is lost
             _simulation?.Exit();
         }
     }
