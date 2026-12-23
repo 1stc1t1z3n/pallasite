@@ -8,10 +8,12 @@ on:
       - 'v*'
     paths:
       - 'src/**'
+      - 'content/**' # the texts of the quests: a test loads each of them
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
+      - 'content/**'
       - '.github/workflows/dotnet-pipeline.yml' # a change of this file is tested by itself
   workflow_dispatch:
     inputs:
@@ -52,6 +54,15 @@ jobs:
             echo '::error::A private key is in the repository'
             exit 1
           fi
+
+      # a file saved in the code page of Windows reads right there and wrong here, and the compiler does not say so
+      - name: Every text file is UTF-8
+        run: |
+          bad=0
+          while IFS= read -r -d '' file; do
+            iconv -f UTF-8 -t UTF-8 -- "$file" > /dev/null 2>&1 || { echo "::error file=$file::This file is not UTF-8"; bad=1; }
+          done < <(git ls-files -z '*.cs' '*.json' '*.md' '*.csproj' '*.props' '*.yml')
+          exit $bad
 
       # setup .NET: global.json's SDK builds; 10.0.x too, for its runtime: the protocol's byte tests also run on
       # net10.0, the external C# client's target (S2-34)

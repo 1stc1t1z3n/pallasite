@@ -195,11 +195,12 @@ public partial class World : IWorld
                 shop.AddItem(item.Item, item.Amount); // the price of the stack, from the item data
             }
 
+            // a shop has no name of its own in the shop files: its button is the core's text, in the language of whoever clicks
             GameEventManager.RegisterNpcClickEvent(shop.Name, shopDef.Monster, (player, npcVid) =>
             {
                 shop.Open(player, npcVid);
                 return Task.CompletedTask;
-            });
+            }, label: string.IsNullOrWhiteSpace(shop.Name) ? Texts.Shops.ButtonName : null);
         }
     }
 
