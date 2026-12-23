@@ -52,6 +52,10 @@ public sealed class ArenaCopyTests
             await server.OnTheTickAsync(() => match = registry.Of(idA)!);
             return match.State == MatchState.Round;
         }, "the first round", TimeSpan.FromSeconds(30), ct);
+        // the start of the round put them at their points: the first steps from there are accepted, not put back
+        (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps in the copy are accepted, not put back");
+        (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue();
+
 
         // one dies: the round ends, and the next one finds him up, with all his life, at his start point
         // a rule of the place that restarts "here" at another point (a dungeon's, a war's): the round still puts him at his start point
@@ -65,6 +69,7 @@ public sealed class ArenaCopyTests
         }, "the second round, with the dead one up", TimeSpan.FromSeconds(40), ct);
         pb.Health.Should().Be(pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP));
         (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
+        (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps after a revive and a new round are accepted");
 
         // one leaves and comes out at once; the match ends, and the other comes out when it closes (here: the server stops it)
         // what the match put on him goes with him (poison, a team-mate's blessing), and the life he had at the entry is capped at his maximum now
@@ -93,6 +98,8 @@ public sealed class ArenaCopyTests
             (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
             p.CopyPlace.Should().BeNull(name);
         }
+        (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("the first steps after the exit are accepted");
+        (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue();
 
         await TestServer.WaitUntilAsync(async () =>
         {

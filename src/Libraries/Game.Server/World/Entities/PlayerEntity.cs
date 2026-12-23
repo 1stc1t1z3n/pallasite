@@ -1972,7 +1972,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
         else if ((town ? Restart.Town ?? TownPoint() : Restart.Here) is { } point)
         {
-            Move(point.X, point.Y);
+            PlaceAt(point.X, point.Y); // the movement check starts from the restart point
         }
 
         // todo spawn with invisible affect
@@ -2034,7 +2034,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Health = GetPoint(EPoint.MAX_HP);
         Mana = GetPoint(EPoint.MAX_SP);
         this.SendPoints();
-        Move(x, y);
+        PlaceAt(x, y); // the movement check starts from the start point: the first step of the round is not refused
+        PositionChanged = true;
     }
 
     /// <summary>The match is over for him: up if dead, with what he had at the entry (the place writes it), and out to the exit</summary>
