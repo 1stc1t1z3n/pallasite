@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Pallasite.API.Game;
 using Pallasite.API;
 using Pallasite.API.Game.Types;
@@ -782,5 +782,14 @@ public sealed class HorseStateTests : IDisposable
         p.CalledHorse.Should().BeNull();
         Said(p, Texts.Horse.Died).Should().BeTrue();
         p.GetOnHorse(anywhere: true).Should().Be(Texts.Horse.Dead);
+    }
+
+    [Fact]
+    public void ASavedTicketRow_GivesBackNoMoreThanATicketLasts()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions { TicketSeconds = 600 };
+        PlayerEntity.HiredSecondsLeft(120, o).Should().Be(120);
+        PlayerEntity.HiredSecondsLeft(100_000, o).Should().Be(600);
+        PlayerEntity.HiredSecondsLeft(0, o).Should().Be(1);
     }
 }

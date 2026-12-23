@@ -797,6 +797,16 @@ public class SkillsOptions
     };
 
     /// <summary>
+    /// The skills that end behind their victim (a skill number and the units past the victim): the server puts the player there once for each use
+    /// and tells the clients, on ground the line to it allows. A skill not listed does not move its user. The settings are added to these: a skill is turned off by giving it 0 (<c>"32": 0</c>), an empty list turns nothing off.
+    /// </summary>
+    public Dictionary<byte, int> Leaps { get; set; } = new()
+    {
+        [32] = 100, // fast attack
+        [36] = 100 // insidious poison
+    };
+
+    /// <summary>
     /// The hits one cast may land on the same target with attack packets (a skill number and its count); every other
     /// skill: one. The client sends a packet per hit of a skill with more.
     /// </summary>

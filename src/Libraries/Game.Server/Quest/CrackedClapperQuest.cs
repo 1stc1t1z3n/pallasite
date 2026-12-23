@@ -42,7 +42,7 @@ public sealed class CrackedClapperQuest(QuestState state, IPlayerEntity player) 
 
     public override void Init()
     {
-        RegisterNpcClickEvent("Smith", Smith, (_, _) => TalkAsync(), _ => !string.IsNullOrEmpty(State.Name) || CanStart);
+        RegisterNpcClickEvent("Smith", Smith, (_, _) => TalkAsync(), _ => State.Name == "gather" || string.IsNullOrEmpty(State.Name) && CanStart); // done: the Smith has the next quest to offer
         RegisterNpcGiveEvent("Smith", Smith, (_, item, count) => HandOverAsync(item, count), (_, item, _) => State.Name == "gather" && item.ItemId == Claw);
         RegisterDrop(AlphaWolf, Claw, DropPercent, Needed, Gathering);
         RegisterDrop(BlueWolf, Claw, DropPercent, Needed, Gathering);
@@ -62,7 +62,6 @@ public sealed class CrackedClapperQuest(QuestState state, IPlayerEntity player) 
                 await FinishAsync(); // all five may already have been handed over while the reward waited for room
                 break;
             default:
-                Line("smith.done");
                 break;
         }
 
