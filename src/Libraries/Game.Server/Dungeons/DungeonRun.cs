@@ -159,6 +159,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     public void Acted() => _acted = true;
 
+    /// <summary>The file's word on the loss of experience at a death (null: the normal rule)</summary>
+    public int? DeathLossPercent => File.DeathLossPercent;
+
     /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()
     {
@@ -302,7 +305,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             {
                 Track(monster);
                 _summoned.Add(monster);
-                (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
+                (monster.NoLoot, monster.HelpPercent, monster.Called) = (true, _helpPercent, true); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
             }
         }
 
@@ -321,7 +324,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 {
                     Track(monster);
                     if (first) _first.Add(monster);
-                    else if (Phase >= 0) (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
+                    else if (Phase >= 0)
+                    {
+                        (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
+                        monster.Called = true; // a wave comes by the clock, with drops or not: a quest does not count it
+                    }
                     if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
                 }
             }
@@ -359,7 +366,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     }
 
     /// <summary>A line of the file, to everybody in the copy as an announcement, each in his language</summary>
-    private void Announce(DungeonText? line)
+    private void Announce(TextPair? line)
     {
         if (line is null) return;
         foreach (var entity in Copy.Entities)

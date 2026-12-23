@@ -46,12 +46,12 @@ To choose the skill path there is `PlayerSkills.SetSkillGroup` (the player also 
 | Save the state (step reached, counters) | **yes** (QM-03) | `[Quest("id")]` and `State` (name and flags), saved by the write queue (write-behind); see `persistent-state.md` |
 | Flags per player | **yes** (QM-03) | `State.GetFlag`, `SetFlag`, `AddFlag`: up to 64 per quest and 256 per player |
 | Server flags (event flags) and per kingdom | **no** | No table, no GM command |
-| Kill X of Y | **no** | `MonsterEntity.Die` tells nobody; it has a `todo` for quest drops |
+| Kill X of Y | **yes** (QM-04) | `RegisterEvent(QuestEventKind.Kill, callback, condition)`: the killer and the party members alive, on the map, within 5,000 units of the monster, whether they took part or not. The count and the step are the quest's (flags) |
 | Quest-only drop | **no** | The same `todo` |
 | Go to a place | **no** | There is no area event or arrow on the map (`TargetCreate`) |
 | Quest letter and quest window (title, counter, clock) | **no** | `QuestInfo` (GC 81) and `ScriptButton` (CG 66) are missing. **Without the CG 66 handler, a click on a letter closes the connection** (unknown header, as in the original) |
-| Login, logout and level-up events | **no** | Only `Init()` exists on load. `LevelUpQuest` is empty |
-| Use item, equip, buy in the shop, raise a skill, end of a duel, join a group | **no** | There are no events for any of this |
+| Login, logout and level-up events | **yes** (QM-04) | `QuestEventKind.Login` and `Logout` also fire for a warp to another map (the entity is made again); `LevelUp` carries the new level. A `Logout` callback runs before the save and must not wait |
+| Use item, equip, buy in the shop, raise a skill, end of a duel, join a group | **yes** (QM-04) | `Use` (item and count, after the commit), `Equip`, `ShopBuy` (after the Yang was taken and the item stored), `SkillUp` (skill and new level), `DuelEnd` (won or lost and the other fighter), `PartyJoin`. A condition is a plain function of `QuestEventArgs`; with no quest listening an event costs one bit test |
 | Timers (per player and server) | **no** | Nothing runs on the tick for quests |
 | Daily and weekly quests | **no** | They need saved state and a reset time |
 | Server events (happy hour, OX, event drops) | **no** | They need the server flags and the timers |
@@ -68,6 +68,30 @@ Risks to keep in mind:
 - The quest name is the class's `FullName`. If we save the state under that name, changing the namespace
   loses the progress: the state should be saved with a stable id (for example `[Quest("sino_01")]`).
 
+### Events of a quest and what a reward may hang on
+
+**Which kind of event.** A quest of new content uses `RegisterEvent(QuestEventKind, callback, condition)`: per player, per quest, with the
+party fan-out of a kill. A feature (a module that is not a quest: a score, an event of the server) uses the global `IOn<>` facts of
+`GameEvents` (`MonsterKilled`, `LevelUp`, `PlayerEntered`...), which have the failure cut-off and the watchdog. Nobody builds a third.
+
+**What a callback may do.** The condition, and the part of the callback before its first await, run inside the kill, the purchase or the
+use: there it may set flags and send packets, it does not hit, kill or move anyone. What needs more goes after an await, which resumes on
+the tick. A `Logout` callback does not wait at all: it runs before the save, and one that has not finished is logged as an error.
+
+**Rules for a quest that pays on an event** (each is a rule for its author; a review reads the quest against them):
+
+- A reward is a step of the state (`CompleteAsync` from one named state to the next), never paid from the event itself. The event may come
+  again.
+- Counters live in the state of the quest and are raised before the first await. The event is a hint, not a count. If the reward answers
+  "busy", the next event or a talk with the NPC tries it again.
+- `Kill` also reaches party members who did nothing, and monsters that others called. `QuestEventArgs.Called` says the monster was called
+  by a stone, a boss or a wave, or gives no loot: a condition refuses those. A quest counts kinds that nobody can call at will, and a
+  repeatable one has a limit per character and day.
+- `Login` and `Logout` come at every warp: nothing is paid on them without a mark for the day; a `Logout` callback neither waits nor writes.
+- `LevelUp`: the reward hangs on the level it carries, one mark per level.
+- `Use`, `Equip`, `ShopBuy` and `SkillUp` can be repeated at little cost: once, by a mark, or with a limit per day.
+- `DuelEnd`: with a limit per pair of accounts and day and a least time of real fight; nothing for the loser.
+
 ### How the original does it (for reference only)
 
 The original (its quest manager and Lua bindings, and the `.quest` files) compiles each quest to Lua, as
@@ -79,6 +103,38 @@ flags (`pc.setqf`, `pc.getqf`) and the server's in event flags (`game.set_event_
 
 We are not going to copy the format or the Lua engine. The proposal is to keep quests in C#, with the same set
 of events and a state with a name and flags, and to put the **texts** outside the code (see item QM-10).
+
+### Texts of the quests (QM-10)
+
+What an NPC says is not in the code. Each quest has one file in the data folder, `quests/<quest id>.json`, where the id is the one of
+`[Quest("<id>")]`. A file is a JSON object of key to a pair of texts, both languages in the entry (the same shape as the lines of the
+dungeon files; comments and trailing commas allowed, the same strict start):
+
+```json
+{
+  "greet":       { "pt": "Bom dia, {0}.", "en": "Good morning, {0}." },
+  "intro.title": { "pt": "Recém-Chegado", "en": "Newcomer" },
+  "hunt.counter":{ "pt": "Cães Selvagens", "en": "Wild Dogs" },
+  "ask.option1": { "pt": "Sim",           "en": "Yes" }
+}
+```
+
+In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
+`{0}`, `{1}`... as every text of the game does. The files are read once, at the start: another text needs a restart, not a build. A key
+the files do not have shows as `<quest.key>` in the game and is logged; it never throws.
+
+The limits of `writing-guide.md` are checked at the start. The last part of the key says what the text is: `title` 28 characters,
+`counter` 16, `target` 32, a key that starts with `option` 30, anything else is a line of a page: 50. A `{n}` counts as 3. Only code
+page 1252 and no control characters (the check every pair of languages has, dungeons included), none of `[ ] ; |`, and the same
+arguments in both languages. With `Game:Quests:StrictTexts` on (the development executable has it on) one broken text stops the start
+with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
+that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
+
+What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
+and one day something a player typed, cannot end a line, open a tag or add an option); the text itself is not touched. A choice whose
+option has `;` or `|` throws. The check of the length counts each `{n}` as 3 characters, but a player's name can have up to 23: a line
+with a name in it is written for 23 characters in that place (`{0}` leaves 23 of the 50), and when the line that is made is longer than
+its limit the server logs a warning (a few times) and sends it as it is.
 
 ## 2. What the client expects
 

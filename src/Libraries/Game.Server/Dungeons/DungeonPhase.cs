@@ -9,7 +9,7 @@ namespace Pallasite.Game.Dungeons;
 /// the number drawn when the phase begins). <c>RestSeconds</c> pass before the next one.
 /// </summary>
 internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? Spawn, PhaseWaves? Waves, PhaseEnd Until, int RestSeconds = 0,
-    IReadOnlyList<PhaseThreshold>? Thresholds = null, DungeonText? Say = null)
+    IReadOnlyList<PhaseThreshold>? Thresholds = null, TextPair? Say = null)
 {
     /// <summary>What is wrong with this phase, or null</summary>
     public string? Why()
@@ -56,7 +56,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
 }
 
 /// <summary>When the boss is hurt below <c>belowPercent</c> of its life, once: a group of group.txt, or <c>count</c> monsters, appear where it stands</summary>
-internal sealed record PhaseThreshold(int BelowPercent, uint Group = 0, uint Monster = 0, int Count = 1, DungeonText? Say = null);
+internal sealed record PhaseThreshold(int BelowPercent, uint Group = 0, uint Monster = 0, int Count = 1, TextPair? Say = null);
 
 internal sealed record DungeonPoint(int X, int Y);
 

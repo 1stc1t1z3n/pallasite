@@ -132,6 +132,7 @@ public class StoneBehaviour : IBehaviour
                 foreach (var monster in copy.SpawnGroupMonsters(chosen.Id, (_entity.PositionX - (int)copy.Position.X) / 100, (_entity.PositionY - (int)copy.Position.Y) / 100))
                 {
                     rules.Called(monster);
+                    monster.Called = true;
                     _spawnedEntities.Add(monster);
                     if (monster.Behaviour is SimpleBehaviour simple) simple.Target = attacker;
                 }
@@ -154,6 +155,7 @@ public class StoneBehaviour : IBehaviour
                     member, x, y);
                 _world.SpawnEntity(monster);
                 _spawnedEntities.Add(monster);
+                monster.Called = true;
                 if (monster.Behaviour is SimpleBehaviour simple)
                 {
                     simple.Target = attacker;

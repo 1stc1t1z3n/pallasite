@@ -18,6 +18,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Quest;
 
 #pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a fixed one in tests (S1-81)
 
@@ -683,6 +684,7 @@ public partial class World : IWorld
             NotifyGuildWars(player);
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
+            (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Login));
         }
     }
 
@@ -737,6 +739,7 @@ public partial class World : IWorld
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save
         if (!TryRemovePlayer(player)) return;
+        (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Logout)); // before the save; the callback does not wait
 
         try
         {

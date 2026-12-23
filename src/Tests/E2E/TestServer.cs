@@ -183,6 +183,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
     internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>The files of <c>quests/</c> (name to content): the texts of the quests (QM-10)</summary>
+    internal IReadOnlyDictionary<string, string> QuestTexts { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
@@ -229,6 +232,11 @@ public sealed class TestServer : IAsyncLifetime
         {
             Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
             foreach (var (name, content) in Dungeons) await File.WriteAllTextAsync(Path.Combine(_dataDir, "dungeons", name), content);
+        }
+        if (QuestTexts.Count > 0)
+        {
+            Directory.CreateDirectory(Path.Combine(_dataDir, "quests"));
+            foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
@@ -582,10 +590,11 @@ public sealed class TestServer : IAsyncLifetime
     /// The bot answers a Warp (<see cref="HeadlessClient.FollowWarpAsync"/>) and the account is now served by the new connection: a later
     /// login of the account waits for the end of that one
     /// </summary>
-    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken)
+    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(bot);
-        var warp = await bot.FollowWarpAsync(cancellationToken);
+        var warp = await bot.FollowWarpAsync(timeout ?? HeadlessClient.DefaultTimeout, cancellationToken);
         await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
         _sessions[username] = (bot, (Connection)Player(characterName).Connection);
         return warp;

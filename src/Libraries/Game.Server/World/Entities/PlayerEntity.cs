@@ -26,6 +26,7 @@ using Pallasite.Extensions;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest;
 using Pallasite.Game.Skills;
 using Pallasite.Game.PacketHandlers.Game;
 
@@ -715,6 +716,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendItem(used);
             }
         }
+
+        // once the items are gone and the client knows: a callback that touches the bag finds it as it is now
+        for (var i = 0; i < uses.Count; i++) RaiseQuestEvent(new(QuestEventKind.Use, uses[i].Item.ItemId, uses[i].Uses));
     }
 
     /// <summary>One per-level HP/SP draw from the job's range.</summary>
@@ -779,6 +783,65 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
 
+    /// <summary>The affect that spares the loss of experience at a death (an item of the mall; the original's number 511, named in our words)</summary>
+    internal const uint NoDeathLossAffect = 511;
+
+    /// <summary>A monster killed this character and the experience it takes has not been settled yet: it is, when he restarts on the spot or leaves the game dead</summary>
+    private bool _lossDue;
+
+    /// <summary>
+    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/game-loop-and-balance.md 2.5): once for each death that
+    /// asked for it, when he restarts on the spot. One death in <c>OneIn</c>; never below <c>MinLevel</c>, at the top level, by a player, in a duel,
+    /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
+    /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
+    /// </summary>
+    internal void SettleDeathLoss(bool tell = true)
+    {
+        if (!_lossDue) return;
+        _lossDue = false;
+        var settings = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions();
+        var level = (byte)GetPoint(EPoint.LEVEL);
+        var needed = _experienceManager.GetNeededExperience(level);
+        if (!settings.Enabled || level < settings.MinLevel) return;
+        // the highest level: no level to lose experience of, and no word either. Without a table (MaxLevel 0) no level is the last one
+        if (needed == 0 || (_experienceManager.MaxLevel > 0 && level >= _experienceManager.MaxLevel)) return;
+        var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
+        var before = GetPoint(EPoint.EXPERIENCE);
+#pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
+        var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100) : 0;
+#pragma warning restore CA5394
+        if (lost == 0)
+        {
+            if (tell) this.SendText(Texts.Combat.DeathNothingLost);
+            return;
+        }
+
+        // the effect is used up only by a loss it spares
+        if (RemoveAffects(NoDeathLossAffect))
+        {
+            if (tell) this.SendText(Texts.Combat.DeathProtected);
+            return;
+        }
+
+        AddPoint(EPoint.EXPERIENCE, -(int)Math.Min(lost, int.MaxValue));
+        if (!tell) return;
+        this.SendPointChange(EPoint.EXPERIENCE, (long)GetPoint(EPoint.EXPERIENCE) - before);
+        this.SendText(Texts.Combat.DeathLost, lost);
+    }
+
+    /// <summary>
+    /// A duel with someone who is on this map and in sight: a duel kept open by two accounts, with the partner somewhere else, spares nothing
+    /// </summary>
+    private bool DuelsInSight()
+    {
+        foreach (var entity in NearbyEntities)
+        {
+            if (entity is PlayerEntity other && other != this && _pvp.InDuel(this, other)) return true;
+        }
+
+        return false;
+    }
+
     internal static readonly TimeSpan SafeZoneNoticeInterval = TimeSpan.FromSeconds(3);
     private TimeSpan? _lastSafeZoneNotice;
 
@@ -813,6 +876,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             PunishMurder(killer, duel: duel || war);
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
+        }
+        else if (!wasDead && Dead)
+        {
+            // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
+            _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this);
         }
 
         return dealt;
@@ -2002,6 +2070,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         if (!town && Restart.Here is { } stand) Move(stand.X, stand.Y); // where its place says (the start of a floor), else where it died
+        if (!town) SettleDeathLoss();
         Revive(town);
     }
 
@@ -2013,6 +2082,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void Revive(bool town)
     {
         if (!Dead) return;
+        _lossDue = false; // a revive that is not a restart on the spot (a new floor, the town) costs nothing
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
@@ -2153,6 +2223,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Player.GivenStatusPoints = shouldHavePoints;
     }
 
+    /// <summary>At the highest level of the experience table: no experience is taken, none is shown (the table still lists what the next level would cost)</summary>
+    private bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
+
     private bool CheckLevelUp()
     {
         var up = false;
@@ -2215,6 +2288,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RecalculateStatusPoints();
         if (send) this.SendPoints();
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
+        RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
     }
 
@@ -2574,9 +2648,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 LevelUp(value);
                 break;
             case EPoint.EXPERIENCE:
-                if (_experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
+                if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
                 {
-                    // we cannot add experience if no level up is possible
+                    // we cannot add experience if no level up is possible (at the last level none is taken)
                     return;
                 }
 
@@ -2724,6 +2798,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendCharacterUpdate();
                 break;
             case EPoint.EXPERIENCE:
+                if (AtLastLevel) break; // none is taken at the last level
                 Player.Experience = value;
                 CheckLevelUp();
                 break;
@@ -2772,9 +2847,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.LEVEL:
                 return Player.Level;
             case EPoint.EXPERIENCE:
-                return Player.Experience;
+                return AtLastLevel ? 0 : Player.Experience;
             case EPoint.NEEDED_EXPERIENCE:
-                return _experienceManager.GetNeededExperience(Player.Level);
+                return AtLastLevel ? 0 : _experienceManager.GetNeededExperience(Player.Level);
             case EPoint.HP:
                 return (uint)Health;
             case EPoint.SP:
@@ -3558,6 +3633,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task OnDespawnAsync()
     {
+        // leaving the game dead counts as restarting on the spot; before the save, so that it writes the experience and the effect used up
+        if (Dead && WarpTo is null) SettleDeathLoss(tell: false);
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
@@ -3951,6 +4028,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                         await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
                         this.SendCharacterUpdate();
                         this.SendPoints();
+                        RaiseQuestEvent(new(QuestEventKind.Equip, item.ItemId));
                     }
                 }
                 else
