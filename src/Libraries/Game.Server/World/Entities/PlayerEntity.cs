@@ -349,6 +349,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly IQuestManager _questManager;
     private readonly PvpManager _pvp;
 
+    /// <summary>The duels' manager, for what the notices say about them</summary>
+    internal PvpManager Duels => _pvp;
+
     /// <summary>What the features hear (ADR-008)</summary>
     internal Features.GameEvents FeatureEvents { get; }
     private readonly ICacheManager _cacheManager;
@@ -817,7 +820,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RefreshPvpMode();
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
-        _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
+        var saved = questStates is null ? null : await questStates.GetAsync(Player.Id);
+        _questManager.InitializePlayer(this, saved);
+        // the block of duels is kept with the character (a row of the quest states no quest owns)
+        if (saved is not null && saved.Any(s => s.QuestId == PvpManager.BlockRow && s.Flags.Any(f => f.Key == PvpManager.BlockFlag && f.Value > 0)))
+        {
+            _pvp.LoadBlocked(this);
+        }
     }
 
     /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. Memory only: one logs in and arrives on foot</summary>

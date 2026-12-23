@@ -1,3 +1,4 @@
+using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -138,7 +139,7 @@ public sealed class PvpManager
         // Asking and answering both need the other in view: the original lets anybody in the game be challenged
         if (!InReach(from, to))
         {
-            from.SendText(Texts.Duels.TooFar, to.Name);
+            Tell(from, Notice.Denied, to, 0, 2, Texts.Duels.TooFar, to.Name);
             return;
         }
 
@@ -155,7 +156,7 @@ public sealed class PvpManager
                 // Joining a party after asking does not get round it: the answer is checked like the challenge
                 if (!wasFight && from.Party is not null && from.Party == to.Party)
                 {
-                    from.SendText(Texts.Duels.SameParty, to.Name);
+                    Tell(from, Notice.Denied, to, 0, 3, Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
@@ -163,7 +164,7 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (asked) from.SendText(Texts.Duels.AlreadyAsked, to.Name);
+                    if (asked) Tell(from, Notice.Denied, to, 0, 9, Texts.Duels.AlreadyAsked, to.Name);
                     return;
                 }
 
@@ -179,33 +180,33 @@ public sealed class PvpManager
                 // The original starts such a duel and then lets neither hit the other (a party never fights itself)
                 if (from.Party is not null && from.Party == to.Party)
                 {
-                    from.SendText(Texts.Duels.SameParty, to.Name);
+                    Tell(from, Notice.Denied, to, 0, 3, Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
                 if (_blocked.Contains(toPid))
                 {
-                    from.SendText(Texts.Duels.Blocked, to.Name);
+                    Tell(from, Notice.Denied, to, 0, 4, Texts.Duels.Blocked, to.Name);
                     return;
                 }
 
                 var now = _time.GetTimestamp();
                 if (Waiting(fromPid) >= MaxWaiting)
                 {
-                    from.SendText(Texts.Duels.TooMany, MaxWaiting);
+                    Tell(from, Notice.Denied, to, 0, 6, Texts.Duels.TooMany, MaxWaiting);
                     return;
                 }
 
                 if (_lastAsk.TryGetValue(fromPid, out var lastAsk) && _time.GetElapsedTime(lastAsk, now) < AskerWait)
                 {
-                    from.SendText(Texts.Duels.AskerBusy);
+                    Tell(from, Notice.Denied, to, 0, 5, Texts.Duels.AskerBusy);
                     return;
                 }
 
                 if (_lastPair.TryGetValue((fromPid, toPid), out var lastPair) &&
                     _time.GetElapsedTime(lastPair, now) < PairWait)
                 {
-                    from.SendText(Texts.Duels.TargetBusy, to.Name);
+                    Tell(from, Notice.Denied, to, 0, 5, Texts.Duels.TargetBusy, to.Name);
                     return;
                 }
 
@@ -229,13 +230,14 @@ public sealed class PvpManager
         Broadcast(duel, state);
         if (started)
         {
-            from.SendText(Texts.Duels.Started, to.Name);
-            to.SendText(Texts.Duels.Started, from.Name);
+            Tell(from, Notice.Ended, to, 0, 6, Texts.Duels.Started, to.Name);
+            Tell(to, Notice.Ended, from, 0, 6, Texts.Duels.Started, from.Name);
         }
         else
         {
-            to.SendText(Texts.Duels.Challenged, from.Name, (int)ChallengeExpiry.TotalSeconds);
-            from.SendText(Texts.Duels.ChallengeSent, to.Name);
+            var seconds = (byte)ChallengeExpiry.TotalSeconds;
+            Tell(to, Notice.AskedYou, from, seconds, 0, Texts.Duels.Challenged, from.Name, (int)seconds);
+            Tell(from, Notice.YouAsked, to, seconds, 0, Texts.Duels.ChallengeSent, to.Name);
         }
     }
 
@@ -263,8 +265,41 @@ public sealed class PvpManager
         }
 
         Broadcast(duel, Ended);
-        from.SendText(withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
-        other.SendText(withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
+        Tell(from, Notice.Ended, other, 0, (byte)(withdrawn ? 4 : 2), withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
+        Tell(other, Notice.Ended, from, 0, (byte)(withdrawn ? 3 : 1), withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
+    }
+
+    /// <summary>
+    /// Tells one player what happened to a challenge: the <see cref="Notice"/> (B2-37) to a client that asked for notices, the chat line to the others.
+    /// The level goes only with <see cref="Notice.AskedYou"/> (the row of the one challenged); in the others it is 0, unknown.
+    /// </summary>
+    private static void Tell(IPlayerEntity to, byte duelEvent, IPlayerEntity? other, byte seconds, byte reason, Text chat, params object?[] args)
+    {
+        if (to is PlayerEntity { QuestStepsAsked: true, Connection: GameConnection { KnowsNewerPackets: true } connection })
+        {
+            var level = duelEvent == Notice.AskedYou && other is not null ? (ushort)Math.Clamp(other.GetPoint(EPoint.LEVEL), 0, ushort.MaxValue) : (ushort)0;
+            connection.Send(Notice.Duel(duelEvent, other?.Vid ?? 0, other?.Name ?? "", level, other is null ? (byte)0 : (byte)other.Player.PlayerClass, seconds, reason));
+            return;
+        }
+
+        to.SendText(chat, args);
+    }
+
+    /// <summary>The player named in a duel command is not in the game</summary>
+    internal static void NotFound(IPlayerEntity from) => Tell(from, Notice.Denied, null, 0, 1, Texts.Duels.NotFound);
+
+    /// <summary>Tells a client that asked for notices whether it takes duels (<see cref="Notice.BlockState"/>); the chat line to the others when <paramref name="line"/> is true</summary>
+    internal void TellBlock(IPlayerEntity player, bool line)
+    {
+        var blocked = IsBlocked(player.Player.Id);
+        if (player is PlayerEntity { QuestStepsAsked: true, Connection: GameConnection { KnowsNewerPackets: true } connection })
+        {
+            connection.Send(Notice.Duel(Notice.BlockState, 0, "", 0, 0, 0, (byte)(blocked ? 1 : 0)));
+        }
+        else if (line)
+        {
+            player.SendText(blocked ? Texts.Duels.BlockOn : Texts.Duels.BlockOff);
+        }
     }
 
     /// <summary>Same map and inside the view distance, the range in which players see each other</summary>
@@ -301,13 +336,27 @@ public sealed class PvpManager
     public bool SetBlocked(IPlayerEntity player, bool? blocked = null)
     {
         ArgumentNullException.ThrowIfNull(player);
+        bool now;
         lock (_lock)
         {
-            var now = blocked ?? !_blocked.Contains(player.Player.Id);
+            now = blocked ?? !_blocked.Contains(player.Player.Id);
             if (now) _blocked.Add(player.Player.Id);
             else _blocked.Remove(player.Player.Id);
-            return now;
         }
+
+        // kept with the character, as a row of the quest states under an id no quest has (no I/O: the write-behind queue)
+        (player as PlayerEntity)?.SaveQuestState(new Pallasite.API.Core.Models.QuestStateData(BlockRow, "", now ? [new(BlockFlag, 1)] : []));
+        return now;
+    }
+
+    /// <summary>The row of the block in the quest states of the character, and its flag</summary>
+    internal const string BlockRow = "_duel_block", BlockFlag = "blocked";
+
+    /// <summary>Login: the character had blocked duels at his last session (the saved row says so); nothing is written</summary>
+    internal void LoadBlocked(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        lock (_lock) _blocked.Add(player.Player.Id);
     }
 
     /// <summary>
@@ -538,8 +587,8 @@ public sealed class PvpManager
         Broadcast(duel, Ended);
         var (high, low) = (_world.GetPlayerByPid(duel.High), _world.GetPlayerByPid(duel.Low));
         if (high is null || low is null) return TimeSpan.Zero;
-        high.SendText(Texts.Duels.Expired, low.Name);
-        low.SendText(Texts.Duels.Expired, high.Name);
+        Tell(high, Notice.Ended, low, 0, 5, Texts.Duels.Expired, low.Name);
+        Tell(low, Notice.Ended, high, 0, 5, Texts.Duels.Expired, high.Name);
         return TimeSpan.Zero;
     }
 

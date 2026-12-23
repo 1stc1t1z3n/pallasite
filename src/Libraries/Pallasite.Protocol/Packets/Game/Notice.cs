@@ -1,0 +1,89 @@
+using System.Buffers;
+using Pallasite.Networking;
+
+namespace Pallasite.API.Packets;
+
+/// <summary>
+/// The one frame of our client's notices (duels, the skill path, the arena, the dungeon), so that a new notice costs a kind and not a header.
+/// A packet of this server: the original client has no struct for it and never gets it (it is sent only to a connection that sent
+/// <see cref="Quest.QuestStepsAsk"/>). After the header (1): the size of the whole packet (2), the kind (1) and the payload of that kind. A client
+/// that does not know a kind skips to the size.
+/// </summary>
+[Packet(0xEF, EDirection.OUTGOING)]
+public class Notice : IPacketSerializable
+{
+    /// <summary>The kinds; 5 and up are free</summary>
+    public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4;
+
+    private const int Fixed = 4; // header, size, kind
+    private const int MaxSize = 512;
+
+    /// <summary>The duel kind: <c>event</c> (1), the other player's vid (4), his name (25), his level (2), his race (1), the seconds left (1) and the reason (1)</summary>
+    public const int DuelPayloadSize = 35, NameSize = 25;
+
+    public const byte AskedYou = 1, YouAsked = 2, Ended = 3, Denied = 4, BlockState = 5;
+
+    public byte Kind { get; set; }
+    public IReadOnlyList<byte> Payload { get; set; } = [];
+
+    public static byte Header => 0xEF;
+    public static byte? SubHeader => null;
+    public static int SubHeaderOffset => 0;
+    public static bool HasStaticSize => false;
+    public static bool HasSequence => false;
+
+    public ushort GetSize() => (ushort)(Fixed + Payload.Count);
+
+    /// <summary>The duel kind (B2-37): what happened to a challenge, told to one of its two players</summary>
+    public static Notice Duel(byte duelEvent, uint vid, string name, ushort level, byte race, byte seconds, byte reason)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var payload = new byte[DuelPayloadSize];
+        payload[0] = duelEvent;
+        BitConverter.TryWriteBytes(payload.AsSpan(1, 4), vid);
+        payload.WriteString(name, 5, NameSize);
+        BitConverter.TryWriteBytes(payload.AsSpan(30, 2), level);
+        payload[32] = race;
+        payload[33] = seconds;
+        payload[34] = reason;
+        return new Notice { Kind = KindDuel, Payload = payload };
+    }
+
+    public void Serialize(byte[] bytes, in int offset = 0)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (GetSize() > MaxSize) throw new InvalidOperationException("notice: too long");
+        bytes[offset] = Header;
+        BitConverter.TryWriteBytes(bytes.AsSpan(offset + 1, 2), GetSize());
+        bytes[offset + 3] = Kind;
+        for (var i = 0; i < Payload.Count; i++) bytes[offset + Fixed + i] = Payload[i];
+    }
+
+    private static Notice Parse(ReadOnlySpan<byte> body) => new() { Kind = body[0], Payload = body[1..].ToArray() };
+
+    public static Notice Deserialize(ReadOnlySpan<byte> bytes, in int offset = 0)
+    {
+        var size = BitConverter.ToUInt16(bytes.Slice(offset, 2));
+        if (size < Fixed || size > MaxSize || size - 3 > bytes.Length - offset - 2) throw new InvalidDataException("notice: bad size");
+        return Parse(bytes.Slice(offset + 2, size - 3));
+    }
+
+    public static T Deserialize<T>(ReadOnlySpan<byte> bytes, in int offset = 0)
+        where T : IPacketSerializable => (T)(object)Deserialize(bytes, offset);
+
+    public static async ValueTask<object> DeserializeFromStreamAsync(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var buffer = ArrayPool<byte>.Shared.Rent(NetworkingConstants.BufferSize);
+        try
+        {
+            var size = await stream.ReadValueFromStreamAsync<ushort>(buffer);
+            if (size < Fixed || size > MaxSize) throw new InvalidDataException("notice: size does not fit");
+            return Parse(await stream.ReadByteArrayFromStreamAsync(buffer, size - 3));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+}

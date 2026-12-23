@@ -21,6 +21,7 @@ internal sealed class QuestStepsAskHandler : IGamePacketHandler<QuestStepsAsk>
         connection.KnowsNewerPackets = true; // it sent a packet of 0xE0 to 0xEF: only then does the server send it one
         player.QuestStepsAsked = true;
         player.FlushQuestSteps(all: true);
+        player.Duels.TellBlock(player, line: false); // the notices open with whether he takes duels
         return Task.CompletedTask;
     }
 }
