@@ -33,5 +33,9 @@
   "guard.rewarded.2": { "pt": "Tens jeito para isto, mas essa roupa não", "en": "You have a knack for this, but those clothes" },
   "guard.rewarded.3": { "pt": "aguenta uma dentada de lobo.", "en": "will not survive a wolf bite." },
   "guard.rewarded.4": { "pt": "Passa pela Loja Geral antes que a noite caia.", "en": "Visit the General Store before night falls." },
-  "guard.done": { "pt": "Boa caça. Os lobos andam calados.", "en": "Good hunting. The wolves are quiet." }
+  "guard.done": { "pt": "Boa caça. Os lobos andam calados.", "en": "Good hunting. The wolves are quiet." },
+  "title": { "pt": "Recém-Chegado", "en": "Newcomer" },
+  "counter": { "pt": "Cães Selvagens", "en": "Wild Dogs" },
+  "letter.talk_guard": { "pt": "Fala com o Guarda da Cidade.", "en": "Talk to the Town Guard." },
+  "letter.hunting": { "pt": "Abate Cães Selvagens e volta ao Guarda.", "en": "Slay Wild Dogs and go back to the Guard." }
 }

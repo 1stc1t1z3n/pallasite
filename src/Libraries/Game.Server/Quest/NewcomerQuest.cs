@@ -23,6 +23,8 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
     private const byte Potions = 5;
     private const uint ExperienceReward = 1_000, GoldReward = 1_000;
 
+    protected override int? Left => State.Name == "hunting" ? Math.Max(0, Dogs - State.GetFlag("dogs")) : null;
+
     public override void Init()
     {
         RegisterNpcClickEvent("Captain", Captain, (_, _) => CaptainAsync());

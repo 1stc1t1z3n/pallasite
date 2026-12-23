@@ -55,8 +55,8 @@ public static class ServiceExtensions
                 $"Game:Rates:Exp needs a level (From) of 0 or more and a Rate between 0 and {RatesOptions.MaxRate}; " +
                 $"Game:Rates:Item, GoldDrop and GoldAmount are between 0 and {RatesOptions.MaxRate}; " +
                 $"Game:Rates:PartyBonus is empty or has {Pallasite.API.Game.Party.PartyData.MaxMembers - 1} values (2 to {Pallasite.API.Game.Party.PartyData.MaxMembers} members) from 0 to {RatesOptions.MaxPartyBonus}; Game:Rates:PartyTakePartSeconds and PartyBlessingMaxSeconds are 0 to 3600")
-            .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0,
-                "Game:Battle:MobDamageRate and Game:Battle:ElementApplyCap cannot be negative")
+            .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0 && o.Battle.MinAttackIntervalMs >= 0,
+                "Game:Battle:MobDamageRate, Game:Battle:ElementApplyCap and Game:Battle:MinAttackIntervalMs cannot be negative")
             .Validate(o => o.Battle.RefusedAttacksToKick > 0, "Game:Battle:RefusedAttacksToKick must be above 0")
             .Validate(o => o.Battle.Aggro.IsValid,
                 "Game:Battle:Aggro: the factors must be finite and above 0, HoldMs and DecayFlat cannot be negative, StepMs and the divisors must be above 0")

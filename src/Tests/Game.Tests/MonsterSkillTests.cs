@@ -38,7 +38,7 @@ public class MonsterSkillTests
         var boss = (MonsterEntity)world.AnyMonster;
         boss.Random = FixedRandom.Lowest; // every first use at its shortest, every roll a hit
         boss.Stop();
-        boss.Proto.BattleType = EBattleType.MAGIC; // no normal hit of its own in these tests
+        boss.Proto.BattleType = EBattleType.SPECIAL; // the kind without a normal hit
         var skill = world.Get<ISkillManager>().GetMonsterSkill(900)!;
         var caster = new MonsterSkillCaster(boss, skill, 27, row ?? new MonsterSkillRow(), Options, motionHit: null);
         boss.Skills = caster;
@@ -221,7 +221,7 @@ public class MonsterSkillTests
         await ((SkillManager)world.Get<ISkillManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var boss = (MonsterEntity)world.AnyMonster;
         boss.Random = FixedRandom.Lowest;
-        boss.Proto.BattleType = EBattleType.MAGIC;
+        boss.Proto.BattleType = EBattleType.SPECIAL;
         boss.Stop();
         var caster = new MonsterSkillCaster(boss, world.Get<ISkillManager>().GetMonsterSkill(900)!, 27, new MonsterSkillRow(), Options, null);
         boss.Skills = caster;

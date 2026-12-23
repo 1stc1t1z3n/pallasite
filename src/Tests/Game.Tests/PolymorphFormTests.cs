@@ -125,6 +125,16 @@ public class PolymorphFormTests
     }
 
     [Fact]
+    public void InAForm_NoCallingTheHorse()
+    {
+        var (world, player, mob) = Fighters();
+        using var _w = world;
+        player.StaffForm(mob.EntityClass);
+
+        player.CallHorse(out _).Should().Be(Pallasite.Game.Texts.Polymorph.NotNow);
+    }
+
+    [Fact]
     public void InAForm_NoMounting()
     {
         var (world, player, mob) = Fighters();

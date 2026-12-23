@@ -118,7 +118,7 @@ public abstract partial class Entity : IEntity
     public int StartPositionX { get; private set; }
     public int TargetPositionY { get; private set; }
     public int StartPositionY { get; private set; }
-    public uint MovementDuration { get; private set; }
+    public uint MovementDuration { get; protected set; }
     /// <summary>Limited as the original limits the points (<see cref="LimitPoint"/>): what the packets, the movement and
     /// the attack interval read</summary>
     public byte MovementSpeed { get; set; }
@@ -376,7 +376,7 @@ public abstract partial class Entity : IEntity
                 RangeAttack(victim);
                 break;
             case EBattleType.MAGIC:
-                // todo magic attack
+                MagicAttack(victim);
                 break;
         }
     }
@@ -488,6 +488,15 @@ public abstract partial class Entity : IEntity
 
         // todo reduce damage by weapon type resist
 
+        SendProjectile(victim);
+
+        // the victim may dodge it (S2-37): its Damage rolls
+        victim.Damage(this, EDamageType.NORMAL_RANGE, damage);
+    }
+
+    /// <summary>The targeting packet of a shot or a bolt, to the players in view: the client draws the flight, the hit follows at once</summary>
+    private void SendProjectile(IEntity victim)
+    {
         var projectile = new ProjectilePacket
         {
             TargetX = victim.PositionX, TargetY = victim.PositionY, Target = victim.Vid, Shooter = Vid
@@ -499,9 +508,26 @@ public abstract partial class Entity : IEntity
                 player.Connection.Send(projectile);
             }
         }
+    }
 
-        // the victim may dodge it (S2-37): its Damage rolls
-        victim.Damage(this, EDamageType.NORMAL_RANGE, damage);
+    /// <summary>
+    /// The magic hit of a monster: the value of its melee hit (<see cref="MeleeAttackValue"/>: the event rate, the element and the multiplier
+    /// included), the defence off in full, under 3 turned into 1 to 5, then the victim's resistance to magic, from 0 at 100 on up. It goes as a
+    /// skill's hit (<see cref="EDamageType.MAGIC"/>): the victim's defence against skills counts, and no block or dodge, which are
+    /// only for the normal hits. The resistances to sword or arrow play no part
+    /// </summary>
+    private void MagicAttack(IEntity victim)
+    {
+        var attack = MeleeAttackValue(victim);
+        var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) / 100);
+        var damage = Math.Max(0, attack - defence);
+        if (damage < 3) damage = Random.Next(1, 6);
+
+        var resist = Resist(victim, EPoint.RESIST_MAGIC);
+        damage = resist >= 100 ? 0 : (int)Math.Max(0L, (long)damage * (100 - resist) / 100);
+
+        SendProjectile(victim);
+        victim.Damage(this, EDamageType.MAGIC, damage);
     }
 
     /// <summary>

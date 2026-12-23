@@ -5,6 +5,7 @@
   "shop.3": { "pt": "Compra-me pelo menos uma Poção Vermelha.", "en": "Buy at least one Red Potion from me." },
   "shop.4": { "pt": "Abre a loja, clica na poção e confirma.", "en": "Open the shop, click the potion and confirm." },
   "shop.5": { "pt": "O teu Yang está no fundo do inventário (I).", "en": "Your Yang is at the bottom of the bag (I)." },
+  "shop.bought": { "pt": "Agora fala com o Vendedor de Armaduras.", "en": "Now talk to the Armor Seller." },
   "armor.option": { "pt": "Falar do elmo", "en": "About the helmet" },
   "armor.1": { "pt": "Um elmo não faz um guerreiro, mas ajuda-o", "en": "A helmet does not make a warrior, but it helps" },
   "armor.2": { "pt": "a chegar a velho. Toma, é para ti:", "en": "him grow old. Here, this is for you:" },
@@ -20,5 +21,10 @@
   "armor.rewarded.2": { "pt": "A Idosa anda a perguntar por ti. Diz que", "en": "The Old Woman has been asking for you. She says" },
   "armor.rewarded.3": { "pt": "sabe coisas de combate que eu não sei.", "en": "she knows combat things that I do not." },
   "armor.later": { "pt": "Procura-a quando chegares ao nível 5.", "en": "Look for her when you reach level 5." },
-  "armor.done": { "pt": "Anda bem agasalhado. Os lobos mordem.", "en": "Keep warm and covered. The wolves bite." }
+  "armor.done": { "pt": "Anda bem agasalhado. Os lobos mordem.", "en": "Keep warm and covered. The wolves bite." },
+  "title": { "pt": "Bem Equipado", "en": "Well Equipped" },
+  "letter.buy": { "pt": "Compra uma Poção Vermelha na Loja Geral.", "en": "Buy a Red Potion at the General Store." },
+  "letter.helmet": { "pt": "Fala com o Vendedor de Armaduras.", "en": "Talk to the Armor Seller." },
+  "letter.equip": { "pt": "Veste o elmo que recebeste.", "en": "Put on the helmet you were given." },
+  "letter.report": { "pt": "Volta ao Vendedor de Armaduras.", "en": "Go back to the Armor Seller." }
 }

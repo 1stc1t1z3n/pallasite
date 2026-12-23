@@ -51,7 +51,7 @@ To choose the skill path there is `PlayerSkills.SetSkillGroup` (the player also 
 | Kill X of Y | **yes** (QM-04) | `RegisterEvent(QuestEventKind.Kill, callback, condition)`: the killer and the party members alive, on the map, within 5,000 units of the monster, whether they took part or not. The count and the step are the quest's (flags) |
 | Quest-only drop | **yes** (QM-05) | `RegisterDrop(monster, item, percent, max, when)`; see "Quest drops" below |
 | Go to a place | **no** | There is no area event or arrow on the map (`TargetCreate`) |
-| Quest letter and quest window (title, counter, clock) | **no** | `QuestInfo` (GC 81) and `ScriptButton` (CG 66) are missing. **Without the CG 66 handler, a click on a letter closes the connection** (unknown header, as in the original) |
+| Quest letter and quest window (title, counter, clock) | yes | `QuestInfo` (GC 81) is sent: see "The quest page" below. `ScriptButton` (CG 66) is handled: see "The quest page" |
 | Login, logout and level-up events | **yes** (QM-04) | `QuestEventKind.Login` and `Logout` also fire for a warp to another map (the entity is made again); `LevelUp` carries the new level. A `Logout` callback runs before the save and must not wait |
 | Use item, equip, buy in the shop, raise a skill, end of a duel, join a group | **yes** (QM-04) | `Use` (item and count, after the commit), `Equip`, `ShopBuy` (after the Yang was taken and the item stored), `SkillUp` (skill and new level), `DuelEnd` (won or lost and the other fighter), `PartyJoin`. A condition is a plain function of `QuestEventArgs`; with no quest listening an event costs one bit test |
 | Timers (per player and server) | **no** | Nothing runs on the tick for quests |
@@ -179,8 +179,8 @@ Headers in decimal (hexadecimal in parentheses).
 |---|---|---|---|---|
 | 45 (0x2D) | GC | `TPacketGCScript` (`packet_script`) | header; total packet size (2 bytes, includes the 6 of the header); skin (1 byte: 0 no window, 1 normal, 4 scroll, 5 cinematic); text size (2 bytes); then the script text with the tags. The client reads the text by the total size and ignores the text size | yes (`QuestScript`); `SourceSize` is never filled, but the client does not use it |
 | 29 (0x1D) | CG | `TPacketCGScriptAnswer` | header; answer (1 byte): option index starting at 0; above 250 means "continue" (the `[NEXT]` button) | yes (`QuestAnswer`) |
-| 66 (0x42) | CG | `TPacketCGScriptButton` | header; index (4 bytes): with bit 31 on it is a request for the letter's info, without it it is the click on the letter; during a confirmation it is the timeout | **no** |
-| 81 (0x51) | GC | `TPacketGCQuestInfo` (`packet_quest_info`) | header; size (2 bytes); quest index (2 bytes); flags (1 byte) saying which blocks follow, in this order: begin/end (1 byte: 1 creates the letter, 0 deletes it), title (31 bytes, the client treats 28 as the useful maximum), clock name (17 bytes), clock value (4 bytes, seconds), counter name (17 bytes), counter value (4 bytes), icon file (25 bytes). Without the begin/end block it is an update | **no** |
+| 66 (0x42) | CG | `TPacketCGScriptButton` | header; index (4 bytes): with bit 31 on it is a request for the letter's info, without it it is the click on the letter; during a confirmation it is the timeout | yes (`ScriptButton`) |
+| 81 (0x51) | GC | `TPacketGCQuestInfo` (`packet_quest_info`) | header; size (2 bytes); quest index (2 bytes); flags (1 byte) saying which blocks follow, in this order: begin/end (1 byte: 1 creates the letter, 0 deletes it), title (31 bytes, the client treats 28 as the useful maximum), clock name (17 bytes), clock value (4 bytes, seconds), counter name (17 bytes), counter value (4 bytes). The icon file has no bit in what we send. Without the begin/end block it is an update | yes (`QuestInfo`) |
 | 125 (0x7D) | GC | `TPacketGCTargetCreate` (in the client `TPacketGCTargetCreateNew`) | header; target id (4 bytes); name (33 bytes); entity VID (4 bytes); type (1 byte: 1 place, 2 character). Sets the arrow and the marker on the minimap | **no** |
 | 123 (0x7B) | GC | `TPacketGCTargetUpdate` | header; id; x; y (4 bytes each). **The reference client adds a boolean when its private shop search build option is on**: the `client-engineer` confirms it in the build before we implement it | **no** |
 | 124 (0x7C) | GC | `TPacketGCTargetDelete` | header; target id (4 bytes) | **no** |
@@ -220,3 +220,19 @@ Added up: about 3 weeks of work for the `gameplay-engineer` and 1 to 1.5 for the
 some of it in parallel. With QM-01 to QM-05 and QM-10, chain 01 can already be done without letters or arrows (the
 player talks to the NPCs in the order the dialog indicates); QM-06 and QM-07 give the full experience;
 QM-08 and QM-09 are for the dailies and the events.
+
+## The quest page
+
+A quest has a line in the client's quest page (GC 81) while it runs: from its first step until `done`. The line is made from two texts of the
+quest's file, in the player's language: `title` (28 characters at most) and, for a quest that counts something, `counter` (16 at most; the
+name of what is counted). A quest with no `title` text has no line. The packet is sent when the quest begins (it creates the line with the title and the
+counter), when its counter changes (an update with the counter only), when it ends (it deletes the line) and at login (the lines of the
+quests that are running).
+
+The value of the counter is **what is left**, as the classic's hunts do: "Lobos Cinza : 20" when it begins, "Lobos Cinza : 0" when the wolves are done.
+A quest gives it by overriding `Quest.Left` (null for no counter); `Quest.HasLetter` is true from the first step to the end and can be overridden.
+
+A click on a line in the quest page (CG 66) opens a page with what to do now: the text `letter.<state>` of the quest's file (a quest
+with no such text for the state does nothing). The client asks for the info of a line with bit 31 of the index on and gets the title and the counter again.
+The index is the place of the quest among the player's quests, 1 for the first. A click is ignored in a trade, in another dialog, when dead, and for an
+index that is not a quest of his with a line.

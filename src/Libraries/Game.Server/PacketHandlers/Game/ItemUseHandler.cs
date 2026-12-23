@@ -298,6 +298,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             ]);
             drinker.AddAffect(type, applyOn, value, (uint)flag, duration, 0);
         }
+        else if (HorseRules.IsSeal(itemProto.Id) && player is PlayerEntity caller)
+        {
+            // the seal calls the horse and is not used up (docs/design/horse.md)
+            if (caller.CallHorse(out var needed) is { } why) caller.SendText(why, needed);
+        }
         else if (_boxes?.Get(itemProto.Id) is { } boxGroup && player is PlayerEntity opener)
         {
             // A box with prizes (S2-68): one use of the item, the prizes in the same write unit

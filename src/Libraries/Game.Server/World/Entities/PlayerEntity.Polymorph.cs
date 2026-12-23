@@ -97,6 +97,7 @@ public partial class PlayerEntity
         var vnum = _activeAffects.Find(a => a.Type == PolymorphAffect)?.Value ?? 0;
         var before = Form;
         Form = vnum > 0 ? Services.GetService<IMonsterManager>()?.GetMonster((uint)vnum) : null;
+        if (Form is not null) DismissHorse(); // a horse he called goes home: a monster has no saddle
         CalculateMovement();
         CalculateAttackSpeed();
         (_formStepSpeed, _formStepUntil) = (oldSpeed, HitClock + TimeSpan.FromMilliseconds(_horse.StepGraceMs));

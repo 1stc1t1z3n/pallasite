@@ -461,7 +461,7 @@ public partial class PlayerSkills : IPlayerSkills
         return (int)proto.Type - 1 == JobIndex;
     }
 
-    private ESkillLevel GetSkillLevel(ESkill skillId)
+    internal ESkillLevel GetSkillLevel(ESkill skillId)
     {
         if (!skillId.IsDefined() || !_skills.TryGetValue(skillId, out var skill))
         {
@@ -739,6 +739,9 @@ public partial class PlayerSkills : IPlayerSkills
 
         // an attack skill: its hits follow (attack packets or shots), or come now if it hits around its user
         if (skillId == ESkill.FLAME_SPIRIT) return true; // it strikes on its own
+        // a skill that ends behind its victim: the server puts the player there, once for each use
+        if (target is Entity foe && foe != _player && _skillsOptions.Leaps.TryGetValue((byte)skillId, out var behind) && _player.CanHurt(foe))
+            _player.LeapBehind(foe, behind);
         OpenCast(skillId, proto, level, grandMaster, cooldownMs, target?.Vid ?? 0);
         return true;
     }

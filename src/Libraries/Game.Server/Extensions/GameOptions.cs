@@ -476,6 +476,14 @@ public class BattleOptions
     /// </summary>
     public bool MobAttackSpeed { get; set; } = true;
 
+    /// <summary>
+    /// The classic's pace of the monsters: the wait between two blows is the longer of this many milliseconds scaled by the table's attack speed
+    /// (at 100 or more <c>this x 100 / speed</c>, under 100 <c>this x (200 - speed) / 100</c>) and the length of the attack motion, which the speed does not scale. The
+    /// motion alone let the monsters hit about 1.4 times as often as the classic. 0: only the motion at the speed, as before. Monsters' skills keep their own
+    /// times. A change applies from each monster's next blow; the wait stays between 0.25 and 5 s
+    /// </summary>
+    public int MinAttackIntervalMs { get; set; } = 2000;
+
     /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
     public int MaxKnockbackUnits { get; set; } = 1000;
 
@@ -822,6 +830,16 @@ public class SkillsOptions
     public Dictionary<byte, string> MotionRepeats { get; set; } = new()
     {
         [46] = "2 + floor(6 * k)" // repetitive shot
+    };
+
+    /// <summary>
+    /// The skills that end behind their victim (a skill number and the units past the victim): the server puts the player there once for each use
+    /// and tells the clients, on ground the line to it allows. A skill not listed does not move its user. The settings are added to these: a skill is turned off by giving it 0 (<c>"32": 0</c>), an empty list turns nothing off.
+    /// </summary>
+    public Dictionary<byte, int> Leaps { get; set; } = new()
+    {
+        [32] = 100, // fast attack
+        [36] = 100 // insidious poison
     };
 
     /// <summary>
@@ -1216,13 +1234,16 @@ public class HorseOptions
     /// <summary>Seconds that must pass between getting on and getting off, and the other way round (ours)</summary>
     public int ToggleSeconds { get; set; } = 2;
 
+    /// <summary>Seconds after a call that succeeded before the seal calls again (ours: no summoning in a loop, and no entity churn)</summary>
+    public int CallPauseSeconds { get; set; } = 3;
+
     /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
     public int StepGraceMs { get; set; } = 500;
 
-    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
 }
 
 public class QuestOptions
