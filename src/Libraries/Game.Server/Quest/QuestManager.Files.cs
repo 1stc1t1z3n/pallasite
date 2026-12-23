@@ -29,9 +29,11 @@ internal sealed partial class QuestManager
         var shipped = await ReadDefinitionsAsync(files, "quests/shipped", report, token);
         var realm = await ReadDefinitionsAsync(files, "quests", report, token);
         if (report.HasErrors) throw Stop(report);
+        _loaded.Clear();
         foreach (var id in shipped.Keys.Concat(realm.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             var use = realm.GetValueOrDefault(id) ?? shipped.GetValueOrDefault(id)!;
+            _loaded.Add(use); // a quest that is off binds its drops as well: taking the file away frees them
             if (!use.Enabled)
             {
                 _logger.LogInformation("Quest {Id} is off: \"enabled\": false in {Source}", id, use.Source);
@@ -49,6 +51,12 @@ internal sealed partial class QuestManager
         foreach (var fault in faults) _logger.LogError("quests: {Fault}", Describe(fault));
         return new FatalLoadException($"quests: {faults.Length} faults; first: {string.Join(" | ", faults.Take(20).Select(Describe))}");
     }
+
+    /// <summary>The quests from files that run</summary>
+    internal int FileQuestCount => _quests.Values.Count(r => r.Definition is not null);
+
+    /// <summary>Every definition read, the ones that are off too</summary>
+    private readonly List<QuestDefinition> _loaded = [];
 
     private static string Describe(ContentFault f) => $"{f.File}{f.Pointer}: {f.Code}: {f.Message}";
 
@@ -95,18 +103,98 @@ internal sealed partial class QuestManager
         var never = new HashSet<uint>();
         if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
         if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
-        foreach (var registered in _quests.Values.Where(r => r.Definition is not null))
+        var left = new Dictionary<string, string>(StringComparer.Ordinal);
+        var texts = _serviceProvider.GetService<QuestTexts>();
+        var monsters = _serviceProvider.GetService<IMonsterManager>();
+        var items = _serviceProvider.GetService<IItemManager>();
+        foreach (var registered in _quests.Values.Where(r => r.Definition is not null).OrderBy(r => r.Id, StringComparer.Ordinal))
         {
             var d = registered.Definition!;
-            QuestDefinitionChecks.Check(d, _serviceProvider.GetService<QuestTexts>(), _serviceProvider.GetService<IMonsterManager>(), _serviceProvider.GetService<IItemManager>(), limits, never, report);
+            var own = new ContentReport();
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own);
+            var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
+            // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
+            if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))
+            {
+                left[d.Id] = $"{errors[0].Message}{(errors.Length > 1 ? $" (and {errors.Length - 1} more)" : "")}";
+                continue;
+            }
+
+            foreach (var fault in own.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
+        }
+
+        // a quest that comes after one that was left out is left out as well, said in the same line
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var d in _quests.Values.Select(r => r.Definition).OfType<QuestDefinition>().Where(d => !left.ContainsKey(d.Id)))
+            {
+                if (d.Start.After.FirstOrDefault(left.ContainsKey) is { } gone)
+                {
+                    left[d.Id] = $"it comes after '{gone}', which is left out";
+                    changed = true;
+                }
+            }
+        }
+
+        foreach (var d in _quests.Values.Select(r => r.Definition).OfType<QuestDefinition>().Where(d => !left.ContainsKey(d.Id)))
+        {
             foreach (var after in d.Start.After)
             {
                 if (!_ids.ContainsKey(after)) report.Error(d.Source, "/start/after", ContentCodes.BadValue, $"'after' names the quest '{after}', which is neither a file nor a quest of the server.");
             }
         }
 
+        foreach (var id in left.Keys)
+        {
+            _ids.Remove(id);
+            _quests.Remove($"file:{id}");
+        }
+
+        _loaded.RemoveAll(d => left.ContainsKey(d.Id)); // what a quest left out would drop is not bound
+        if (left.Count > 0) _logger.LogWarning("Quests left out (the data of this realm does not have what they need): {Quests}", string.Join("; ", left.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}: {x.Value}")));
+
+        var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
+        BindDrops(report, shops.SelectMany(x => x.Items).Select(i => i.Item).ToHashSet(), _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.PrizeItems.ToHashSet() ?? []);
+        foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning)) _logger.LogWarning("quests: {Fault}", Describe(warning));
         if (report.HasErrors) throw Stop(report);
     }
+
+    /// <summary>
+    /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
+    /// every path that asks these flags (trade, sale, storage, private shop, market, the ground) holds, for a quest of today and for one of tomorrow. The
+    /// danger is a typo that binds an ordinary item for everybody: a drop that a shop sells, that a dungeon's prize or another quest's prize or delivery
+    /// names, is plainly not a quest's item, and is an error. Drop tables, chests and refine recipes are not compared yet
+    /// </summary>
+    private void BindDrops(ContentReport report, HashSet<uint> sold, HashSet<uint> dungeonPrizes)
+    {
+        var items = _serviceProvider.GetService<IItemManager>();
+        var bound = new List<uint>();
+        foreach (var d in _loaded)
+        {
+            var others = _loaded.Where(o => o != d).SelectMany(OwnItems).ToHashSet();
+            for (var s = 0; s < d.Steps.Length; s++)
+            {
+                for (var i = 0; i < d.Steps[s].Drops.Length; i++)
+                {
+                    var item = d.Steps[s].Drops[i].Item;
+                    var at = $"/steps/{s}/drops/{i}/item";
+                    if (sold.Contains(item)) report.Error(d.Source, at, ContentCodes.BadValue, $"Item {item} is sold by a shop: a quest's drop is bound to its owner, so this would bind an ordinary item for everybody.");
+                    else if (dungeonPrizes.Contains(item) || others.Contains(item)) report.Error(d.Source, at, ContentCodes.BadValue, $"Item {item} is the prize or the delivery of another quest or a dungeon: a quest's drop is bound to its owner, so this would bind an ordinary item for everybody.");
+                    else if (items?.GetItem(item) is { } proto && !bound.Contains(item))
+                    {
+                        proto.AntiFlags |= QuestDefinitionChecks.QuestPropertyMask;
+                        bound.Add(item);
+                    }
+                }
+            }
+        }
+
+        if (bound.Count > 0 && !report.HasErrors) _logger.LogInformation("Quests: {Count} items bound to their owner (not given, sold, stored, put in a shop or on the ground): {Items}", bound.Count, string.Join(", ", bound));
+    }
+
+    private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
+        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
 
     private void RegisterDefinition(QuestDefinition definition)
     {
