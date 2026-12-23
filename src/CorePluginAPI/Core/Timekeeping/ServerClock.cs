@@ -35,6 +35,15 @@ public sealed class ServerClock
         TimeProvider.GetElapsedTime(_originTimestampRaw, timestamp.Stamp);
 
     /// <summary>
+    /// <paramref name="elapsed"/> as the packets carry a time: 32-bit milliseconds that wrap every 2^32 ms (49.7 days), as the
+    /// original's. A plain cast of the double saturates there instead, and every time sent after it would be the same.
+    /// </summary>
+    public static uint WireMilliseconds(TimeSpan elapsed) => unchecked((uint)(elapsed.Ticks / TimeSpan.TicksPerMillisecond));
+
+    /// <summary>Milliseconds from <paramref name="earlier"/> to <paramref name="later"/>, two wire times, across a wrap</summary>
+    public static int WireDifference(uint later, uint earlier) => unchecked((int)(later - earlier));
+
+    /// <summary>
     /// Builds a timestamp that is <paramref name="delta"/> after <paramref name="timestamp"/>.
     /// </summary>
     public ServerTimestamp Advance(ServerTimestamp timestamp, TimeSpan delta) =>

@@ -30,16 +30,26 @@ public sealed class QuestDefinitionChecksTests
           "reward": { {{reward}}, "full": "full", "busy": "busy" } }
         """;
 
-    private static ContentReport Check(string json, IItemManager items, QuestLimits? limits = null, params uint[] neverNpcs)
+    private static ContentReport Check(string json, IItemManager items, QuestLimits? limits = null, IReadOnlySet<uint>? ordinary = null, params uint[] neverNpcs)
     {
         var report = new ContentReport();
         var d = QuestDefinitionReader.Read("q_one.quest.json", Encoding.UTF8.GetBytes(json), report);
         d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
-        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report);
+        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report, ordinary);
         return report;
     }
 
     private static ItemData Item(uint id, uint flags = 0, uint anti = 0, byte type = 3) => new() { Id = id, Flags = flags, AntiFlags = anti, Type = type };
+
+    [Fact]
+    public void ADropThatADropTableNames_IsAnError_AnItemNoTableNamesIsNot()
+    {
+        const string drops = ", \"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }]";
+        var items = new Items(Item(30028, anti: QuestDefinitionChecks.QuestPropertyMask));
+
+        Check(Definition("\"yang\": 10", drops), items, ordinary: new HashSet<uint> { 30028 }).Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error && f.Message.Contains("drop table", StringComparison.Ordinal));
+        Check(Definition("\"yang\": 10", drops), items, ordinary: new HashSet<uint> { 27001 }).Faults.Should().BeEmpty();
+    }
 
     [Fact]
     public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
@@ -67,7 +77,7 @@ public sealed class QuestDefinitionChecksTests
         Check(Definition("\"xp\": { \"amount\": 2000000 }"), new Items()).Faults.Should().ContainSingle(f => f.Pointer == "/reward/xp" && f.Code == "over_limit");
         Check(Definition("\"items\": [{ \"item\": 5 }]"), new Items(Item(5)), new QuestLimits { ItemsNeverGiven = [5] }).Faults.Should().ContainSingle(f => f.Code == "bad_value");
         Check(Definition("\"items\": [{ \"item\": 6 }]"), new Items(Item(6, type: 0))).Faults.Should().ContainSingle(f => f.Message.Contains("money"));
-        Check(Definition("\"yang\": 1"), new Items(), null, 20355).Faults.Should().ContainSingle(f => f.Pointer == "/npcs/boss");
+        Check(Definition("\"yang\": 1"), new Items(), null, null, 20355).Faults.Should().ContainSingle(f => f.Pointer == "/npcs/boss");
         Check(Definition("\"yang\": 1"), new Items(), new QuestLimits { NpcsNeverUsed = [20355] }).Faults.Should().ContainSingle(f => f.Pointer == "/npcs/boss");
     }
 

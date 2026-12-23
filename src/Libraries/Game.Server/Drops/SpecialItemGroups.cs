@@ -99,6 +99,9 @@ internal sealed class SpecialItemGroups(ILogger<SpecialItemGroups> logger, IFile
 
     public int Count => _boxes.Count;
 
+    /// <summary>Every item a chest can give</summary>
+    internal IEnumerable<uint> NamedItems => _boxes.Values.SelectMany(b => b.Entries).Where(e => e.Kind == BoxKind.Item).Select(e => e.Vnum);
+
     /// <summary>For tests and tools: the groups already parsed</summary>
     internal void Set(IEnumerable<BoxGroup> groups) => _boxes = groups.ToDictionary(g => g.BoxVnum);
 

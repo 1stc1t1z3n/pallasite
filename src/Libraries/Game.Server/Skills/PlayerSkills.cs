@@ -178,10 +178,8 @@ public partial class PlayerSkills : IPlayerSkills
 
     public void ClearSkills()
     {
-        var points = _player.GetPoint(EPoint.LEVEL) < MINIMUM_LEVEL
-            ? 0
-            : (MINIMUM_LEVEL - 1) + (_player.GetPoint(EPoint.LEVEL) - MINIMUM_LEVEL) - _player.GetPoint(EPoint.SKILL);
-        _player.SetPoint(EPoint.SKILL, points);
+        // every point the levels gave (one a level, from the first): the spent ones come back with the ones still free
+        _player.SetPoint(EPoint.SKILL, Math.Max(_player.GetPoint(EPoint.LEVEL), 1) - 1);
 
         ResetSkills();
     }

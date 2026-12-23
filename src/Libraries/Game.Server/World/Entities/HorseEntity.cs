@@ -89,7 +89,7 @@ public sealed class HorseEntity : Entity
             Argument = (byte)CharacterMovementType.WAIT,
             PositionX = TargetPositionX,
             PositionY = TargetPositionY,
-            Time = (uint)((Map as Map)!.Clock.ElapsedAt(startAt).TotalMilliseconds),
+            Time = ServerClock.WireMilliseconds((Map as Map)!.Clock.ElapsedAt(startAt)),
             Duration = MovementDuration
         };
         foreach (var entity in NearbyEntities)
