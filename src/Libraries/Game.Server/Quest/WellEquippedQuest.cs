@@ -48,7 +48,7 @@ public sealed class WellEquippedQuest(QuestState state, IPlayerEntity player, II
 
     private Task BoughtAsync()
     {
-        State.TryTransition("buy", "helmet");
+        if (State.TryTransition("buy", "helmet")) Player.SendChatInfo(Say("shop.bought")); // nothing else tells him where to go next
         return Task.CompletedTask;
     }
 
@@ -112,7 +112,9 @@ public sealed class WellEquippedQuest(QuestState state, IPlayerEntity player, II
     {
         Line("armor.1");
         Line("armor.2");
-        Line("armor.3", items.GetItem(Helmet)?.Name ?? "");
+        // the name of the item in the player's alphabet (the table's own name can be in another one: it would show as ???)
+        var proto = items.GetItem(Helmet);
+        Line("armor.3", proto is null ? "" : proto.TranslatedName.Length > 0 ? proto.TranslatedName : proto.Name);
         for (var i = 4; i <= 6; i++) Line($"armor.{i}");
     }
 }
