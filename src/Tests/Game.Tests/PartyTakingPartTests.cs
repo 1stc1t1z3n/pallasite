@@ -1,3 +1,4 @@
+#pragma warning disable CA5394 // a seeded, repeatable simulation: not security
 using AwesomeAssertions;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types.Combat;
@@ -169,6 +170,73 @@ public class PartyTakingPartTests
         killer.TookPart();
         Sharing(world);
         told().Should().BeGreaterThan(first, "told again after taking part in between");
+    }
+
+    [Fact]
+    public void ChangingMap_AndLeavingTheGame_ForgetWhatWasDone()
+    {
+        using var world = Party();
+        var (a, b) = (world.Players[1], world.Players[2]);
+        a.TookPart();
+        b.TookPart();
+
+        a.EnterAt(null);
+        b.Disconnect();
+
+        a.IsTakingPart.Should().BeFalse("a new map");
+        b.IsTakingPart.Should().BeFalse("a logout");
+    }
+
+    [Fact]
+    public void AMemberWhoStoodStill_IsToldOnceInTwoMinutes_AndNotAgainByTheNextKill()
+    {
+        using var world = Party();
+        world.Connections[1].Packets = [];
+        foreach (var p in world.Players) p.TookPart();
+        world.Tick(121_000); // two minutes and a second on a false clock
+        world.Players[0].TookPart(); // only the killer fights on
+
+        Sharing(world).Should().Be(1);
+        var first = world.Connections[1].Packets!.Count;
+        Sharing(world);
+        Sharing(world);
+
+        first.Should().BeGreaterThan(0);
+        world.Connections[1].Packets!.Count.Should().Be(first);
+    }
+
+    [Fact]
+    public void WhoIsTakingPart_FollowsTheLatestEnd_OverARandomListOfActsAndWaits()
+    {
+        var random = new Random(68);
+        for (var round = 0; round < 50; round++)
+        {
+            using var world = Party(1);
+            var p = world.Players[0];
+            double now = 0, until = double.NegativeInfinity;
+            for (var step = 0; step < 40; step++)
+            {
+                switch (random.Next(3))
+                {
+                    case 0:
+                        p.TookPart();
+                        until = Math.Max(until, now + 120_000);
+                        break;
+                    case 1:
+                        var s = random.Next(0, 2000);
+                        p.TookPartByBlessing(s);
+                        until = Math.Max(until, now + Math.Clamp(s, 120, 300) * 1000);
+                        break;
+                    default:
+                        var ms = random.Next(1, 150_000);
+                        world.Tick(ms);
+                        now += ms;
+                        break;
+                }
+
+                p.IsTakingPart.Should().Be(now <= until, $"round {round} step {step}");
+            }
+        }
     }
 
     [Fact]

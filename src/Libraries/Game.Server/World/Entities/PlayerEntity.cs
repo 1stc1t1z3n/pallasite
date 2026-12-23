@@ -845,8 +845,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _toldNotTakingPart = false;
     }
 
-    /// <summary>For tests: has done nothing for a long time</summary>
-    internal void ForgetTakingPart() => _takesPartUntil = TimeSpan.MinValue;
+    /// <summary>Changing map and leaving the game forget it (dying does not)</summary>
+    internal void ForgetTakingPart()
+    {
+        _takesPartUntil = TimeSpan.MinValue;
+        _toldNotTakingPart = false;
+    }
 
     /// <summary>A blessing on another member counts for its duration, at least the usual time and at most the longest one</summary>
     internal void TookPartByBlessing(int durationSeconds) =>
@@ -4176,6 +4180,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void Disconnect()
     {
+        ForgetTakingPart();
         Inventory.OnSlotChanged -= Inventory_OnSlotChanged;
         Connection.Close();
     }

@@ -58,7 +58,6 @@ public sealed class PartyExperienceTests
         var (killer, friend, lead, guest) = await PartyOfTwoAsync(server, "Parado", ct);
         await using var _ = killer;
         await using var __ = friend;
-        await server.OnTheTickAsync(() => guest.ForgetTakingPart());
         var dog = server.SpawnMonster(TestServer.WildDog, lead.PositionX + 100, lead.PositionY);
         await killer.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
 
