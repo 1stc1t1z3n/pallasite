@@ -888,13 +888,9 @@ public abstract partial class Entity : IEntity
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
-        if (this is PlayerEntity hurt) hurt.SendVitals(); // the ones who target him and his party
-        else
+        foreach (var playerEntity in TargetedBy)
         {
-            foreach (var playerEntity in TargetedBy)
-            {
-                playerEntity.SendTarget();
-            }
+            playerEntity.SendTarget();
         }
 
         if (Health <= 0)

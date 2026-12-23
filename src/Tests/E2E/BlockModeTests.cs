@@ -145,4 +145,34 @@ public sealed class BlockModeTests(TestServer server) : IClassFixture<TestServer
         var update = await a.WaitForAsync<PartyUpdate>(p => p.Pid == pb.Player.Id && p.PercentHp is > 40 and < 60, Timeout, ct);
         update.PercentHp.Should().BeInRange(49, 51);
     }
+
+    /// <summary>Thirty changes of the life in a second: the party's list gets two updates a second at most (the tick sends it, not the hits)</summary>
+    [Fact]
+    public async Task PartyList_IsNotSentForEachHitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, b, pa, pb) = await PairAsync("HitGrupo1", "HitGrupo2", 0, ct);
+        await using var _ = a;
+        await using var __ = b;
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+        await a.SyncAsync(ct);
+        await Task.Delay(700, ct); // the update of the join is behind
+        var before = a.PacketLog.Count(e => !e.Sent && e.Packet is PartyUpdate u && u.Pid == pb.Player.Id);
+        var life = pb.Health;
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 30; i++)
+        {
+            await server.OnTheTickAsync(() => pb.Health -= pb.GetPoint(EPoint.MAX_HP) / 100); // a hit moves the life like this: the tick sends it
+            await Task.Delay(30, ct);
+        }
+
+        await a.SyncAsync(ct);
+        pb.Health.Should().BeLessThan(life, "the hits landed");
+        var sent = a.PacketLog.Count(e => !e.Sent && e.Packet is PartyUpdate u && u.Pid == pb.Player.Id) - before;
+        sent.Should().BeInRange(1, (int)(clock.Elapsed.TotalSeconds * 2) + 1, "twice a second at most, not thirty");
+    }
 }

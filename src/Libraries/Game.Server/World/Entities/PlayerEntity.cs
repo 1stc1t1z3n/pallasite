@@ -101,15 +101,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (HealthPercentage == _percentSent) return;
         if (_percentSentAt is { } at && ctx.ElapsedSince(at) < VitalsInterval) return;
-        SendVitals();
         _percentSentAt = ctx.Timestamp;
+        SendVitals();
     }
 
-    /// <summary>Tells the ones who have this player as target, and his party, the life as it is now (a hit does it at once; the tick then sends nothing for the same value)</summary>
-    internal void SendVitals()
+    /// <summary>Tells the ones who have this player as target, and his party, the life as it is now. Only the tick calls it (a hit tells the targets alone, as it always did: the party would get a packet for each hit of a crowd)</summary>
+    private void SendVitals()
     {
         var percent = _percentSent = HealthPercentage;
-        _percentSentAt = null; // a hit is not held back, and the next change is not either
         foreach (var viewer in TargetedBy) viewer.SendTarget();
         var members = Party?.Members;
         if (members is null) return;
