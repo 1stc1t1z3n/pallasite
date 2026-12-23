@@ -139,6 +139,14 @@ public sealed class ContentCheckTests : IDisposable
         public int A { get; set; }
     }
 
+    internal interface IThing;
+
+    internal readonly record struct Pair(int A);
+
+    internal sealed record WithInterface(IThing? Thing = null);
+
+    internal sealed record WithStruct(Pair Thing = default);
+
     internal sealed record WithClass(NotARecord? Thing = null);
 
     /// <summary>A folder that is a link to somewhere else: a symbolic link, or on Windows a junction (which needs no elevation)</summary>
@@ -213,6 +221,15 @@ public sealed class ContentCheckTests : IDisposable
     }
 
     [Fact]
+    public void ACutNeverSplitsASurrogatePair()
+    {
+        var text = "ab" + char.ConvertFromUtf32(0x1F600) + "cd"; // the pair is the 3rd and 4th units
+        ContentText.Clean(text, 3).Should().Be("ab");
+        ContentText.Clean(text, 4).Should().Be("ab" + char.ConvertFromUtf32(0x1F600));
+        ContentText.HasBad(ContentText.Clean(text, 3)).Should().BeFalse();
+    }
+
+    [Fact]
     public void ADictionaryHasItsValuesWalked_AndAClassItCannotReadFailsClosed()
     {
         var node = JsonNode.Parse("""{ "set": { "anything": { "count": 1, "extra": 2 } } }""")!;
@@ -222,6 +239,10 @@ public sealed class ContentCheckTests : IDisposable
 
         var thing = () => ContentShape.Strip(JsonNode.Parse("""{ "thing": { "a": 1 } }""")!, typeof(WithClass), "q.json", new ContentReport());
         thing.Should().Throw<InvalidOperationException>();
+        var asInterface = () => ContentShape.Strip(JsonNode.Parse("""{ "thing": { "a": 1 } }""")!, typeof(WithInterface), "q.json", new ContentReport());
+        asInterface.Should().Throw<InvalidOperationException>();
+        var asStruct = () => ContentShape.Strip(JsonNode.Parse("""{ "thing": { "a": 1 } }""")!, typeof(WithStruct), "q.json", new ContentReport());
+        asStruct.Should().Throw<InvalidOperationException>();
     }
 
     [Fact]

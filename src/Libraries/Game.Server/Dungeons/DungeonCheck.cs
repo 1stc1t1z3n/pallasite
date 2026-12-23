@@ -70,29 +70,7 @@ internal static class DungeonCheck
 public static class ContentCommands
 {
     /// <summary>Null when <paramref name="args"/> is not a check; else the exit code, with the JSON written to <paramref name="output"/></summary>
-    public static int? TryRun(string[] args, TextWriter? output = null)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-        var at = Array.IndexOf(args, "--check-dungeons");
-        if (at < 0) return null;
-        output ??= Console.Out;
-        var report = new ContentReport();
-        if (at + 1 >= args.Length)
-        {
-            report.Error("", "", ContentCodes.FileUnreadable, "--check-dungeons needs a file or a folder");
-        }
-        else
-        {
-            var path = Path.GetFullPath(args[at + 1]);
-            var root = Directory.Exists(path) ? path : Path.GetDirectoryName(path)!;
-            var paths = Directory.Exists(path) ? ContentFiles.List(path, ".json", report) : [path];
-            var files = new List<(string, byte[])>();
-            foreach (var p in paths)
-                if (ContentFiles.Read(root, p, DungeonCheck.MaxBytes, report) is { } bytes) files.Add((Path.GetFileName(p), bytes));
-            DungeonCheck.Run(files, new DungeonLimits(), report);
-        }
-
-        output.WriteLine(report.ToJson());
-        return report.ExitCode;
-    }
+    public static int? TryRun(string[] args, TextWriter? output = null) =>
+        ContentCommand.Run(args, "--check-dungeons", ".json", DungeonCheck.MaxBytes,
+            (files, report) => DungeonCheck.Run(files, new DungeonLimits(), report), output);
 }
