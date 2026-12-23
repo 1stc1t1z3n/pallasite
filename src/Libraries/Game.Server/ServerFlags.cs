@@ -19,8 +19,18 @@ internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue?
 
     public async Task LoadAsync(CancellationToken token = default)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var saved = await scope.ServiceProvider.GetRequiredService<IGameFlagRepository>().GetAllAsync(token);
+        Dictionary<string, long> saved;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            saved = await scope.ServiceProvider.GetRequiredService<IGameFlagRepository>().GetAllAsync(token);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // a server that starts without them would count from zero and show wrong numbers (a bell rung 40 times, shown as 0): it does not start
+            throw new FatalLoadException($"the server flags could not be read from the database ({e.GetType().Name}: {e.Message}); run the migrations and check Database:ConnectionString");
+        }
+
         _values.Clear();
         foreach (var (name, value) in saved) _values[name] = value;
     }
