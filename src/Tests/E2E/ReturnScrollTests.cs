@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
@@ -170,6 +170,42 @@ public sealed class ReturnScrollTests
     }
 
     [Fact]
+    public async Task AMapThatCannotBeEntered_RefusesTheReturn_AndTheScrollAndItsMarkStayAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { RemoteMaps = ["remote_a"] };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("fechado", "Fechado", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Fechado");
+        // a mark on a map of another process: nobody serves it here, so there is no journey
+        int[] mark = [PlayerEntity.ScrollMarkSign, 819200 + 1_000, 896000 + 1_000];
+        var scroll = await server.GiveItemAsync(player, TestServer.ReturnScroll, i => i.Sockets = [.. mark]);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ReturnScroll, HeadlessClient.DefaultTimeout, ct);
+        var use = new ItemUse { Window = scroll.Window, Position = (ushort)scroll.Position };
+
+        await bot.SendAsync(use, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Travel.CannotTravel.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await AssertKeptAsync(server, player, mark);
+
+        // and the same map closed after the mark
+        server.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Maps.Closed.Add("remote_a");
+        await bot.SendAsync(use, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Travel.MapClosed.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await AssertKeptAsync(server, player, mark);
+    }
+
+    private static async Task AssertKeptAsync(TestServer server, PlayerEntity player, int[] mark)
+    {
+        var after = (Scrolls: 0, Sockets: new int[3], Warping: true);
+        await server.OnTheTickAsync(() => after = (player.Inventory.Items.Count(i => i.ItemId == TestServer.ReturnScroll),
+            (int[])player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Clone(), player.WarpTo is not null));
+        after.Scrolls.Should().Be(1, "not used up");
+        after.Sockets.Should().Equal(mark, "the mark is kept");
+        after.Warping.Should().BeFalse("no journey began");
+    }
+
+    [Fact]
     public async Task AStack_SplitsOneOffToMark_AndEveryScrollHasItsOwnMarkAsync()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -211,14 +247,18 @@ public sealed class ReturnScrollTests
         await using var _b = bot;
         var player = (PlayerEntity)server.Player("Forjado");
 
-        // sockets a table or a client could put there: without the sign it is a plain scroll, and the use marks it
+        // sockets a table or a client could put there: without the sign they are no mark, and they are not written over: told, and nothing changes
         var plain = await GiveAsync(server, bot, player, i => i.Sockets = [1, 7, 7], ct);
         await UseAsync(bot, plain, ct);
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Items.ScrollCannotMark.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        var kept = new int[3];
+        await server.OnTheTickAsync(() => kept = (int[])player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Clone());
+        kept.Should().Equal(1, 7, 7);
+
+        // a clean scroll takes a mark
+        var clean = await server.GiveItemAsync(player, TestServer.ReturnScroll);
+        await bot.SendAsync(new ItemUse { Window = clean.Window, Position = (ushort)clean.Position }, ct);
         await WaitMarkedAsync(server, player, 1, ct);
-        var marked = new int[3];
-        await server.OnTheTickAsync(() => marked = (int[])player.Inventory.Items.Single(PlayerEntity.IsMarked).Sockets.Clone());
-        marked[0].Should().Be(PlayerEntity.ScrollMarkSign);
-        marked[1].Should().NotBe(7);
 
         // a mark whose place is on no map of this world: told, cleared, the scroll stays
         var gone = await server.GiveItemAsync(player, TestServer.ReturnScroll, i => i.Sockets = [PlayerEntity.ScrollMarkSign, 2_000_000_000, 2_000_000_000]);
@@ -226,6 +266,6 @@ public sealed class ReturnScrollTests
         await bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Items.ScrollMarkGone.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         var left = (Marked: 0, Scrolls: 0);
         await server.OnTheTickAsync(() => left = (player.Inventory.Items.Count(PlayerEntity.IsMarked), player.Inventory.Items.Count(i => i.ItemId == TestServer.ReturnScroll)));
-        left.Should().Be((1, 2), "only the one marked above is still marked; the other is plain again, and nothing was used up");
+        left.Should().Be((1, 3), "only the clean one is marked; the cleared one is plain again, the forged one is as it was, and nothing was used up");
     }
 }

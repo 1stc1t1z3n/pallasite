@@ -31,6 +31,10 @@ public static partial class Texts
             "O pergaminho não funciona aqui.",
             "The scroll does not work here.");
 
+        public static readonly Text ScrollCannotMark = new("items.scroll-cannot-mark",
+            "Este pergaminho não pode ser marcado.",
+            "This scroll cannot be marked.");
+
         public static readonly Text ScrollMarked = new("items.scroll-marked",
             "Marcaste este lugar no pergaminho. Usa-o outra vez para voltar.",
             "You marked this place on the scroll. Use it again to come back.");

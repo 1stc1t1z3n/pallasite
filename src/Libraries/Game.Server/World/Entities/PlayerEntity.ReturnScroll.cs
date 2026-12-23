@@ -25,9 +25,16 @@ public partial class PlayerEntity
     {
         ArgumentNullException.ThrowIfNull(scroll);
         _simulation?.AssertTick();
-        if (CopyPlace is not null || InRound || Map is not { } here || !MayEnter(here.Name) || _onlyCopied?.IsOnlyCopied(here.Name) == true)
+        if (CopyPlace is not null || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch || Map is not { } here || !MayEnter(here.Name) || _onlyCopied?.IsOnlyCopied(here.Name) == true)
         {
             this.SendText(Texts.Items.ScrollNotHere);
+            return;
+        }
+
+        // a scroll with a time limit keeps its end or its duration in sockets 0 and 1, and a scroll with sockets of another kind keeps them: neither is written over
+        if (HasTimeLimit(scroll) || (scroll.Sockets.Any(s => s != 0) && !IsMarked(scroll)))
+        {
+            this.SendText(Texts.Items.ScrollCannotMark);
             return;
         }
 
@@ -38,11 +45,25 @@ public partial class PlayerEntity
         }
 
         var (x, y) = (scroll.Sockets[1], scroll.Sockets[2]);
-        if (_world.GetMapAt((uint)x, (uint)y) is null)
+        var destination = _world.GetMapAt((uint)x, (uint)y);
+        if (destination is null)
         {
             // a map that is gone: told, and the scroll is unmarked, so the next use marks again
             await RefineAsync([], scroll, 0, false, 0, (new int[ItemInstance.SOCKET_COUNT], scroll.Attributes));
             this.SendText(Texts.Items.ScrollMarkGone);
+            return;
+        }
+
+        // the questions about the place come before the scroll is used up: nothing goes without a journey
+        if (WhyNotEnter(destination.Name) is { } closed)
+        {
+            this.SendText(closed.Text, closed.Argument);
+            return;
+        }
+
+        if (WhyNotArrive(destination) is { } nobody)
+        {
+            this.SendText(nobody);
             return;
         }
 
@@ -59,6 +80,10 @@ public partial class PlayerEntity
 
         TryTravel(x, y, afterFight: true);
     }
+
+    private bool HasTimeLimit(ItemInstance scroll) =>
+        _itemManager.GetItem(scroll.ItemId) is { } proto &&
+        proto.Limits.Any(l => (ELimitType)l.Type is ELimitType.REAL_TIME or ELimitType.REAL_TIME_START_FIRST_USE or ELimitType.TIMER_BASED_ON_WEAR);
 
     private async Task MarkScrollAsync(ItemInstance scroll)
     {
