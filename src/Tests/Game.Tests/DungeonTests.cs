@@ -301,7 +301,7 @@ public sealed class DungeonTests : IDisposable
         _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Portals.WarpSeconds = 0;
         var (player, _) = NewPlayer();
         player.Restart = player.Restart with { Town = (70_000, 70_000) };
-        player.Dead = true;
+        player.Die();
 
         player.Revive(true);
 
