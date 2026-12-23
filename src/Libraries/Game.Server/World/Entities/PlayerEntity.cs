@@ -420,6 +420,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
         _onlyCopied = _scope.ServiceProvider.GetService<IOnlyCopied>();
         _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+        _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
@@ -951,12 +952,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The way into a copy: the warp to its entry. The place was given before, and the saves already write the exit</summary>
     internal void EnterCopy(int x, int y) => Warp(x, y, entering: true);
 
-    private void Warp(int x, int y, bool entering)
+    /// <summary>A staff summons (<c>/tphere</c>): he goes where the staff is, a map that is not open as well. Only that command calls it</summary>
+    internal void Summon(int x, int y) => Warp(x, y, entering: false, trusted: true);
+
+    /// <param name="x">Where to</param>
+    /// <param name="y">Where to</param>
+    /// <param name="entering">The way into a copy: no map is refused, the server's own</param>
+    /// <param name="trusted">The server's own way (the exit of a copy, a staff summons): a map that is not open does not refuse it</param>
+    private void Warp(int x, int y, bool entering, bool trusted = false)
     {
         // S1-60: the position is the tick's, and the tick never waits for the session key nor the database
         if (QueuesForTheTick && !_simulation!.IsCurrent)
         {
-            _simulation.Posted.Enqueue(() => Warp(x, y, entering));
+            _simulation.Posted.Enqueue(() => Warp(x, y, entering, trusted));
             return;
         }
 
@@ -976,6 +984,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             // there is nowhere to send the player: it stays where it is, and nothing of it changes
             _logger.LogWarning("Warp of {Name} to {X}|{Y} refused: no core has a map there (yet)", Name, x, y);
             this.SendText(Texts.Travel.CannotTravel);
+            return;
+        }
+
+        // a map that is not open (Game:Maps:Closed): any way in ends here, as the base map of a dungeon below. The copy of one is entered as the server does (entering)
+        if (!entering && !trusted && _world.GetMapAt((uint)x, (uint)y) is { } closed && !MayEnter(closed.Name))
+        {
+            this.SendText(Texts.Travel.MapClosed);
             return;
         }
 
@@ -2882,7 +2897,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void LeaveToExit()
     {
         if (CopyPlace is not { } place || LeftTheGame || WarpTo is not null) return;
-        Warp(place.Exit.X, place.Exit.Y);
+        var (x, y) = place.Exit;
+        // an exit on a map that is not open would keep him in the copy: he goes to the start of his kingdom
+        if (_world.GetMapAt((uint)x, (uint)y) is { } exitMap && !MayEnter(exitMap.Name) &&
+            _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(Empire, out var start) == true)
+            (x, y) = ((int)start.X, (int)start.Y);
+        Warp(x, y, entering: false, trusted: true);
         if (WarpTo is null) Connection.Close();
     }
 

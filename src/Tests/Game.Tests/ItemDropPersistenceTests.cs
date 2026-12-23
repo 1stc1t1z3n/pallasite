@@ -233,6 +233,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         _player.Dispose();
         if (_other is not null) _other.Dispose();
         _characterB?.Dispose();
+        _market?.Dispose();
         await _db.DisposeAsync();
         await _scope.DisposeAsync();
         if (_coreB is not null) await _coreB.DisposeDrainedAsync();

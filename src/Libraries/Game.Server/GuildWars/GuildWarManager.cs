@@ -17,6 +17,9 @@ public interface IGuildWarRules
     /// <summary>The two players belong to guilds that fight a running war with each other</summary>
     bool AreEnemies(IPlayerEntity a, IPlayerEntity b);
 
+    /// <summary>The player's guild fights a running war with any guild</summary>
+    bool InWar(IPlayerEntity player);
+
     /// <summary>
     /// A player killed another one: if their guilds fight a running war, the killer's guild scores the victim's level.
     /// <c>true</c> when it was a war kill (which costs no alignment).
@@ -252,6 +255,20 @@ internal sealed partial class GuildWarManager(ILogger<GuildWarManager> logger, I
         foreach (var (x, y, ends) in pairs)
         {
             if (now < ends && ((x == ga && y == gb) || (x == gb && y == ga))) return true; // never after EndsAt
+        }
+
+        return false;
+    }
+
+    public bool InWar(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var pairs = _running;
+        if (pairs.Length == 0 || player.Player.GuildId is not { } guild) return false;
+        var now = Now.Ticks;
+        foreach (var (x, y, ends) in pairs)
+        {
+            if (now < ends && (x == guild || y == guild)) return true;
         }
 
         return false;

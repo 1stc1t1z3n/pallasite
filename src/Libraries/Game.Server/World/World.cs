@@ -156,6 +156,12 @@ public partial class World : IWorld
                 _logger.LogWarning("Game:Portals:MinLevel has {Map}, and this server has no map with that name", name);
         }
 
+        foreach (var name in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps.Closed ?? [])
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
+        }
+
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
         {
@@ -553,6 +559,26 @@ public partial class World : IWorld
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,
                 e.PositionY);
             return;
+        }
+
+        if (e is PlayerEntity { LeftTheGame: false } early && place is null && !early.MayEnter(map.Name))
+        {
+            // saved on a map that is not open: he logs in where a new character of his kingdom starts, or not at all
+            if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(early.Empire, out var town) == true &&
+                GetMapAt(town.X, town.Y) is { } home && early.MayEnter(home.Name))
+            {
+                early.PositionX = (int)town.X;
+                early.PositionY = (int)town.Y;
+                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which is not open: he logs in at the start of his kingdom", early.Name, map.Name);
+                map = home;
+            }
+            else
+            {
+                _logger.LogWarning("Player {PlayerName} was saved on {Map}, which is not open, and it has no town to send him to: not spawned", early.Name, map.Name);
+                early.LeftTheGame = true;
+                early.Disconnect();
+                return;
+            }
         }
 
         if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))

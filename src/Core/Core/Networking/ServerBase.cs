@@ -268,6 +268,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
     /// </summary>
     protected void StartListening()
     {
+        if (_stoppingToken.IsCancellationRequested) return; // stopped while it loaded: the port stays closed
         Listener.Start();
         _ = new AcceptLoop(Listener.AcceptTcpClientAsync, OnClientAccepted, _logger).RunAsync(_stoppingToken.Token);
         _listening.TrySetResult();
@@ -279,6 +280,7 @@ public abstract class ServerBase<T> : BackgroundService, IServerBase
     public async override Task StopAsync(CancellationToken cancellationToken)
     {
         await _stoppingToken.CancelAsync();
+        Listener.Stop(); // the port closes now, not when the process ends: no connection waits in its queue
         await base.StopAsync(cancellationToken);
 
         // Every open connection saves its player in OnCloseAsync: wait for those saves here, before the host stops

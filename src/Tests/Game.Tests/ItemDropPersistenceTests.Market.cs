@@ -44,8 +44,10 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold = gold;
         await _db.Players.Where(x => x.Id == PLAYER_ID)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time,
+#pragma warning disable CA2000
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time, new MarketIndex(_itemManager, _time),
             NullLogger<MarketService>.Instance);
+#pragma warning restore CA2000
     }
 
     private readonly ContextSpy _contexts = new();
@@ -139,8 +141,10 @@ public partial class ItemDropPersistenceTests
         var first = await BagItemAsync(MARKET_OK);
         var second = await BagItemAsync(MARKET_OK);
         var third = await BagItemAsync(MARKET_OK);
+#pragma warning disable CA2000
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0, MaxListingsPerDay = 2 } }), _itemManager, _world,
-            _time, NullLogger<MarketService>.Instance);
+            _time, new MarketIndex(_itemManager, _time), NullLogger<MarketService>.Instance);
+#pragma warning restore CA2000
 
         await SellAsync(first, 1_000);
         await SellAsync(second, 1_000);

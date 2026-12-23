@@ -21,6 +21,7 @@ internal sealed class ProbePeriodAttribute(int calls) : Attribute
 /// <c>.github/bench/measure.py</c>, say more than one long run. For the time and the memory of one build use BenchmarkDotNet.
 /// <code>
 /// probe list                          every case
+/// probe find &lt;part of a name&gt;...         that each part names a case (CI, for the default of the workflow)
 /// probe plan &lt;file&gt; &lt;part of a name&gt;...  how many calls each case needs, for every run to do the same
 /// probe run &lt;plan&gt; &lt;results&gt;            measures them
 /// </code>
@@ -36,7 +37,7 @@ internal static class Probe
         public int Period => Method.GetCustomAttribute<ProbePeriodAttribute>()?.Calls ?? 1;
     }
 
-    public static int Run(string[] args)
+    public static async Task<int> RunAsync(string[] args)
     {
         switch (args)
         {
@@ -44,52 +45,69 @@ internal static class Probe
                 foreach (var one in Cases()) Console.WriteLine(one.Name);
                 return 0;
 
+            case ["find", .. { Length: > 0 } wanted]:
+                return Choose(wanted) is null ? 1 : 0;
+
             case ["plan", var file, .. { Length: > 0 } wanted]:
-                var chosen = new List<Case>();
-                foreach (var part in wanted)
-                {
-                    var found = Cases().Where(x => x.Name.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
-                    if (found.Count == 0)
-                    {
-                        Console.Error.WriteLine($"No case has '{part}' in its name. The cases:\n{string.Join('\n', Cases().Select(x => x.Name))}");
-                        return 1;
-                    }
-
-                    chosen.AddRange(found.Where(x => chosen.All(y => y.Name != x.Name)));
-                }
-
-                File.WriteAllLines(file, chosen.Select(Plan));
+                if (Choose(wanted) is not { } chosen) return 1;
+                var lines = new List<string>();
+                foreach (var one in chosen) lines.Add(await PlanAsync(one));
+                await File.WriteAllLinesAsync(file, lines);
                 return 0;
 
             case ["run", var plan, var results]:
-                OpenCounter();
                 var cases = Cases().ToDictionary(x => x.Name);
-                var lines = new List<string>();
-                foreach (var line in File.ReadLines(plan))
+                var measured = new List<string>();
+                await foreach (var line in File.ReadLinesAsync(plan))
                 {
                     var parts = line.Split(';');
-                    if (cases.TryGetValue(parts[0], out var one))
+                    if (!cases.TryGetValue(parts[0], out var one))
                     {
-                        lines.Add(Measure(one, int.Parse(parts[1], CultureInfo.InvariantCulture), int.Parse(parts[2], CultureInfo.InvariantCulture)));
+                        // a case of the plan that this build does not have: never a table without it
+                        await Console.Error.WriteLineAsync($"This build has no case '{parts[0]}'");
+                        return 1;
                     }
+
+                    measured.Add(await MeasureAsync(one, int.Parse(parts[1], CultureInfo.InvariantCulture), int.Parse(parts[2], CultureInfo.InvariantCulture)));
                 }
 
-                File.WriteAllLines(results, lines); // not the output: the log of the server is in it
+                await File.WriteAllLinesAsync(results, measured); // not the output: the log of the server is in it
                 return 0;
 
             default:
-                Console.Error.WriteLine("probe list | probe plan <file> <part of a name>... | probe run <plan> <results>");
+                await Console.Error.WriteLineAsync("probe list | probe find <part of a name>... | probe plan <file> <part of a name>... | probe run <plan> <results>");
                 return 2;
         }
     }
 
-    /// <summary>Every benchmark, with each value of its parameters. Not the asynchronous ones: they work on other threads too</summary>
+    /// <summary>The cases of every part of a name, once each; null, and every part that names none with the list of the cases, if one does not</summary>
+    private static List<Case>? Choose(string[] wanted)
+    {
+        var all = Cases().ToList();
+        var chosen = new List<Case>();
+        var missing = new List<string>();
+        foreach (var part in wanted)
+        {
+            var found = all.Where(x => x.Name.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found.Count == 0) missing.Add(part);
+            chosen.AddRange(found.Where(x => chosen.All(y => y.Name != x.Name)));
+        }
+
+        if (missing.Count == 0) return chosen;
+        Console.Error.WriteLine($"No case has {string.Join(", ", missing.Select(x => $"'{x}'"))} in its name. The cases:\n{string.Join('\n', all.Select(x => x.Name))}");
+        return null;
+    }
+
+    /// <summary>
+    /// Every benchmark, with each value of its parameters. Not those that return a task: they work on other threads too (a socket, a
+    /// reader), and only this one is measured. A set-up or a clean-up that returns a task is awaited, outside what is measured.
+    /// </summary>
     private static IEnumerable<Case> Cases()
     {
         foreach (var type in typeof(Probe).Assembly.GetTypes().OrderBy(x => x.Name, StringComparer.Ordinal))
         {
             var methods = type.GetMethods().Where(x => x.IsDefined(typeof(BenchmarkAttribute))).ToArray();
-            if (methods.Length == 0 || type.GetMethods().Any(x => x.IsDefined(typeof(GlobalSetupAttribute)) && ReturnsATask(x))) continue;
+            if (methods.Length == 0) continue;
 
             IEnumerable<(MemberInfo Member, object? Value)[]> parameters = [[]];
             foreach (var member in type.GetMembers())
@@ -122,7 +140,7 @@ internal static class Probe
     }
 
     /// <summary>The benchmark set up, and a call of it</summary>
-    private static (object Instance, Action Call) Prepare(Case one)
+    private static async Task<(object Instance, Action Call)> PrepareAsync(Case one)
     {
         var instance = Activator.CreateInstance(one.Type)!;
         foreach (var (member, value) in one.Parameters)
@@ -131,7 +149,7 @@ internal static class Probe
             else ((PropertyInfo)member).SetValue(instance, value);
         }
 
-        foreach (var setup in one.Type.GetMethods().Where(x => x.IsDefined(typeof(GlobalSetupAttribute)))) setup.Invoke(instance, null);
+        foreach (var setup in one.Type.GetMethods().Where(x => x.IsDefined(typeof(GlobalSetupAttribute)))) await InvokeAsync(setup, instance);
         if (one.Method.ReturnType == typeof(void)) return (instance, one.Method.CreateDelegate<Action>(instance));
         return (instance, (Action)typeof(Probe).GetMethod(nameof(Drop), BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(one.Method.ReturnType).Invoke(null, [one.Method.CreateDelegate(typeof(Func<>).MakeGenericType(one.Method.ReturnType), instance)])!);
@@ -139,15 +157,28 @@ internal static class Probe
 
     private static Action Drop<T>(Func<T> call) => () => GC.KeepAlive(call());
 
-    private static void End(object instance)
+    private static async Task EndAsync(object instance)
     {
-        foreach (var cleanup in instance.GetType().GetMethods().Where(x => x.IsDefined(typeof(GlobalCleanupAttribute)))) cleanup.Invoke(instance, null);
+        foreach (var cleanup in instance.GetType().GetMethods().Where(x => x.IsDefined(typeof(GlobalCleanupAttribute)))) await InvokeAsync(cleanup, instance);
         (instance as IDisposable)?.Dispose();
     }
 
-    private static string Plan(Case one)
+    private static async Task InvokeAsync(MethodInfo method, object instance)
     {
-        var (instance, call) = Prepare(one);
+        switch (method.Invoke(instance, null))
+        {
+            case Task task:
+                await task;
+                break;
+            case ValueTask task:
+                await task;
+                break;
+        }
+    }
+
+    private static async Task<string> PlanAsync(Case one)
+    {
+        var (instance, call) = await PrepareAsync(one);
         for (var until = Stopwatch.StartNew(); until.ElapsedMilliseconds < 300;) call();
 
         var (batch, took) = (one.Period, 0d);
@@ -160,19 +191,22 @@ internal static class Probe
             batch *= 2;
         }
 
-        End(instance);
+        await EndAsync(instance);
         return string.Create(CultureInfo.InvariantCulture, $"{one.Name};{batch};{(int)Math.Clamp(CaseNanoseconds / took, 20, 200)}");
     }
 
     /// <summary>The median batch, for one call</summary>
-    private static string Measure(Case one, int batch, int batches)
+    private static async Task<string> MeasureAsync(Case one, int batch, int batches)
     {
-        var (instance, call) = Prepare(one);
+        var (instance, call) = await PrepareAsync(one);
         for (var pass = 0; pass < 3; pass++)
         {
             for (var i = 0; i < batch * Math.Max(10, batches / 6); i++) call();
-            Thread.Sleep(250); // the compiler puts the final code in place
+            await Task.Delay(250); // the compiler puts the final code in place
         }
+
+        // from here to the end of the count, no await: one thread, the one whose clock and counter are read
+        OpenCounter();
 
         var (cpu, instructions) = (new double[batches], new double[batches]);
         for (var b = 0; b < batches; b++)
@@ -183,7 +217,8 @@ internal static class Probe
             cpu[b] = (Cpu() - time) / (double)batch;
         }
 
-        End(instance);
+        CloseCounter();
+        await EndAsync(instance);
         Array.Sort(cpu);
         Array.Sort(instructions);
         return string.Create(CultureInfo.InvariantCulture, $"{one.Name};{cpu[batches / 2]:F2};{instructions[batches / 2]:F2}");
@@ -207,7 +242,10 @@ internal static class Probe
 
     private static long Instructions() => _counter >= 0 && read(_counter, out var count, sizeof(long)) == sizeof(long) ? count : 0;
 
-    /// <summary>The counter of instructions of the processor, for this thread, without the kernel. Many virtual machines have none</summary>
+    /// <summary>
+    /// The counter of instructions of the processor, for this thread, without the kernel. Many virtual machines have none. Opened for each
+    /// case: after an awaited set-up the case may run on another thread
+    /// </summary>
     private static void OpenCounter()
     {
         if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64) return;
@@ -219,7 +257,13 @@ internal static class Probe
         _counter = (int)syscall(perfEventOpen, attributes, 0, -1, -1, 0);
         var before = Instructions();
         for (var i = 0; i < 100_000; i++) GC.KeepAlive(attributes);
-        if (Instructions() - before < 100_000) _counter = -1; // it opened, and does not count
+        if (Instructions() - before < 100_000) CloseCounter(); // it opened, and does not count
+    }
+
+    private static void CloseCounter()
+    {
+        if (_counter >= 0) _ = close(_counter);
+        _counter = -1;
     }
 
 #pragma warning disable CA5392, SYSLIB1054, IDE1006 // system libraries, by their own names
@@ -232,6 +276,7 @@ internal static class Probe
     [DllImport("libc")] private static extern int clock_gettime(int clock, out TimeSpec time);
     [DllImport("libc")] private static extern long syscall(long number, byte[] attributes, int process, int cpu, int group, ulong flags);
     [DllImport("libc")] private static extern nint read(int file, out long value, nint size);
+    [DllImport("libc")] private static extern int close(int file);
     [DllImport("kernel32")] private static extern bool QueryThreadCycleTime(nint thread, out ulong cycles);
     [DllImport("kernel32")] private static extern nint GetCurrentThread();
 #pragma warning restore CA5392, SYSLIB1054, IDE1006

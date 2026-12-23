@@ -212,10 +212,13 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
         }
         else return;
 
-        host.Announce(m, false);
         if (winner >= 0) m.AddWin(winner);
-        if (Math.Max(m.Wins[0], m.Wins[1]) >= _s.RoundsToWin || m.Round >= _s.MaxRounds) Finish(m, now);
-        else BeginCountdown(m, now);
+        if (Math.Max(m.Wins[0], m.Wins[1]) >= _s.RoundsToWin || m.Round >= _s.MaxRounds) Finish(m, now); // takes the opponents back
+        else
+        {
+            host.Announce(m, false);
+            BeginCountdown(m, now);
+        }
     }
 
     private bool Alive(Match m, int team)

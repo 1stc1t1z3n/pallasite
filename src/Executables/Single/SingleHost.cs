@@ -33,6 +33,7 @@ public static class SingleHost
         var hostBuilder = PallasiteHost.CreateBuilder(args);
         hostBuilder.Configuration.AddPallasiteDefaults();
         hostBuilder.Services.AddGameServices();
+        hostBuilder.Services.AddFeature<Pallasite.Features.Arena.ArenaFeature>(); // off until Features:arena:Enabled
         hostBuilder.Services.AddFeature<DailyEventFeature>(); // as in the Game executable
         hostBuilder.Services.AddAuthServices();
         hostBuilder.Services.AddHostedService<GameServer>();

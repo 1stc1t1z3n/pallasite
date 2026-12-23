@@ -68,6 +68,8 @@ public class GameOptions
 
     public PortalOptions Portals { get; set; } = new();
 
+    public MapsOptions Maps { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -715,6 +717,18 @@ public class SkillsOptions
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
 }
 
+/// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
+public class MapsOptions
+{
+    /// <summary>
+    /// The names of the maps that nobody but the staff enters: a portal answers that the map is not open yet and a teleporter does not offer it. A
+    /// character saved on one logs in at his town. Read at start; a name that no map has stops it
+    /// </summary>
+    public IList<string> Closed { get; set; } = [];
+
+    internal bool IsClosed(string map) => Closed.Contains(map, StringComparer.OrdinalIgnoreCase);
+}
+
 /// <summary>The portals between and inside the maps (CT-09)</summary>
 public class PortalOptions
 {
@@ -866,6 +880,19 @@ public class MarketOptions
 
     public const int MinHoldSeconds = 10;
     public const int MaxHoldSeconds = 300;
+    /// <summary>
+    /// What would switch a guard off by accident: a negative wait, a factor or a count of 0, a limit of 0 or less. A wait of 0 is allowed (a test or a
+    /// choice); a factor of 0 would warn at every price and a count of 0 at every sale.
+    /// </summary>
+    public bool GuardsAreValid => AttemptWaitMilliseconds >= 0 && PurchaseWaitSeconds >= 0 && CollectWaitSeconds >= 0 && SearchWaitSeconds >= 0 &&
+                                  SanctionWaitSeconds >= 1 && CoolingMinutes >= 0 && UsualPriceFactor >= 2 && RepeatedSalesWarning >= 1 &&
+                                  HoldsWithoutPurchase >= 1 && SearchesPerMinute >= 1 && SearchesPerHour >= 1 && PurchasesPerDay >= 1 && MaxYangPerDay >= 1 &&
+                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice && MaxPrice <= uint.MaxValue; // the window's packets carry a price in 32 bits
+
+    public static string GuardsError =>
+        "Game:Market: waits must not be negative, SanctionWaitSeconds at least 1, UsualPriceFactor at least 2, RepeatedSalesWarning, HoldsWithoutPurchase, the limits of searches, " +
+        "PurchasesPerDay, MaxYangPerDay and MaxHoldsOpen at least 1, and MaxPrice not below MinPrice (MinPrice at least 1)";
+
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
 
@@ -883,6 +910,18 @@ public class MarketOptions
 
     /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
     public int SanctionWaitSeconds { get; set; } = 5;
+
+    /// <summary>Searches of one account: one every <see cref="SearchWaitSeconds"/>, so many a minute and an hour (they guard time, not money)</summary>
+    public int SearchWaitSeconds { get; set; } = 2;
+
+    public int SearchesPerMinute { get; set; } = 20;
+
+    public int SearchesPerHour { get; set; } = 300;
+
+    /// <summary>Holds of one account in an hour that did not end in a purchase; then it cannot buy for <see cref="CoolingMinutes"/></summary>
+    public int HoldsWithoutPurchase { get; set; } = 5;
+
+    public int CoolingMinutes { get; set; } = 10;
 
     /// <summary>Seconds between two collections of one player (items or yang)</summary>
     public int CollectWaitSeconds { get; set; } = 2;

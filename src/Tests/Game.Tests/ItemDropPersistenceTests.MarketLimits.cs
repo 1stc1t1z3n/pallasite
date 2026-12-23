@@ -1,3 +1,4 @@
+#pragma warning disable CA2000 // the services built by hand in these tests live as long as the test
 using Pallasite.API;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -8,11 +9,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using Pallasite.API.Packets.Market;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Market;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.World.Entities;
 using Xunit;
 
 namespace Game.Tests;
@@ -214,8 +217,10 @@ public partial class ItemDropPersistenceTests
     public async Task AFailedAttempt_IsPacedInMemory_BeforeAnyDatabaseCall()
     {
         await MarketSceneAsync();
+#pragma warning disable CA2000
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 1000 } }), _itemManager, _world, _time,
-            NullLogger<MarketService>.Instance);
+            new MarketIndex(_itemManager, _time), NullLogger<MarketService>.Instance);
+#pragma warning restore CA2000
         await _market.BuyAsync(_player, 999_999, 1_000); // gone: a failed attempt
         _contexts.Clear();
 
@@ -330,8 +335,9 @@ public partial class ItemDropPersistenceTests
     public async Task ASanctionsServiceThatNeverAnswers_IsWaitedForOnlyItsTime()
     {
         await MarketSceneAsync();
+#pragma warning disable CA2000
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0, SanctionWaitSeconds = 1 } }),
-            _itemManager, _world, _time, NullLogger<MarketService>.Instance);
+            _itemManager, _world, _time, new MarketIndex(_itemManager, _time), NullLogger<MarketService>.Instance);
         using var buyer = await BuyerAsync();
         var listing = await ListedAsync(1_000_000);
         _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
@@ -386,7 +392,7 @@ public partial class ItemDropPersistenceTests
         tickThread.Start();
         tickEntered.Wait(TestContext.Current.CancellationToken);
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time,
-            NullLogger<MarketService>.Instance, commands, tick);
+            new MarketIndex(_itemManager, _time), NullLogger<MarketService>.Instance, commands, tick);
         var item = await BagItemAsync(MARKET_OK);
 
         await SellAsync(item, 1_000); // far below
@@ -412,5 +418,163 @@ public partial class ItemDropPersistenceTests
         var pairs = await repo.PairsAsync(STORAGE_ACCOUNT, _time.GetUtcNow().UtcDateTime.AddDays(-1), 5);
 
         pairs.Select(x => (x.Other, x.Count, x.Yang)).Should().Equal((BUYER_ACCOUNT, 3, 3_000L), (other, 1, 500L));
+    }
+
+    // ---- the window (ME5): one reply for every request, with a code
+
+    private static ushort LastReplyCode(PlayerEntity who, uint request) =>
+        SentTo<MarketReply>(who).Last(x => x.Request == request).Code;
+
+    [Fact]
+    public async Task TheWindow_EveryRequest_GetsOneReply_WithItsCode()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var item = await BagItemAsync(MARKET_OK);
+
+        await _market.ActAsync(_player, new MarketAct { Request = 1, Kind = (byte)MarketActKind.Sell, Cell = (ushort)item.Position, Price = 1_000, Days = 1 });
+        LastReplyCode(_player, 1).Should().Be((ushort)MarketCode.Listed);
+        var number = (await ListingsAsync()).Single().Number;
+
+        await _market.ActAsync(buyer, new MarketAct { Request = 2, Kind = (byte)MarketActKind.Buy, Number = number, Price = 1_000 });
+        LastReplyCode(buyer, 2).Should().Be((ushort)MarketCode.NotOnSale, "its first minute: nobody else sees it");
+
+        _time.Advance(TimeSpan.FromSeconds(61));
+        await _market.ActAsync(_player, new MarketAct { Request = 3, Kind = (byte)MarketActKind.Buy, Number = number, Price = 1_000 });
+        LastReplyCode(_player, 3).Should().Be((ushort)MarketCode.OwnListing, "nobody buys what is theirs");
+
+        await _market.ActAsync(buyer, new MarketAct { Request = 4, Kind = (byte)MarketActKind.Buy, Number = number, Price = 999 });
+        LastReplyCode(buyer, 4).Should().Be((ushort)MarketCode.PriceChanged);
+
+        await _market.ActAsync(buyer, new MarketAct { Request = 5, Kind = (byte)MarketActKind.Buy, Number = number, Price = 1_000 });
+        LastReplyCode(buyer, 5).Should().Be((ushort)MarketCode.Bought);
+        SentTo<MarketReply>(buyer).Last(x => x.Request == 5).Ok.Should().Be(1);
+
+        // the wait between two purchases; the queue stamps the sale with the real clock, so the fake one goes past it
+        _time.SetUtcNow(DateTimeOffset.UtcNow.AddSeconds(5));
+        await _market.ActAsync(buyer, new MarketAct { Request = 6, Kind = (byte)MarketActKind.Buy, Number = number, Price = 1_000 });
+        LastReplyCode(buyer, 6).Should().Be((ushort)MarketCode.NotOnSale, "it is gone");
+
+        await _market.ActAsync(_player, new MarketAct { Request = 7, Kind = (byte)MarketActKind.CollectYang });
+        LastReplyCode(_player, 7).Should().Be((ushort)MarketCode.CollectedYang);
+        _time.Advance(TimeSpan.FromSeconds(3)); // the pace of collecting
+        await _market.ActAsync(_player, new MarketAct { Request = 8, Kind = (byte)MarketActKind.CollectItems });
+        LastReplyCode(_player, 8).Should().Be((ushort)MarketCode.NothingToCollect);
+        await _market.ActAsync(_player, new MarketAct { Request = 9, Kind = 99 });
+        LastReplyCode(_player, 9).Should().Be((ushort)MarketCode.BadRequest);
+        SentTo<MarketStatus>(_player).Should().NotBeEmpty("the counts follow every change");
+    }
+
+    [Fact]
+    public async Task TheWindow_Refusals_HaveTheirOwnCodes()
+    {
+        await MarketSceneAsync();
+        _player.NoteHitDealt();
+        await _market.ActAsync(_player, new MarketAct { Request = 1, Kind = (byte)MarketActKind.CollectYang });
+        LastReplyCode(_player, 1).Should().Be((ushort)MarketCode.Fight);
+
+        _player.Player.Level = 5;
+        await _market.ActAsync(_player, new MarketAct { Request = 2, Kind = (byte)MarketActKind.CollectYang });
+        LastReplyCode(_player, 2).Should().Be((ushort)MarketCode.Level);
+
+#pragma warning disable CA2000
+        var closed = new MarketService(Options.Create(new GameOptions()), _itemManager, _world, _time, new MarketIndex(_itemManager, _time),
+            NullLogger<MarketService>.Instance);
+#pragma warning restore CA2000
+        await closed.ActAsync(_player, new MarketAct { Request = 3, Kind = (byte)MarketActKind.CollectYang });
+        LastReplyCode(_player, 3).Should().Be((ushort)MarketCode.Closed);
+    }
+
+    [Fact]
+    public async Task TheSearch_FiltersByGroupAndKind_LowestUnitPriceFirst_AndRefusesAKindWithoutItsGroup()
+    {
+        await MarketSceneAsync();
+        _itemManager.GetItem(MARKET_OK).Returns(new ItemData { Id = MARKET_OK, Size = 1, Type = 1, Subtype = 2, TranslatedName = "Espada Longa" });
+        _itemManager.GetItem(MARKET_FORBIDDEN).Returns(new ItemData { Id = MARKET_FORBIDDEN, Size = 1, Type = 1, Subtype = 3, TranslatedName = "Arco" });
+        using var buyer = await BuyerAsync();
+        var now = _time.GetUtcNow().UtcDateTime;
+        _db.MarketListings.AddRange(
+            new MarketListing { ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 5_000, SellerAccountId = STORAGE_ACCOUNT, SellerPlayerId = 1, SellerName = "A", VisibleAt = now, EndsAt = now.AddDays(1), CreatedAt = now },
+            new MarketListing { ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = 2_000, SellerAccountId = STORAGE_ACCOUNT, SellerPlayerId = 1, SellerName = "A", VisibleAt = now, EndsAt = now.AddDays(1), CreatedAt = now },
+            new MarketListing { ItemId = Guid.NewGuid(), Vnum = MARKET_FORBIDDEN, Count = 1, Price = 100, SellerAccountId = STORAGE_ACCOUNT, SellerPlayerId = 1, SellerName = "A", VisibleAt = now, EndsAt = now.AddDays(1), CreatedAt = now });
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 1, ItemType = 1, ItemSubtype = 2 }, now);
+        var page = SentTo<MarketPage>(buyer).Last();
+        page.Entries.Select(x => x.Price).Should().Equal(2_000u, 5_000u);
+
+        _time.Advance(TimeSpan.FromSeconds(3)); // the pace of searching
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 2, ItemType = 1 }, now);
+        SentTo<MarketPage>(buyer).Last().Entries.Select(x => x.Price).Should().Equal(100u, 2_000u, 5_000u);
+
+        _time.Advance(TimeSpan.FromSeconds(3)); // the pace of searching
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 3, ItemSubtype = 2 }, now);
+        LastReplyCode(buyer, 3).Should().Be((ushort)MarketCode.BadRequest, "a kind needs its group");
+
+        _time.Advance(TimeSpan.FromSeconds(3)); // the pace of searching
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 4, ItemName = "esp" }, now);
+        SentTo<MarketPage>(buyer).Last().Entries.Should().HaveCount(2);
+        _time.Advance(TimeSpan.FromSeconds(3)); // the pace of searching
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 5, ItemName = "es" }, now);
+        SentTo<MarketPage>(buyer).Last().Entries.Should().BeEmpty("two letters and no other filter find nothing");
+    }
+
+    [Fact]
+    public async Task TheSearch_HidesTheListingsOfASanctionedSeller_ShowsAHeldOne_AndIsPacedPerAccount()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var now = _time.GetUtcNow().UtcDateTime;
+        var banned = Guid.NewGuid();
+        MarketListing Row(Guid seller, long price) => new()
+        {
+            ItemId = Guid.NewGuid(), Vnum = MARKET_OK, Count = 1, Price = price, SellerAccountId = seller, SellerPlayerId = 1, SellerName = "A", VisibleAt = now,
+            EndsAt = now.AddDays(1), CreatedAt = now,
+        };
+        var held = Row(STORAGE_ACCOUNT, 2_000);
+        (held.HeldBy, held.HeldUntil, held.HolderAccountId) = (Guid.NewGuid(), now.AddMinutes(1), Guid.NewGuid());
+        _db.MarketListings.AddRange(Row(banned, 100), held, Row(STORAGE_ACCOUNT, 3_000));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult<IReadOnlyList<Guid>>(call.Arg<IReadOnlyCollection<Guid>>().Where(x => x == banned).ToList()));
+
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 1, ItemType = 255, ItemSubtype = 255, ItemName = "", MaxLevel = 255, MaxPrice = uint.MaxValue, Job = 255 }, now);
+
+        SentTo<MarketPage>(buyer).Last().Entries.Select(x => x.Price).Should().Equal(2_000u, 3_000u); // not the banned one, and the held one is there
+    }
+
+    [Fact]
+    public async Task ThePacketHandlers_AnswerEveryRequest_AndAClosedConnectionWithoutAPlayerIsClosed()
+    {
+        await MarketSceneAsync();
+        var handlers = new Pallasite.Game.PacketHandlers.Game.MarketHandlers(_market, _time);
+        var item = await BagItemAsync(MARKET_OK);
+
+        await handlers.ExecuteAsync(new GamePacketContext<MarketAct>(
+            new MarketAct { Request = 1, Kind = (byte)MarketActKind.Sell, Cell = (ushort)item.Position, Price = 1_000, Days = 1 }, _connection), TestContext.Current.CancellationToken);
+        LastReplyCode(_player, 1).Should().Be((ushort)MarketCode.Listed);
+
+        await handlers.ExecuteAsync(new GamePacketContext<MarketOpen>(new MarketOpen { Request = 2 }, _connection), TestContext.Current.CancellationToken);
+        LastReplyCode(_player, 2).Should().Be((ushort)MarketCode.Done);
+
+        await handlers.ExecuteAsync(new GamePacketContext<MarketOwn>(new MarketOwn { Request = 3, Kind = 0 }, _connection), TestContext.Current.CancellationToken);
+        SentTo<MarketReply>(_player).Should().Contain(x => x.Request == 3);
+
+        var nobody = Substitute.For<IGameConnection>();
+        await handlers.ExecuteAsync(new GamePacketContext<MarketOpen>(new MarketOpen { Request = 4 }, nobody), TestContext.Current.CancellationToken);
+        nobody.Received(1).Close();
+    }
+
+    [Fact]
+    public async Task OwnSales_AreOnlyTheRowsOfTheAskersAccount()
+    {
+        await MarketSceneAsync();
+        await SaleRowsAsync(STORAGE_ACCOUNT, BUYER_ACCOUNT, 1, 1_000);
+        await SaleRowsAsync(Guid.NewGuid(), Guid.NewGuid(), 3, 7_000);
+        var repo = _scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+
+        var own = await repo.OwnSalesAsync(STORAGE_ACCOUNT, _time.GetUtcNow().UtcDateTime.AddDays(-14), 50);
+
+        own.Should().ContainSingle().Which.Should().Be(new OwnSale(own[0].At, MARKET_OK, 1, 1_000, 40, true));
     }
 }
