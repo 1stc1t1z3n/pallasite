@@ -85,6 +85,7 @@ internal sealed class QuestManager : IQuestManager, ILoadable
 
             quest.Init();
             player.Quests[key] = quest;
+            if (player is PlayerEntity listener) listener.QuestListens |= quest.Listens;
         }
     }
 
