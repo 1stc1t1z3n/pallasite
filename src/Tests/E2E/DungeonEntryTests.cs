@@ -370,6 +370,44 @@ public sealed class DungeonEntryTests
         inCopy.Should().BeFalse("nobody went in");
     }
 
+    [Fact]
+    public async Task TwoMembersSayYesAndOneNo_NobodyGoesIn_AndTheLeaderIsToldWhoRefusedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var names = new[] { "Quatro1", "Quatro2", "Quatro3", "Quatro4" };
+        var bots = new List<HeadlessClient>();
+        try
+        {
+            foreach (var name in names)
+            {
+                var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
+                bots.Add(bot);
+            }
+
+            await WaitForTheGuardAsync(server, names[0], guard, ct);
+            for (var i = 1; i < 4; i++) await JoinAsync(bots[0], server.Player(names[0]), bots[i], server.Player(names[i]), ct);
+
+            await bots[0].SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            var pages = await Task.WhenAll(bots.Skip(1).Select(b => b.ReadQuestAsync(Timeout, ct)));
+            pages.Should().OnlyContain(p => p.Choices.Count == 2, "each member is asked and may say yes or no");
+            await bots[1].AnswerQuestAsync(0, ct);
+            await bots[2].AnswerQuestAsync(0, ct);
+            await bots[3].AnswerQuestAsync(1, ct);
+
+            await bots[0].WaitForAsync<ChatOutcoming>(c => c.Message.Contains(names[3]), Timeout, ct);
+            var inCopy = true;
+            await server.OnTheTickAsync(() => inCopy = names.Any(n => ((PlayerEntity)server.Player(n)).SpawnedOn is Map { IsCopy: true }));
+            inCopy.Should().BeFalse("one refusal stops them all");
+        }
+        finally
+        {
+            foreach (var bot in bots) await bot.DisposeAsync();
+        }
+    }
+
     private static async Task WaitForTheGuardAsync(TestServer server, string player, MonsterEntity guard, CancellationToken ct) =>
         await TestServer.WaitUntilAsync(async () =>
         {
