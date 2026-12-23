@@ -26,6 +26,7 @@ against an old version can fail to load or throw `MissingMethodException` at run
 - `SlotInUseException` is new: a create whose slot another create of the account took at the same moment. Nothing to change in a plugin.
 - The server's `IPlayerManager.CreateAsync` takes the slot (after the account) and returns null when the slot is not free or not one of the
   account's, or no kingdom was chosen; it no longer throws for these. `PlayerData.Slot` is now stored with the character and never changes.
+- `PlayerData.Shape` is new: the body shape chosen at the create, shown when no armour or body costume is worn. `BodyPart` stays what is worn.
 
 ## An array of arguments is the arguments: `Text` and `SendText`
 

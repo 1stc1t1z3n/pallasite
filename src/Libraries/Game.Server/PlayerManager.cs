@@ -105,6 +105,7 @@ public class PlayerManager : IPlayerManager
 
         var existingPlayers = await _dbPlayerRepository.GetPlayersAsync(accountId);
 
+        var shape = appearance == 1 ? (byte)1 : (byte)0; // the client has two shapes
         if (slot >= PlayerConstants.MAX_PLAYERS_PER_ACCOUNT || existingPlayers.Any(p => p.Slot == slot))
         {
             _logger.LogInformation("Account {AccountId} asked to create in slot {Slot}, which is not free", accountId, slot);
@@ -147,7 +148,8 @@ public class PlayerManager : IPlayerManager
             Mana = job.StartSp + job.SpPerIq * job.Iq,
             Empire = empire,
             Slot = slot,
-            BodyPart = appearance
+            Shape = shape,
+            BodyPart = shape
         };
 
 
@@ -159,8 +161,15 @@ public class PlayerManager : IPlayerManager
 
     public async Task<bool> DeletePlayerAsync(PlayerData player)
     {
+        ArgumentNullException.ThrowIfNull(player);
         if (!await _dbPlayerRepository.DeletePlayerAsync(player)) return false;
         await _cachePlayerRepository.DeletePlayerAsync(player);
+        // the last one: its kingdom stays the account's choice, so the next create needs no new one
+        if ((await _dbPlayerRepository.GetPlayersAsync(player.AccountId)).Length == 0)
+        {
+            await _cachePlayerRepository.SetTempEmpireAsync(player.AccountId, player.Empire);
+        }
+
         return true;
     }
 

@@ -50,6 +50,9 @@ public class Player
     /// <summary>The place of the character on the select screen (0 to 3): chosen at its create, unique in the account, never moved</summary>
     [DefaultValue(0)] public byte Slot { get; set; }
 
+    /// <summary>The body shape chosen at the create (0 or 1): what is shown when no armour or costume is worn. Never changed</summary>
+    [DefaultValue(0)] public byte Shape { get; set; }
+
     /// <summary>
     /// Counts the selections of this character: only the last session that selected it can write it (ADR-003).
     /// Raised by character select alone, never by the write-behind queue, and not part of <c>PlayerData</c>.

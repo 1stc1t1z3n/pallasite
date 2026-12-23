@@ -293,13 +293,13 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         const uint FIRST_ID = 100u, SECOND_ID = 200u, THIRD_ID = 300u;
         await _dbPlayerRepository.CreateAsync(new PlayerData
         {
-            Id = FIRST_ID, AccountId = accountId, Name = "PlayerA"
+            Id = FIRST_ID, AccountId = accountId, Name = "PlayerA", Slot = 0
         });
         await _dbPlayerRepository.CreateAsync(
-            new PlayerData { Id = SECOND_ID, AccountId = accountId, Name = "PlayerB" });
+            new PlayerData { Id = SECOND_ID, AccountId = accountId, Name = "PlayerB", Slot = 1 });
         await _dbPlayerRepository.CreateAsync(new PlayerData
         {
-            Id = THIRD_ID, AccountId = accountId, Name = "PlayerC"
+            Id = THIRD_ID, AccountId = accountId, Name = "PlayerC", Slot = 2
         });
 
         var fetched = await _playerManager.GetPlayerAsync(SECOND_ID);
@@ -353,7 +353,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         {
             var id = basePlayerId + i;
             await _dbPlayerRepository.CreateAsync(
-                new PlayerData { Id = id, AccountId = accountId, Name = $"Player{i}" });
+                new PlayerData { Id = id, AccountId = accountId, Name = $"Player{i}", Slot = (byte)i });
         }
 
         var players = await _playerManager.GetPlayersAsync(accountId);

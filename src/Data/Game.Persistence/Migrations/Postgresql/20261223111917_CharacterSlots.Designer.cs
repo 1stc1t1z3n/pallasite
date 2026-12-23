@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 [DbContext(typeof(PostgresqlGameDbContext))]
-[Migration("20261223104107_CharacterSlots")]
-partial class _20261223104107_CharacterSlots
+[Migration("20261223111917_CharacterSlots")]
+partial class _20261223111917_CharacterSlots
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1032,6 +1032,9 @@ partial class _20261223104107_CharacterSlots
                 b.Property<long>("SessionNumber")
                     .HasColumnType("bigint");
 
+                b.Property<byte>("Shape")
+                    .HasColumnType("smallint");
+
                 b.Property<byte>("SkillGroup")
                     .HasColumnType("smallint");
 
@@ -1097,6 +1100,7 @@ partial class _20261223104107_CharacterSlots
                         RandomSp = 1960L,
                         SashPart = 0L,
                         SessionNumber = 0L,
+                        Shape = (byte)0,
                         SkillGroup = (byte)1,
                         Slot = (byte)0,
                         St = (byte)99,

@@ -49,6 +49,7 @@ public static class QueryExtensions
             BlockMode = x.BlockMode,
             Empire = x.Empire,
             Slot = x.Slot,
+            Shape = x.Shape,
             GuildId = x.GuildId
         });
     }

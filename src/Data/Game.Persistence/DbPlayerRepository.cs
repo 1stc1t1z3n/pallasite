@@ -78,6 +78,7 @@ public class DbPlayerRepository : IDbPlayerRepository
             BlockMode = player.BlockMode,
             Empire = player.Empire,
             Slot = player.Slot,
+            Shape = player.Shape,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
