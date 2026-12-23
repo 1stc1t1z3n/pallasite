@@ -46,7 +46,7 @@ public class StatMinusCommand : ICommandHandler<StatMinusCommandOptions>
             EPoint.DX => job.Dx,
             _ => job.Iq,
         };
-        if (player.GetPoint(point) <= start)
+        if (StatValCommand.OwnStat(player.Player, point) <= start)
             return Task.CompletedTask;
 
         player.AddPoint(point, -1); // HT and IQ recalculate max HP/SP

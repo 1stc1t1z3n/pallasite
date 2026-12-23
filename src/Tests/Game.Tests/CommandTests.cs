@@ -1191,6 +1191,37 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
     }
 
+    // PR 260: GetPoint holds the strength of what he wears and eats; the commands count the points he spent
+    [Fact]
+    public async Task StatMinus_StopsAtTheJobsStartValue_WhateverHeWearsAsync()
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        job.St = 5;
+        _player.Player.StatResetCount = 1;
+        _player.Player.AvailableStatusPoints = 0;
+        _player.Player.St = 5;
+        ((PlayerEntity)_player).AddAffect(1, EApplyType.STR, 10, 0, -1, 0, isPassive: true);
+
+        await _commandManager.HandleAsync(_connection, "/stat- st");
+
+        _player.Player.St.Should().Be(5, "the 10 of strength he wears are not points he can take back");
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
+        _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StatVal_CapsTheOwnValue_NotWhatHeWearsAsync()
+    {
+        _player.Player.AvailableStatusPoints = 20;
+        _player.Player.St = 85;
+        ((PlayerEntity)_player).AddAffect(1, EApplyType.STR, 10, 0, -1, 0, isPassive: true);
+
+        await _commandManager.HandleAsync(_connection, "/stat_val st 10");
+
+        _player.Player.St.Should().Be(90, "5 points up to 90 of his own");
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(15);
+    }
+
     private async Task<IWorld> PrepareWorldAsync()
     {
         if (!Directory.Exists("data")) Directory.CreateDirectory("data");
