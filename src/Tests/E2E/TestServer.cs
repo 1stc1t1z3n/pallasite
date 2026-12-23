@@ -196,6 +196,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Maps of the atlas that another core holds: this process has a <c>RemoteMap</c> for each</summary>
     internal IReadOnlyList<string> RemoteMaps { get; init; } = [];
 
+    /// <summary>NPCs of the realm that the seed has not (a quest names them and is off without them): each is the wild dog, made an NPC, under this id</summary>
+    internal IReadOnlyList<uint> Npcs { get; init; } = [];
+
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
     /// <summary>Applied last to the services, e.g. to put a cache that fails or a save that waits in their place</summary>
@@ -389,8 +392,35 @@ public sealed class TestServer : IAsyncLifetime
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
             new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
+        if (Npcs.Count > 0)
+        {
+            var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
+            builder.Services.Remove(monsters);
+            var npcs = Npcs;
+            builder.Services.AddSingleton<IMonsterManager>(provider =>
+                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs));
+        }
+
         ReplaceServices(builder.Services);
         return builder.Build();
+    }
+
+    /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
+    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs) : IMonsterManager, ILoadable
+    {
+        public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
+
+        public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id)
+        {
+            if (!npcs.Contains(id)) return real.GetMonster(id);
+            var proto = new Pallasite.API.Core.Models.MonsterData();
+            foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
+                property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
+            (proto.Id, proto.Type) = (id, Pallasite.API.Game.Types.Entities.EEntityType.NPC);
+            return proto;
+        }
+
+        public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => real.GetMonsters();
     }
 
     /// <summary>The server's item protos plus the ones the tests need beyond the seed (still loaded as ILoadable)</summary>

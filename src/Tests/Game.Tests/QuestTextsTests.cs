@@ -213,4 +213,18 @@ public class QuestTextsTests
             dir.Delete(true);
         }
     }
+
+    [Fact]
+    public void EveryFileOfTheContentFolder_LoadsInStrictMode()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
+        var files = Directory.GetFiles(folder, "*.json").Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray();
+
+        var load = () => Texts(strict: true).Load(files);
+
+        files.Should().NotBeEmpty();
+        load.Should().NotThrow("a broken line of a shipped quest fails here, not in a realm");
+    }
 }

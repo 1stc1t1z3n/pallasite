@@ -24,5 +24,17 @@ public sealed class QuestAttribute : Attribute
     /// </summary>
 #pragma warning disable CA1819 // an attribute argument is an array
     public string[] Aliases { get; init; } = [];
+
+    /// <summary>
+    /// The NPCs this quest talks through (mob proto ids). One that is not in the monsters' table, or is not an NPC, turns the quest off at the
+    /// first player, with a line in the log that names it (a realm whose table differs)
+    /// </summary>
+    public uint[] Npcs { get; init; } = [];
 #pragma warning restore CA1819
+
+    /// <summary>
+    /// The quest's texts are in <c>quests/&lt;id&gt;.json</c> (QM-10). When the file is not there the quest is off, with a line in the log, instead
+    /// of showing <c>&lt;quest.key&gt;</c> to the players
+    /// </summary>
+    public bool Texts { get; init; }
 }

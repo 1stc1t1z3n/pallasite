@@ -130,6 +130,16 @@ arguments in both languages. With `Game:Quests:StrictTexts` on (the development 
 with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
 that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
 
+A quest that cannot run in the realm is **off, with one line in the log**, and its NPCs do nothing from it, instead of showing
+`<quest.key>` to the players. `[Quest("id", Texts = true, Npcs = [...])]` says that its texts are in `quests/<id>.json` and which NPCs it
+talks through. At the first player (the texts and the monsters are read by then) a quest is turned off when its file is missing, when an NPC is
+not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
+something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
+
+The quests that ship are in `content/quests/`. The `Single` server's build and publish copy them to its `quests/` folder; **a file of the realm
+with the same name is never overwritten**, so that is how a realm changes a text. A realm that runs its own host copies the folder by hand. A test
+loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
+
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
 and one day something a player typed, cannot end a line, open a tag or add an option); the text itself is not touched. A choice whose
 option has `;` or `|` throws. The check of the length counts each `{n}` as 3 characters, but a player's name can have up to 23: a line

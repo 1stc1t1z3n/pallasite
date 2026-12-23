@@ -15,6 +15,24 @@
         </None>
     </ItemGroup>
 
+    <!-- The quests that ship with the server (content/quests/*.json) go to its quests/ folder, in the build and in the publish. A file the realm
+         already has there with the same name wins: it is never overwritten -->
+    <ItemGroup>
+        <ShippedQuest Include="..\..\..\content\quests\*.json"/>
+    </ItemGroup>
+    <Target Name="ShipQuestsOnBuild" AfterTargets="Build">
+        <ItemGroup>
+            <NewQuest Include="@(ShippedQuest)" Condition="!Exists('$(OutDir)quests\%(Filename)%(Extension)')"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(NewQuest)" DestinationFolder="$(OutDir)quests"/>
+    </Target>
+    <Target Name="ShipQuestsOnPublish" AfterTargets="Publish">
+        <ItemGroup>
+            <NewPublishedQuest Include="@(ShippedQuest)" Condition="!Exists('$(PublishDir)quests\%(Filename)%(Extension)')"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(NewPublishedQuest)" DestinationFolder="$(PublishDir)quests"/>
+    </Target>
+
     <!-- Workaround: https://github.com/dotnet/sdk/issues/25294 -->
     <Target Name="CleanupPublish" AfterTargets="Publish">
         <Delete Files="$(PublishDir)packages.lock.json"/>

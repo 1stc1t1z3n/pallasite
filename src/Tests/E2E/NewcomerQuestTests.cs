@@ -33,6 +33,7 @@ public sealed class NewcomerQuestTests
         {
             QuestTexts = new Dictionary<string, string> { ["sino_01.json"] = File.ReadAllText(file) },
             GameSettings = o => o.Quests.StrictTexts = true,
+            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
         };
     }
 
