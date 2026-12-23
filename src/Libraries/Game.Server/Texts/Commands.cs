@@ -47,6 +47,10 @@ public static partial class Texts
             "Já escolheste o teu caminho de habilidades. Não pode ser mudado.",
             "You have already chosen your skill path. It cannot be changed.");
 
+        public static readonly Text SkillGroupNotOffered = new("commands.skill-group-not-offered",
+            "Ninguém te está a oferecer a escolha do caminho agora.",
+            "Nobody is offering you the choice of a path right now.");
+
         public static readonly Text SkillGroupUsage = new("commands.skill-group-usage",
             "Grupo inválido. Escolhe o Grupo 1 ou o Grupo 2.",
             "Invalid group. Pick Group 1 or Group 2.");

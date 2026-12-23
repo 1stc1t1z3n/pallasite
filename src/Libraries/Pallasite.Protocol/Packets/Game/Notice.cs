@@ -48,6 +48,9 @@ public class Notice : IPacketSerializable
 
     public ushort GetSize() => (ushort)(Fixed + Payload.Count);
 
+    /// <summary>The skill path kind (B2-38): the server opens the window of the path; no payload</summary>
+    public static Notice SkillPathOpen() => Create(KindSkillPathOpen, []);
+
     /// <summary>The duel kind (B2-37): what happened to a challenge, told to one of its two players</summary>
     public static Notice Duel(byte duelEvent, uint vid, string name, ushort level, byte race, byte seconds, byte reason)
     {

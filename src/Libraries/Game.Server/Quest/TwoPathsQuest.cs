@@ -111,6 +111,12 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
         await NextAsync();
         var path = KeyOf(Player.Player.PlayerClass.GetClass());
         Line("idosa.ask");
+        if (Player is PlayerEntity { } client && client.OfferSkillPath(vid))
+        {
+            Done(); // our client's window takes the choice; the quest steps on at the next talk, as for whoever chose before
+            return;
+        }
+
         var group = await ChoiceAsync(false, Say($"path.{path}.option1"), Say($"path.{path}.option2"), Say("idosa.unsure.option"));
         if (group > 1)
         {
