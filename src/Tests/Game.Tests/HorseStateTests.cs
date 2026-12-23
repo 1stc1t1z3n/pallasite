@@ -193,9 +193,6 @@ public sealed class HorseStateTests : IDisposable
         rider.GetOnHorse().Should().Be(Texts.Horse.Tired);
     }
 
-    private static bool Said(PlayerEntity p, Text text) =>
-        Conn(p).Packets!.OfType<ChatOutcoming>().Any(m => m.Message.Is(text));
-
     [Fact]
     public void InTheSaddle_TheTradeAndTheStorageAreRefused_AMatchOrADuelAreNotWhatTheHorseAsks()
     {
@@ -272,4 +269,42 @@ public sealed class HorseStateTests : IDisposable
         rider.Refinement.IsOpen.Should().BeFalse();
         Said(rider, Texts.Horse.NotInTheSaddle).Should().BeTrue();
     }
+
+    [Fact]
+    public void ABonusOfSpeed_CountsOnFoot_AndNotInTheSaddle()
+    {
+        var foot = Rider(5);
+        foot.MovementSpeed = 250; // potions and skills
+        foot.AcceptClientPosition(foot.PositionX + 2000, foot.PositionY).Should().BeTrue();
+        foot.AcceptClientPosition(foot.PositionX + 4000, foot.PositionY).Should().BeTrue("with the bonus the burst is not spent by 4000 on foot");
+
+        var rider = Rider(5, 702);
+        rider.MovementSpeed = 250;
+        rider.GetOnHorse();
+        rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
+        rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue();
+        rider.AcceptClientPosition(rider.PositionX + 6400, rider.PositionY).Should().BeFalse("in the saddle the bonus does not count: the same limit as without it");
+    }
+
+    [Fact]
+    public void WhenTheLifeOfTheHorseRunsOut_ItThrowsTheRiderOff()
+    {
+        var rider = Rider(1);
+        rider.Player.HorseHealth = 1;
+        rider.Player.HorseOutMs = 6 * 3_600_000 - 60_000; // one minute of life left
+        rider.GetOnHorse().Should().BeNull();
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromSeconds(30));
+        _tick.Tick();
+        rider.MountVnum.Should().NotBe(0u);
+
+        clock.Advance(TimeSpan.FromSeconds(31));
+        _tick.Tick();
+
+        rider.MountVnum.Should().Be(0u);
+        Conn(rider).Packets!.OfType<ChatOutcoming>().Select(m => m.Message).Should().Contain(m => m.Is(Texts.Horse.Died, Language.En));
+    }
+
+    private static bool Said(PlayerEntity p, Text text) =>
+        Conn(p).Packets!.OfType<ChatOutcoming>().Any(m => m.Message.Is(text, Language.En));
 }

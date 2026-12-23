@@ -784,7 +784,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (TooSoonToChange()) return Texts.Horse.TooSoon;
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
         _rideChangedAt = HitClock;
-        _throwAt = HitClock + TimeSpan.FromSeconds((double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse)); // one event for the empty bar, no count on the tick
+        var staminaMs = (double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse) * 1000;
+        _throwAt = HitClock + TimeSpan.FromMilliseconds(Math.Min(staminaMs, HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse))); // one event for the first bar to empty, no count on the tick
         MountVnum = HorseRules.MountVnum(Player.HorseLevel, Player.GuildId is null ? 0 : 1); // ponytail: the leader's coat (2) when the guild in memory says who leads
         this.SendCharacterUpdate();
         SendHorseState();
@@ -838,7 +839,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         GetOffHorse();
         Player.HorseLevel = level;
         (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
-        (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutSeconds) = (null, null, 0);
+        (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
 
     /// <summary>In a duel right now (the market is not used)</summary>
@@ -1429,7 +1430,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal bool AcceptClientPosition(int x, int y)
     {
-        var speed = (GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed)) * SpeedFactor;
+        // in the saddle (and for the step under way after) the bonus of speed of potions and skills does not count: the horse's own pace, 2.6 times that on foot without bonus
+        var factor = SpeedFactor;
+        var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
+        var animationSpeed = GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
+        var speed = animationSpeed * factor;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
         var verdict = _movement.Check(x, y, now, speed, Map as IMovementTerrain);
         switch (verdict)
@@ -2336,8 +2341,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (MountVnum != 0 && HitClock >= _throwAt)
         {
-            GetOffHorse(); // no stamina: it throws him off and rests
-            this.SendText(Texts.Horse.Threw);
+            GetOffHorse(); // no stamina or no life: it throws him off
+            this.SendText(HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0 ? Texts.Horse.Died : Texts.Horse.Threw);
         }
 
         _lastSnapshot ??= ctx.Timestamp;

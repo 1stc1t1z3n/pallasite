@@ -127,6 +127,6 @@ public class HorseRulesTests
         HorseRules.AtLogin(p, _o); // the server was down for days
         p.HorseOutSince.Should().BeNull("the horse is at home");
         HorseRules.Health(p, T0.AddDays(5), _o).Should().Be(3);
-        p.HorseOutSeconds.Should().Be(3_600_000, "counted to the save and not a moment more: the hour toward the next point");
+        p.HorseOutMs.Should().Be(3_600_000, "counted to the save and not a moment more: the hour toward the next point");
     }
 }

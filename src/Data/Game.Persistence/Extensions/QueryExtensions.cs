@@ -52,7 +52,7 @@ public static class QueryExtensions
             HorseTestDay = x.HorseTestDay,
             HorseHealth = x.HorseHealth,
             HorseStamina = x.HorseStamina,
-            HorseOutSeconds = x.HorseOutSeconds,
+            HorseOutMs = x.HorseOutMs,
             HorseOutSince = x.HorseOutSince,
             HorseStaminaAt = x.HorseStaminaAt,
             BlockMode = x.BlockMode,

@@ -71,7 +71,7 @@ public static class HorseRules
         p.HorseStaminaAt = now; // resting from here
         var outside = OutsideMs(p, now);
         p.HorseHealth = Health(p, now, o);
-        p.HorseOutSeconds = p.HorseHealth == 0 ? 0 : (int)(outside % PeriodMs(o)); // milliseconds: no fraction is lost at each getting off
+        p.HorseOutMs = p.HorseHealth == 0 ? 0 : (int)(outside % PeriodMs(o)); // milliseconds: no fraction is lost at each getting off
         p.HorseOutSince = null;
     }
 
@@ -95,6 +95,13 @@ public static class HorseRules
         if (p.HorseOutSince is { } at) Dismount(p, at, o);
     }
 
+    /// <summary>Milliseconds from now until the health is 0 while the horse stays outside</summary>
+    public static long LifeMs(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return Math.Max(0, Health(p, now, o) * PeriodMs(o) - OutsideMs(p, now) % PeriodMs(o));
+    }
+
     /// <summary>The bar the client shows, 0 to 3: health 0 is dead, 1 up to 30 %, 2 up to 70 %, 3 above</summary>
     public static int HealthBar(int points, byte level) => points <= 0 ? 0 : Bar(points * 100.0 / MaxHealth(level));
 
@@ -106,5 +113,5 @@ public static class HorseRules
     private static long PeriodMs(HorseOptions o) => o.HealthHours * 3_600_000L;
 
     private static long OutsideMs(PlayerData p, DateTime now) =>
-        p.HorseOutSeconds + (p.HorseOutSince is { } since ? (long)Math.Max(0, (now - since).TotalMilliseconds) : 0);
+        p.HorseOutMs + (p.HorseOutSince is { } since ? (long)Math.Max(0, (now - since).TotalMilliseconds) : 0);
 }

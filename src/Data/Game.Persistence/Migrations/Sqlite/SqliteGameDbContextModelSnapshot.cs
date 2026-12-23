@@ -982,7 +982,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("HorseNameUntil")
                     .HasColumnType("TEXT");
 
-                b.Property<int>("HorseOutSeconds")
+                b.Property<int>("HorseOutMs")
                     .HasColumnType("INTEGER");
 
                 b.Property<DateTime?>("HorseOutSince")
@@ -1085,7 +1085,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                         Health = 99999L,
                         HorseHealth = 0,
                         HorseLevel = (byte)0,
-                        HorseOutSeconds = 0,
+                        HorseOutMs = 0,
                         HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,

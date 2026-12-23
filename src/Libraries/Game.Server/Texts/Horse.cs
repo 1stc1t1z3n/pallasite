@@ -1,4 +1,4 @@
-using Pallasite.API;
+﻿using Pallasite.API;
 
 namespace Pallasite.Game;
 
@@ -20,6 +20,8 @@ public static partial class Texts
         public static readonly Text Threw = new("horse.threw", "O cavalo está exausto e atirou-te ao chão.", "The horse is exhausted and threw you off.");
 
         public static readonly Text NotInTheSaddle = new("horse.not-in-the-saddle", "Não podes fazer isso a cavalo.", "You cannot do that on horseback.");
+
+        public static readonly Text Died = new("horse.died", "O teu cavalo morreu de cansaço.", "Your horse died of exhaustion.");
 
         public static readonly Text Given = new("horse.given", "Cavalo de nível {0}.", "Horse of level {0}.");
 
