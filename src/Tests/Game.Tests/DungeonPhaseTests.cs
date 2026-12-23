@@ -6,7 +6,9 @@ using Pallasite.API.Game.World;
 using Pallasite.Game.Services;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Packets;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
@@ -828,6 +830,86 @@ public sealed class DungeonPhaseTests : IDisposable
         _tick.Tick(); // the map takes it in
         boss.Watch.Should().BeSameAs(run, "the boss of a phase with thresholds is watched");
         return (run, copy, boss, player);
+    }
+
+    private static IEnumerable<string> Notices(PlayerEntity player) =>
+        ((FakeConnection)player.Connection).Packets!.OfType<ChatOutcoming>().Where(c => c.MessageType == ChatMessageType.NOTICE).Select(c => c.Message);
+
+    [Fact]
+    public void ThePhaseAndTheWin_AreAnnouncedToEverybodyInTheCopy_InTheirLanguage()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "name": { "pt": "A Gruta", "en": "The Grotto" },
+            "sayWon": { "pt": "Vitoria!", "en": "Victory!" },
+            "phases": [ { "at": { "x": 500, "y": 500 }, "say": { "pt": "Avancem", "en": "Move on" }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        Notices(player).Should().Equal("Move on");
+
+        Kill(run, 1);
+        Step(run);
+
+        Notices(player).Should().Equal("Move on", "Victory!");
+        run.File.NameIn(Language.En).Should().Be("The Grotto");
+    }
+
+    [Theory]
+    [InlineData("\"name\": { \"pt\": \"A\" },", "name: en is missing")]
+    [InlineData("\"sayWon\": { \"pt\": \"A {0}\", \"en\": \"B\" },", "brace")]
+    [InlineData("\"sayLost\": { \"pt\": \"\", \"en\": \"B\" },", "pt is missing")]
+    public void ALineWithoutBothLanguages_OrWithABrace_StopsTheStart(string line, string why)
+    {
+        var parse = () => DungeonFile.Parse("cave.json", File(line + " \"timeLimitSeconds\": 600"));
+        parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
+    [Fact]
+    public void ALineOfMoreThanTheClientTakes_StopsTheStart()
+    {
+        var long1 = new string('a', DungeonText.MaxLength + 1);
+        var parse = () => DungeonFile.Parse("cave.json", File($"\"name\": {{ \"pt\": \"{long1}\", \"en\": \"b\" }}, \"timeLimitSeconds\": 600"));
+        parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("at most");
+    }
+
+    private (DungeonRun Run, MonsterEntity Stone, PlayerEntity Player) Metin(int others)
+    {
+#pragma warning disable VSTHRD002 // the stones read the groups of the service's world, which this fixture does not load
+        _tick.Get<IWorld>().LoadAsync().GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 44, "x": 500, "y": 500 }, {{Spawn(others)}} ], "until": { "killed": 44 } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick();
+        return (run, run.AliveMonsters.Single(m => m.Proto.Id == 44), player);
+    }
+
+    [Fact]
+    public void AMetinInACopy_CallsItsGroupOnFreeGround_AndTheCallIsCounted()
+    {
+        var (run, stone, player) = Metin(others: 1);
+        run.Alive.Should().Be(2);
+
+        stone.Damage(player, EDamageType.NORMAL, 150); // the first tenth of its life: one group of four
+
+        run.Alive.Should().Be(2 + 4, "the group is one of the copy's monsters, as a boss's call is");
+    }
+
+    [Fact]
+    public void AMetinInACopy_CallsNothing_PastTheLimitOfMonstersOfTheCopy()
+    {
+        var (run, stone, player) = Metin(others: 57);
+        run.Alive.Should().Be(58);
+
+        stone.Damage(player, EDamageType.NORMAL, 150);
+        _tick.Tick();
+
+        run.Alive.Should().Be(58, "4 more would be 62 of the 60 that a copy holds at once");
+        run.Copy.Entities.OfType<MonsterEntity>().Should().HaveCount(58, "none is on the ground either");
     }
 
     [Fact]
