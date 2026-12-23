@@ -846,7 +846,7 @@ public class MarketOptions
     public bool GuardsAreValid => AttemptWaitMilliseconds >= 0 && PurchaseWaitSeconds >= 0 && CollectWaitSeconds >= 0 && SearchWaitSeconds >= 0 &&
                                   SanctionWaitSeconds >= 1 && CoolingMinutes >= 0 && UsualPriceFactor >= 2 && RepeatedSalesWarning >= 1 &&
                                   HoldsWithoutPurchase >= 1 && SearchesPerMinute >= 1 && SearchesPerHour >= 1 && PurchasesPerDay >= 1 && MaxYangPerDay >= 1 &&
-                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice;
+                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice && MaxPrice <= uint.MaxValue; // the window's packets carry a price in 32 bits
 
     public static string GuardsError =>
         "Game:Market: waits must not be negative, SanctionWaitSeconds at least 1, UsualPriceFactor at least 2, RepeatedSalesWarning, HoldsWithoutPurchase, the limits of searches, " +

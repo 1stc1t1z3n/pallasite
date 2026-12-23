@@ -27,7 +27,7 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     private static readonly TimeSpan Reload = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan SoonDelay = TimeSpan.FromSeconds(2);
 
-    /// <summary>The most listings the copy holds (the oldest numbers first): the memory and the time of one search are bounded</summary>
+    /// <summary>The most listings the copy holds (the newest numbers): the memory and the time of one search are bounded</summary>
     public const int MaxIndexed = 20_000;
 
     /// <summary>The least time between the start of two rebuilds of the copy, whatever changed</summary>
@@ -39,6 +39,7 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     private DateTimeOffset _started = DateTimeOffset.MinValue;
     private DateTimeOffset _dirtyAt = DateTimeOffset.MaxValue;
     private Task<MarketCopy>? _building;
+    private bool _warnedFull;
 
     /// <summary>The rebuild that runs now, if any (tests wait for it)</summary>
 #pragma warning disable VSTHRD003 // a plain read for tests
@@ -87,7 +88,14 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
         {
             using var scope = scopes();
             var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
-            var copy = await BuildAsync(await repo.OnSaleAsync(MaxIndexed), repo);
+            var rows = await repo.OnSaleAsync(MaxIndexed);
+            if (rows.Count >= MaxIndexed && !_warnedFull)
+            {
+                _warnedFull = true;
+                logger?.LogWarning("The market has {Max} listings or more: the copy of the search keeps the newest {Max}", MaxIndexed, MaxIndexed);
+            }
+
+            var copy = await BuildAsync(rows, repo);
             lock (_gate)
             {
                 _copy = copy;
@@ -151,18 +159,16 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     /// <summary>Seen by tests: called at the start of each search, on the thread that runs it</summary>
     internal static Action? SearchProbe { get; set; }
 
-    public static IReadOnlyList<MarketListing> Search(MarketCopy copy, MarketFilter f, Guid asker, DateTime now, IReadOnlySet<Guid>? hidden, out bool more)
+    public static IReadOnlyList<MarketListing> Search(MarketCopy copy, MarketFilter f, Guid asker, DateTime now, IReadOnlySet<Guid>? hidden)
     {
         SearchProbe?.Invoke();
         var name = Fold((f.Name ?? "").Trim());
         var other = f.Job != 255 || f.ItemType != 255 || f.ItemSubtype != 255 || f.MinLevel > 0 || f.MaxLevel < 255 || f.MinPrice > 0 || f.MaxPrice < uint.MaxValue;
-        more = false;
         if (name.Length is > 0 and < 3 && !other) return [];
         var (minLevel, maxLevel) = f.MinLevel <= f.MaxLevel ? (f.MinLevel, f.MaxLevel) : (f.MaxLevel, f.MinLevel);
         var (minPrice, maxPrice) = f.MinPrice <= f.MaxPrice ? (f.MinPrice, f.MaxPrice) : (f.MaxPrice, f.MinPrice);
         // the best 101 only (a heap whose top is the worst kept): no sort of everything that matches
         var best = new PriorityQueue<IndexRow, (long Unit, uint Number)>(MaxResults + 2);
-        var matched = 0;
         foreach (var x in copy.Rows)
         {
             var row = x.Row;
@@ -174,12 +180,10 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
             if (x.Level < minLevel || x.Level > maxLevel) continue;
             if (name.Length > 0 && !x.Name.StartsWith(name, StringComparison.Ordinal)) continue;
             if (hidden is not null && hidden.Contains(row.SellerAccountId)) continue;
-            matched++;
             best.Enqueue(x, (-x.Unit, uint.MaxValue - row.Number));
             if (best.Count > MaxResults + 1) best.Dequeue();
         }
 
-        more = matched > MaxResults;
         var kept = new List<IndexRow>(best.Count);
         while (best.Count > 0) kept.Add(best.Dequeue());
         kept.Sort((a, b) => a.Unit != b.Unit ? a.Unit.CompareTo(b.Unit) : a.Row.Number.CompareTo(b.Row.Number));

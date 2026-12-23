@@ -27,8 +27,14 @@ namespace Pallasite.Game.Market;
 /// queue is long. Fine while the queue is short; a commit of its own for the market is the upgrade if the market's requests wait too long.
 /// </summary>
 internal sealed class MarketService(IOptions<GameOptions> options, IItemManager items, IWorld world, TimeProvider time,
-    MarketIndex index, ILogger<MarketService> logger, ICommandManager? commands = null, SimulationThread? simulation = null, ICacheManager? cacheManager = null)
+    MarketIndex index, ILogger<MarketService> logger, ICommandManager? commands = null, SimulationThread? simulation = null, ICacheManager? cacheManager = null) : IDisposable
 {
+    public void Dispose()
+    {
+        _searching.Dispose();
+        _asking.Dispose();
+    }
+
     private MarketOptions Settings => options.Value.Market;
 
     /// <summary>Most box rows one <c>/market_collect</c> takes: each is a unit of its own</summary>
@@ -157,7 +163,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         return [.. sellers.Where(x => _sanctioned.TryGetValue(x, out var kept) && kept.Blocked)];
     }
 
-    private static readonly SemaphoreSlim _asking = new(1, 1);
+    private readonly SemaphoreSlim _asking = new(1, 1);
 
     private List<Guid> StaleSellers(IReadOnlyCollection<Guid> sellers)
     {
@@ -1103,9 +1109,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var toBox = false;
         uint usual = 0;
         var banned = false;
-        if (open)
+        if (row is not null)
         {
-            // the same work whether the seller is banned or not: nobody can tell by how long a quote takes or what it reads
+            // the same work for every listing that exists (open, ended, in a box, the asker's own, banned): the answer is thrown away when it is not open
             var blockedSellers = await BlockedAmongAsync(scope, [row!.SellerAccountId]);
             if (blockedSellers is null)
             {
@@ -1119,11 +1125,11 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             usual = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0);
         }
 
-        if (banned) (open, toBox, usual) = (false, false, 0); // answered as a listing that is gone
+        if (!open || banned) (open, toBox, usual) = (false, false, 0); // answered as a listing that is gone
 
         p.Connection.Send(new MarketQuoteResult
         {
-            Request = request, Number = number, Price = open ? (uint)row!.Price : 0, Fee = open ? (uint)FeeOf(row!.Price, o.SaleFeePercent) : 0,
+            Request = request, Number = number, Price = open ? (uint)Math.Min(uint.MaxValue, row!.Price) : 0, Fee = open ? (uint)Math.Min(uint.MaxValue, FeeOf(row!.Price, o.SaleFeePercent)) : 0,
             Open = (byte)(open ? 1 : 0), ToBox = (byte)(toBox ? 1 : 0), Usual = usual, Count = open ? row!.Count : (byte)0,
         });
         Reply(p, request, open ? MarketCode.Done : MarketCode.NotOnSale, number);
@@ -1134,7 +1140,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// The searches of one account (all its characters) in the shared cache: they guard time, not money, so a lost cache only lets more through.
     /// Fixed windows: the count of the window is the key. False when one of the three limits is reached.
     /// </summary>
-    private static readonly SemaphoreSlim _searching = new(3); // at most three searches at once in the process
+    private readonly SemaphoreSlim _searching = new(3); // at most three searches at once
 
     private readonly ConcurrentDictionary<Guid, (long Second, long Minute, int InMinute)> _searchFloor = new();
 
@@ -1159,6 +1165,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         return allowed;
     }
 
+    /// <summary>Gives back the search the floor counted (the server was busy, not the player)</summary>
+    private void FloorRefund(Guid account)
+    {
+        if (_searchFloor.TryGetValue(account, out var last)) _searchFloor[account] = (last.Second - Math.Max(1, Settings.SearchWaitSeconds), last.Minute, Math.Max(0, last.InMinute - 1));
+    }
+
     private async Task<bool> SearchAllowedAsync(PlayerEntity p, Guid account)
     {
         var o = Settings;
@@ -1168,11 +1180,13 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         try
         {
             var wait = Math.Max(1, o.SearchWaitSeconds);
-            if (await cache.IncrAsync($"market:search:{account:N}:w{seconds / wait}", TimeSpan.FromSeconds(wait + 1)) > 1) return false;
-            if (await cache.IncrAsync($"market:search:{account:N}:m{seconds / 60}", TimeSpan.FromSeconds(61)) > o.SearchesPerMinute) return false;
-            return await cache.IncrAsync($"market:search:{account:N}:h{seconds / 3600}", TimeSpan.FromSeconds(3601)) <= o.SearchesPerHour;
+            // a call that hangs ends after 2 seconds: the floor in memory holds meanwhile
+            var limit = TimeSpan.FromSeconds(2);
+            if (await cache.IncrAsync($"market:search:{account:N}:w{seconds / wait}", TimeSpan.FromSeconds(wait + 1)).AsTask().WaitAsync(limit) > 1) return false;
+            if (await cache.IncrAsync($"market:search:{account:N}:m{seconds / 60}", TimeSpan.FromSeconds(61)).AsTask().WaitAsync(limit) > o.SearchesPerMinute) return false;
+            return await cache.IncrAsync($"market:search:{account:N}:h{seconds / 3600}", TimeSpan.FromSeconds(3601)).AsTask().WaitAsync(limit) <= o.SearchesPerHour;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException || e is TimeoutException)
         {
             logger.LogWarning(e, "The searches of account {Account} were not counted", account);
             return true;
@@ -1194,25 +1208,13 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
-        // a place first: "slow" because the server is busy must not cost the player one of his searches
-        if (!await _searching.WaitAsync(TimeSpan.FromMilliseconds(250)))
+        // all the places taken: "slow" without counting the search (the shared cache cannot give a count back)
+        if (_searching.CurrentCount == 0)
         {
             Reply(p, s.Request, MarketCode.TooFast);
             return;
         }
 
-        try
-        {
-            await SearchHeldAsync(p, s, nowUtc, account);
-        }
-        finally
-        {
-            _searching.Release();
-        }
-    }
-
-    private async Task SearchHeldAsync(PlayerEntity p, MarketSearch s, DateTime nowUtc, Guid account)
-    {
         using var scope = p.CreateMarketScope();
         var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
 
@@ -1229,7 +1231,18 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
-        var copy = await index.CopyAsync(p.CreateMarketScope);
+        MarketCopy copy;
+        try
+        {
+            copy = await index.CopyAsync(p.CreateMarketScope).WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)));
+        }
+        catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException)
+        {
+            logger.LogError(e, "The market copy could not be loaded");
+            Say(p, Texts.Market.Later);
+            Reply(p, s.Request, MarketCode.Failed);
+            return;
+        }
 
         // the listings of a seller under a ban or a suspension are not shown, and nothing says why
         HashSet<Guid>? hidden = null;
@@ -1246,9 +1259,23 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
         // the copy is immutable and the search reads no world state: it runs on the pool, a few at once, and only the answer comes back to the tick
         var filter = new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName);
+        // a place only around the search itself (a few milliseconds): nothing that waits on the cache, the sanctions or the database holds one
+        if (!await _searching.WaitAsync(TimeSpan.FromMilliseconds(250)))
+        {
+            FloorRefund(account); // busy: it does not cost a search
+            Reply(p, s.Request, MarketCode.TooFast);
+            return;
+        }
+
         IReadOnlyList<MarketListing> rows;
-        bool more;
-        (rows, more) = await Task.Run(() => (MarketIndex.Search(copy, filter, account, nowUtc, hidden, out var m), m));
+        try
+        {
+            rows = await Task.Run(() => MarketIndex.Search(copy, filter, account, nowUtc, hidden));
+        }
+        finally
+        {
+            _searching.Release();
+        }
 
         if (p.IsGone) return; // left while the search ran: nothing to answer
         var pages = Math.Max(1, (rows.Count + MarketIndex.PageSize - 1) / MarketIndex.PageSize);
@@ -1260,10 +1287,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
 
         p.Connection.Send(new MarketPage { Request = s.Request, Kind = 0, Page = (ushort)page, Pages = (ushort)pages, Entries = [.. entries] });
-        Reply(p, s.Request, MarketMore(more));
+        Reply(p, s.Request, MarketCode.Done);
     }
-
-    private static MarketCode MarketMore(bool more) => more ? MarketCode.Done : MarketCode.Done;
 
     /// <summary>Looking (searching) is allowed in more places than acting: not while dead? yes; not in a duel, not while leaving</summary>
     private static Text? WhyNotLooking(PlayerEntity p) => p.IsGone ? Texts.Market.Window : p.InDuel ? Texts.Market.Duel : null;

@@ -160,12 +160,12 @@ public partial class ItemDropPersistenceTests
         var index = new MarketIndex(_itemManager, _time);
         var copy = await index.BuildAsync(rows, repo);
         var filter = new MarketFilter(255, 255, 255, 0, 255, 0, uint.MaxValue, "");
-        MarketIndex.Search(copy, filter, Guid.NewGuid(), now, null, out _); // warm
+        MarketIndex.Search(copy, filter, Guid.NewGuid(), now, null); // warm
 
         var watch = Stopwatch.StartNew();
         const int Rounds = 20;
         IReadOnlyList<MarketListing> found = [];
-        for (var i = 0; i < Rounds; i++) found = MarketIndex.Search(copy, filter, Guid.NewGuid(), now, null, out _);
+        for (var i = 0; i < Rounds; i++) found = MarketIndex.Search(copy, filter, Guid.NewGuid(), now, null);
         var each = watch.Elapsed.TotalMilliseconds / Rounds;
         Console.WriteLine($"MARKET-SEARCH 20000 listings: {each:F2} ms each ({(Debugger.IsAttached ? "attached" : "no debugger")}, {(IsDebugBuild ? "Debug" : "Release")})");
 
@@ -287,7 +287,61 @@ public partial class ItemDropPersistenceTests
         index.Building.Should().Be(started, "no rebuild within 10 seconds of the last one, whatever changed");
     }
 
-    private static SemaphoreSlim SearchPlace => (SemaphoreSlim)typeof(MarketService).GetField("_searching", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    [Fact]
+    public async Task ASanctionsService_ThatHangs_DoesNotHoldAPlace()
+    {
+        await MarketSceneAsync();
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0, SanctionWaitSeconds = 1 } }), _itemManager,
+            _world, _time, new MarketIndex(_itemManager, _time), NullLogger<MarketService>.Instance);
+        using var buyer = await BuyerAsync();
+        await ListedAsync(1_000_000);
+        _sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new TaskCompletionSource<IReadOnlyList<Guid>>().Task); // never answers
+        var free = SearchPlace.CurrentCount;
+        var most = free;
+
+        var search = _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, _time.GetUtcNow().UtcDateTime);
+        while (!search.IsCompleted)
+        {
+            most = Math.Min(most, SearchPlace.CurrentCount);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        await search;
+        most.Should().Be(free, "no place was taken while the sanctions were waited for");
+        LastReplyCode(buyer, 1).Should().Be((ushort)MarketCode.Failed);
+    }
+
+    [Fact]
+    public async Task TheQuote_AsksTheSanctions_ForAnEndedListingToo()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _time.Advance(TimeSpan.FromDays(3)); // ended
+        _sanctions.ClearReceivedCalls();
+
+        await _market.QuoteAsync(buyer, 1, listing.Number);
+
+        SentTo<MarketQuoteResult>(buyer).Single().Open.Should().Be(0);
+        await _sanctions.Received(1).BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ARequestWhoseWorkThrows_GetsOneFailedReply_NotSilence()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _itemManager.GetItem(MARKET_OK).Returns(_ => throw new InvalidOperationException("boom"));
+        var handlers = new Pallasite.Game.PacketHandlers.Game.MarketHandlers(_market, _time);
+
+        await handlers.ExecuteAsync(new GamePacketContext<MarketQuote>(new MarketQuote { Request = 7, Number = listing.Number }, buyer.Connection), TestContext.Current.CancellationToken);
+
+        SentTo<MarketReply>(buyer).Should().ContainSingle(x => x.Request == 7).Which.Code.Should().Be((ushort)MarketCode.Failed);
+    }
+
+    private SemaphoreSlim SearchPlace => (SemaphoreSlim)typeof(MarketService).GetField("_searching", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_market)!;
 
     private static bool IsDebugBuild =>
 #if DEBUG

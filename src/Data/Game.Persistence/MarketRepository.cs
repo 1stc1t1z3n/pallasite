@@ -202,7 +202,7 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
     public async Task<IReadOnlyList<MarketListing>> OnSaleAsync(int max)
     {
         var now = await NowAsync();
-        var rows = await (from l in db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).OrderBy(x => x.Number).Take(max)
+        var rows = await (from l in db.MarketListings.AsNoTracking().Where(x => x.State != MarketState.Box && x.EndsAt > now).OrderByDescending(x => x.Number).Take(max)
                           from p in db.Players.AsNoTracking().Where(p => p.Id == l.SellerPlayerId).DefaultIfEmpty()
                           select new { Listing = l, Empire = p == null ? (EEmpire?)null : p.Empire }).ToListAsync();
         foreach (var row in rows) row.Listing.SellerEmpire = row.Empire;
