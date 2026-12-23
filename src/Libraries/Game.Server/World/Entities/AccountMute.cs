@@ -13,6 +13,8 @@ internal sealed class AccountMute
 {
     public static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(10);
 
+    private readonly object _gate = new();
+    private int _version;
     private volatile bool _loaded;
     private volatile SanctionData? _mute;
     private long _retryAtTicks;
@@ -25,7 +27,40 @@ internal sealed class AccountMute
         _loaded = true;
     }
 
-    public void Invalidate() => _loaded = false;
+    /// <summary>A change that arrives while the value is being read is not lost: a read that was already running does not count as loaded</summary>
+    public void Invalidate()
+    {
+        lock (_gate)
+        {
+            _version++;
+            _loaded = false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the mute when it is not loaded (and the retry wait is over). The value is used for this line; it counts as loaded only when no
+    /// <see cref="Invalidate"/> came while the read ran, so that a change announced meanwhile is read at the next line.
+    /// </summary>
+    internal async Task LoadAsync(ISanctionService sanctions, Guid accountId, DateTimeOffset now, ILogger logger, CancellationToken token)
+    {
+        if (_loaded || now.UtcTicks < Interlocked.Read(ref _retryAtTicks)) return;
+        int version;
+        lock (_gate) version = _version;
+        try
+        {
+            var found = await sanctions.GetMuteAsync(accountId, token);
+            lock (_gate)
+            {
+                _mute = found;
+                if (_version == version) _loaded = true;
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Interlocked.Exchange(ref _retryAtTicks, (now + RetryAfter).UtcTicks);
+            logger.LogWarning(e, "The mute of the account could not be read: keeping the last one known");
+        }
+    }
 
     /// <summary>In force at <paramref name="nowUtc"/>; <paramref name="secondsLeft"/> is 0 when it lasts until it is lifted</summary>
     public bool IsMuted(DateTime nowUtc, out int secondsLeft)
@@ -50,19 +85,7 @@ internal sealed class AccountMute
         ArgumentNullException.ThrowIfNull(logger);
         var mute = entity.Mute;
         var now = time.GetUtcNow();
-        if (!mute.Loaded && sanctions is not null && entity.Connection.AccountId is { } accountId &&
-            now.UtcTicks >= Interlocked.Read(ref mute._retryAtTicks))
-        {
-            try
-            {
-                mute.Set(await sanctions.GetMuteAsync(accountId, token));
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                Interlocked.Exchange(ref mute._retryAtTicks, (now + RetryAfter).UtcTicks);
-                logger.LogWarning(e, "The mute of the account could not be read: keeping the last one known");
-            }
-        }
+        if (sanctions is not null && entity.Connection.AccountId is { } accountId) await mute.LoadAsync(sanctions, accountId, now, logger, token);
 
         if (!mute.IsMuted(now.UtcDateTime, out var secondsLeft)) return false;
         var (text, a, b, c) = PlayerEntity.ChatBlock(secondsLeft);
