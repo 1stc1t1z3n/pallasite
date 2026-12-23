@@ -51,6 +51,9 @@ public sealed class PvpManager
         public bool HighAgrees;
         public bool LowAgrees;
         public bool Revenge;
+
+        /// <summary>The record of a fight that waits for revenge, which this challenge of the winner replaced: it comes back if the challenge ends without a fight</summary>
+        public Duel? Replaced;
         public long LastFight;
 
         public bool IsFight => HighAgrees && LowAgrees;
@@ -65,6 +68,7 @@ public sealed class PvpManager
         {
             if (pid == High) HighAgrees = true;
             else LowAgrees = true;
+            if (IsFight) Replaced = null; // a new fight: the older record is over for good
         }
     }
 
@@ -151,7 +155,18 @@ public sealed class PvpManager
         (byte, bool) state;
         lock (_lock)
         {
-            if (_duels.TryGetValue(Key(fromPid, toPid), out var existing))
+            _duels.TryGetValue(Key(fromPid, toPid), out var existing);
+            Duel? replaced = null;
+            if (existing is { IsFight: false, Revenge: true } && existing.Agrees(fromPid))
+            {
+                replaced = existing;
+                // The winner of a duel asks again: the record of the fight only waits for the loser's revenge, so this is a new challenge,
+                // with a record of its own (it replaces the old one only once every question of any other challenge is passed; the old one's
+                // ten-minute end then finds another record and does nothing)
+                existing = null;
+            }
+
+            if (existing is not null)
             {
                 var wasFight = existing.IsFight;
                 var asked = existing.Agrees(fromPid);
@@ -167,26 +182,8 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (!asked) return;
-                    if (!existing.Revenge)
-                    {
-                        Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
-                        return;
-                    }
-
-                    // The winner of a duel asks again: the record of the fight only waits for the loser's revenge, so this is a new challenge
-                    var stamp = _time.GetTimestamp();
-                    if (_lastAsk.TryGetValue(fromPid, out var last) && _time.GetElapsedTime(last, stamp) < AskerWait)
-                    {
-                        Deny(from, typed, DuelReason.TooSoon, Texts.Duels.AskerBusy);
-                        return;
-                    }
-
-                    _lastAsk[fromPid] = stamp;
-                    existing.Revenge = false;
-                    existing.LastFight = stamp;
-                    duel = existing;
-                    started = false;
+                    if (asked) Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
+                    return;
                 }
                 else
                 {
@@ -237,7 +234,8 @@ public sealed class PvpManager
                 _lastAsk[fromPid] = now;
                 _lastPair[(fromPid, toPid)] = now;
                 var (high, low) = Key(fromPid, toPid);
-                duel = new Duel(high, low, fromPid) { LastFight = now };
+                // a new challenge of the winner carries the old fight's name colours (its onlookers hear how it goes on) and the revenge it replaced
+                duel = new Duel(high, low, fromPid) { LastFight = now, WasFight = replaced?.WasFight ?? false, Replaced = replaced };
                 duel.Agree(fromPid);
                 _duels[(high, low)] = duel;
                 started = false;
@@ -273,10 +271,12 @@ public sealed class PvpManager
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(other);
         Duel duel;
+        Duel? restored;
         bool withdrawn;
         lock (_lock)
         {
-            if (!_duels.TryGetValue(Key(from.Player.Id, other.Player.Id), out var found) || found.IsFight)
+            // the winner cannot take back the revenge that waits for the loser: only the loser may turn it down
+            if (!_duels.TryGetValue(Key(from.Player.Id, other.Player.Id), out var found) || found.IsFight || (found.Revenge && found.Agrees(from.Player.Id)))
             {
                 from.SendText(Texts.Duels.NothingToRefuse, other.Name);
                 return;
@@ -284,10 +284,10 @@ public sealed class PvpManager
 
             duel = found;
             withdrawn = duel.Agrees(from.Player.Id);
-            _duels.Remove((duel.High, duel.Low));
+            restored = EndWaiting(duel);
         }
 
-        Broadcast(duel, Ended);
+        AfterWaiting(duel, restored);
         Tell(from, Notice.Ended, other, 0, withdrawn ? DuelReason.WithdrawnByYou : DuelReason.RefusedByYou, withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
         Tell(other, Notice.Ended, from, 0, withdrawn ? DuelReason.WithdrawnByOther : DuelReason.RefusedByOther, withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
     }
@@ -622,9 +622,35 @@ public sealed class PvpManager
         lock (_lock) return _duels.TryGetValue(Key(pidA, pidB), out var duel) && duel.IsFight;
     }
 
+    /// <summary>
+    /// A waiting challenge ends (lapsed, refused or taken back), under the lock. When it was the winner's new challenge over a revenge that still has time,
+    /// that revenge comes back (the winner cannot take it away by asking and letting it lapse); the record it returns, or null
+    /// </summary>
+    private Duel? EndWaiting(Duel duel)
+    {
+        _duels.Remove((duel.High, duel.Low));
+        if (duel.Replaced is not { } old || _time.GetElapsedTime(old.LastFight) >= Expiry) return null;
+        _duels[(old.High, old.Low)] = old;
+        return old;
+    }
+
+    /// <summary>The onlookers and the clock after <see cref="EndWaiting"/>: the revenge is told again, with its own end; else the challenge is over</summary>
+    private void AfterWaiting(Duel ended, Duel? restored)
+    {
+        if (restored is null)
+        {
+            Broadcast(ended, Ended);
+            return;
+        }
+
+        Broadcast(restored, restored.State);
+        _events.EnqueueEvent(() => Expire(restored), Expiry - _time.GetElapsedTime(restored.LastFight));
+    }
+
     /// <summary>A challenge nobody answered lapses; a duel being fought, or waiting for revenge, is the other expiry's</summary>
     private TimeSpan ExpireChallenge(Duel duel)
     {
+        Duel? restored;
         lock (_lock)
         {
             if (!_duels.TryGetValue((duel.High, duel.Low), out var current) || current != duel || duel.IsFight ||
@@ -633,10 +659,10 @@ public sealed class PvpManager
                 return TimeSpan.Zero;
             }
 
-            _duels.Remove((duel.High, duel.Low));
+            restored = EndWaiting(duel);
         }
 
-        Broadcast(duel, Ended);
+        AfterWaiting(duel, restored);
         var (high, low) = (_world.GetPlayerByPid(duel.High), _world.GetPlayerByPid(duel.Low));
         if (high is null || low is null) return TimeSpan.Zero;
         Tell(high, Notice.Ended, low, 0, DuelReason.Expired, Texts.Duels.Expired, low.Name);

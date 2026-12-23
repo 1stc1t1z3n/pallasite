@@ -607,3 +607,7 @@ Breaking only for a plugin compiled against the old contract (the constructors h
 ## Notices to our client (the frame 0xEF)
 
 Not breaking: `IPlayerEntity.NoticesAsked` is a new member with a default body (false), `PlayerExtensions.SendNotice(player, notice)` is new (sends the `Notice` frame only to a client that asked for notices, returns whether it did), and `PlayerAskedNotices(Player)` is a new fact event (`IOn<PlayerAskedNotices>`, raised once after a login or a warp when the client asks): a feature sends the state of what it owns there. A quest id may no longer start with `_`: those ids are the server's own rows (breaking only for a plugin quest that used one).
+
+## The arena's state for notices (kind 3)
+
+Not breaking: `IArenaMatches.ViewOf(playerId)` is a new member with a default body (null) and returns an `ArenaMatchView` (round, rounds won by the player's team and by the other, how many rounds, whether it is over). The arena feature uses it to tell the client where it stands; the "called" chat line no longer names a command.

@@ -44,6 +44,21 @@ public class TextsTests
         t.Id.Contains("usage", StringComparison.Ordinal) || t.Id.StartsWith("gm.", StringComparison.Ordinal) ||
         t.Id.StartsWith("market.review", StringComparison.Ordinal);
 
+    /// <summary>The texts of the features (the arena, the daily event): the plugins' own classes, found by their names</summary>
+    private static IEnumerable<Text> Features() =>
+        new[] { typeof(Pallasite.Features.Arena.ArenaFeature).Assembly, typeof(Pallasite.Features.DailyEvent.DailyEventFeature).Assembly }
+            .SelectMany(a => a.GetTypes()).Where(t => t.Name.EndsWith("Texts", StringComparison.Ordinal)).SelectMany(All);
+
+    [Fact]
+    public void NoTextOfAFeature_NamesACommand_InEitherLanguage()
+    {
+        var texts = Features().ToList();
+        texts.Should().NotBeEmpty();
+        texts.Where(t => !MayNameACommand(t))
+            .Where(t => TypedCommand.IsMatch(t.Template(Language.Pt)) || TypedCommand.IsMatch(t.Template(Language.En)))
+            .Select(t => t.Id).Should().BeEmpty("the client's buttons send the commands; the usage lines are the exception");
+    }
+
     [Fact]
     public void NoTextForPlayers_NamesACommand_InEitherLanguage()
     {
