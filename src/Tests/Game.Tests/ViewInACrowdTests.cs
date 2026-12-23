@@ -1,4 +1,5 @@
 #pragma warning disable CA5394 // seeded, for a reproducible property test
+using System.Reflection;
 using AwesomeAssertions;
 using Pallasite.API.Game.World;
 using Pallasite.Game.World;
@@ -47,6 +48,34 @@ public class ViewInACrowdTests
             }
         }
     }
+
+    /// <summary>
+    /// A move that threw half way (a LookAt is not guarded) left what it had found in the map's lists: the next move
+    /// starts from nothing, or the one left behind would stay in view for ever, out of range or not
+    /// </summary>
+    [Fact]
+    public void AMoveThatThrewHalfWay_LeavesNothingForTheNext()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var (player, mob) = (world.Players[0], world.Monsters[0]);
+        mob.Behaviour = null;
+        player.Move(mob.PositionX + 100, mob.PositionY);
+        world.Tick(10);
+        player.NearbyEntities.Should().Contain(mob);
+
+        // what the throw left: the monster found, as if in view
+        var map = (Map)player.Map!;
+        Field<HashSet<IEntity>>(map, "_found").Add(mob);
+        Field<List<IEntity>>(map, "_nearby").Add(mob);
+        player.Move(mob.PositionX + 2 * Entity.VIEW_DISTANCE, mob.PositionY);
+        world.Tick(10);
+
+        player.NearbyEntities.Should().NotContain(mob, "out of range");
+        mob.NearbyEntities.Should().NotContain(player);
+    }
+
+    private static T Field<T>(Map map, string name) =>
+        (T)typeof(Map).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(map)!;
 
     private static bool InView(PlayerEntity a, IEntity b)
     {

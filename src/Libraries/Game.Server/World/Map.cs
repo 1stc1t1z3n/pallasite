@@ -553,6 +553,11 @@ public class Map : IMap, IMovementTerrain
 
         if (entity.Type != EEntityType.PLAYER) return;
 
+        // what a move that threw half way (a LookAt) left: with the set, one gone out of range would stay in view
+        _nearby.Clear();
+        _remove.Clear();
+        _found.Clear();
+
         // Update entities nearby
         _quadTree.QueryAround(_nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE);
         foreach (var e in _nearby) _found.Add(e);
