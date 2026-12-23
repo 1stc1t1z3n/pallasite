@@ -172,7 +172,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         using var sleeper = new TickSleeper(_logger);
         _logger.LogInformation("Tick thread started at {Hz} Hz (high resolution timer: {HighResolution})",
             TimeSpan.FromSeconds(1) / _targetElapsedTime, sleeper.HighResolution);
-        _simulation?.Enter();
+        _simulation?.EnterAsTheTick();
         ticking.SetResult();
         try
         {
