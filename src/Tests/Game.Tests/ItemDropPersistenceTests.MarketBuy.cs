@@ -226,8 +226,8 @@ public partial class ItemDropPersistenceTests
         var seal = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.SealMarketTake(PLAYER_ID, take!.Id);
-            Queue.AddMarketBalance(PLAYER_ID, BUYER_ACCOUNT, 1); // something to write, as the credit of the character is
+            Queue.SealMarketTake(PLAYER_ID, take!.Id, null);
+            Queue.AddMarketBalance(PLAYER_ID, BUYER_ACCOUNT, 1, null); // something to write, as the credit of the character is
             await unit.CommitAsync();
         };
         await seal.Should().ThrowAsync<StorageConflictException>();

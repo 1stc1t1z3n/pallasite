@@ -620,9 +620,9 @@ public partial class ItemDropPersistenceTests
         var act = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder);
-            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete);
-            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder, null);
+            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete, null);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500, null);
             await unit.CommitAsync();
         };
 
@@ -632,7 +632,7 @@ public partial class ItemDropPersistenceTests
 
     private async Task SeedBalanceAsync(long yang)
     {
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang, null);
         await Queue.FlushAsync();
     }
 
@@ -724,9 +724,9 @@ public partial class ItemDropPersistenceTests
         var act = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale);
-            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete);
-            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale, null);
+            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete, null);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500, null);
             await unit.CommitAsync();
         };
 
@@ -739,8 +739,8 @@ public partial class ItemDropPersistenceTests
     public async Task TheBalance_IsOnlyAddedTo_AndTheNumberOfAListingIsNeverUsedAgain()
     {
         await MarketSceneAsync();
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300);
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300, null);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200, null);
         await Queue.FlushAsync();
         (await _scope.ServiceProvider.GetRequiredService<IMarketRepository>().BalanceAsync(STORAGE_ACCOUNT)).Should().Be(500);
 

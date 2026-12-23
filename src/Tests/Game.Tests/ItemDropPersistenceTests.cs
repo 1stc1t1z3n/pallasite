@@ -1412,10 +1412,10 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                     return true;
             }
         });
-        var holder = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER);
+        var holder = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER, null);
         await WithinAsync(loopHeld.Task, "the first batch of deletes holds the loop");
         var drop = _player.DropItemAsync(item, 2); // queued before its first await
-        var poison = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER);
+        var poison = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER, null);
         gate.Set();
         await WithinAsync(holder, "the holder's delete is committed");
         await WithinAsync(retrying.Task, "the drop is committed and the poison waits to be retried");
@@ -2432,7 +2432,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     public async Task ItemWithBonuses_ChangedAfterTheSave_TheQueuedSaveKeepsTheOldBonuses()
     {
         var item = WithBonuses(await GiveStackAsync(1));
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
         item.Sockets[0] = 99;
         item.Attributes[0] = new ItemAttribute(2, 2);
 
@@ -2448,7 +2448,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         var item = await GiveStackAsync(1);
         item.Sockets = new int[2];
 
-        FluentActions.Invoking(() => Queue.SaveItem(item)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => Queue.SaveItem(item, null)).Should().Throw<ArgumentException>();
         Queue.DeadLettered.Should().Be(0);
     }
 
@@ -2499,7 +2499,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         var item = await GiveStackAsync(5);
         (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(5);
         await FailOnAsync(FAIL_UPDATE);
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
         await Queue.FlushAsync();
         Queue.DeadLettered.Should().Be(1);
         await StopFailingAsync();

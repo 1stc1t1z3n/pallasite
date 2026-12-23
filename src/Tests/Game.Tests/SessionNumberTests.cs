@@ -139,7 +139,7 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
 
             return false;
         });
-        queue.SavePlayer(filler); // the first batch: the consumer waits inside it
+        queue.SavePlayer(filler, null); // the first batch: the consumer waits inside it
         var held = await Task.Run(() => entered.Wait(TimeSpan.FromSeconds(30)), TestContext.Current.CancellationToken);
         held.Should().BeTrue("the consumer reached the gate");
         return () =>
@@ -244,7 +244,7 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
 
         // a change without a session of its own (a GM command) goes with the latest session of the core
         var item = new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 2 };
-        await _queue.SaveItemCommittedAsync(item);
+        await _queue.SaveItemCommittedAsync(item, _queue.LatestHere(p));
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == p, TestContext.Current.CancellationToken))
             .Should().Be(1);
     }
@@ -341,7 +341,7 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         var release = await HoldTheConsumerAsync(_queue);
         var first = _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 1 }, session);
         var second = _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 2 }, session);
-        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = other, Count = 1 });
+        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = other, Count = 1 }, null);
         release();
 
         await first.Awaiting(x => x).Should().ThrowExactlyAsync<WriteOutcomeUnknownException>();
@@ -408,9 +408,9 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         var left = await SelectAsync(_queue, offline);
         left.Dispose(); // the player left this core
 
-        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = online, Count = 1 });
-        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = never, Count = 1 });
-        var toOffline = () => _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = offline, Count = 1 });
+        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = online, Count = 1 }, _queue.LatestHere(online));
+        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = never, Count = 1 }, null);
+        var toOffline = () => _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = offline, Count = 1 }, null);
         await toOffline.Should().ThrowExactlyAsync<DeadLetterException>("it names no session that holds the character");
 
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == online, ct)).Should().Be(1);

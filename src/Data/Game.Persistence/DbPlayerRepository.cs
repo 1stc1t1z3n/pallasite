@@ -147,7 +147,11 @@ public class DbPlayerRepository : IDbPlayerRepository
     }
 
     /// <summary>Through the write-behind queue; returns when it is committed (used when the player leaves)</summary>
-    public Task SetPlayerAsync(PlayerData data) => _writeBehind.SavePlayerCommittedAsync(data, _session);
+    public Task SetPlayerAsync(PlayerData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return _writeBehind.SavePlayerCommittedAsync(data, _session is { IsBound: true } ? _session : _writeBehind.LatestHere(data.Id));
+    }
 
     /// <summary>
     /// Character select: what the queue holds is written first (the session that is leaving keeps its changes), then
