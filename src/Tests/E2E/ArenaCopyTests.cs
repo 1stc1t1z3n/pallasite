@@ -109,4 +109,47 @@ public sealed class ArenaCopyTests
         outside.Started.Should().BeFalse();
         copies.Should().Be(0, "no copy was made for a start that stopped");
     }
+
+    [Fact]
+    public async Task WhoLogsOutDeadInTheRound_IsOutOfTheMatch_AndComesBackAliveAtTheExit_NotInTheCopyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("arena5", "Arena5", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("arena6", "Arena6", ct);
+        await using var _b = b;
+        var service = server.Services.GetRequiredService<ArenaService>();
+        var registry = server.Services.GetRequiredService<MatchRegistry>();
+        uint idA = 0, idB = 0;
+        var result = default(MatchStartResult);
+        await server.OnTheTickAsync(() =>
+        {
+            (idA, idB) = (server.Player("Arena5").Player.Id, server.Player("Arena6").Player.Id);
+            result = service.TryStart([idA], [idB], 60, Site);
+        });
+        result.Started.Should().BeTrue();
+        await Task.WhenAll(server.FollowWarpAsync("arena5", a, "Arena5", ct), server.FollowWarpAsync("arena6", b, "Arena6", ct));
+        var (pa, pb) = ((PlayerEntity)server.Player("Arena5"), (PlayerEntity)server.Player("Arena6"));
+        Match match = null!;
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            await server.OnTheTickAsync(() => match = registry.Of(idA)!);
+            return match.State == MatchState.Round;
+        }, "the first round", TimeSpan.FromSeconds(30), ct);
+
+        // he dies and logs out in the round: he is out of the match, and the next login finds him alive at the exit
+        await server.OnTheTickAsync(() => pb.Damage(pa, EDamageType.NORMAL, int.MaxValue));
+        await b.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("arena6", ct);
+        var (b2, _) = await server.EnterGameAsync("arena6", "Arena6", ct);
+        await using var _b2 = b2;
+        pb = (PlayerEntity)server.Player("Arena6");
+        pb.Dead.Should().BeFalse();
+        pb.CopyPlace.Should().BeNull();
+        (pb.PositionX, pb.PositionY).Should().Be((EXIT_X, EXIT_Y));
+        pb.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "not in the running round");
+        match.Left.Should().Contain(idB);
+    }
 }
