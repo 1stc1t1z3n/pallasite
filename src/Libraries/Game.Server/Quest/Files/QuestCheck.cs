@@ -47,7 +47,7 @@ public static class QuestCheck
         var data = ValueOf(args, "--data");
         var config = ValueOf(args, "--config");
         var early = new ContentReport();
-        var (monsters, items) = data is null ? (null, null) : await LoadDataAsync(data, early, token);
+        var (monsters, items, ordinary) = data is null ? (null, null, null) : await LoadDataAsync(data, early, token);
         var limits = LimitsOf(config, early);
         var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
         only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
@@ -55,7 +55,7 @@ public static class QuestCheck
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, limits, all);
+            Check(files, monsters, items, limits, all, ordinary);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal)))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -66,7 +66,7 @@ public static class QuestCheck
     private const string Help = """
         --check-quests <folder|file> [--data <folder>] [--config <file>]
           Checks the quest files (*.quest.json) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
-          --data    the server's data folder (item_proto, mob_proto): also checks that the items and monsters exist, and the stacks.
+          --data    the server's data folder (item_proto, mob_proto, the drop tables, chests and refine recipes): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
           --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used; without it the built-in defaults are.
           What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
         """;
@@ -93,7 +93,7 @@ public static class QuestCheck
         return limits;
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, IReadOnlySet<uint>? ordinary = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)))
@@ -102,7 +102,7 @@ public static class QuestCheck
         }
 
         var texts = LoadTexts([.. files.Where(f => !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, ordinary);
         FolderFaults(definitions, report);
     }
 
@@ -135,7 +135,7 @@ public static class QuestCheck
         return texts;
     }
 
-    private static async Task<(IMonsterManager?, IItemManager?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
+    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
     {
         try
         {
@@ -144,12 +144,12 @@ public static class QuestCheck
             await monsters.LoadAsync(token);
             var items = new ItemManager(NullLogger<ItemManager>.Instance, provider, Options.Create(new GameOptions()));
             await items.LoadAsync(token);
-            return (monsters, items);
+            return (monsters, items, await OrdinaryItems.LoadAsync(provider, items, token));
         }
         catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException)
         {
             report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
-            return (null, null);
+            return (null, null, null);
         }
     }
 

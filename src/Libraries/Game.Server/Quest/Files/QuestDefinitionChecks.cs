@@ -13,7 +13,7 @@ internal static class QuestDefinitionChecks
     public const uint QuestPropertyMask = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP | EAntiFlags.DROP);
 
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? ordinary = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, pointer, code, message);
         var neverItems = limits.ItemsNeverGiven;
@@ -68,6 +68,7 @@ internal static class QuestDefinitionChecks
                 if (items is not null)
                 {
                     if (items.GetItem(drop.Item) is not { } proto) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
+                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", "bad_value", $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. A quest's drop is bound to its owner, so this would bind it for everybody.");
                     else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, $"{at}/drops/{i}/item", ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
                 }
                 if (monsters is not null) foreach (var monster in drop.Monsters) if (monsters.GetMonster(monster) is null) Fault($"{at}/drops/{i}/monsters", "unknown_monster", $"Monster {monster} is not in the monsters' table.");

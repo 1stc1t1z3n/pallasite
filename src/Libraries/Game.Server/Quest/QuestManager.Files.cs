@@ -103,6 +103,7 @@ internal sealed partial class QuestManager
         var never = new HashSet<uint>();
         if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
         if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
+        var ordinary = OrdinaryItems.Of(_serviceProvider);
         var left = new Dictionary<string, string>(StringComparer.Ordinal);
         var texts = _serviceProvider.GetService<QuestTexts>();
         var monsters = _serviceProvider.GetService<IMonsterManager>();
@@ -111,7 +112,7 @@ internal sealed partial class QuestManager
         {
             var d = registered.Definition!;
             var own = new ContentReport();
-            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own);
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, ordinary);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
             if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))

@@ -225,9 +225,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             if (items is null) continue;
             var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
-            var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
-            if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
-                throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
+            var most = PlayerUtils.Inventory.MostInOnePlace(proto.Flags);
+            if (item.Count > most)
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({most})");
         }
     }
 
