@@ -799,7 +799,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var level = (byte)GetPoint(EPoint.LEVEL);
         var needed = _experienceManager.GetNeededExperience(level);
         if (!settings.Enabled || level < settings.MinLevel) return;
-        if (needed == 0) return; // the highest level: no level to lose experience of, and no word either
+        // the highest level: no level to lose experience of, and no word either. Without a table (MaxLevel 0) no level is the last one
+        if (needed == 0 || (_experienceManager.MaxLevel > 0 && level >= _experienceManager.MaxLevel)) return;
         var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
         var before = GetPoint(EPoint.EXPERIENCE);
 #pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat

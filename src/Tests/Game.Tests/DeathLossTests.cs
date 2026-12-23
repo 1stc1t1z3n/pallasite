@@ -172,6 +172,27 @@ public sealed class DeathLossTests
         victim.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
     }
 
+    /// <summary>The last level of the table (it has a cost, for the next level that does not exist): nothing is taken, nothing is said, and the effect is not used up</summary>
+    [Fact]
+    public async Task AtTheLastLevel_NothingIsTaken_NothingIsSaid_AndTheEffectIsKeptAsync()
+    {
+        var (world, player, mob, seen) = await StandAsync();
+        using var _w = world;
+        player.Player.Level = world.Get<IExperienceManager>().MaxLevel;
+        player.AddAffect(PlayerEntity.NoDeathLossAffect, EApplyType.NONE, 0, 0, 3600, 0, evenIfZero: true);
+        KillByMonster(world, player, mob);
+        seen.Connection.Packets!.Clear();
+
+        player.Respawn(town: false);
+
+        player.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
+        player.HasAffect(PlayerEntity.NoDeathLossAffect).Should().BeTrue();
+        seen.Changes.Should().BeEmpty();
+        seen.Told("You lost").Should().BeFalse();
+        seen.Told("The death").Should().BeFalse();
+        seen.Told("The effect").Should().BeFalse();
+    }
+
     /// <summary>Dead and moved without a restart: the ways a player goes by his own will (portals, teleporters, and the scrolls that go through the same questions) refuse a dead one</summary>
     [Fact]
     public async Task ADeadPlayer_IsRefusedByEveryWayOfTravellingAsync()
