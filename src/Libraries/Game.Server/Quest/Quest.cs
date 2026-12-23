@@ -113,6 +113,32 @@ public abstract class Quest : IQuest
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
+    /// <summary>
+    /// The click on this quest's line in the quest page (CG 66): the page of what to do now, the text <c>letter.&lt;state&gt;</c> of the quest's file,
+    /// or nothing when the file has none for the state. A quest overrides it for something else. Runs as an NPC click does: the player is not in
+    /// another dialog.
+    /// </summary>
+    protected virtual Task LetterAsync()
+    {
+        var key = $"letter.{State.Name}";
+        if (Files?.Find(State.QuestId, key) is null) return Task.CompletedTask;
+        Line(key);
+        Done();
+        return Task.CompletedTask;
+    }
+
+    internal Task OpenLetterAsync() => HasLetter ? LetterAsync() : Task.CompletedTask;
+
+    /// <summary>The answer to the client's request for the info of this quest's line (CG 66 with bit 31): the title and the counter, again</summary>
+    internal void SendLetterInfo()
+    {
+        if (!_letterShown || Player is not PlayerEntity { Connection: { } connection } player) return;
+        var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
+        var left = Left;
+        var counter = left is null || Files?.Find(State.QuestId, "counter") is null ? null : Say("counter");
+        connection.Send(new QuestInfo { Index = index, Title = Say("title"), CounterName = counter, CounterValue = counter is null ? null : left });
+    }
+
     private bool _letterShown;
     private int? _letterLeft;
 
