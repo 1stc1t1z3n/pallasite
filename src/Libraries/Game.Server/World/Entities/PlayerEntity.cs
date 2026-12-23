@@ -588,7 +588,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // body costume over the armour, the hair costume's shape in VALUE3 of its proto and
         // the sash's look (F2-04)
         var equipment = Inventory.EquipmentWindow;
-        Player.BodyPart = (equipment.Costume ?? equipment.Body)?.ItemId ?? 0;
+        Player.BodyPart = (equipment.Costume ?? equipment.Body)?.ItemId ?? Player.Shape; // without one, the shape chosen at the create
         Player.HairPart = equipment.Hair is { } hair ? (uint)(_itemManager.GetItem(hair.ItemId)?.Values.ElementAtOrDefault(3) ?? 0) : 0;
         Player.SashPart = PlayerExtensions.SashPart(equipment.Sash);
     }
@@ -843,6 +843,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         MountVnum = HorseRules.MountVnum(Math.Max(Player.HorseLevel, (byte)1), Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
+        CalculateDefence(); // the horse's VIT counts above his own
         this.SendCharacterUpdate();
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
@@ -990,6 +991,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!_ridingHired) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         _ridingHired = false;
         MountVnum = 0;
+        CalculateDefence();
         _movement.Cap(FootSpeed * MovementValidator.BurstMs); // what a walker may have, from this moment
         _throwAt = TimeSpan.MaxValue;
         _rideChangedAt = HitClock;
@@ -1006,6 +1008,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         GetOffHorse();
         Player.HorseLevel = level;
+        CalculateDefence(); // the horse's VIT counts in the saddle: the level changes under him, the defence follows
         (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
         (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
@@ -1861,6 +1864,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lastWhisperMs = Connection.Server.Clock.Elapsed.TotalMilliseconds;
     }
 
+    /// <summary>The classic's 50 points of attack speed in the saddle, added to the pace check, or it refuses honest hits (horse-numbers.md)</summary>
+    internal const int RIDING_SPEED_BONUS = 50;
+
+    /// <summary>
+    /// A stat with the horse: the larger of his own base and the horse's (the horse is a floor for the body), then the bonuses of what he
+    /// wears and eats on top, up to 255. On foot the base alone
+    /// </summary>
+    private uint BodyStat(byte own, int bonus, int horse, bool withHorse = true) =>
+        (uint)Math.Clamp((RidingLevel == 0 || !withHorse ? own : Math.Max(own, horse)) + bonus, 0, 255);
+
+    /// <summary>The level of the horse he rides, 0 on foot or on a hired one (no stats, no hits)</summary>
+    internal byte RidingLevel => MountVnum != 0 && !_ridingHired ? Player.HorseLevel : (byte)0;
+
+    /// <summary>In the saddle a normal hit is for the war and military horses only (11 to 30): the beginner's and the hired one cannot hit at all</summary>
+    internal bool RiderCannotHit => MountVnum != 0 && HorseRules.Kind(RidingLevel == 0 ? (byte)1 : RidingLevel) == 0;
+
     /// <summary>The original's reach of a player's normal hit, the same for every weapon</summary>
     internal const int MELEE_REACH = 300;
 
@@ -1883,6 +1902,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal bool AcceptAttackTarget(IEntity victim)
     {
+        if (RiderCannotHit) return false;
         // the original skips this check for a building; there are none yet
         var distance = MathUtils.DistanceApprox(victim.PositionX - PositionX, victim.PositionY - PositionY);
         var reach = MeleeReach(victim);
@@ -1938,6 +1958,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var distance = DistanceTo(target);
         // a skill with no range of its own reaches as far as the player sees
         var reach = skill.TargetRange > 0 ? skill.TargetRange + 49L : VIEW_DISTANCE; // the original refuses from TargetRange + 50 on
+        // a bow skill reaches as far as the plain arrow does beyond its own range: the bow's bonus of distance, 100 units for each point
+        if (skill.TargetRange > 0 && PlayerSkills.UsesArrow(skill.Id)) reach += GetBonus(EApplyType.BOW_DISTANCE) * 100L;
         if (distance <= reach) return true;
 
         OutOfReach(target, distance, reach);
@@ -2010,6 +2032,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        if (RiderCannotHit) return;
         var distance = DistanceTo(victim);
         var reach = BowReach(GetBonus(EApplyType.BOW_DISTANCE));
         if (distance > reach)
@@ -2093,9 +2116,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var weapon = Inventory.EquipmentWindow.Weapon;
         var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
         var combo = proto is not null && proto.IsType(EItemType.WEAPON)
-            ? _comboSpeeds?.Fastest(Player.PlayerClass, (EWeaponType)proto.Subtype) ?? ComboSpeeds.Unloaded
+            ? _comboSpeeds?.Fastest(Player.PlayerClass, (EWeaponType)proto.Subtype, MountVnum != 0) ?? ComboSpeeds.Unloaded
             : 1000;
-        var interval = combo * 100 / (_speedHackBonus + AttackSpeed);
+        var interval = combo * 100 / (_speedHackBonus + AttackSpeed + (MountVnum != 0 ? RIDING_SPEED_BONUS : 0));
         return proto?.Subtype == (byte)EWeaponType.DAGGER ? interval / 2 : interval;
     }
 
@@ -2246,6 +2269,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
+        EndReviveProtection(); // dead, also in a match (which keeps the affects): the next restart gives its own
         Unmark();
         base.Die();
         _diedAt = HitClock;
@@ -3228,13 +3252,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_SP:
                 return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800);
             case EPoint.ST:
-                return (uint)Math.Clamp(Player.St + GetBonus(EApplyType.STR), 0, 255); // the food and the worn items that give strength
+                return BodyStat(Player.St, GetBonus(EApplyType.STR), HorseRules.Stats(RidingLevel).Str); // the food and the worn items that give strength
             case EPoint.HT:
-                return Player.Ht;
+                return RidingLevel == 0 ? Player.Ht : (uint)Math.Max(Player.Ht, HorseRules.Stats(RidingLevel).Vit); // the defence only: the life is worked out from the own VIT
             case EPoint.DX:
-                return (uint)Math.Clamp(Player.Dx + GetBonus(EApplyType.DEX), 0, 255);
+                return BodyStat(Player.Dx, GetBonus(EApplyType.DEX), HorseRules.Stats(RidingLevel).Dex);
             case EPoint.IQ:
-                return Player.Iq;
+                return RidingLevel == 0 ? Player.Iq : (uint)Math.Max(Player.Iq, HorseRules.Stats(RidingLevel).Int);
             case EPoint.ATTACK_SPEED: // the whole sum, as the original reads it (a point is unsigned here)
                 return (uint)Math.Max(_attackSpeedPoint, 0);
             case EPoint.MOVE_SPEED:
@@ -3250,12 +3274,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_ATTACK_DAMAGE:
                 return ShownAttack(GetMaxDamage());
             case EPoint.ATTACK_GRADE:
-                // ponytail: never mounted until the mounts (F2-06) exist
                 return AttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.ST),
                     _jobManager.Get(Player.PlayerClass)?.AttackStatus is EPoint stat and (EPoint.ST or EPoint.DX or
                         EPoint.IQ or EPoint.HT)
                         ? GetPoint(stat)
-                        : GetPoint(EPoint.ST), GetBonus(EApplyType.ATT_GRADE_BONUS));
+                        : GetPoint(EPoint.ST), GetBonus(EApplyType.ATT_GRADE_BONUS), RidingLevel > 0, RidingLevel,
+                    Player.PlayerClass.GetClass() == EPlayerClass.SURA && Player.SkillGroup == ESkillGroup.BRANCH_A);
             case EPoint.DEFENCE:
             case EPoint.DEFENCE_GRADE:
                 return _defence + (uint)Math.Max(0,
@@ -4143,10 +4167,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return 0; // todo: implement premium system
     }
 
-    public bool IsUsableSkillMotion(ESkill motion)
+    /// <summary>The move packets of a cast dropped because the motion is not one this player can announce</summary>
+    internal int MotionsRefused { get; set; }
+
+    public bool IsUsableSkillMotion(ESkill motion) => CheckSkillMotion((int)motion, 0, out _) == MotionVerdict.Ok;
+
+    /// <summary>
+    /// The move packet of a cast (the motion number is the skill's own plus 25 for each grade; 101 to 106 are the guild's, 121 to 123 the
+    /// horse's): a class motion is refused in the saddle, a horse motion on foot, and a class motion must belong to a skill the player has, at a
+    /// grade he has reached (<see cref="PlayerSkills.CheckMotion"/>). <paramref name="argument"/> comes back with the loops cut to what the skill gives.
+    /// </summary>
+    internal MotionVerdict CheckSkillMotion(int motion, byte argument, out byte checkedArgument)
     {
-        // todo: check if riding, mining or fishing
-        return true;
+        checkedArgument = argument;
+        if (motion is < 1 or > 127) return MotionVerdict.Close;
+        var horse = motion is >= 121 and <= 123;
+        if (MountVnum != 0 ? motion < SkillMotions.FirstSharedMotion : horse) return MotionVerdict.Refuse; // no foot skill in the saddle, no riding motion on foot
+        return Skills is PlayerSkills skills ? skills.CheckMotion(motion, ref checkedArgument) : MotionVerdict.Ok;
     }
 
     public bool HasUniqueGroupItemEquipped(uint itemProtoId)
@@ -4268,10 +4305,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var have = (ELimitType)limit.Type switch
             {
                 ELimitType.LEVEL => Player.Level,
-                ELimitType.STR => GetPoint(EPoint.ST),
-                ELimitType.DEX => GetPoint(EPoint.DX),
-                ELimitType.INT => GetPoint(EPoint.IQ),
-                ELimitType.CON => GetPoint(EPoint.HT),
+                ELimitType.STR => BodyStat(Player.St, GetBonus(EApplyType.STR), 0, withHorse: false), // what he wears and eats counts, the horse's stats do not wear a piece
+                ELimitType.DEX => BodyStat(Player.Dx, GetBonus(EApplyType.DEX), 0, withHorse: false),
+                ELimitType.INT => Player.Iq,
+                ELimitType.CON => Player.Ht,
                 _ => long.MaxValue,
             };
             if (have < limit.Value)
@@ -4864,7 +4901,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     internal static bool KeptOnDeath(uint type) =>
-        type is ChatBlockAffect or WarFlagAffect or ReviveInvisibleAffect or >= 500 and < 600;
+        type is ChatBlockAffect or WarFlagAffect or >= 500 and < 600;
 
     /// <summary>Turned into a monster (the polymorph affect): status points do not move then (S2-06)</summary>
     internal bool IsPolymorphed => _activeAffects.Exists(a => a.Type == PolymorphAffect);
@@ -4872,7 +4909,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The original's gate before a skill: no skill stunned or polymorphed; dead, the server
     /// checks too instead of trusting the client</summary>
     internal bool CannotUseSkills =>
-        Dead || _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
+        Dead || MountVnum != 0 || // in the saddle every active skill is refused, the buffs on oneself too (horse.md; the riding skills are an exception when they exist)
+        _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
                                            ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
 
     /// <summary>Queues the affects as they are now (no I/O: also from the tick, when one ends)</summary>

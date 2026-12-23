@@ -15,6 +15,16 @@ public static class HorseRules
     /// <summary>0 beginner (1 to 10), 1 war (11 to 20), 2 military (21 to 30): for the number others see on a rider; <c>horse_state</c> carries the horse's level, not this</summary>
     public static int Kind(byte level) => (level - 1) / 10;
 
+    /// <summary>
+    /// The horse's own STR, DEX, VIT and INT (docs/design/horse-numbers.md): STR is 25 + level + 4 for each kind after the first,
+    /// DEX four thirds of it, VIT two thirds, INT one third. Each counts for the rider only where it is above his own
+    /// </summary>
+    public static (int Str, int Dex, int Vit, int Int) Stats(byte level)
+    {
+        var str = 25 + level + 4 * Kind(level);
+        return (str, str * 4 / 3, str * 2 / 3, str / 3);
+    }
+
     /// <summary>The number others see on a rider: 20101 to 20109, by kind and coat (0 no guild, 1 member, 2 leader)</summary>
     public static uint MountVnum(byte level, int coat) => (uint)(20101 + Kind(level) * 3 + coat);
 

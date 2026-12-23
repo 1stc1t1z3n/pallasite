@@ -16,6 +16,9 @@ public class CreateCharacterHandler : IGamePacketHandler<CreateCharacter>
     private readonly IWorld _world;
     private readonly IPlayerManager _playerManager;
 
+    /// <summary>The error of <see cref="CreateCharacterFailure"/>: the client says the name is taken for 1, that the create failed for 0</summary>
+    internal const byte REFUSED = 0, NAME_IN_USE = 1;
+
     public CreateCharacterHandler(ILogger<CreateCharacterHandler> logger, IWorld world, IPlayerManager playerManager)
     {
         _logger = logger;
@@ -30,29 +33,41 @@ public class CreateCharacterHandler : IGamePacketHandler<CreateCharacter>
         var accountId = ctx.Connection.AccountId;
         if (accountId is null)
         {
+            ctx.Connection.Send(new CreateCharacterFailure { Error = REFUSED });
             ctx.Connection.Close();
             _logger.LogWarning("Character create received before authorization");
             return;
         }
 
         // as the original: 2 to 24 ASCII letters and digits (the 25th byte of the field is the terminator)
-        if (!Names.IsValid(ctx.Packet.Name, 2, PlayerConstants.PLAYER_NAME_MAX_LENGTH - 1) ||
-            await _playerManager.IsNameInUseAsync(ctx.Packet.Name))
+        if (!Names.IsValid(ctx.Packet.Name, 2, PlayerConstants.PLAYER_NAME_MAX_LENGTH - 1))
         {
-            ctx.Connection.Send(new CreateCharacterFailure());
+            ctx.Connection.Send(new CreateCharacterFailure { Error = REFUSED });
             return;
         }
 
-        PlayerData player;
+        PlayerData? player;
         try
         {
-            player = await _playerManager.CreateAsync(accountId.Value, ctx.Packet.Name, ctx.Packet.Class,
+            player = await _playerManager.CreateAsync(accountId.Value, ctx.Packet.Slot, ctx.Packet.Name, ctx.Packet.Class,
                 ctx.Packet.Appearance);
         }
         catch (NameInUseException)
         {
-            // the same answer as the name check: another create took it in between (the database decided)
-            ctx.Connection.Send(new CreateCharacterFailure());
+            // the name check after the slot and the kingdom (PlayerManager), or another create took the name in between (the database decided)
+            ctx.Connection.Send(new CreateCharacterFailure { Error = NAME_IN_USE });
+            return;
+        }
+        catch (SlotInUseException)
+        {
+            ctx.Connection.Send(new CreateCharacterFailure { Error = REFUSED });
+            return;
+        }
+
+        if (player is null)
+        {
+            // a slot that is not free or not the account's, or no kingdom chosen yet
+            ctx.Connection.Send(new CreateCharacterFailure { Error = REFUSED });
             return;
         }
 

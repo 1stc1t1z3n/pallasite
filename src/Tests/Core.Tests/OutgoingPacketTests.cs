@@ -189,6 +189,14 @@ public class OutgoingPacketTests
         );
     }
 
+    [Theory]
+    [InlineData(0)] // the create failed
+    [InlineData(1)] // the name is taken
+    public void CreateCharacterFailure_TheErrorIsTheByteAfterTheHeader(byte error)
+    {
+        _serializer.Serialize(new CreateCharacterFailure { Error = error }).Should().Equal(0x09, error);
+    }
+
     [Fact]
     public void DeleteCharacterSuccess()
     {

@@ -21,6 +21,17 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Characters keep their slot: `SlotInUseException`, `IPlayerManager.CreateAsync`
+
+- `SlotInUseException` is new: a create whose slot another create of the account took at the same moment. Nothing to change in a plugin.
+- The server's `IPlayerManager.CreateAsync` takes the slot (after the account) and returns null when the slot is not free or not one of the
+  account's, or no kingdom was chosen; it no longer throws for these. `PlayerData.Slot` is now stored with the character and never changes.
+- `PlayerData.Shape` is new: the body shape chosen at the create, shown when no armour or body costume is worn. `BodyPart` stays what is worn.
+- `IPlayerManager.CreateAsync` looks at the name itself, after the slot and the kingdom, and throws `NameInUseException` when it is
+  taken: a caller no longer needs `IsNameInUseAsync` first.
+- `ICachePlayerRepository` gains `KeepTempEmpireAsync` and `GetKeptEmpireAsync`, and `GetTempEmpireAsync` answers the kept kingdom first: the kingdom kept from the last character deleted,
+  which the select screen no longer changes. An own implementation of the interface adds both.
+
 ## The kill event of a quest says which monster died
 
 `Pallasite.Game.Quest.QuestEventArgs` (the record that a quest event carries) takes one more optional parameter at the end, `IEntity? Victim`. For a `Kill` event it is the monster that died, so a quest can ask who was near it. Code that builds the record or reads it compiles as before; a plugin compiled against the old version has to be recompiled, because the constructor and the record's `Equals` changed.

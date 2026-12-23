@@ -167,6 +167,22 @@ public sealed class CostumeTests : IAsyncDisposable
         CanWear(1).Should().Be(wearable, what);
     }
 
+    /// <summary>What he wears and eats counts for a limit; the horse's stats do not, in the saddle or out of it</summary>
+    [Theory]
+    [InlineData(25u, true)] // 20 of his own + 5 of strength worn
+    [InlineData(26u, false)] // a horse of 63 does not wear it
+    public void Limits_InTheSaddle_TheHorsesStatsDoNotWearAPiece(uint limit, bool wearable)
+    {
+        _player.Player.St = 20;
+        _player.AddAffect(1, EApplyType.STR, 5, 0, -1, 0, isPassive: true);
+        Protos[1] = Proto(1, EItemType.COSTUME, 0, 0, limits: (ELimitType.STR, limit));
+        _player.GiveHorse(30);
+        _player.GetOnHorse().Should().BeNull();
+
+        CanWear(1).Should().Be(wearable);
+        _player.GetPoint(EPoint.ST).Should().Be(68u, "the horse's 63 and the 5 he wears, for the fight");
+    }
+
     [Theory]
     [InlineData(EAntiFlags.MALE, false)]
     [InlineData(EAntiFlags.FEMALE, true)]

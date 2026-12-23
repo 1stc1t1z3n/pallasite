@@ -129,4 +129,13 @@ public class HorseRulesTests
         HorseRules.Health(p, T0.AddDays(5), _o).Should().Be(3);
         p.HorseOutMs.Should().Be(3_600_000, "counted to the save and not a moment more: the hour toward the next point");
     }
+
+    [Theory]
+    [InlineData(1, 26, 34, 17, 8)]
+    [InlineData(10, 35, 46, 23, 11)]
+    [InlineData(11, 40, 53, 26, 13)]
+    [InlineData(21, 54, 72, 36, 18)]
+    [InlineData(30, 63, 84, 42, 21)]
+    public void Stats_AsTheNumbers(byte level, int str, int dex, int vit, int iq) =>
+        HorseRules.Stats(level).Should().Be((str, dex, vit, iq));
 }

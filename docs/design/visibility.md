@@ -85,7 +85,8 @@ Poison and burning do **not** end it (o). They go on doing damage, and whoever c
 A player who gets up in place is **not** hidden: players see him, and the client shows him faded. For
 `Game:Restart:ProtectSeconds` (5; 0 turns it off) no monster takes him as its target: not by sight, not by the hits he gave
 before. His own hit, also a blocked one, or a skill he uses ends it at once; a step does not. Restarting in town gives none.
-It is never saved.
+A hit the server refuses before it lands (on a corpse, inside a safe zone, out of reach, too soon) does not end it: only a hit
+the server takes does. His death ends it too; the next restart in place gives a new one. It is never saved.
 
 ## Invisible staff member
 

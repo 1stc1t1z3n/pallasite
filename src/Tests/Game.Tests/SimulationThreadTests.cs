@@ -142,6 +142,109 @@ public class SimulationThreadTests
         await work.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public void PostedWork_PastTheTicksShare_WaitsForTheNextTick_InOrder()
+    {
+        var simulation = new SimulationThread();
+        var ran = new List<int>();
+        for (var i = 0; i < 3; i++)
+        {
+            var n = i;
+            simulation.Posted.Enqueue(() => ran.Add(n));
+        }
+
+        simulation.RunPosted(TimeSpan.Zero).Should().Be(2, "one piece, then the share is spent");
+        ran.Should().Equal(0);
+        simulation.Posted.Enqueue(() => ran.Add(3));
+        simulation.RunPosted(TimeSpan.FromSeconds(10)).Should().Be(0);
+        ran.Should().Equal(0, 1, 2, 3);
+    }
+
+    [Fact]
+    public void AFailedPieceOfPostedWork_IsLogged_AndTheRestRuns_AlsoAfterTheStop()
+    {
+        var logger = new Errors();
+        var simulation = new SimulationThread(logger);
+        var ran = 0;
+        simulation.Posted.Enqueue(() => throw new InvalidOperationException("on the tick"));
+        simulation.Posted.Enqueue(() => ran++);
+        simulation.RunPosted(TimeSpan.FromSeconds(10)).Should().Be(0);
+
+        var entered = new Thread(simulation.Enter); // a tick that stops with work left
+        entered.Start();
+        entered.Join();
+        simulation.Posted.Enqueue(() => throw new InvalidOperationException("after the stop"));
+        simulation.Posted.Enqueue(() => ran++);
+        simulation.Exit();
+
+        ran.Should().Be(2);
+        logger.Messages.Should().Equal("on the tick", "after the stop");
+    }
+
+    private static void Slow() => Thread.Sleep(1);
+
+    /// <summary>
+    /// What a warp or a logout waits for (their work goes through RunAsync) behind a long queue, with more work posted after it on every tick:
+    /// at least one piece runs in each tick and the order is strict, so it ends within as many ticks as there were pieces before it
+    /// </summary>
+    [Fact]
+    public async Task WorkBehindALongQueue_EndsInBoundedTicks_WhateverComesAfterIt()
+    {
+        var simulation = new SimulationThread();
+        var entered = new Thread(simulation.Enter); // the tick is another thread: RunAsync posts
+        entered.Start();
+        entered.Join();
+        const int before = 40;
+        for (var i = 0; i < before; i++) simulation.Posted.Enqueue(Slow);
+        var warp = simulation.RunAsync(() => Task.CompletedTask);
+
+        var ticks = 0;
+        while (!warp.IsCompleted && ticks <= before)
+        {
+            for (var i = 0; i < 10; i++) simulation.Posted.Enqueue(Slow); // what comes after it
+            simulation.RunPosted(TimeSpan.Zero); // the least a tick gives: one piece
+            ticks++;
+        }
+
+        warp.IsCompleted.Should().BeTrue();
+        ticks.Should().Be(before + 1, "one piece a tick, in order");
+        simulation.Exit();
+        await warp;
+    }
+
+    /// <summary>A server that closes runs everything left, past any share of the time: nothing that waits for it hangs</summary>
+    [Fact]
+    public async Task AClosingServer_RunsTheWholeQueue_PastTheShare()
+    {
+        var simulation = new SimulationThread();
+        var entered = new Thread(simulation.Enter);
+        entered.Start();
+        entered.Join();
+        for (var i = 0; i < 20; i++) simulation.Posted.Enqueue(Slow);
+        var logout = simulation.RunAsync(() => Task.CompletedTask);
+        simulation.RunPosted(TimeSpan.Zero);
+
+        simulation.Exit();
+
+        simulation.Posted.IsEmpty.Should().BeTrue();
+        await logout.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    private sealed class Errors : Microsoft.Extensions.Logging.ILogger<SimulationThread>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == Microsoft.Extensions.Logging.LogLevel.Error) Messages.Add(exception?.Message ?? "");
+        }
+    }
+
 #if DEBUG
     [Fact]
     public void TheDebugCheck_CatchesAnotherThreadWhileTheTickRuns()

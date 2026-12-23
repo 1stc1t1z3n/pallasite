@@ -52,7 +52,10 @@ public class SelectGameCharacterHandler : IGamePacketHandler<SelectCharacter>
         var found = await _playerManager.GetPlayerAsync(accountId, ctx.Packet.Slot);
         if (found is null)
         {
-            throw new InvalidOperationException("Player was not found. This should never happen at this point");
+            // an empty slot, or not one of the account's: there is nothing to enter
+            _logger.LogWarning("Account {AccountId} selected slot {Slot}, which has no character", accountId, ctx.Packet.Slot);
+            ctx.Connection.Close();
+            return;
         }
 
         var gate = Gates[found.Id % Gates.Length];
@@ -75,9 +78,11 @@ public class SelectGameCharacterHandler : IGamePacketHandler<SelectCharacter>
 
             var session = await _playerManager.BeginSessionAsync(found.Id);
             var player = await _playerManager.GetPlayerAsync(accountId, ctx.Packet.Slot);
-            if (player is null)
+            if (player is null || player.Id != found.Id)
             {
-                throw new InvalidOperationException("Player was not found. This should never happen at this point");
+                // deleted in between (another connection of the account): not another character in its place
+                ctx.Connection.Close();
+                return;
             }
 
             var entity = await _playerFactory.CreatePlayerAsync(ctx.Connection, player, session);

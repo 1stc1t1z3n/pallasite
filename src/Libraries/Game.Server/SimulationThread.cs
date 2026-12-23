@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Pallasite.Game.World.Entities;
 namespace Pallasite.Game;
 
@@ -62,8 +63,46 @@ internal sealed class SimulationThread
     }
 
     private readonly TickSynchronizationContext _context;
+    private readonly ILogger? _logger;
 
-    public SimulationThread() => _context = new TickSynchronizationContext(this);
+    public SimulationThread(ILogger<SimulationThread>? logger = null)
+    {
+        _logger = logger;
+        _context = new TickSynchronizationContext(this);
+    }
+
+    /// <summary>
+    /// The tick's turn at <see cref="Posted"/>: the work that was there when it began, until <paramref name="budget"/> is spent. The rest
+    /// waits for the next tick, in order, so a burst of posted work cannot hold one tick. A failure is logged and the rest runs. Not for the
+    /// stop: <see cref="Exit"/> runs everything left. Returns how many of those that were there wait for the next tick.
+    /// </summary>
+    public int RunPosted(TimeSpan budget)
+    {
+        var end = Stopwatch.GetTimestamp() + (long)(budget.TotalSeconds * Stopwatch.Frequency);
+        var left = Posted.Count;
+        while (left > 0 && Posted.TryDequeue(out var action))
+        {
+            left--;
+            Run(action);
+            if (left > 0 && Stopwatch.GetTimestamp() >= end) break;
+        }
+
+        return left;
+    }
+
+    private void Run(Action action)
+    {
+        try
+        {
+            action();
+        }
+#pragma warning disable CA1031 // one failed piece of work must not stop the others, nor the tick
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            _logger?.LogError(e, "Work posted to the tick failed");
+        }
+    }
 
     /// <summary>
     /// S1-60 step 3: runs async work (a packet handler, a logout) on the tick. Its synchronous parts run on the tick
@@ -141,18 +180,7 @@ internal sealed class SimulationThread
 
     private void RunPostedHere()
     {
-        while (Posted.TryDequeue(out var action))
-        {
-            try
-            {
-                action();
-            }
-#pragma warning disable CA1031 // the tick's own drain (World) logs these; here, after it stopped, none is left to
-            catch (Exception)
-#pragma warning restore CA1031
-            {
-            }
-        }
+        while (Posted.TryDequeue(out var action)) Run(action);
     }
 
     /// <summary>Brings the continuations of <see cref="RunAsync"/>'s work back to the tick</summary>
