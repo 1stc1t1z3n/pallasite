@@ -56,6 +56,9 @@ public class Map : IMap, IMovementTerrain
     private readonly QuadTree _quadTree;
     private readonly List<SpawnPoint> _spawnPoints = new();
 
+    /// <summary>What the spawn files of the map put in it (the party finder lists its bosses)</summary>
+    internal IReadOnlyList<SpawnPoint> SpawnPoints => _spawnPoints;
+
     /// <summary>Spawn tries that found no free ground since it was last reset (the tick is the only writer)</summary>
     private int _spawnFailures;
     private bool _populating;
@@ -80,6 +83,21 @@ public class Map : IMap, IMovementTerrain
 
     private readonly List<IEntity> _nearby = new();
     private readonly List<IEntity> _remove = new();
+
+    /// <summary>
+    /// The marks of <see cref="UpdateView"/>, two for each view worked out: an entity it found has the first
+    /// (<see cref="Entity.ViewMark"/>), one found and already in view the second. An integer compare in place of a set
+    /// (a hash, an add and a remove for each of 2,040); nothing is left from one view to the next. One count for every
+    /// map (an entity keeps its mark when it changes maps), atomic for the worlds of the tests that tick side by side
+    /// </summary>
+    private static long s_viewMark;
+
+    /// <summary>
+    /// A walker's view is worked out again once he is this far from where it last was, when he stops, and whenever the
+    /// server puts him somewhere: not on every tick of a walk. Against what stands, a view is at most this much late at
+    /// its border; between two walkers, up to three times (each is up to this far from where his own was)
+    /// </summary>
+    internal const int ViewRefreshDistance = 100;
     private readonly ConcurrentQueue<IEntity> _pendingRemovals = new();
     private readonly ConcurrentQueue<IEntity> _pendingSpawns = new();
     private readonly IMonsterManager _monsterManager;
@@ -109,22 +127,74 @@ public class Map : IMap, IMovementTerrain
     /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
     internal bool Closing { get; set; }
 
+    /// <summary>What the dungeon that made this copy asks of it (null: nothing, as every normal map)</summary>
+    internal ICopyRules? Rules { get; set; }
+
+    /// <summary>Puts a group of group.txt (its leader and members, who wake together) near (x, y); what could be put, none when the group is unknown</summary>
+    internal List<MonsterEntity> SpawnGroupMonsters(uint groupId, int x, int y)
+    {
+        var put = new List<MonsterEntity>();
+        if (_world.GetGroup(groupId) is not { } group) return put;
+        var instance = new MonsterGroup(); // no spawn point: it does not respawn
+        var point = new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y };
+        foreach (var id in group.Members.Select(m => m.Id).Prepend(group.Leader))
+        {
+            if (!TrySpawnMonster(id, point, out var monster)) continue;
+            monster.Group = instance;
+            instance.Monsters.Add(monster);
+            put.Add(monster);
+        }
+
+        return put;
+    }
+
+    /// <summary>Puts a monster of this vnum near (x, y), in units of 100 from the corner of the map, on free ground; null when there is none</summary>
+    internal MonsterEntity? SpawnMonster(uint vnum, int x, int y) =>
+        TrySpawnMonster(vnum, new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y }, out var monster) ? monster : null;
+
+    /// <summary>
+    /// Whether a monster put at (x, y) (corner of the map, units of 100) can find free ground: a cell of the square its draw covers
+    /// that is not blocked, an object or no-PvP ground
+    /// </summary>
+    internal bool HasFreeGroundNear(int x, int y)
+    {
+        for (var dx = -SPAWN_BASE_OFFSET; dx < SPAWN_BASE_OFFSET; dx++)
+        {
+            for (var dy = -SPAWN_BASE_OFFSET; dy < SPAWN_BASE_OFFSET; dy++)
+            {
+                var (px, py) = ((int)Position.X + (x + dx) * SPAWN_POSITION_MULTIPLIER, (int)Position.Y + (y + dy) * SPAWN_POSITION_MULTIPLIER);
+                if (IsPositionInside(px, py) && !IsAttr(new Coordinates((uint)px, (uint)py), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP)) return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
     internal int PlayerCount { get; private set; }
 
     /// <summary>Places on this copy (<see cref="World.Enter"/>): characters that are in it or on their way</summary>
     internal int PlaceCount { get; set; }
 
+    /// <summary>A copy of the arena: it counts against <c>Game:Dungeons:MaxArenaCopies</c> and not against the dungeons' <c>MaxCopies</c></summary>
+    internal bool ForArena { get; set; }
+
     /// <summary>Who asked for this copy (a party, for example); 0: nobody. Copies of one owner that wait for their first player are limited</summary>
-    internal uint Owner { get; set; }
+    internal long Owner { get; set; }
 
     /// <summary>A player has been in this copy at least once</summary>
     internal bool Entered { get; private set; }
+
+    /// <summary>How long this copy may stand empty before it closes, instead of <c>Game:Dungeons:IdleSeconds</c> (a dungeon copy: short)</summary>
+    internal TimeSpan? IdleLimit { get; set; }
 
     /// <summary>Since when a copy has no player (null: it has one, or it was not looked at yet)</summary>
     internal ServerTimestamp? IdleSince { get; set; }
 
     private bool _emptied;
+
+    /// <summary>The open portals of this map: a few, looked at for each player that moved</summary>
+    private readonly List<Portal> _portals = new();
 
     /// <summary>
     /// A copy of <paramref name="original"/> (docs/design/instances.md): the same name, position, size and terrain (the same read-only
@@ -353,6 +423,7 @@ public class Map : IMap, IMovementTerrain
         {
             // ponytail: a scan (microseconds with 4000 entities), and only when one leaves; it keeps the order
             if (_entities.Remove(entity) && entity is IPlayerEntity) PlayerCount--;
+            if (_portals.Count > 0 && entity is MonsterEntity gone) RemovePortal(gone);
             if (entity is Entity { StatusListed: true } withStatus)
             {
                 _withStatus.Remove(withStatus);
@@ -492,6 +563,7 @@ public class Map : IMap, IMovementTerrain
     private void Enter(IEntity entity)
     {
         if (!_quadTree.Insert(entity)) return;
+        if (entity is Entity placed) (placed.ViewX, placed.ViewY) = (placed.PositionX, placed.PositionY); // its view is built here
 
         // Add this entity to all entities nearby
         var nearby = new List<IEntity>();
@@ -509,6 +581,15 @@ public class Map : IMap, IMovementTerrain
             AddToViews(entity, e);
         }
 
+        // the world is whole by now (every map and its ground), so a portal knows if its destination exists
+        if (entity is MonsterEntity monster && Portal.Open(monster, this, _serviceProvider, _logger) is { } portal)
+        {
+            RemovePortal(monster); // the same one placed again: once in the list
+            _portals.Add(portal);
+        }
+
+        if (entity is PlayerEntity arriving) arriving.EnterAt(PortalUnder(arriving));
+
         _entities.Add(entity);
         if (entity is IPlayerEntity)
         {
@@ -520,6 +601,30 @@ public class Map : IMap, IMovementTerrain
         entity.Map = this;
     }
 
+    /// <summary>
+    /// Puts an entity that is not a player at another place of this map in one step: out of the view of those who saw it, into the view of
+    /// those who see the new place (so one who sees both gets it removed and shown again). Tick
+    /// </summary>
+    internal void Relocate(Entity entity, int x, int y)
+    {
+        foreach (var e in entity.NearbyEntities.ToArray())
+        {
+            RemoveFromView(e, entity);
+            RemoveFromView(entity, e);
+        }
+
+        entity.Move(x, y);
+        entity.PositionChanged = false;
+        (entity.ViewX, entity.ViewY) = (x, y);
+        _quadTree.UpdatePosition(entity);
+        var near = new List<IEntity>();
+        _quadTree.QueryAround(near, x, y, Entity.VIEW_DISTANCE, EEntityType.PLAYER);
+        foreach (var e in near)
+        {
+            if (e != entity) AddToViews(entity, e);
+        }
+    }
+
     private void UpdateView(IEntity entity)
     {
         // Update position in our quad tree (used for faster nearby look up)
@@ -527,18 +632,43 @@ public class Map : IMap, IMovementTerrain
 
         if (entity.Type != EEntityType.PLAYER) return;
 
+        // the portals and the ground under him on every tick; his view only every ViewRefreshDistance of a walk
+        var mover = (Entity)entity;
+        long dx = mover.PositionX - mover.ViewX, dy = mover.PositionY - mover.ViewY;
+        if (mover.State != EEntityState.MOVING || dx * dx + dy * dy >= (long)ViewRefreshDistance * ViewRefreshDistance)
+        {
+            RefreshView(mover);
+        }
+
+        (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
+    }
+
+    /// <summary>Who the player sees, worked out again where he is: both sides of each pair change together</summary>
+    private void RefreshView(Entity entity)
+    {
+        (entity.ViewX, entity.ViewY) = (entity.PositionX, entity.PositionY);
+
+        // what a move that threw half way (a LookAt) left in the lists; the marks of it never match the new ones
+        _nearby.Clear();
+        _remove.Clear();
+        var found = Interlocked.Add(ref s_viewMark, 2);
+        var kept = found + 1;
+
         // Update entities nearby
         _quadTree.QueryAround(_nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE);
+        foreach (var e in _nearby) ((Entity)e).ViewMark = found;
 
         // Check nearby entities and mark all entities which are too far away now
         foreach (var e in entity.NearbyEntities)
         {
-            // Remove this entity from our temporary list as they are already in it
-            if (_nearby.Remove(e))
+            var other = (Entity)e;
+            // already in view: not added again below
+            if (other.ViewMark == found)
             {
-                // still in view: an aggressive monster, which only sees what enters its view, notices the player
-                // coming close (LookAt only sets its target: nothing here changes the list being walked)
-                if (e is MonsterEntity monster) monster.LookAt(entity);
+                other.ViewMark = kept;
+                // still in view: an aggressive monster with nobody to fight, which only sees what enters its view,
+                // notices the player coming close (LookAt only sets its target: nothing here changes the list walked)
+                if (e is MonsterEntity { MightTakeSomebody: true } monster) monster.LookAt(entity);
             }
             else
             {
@@ -554,12 +684,12 @@ public class Map : IMap, IMovementTerrain
             RemoveFromView(entity, e);
         }
 
-        // Add new nearby entities on both sides
+        // Add new nearby entities on both sides, in the order they were found
         foreach (var e in _nearby)
         {
-            if (e == entity)
+            if (e == entity || ((Entity)e).ViewMark != found)
             {
-                continue; // do not add ourself!
+                continue; // do not add ourself, nor who was in view already
             }
 
             AddToViews(e, entity);
@@ -568,6 +698,24 @@ public class Map : IMap, IMovementTerrain
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
+    }
+
+    private void RemovePortal(MonsterEntity gone)
+    {
+        for (var i = _portals.Count - 1; i >= 0; i--)
+        {
+            if (_portals[i].Stands == gone) _portals.RemoveAt(i);
+        }
+    }
+
+    private Portal? PortalUnder(IEntity player)
+    {
+        foreach (var portal in _portals)
+        {
+            if (portal.Contains(player.PositionX, player.PositionY)) return portal;
+        }
+
+        return null;
     }
 
     /// <summary>

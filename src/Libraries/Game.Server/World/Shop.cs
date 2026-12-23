@@ -10,6 +10,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Packets.General;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Quest;
 using ShopItem = Pallasite.API.Core.Models.ShopItem;
 
 namespace Pallasite.Game.World;
@@ -94,6 +95,12 @@ public class Shop : IShop
         }
 
         var npc = p.Map?.GetEntity(npcVid);
+        if (p.MountVnum != 0)
+        {
+            p.SendText(Texts.Horse.NotInTheSaddle); // the shop of an NPC is not opened from the saddle
+            return;
+        }
+
         if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
         {
             return;
@@ -228,6 +235,10 @@ public class Shop : IShop
         if (!placed)
         {
             p.Connection.Send(new ShopNoSpaceLeft()); // no item, no charge
+        }
+        else
+        {
+            p.RaiseQuestEvent(new(QuestEventKind.ShopBuy, item.ItemId, item.Count));
         }
     }
 

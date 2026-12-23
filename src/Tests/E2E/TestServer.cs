@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
+using Pallasite.API.Game.Types.Monsters;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,7 @@ using Pallasite.Core.Networking;
 using Pallasite.Networking;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
@@ -53,6 +55,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Where a new SHINSOO character (the default empire of a new account) spawns</summary>
     public const int StartX = 475000, StartY = 966100;
 
+    /// <summary>The town point of the map (maps/&lt;map&gt;/Town.txt), the same for every empire</summary>
+    public const int TownX = 409600 + 65_000, TownY = 896000 + 70_000;
+
     /// <summary>Monster of the <c>mob_proto</c> seed: Wild Dog, level 1, 126 HP, 15 XP</summary>
     public const uint WildDog = 101;
 
@@ -79,6 +84,8 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Leather shoes, not in the seed either: the movement speed tests give them a bonus</summary>
     public const uint Boots = 15000;
+    /// <summary>A quest item (QM-05): not tradable, sellable, storable or fit for a private shop</summary>
+    public const uint QuestClaw = 30028;
 
     /// <summary>The sash cleaning scroll (USE_DETACHMENT, VALUE0 7), not in the seed either (F2-24)</summary>
     public const uint SashClean = 85009;
@@ -89,8 +96,19 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Purple Potion (L), USE_ABILITY_UP: movement speed +40 for 600 s, not in the seed either</summary>
     public const uint SpeedPotion = 27105;
 
+    /// <summary>Marked not to be dropped, and marked not to be given away (the flags of the proto)</summary>
+    public const uint NoDropItem = 29011, NoGiveItem = 29012;
+
+    /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006, PolymorphBall = 29007, HorseSeal = 50051, HorseHay = 50054, HorseCarrot = 50055, HorseHerb = 50057;
+
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
-    public const uint RedPotion = 27010, QuickPotion = 27011;
+    public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
+    /// <summary>The helmets of the four classes (QC-02), level 0</summary>
+    public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
+
+    /// <summary>The weapons the clapper quest gives: long sword, dagger, long bow, iron fan</summary>
+    public static readonly uint[] QuestWeapons = [20, 1001, 2010, 7010, 11210, 11410, 11610, 11810]; // the weapons and the armours of the quests, all given as a test weapon
 
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
@@ -103,6 +121,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
+
+    /// <summary>A book of Three Way Cut (a skill book: the skill is its first value), not in the seed either</summary>
+    public const uint SkillBook = 50301;
 
     /// <summary>Four levels of one sword (the last has no next one) and the material of their refine set (F2-03)</summary>
     public const uint RefineSword = 5000, RefineMaterial = 9001;
@@ -133,6 +154,10 @@ public sealed class TestServer : IAsyncLifetime
         // 78: a toggle that strikes on its own, -1000 magic, 10 SP to start and 1 SP a second for 20 s
         "78\tFlameSpirit\t3\t1\t40\t0\tHP\t-1000\t10\t20\t1\t0\t-1000\t0\tATTACK,COMPUTE_MAGIC_DAMAGE,SPLASH,TOGGLE\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t1\t1\t800\t0\n" +
         // one attack skill for each of the other classes: 32 (ninja), 61 (sura), 93 (shaman), and the chain lightning 108
+        // 47: the arrow shower, a bow skill of the ninja (12 hits) with a small hit
+        "47\tArrowShower\t2\t1\t40\t0\tHP\t-5\t0\t0\t0\t0\t-5\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t12\t1\t2000\t0\n" +
+        // 107: the shaman's summoned lightning, a magic skill with a splash of 400 and a stun, as the realm's table has it
+        "107\tSummonLightning\t4\t1\t1\t0\tHP\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t50+150*k\t\t\t15\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t\tATTACK,SPLASH,ATTACK_STUN\t\tNONE\t50+1000*k/6\t5\t\t0\t0\tMAGIC\t15\t0.8\t1500\t400\t50+150*k\n" +
         "32\tFastAttack\t2\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "61\tFingerStrike\t3\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "93\tDragonRoar\t4\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t3\t1\t500\t0\n" +
@@ -174,15 +199,37 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
 
+    /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
+    internal string[] MoreMaps { get; init; } = [];
+    /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
+    internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The files of <c>quests/</c> (name to content): the texts of the quests (QM-10)</summary>
+    internal IReadOnlyDictionary<string, string> QuestTexts { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The text of <c>skill_motions.csv</c>, the realm's optional motion lengths; empty: no file</summary>
+    internal string SkillMotions { get; init; } = "";
+
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
     /// <summary>Applied to the game options, e.g. the chat limits back on</summary>
+    internal static readonly (uint Second, uint First)[] ShippedKinds = [(171, 101), (172, 102), (173, 103), (174, 104), (175, 105), (176, 106), (177, 107), (179, 109)];
+
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
     /// <summary>Maps of the atlas that another core holds: this process has a <c>RemoteMap</c> for each</summary>
     internal IReadOnlyList<string> RemoteMaps { get; init; } = [];
+
+    /// <summary>NPCs of the realm that the seed has not (a quest names them and is off without them): each is the wild dog, made an NPC, under this id</summary>
+    internal IReadOnlyList<uint> Npcs { get; init; } = [];
+
+    /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
+    internal IReadOnlyList<uint> Copies { get; init; } = [];
+
+    /// <summary>More rows of the experience table (one number and a line break each), for a test that needs levels beyond the fifth</summary>
+    internal string ExtraExperience { get; init; } = "";
 
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
@@ -206,13 +253,29 @@ public sealed class TestServer : IAsyncLifetime
         // - an experience table, without which kills give no XP;
         // - one drop group for the dog (target info).
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
-            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")));
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
+            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
+            string.Concat(MoreMaps.Select(x => x + "\n")));
+        // one town point for every empire, a little before the start: where a restart in town goes (TownX, TownY)
+        Directory.CreateDirectory(Path.Combine(_dataDir, "maps", MapName));
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", MapName, "Town.txt"), "650 700\n");
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable + ExtraExperience);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
+        if (Dungeons.Count > 0)
+        {
+            Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
+            foreach (var (name, content) in Dungeons) await File.WriteAllTextAsync(Path.Combine(_dataDir, "dungeons", name), content);
+        }
+        if (QuestTexts.Count > 0)
+        {
+            Directory.CreateDirectory(Path.Combine(_dataDir, "quests", "shipped"));
+            // a name that starts with shipped/ is in the folder the server ships (quests/shipped/), the others are the realm's
+            foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
+        }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
+        if (SkillMotions.Length > 0) await File.WriteAllTextAsync(Path.Combine(_dataDir, "skill_motions.csv"), SkillMotions);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(_dataDir, proto));
@@ -242,6 +305,11 @@ public sealed class TestServer : IAsyncLifetime
                 await DiscardFailedHostAsync(cts.Token);
             }
         }
+
+        // the tick thread starts after the game server listens: a test that spawns something at once would run it on its own thread
+        // (SimulationThread.RunAsync runs work inline while no tick runs) and race the tick that starts meanwhile
+        var simulation = _host!.Services.GetRequiredService<SimulationThread>();
+        while (!simulation.IsRunning) await Task.Delay(5, cts.Token);
 
         StartupTime = stopwatch.Elapsed;
     }
@@ -312,6 +380,7 @@ public sealed class TestServer : IAsyncLifetime
         // The appsettings.json of Single (copied to bin) also lists b1 and c1; only the maps in atlasinfo.txt
         // are created, so this server hosts a1 alone. Set here so it does not depend on that file.
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        builder.Configuration.AddInMemoryCollection(MoreMaps.Select((x, i) => KeyValuePair.Create($"maps:{i + 1}", (string?)x.Split(' ')[0])));
         builder.Configuration.AddInMemoryCollection(Configuration);
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>
         {
@@ -328,6 +397,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.MaxConnectionsPerIp = 0;
             opts.MaxLoginFailuresPerIp = 10_000;
             opts.PacketLimits = Unlimited();
+            // the tests that prove the way of a take-over wait for the old session to save, however slow the machine is; those that prove the wait set their own
+            opts.LoginTakeOverWait = TimeSpan.FromSeconds(10);
             Hosting(HostingOptions.MODE_AUTH, opts);
         });
         builder.Services.Configure<GameOptions>(opts =>
@@ -340,6 +411,12 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // Single's settings turn the PvP modes on; the tests of the modes turn them on again (PvpModeTests)
+            opts.Pvp.Modes = false;
+            // what the appsettings that ship with the server say: the second kinds of the first quests
+            foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
+            // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
+            opts.NewCharacter.Enabled = false;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
@@ -355,8 +432,37 @@ public sealed class TestServer : IAsyncLifetime
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
             new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
+        if (Npcs.Count > 0 || Copies.Count > 0)
+        {
+            var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
+            builder.Services.Remove(monsters);
+            var (npcs, copies) = (Npcs, Copies);
+            builder.Services.AddSingleton<IMonsterManager>(provider =>
+                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, copies));
+        }
+
         ReplaceServices(builder.Services);
         return builder.Build();
+    }
+
+    /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
+    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> copies) : IMonsterManager, ILoadable
+    {
+        public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
+
+        public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id)
+        {
+            if (!npcs.Contains(id) && !copies.Contains(id)) return real.GetMonster(id);
+            var proto = new Pallasite.API.Core.Models.MonsterData();
+            foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
+                property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
+            proto.Id = id;
+            if (npcs.Contains(id)) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
+            if (id == 8002) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.STONE; // the Combat Metin
+            return proto;
+        }
+
+        public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => real.GetMonsters();
     }
 
     /// <summary>The server's item protos plus the ones the tests need beyond the seed (still loaded as ILoadable)</summary>
@@ -428,11 +534,45 @@ public sealed class TestServer : IAsyncLifetime
             WearFlags = (uint)EWearFlags.ARROW, Values = [0, 0, 0, 3, 0, 0],
         };
 
+        private static readonly ItemData CapeProto = new()
+        {
+            Id = 70038, Name = "Cape of Valor", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData SpeedPotionProto = new()
         {
             Id = SpeedPotion, Name = "Purple Potion(L)", Size = 1, Type = (byte)EItemType.USE, Subtype = 7,
             Values = [(int)EApplyType.MOV_SPEED, 600, 40, 0, 0, 0],
         };
+
+        private static readonly ItemData NoDropItemProto = new()
+        {
+            Id = NoDropItem, Name = "No Drop", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, AntiFlags = (uint)EAntiFlags.DROP,
+        };
+
+        private static readonly ItemData NoGiveItemProto = new()
+        {
+            Id = NoGiveItem, Name = "No Give", Size = 1, Type = (byte)EItemType.USE, Subtype = 10, AntiFlags = (uint)EAntiFlags.GIVE,
+        };
+
+        private static ItemData UseProto(uint id, byte subtype, params int[] values) => new()
+        {
+            Id = id, Name = $"Use {id}", Size = 1, Type = (byte)EItemType.USE, Subtype = subtype, Values = [.. values, .. new int[6 - values.Length]],
+        };
+
+        private static readonly ItemData StrengthFoodProto = UseProto(StrengthFood, 7, (int)EApplyType.STR, 600, 10);
+        private static readonly ItemData ExperiencePotionProto = UseProto(ExperiencePotion, 8, 510, (int)EApplyType.MALL_EXP_BONUS, 50, 1800);
+        private static readonly ItemData TownScrollProto = UseProto(TownScroll, 1, 1);
+        private static readonly ItemData ReturnScrollProto = Stackable(UseProto(ReturnScroll, 1, 2)); // it stacks, until it has a mark
+        private static readonly ItemData PolymorphBallProto = new() { Id = PolymorphBall, Name = "Polymorph ball", Size = 1, Type = (byte)EItemType.POLYMORPH, Values = new int[6] };
+        private static ItemData Stackable(ItemData proto) { proto.Flags = 1 << 2; return proto; }
+        private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
+        private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
+        private static readonly ItemData HorseSealProto = UseProto(HorseSeal, 10);
+        private static readonly ItemData HorseHayProto = UseProto(HorseHay, 10);
+        private static readonly ItemData HorseCarrotProto = UseProto(HorseCarrot, 10);
+        private static readonly ItemData HorseHerbProto = UseProto(HorseHerb, 10);
 
         private static readonly ItemData RedPotionProto = new()
         {
@@ -444,6 +584,48 @@ public sealed class TestServer : IAsyncLifetime
         {
             Id = StackPotion, Name = "Stack Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
             Values = [300, 0, 0, 0, 0, 0],
+        };
+
+        private static readonly ItemData[] QuestWeaponProtos = [.. QuestWeapons.Select(id => new ItemData
+        {
+            Id = id, Name = "Test Weapon " + id, Size = 2, Type = (byte)EItemType.WEAPON, Subtype = 0,
+            WearFlags = (uint)EWearFlags.WEAPON, Values = [0, 0, 0, 15, 19, 0],
+        })];
+
+        private static readonly ItemData[] HelmetProtos = [.. Helmets.Select(id => new ItemData
+        {
+            Id = id, Name = "투구 " + id, TranslatedName = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
+            WearFlags = (uint)EWearFlags.HEAD, Values = [0, 0, 0, 0, 0, 0],
+        })];
+
+        private static readonly ItemData QuestClawProto = new()
+        {
+            Id = QuestClaw, Name = "Wolf Claw", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            AntiFlags = (uint)(Pallasite.API.Game.Types.Monsters.EAntiFlags.GIVE | Pallasite.API.Game.Types.Monsters.EAntiFlags.SELL | Pallasite.API.Game.Types.Monsters.EAntiFlags.SAFEBOX | Pallasite.API.Game.Types.Monsters.EAntiFlags.MYSHOP), Values = [0, 0, 0, 0, 0, 0],
+        };
+
+        private static readonly ItemData NewcomerPotionProto = new()
+        {
+            Id = NewcomerPotion, Name = "Red Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [100, 0, 0, 0, 0, 0],
+        };
+
+        private static readonly ItemData BluePotionProto = new()
+        {
+            Id = 27004, Name = "Blue Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 100, 0, 0, 0, 0],
+        };
+
+        private static readonly ItemData RedPotionMProto = new()
+        {
+            Id = 27002, Name = "Red Potion(M)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [100, 0, 0, 0, 0, 0],
+        };
+
+        private static readonly ItemData BluePotionMProto = new()
+        {
+            Id = 27005, Name = "Blue Potion(M)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 100, 0, 0, 0, 0],
         };
 
         private static readonly ItemData PrizeBoxProto = new()
@@ -467,6 +649,11 @@ public sealed class TestServer : IAsyncLifetime
             Id = SoulStone, Name = "Soul Stone", Size = 1, Type = (byte)EItemType.USE,
         };
 
+        private static readonly ItemData SkillBookProto = new()
+        {
+            Id = SkillBook, Name = "Skill Book", Size = 1, Type = (byte)EItemType.SKILLBOOK, Values = [(int)Pallasite.API.Game.Types.Skills.ESkill.THREE_WAY_CUT, 0, 0, 0, 0, 0],
+        };
+
         private static ItemData RefineProtoOf(uint id) => new()
         {
             Id = id, Name = $"Sword+{id - RefineSword}", Size = 1, Type = (byte)EItemType.WEAPON,
@@ -480,15 +667,18 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
-        public ItemData? GetItem(uint id) => id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
+        public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
-            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto,
-            Bow => BowProto, Arrows => ArrowsProto,
+            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
+            Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto,
+            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
+            StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
+            CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
         };
 
@@ -552,6 +742,20 @@ public sealed class TestServer : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// The bot answers a Warp (<see cref="HeadlessClient.FollowWarpAsync"/>) and the account is now served by the new connection: a later
+    /// login of the account waits for the end of that one
+    /// </summary>
+    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(bot);
+        var warp = await bot.FollowWarpAsync(timeout ?? HeadlessClient.DefaultTimeout, cancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
+        _sessions[username] = (bot, (Connection)Player(characterName).Connection);
+        return warp;
+    }
+
     /// <summary>The last session that <see cref="EnterGameAsync"/> opened for each account</summary>
     private readonly ConcurrentDictionary<string, (HeadlessClient Bot, Connection Connection)> _sessions =
         new(StringComparer.OrdinalIgnoreCase);
@@ -581,6 +785,17 @@ public sealed class TestServer : IAsyncLifetime
         var shared = Services.GetRequiredService<ICacheManager>().Shared;
         await WaitUntilAsync(async () => await shared.ExistsAsync($"account:token:{account}") == 0,
             $"the session of {username} ended", cancellationToken);
+    }
+
+    /// <summary>
+    /// The experience on the bot's bar after a kill: a kill sends it alone (CharacterPointChange), not all the points,
+    /// unless it passes a quarter of a level
+    /// </summary>
+    public static async Task<uint> WaitForExperienceAsync(HeadlessClient bot, TimeSpan timeout, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(bot);
+        return (uint)(await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.EXPERIENCE && p.Value > 0,
+            timeout, ct)).Value;
     }
 
     /// <summary>
@@ -665,10 +880,30 @@ public sealed class TestServer : IAsyncLifetime
     /// on the next tick; nearby players then get its <see cref="SpawnCharacter"/>. Handed to the tick (S1-60), as
     /// the command does now: off it, the spawn fails the debug check.
     /// </summary>
-    public MonsterEntity SpawnMonster(uint monsterId, int x, int y)
+    /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only;
+    /// <paramref name="asId"/> gives it the id of an NPC of the realm (a quest listens to that id)</summary>
+    public MonsterEntity SpawnGuard(uint monsterId, int x, int y, uint? asId = null)
+    {
+        var real = Services.GetRequiredService<IMonsterManager>();
+        var proto = new Pallasite.API.Core.Models.MonsterData();
+        foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
+            property.SetValue(proto, property.GetValue(real.GetMonster(monsterId)));
+        proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
+        proto.Id = asId ?? monsterId;
+        return SpawnMonster(proto.Id, x, y, new GuardProto(real, proto));
+    }
+
+    private sealed class GuardProto(IMonsterManager real, Pallasite.API.Core.Models.MonsterData npc) : IMonsterManager
+    {
+        public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
+        public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id) => id == npc.Id ? npc : real.GetMonster(id);
+        public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => real.GetMonsters();
+    }
+
+    public MonsterEntity SpawnMonster(uint monsterId, int x, int y, IMonsterManager? monsters = null)
     {
         var map = World.GetMapAt((uint)x, (uint)y) ?? throw new InvalidOperationException("No map there");
-        var monster = new MonsterEntity(Services.GetRequiredService<IMonsterManager>(),
+        var monster = new MonsterEntity(monsters ?? Services.GetRequiredService<IMonsterManager>(),
             Services.GetRequiredService<IDropProvider>(), Services.GetRequiredService<IAnimationManager>(),
             Services, map, Services.GetRequiredService<ILogger<TestServer>>(), monsterId, x, y);
         _ = Services.GetRequiredService<SimulationThread>().RunAsync(() =>
@@ -683,12 +918,16 @@ public sealed class TestServer : IAsyncLifetime
     /// Waits for a server-side condition that no packet announces (a logout being saved, a tick being applied),
     /// checking it every 20 ms.
     /// </summary>
-    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string what,
+    public static Task WaitUntilAsync(Func<Task<bool>> condition, string what, CancellationToken cancellationToken) =>
+        WaitUntilAsync(condition, what, ConditionTimeout, cancellationToken);
+
+    /// <summary>The same, for a condition that takes longer by design (a countdown of the server's clock)</summary>
+    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string what, TimeSpan timeout,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(condition);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(ConditionTimeout);
+        cts.CancelAfter(timeout);
         try
         {
             while (!await condition())
@@ -698,7 +937,7 @@ public sealed class TestServer : IAsyncLifetime
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"Not true within {ConditionTimeout.TotalSeconds:0} s: {what}");
+            throw new TimeoutException($"Not true within {timeout.TotalSeconds:0} s: {what}");
         }
     }
 

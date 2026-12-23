@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222205450_AddPlayerScores";
+    public override string LastMigrationId => "20261223155050_GameFlags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -130,6 +130,20 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("DeletedPlayers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.GameFlag", b =>
+            {
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Value")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Name");
+
+                b.ToTable("GameFlags");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.GmCommandLogEntry", b =>
@@ -607,6 +621,19 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
 
+                b.Property<bool>("Frozen")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("HeldAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("HeldReason")
+                    .HasMaxLength(255)
+                    .HasColumnType("TEXT");
+
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("TEXT");
 
@@ -622,6 +649,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<uint>("Number")
                     .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<bool>("Announced")
                     .HasColumnType("INTEGER");
 
                 b.Property<byte>("AttrType0")
@@ -953,6 +983,34 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Health")
                     .HasColumnType("INTEGER");
 
+                b.Property<int>("HorseHealth")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("HorseLevel")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("HorseName")
+                    .HasMaxLength(24)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("HorseNameUntil")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("HorseOutMs")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("HorseOutSince")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("HorseStamina")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("HorseStaminaAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("HorseTestDay")
+                    .HasColumnType("TEXT");
+
                 b.Property<byte>("Ht")
                     .HasColumnType("INTEGER");
 
@@ -994,7 +1052,13 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("SessionNumber")
                     .HasColumnType("INTEGER");
 
+                b.Property<byte>("Shape")
+                    .HasColumnType("INTEGER");
+
                 b.Property<byte>("SkillGroup")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Slot")
                     .HasColumnType("INTEGER");
 
                 b.Property<byte>("St")
@@ -1014,6 +1078,10 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("GuildId");
+
+                b.HasIndex("AccountId", "Slot")
+                    .IsUnique()
+                    .HasDatabaseName("IX_Players_AccountId_Slot");
 
                 b.HasIndex("Level", "Experience", "Id")
                     .IsDescending(true, true, false);
@@ -1039,6 +1107,10 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                         GrandMasterNextReadTime = 0,
                         HairPart = 0u,
                         Health = 99999L,
+                        HorseHealth = 0,
+                        HorseLevel = (byte)0,
+                        HorseOutMs = 0,
+                        HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
                         Level = (byte)99,
@@ -1052,7 +1124,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                         RandomSp = 1960u,
                         SashPart = 0u,
                         SessionNumber = 0L,
+                        Shape = (byte)0,
                         SkillGroup = (byte)1,
+                        Slot = (byte)0,
                         St = (byte)99,
                         Stamina = 0L,
                         StatResetCount = 0u,

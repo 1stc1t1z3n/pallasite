@@ -169,3 +169,8 @@ keep up, the queue grows (a warning in the log) and the loss in a crash grows wi
 - No audit log of trades (agent `persistence-engineer`); it comes with trade between players.
 - A fixed batch of 256 in the code.
 - The cache pipeline (one trip to Redis per key, twice per batch).
+
+## No pool of database contexts
+
+- The game's contexts are not pooled (`AddDbContextPool`): the player's scope holds one context for a whole session and serves handlers that can outlive the player, so a pooled context could pass to another player in silence (tracked state, or a command on a context that was leased again). Without the pool the same mistake throws `ObjectDisposedException`.
+- Measured (`gcprobe ctx`, MySQL): a new scope with one query costs 165 KB; the server version cached once brings it to 117 KB, options built once to 96 KB, the pool to 18 KB. The pool only comes back with units that lease a context each (no context kept by a session) and a guard in Debug for a context given back while an operation runs.

@@ -1,0 +1,291 @@
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Features;
+using Pallasite.API.Extensions;
+using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.World;
+using Pallasite.Game;
+
+namespace Pallasite.Features.Arena;
+
+/// <summary>
+/// The queue of the arena in the real world: the players and parties of the core, the check and the matches of the contract, the clock of the
+/// server once a second. Hears that a player left the game and that a match ended. Nothing starts a match until the copy of the core exists
+/// (<see cref="IArenaMatches.TryStart"/> says so): the queue keeps everybody and tries again.
+/// </summary>
+internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
+{
+    private const int StartPoints = ArenaRating.Start;
+    private readonly IWorld _world;
+    private readonly IPartyManager _parties;
+    private readonly IArenaMatches _matches;
+    private readonly HashSet<uint> _reading = []; // players whose points are being read: one read in flight for each
+    private readonly IScores _scores;
+    private readonly TimeProvider _time;
+    private readonly ArenaOptions _options;
+    private readonly ILogger<Arena> _logger;
+    private readonly ArenaLedger _ledger;
+    private readonly Dictionary<int, (ArenaMatchInfo Info, long At)> _matchInfo = []; // by match number, from the start to the result (when it started, for the watch)
+    // what /arena me read, for 30 seconds. On the tick only: the awaits of the commands and of the write come back to it
+    private readonly Dictionary<uint, (long At, IReadOnlyDictionary<string, int> Points)> _me = [];
+    private int _writing; // points on their way to the database: what is read now is not remembered, and the memory goes when they are in
+    private readonly Dictionary<string, Task<IReadOnlyList<ScoreLine>>> _topReading = []; // one read at a time for a list
+    private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(30), NeverEnded = TimeSpan.FromMinutes(10);
+    private bool _halted;
+    private readonly HashSet<uint> _resultKnown = []; // fighters of a match whose result stands: leaving then is no defeat. Cleared when one starts another
+    private readonly Dictionary<string, (long At, IReadOnlyList<ScoreLine> Lines)> _top = [];
+
+    public Arena(IOptions<ArenaOptions> options, IGameTimers timers, IWorld world, IPartyManager parties,
+        IArenaMatches matches, IScores scores, TimeProvider time, ILogger<Arena> logger)
+    {
+        (_options, _world, _parties, _matches, _scores, _time, _logger) = (options.Value, world, parties, matches, scores, time, logger);
+        _ledger = new ArenaLedger(_options, TimeZoneInfo.FindSystemTimeZoneById(_options.TimeZone));
+        Schedule = new ArenaSchedule(_options);
+        Queue = new ArenaQueue(_options, Schedule, this, matches, time, logger);
+        timers.Every(TimeSpan.FromSeconds(1), () =>
+        {
+            Queue.Tick();
+            Watch();
+        });
+        logger.LogInformation("The arena queue is on: level {Level} and above", _options.MinLevel);
+    }
+
+    internal ArenaQueue Queue { get; }
+    internal ArenaSchedule Schedule { get; }
+
+    public ArenaPerson? Find(uint id)
+    {
+        if (_world.GetPlayerByPid(id) is not { } p) return null;
+        var party = _parties.GetPartyByMemberId(id);
+        return new ArenaPerson(id, p.Player.AccountId, p.Name, p.Player.PlayerClass.GetClass(), p.Player.Level, party?.LeaderId ?? 0, party is null ? [id] : [.. party.Members.Select(m => m.Id)]);
+    }
+
+    /// <summary>Gives up the match he is in (it counts as lost for him): false if he is in none</summary>
+    internal bool GiveUp(uint id, out bool resultStands)
+    {
+        resultStands = _resultKnown.Contains(id);
+        return _matches.Leave(id);
+    }
+
+    public Text? WhyNot(uint id) => _world.GetPlayerByPid(id) is { } p ? _matches.WhyNot(p) : Text.None;
+
+    public void Tell(uint id, Text text, params object[] args)
+    {
+        if (_world.GetPlayerByPid(id) is not { } p) return;
+        var lang = p.Language;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] is ArenaWho who) args[i] = who.Describe(lang);
+        }
+
+        switch (args.Length)
+        {
+            case 0: p.SendText(text); break;
+            case 1: p.SendText(text, args[0]); break;
+            default: p.SendText(text, args[0], args[1]); break;
+        }
+    }
+
+    /// <summary>The list of a ranking and a size: "points-50-1", "points-75-2"</summary>
+    internal string List(int range, int size) => ArenaLedger.List(_options, "points", range, size);
+
+    /// <summary>Reads the points (outside the tick) and enters; he comes back to the tick to do it</summary>
+    public async Task EnterAsync(uint id, int size)
+    {
+        if (Queue.Check(id, size) is { } refusal)
+        {
+            Answer(id, refusal);
+            return;
+        }
+
+        var me = Find(id)!.Value;
+        var ids = size == 2 ? me.Party : [id];
+        foreach (var m in ids)
+        {
+            if (_reading.Contains(m))
+            {
+                Answer(id, new ArenaRefusal(ArenaTexts.AlreadyIn));
+                return;
+            }
+        }
+
+        foreach (var m in ids) _reading.Add(m);
+        var range = ids.Max(m => Find(m)?.Level ?? 0) >= _options.UpperFrom ? 1 : 0;
+        var total = 0;
+        try
+        {
+            foreach (var m in ids)
+            {
+                var points = await _scores.GetAsync(m);
+                total += points.GetValueOrDefault(List(range, size), StartPoints);
+            }
+        }
+        finally
+        {
+            foreach (var m in ids) _reading.Remove(m);
+        }
+
+        if (Queue.Enter(id, size, total / ids.Count) is { } late) Answer(id, late); // it changed while the points were read
+    }
+
+    internal void Answer(uint id, ArenaRefusal refusal)
+    {
+        if (ReferenceEquals(refusal.Text, Text.None)) return;
+        if (refusal.Arg is null) Tell(id, refusal.Text);
+        else Tell(id, refusal.Text, refusal.Arg);
+    }
+
+    public void On(in PlayerLeft e)
+    {
+        _resultKnown.Remove(e.PlayerId);
+        _me.Remove(e.PlayerId);
+        Queue.Gone(e.PlayerId);
+    }
+
+    /// <summary>
+    /// Three matches that started and never ended (a result that does not come: the listener of the core was left out, or the match is stuck) close the
+    /// queue: it would make matches that give nothing. It says so in the log, once, and the players in it are told it closed
+    /// </summary>
+    private void Watch()
+    {
+        if (_halted || _matchInfo.Count < 3) return;
+        var now = _time.GetTimestamp();
+        var stuck = 0;
+        foreach (var (_, at) in _matchInfo.Values)
+        {
+            if (_time.GetElapsedTime(at, now) >= NeverEnded) stuck++;
+        }
+
+        if (stuck < 3) return;
+        _halted = true;
+        Queue.Halt();
+        _logger.LogError("The arena queue is closed: {Count} matches started and never ended", stuck);
+    }
+
+    public void MatchStarted(int number, ArenaMatchInfo info)
+    {
+        foreach (var id in info.A.Ids.Concat(info.B.Ids)) _resultKnown.Remove(id);
+        _matchInfo[number] = (info, _time.GetTimestamp());
+    }
+
+    /// <summary>The result, on the tick: the plan is made here; the write leaves the tick</summary>
+    public void On(in MatchEnded e)
+    {
+        var ended = e; // an 'in' parameter cannot be used after an await
+        foreach (var team in e.Teams)
+        {
+            foreach (var id in team) _resultKnown.Add(id);
+        }
+
+        if (!_matchInfo.Remove(e.Number, out var started)) return; // a match of another feature
+        var plan = _ledger.Plan(ended, started.Info, _time.GetUtcNow());
+        foreach (var (account, id, minutes) in plan.Waits) Queue.WaitFor(account, id, minutes);
+        foreach (var side in plan.Requeue) Queue.Requeue(side);
+        foreach (var team in e.Teams)
+        {
+            foreach (var id in team) _me.Remove(id);
+        }
+
+        if (plan.Changes.Count > 0)
+        {
+            _writing++;
+            _ = WriteAsync(e.Number, e.Teams, plan.Changes);
+        }
+    }
+
+    private async Task WriteAsync(int number, IReadOnlyList<IReadOnlyList<uint>> teams, IReadOnlyList<ScoreChange> changes)
+    {
+        try
+        {
+            if (!await _scores.AddAsync(changes)) _logger.LogError("Arena match {Number}: the points could not be written; the log has them", number);
+        }
+#pragma warning disable CA1031 // a failed write is logged with the match; the tick goes on
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Arena match {Number}: the points could not be written", number);
+        }
+#pragma warning restore CA1031
+        finally
+        {
+            _writing--;
+            foreach (var team in teams)
+            {
+                foreach (var id in team) _me.Remove(id);
+            }
+        }
+    }
+
+    private int RangeOf(uint id) => (Find(id)?.Level ?? 0) >= _options.UpperFrom ? 1 : 0;
+
+    /// <summary><c>/arena top [1|2]</c>: the first ten of the ranking he is in. The list is read at most every 30 seconds for everybody</summary>
+    public async Task TopAsync(uint id, int size)
+    {
+        if (!_options.Season.Open)
+        {
+            Tell(id, ArenaTexts.SeasonClosed);
+            return;
+        }
+
+        var range = RangeOf(id);
+        var list = ArenaLedger.List(_options, "points", range, size);
+        if (!_top.TryGetValue(list, out var cached) || _time.GetElapsedTime(cached.At) >= Remembered)
+        {
+            // one read at a time for a list that has expired: the ones who ask meanwhile wait for the same one
+            if (!_topReading.TryGetValue(list, out var reading))
+            {
+                reading = _scores.TopAsync(new ScoreQuery(list, ScoreQuery.MaxCount, range == 0 ? _options.MinLevel : _options.UpperFrom,
+                    range == 0 ? (byte)(_options.UpperFrom - 1) : byte.MaxValue, ArenaLedger.List(_options, "matches", range, size), _options.Season.MatchesToBeListed));
+                _topReading[list] = reading;
+            }
+
+            try
+            {
+                var lines = await reading;
+                cached = (_time.GetTimestamp(), lines);
+                _top[list] = cached;
+            }
+            finally
+            {
+                _topReading.Remove(list); // a failed read is tried again by the next one
+            }
+        }
+
+        Tell(id, ArenaTexts.TopHeader, size, range == 0 ? $"{_options.MinLevel}-{_options.UpperFrom - 1}" : $"{_options.UpperFrom}+");
+        if (cached.Lines.Count == 0) Tell(id, ArenaTexts.TopEmpty);
+        var language = _world.GetPlayerByPid(id)?.Language ?? Language.Pt;
+        foreach (var line in cached.Lines.Take(10))
+            Tell(id, ArenaTexts.Line, $"{line.Rank}. {line.Name} (nv {line.Level}) - {line.Value} - {_options.Season.RankName(_options.Season.RankOf(line.Value, int.MaxValue), language)}");
+    }
+
+    /// <summary><c>/arena me</c>: his points, rank and record in both sizes of the ranking he is in</summary>
+    public async Task MeAsync(uint id)
+    {
+        if (!_options.Season.Open)
+        {
+            Tell(id, ArenaTexts.SeasonClosed);
+            return;
+        }
+
+        var range = RangeOf(id);
+        if (!_me.TryGetValue(id, out var mine) || _time.GetElapsedTime(mine.At) >= Remembered)
+        {
+            mine = (_time.GetTimestamp(), await _scores.GetAsync(id));
+            if (_world.GetPlayerByPid(id) is not null && _writing == 0) _me[id] = mine; // not for a character who left meanwhile, nor while the points of a match are being written
+        }
+
+        var all = mine.Points;
+        var language = _world.GetPlayerByPid(id)?.Language ?? Language.Pt;
+        Tell(id, ArenaTexts.MeHeader, range == 0 ? $"{_options.MinLevel}-{_options.UpperFrom - 1}" : $"{_options.UpperFrom}+");
+        for (var size = 1; size <= 2; size++)
+        {
+            int Get(string kind, int fallback = 0) => all.GetValueOrDefault(ArenaLedger.List(_options, kind, range, size), fallback);
+            var matches = Get("matches");
+            var points = Get("points", StartPoints);
+            var rank = _options.Season.RankName(_options.Season.RankOf(points, matches), language);
+            var record = matches == 0 ? ArenaTexts.NoMatchesYet.Format(language) : $"{rank}, {ArenaTexts.Record.Format(language, Get("wins"), Get("losses"))}";
+            Tell(id, ArenaTexts.Line, ArenaTexts.MeLine.Format(language, ArenaTexts.Mode.Format(language, size), points, record));
+        }
+    }
+}

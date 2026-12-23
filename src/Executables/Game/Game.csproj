@@ -6,6 +6,8 @@
         <RootNamespace>Pallasite.Game</RootNamespace>
     </PropertyGroup>
 
+    <Import Project="..\ShipQuests.targets"/>
+
     <ItemGroup>
         <InternalsVisibleTo Include="Game.Tests"/>
         <InternalsVisibleTo Include="Core.Tests"/>
@@ -14,6 +16,7 @@
     <ItemGroup>
         <ProjectReference Include="..\..\Libraries\Game.Server\Game.Server.csproj"/>
         <ProjectReference Include="..\..\Features\DailyEvent\DailyEvent.csproj"/>
+        <ProjectReference Include="..\..\Features\Arena\Arena.csproj"/>
       <ProjectReference Include="..\..\ServiceDefaults\ServiceDefaults.csproj"/>
     </ItemGroup>
 

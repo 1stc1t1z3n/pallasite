@@ -1,0 +1,38 @@
+namespace Pallasite.Game.World;
+
+/// <summary>
+/// What a copy of a map asks of the world while it lives (a dungeon: its phases, its deaths, its experience). A map with none (the normal case)
+/// costs one null check where it is asked. Everything is called on the tick; a death only <b>notes</b> itself, and the rules act at the end
+/// of the tick.
+/// </summary>
+internal interface ICopyRules
+{
+    /// <summary>Of a hundred: what a kill on this map gives of the experience it would give</summary>
+    int ExperiencePercentOf(Entities.MonsterEntity monster);
+
+    /// <summary>Monsters of this vnum leave nothing on the ground here (the experience is as usual)</summary>
+    bool NoDrops(Entities.MonsterEntity monster);
+
+    /// <summary>Of a hundred: how much of the loss of experience at a death by a monster this map keeps; null says nothing, and the normal rule holds</summary>
+    int? DeathLossPercent => null;
+
+    void MonsterDied(Entities.MonsterEntity monster);
+
+    void PlayerDied(Entities.PlayerEntity player);
+
+    /// <summary>
+    /// A character saved dead comes back to its place at the login: false when it has no deaths left (it goes to the exit, as a death that was the
+    /// last one does), true when it stands at the entry alive
+    /// </summary>
+    bool MayComeBack(Entities.PlayerEntity player);
+
+    /// <summary>A character of the copy dealt damage to a monster, healed or blessed a member</summary>
+    void Acted();
+
+    /// <summary>A metin stone of the copy asks to call <paramref name="count"/> monsters: false when the copy has too many already (the limit of a boss's call)</summary>
+    bool MayCall(int count);
+
+    /// <summary>A monster that a stone called: counted with the others, it carries nothing and gives the experience of a call</summary>
+    void Called(Entities.MonsterEntity monster);
+
+}

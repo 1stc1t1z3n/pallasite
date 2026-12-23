@@ -42,6 +42,12 @@ public interface IPlayerEntity : IEntity
     /// <summary>Alignment (rank) in internal units, −200000 to 200000; the client shows a tenth of it</summary>
     int Alignment { get; }
 
+    /// <summary>The PvP mode the player is in (docs/design/pvp-modes.md); peaceful when the modes are off</summary>
+    EPvpMode PvpMode => EPvpMode.PEACEFUL;
+
+    /// <summary>Marked for hitting a player its mode let it hit: anyone of its kingdom may hit it, and its death costs nothing</summary>
+    bool Marked => false;
+
     /// <summary>
     /// Adds to the alignment (internal units), within −200000 and 200000, like the original: the
     /// player and those near him get a character update when the shown tenth changes.
@@ -86,6 +92,12 @@ public interface IPlayerEntity : IEntity
     bool IsUsableSkillMotion(ESkill motion);
     /// <summary>The player's guild as it was read in memory (at login and when it changed); <c>null</c> without one</summary>
     GuildData? Guild { get; }
+
+    /// <summary>The number of the horse the player rides, which the others see (docs/design/horse.md); 0 on foot</summary>
+    uint MountVnum { get; }
+
+    /// <summary>The vnum of the monster he is turned into by a polymorph ball, which the others see; 0 in his own form</summary>
+    uint PolymorphVnum => 0;
     Task RefreshGuildAsync();
     PartyData? Party { get; }
     void SetParty(PartyData? party);

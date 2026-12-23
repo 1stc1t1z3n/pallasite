@@ -46,11 +46,15 @@ Section: `Game:Skills`
 |---|---|---|---|---|---|
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
-|`SkillBookNeededExperience`|`int`|`50400`|`false`|`50400`|Consumed player experience when using a skill book|
+|`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
 |`SoulStoneId`|`int`|`50513`|`false`|`50513`|Identifier for the soul stone item|
-|`CastWindowMs`|`int`|`1500`|`false`|`1000`, `0`|How long after an attack skill is used its hits still count, in ms. `0` turns the check off|
+|`CastWindowMs`|`int`|`3500`|`false`|`3500`, `0`|How long after an attack skill is used its hits still count, in ms, for a skill that [`skill_motions.csv`](skill-motions.md) does not list (every skill when the realm has no such file). Generous on purpose: the longest motion is 2.8 s. `0` turns the check off|
+|`CastWindowMarginMs`|`int`|`500`|`false`|`500`|What the network may add to the time of the last hit of a skill before its hits are refused|
+|`ExtraTargets`|`map byte to text`|`{47: "2 + floor(6 * k)", 140: "5"}`|`false`|`{"47": "2 + floor(6 * k)"}`|The extra targets (`AddFlyTargeting`) one shot of the skill may add: a formula of the skill's power `k`. A skill not listed takes none|
+|`MotionRepeats`|`map byte to text`|`{46: "2 + floor(6 * k)"}`|`false`|`{"46": "2 + floor(6 * k)"}`|The most loops the move packet of the skill may carry (at most 15; more are cut to this). A skill not listed: no check|
+|`Leaps`|`map byte to int`|`{32:100, 36:100}`|`false`|`{"32": 0}`|Skills that end behind their victim (the ninja's 32 and 36 in the classic), with the units past the victim. When one is used on a victim it may hurt, the server puts the player there once, on ground the straight line allows (else on this side of the victim), and tells the clients as it does a push; a victim farther than 1000 units, a wall on the line or a cell without PvP gives no leap. Not listed: the skill does not move its user. The settings are added to the built-in ones, so an empty list turns nothing off: give a skill `0` to turn its leap off. The skill's range and wait bound how far and how often|
 |`HitsPerTarget`|`map byte to int`|`{1:3, 33:3, 46:7, 139:10, 140:5}`|`false`|`{"1": 3}`|Hits one use of the skill (its number) may land on the same victim, by attack packet, shot or area. Any skill not listed: `1`|
 |`DefaultMaxHit`|`int`|`12`|`false`|`8`|Hits one use lands over all its victims when the skill table gives no `MaxHit` (`0`). Never unlimited|
 |`MaxTargetsPerCast`|`int`|`16`|`false`|`10`|Most different victims one use may reach|
@@ -88,6 +92,20 @@ Section: `Game:Rates`
 |`GoldDrop`|`int`|`100`|`false`|`150`|Rate in percent of the chance that a kill drops yang (100 is x1), applied to the final chance, after the level difference. It is not capped at 100: the roll is 1 to 100. `0` to `100000` or the start fails|
 |`GoldAmount`|`int`|`100`|`false`|`150`|Rate in percent of each pile of yang a kill drops, and of the amount of a yang entry (item number 1) of an item table (100 is x1; the chance of that entry does not follow `Item`, and a rate of 0 makes none). Yang that players drop, quest rewards and the shop are not changed. `0` to `100000` or the start fails. The three rates are in `GET /status`, under `rates`|
 |`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/party-experience.md`|
+|`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
+|`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
+
+### Death
+
+Section: `Game:Death`. The experience a death by a monster takes when the character restarts on the spot (design: `docs/design/game-loop-and-balance.md`, 2.5). Never taken: in the city, by a player, in a duel, a guild war or a match, below `MinLevel`, at the top level. The effect 511 (the item that gives it is used from the bag) spares one loss and is used up only then. Leaving the game dead counts as restarting on the spot.
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes experience|
+|`OneIn`|`int`|`3`|`false`|`3`|One death in this many takes experience. 1 to 1000|
+|`SharePercent`|`int`|`3`|`false`|`3`|The share of the experience the next level needs that is lost. 0 to 100|
+|`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
+|`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
 
 ### Sash
 
@@ -105,6 +123,17 @@ Section: `Game:Drops`
 |---|---|---|---|---|---|
 |`OwnershipSeconds`|`int`|`30`|`false`|`10`|Seconds only the killer (or a member of the killer's party, for the killer) can pick up a monster item drop. The original uses 10, raised to 30 in its Europe locales; 30 is this project's choice; `0` = no ownership (negative values count as `0`). Ground items disappear after 5 minutes (gold dropped by a player after 150 s)|
 
+### PvP modes
+
+Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Modes`|`bool`|`false`|`false`|`true`|The classic PvP modes (`/pkmode`): peaceful, revenge, free and guild, the mark of an attacker and the protection of the low levels. The shipped game configuration turns it on. Off: in one kingdom only a duel or a war allows a hit, and every player is sent as peaceful|
+|`ProtectBelowLevel`|`int`|`30`|`false`|`30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
+|`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
+|`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
+
 ### Battle
 
 Section: `Game:Battle`
@@ -113,12 +142,24 @@ Section: `Game:Battle`
 |---|---|---|---|---|---|
 |`MobDamageRate`|`int`|`100`|`false`|`150`|Percent of every monster hit on a player, applied first in the attack bonus, before the element resistance. Same as the original's `mob_dam` event flag: change it for an event; a configuration reload applies at once. Cannot be negative: the start fails, and a reload with a negative value is refused with a warning, keeping the previous rate|
 |`MobAttackSpeed`|`bool`|`true`|`false`|`false`|A monster hits at the pace of its attack motion: the mean length of its `NORMAL_ATTACK` motions (weighted by the 4th column of its motion list, as the client picks one) × 100 / its mob_proto attack speed, the time the client takes to play the blow, kept between 0.25 and 5 s (the start counts the ones kept at a bound in one warning). A monster without a usable attack motion hits every 2 s, and the start counts those in one warning. `false`: every monster hits every 2 s. A reload applies from each monster's next hit. After a stall it hits once, not the hits it missed|
+|`MinAttackIntervalMs`|`int`|`2000`|`false`|`0`|The classic's pace of the monsters: the wait between two blows is the longer of this many milliseconds scaled by the attack speed (at 100 or more `this x 100 / speed`, under 100 `this x (200 - speed) / 100`: 2 s at 100, 1.33 s at 150, 2.8 s at 60) and the length of the attack motion, which the speed does not scale; kept between 0.25 and 5 s. The speed is limited to 250. The same for every rank, archers and magic monsters. Slowness never slows the blows. `0`: only the motion at the speed, as before (monsters then hit about 1.4 times as often as the classic). Monsters' skills keep their own times. No effect with `MobAttackSpeed` off. A change applies from each monster's next blow|
 |`MaxKnockbackUnits`|`int`|`1000`|`false`|`1000`|The longest knockback of a player victim the server takes from the client's claim, in game units (100 to 2500). The end is always the server's: it marches the free ground from its own place of the victim along the line, and stops at the claim, at this length, at a wall, a safe zone or the entry of a copy. A longer claim is cut (debug log). Read at start|
 |`MaxKnockbackMonsterUnits`|`int`|`1300`|`false`|`1300`|The same for a monster victim (100 to 2500). Read at start|
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
 |`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
 |`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
 |`MonsterRegenStones`|`bool`|`false`|`false`|`false`|Whether metin stones recover too. The data gives them 1 to 2 %, but the stones are broken in shifts by many groups, so by default the damage stays until they break|
+|`Aggro:RangedHitFactor`|`double`|`1.2`|`false`|`1.2`|Who a monster fights when several hit it: each has a weight, apart from the damage that shares the drops and the experience. A hit adds its damage times its kind's factor; this one is a plain hit with a bow. The factors are finite and above 0. Read at start|
+|`Aggro:MagicFactor`|`double`|`1.2`|`false`|`1.2`|The factor of magic|
+|`Aggro:RangedSkillFactor`|`double`|`1.5`|`false`|`1.5`|The factor of a skill at a distance; every other hit counts 1|
+|`Aggro:TargetFactor`|`double`|`1.2`|`false`|`1.2`|What the present target does counts this many times more|
+|`Aggro:HoldMs`|`int`|`3000`|`false`|`3000`|After a target is set (the same one too), nobody takes the monster for this long. Then another takes it when his weight goes over the highest any of this fight has reached|
+|`Aggro:StepMs`|`int`|`40`|`false`|`40`|The step of a chase (the monster moving after its target, or wanting to with no way to it; standing and fighting nothing falls), on the clock whatever the tick rate: at each one the target's weight falls by its level / `DecayLevelDivisor` + `DecayFlat`, never under 0, and if it fell under the weight of another who is alive and within `SwitchRange`, the heaviest of them takes the monster|
+|`Aggro:DecayLevelDivisor`|`int`|`3`|`false`|`3`|See `StepMs` (above 0)|
+|`Aggro:DecayFlat`|`int`|`1`|`false`|`1`|See `StepMs`|
+|`Aggro:SwitchRange`|`int`|`5000`|`false`|`5000`|See `StepMs`, in game units|
+|`Aggro:LeaderShareDivisor`|`int`|`2`|`false`|`2`|A hit on a group's leader gives each other monster of the group its weight divided by this, which it does not pass on|
+|`Aggro:MemberShareDivisor`|`int`|`3`|`false`|`3`|The same for a hit on another monster of the group|
 |`MonsterSkills:Enabled`|`bool`|`false`|`false`|`true`|The monsters of `MonsterSkills:Monsters` use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
 |`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|Seconds between the motion of a skill and its blow when the row has none and the monster's motion file has no blow time|
 |`MonsterSkills:FallbackCooldownSeconds`|`double`|`4`|`false`|`4`|Cooldown when the skill's row in `skilltable.txt` has no formula for it|
@@ -169,6 +210,65 @@ Section: `Game:PrivateShops`
 |`OpensPerMinute`|`int`|`6`|`false`|`6`|how many times a player may open a shop in a minute (closing counts as twice this)|
 |`VisitsPerMinute`|`int`|`30`|`false`|`30`|how many shops a player may look into in a minute|
 
+### Portals
+
+Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal whose destination is no good gives a warning at the start, with its map and point, and stays closed.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Radius`|`int`|`300`|`false`|`300`|how near to a portal a player has to walk for it to take him, in world units. 1 to 1000. Many arrivals of the usual data are 400 units from the portal back: with more than 300 a player starts inside it and has to walk out first|
+|`FightSeconds`|`int`|`10`|`false`|`0`, `10`|seconds after a hit given or taken, of a player or a monster, in which no NPC takes a player to another place. The portals do not ask it. 0 to 600|
+|`WarpSeconds`|`int`|`5`|`false`|`5`|seconds a player has to be in the world before a portal or an NPC takes him to another map. 0 to 600|
+|`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
+|`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
+
+### Maps
+
+A realm opens its maps one by one: the client may not have them all yet, or an event opens one.
+
+|Name|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff enters. **Staff is any player with a permission group, whichever it is**: do not give a group to ordinary players (a group for a title or a colour, say) or they walk into closed maps. The lowest level that keeps the others out (`Game:Portals:MinLevel` of 255, say) does not hold the staff. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. Every way in is refused (portal, NPC, quest, `Teleport` of a plugin), except the server's own: a copy of a map is entered, the exit of a copy that is on a closed map goes to the start of the kingdom, and the staff's `/tphere` brings a player to where the staff is. A name that no map has stops the start. Read at start: opening a map is a restart|
+
+### Polymorph
+
+|Key|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`Enabled`|`bool`|`true`|`false`|`Game:Polymorph:Enabled=true`|false: the balls do nothing and are not used up|
+|`MarginAtLevel1`|`int`|`20`|`false`|`Game:Polymorph:MarginAtLevel1=20`|levels above his own that the monster of a ball may be at level 1; falls in a straight line to 0 at `NoMarginFromLevel`|
+|`NoMarginFromLevel`|`int`|`70`|`false`|`Game:Polymorph:NoMarginFromLevel=70`|from this level on the monster may not be above his own level|
+|`BaseSeconds`|`int`|`180`|`false`|`Game:Polymorph:BaseSeconds=180`|seconds of a form with no skill|
+|`SecondsPerSkillLevel`|`int`|`15`|`false`|`Game:Polymorph:SecondsPerSkillLevel=15`|more seconds for each level of the Polymorph skill (0 to 40)|
+|`BaseAttackPercent`|`int`|`10`|`false`|`Game:Polymorph:BaseAttackPercent=10`|percent the form adds to his own attack with no skill|
+|`AttackPercentPerSkillLevel`|`int`|`1`|`false`|`Game:Polymorph:AttackPercentPerSkillLevel=1`|more percent for each level of the skill|
+
+### Horse
+
+The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
+
+|Name|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
+|`SpeedPercent`|`int`|`260`|`false`|`Game:Horse:SpeedPercent=260`|the speed in the saddle as a percent of the speed on foot; the movement check allows exactly that while he rides|
+|`ToggleSeconds`|`int`|`2`|`false`|`Game:Horse:ToggleSeconds=2`|seconds between getting on and getting off, in either order|
+|`CallPauseSeconds`|`int`|`3`|`false`|`Game:Horse:CallPauseSeconds=3`|seconds after a call that succeeded before the seal calls again|
+|`MountAfterPvpHitSeconds`|`int`|`0`|`false`|`Game:Horse:MountAfterPvpHitSeconds=0`|seconds after a hit given to or taken from a player in which mounting is refused; 0 allows it at once|
+|`StableBoyVnum`|`uint`|`20349`|`false`|`Game:Horse:StableBoyVnum=20349`|the NPC that hires a horse for a ticket|
+|`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|
+|`TicketPrice`|`int`|`2000`|`false`|`Game:Horse:TicketPrice=2000`|yang for one ticket|
+|`TicketSeconds`|`int`|`600`|`false`|`Game:Horse:TicketSeconds=600`|seconds a ticket lasts from the hire|
+|`FirstLevel`|`int`|`25`|`false`|`Game:Horse:FirstLevel=25`|the character level from which the Stable Boy offers the test of the first horse|
+|`FirstTestMonster`|`uint`|`503`|`false`|`Game:Horse:FirstTestMonster=503`|the monster of the test (Savage Archer); only the player's own kills count, a party member's do not|
+|`FirstTestKills`|`int`|`20`|`false`|`Game:Horse:FirstTestKills=20`|kills of that monster the test asks for|
+|`FirstTestMinutes`|`int`|`30`|`false`|`Game:Horse:FirstTestMinutes=30`|minutes to do them in, counted from the start of the test (a saved time, a logout does not stop it)|
+|`FirstPrice`|`int`|`100000`|`false`|`Game:Horse:FirstPrice=100000`|yang taken when the test is passed and the seal is ordered; there is no medal|
+|`SealHours`|`int`|`24`|`false`|`Game:Horse:SealHours=24`|hours the Stable Boy needs to make the seal; ready or not, the seal waits for room in the bag|
+|`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
+|`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
+|`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|
+|`WarMinutes`, `WarStep`|`int`|`180`, `45`|`false`|`Game:Horse:WarMinutes=180`|the same from level 11|
+|`MilitaryMinutes`, `MilitaryStep`|`int`|`720`, `50`|`false`|`Game:Horse:MilitaryMinutes=720`|the same from level 21|
+
 ### Channels
 
 Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With
@@ -193,14 +293,51 @@ A process also claims each map it holds as `ch<id>:owner:<map>`: a second proces
 
 Section: `Game:Dungeons`
 
+A dungeon is a file `dungeons/<id>.json` of the data folder. A fault in a file (unreadable, over the size, a second file with the id or the guard of another, more than 200 files, unknown fields, a world check that fails) stops the start, with every fault in one message. Only `"enabled": false` switches a dungeon off (the file is checked in full all the same): nobody is sent in, but the prize that waits is still given and a player saved inside still comes out.
+`Pallasite.Game --check-dungeons <file|folder>` prints every fault as a JSON array (`file`, `pointer`, `code`, `severity`, `message`) without starting the server, and exits 1 when there is an error. The limits are the realm's: `--settings <file>` (default `appsettings.json` of the folder it runs from), section `Game:Dungeons:Limits`.
+
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map for dungeons that may exist at once in this process (the arena has `MaxArenaCopies`); at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxArenaCopies`|`int`|`10`|`false`|`10`|copies for the arena at once, apart from `MaxCopies`: a full arena never takes the room of a dungeon, nor the other way. 0 to 500|
+|`Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|most yang a dungeon file's prize may give; a prize over a limit is the error `over_limit` and stops the start|
+|`Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|most experience of a dungeon prize|
+|`Limits:MaxItemCount`|`int`|`20`|`false`|`20`|most of one item in a prize|
+|`Limits:MaxItemsPerPrize`|`int`|`10`|`false`|`10`|most items in a prize|
+|`Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[50001]`|items a dungeon file can never give, added to the built-in ones (the seals 50051 to 50053)|
+|`NoActCloseSeconds`|`int`|`600`|`false`|`600`|a dungeon with a phase under way where no character dealt damage, healed or blessed a member for this long closes (told 2 minutes before). `0` turns it off, otherwise 30 to 86400|
+|`ClaimTries`|`int`|`3`|`false`|`3`|how many times the server tries by itself to give a prize that waits; after that a line of error is logged and the guard gives it. 1 to 20|
 |`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player (and no place, see below) lives before it closes by itself. 10 to 86400|
 |`AbsentSeconds`|`int`|`180`|`false`|`180`|seconds a character that is not in the world on its copy (lost connection, or on its way in) keeps its place there. 10 to 86400|
+|`EntryEverySeconds`|`int`|`20`|`false`|`20`|seconds between two copies made by the same account at the guard of a dungeon. 0 to 3600|
 |`MaxWaitingPerOwner`|`int`|`1`|`false`|`1`|copies of one owner (a party) that no player has entered yet; a new one is refused until one of them has its first player. 1 to 10|
+|`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
+|`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
+|`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
+|`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|
+|`PrizeActPercent`|`int`|`50`|`false`|`50`|percent of the phases that ran while a character was inside in which he must have acted (damage dealt, a heal or a blessing given), at least one, to have the prize and the experience of the win. 0 to 100|
+|`DayStart`|`string`|`06:00`|`false`|`06:00`|`HH:mm` on the clock of `TimeZone`: the day of the prizes of the dungeons changes then (a prize counts for each character and day)|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|the time zone of the system for the day of the prizes; also on the days the clock changes the day changes at `DayStart` of the wall clock|
+|`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|
+|`ConsentSeconds`|`int`|`20`|`false`|`20`|seconds the members of a party have to answer "Enter" when the leader opens a dungeon entrance (5 to 60). `0`: nobody is asked, the party goes in at once|
+|`RefusalWaitSeconds`|`int`|`30`|`false`|`30`|seconds a leader waits to ask again after a member refused. 0 to 600|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
+
+### NewCharacter
+
+What a character is given when it is created. It is written in the same transaction as the character: either both exist or neither does.
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`false`|`false`: a new character starts with nothing. The `appsettings.json` of the game server and of `Single` turn it on with the classic kit|
+|`Gold`|`uint`|`0`|yang at the start, up to 2000000000. Yang can be traded, so it is the one thing an alternative account can hand to a main one: keep it small|
+|`StatusPoints`, `SkillPoints`|`byte`|`0`|points to spend at level 1|
+|`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed, or has an empty list, gets nothing. At most 20 items a class. The configuration merges lists by index across files, so a realm that overrides a class in a second file must write the whole list of that class|
+
+The shipped kit is the first weapon and the first body armour of each class, worn (the shaman's is the fan). A vnum that the item table does not have is skipped and logged when the character is made. A worn item has to fit its place by the rules of the game (the place, level 1 and the stats of the class); if not it goes into the bag with a line in the log, and a count above 1 on an item that does not stack is written as 1, also with a line. The character list shows the worn armour from the start. The level 1 stats are the class's own and do not change.
+
+Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or turn `Enabled` off.
 
 ### Respawn
 
@@ -238,6 +375,18 @@ Section: `Game:Guild`
 |`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
 |`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
 |`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
+
+### Quests
+
+Section: `Game:Quests`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Quests:RefuseBadTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
+|`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
+|`Game:Quests:DailyResetTime`|`string`|`06:00`|`false`|`06:00`|The time of day the daily quests open again, hours and minutes in `DailyResetZone`. A quest saves the number of the quest day (`Today`) and is open when it differs; a clock set forward or back, and the summer time, change the answer at once|
+|`Game:Quests:DailyResetZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|The time zone of `DailyResetTime`, a name of the system's list|
+|`Game:Quests:SameMonster`|`map of uint to uint`|`{}`|`false`|`{ "171": 101 }`|Monsters that look the same: the key is the second kind, the value the first. For every quest a kill of either counts as the first kind, and either drops what a quest drops. A quest names the first kind only. The eight pairs of the first quests (171 to 101, 172 to 102, 173 to 103, 174 to 104, 175 to 105, 176 to 106, 177 to 107, 179 to 109) ship in the appsettings of `Game` and `Single`; with nothing configured no id changes. The server does not start with a monster paired with itself, or with a chain (the first kind of one pair as the second kind of another)|
 
 ## Features
 
@@ -279,6 +428,33 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
   }
 }
 ```
+
+### Arena queue
+
+Section: `Features:arena`
+
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`, `/arena top [2]`, `/arena me`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MinLevel`|`byte`|`50`|`false`|`50`|Lowest level that may enter|
+|`UpperFrom`|`byte`|`75`|`false`|`75`|The second ranking starts here (50 to 74, 75 to 99); a pair counts by its highest level|
+|`MaxMatches`|`int`|`10`|`false`|`10`|Matches at the same time; more wait in the queue|
+|`Map`|`string`|empty|`false`|`metin2_map_a1`|The map of the matches (a map of this process that the client has: small, flat, outside a safe zone). A copy of it is made for each match. Empty: the arena is not available|
+|`Points:TeamA`, `Points:TeamB`|list of `{X, Y}`|empty|`true` with a `Map`|`[{"X":800,"Y":800},{"X":802,"Y":800}]`|One to eight start points for each team (a match of n a side uses the first n, and only those are checked at the start; a pair needs two), in cells from the corner of the map (as the dungeons' entries). Each has to be inside the map, on walkable ground and outside a safe zone, or the start stops and the error is logged|
+|`AnswerSeconds`|`int`|`20`|`false`|`20`|Time to answer `/arena yes`, `5` to `120`|
+|`RefuseMinutes`|`int`|`2`|`false`|`2`|Wait of one who says no or does not answer, `0` to `60`|
+|`OtherRankingAfterSeconds`|`int`|`90`|`false`|`90`|After this wait an opponent of the other ranking is accepted; that match moves no points|
+|`BusySeconds`|`int`|`30`|`false`|`30`|Busy (trade, dungeon, war, dialog) for this long takes a player out of the queue|
+|`RoundSeconds`, `PairRoundSeconds`|`int`|`90`, `150`|`false`|`90`|Time of a round for one against one and for two against two|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
+|`Windows:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days of the window. Empty: every day|
+|`Windows:N:Start`, `End`|`string`|none|`false`|`"21:00"`, `"23:30"`|The window; it does not cross midnight (write two). No window given: every day 21:00 to 23:30 and Saturday and Sunday 14:00 to 19:00|
+|`Season:Open`|`bool`|`false`|`false`|`true`|The points and rankings. While it is `false` the matches run and nothing is counted (no points, no wins, no waits), and `/arena top` and `/arena me` say so. Open it when the season begins|
+|`Season:MatchesToBeListed`|`int`|`10`|`false`|`10`|Matches in a list before a character is shown in it and has a rank (`0` to `1000`)|
+|`Season:LeaveWaitMinutes`|`int`|`5`|`false`|`5`|Who leaves a match before the first round cannot queue for this long, and as much more for each time on the same evening, up to an hour (`0` to `60`; `0` is no wait)|
+|`Season:DayChangesAtHour`|`int`|`6`|`false`|`6`|The day of the same-opponent limit (100 %, 50 %, then nothing) changes at this hour of `TimeZone`|
+|`Season:Ranks:N:From`, `Pt`, `En`|list|the seven of the design|`false`|`{"From":1000,"Pt":"Soldado","En":"Soldier"}`|The ranks, from the lowest: the first has `From` 0, then going up; 1 to 20. Under `MatchesToBeListed` a character is "Por provar" / "Unproven". Giving the list replaces the default (it does not add to it)|
 
 ## Jobs
 

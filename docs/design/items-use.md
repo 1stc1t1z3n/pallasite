@@ -1,0 +1,51 @@
+# Items that do something when used
+
+What happens when a player uses an item that is not a weapon or armour, and what does nothing yet. The counts are of the item table the realm ships
+with (5811 items); they are numbers of kinds of item, not of items in play. An item that does nothing yet says so to the player (`Items.NoEffectYet`)
+and is **not used up**, so nothing is lost while a rule is missing.
+
+## Built
+
+| Use | Kinds | How it works |
+|---|---|---|
+| USE subtype 0 (potions of life and SP) | 22 | `PotionTests` |
+| USE subtype 1, value 1: scroll of the city | 2 | the town of the kingdom on the map, through `WhyNotTravel` (`afterFight`) and the price lock; refused inside a copy |
+| USE subtype 1, value 2: scroll of return (and of teleport) | part of 6 | the first use marks the place in the item's sockets, the second brings him back and uses it up (see below) |
+| USE subtype 7 (food, drinks): strength, dexterity, attack grade, defence grade, resistance to magic | part of 30 | affect `300 + apply`; counts in the stats; saved with the time left |
+| USE subtype 8, first value 510 (lasting shop potions): attack speed, critical, piercing, the shop bonuses of attack, defence, experience, items and yang, the share of max life and SP | part of 59 | one affect (510) per apply; saved with the time left |
+| USE subtype 8, first value 511 (spares one loss of experience at a death) | 2 | `Game:Death` |
+| USE subtype 8, first values 512 and 513 (skill book affects) | part of 59 | `PlayerSkills` |
+| Skill books, polymorph, metin stones, and the other types in `ItemUseHandler` | see the handler | each has its own tests |
+
+## Does nothing yet (the item stays in the bag)
+
+| Use | Kinds | Why |
+|---|---|---|
+| USE subtype 1, values 3 and 4: scrolls of life and of incarnation | few | no rule has been written |
+| USE subtype 7, cast speed | few | no cast speed point in the combat yet |
+| USE subtype 8 for the shop bonuses of PC cafes (values 75 and 76) | few | there is no PC cafe |
+| USE subtype 10 | 116 | no rule has been written for it |
+| USE subtypes 3, 9, 13, 15 and the other single ones | about 10 | no rule has been written |
+| Gift boxes (type 23) without a group | part of 280 | the box needs a group in `special_item_group.txt` |
+| Types with no use at all (quest items, materials, special, unique, fish, belt, treasure boxes and keys, blends, none) | the rest | their use comes with their system |
+
+## The scroll of return (built)
+
+USE subtype 1, first value 2 is one scroll for both ways. Values 3 and 4 (life, incarnation) stay "nothing yet".
+
+1. **First use: it marks.** The scroll stays in the bag and keeps the place in its own sockets: socket 0 is a sign (`PlayerEntity.ScrollMarkSign`, a number no table has),
+   sockets 1 and 2 are the x and y of the place as the world has them. Sockets that are not the sign are no mark (a table or a bad item cannot make one), and the use marks the scroll over them.
+   A stack splits one off to the first free place and marks that one; with no room it says so and does nothing. A marked scroll never joins a stack (it has sockets).
+2. **Second use: it returns.** It asks the questions of the town scroll (`WhyNotTravel(afterFight: true)`, the price lock), uses up the scroll and travels to the mark; the scroll is gone with its mark.
+   Refused (told, kept): inside a copy, in a match, on a map nobody may enter, or on an only-copied map. A mark on a place that is on no map says so and is cleared: the scroll is plain again.
+3. **Where it lives.** In the item, so it goes with it into storage, a trade, the market and the database, with no column on the player and no migration. Nothing reads these sockets as stones (only
+   weapons and armour take stones) and nothing but the use writes them; the client sends only the use.
+4. **For the client:** a scroll is marked when socket 0 is `0x4D41524B`; sockets 1 and 2 are the x and y (world units) of the place, to show on the item.
+
+Tests: `ReturnScrollTests` (mark, relog, return and used up; a stack of three; a mark of its own for each; sockets of nobody's making; a place that is gone), `TradeTests.AMarkedScroll_ArrivesWithItsMark`, `ReturnScrollMarkTests`.
+
+## Adding one
+
+1. Give the item a rule in `ItemUseHandler` (or its own handler) and add its `apply` to `ItemEffects.AbilityUpIsBuilt` or `MallIsBuilt` when it is a lasting effect.
+2. A lasting effect is an affect: it has to count in the stats (`GetPoint`, `AffectChanged`), and it is saved and put back at login with the time left (`AffectsToSave`).
+3. A test for it, and one E2E that uses the item and logs in again (`ItemEffectsTests`).

@@ -153,6 +153,50 @@ closes the connection like any unknown header.
 
 Each class names the matching original packet (TPacketCG... or TPacketGC..., with its number) and its layout in words in its XML comment, and `ClientPacketTests` checks its bytes one by one.
 
+## Packets only a newer client knows
+
+The original client has no struct for the packets below, so one that does not know them must never meet them. They are listed here, in one place, and
+`NewerClientPacketsDocTests` fails when a packet of the headers 0xE0 to 0xEF is missing from the table, a (header, direction) is used twice, a class or
+size in the table is not the code's, or a header is used inside a reserved range.
+
+**Rules of every feature that adds packets** (the party finder first, then the market's `docs/design/player-market.md`):
+- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, 0xED is the quest panel's (`QuestStepsAsk` and `QuestSteps`), **0xEE to 0xEF stay free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
+- **The server sends them only on a connection that already sent one of them.** That is how a client says it knows them: it sends a request first. The original client never does, so it never gets one. The only thing sent without a question is the end of an ask (party finder).
+- The handlers are always registered. With the feature off they answer "closed" (a `Reply` with the code 100), because an unknown header would close the connection.
+- A request that is not valid counts on the abuse counter of the connection, as a dropped packet does; a refusal by the rules does not.
+- Sizes: a 16-bit `size` is the whole packet; client packets end with the sequence byte, which the size counts. None is above 4,096 bytes.
+
+<!-- newer-packets:start -->
+| Header | Direction | Packet | Size in bytes | Sent when | How a client says it knows it | Feature off |
+|---|---|---|---|---|---|---|
+| 0xE0 | client to server | MarketAct | 18 | The window acts: sell, withdraw, buy, collect the things, collect the yang | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE1 | client to server | MarketQuote | 10 | The window asks what buying a listing would do, behind its own confirmation | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE2 | client to server | MarketSearch | 46 | The window searches (a page of 25, at most 100 results) | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE3 | client to server | MarketOwn | 7 | The window asks its own listings, its box or its sales | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE4 | client to server | MarketOpen | 6 | The window opens: the counts and limits | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE0 | server to client | MarketReply | 12 | The one answer of every request, with a code | Sent any of the five | Reply `MarketReply` "closed" (code 100) |
+| 0xE1 | server to client | MarketQuoteResult | 24 | The answer to a quote | Sent a MarketQuote | Reply `MarketReply` "closed" (code 100) |
+| 0xE2 | server to client | MarketPage | 12 + 84 each, 25 a page | The answer to a search or to the own lists | Sent a MarketSearch or a MarketOwn | Reply `MarketReply` "closed" (code 100) |
+| 0xE3 | server to client | MarketStatus | 33 | The answer to "open", and after an act that worked | Sent a MarketOpen or a MarketAct | Reply `MarketReply` "closed" (code 100) |
+| 0xE5 to 0xE7 | reserved | - | - | - | - | Reserved for the market: no packet yet. |
+| 0xE8 | client to server | PartyFinderGet | 10 | The window asks: open, parties, drops, my party | It is the request | Answers `Reply` "closed" |
+| 0xE9 | client to server | PartyFinderAct | 13 | The window acts: list, stop, ask, withdraw, accept, refuse, hide name, show name | It is the request | Answers `Reply` "closed" |
+| 0xE8 | server to client | PartyFinderReply | 12 | The answer to an act, or to a request that was refused; request 0 when an ask of the player ended | Sent a Get or an Act | Code 100 |
+| 0xE9 | server to client | PartyFinderTargets | 9 + 61 each, 60 a packet | The answer to "open" | Sent a Get | Reply "closed" |
+| 0xEA | server to client | PartyFinderParties | 11 + 221 each, 10 a page | The answer to "parties" | Sent a Get | Reply "closed" |
+| 0xEB | server to client | PartyFinderDrops | 16 + 18 each, 200 a packet | The answer to "drops" | Sent a Get | Reply "closed" |
+| 0xEC | server to client | PartyFinderMine | 17 + 32 each | The answer to "open", "my party" and to an act that worked | Sent a Get or an Act | Reply "closed" |
+| 0xED | client to server | QuestStepsAsk | 2 | Our client asks once after entering the game for the things its quests ask for (QM-12); a second ask does nothing until a login or a warp | It is the request | Nothing: a client that never asks gets nothing |
+| 0xED | server to client | QuestSteps | 6 + 38 each, 6 at most | The things a quest asks for, for the quest panel: when the client asks, when a step or a count changes, at login and after a warp | Sent a QuestStepsAsk | Nothing |
+| 0xEE to 0xEF | reserved | - | - | - | - | Free: no feature may use them without changing this page and the security matrix. |
+| 0xDC | server to client | AttackBroadcast | 33 | On every attack, to every player nearby | **Option `Game:Battle:AttackBroadcast`** (`All` by default, `NewerClients`, `Off`). According to our reading an original client may close the connection on it; a capture decides (S0-02, docs/qa/reference-client-validation.md) | `Game:Battle:AttackBroadcast` |
+| 0xF6 | client to server | CipherHello | 68 | The client asks for the cipher, first thing on a connection (ADR-005) | It is the request | A server with the cipher off closes the connection on it, as on an unknown header |
+| 0xF7 | server to client | CipherAccept | 139 | The answer to CipherHello | Sent a CipherHello | - |
+<!-- newer-packets:end -->
+
+Features that add **no** header of their own: the channels (the original channel packet 0x79 and the status packets), friends (the original messenger packets 0x43 and 0x4A, with the layouts above) and
+the guild, party and private shop packets, which are the original's.
+
 ## The features behind them
 
 | Feature | Backlog item | Document |

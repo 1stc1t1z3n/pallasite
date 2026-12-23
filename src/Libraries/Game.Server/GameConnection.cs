@@ -37,8 +37,29 @@ public class GameConnection : Connection, IGameConnection
     public uint SessionKey { get; set; }
     public bool WarpPending { get; set; }
 
+    /// <summary>
+    /// The connection sent a packet of the headers 0xE0 to 0xEF (today the party finder's): it knows the packets of this server, and only then is it sent
+    /// one (the original client never is). Also what <see cref="AttackBroadcastMode.NewerClients"/> asks for.
+    /// </summary>
+    internal bool KnowsNewerPackets { get; set; }
+
+    /// <summary>A packet that is not valid counts on the abuse counter of the connection, as a dropped packet does (S2-35)</summary>
+    internal void CountInvalidPacket() => OnPacketDropped(null);
+
     /// <summary>The login of this session closed the one that was in the game: the player is told once it entered</summary>
     internal bool ReplacedSession { get; set; }
+
+    private Channels.ChannelState? _counted;
+
+    /// <summary>The login was accepted: this connection counts in the channel until it ends</summary>
+    internal void CountIn(Channels.ChannelState channel, Channels.ChannelState.Seat seat)
+    {
+        if (Interlocked.CompareExchange(ref _counted, channel, null) is not null) return; // the seat goes back when it is disposed
+        seat.Keep();
+    }
+
+    /// <summary>The player asked to leave (<c>/quit</c>, <c>/logout</c>): its place is not kept for a return</summary>
+    internal bool LeftOnPurpose { get; set; }
 
 
     public GameConnection(IServerBase server, TcpClient client, ILogger<GameConnection> logger,
@@ -157,6 +178,7 @@ public class GameConnection : Connection, IGameConnection
 
         await StepAsync("ending the session", EndSessionAsync);
 
+        _counted?.Remove(AccountId, handedOver: WarpPending, onPurpose: LeftOnPurpose);
         Server.RemoveConnection(this);
     }
 
@@ -237,7 +259,7 @@ public class GameConnection : Connection, IGameConnection
             // checked again on the tick, where a warp begins. The warp waits for this handler before it saves
             await player.RunOnTheTickAsync(() => player.WarpTo is not null && packet is not Pong
                 ? Task.CompletedTask
-                : player.Handling = Server.CallListenerAsync(this, packet));
+                : player.RunHandlerAsync(packet.GetType().Name, Server.CallListenerAsync(this, packet))); // counted on the turn that starts it
             return;
         }
 

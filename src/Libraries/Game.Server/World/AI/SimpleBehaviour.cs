@@ -32,17 +32,36 @@ public class SimpleBehaviour : IBehaviour
     private int _spawnX;
     private int _spawnY;
 
-    private TimeSpan _attackCooldown;
+    // when the next normal blow may land, on the world's clock: the wait runs by it, in a stun, on the way and with no target
+    private TimeSpan _nextBlowAt;
     private int _lastAttackX;
     private int _lastAttackY;
     private ServerTimestamp? _lastAttackTime;
     private ServerTimestamp? _lastChangeAttackPositionTime;
 
+    /// <summary>
+    /// The target always has a line in the weights, 0 when it never hit (seen, given by a metin stone, a command), so a
+    /// hit compares with the target's whoever set it. A line of 0 goes with the target it was made for: the next one is
+    /// chosen by the weight, and a monster that forgot it sees whoever comes again. Setting a target (the same one too)
+    /// holds the monster for <see cref="AggroOptions.HoldMs"/>
+    /// </summary>
     public IEntity? Target
     {
         get => _target;
         set
         {
+            if (_target is { } old && !ReferenceEquals(old, value) && _weights.TryGetValue(old.Vid, out var had) &&
+                had == 0)
+            {
+                Forget(old.Vid);
+            }
+
+            if (value is not null)
+            {
+                _weights.TryAdd(value.Vid, 0);
+                if (_entity?.Map is Map map) _heldUntil = map.Clock.Advance(TimeSpan.FromMilliseconds(_aggro.HoldMs));
+            }
+
             _target = value;
             (_entity as MonsterEntity)?.Wake();
         }
@@ -54,7 +73,15 @@ public class SimpleBehaviour : IBehaviour
     // is in sight is not a target until it gets there or is hit, or the same player brings it back at once and the
     // two rules (the time and the distance from the last hit) start over
     private bool _returning;
-    private readonly Dictionary<uint, uint> _damageMap = new();
+    // the weight of each one who fought it (AggroOptions), apart from the damage that shares the drops and the experience
+    private readonly Dictionary<uint, double> _weights = new();
+    private readonly AggroOptions _aggro;
+    private static readonly AggroOptions DefaultAggro = new();
+    private ServerTimestamp? _heldUntil;
+    // the highest weight anyone of this fight reached: another takes the target only by going over it
+    private double _peak;
+    private uint _peakVid; // who reached it, 0 when nobody
+    private TimeSpan _stepIn;
 
     public bool IsAggressive { get; set; }
     public bool IsCoward { get; set; }
@@ -81,12 +108,15 @@ public class SimpleBehaviour : IBehaviour
     private const double CHANGE_ATTACK_POSITION_DISTANCE = 100;
 
     private const double PREFERRED_ATTACK_RANGE_PERCENTAGE_RANGED = 0.8;
+    private const double MAGIC_HIT_RANGE_PERCENTAGE = 1.15;
     private const double PREFERRED_ATTACK_RANGE_PERCENTAGE = 0.9;
 
-    public SimpleBehaviour(IMonsterManager monsterManager, Random? random = null)
+    public SimpleBehaviour(IMonsterManager monsterManager, Random? random = null, AggroOptions? aggro = null)
     {
         _monsterManager = monsterManager;
         _random = random ?? SecureRandom.Instance;
+        _aggro = aggro?.Snapshot() ?? DefaultAggro;
+        _stepIn = TimeSpan.FromMilliseconds(_aggro.StepMs);
         CalculateNextMovement();
     }
 
@@ -196,7 +226,7 @@ public class SimpleBehaviour : IBehaviour
     internal ServerTimestamp? SleepUntil(TickContext ctx)
     {
         if (_entity?.State != EEntityState.MOVING) _returning = false; // it got there
-        if (Target is not null || _fleeTarget is not null || _damageMap.Count > 0) return null;
+        if (Target is not null || _fleeTarget is not null || _weights.Count > 0) return null;
         if (IsAggressive && FindAggroTarget() is not null) return null; // the next Update takes it
         _asleepSince = ctx.Timestamp;
         return ctx.Advance(_nextMovementIn);
@@ -250,7 +280,7 @@ public class SimpleBehaviour : IBehaviour
             {
                 if (ctx.ElapsedSince(_lastAttackTime.Value) > TimeSpan.FromMilliseconds(RETURN_TIMEOUT_MS))
                 {
-                    if (_proto.AttackRange < _entity.DistanceTo(Target))
+                    if (HitRange < _entity.DistanceTo(Target))
                     {
                         targetLost = true;
                         tooLong = true;
@@ -272,8 +302,9 @@ public class SimpleBehaviour : IBehaviour
             {
                 // TODO: (but not here) restore aggro if mob is from metin stone and stone is attacked again
                 // Switch to next target if available
-                _damageMap.Remove(Target.Vid);
+                Forget(Target.Vid);
                 Target = NextTarget();
+                if (Target is null) EndTheFight();
 
                 if (Target is null)
                 {
@@ -285,10 +316,13 @@ public class SimpleBehaviour : IBehaviour
                 }
             }
 
+            // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
+            // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             if (Target is not null)
             {
                 if (_entity.State == EEntityState.MOVING)
                 {
+                    Chase(ctx);
                     // Check if current movement goal is in attack range of our target
                     var movementDistance = MathUtils.Distance(_entity.TargetPositionX, _entity.TargetPositionY,
                         Target.PositionX, Target.PositionY);
@@ -299,26 +333,28 @@ public class SimpleBehaviour : IBehaviour
                 }
                 else
                 {
-                    // Check if we can potentially attack or not
-                    if (_proto.AttackRange < _entity.DistanceTo(Target))
+                    // Check if we can potentially attack or not; the step may give the monster to one in reach
+                    var outOfReach = HitRange < _entity.DistanceTo(Target);
+                    if (outOfReach && Chase(ctx)) outOfReach = HitRange < _entity.DistanceTo(Target);
+                    if (outOfReach)
                     {
                         MoveTo(Target, ctx);
                     }
                     else if (_entity is MonsterEntity { Skills: { } skill } && skill.TryStart(ctx))
                     {
                         // a skill is cast or being cast: the next normal hit waits a whole interval after it
-                        _attackCooldown = ((MonsterEntity)_entity).AttackInterval;
+                        _nextBlowAt = ctx.TotalElapsed + ((MonsterEntity)_entity).AttackInterval;
                     }
                     else
                     {
-                        _attackCooldown -= ctx.Delta;
-                        if (_attackCooldown <= TimeSpan.Zero)
+                        var now = ctx.TotalElapsed;
+                        if (_nextBlowAt <= now)
                         {
                             Attack(Target, ctx);
                             var interval = (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
                             // a late tick keeps the pace; a stall longer than a whole interval gives one hit, not a burst
-                            _attackCooldown += interval;
-                            if (_attackCooldown <= TimeSpan.Zero) _attackCooldown = interval;
+                            _nextBlowAt += interval;
+                            if (_nextBlowAt <= now) _nextBlowAt = now + interval;
                         }
                     }
                 }
@@ -465,6 +501,12 @@ public class SimpleBehaviour : IBehaviour
         return ctx.ElapsedSince(_lastChangeAttackPositionTime) > changeInterval;
     }
 
+    /// <summary>
+    /// How far from its target the monster hits: its range, and for a magic one 115 % of it (it walks in to 80 %, <see cref="GetPreferredApproachDistance"/>,
+    /// and hits from where it stands up to this). The other battle types hit at their range as before
+    /// </summary>
+    private double HitRange => _proto is { BattleType: EBattleType.MAGIC } p ? p.AttackRange * MAGIC_HIT_RANGE_PERCENTAGE : _proto?.AttackRange ?? 0;
+
     private double GetPreferredApproachDistance()
     {
         if (_proto is null)
@@ -524,26 +566,76 @@ public class SimpleBehaviour : IBehaviour
         if (_entity is null) return null;
 
         IEntity? target = null;
-        uint maxDamage = 0;
-        foreach (var (vid, damage) in _damageMap)
+        double maxDamage = 0;
+        foreach (var (vid, damage) in _weights)
         {
             if (damage > maxDamage)
             {
                 var attacker = _entity.Map?.GetEntity(vid);
-                if (attacker is not null)
+                if (attacker is null)
                 {
-                    target = attacker;
-                    maxDamage = damage;
+                    Forget(vid); // gone from the map
+                    continue;
                 }
+
+                if (attacker is PlayerEntity { ReviveProtected: true }) continue; // just up on the spot: kept, not taken
+
+                target = attacker;
+                maxDamage = damage;
             }
         }
 
         return target;
     }
 
-    public void TookDamage(IEntity attacker, uint damage)
+    public void TookDamage(IEntity attacker, uint damage) => TookDamage(attacker, EDamageType.NONE, damage);
+
+    public void TookDamage(IEntity attacker, EDamageType damageType, uint damage)
     {
         ArgumentNullException.ThrowIfNull(attacker);
+        Hurt(attacker, damage * FactorOf(damageType));
+    }
+
+    /// <summary>Another of its group was hit: a share of that weight, not passed on again</summary>
+    internal void TookShare(IEntity attacker, EDamageType damageType, uint damage, bool leaderHit)
+    {
+        ArgumentNullException.ThrowIfNull(attacker);
+        Hurt(attacker, damage * FactorOf(damageType) / (leaderHit ? _aggro.LeaderShareDivisor : _aggro.MemberShareDivisor));
+    }
+
+    private double FactorOf(EDamageType damageType) => damageType switch
+    {
+        EDamageType.NORMAL_RANGE => _aggro.RangedHitFactor,
+        EDamageType.MAGIC => _aggro.MagicFactor,
+        EDamageType.RANGE => _aggro.RangedSkillFactor,
+        _ => 1,
+    };
+
+    /// <summary>Removes the line of <paramref name="vid"/>; when it held the highest, the highest is of those left</summary>
+    private void Forget(uint vid)
+    {
+        if (!_weights.Remove(vid) || vid != _peakVid) return;
+        (_peak, _peakVid) = (0, 0);
+        foreach (var (other, weight) in _weights)
+        {
+            if (weight > _peak) (_peak, _peakVid) = (weight, other);
+        }
+    }
+
+    /// <summary>No target and nobody to follow: the fight is over, nothing of it stays (the monster can sleep again)</summary>
+    private void EndTheFight()
+    {
+        _weights.Clear();
+        (_peak, _peakVid) = (0, 0);
+    }
+
+    /// <summary>The weight of <paramref name="vid"/> in this fight, for the tests</summary>
+    internal double WeightOf(uint vid) => _weights.GetValueOrDefault(vid);
+
+    private bool Held => _heldUntil is { } until && _entity?.Map is Map map && map.Clock.Now < until;
+
+    private void Hurt(IEntity attacker, double weight)
+    {
         if (_entity is null) return;
 
         if (IsCoward)
@@ -559,29 +651,76 @@ public class SimpleBehaviour : IBehaviour
         _lastAttackX = _entity.PositionX;
         _lastAttackY = _entity.PositionY;
 
-        if (!_damageMap.TryAdd(attacker.Vid, damage))
-        {
-            _damageMap[attacker.Vid] += damage;
-        }
+        var isTarget = ReferenceEquals(attacker, _target);
+        if (isTarget) weight *= _aggro.TargetFactor;
+        // the one who reached the highest left the map: the highest is of those who are left (before this hit)
+        if (_peakVid != 0 && _peakVid != attacker.Vid && _entity.Map?.GetEntity(_peakVid) is null) Forget(_peakVid);
+        var now = _weights.GetValueOrDefault(attacker.Vid) + weight;
+        _weights[attacker.Vid] = now;
+        var over = now > _peak;
+        if (over) (_peak, _peakVid) = (now, attacker.Vid);
 
-        // Check if target has to be changed
-        // TODO: track aggro separately, apply attack-type multipliers, delay swaps
-        if (Target?.Map != _entity.Map)
+        if (_target?.Map != _entity.Map)
         {
             Target = attacker;
             return;
         }
 
-        if (Target is null) return;
-        if (Target.Vid == attacker.Vid)
+        // the one place a hit takes the monster from its target
+        if (!isTarget && over && !Held) Target = attacker;
+    }
+
+    /// <summary>
+    /// The clock of the chase: the steps of the time that passed at once, whatever the tick rate, then one look for the
+    /// heaviest. True when it gave the monster to another
+    /// </summary>
+    private bool Chase(TickContext ctx)
+    {
+        _stepIn -= ctx.Delta;
+        if (_stepIn > TimeSpan.Zero) return false;
+        var step = TimeSpan.FromMilliseconds(_aggro.StepMs);
+        var steps = 1 + (-_stepIn).Ticks / step.Ticks;
+        _stepIn += step * steps;
+        return Step(steps);
+    }
+
+    /// <summary>
+    /// Steps of a chase: at each the target's weight falls by its level / <see cref="AggroOptions.DecayLevelDivisor"/> +
+    /// <see cref="AggroOptions.DecayFlat"/>, never under 0; when it fell under another's who is alive and near, the
+    /// heaviest of them takes the monster
+    /// </summary>
+    private bool Step(long steps)
+    {
+        if (_target is not { } target || _entity?.Map is not Map map) return false;
+        var weight = Math.Max(0, _weights.GetValueOrDefault(target.Vid) -
+                                 steps * ((int)target.GetPoint(EPoint.LEVEL) / _aggro.DecayLevelDivisor + _aggro.DecayFlat));
+        _weights[target.Vid] = weight;
+        if (Held) return false;
+
+        IEntity? heaviest = null;
+        foreach (var (vid, other) in _weights)
         {
-            return;
+            if (other <= weight || vid == target.Vid) continue;
+            var found = map.GetEntity(vid);
+            if (found is null)
+            {
+                Forget(vid); // gone from the map
+                continue;
+            }
+
+            if (found is not { Dead: false } entity || entity is PlayerEntity { ReviveProtected: true } ||
+                MathUtils.Distance(_entity.PositionX, _entity.PositionY, entity.PositionX, entity.PositionY) > _aggro.SwitchRange)
+            {
+                continue;
+            }
+
+            heaviest = entity;
+            weight = other;
         }
 
-        if (_damageMap[Target.Vid] < _damageMap[attacker.Vid])
-        {
-            Target = attacker;
-        }
+        if (heaviest is null) return false;
+        Target = heaviest;
+        return true;
     }
 
     /// <summary>
@@ -611,6 +750,7 @@ public class SimpleBehaviour : IBehaviour
     private bool IsInAggressiveSight(IEntity entity)
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
+        if (entity is PlayerEntity { ReviveProtected: true }) return false; // just up on the spot (S1-145)
 
         // TODO: respect stealth/invisibility affects
         var sight = SightOf(_proto);

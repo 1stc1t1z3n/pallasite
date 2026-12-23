@@ -1,0 +1,158 @@
+using Microsoft.Extensions.Logging;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
+using Pallasite.Core.Utils;
+using Pallasite.Game.Quest;
+
+namespace Pallasite.Game.World.Entities;
+
+// QM-04: the events of this player that its quests listen to. On the tick, like all of the world
+public partial class PlayerEntity
+{
+    /// <summary>Bit per <see cref="QuestEventKind"/>: some quest of this player listens to it. 0 while none does, and then raising costs this one test</summary>
+    internal int QuestListens { get; set; }
+
+    /// <summary>Some quest of this player has a quest drop (QM-05): when none has, a death costs this one test</summary>
+    internal bool HasQuestDrops { get; set; }
+
+    /// <summary>
+    /// QM-05: what the monster that this player owns the kill of drops because of his quests: for each drop of a quest that is active, one roll,
+    /// unless he already holds the most he needs. The caller adds them to the ground, owned by him
+    /// </summary>
+    internal List<ItemInstance>? RollQuestDrops(MonsterEntity monster)
+    {
+        if (!HasQuestDrops || monster.CalledOrEmpty) return null;
+        var kind = _questOptions.KindOf(monster.Proto.Id); // once, not for each drop
+        List<ItemInstance>? found = null;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            foreach (var drop in q.Drops)
+            {
+                if (drop.Monster != kind || (drop.Condition is not null && !drop.Condition())) continue;
+                var held = 0;
+                foreach (var item in Inventory.Items) if (item.ItemId == drop.Item) held += item.Count;
+#pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
+                if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
+#pragma warning restore CA5394
+                (found ??= []).Add(new ItemInstance { ItemId = drop.Item, Count = 1 });
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>QM-12: our client asked for <see cref="Pallasite.API.Packets.Quest.QuestSteps"/> (and so knows them)</summary>
+    internal bool QuestStepsAsked { get; set; }
+
+    /// <summary>The ask was answered: a second one does nothing until a login or a warp begins anew (<see cref="SendQuestLetters"/>)</summary>
+    internal bool QuestStepsAnswered { get; set; }
+
+    /// <summary>Some quest changed what it asks for in this tick: the tick sends what changed, once</summary>
+    internal bool QuestStepsDirty { get; set; }
+
+    /// <summary>The panel is sent everything again (<paramref name="all"/>) or only what changed since the last packet</summary>
+    internal void FlushQuestSteps(bool all = false)
+    {
+        QuestStepsDirty = false;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            if (all) q.ForgetSteps();
+            q.FlushSteps();
+        }
+    }
+
+    /// <summary>
+    /// QM-07: the validated movement came to (<paramref name="x"/>, <paramref name="y"/>): raises <see cref="QuestEventKind.Arrive"/> for each place
+    /// of his quests he has just come into, to the quest that owns it only (two quests may use the same number). A place whose condition does not hold counts as not entered.
+    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Costs one test while no quest waits for a place
+    /// </summary>
+    internal void CheckQuestAreas(int x, int y)
+    {
+        if ((QuestListens & (1 << (int)QuestEventKind.Arrive)) == 0 || Map is not { } map) return;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest { Areas.Count: > 0 } q) continue;
+            foreach (var area in q.Areas)
+            {
+                long dx = x - area.X, dy = y - area.Y;
+                var inside = (area.When is null || area.When()) && string.Equals(map.Name, area.Map, StringComparison.Ordinal) && dx * dx + dy * dy <= area.RadiusSquared;
+                if (inside == area.Inside) continue;
+                area.Inside = inside;
+                if (inside) (_arrived ??= []).Add((q, area.Id));
+            }
+        }
+
+        // raised after the walk over the quests: a callback may change them
+        if (_arrived is not { Count: > 0 }) return;
+        for (var i = 0; i < _arrived.Count; i++) RaiseQuestEvent(new(QuestEventKind.Arrive, _arrived[i].Id), _arrived[i].Quest); // only to the quest that owns the place
+        _arrived.Clear();
+    }
+
+    private List<(Quest.Quest Quest, uint Id)>? _arrived;
+
+    internal void RaiseQuestEvent(in QuestEventArgs e, Quest.Quest? only = null)
+    {
+        var bit = 1 << (int)e.Kind;
+        if ((QuestListens & bit) == 0) return;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest q || (q.Listens & bit) == 0 || (only is not null && !ReferenceEquals(q, only))) continue;
+            var handlers = q.Events;
+            for (var i = 0; i < handlers.Count; i++)
+            {
+                var handler = handlers[i];
+                if (handler.Kind != e.Kind) continue;
+                try
+                {
+                    if (handler.Condition is not null && !handler.Condition(e)) continue;
+                    var running = handler.Callback(e);
+                    // a Logout callback that waits would write after the save, and what it wrote is lost: it is a fault of the quest, said at once
+                    if (e.Kind == QuestEventKind.Logout && !running.IsCompleted)
+                        _logger.LogError("Quest {Quest}: its Logout callback did not finish at once; it must not wait, what it does after the save is lost", q.GetType().Name);
+                    GameEventManager.RunWithoutWaiting(running, _logger);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(ex, "Quest event {Kind} failed", e.Kind); // one quest does not stop the others, nor the kill
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A kill of this player: the kill event for him and for each member of his party on this map, alive and within
+    /// <see cref="PartyExperience.Range"/> of the victim, whether they took part or not. Nothing is allocated:
+    /// a player alone with no listening quest costs one bit test; in a party the members are read from the player's own list (no lookup, no lock).
+    /// </summary>
+    internal void RaiseKillToQuests(Entity victim)
+    {
+        var members = Party?.Members;
+        if (members is null)
+        {
+            if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent(KillArgs(victim));
+            return;
+        }
+
+        QuestEventArgs? args = null; // made when somebody listens: the monster's rules are not asked for nothing
+        var mates = MatesOf(members);
+        for (var i = 0; i < mates.Length; i++) // no foreach: its enumerator allocates
+        {
+            if (ReferenceEquals(mates[i], this))
+            {
+                if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent((args ??= KillArgs(victim)));
+                continue;
+            }
+
+            if (mates[i] is not { LeftTheGame: false } other || other.Dead || other.Map != Map ||
+                (other.QuestListens & (1 << (int)QuestEventKind.Kill)) == 0) continue;
+            if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY) >= PartyExperience.Range) continue;
+            other.RaiseQuestEvent((args ??= KillArgs(victim)) with { Own = false });
+        }
+    }
+
+    private QuestEventArgs KillArgs(Entity victim) =>
+        new(QuestEventKind.Kill, _questOptions.KindOf(victim.EntityClass), Called: (victim as MonsterEntity)?.CalledOrEmpty == true, Victim: victim);
+}

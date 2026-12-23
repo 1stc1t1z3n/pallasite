@@ -1,0 +1,23 @@
+{
+  "smith.1": { "pt": "O badalo do sino está aqui, partido ao meio.", "en": "The bell's clapper is here, broken in half." },
+  "smith.2": { "pt": "Posso fundir outro, mas o bronze precisa", "en": "I can cast another, but the bronze needs" },
+  "smith.3": { "pt": "de garras de lobo na liga. É o costume:", "en": "wolf claws in the alloy. It is the custom:" },
+  "smith.4": { "pt": "o lobo foge do som da sua própria espécie.", "en": "the wolf flees the sound of its own kind." },
+  "smith.5": { "pt": "Traz-me cinco Garras de Lobo.", "en": "Bring me five Wolf Claws." },
+  "smith.6": { "pt": "Os Lobos Alfa e os Lobos Azuis têm-nas.", "en": "The Alpha and the Blue Wolves carry them." },
+  "smith.7": { "pt": "Quando as tiveres, arrasta-as do inventário", "en": "When you have them, drag them from the bag" },
+  "smith.8": { "pt": "para cima de mim. Não precisas de as trazer", "en": "onto me. You need not bring them" },
+  "smith.9": { "pt": "todas de uma vez.", "en": "all at once." },
+  "smith.left": { "pt": "Faltam {0}. Não te demores.", "en": "{0} to go. Do not be long." },
+  "smith.rewarded.1": { "pt": "Chegam. Mas há outra coisa que me rói.", "en": "That is enough. But something else gnaws at me." },
+  "smith.rewarded.2": { "pt": "Enquanto aquela pedra estiver nos campos,", "en": "While that stone stands in the fields," },
+  "smith.rewarded.3": { "pt": "o metal sai baço e quebradiço.", "en": "the metal comes out dull and brittle." },
+  "smith.rewarded.4": { "pt": "Sinto-o no malho. Fala com o Capitão:", "en": "I feel it in the hammer. Talk to the Captain:" },
+  "smith.rewarded.5": { "pt": "isto já não é trabalho para um só.", "en": "this is no longer work for one." },
+  "smith.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
+  "smith.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
+  "title": { "pt": "O Badalo Rachado", "en": "The Cracked Clapper" },
+  "counter": { "pt": "Garras de Lobo", "en": "Wolf Claws" },
+  "letter.gather": { "pt": "Leva Garras de Lobo ao Ferreiro.", "en": "Bring Wolf Claws to the Smith." },
+  "claws.step": { "pt": "Garras de Lobo", "en": "Wolf Claws" }
+}

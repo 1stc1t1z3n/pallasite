@@ -16,6 +16,12 @@ public class RefineRequestHandler : IGamePacketHandler<RefineRequest>
             return;
         }
 
+        if (player.IsPolymorphed)
+        {
+            player.SendText(Texts.Polymorph.NotNow);
+            return;
+        }
+
         await player.Refinement.ConfirmAsync(player, ctx.Packet.Position, ctx.Packet.Type);
     }
 }

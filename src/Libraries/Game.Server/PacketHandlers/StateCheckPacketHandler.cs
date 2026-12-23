@@ -6,7 +6,7 @@ using Pallasite.API.PluginTypes;
 namespace Pallasite.Game.PacketHandlers;
 
 [PacketPhase(EPhase.HANDSHAKE, EPhase.LOGIN)]
-public class StateCheckPacketHandler : IGamePacketHandler<StateCheckPacket>
+public class StateCheckPacketHandler(Channels.ChannelState? channel = null) : IGamePacketHandler<StateCheckPacket>
 {
     public Task ExecuteAsync(GamePacketContext<StateCheckPacket> ctx, CancellationToken token = default)
     {
@@ -17,7 +17,7 @@ public class StateCheckPacketHandler : IGamePacketHandler<StateCheckPacket>
                 new ServerStatus
                 {
                     Port = (short)ctx.Connection.Server.Port,
-                    Status = EServerStatus.ONLINE
+                    Status = channel?.Status ?? EServerStatus.ONLINE
                 }
             ],
             IsSuccess = 1

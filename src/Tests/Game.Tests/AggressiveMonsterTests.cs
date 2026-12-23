@@ -39,6 +39,27 @@ public class AggressiveMonsterTests
         return (world, mob, world.Players[0]);
     }
 
+    /// <summary>
+    /// Walked past at full speed 50 units inside the edge of its sight (888 units of the way in it), with the view worked
+    /// out every 100 units of a walk: the asleep monster notices him
+    /// </summary>
+    [Fact]
+    public void WalkedPastInsideTheEdgeOfItsSight_ItNotices()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Asleep.Should().BeTrue();
+        var y = mob.PositionY + SIGHT - 50;
+        player.Move(mob.PositionX - 5000, y);
+        Run(world, 20);
+        mob.Target.Should().BeNull("out of its sight");
+
+        player.Goto(mob.PositionX + 5000, y, world.Now);
+        for (var i = 0; i < 3000 && mob.Target is null && player.State == EEntityState.MOVING; i++) world.Tick(10);
+
+        mob.Target.Should().Be(player);
+    }
+
     /// <summary>The bug: it walks from the edge of the view to the monster, and the monster never noticed</summary>
     [Fact]
     public void APlayerWalksUpToIt_ItIsAttacked()
@@ -112,10 +133,76 @@ public class AggressiveMonsterTests
         player.Move(mob.PositionX + 500, mob.PositionY);
         Run(world, 3000);
         mob.Target.Should().BeNull();
+        Run(world, 7000); // to the end of the wait after the death (Game:Restart, 10 s in place)
+        mob.Target.Should().BeNull();
+        double dx = mob.PositionX - player.PositionX, dy = mob.PositionY - player.PositionY;
+        Math.Sqrt(dx * dx + dy * dy).Should().BeLessThan(SIGHT, "it has not walked out of sight in the wait");
 
         player.Respawn(false);
+        player.Dead.Should().BeFalse("the wait is over");
         world.Tick(10);
+        mob.Target.Should().BeNull("up on the spot: protected for 5 s (Game:Restart:ProtectSeconds)");
+        for (var i = 0; i < 5100; i += 10) world.ServerTick(10); // with the timed events: the affect's end
+        player.ReviveProtected.Should().BeFalse();
         mob.Target.Should().Be(player, "alive and 500 away: in the sight");
+    }
+
+    [Fact]
+    public void RespawnedInPlace_HisOwnHitEndsTheProtection_AStepDoesNot()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        player.Die();
+        player.Move(mob.PositionX + 500, mob.PositionY);
+        Run(world, 10_000);
+        player.Respawn(false);
+        player.ReviveProtected.Should().BeTrue();
+
+        player.Move(mob.PositionX + 400, mob.PositionY);
+        Run(world, 100);
+        mob.Target.Should().BeNull("a step does not end it");
+
+        mob.Damage(player, EDamageType.NORMAL, 1);
+        player.ReviveProtected.Should().BeFalse("his own hit");
+        Run(world, 20);
+        mob.Target.Should().Be(player);
+    }
+
+    [Fact]
+    public void RespawnedInPlace_ThenDead_IsNotProtectedAnyMore()
+    {
+        var (world, _, player) = Setup();
+        using var _w = world;
+        player.Die();
+        Run(world, 10_000);
+        player.Respawn(false);
+        player.ReviveProtected.Should().BeTrue();
+
+        player.Die();
+        player.ReviveProtected.Should().BeFalse("his death ends it");
+        Run(world, 10_000);
+        player.Respawn(true);
+        player.ReviveProtected.Should().BeFalse("in town: none");
+    }
+
+    [Fact]
+    public void RespawnedInTown_OrWithTheProtectionOff_IsNotProtected()
+    {
+        var (world, _, player) = Setup();
+        using var _w = world;
+        player.Die();
+        Run(world, 10_000);
+        player.Respawn(true);
+        player.ReviveProtected.Should().BeFalse("in town");
+
+        using var off = new TickWorld(mobs: 0, players: 1,
+            settings: new Dictionary<string, string?> { ["Game:Restart:ProtectSeconds"] = "0" });
+        var other = off.Players[0];
+        other.Die();
+        Run(off, 10_000);
+        other.Respawn(false);
+        other.Dead.Should().BeFalse();
+        other.ReviveProtected.Should().BeFalse("0 turns it off");
     }
 
     [Fact]
@@ -133,6 +220,77 @@ public class AggressiveMonsterTests
         first.Move(mob.PositionX + 200, mob.PositionY); // nearer, but it already has one
         Run(world, 20);
         mob.Target.Should().Be(second);
+    }
+
+    /// <summary>
+    /// It saw the first player (no hit from him yet) and the second hits it: the hit threw (no damage of its target to
+    /// compare with), which skipped its group and the change of target. The one who hurt it takes it once the 3 s
+    /// after it saw the first are over
+    /// </summary>
+    [Fact]
+    public void ItSawOne_AndAnotherHitsIt_TheHitterIsTheTarget()
+    {
+        var (world, mob, seen) = Setup(players: 2);
+        using var _w = world;
+        var hitter = world.Players[1];
+        seen.Move(mob.PositionX + 500, mob.PositionY);
+        hitter.Move(mob.PositionX + 600, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(seen);
+
+        var hit = () => mob.Damage(hitter, EDamageType.NORMAL, 100);
+
+        hit.Should().NotThrow();
+        mob.Target.Should().Be(seen, "held for 3 s after it saw him");
+        Run(world, 3100);
+        hit(); // over the highest of this fight once the hold is over
+        mob.Target.Should().Be(hitter);
+    }
+
+    /// <summary>
+    /// A target given without a hit, as a metin stone gives the monsters it calls (StoneBehaviour) its attacker: another
+    /// player's hit takes it
+    /// </summary>
+    [Fact]
+    public void GivenATargetWithoutAHit_AnotherPlayersHitTakesIt()
+    {
+        var (world, mob, given) = Setup(players: 2, aggressive: false);
+        using var _w = world;
+        var hitter = world.Players[1];
+        given.Move(mob.PositionX + 500, mob.PositionY);
+        hitter.Move(mob.PositionX + 600, mob.PositionY);
+        Run(world, 20);
+        mob.Target = given;
+
+        var hit = () => mob.Damage(hitter, EDamageType.NORMAL, 100);
+
+        hit.Should().NotThrow();
+        mob.Target.Should().Be(given, "held for 3 s after it was given");
+        Run(world, 3100);
+        hit(); // over the highest of this fight once the hold is over
+        mob.Target.Should().Be(hitter);
+    }
+
+    /// <summary>
+    /// The target's line of 0 goes with it: a monster that forgets the player it only saw (a command) sees him again,
+    /// and is not left awake by a line that nobody fills
+    /// </summary>
+    [Fact]
+    public void ATargetOnlySeen_Forgotten_IsSeenAgain()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        player.Move(mob.PositionX + 500, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(player);
+
+        mob.Target = null;
+        player.Move(mob.PositionX + FAR, mob.PositionY);
+        Run(world, 3000);
+        mob.Asleep.Should().BeTrue("nobody it remembers");
+        player.Move(mob.PositionX + 500, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(player);
     }
 
     /// <summary>

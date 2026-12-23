@@ -1,4 +1,4 @@
-﻿using Pallasite.API;
+using Pallasite.API;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Drops;
@@ -26,6 +26,13 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public PvpOptions Pvp { get; set; } = new();
+
+    public RestartOptions Restart { get; set; } = new();
+
+    /// <summary>The experience a monster takes when it kills a character (docs/design/game-loop-and-balance.md, section 2.5)</summary>
+    public DeathOptions Death { get; set; } = new();
+
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
     public ChatOptions Chat { get; set; } = new ChatOptions();
@@ -42,6 +49,15 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>What a character is given when it is made (docs/docs/Configuration/game.md)</summary>
+    public NewCharacterOptions NewCharacter { get; set; } = new();
+
+    /// <summary>The quests (QM-10)</summary>
+    public QuestOptions Quests { get; set; } = new();
+
+    /// <summary>The party finder (docs/design/party-finder.md)</summary>
+    public PartyFinderOptions PartyFinder { get; set; } = new();
+
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
@@ -49,7 +65,7 @@ public class GameOptions
     public bool ChannelsAreValid => Channels.Count == 0 ||
         Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
 
-    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
+    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100, ReservedSeconds 0 to 3600";
 
     public RespawnOptions Respawn { get; set; } = new();
 
@@ -60,6 +76,16 @@ public class GameOptions
     public const int MaxYangUnitWaitSeconds = 300;
     public static string YangUnitWaitError => $"Game:YangUnitWaitSeconds must be between {MinYangUnitWaitSeconds} and {MaxYangUnitWaitSeconds}";
     public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
+
+    public PortalOptions Portals { get; set; } = new();
+
+    public MapsOptions Maps { get; set; } = new();
+
+    /// <summary>The horse (docs/design/horse.md)</summary>
+    public HorseOptions Horse { get; set; } = new();
+
+    /// <summary>The polymorph balls (docs/design/polymorph.md)</summary>
+    public PolymorphOptions Polymorph { get; set; } = new();
 
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
@@ -89,6 +115,39 @@ public class GameOptions
 /// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
 /// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
 /// </summary>
+public class PolymorphOptions
+{
+    /// <summary>False: the balls do nothing yet, as before, and are not used up</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>How many levels above his own the monster of a ball may be at level 1; falling in a straight line to 0 at <see cref="NoMarginFromLevel"/></summary>
+    public int MarginAtLevel1 { get; set; } = 20;
+
+    /// <summary>From this level on the monster may not be above his own level</summary>
+    public int NoMarginFromLevel { get; set; } = 70;
+
+    /// <summary>The seconds of a form with no skill</summary>
+    public int BaseSeconds { get; set; } = 180;
+
+    /// <summary>More seconds for every level of the Polymorph skill (0 to 40)</summary>
+    public int SecondsPerSkillLevel { get; set; } = 15;
+
+    /// <summary>The percent the form adds to his own attack with no skill</summary>
+    public int BaseAttackPercent { get; set; } = 10;
+
+    /// <summary>More percent for every level of the skill</summary>
+    public int AttackPercentPerSkillLevel { get; set; } = 1;
+
+    internal bool IsValid => MarginAtLevel1 >= 0 && NoMarginFromLevel > 1 && BaseSeconds > 0 && SecondsPerSkillLevel >= 0 && BaseAttackPercent >= 0 &&
+                             AttackPercentPerSkillLevel >= 0;
+
+    internal const string Error = "Game:Polymorph: MarginAtLevel1, SecondsPerSkillLevel and the attack percents cannot be negative, BaseSeconds is above 0 and NoMarginFromLevel above 1";
+
+    /// <summary>The highest monster level a player of <paramref name="level"/> may become: his own plus a margin that falls to 0</summary>
+    internal int MaxMonsterLevel(int level) =>
+        level + (level >= NoMarginFromLevel ? 0 : MarginAtLevel1 * (NoMarginFromLevel - level) / (NoMarginFromLevel - 1));
+}
+
 public class RespawnOptions
 {
     /// <summary>On or off for the maps that <see cref="DynamicMaps"/> does not name. Off by default: the times are those of the files</summary>
@@ -132,8 +191,11 @@ public class ChannelEntry
     public int MaxPlayers { get; set; } = 500;
     public int BusyPercent { get; set; } = 70;
 
+    /// <summary>Seconds a place stays for an account that lost its connection while the channel is full (0: none)</summary>
+    public int ReservedSeconds { get; set; } = 120;
+
     public bool IsValid => Id is >= 1 and <= 99 && Name.Length is >= 1 and <= 32 && Port is >= 0 and <= 65535 &&
-                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
+                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100 && ReservedSeconds is >= 0 and <= 3600;
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
@@ -141,6 +203,12 @@ public class DungeonOptions
 {
     /// <summary>Copies that may exist at once in this process (the target of DG-09 is 30). 0: none can be made</summary>
     public int MaxCopies { get; set; } = 30;
+
+    /// <summary>Copies of the arena that may exist at once (its own cap: the dungeons' copies and the arena's do not take each other's places)</summary>
+    public int MaxArenaCopies { get; set; } = 10;
+
+    /// <summary>What the prize of a dungeon file may give (see <c>DungeonLimits</c>)</summary>
+    public Pallasite.Game.Dungeons.DungeonLimits Limits { get; set; } = new();
 
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
@@ -151,14 +219,57 @@ public class DungeonOptions
     /// <summary>Copies of one owner (a party) that no player has entered yet: so one owner cannot take every copy by asking again and again</summary>
     public int MaxWaitingPerOwner { get; set; } = 1;
 
+    /// <summary>Seconds between two copies made by the same account at the guard (0: no wait)</summary>
+    public int EntryEverySeconds { get; set; } = 20;
+
+    /// <summary>Seconds a dungeon copy with no player and no place lives (a party that left it: the copy is of no use to anybody)</summary>
+    public int EmptySeconds { get; set; } = 15;
+
+    /// <summary>Copies of dungeons that one account has open at once, whoever came in (a party or alone)</summary>
+    public int MaxLivePerAccount { get; set; } = 2;
+
+    /// <summary>Seconds after the last hit given or taken in which a character cannot leave a copy by its own will (0: no wait). The dead may</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    /// <summary>Seconds with a phase under way and nobody acting (damage, a heal, a blessing) after which the copy closes, with a warning 120 s before (0: never; else 30 to 86400)</summary>
+    public int NoActCloseSeconds { get; set; } = 600;
+
+    /// <summary>Tries of the prize that waits (and could not be given because it threw) before the server stops trying by itself and writes a line for the staff; it stays claimable at the guard (1 to 20)</summary>
+    public int ClaimTries { get; set; } = 3;
+
+    /// <summary>Seconds between the win of a dungeon and the moment everybody still inside is sent to the exit</summary>
+    public int WonSeconds { get; set; } = 60;
+
+    /// <summary>Seconds after a win during which a character that was away (logged out, copy still open) gets its prize when it is back (0 to 600; 0: only who is there)</summary>
+    public int PrizeWaitSeconds { get; set; } = 120;
+
+    /// <summary>Percent of the phases that ran while a character was inside, in which he must have acted (damage, a heal or a blessing given), to have the prize and the experience of the win; at least one phase (0 to 100)</summary>
+    public int PrizeActPercent { get; set; } = 50;
+
+    /// <summary>The hour the day of the prizes starts, <c>HH:mm</c> on the clock of <see cref="TimeZone"/> (docs/design/instances.md section 4)</summary>
+    public string DayStart { get; set; } = "06:00";
+
+    /// <summary>The time zone of the day of the prizes (an id of the system, <c>Europe/Lisbon</c>)</summary>
+    public string TimeZone { get; set; } = "Europe/Lisbon";
+
+    /// <summary>Seconds the members of a party have to answer "Enter" when the leader opens the entrance (5 to 60); 0: nobody is asked</summary>
+    public int ConsentSeconds { get; set; } = 20;
+
+    /// <summary>Seconds a leader waits to ask again after a member refused (0 to 600)</summary>
+    public int RefusalWaitSeconds { get; set; } = 30;
+
     public const int MaxCopiesLimit = 500;
     public const int MinIdleSeconds = 10;
     public const int MaxSeconds = 86_400;
 
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
-                           AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10;
+                           AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
+                           EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
+                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 &&
+                           MaxArenaCopies is >= 0 and <= MaxCopiesLimit && (NoActCloseSeconds == 0 || NoActCloseSeconds is >= 30 and <= MaxSeconds) && ClaimTries is >= 1 and <= 20 &&
+                           Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10";
+    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -194,6 +305,16 @@ public class RatesOptions
     /// <see cref="DefaultPartyBonus"/>. The 30 minutes bonus (<see cref="PartyExperience.TimeBonusPercent"/>) is added to it.
     /// </summary>
     public IReadOnlyList<int> PartyBonus { get; set; } = [];
+
+    /// <summary>
+    /// Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another
+    /// member (S2-68, docs/design/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
+    /// 0 turns the rule off: every member alive and near shares, as in the original
+    /// </summary>
+    public int PartyTakePartSeconds { get; set; } = 120;
+
+    /// <summary>The most seconds a blessing on another member counts as taking part, however long the blessing lasts</summary>
+    public int PartyBlessingMaxSeconds { get; set; } = 300;
 
     /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
     public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
@@ -241,7 +362,8 @@ public class RatesOptions
     public bool IsValid => Item is >= 0 and <= MaxRate && GoldDrop is >= 0 and <= MaxRate && GoldAmount is >= 0 and <= MaxRate &&
                            Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
-                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
+                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus) &&
+                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600;
 
     /// <summary>The most a bonus of the list may be, in percent</summary>
     public const int MaxPartyBonus = 1000;
@@ -257,8 +379,76 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
+/// <summary>The loss of experience at a death by a monster, when the character restarts on the spot</summary>
+public class DeathOptions
+{
+    /// <summary>False: a death never takes experience</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>One death in this many takes experience (3: one in three)</summary>
+    public int OneIn { get; set; } = 3;
+
+    /// <summary>The share of the experience the next level needs that is lost, in percent</summary>
+    public int SharePercent { get; set; } = 3;
+
+    /// <summary>Nothing is lost below this level</summary>
+    public int MinLevel { get; set; } = 10;
+
+    /// <summary>The most one death takes, before the rate: it is multiplied by the experience rate of the level (<c>Game:Rates:Exp</c>) so that it costs the same time</summary>
+    public long CapBase { get; set; } = 800_000;
+
+    public bool IsValid => OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000;
+
+    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000";
+
+    /// <summary>What a death takes of a character with <paramref name="current"/> experience of a level that needs <paramref name="needed"/>, at a rate in percent. Never more than it has</summary>
+    public uint Lost(uint needed, uint current, int ratePercent, int dungeonPercent = 100)
+    {
+        var share = (long)needed * SharePercent / 100 * Math.Clamp(dungeonPercent, 0, 100) / 100;
+        var cap = RatesOptions.Scale(CapBase, ratePercent);
+        return (uint)Math.Min(Math.Min(share, cap), current);
+    }
+}
+
+/// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
+public class RestartOptions
+{
+    /// <summary>Seconds after the death before "restart here"</summary>
+    public int HereSeconds { get; set; } = 10;
+
+    /// <summary>Seconds after the death before "restart in town"</summary>
+    public int TownSeconds { get; set; } = 7;
+
+    /// <summary>
+    /// Seconds after "restart here" during which no monster takes the player as its target, as the original: players may still hit him,
+    /// and his own hit or skill ends it. 0 turns it off. Never saved
+    /// </summary>
+    public int ProtectSeconds { get; set; } = 5;
+}
+
+/// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
+public enum AttackBroadcastMode
+{
+    /// <summary>Every player in view, as before: an original client closes on it</summary>
+    All,
+
+    /// <summary>Only a connection that showed it knows the packets of this server: it sent one of the headers 0xE0 to 0xEF</summary>
+    NewerClients,
+
+    /// <summary>Nobody</summary>
+    Off,
+}
+
 public class BattleOptions
 {
+    /// <summary>Who a monster fights when several hit it (<see cref="AggroOptions"/>). Read at start.</summary>
+    public AggroOptions Aggro { get; set; } = new();
+
+    /// <summary>
+    /// Who is sent the <c>AttackBroadcast</c> (0xDC). <see cref="AttackBroadcastMode.All"/> until a capture of the original client decides (S2-36).
+    /// </summary>
+    public AttackBroadcastMode AttackBroadcast { get; set; } = AttackBroadcastMode.All;
+
     /// <summary>
     /// Monsters recover life by their data (<c>RegenDelay</c> seconds, <c>RegenPercentage</c> of the life) once they were not hit, nor
     /// hit anyone, for <see cref="MonsterRegenIdleSeconds"/>. Off: nothing recovers, as before. Read at start.
@@ -288,6 +478,14 @@ public class BattleOptions
     /// attack motion hit every 2 s either way. A change applies from each monster's next hit.
     /// </summary>
     public bool MobAttackSpeed { get; set; } = true;
+
+    /// <summary>
+    /// The classic's pace of the monsters: the wait between two blows is the longer of this many milliseconds scaled by the table's attack speed
+    /// (at 100 or more <c>this x 100 / speed</c>, under 100 <c>this x (200 - speed) / 100</c>) and the length of the attack motion, which the speed does not scale. The
+    /// motion alone let the monsters hit about 1.4 times as often as the classic. 0: only the motion at the speed, as before. Monsters' skills keep their own
+    /// times. A change applies from each monster's next blow; the wait stays between 0.25 and 5 s
+    /// </summary>
+    public int MinAttackIntervalMs { get; set; } = 2000;
 
     /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
     public int MaxKnockbackUnits { get; set; } = 1000;
@@ -331,6 +529,60 @@ public class BattleOptions
 }
 
 /// <summary>S2-10: the chat flood limits of each player</summary>
+/// <summary>
+/// A monster's weight for each one who fights it, apart from the damage that shares the drops and the experience. A hit
+/// adds its damage times the factor of its kind; what the target does counts <see cref="TargetFactor"/> times more.
+/// After a target is set nobody takes the monster for <see cref="HoldMs"/>; then another takes it when his weight goes
+/// over the highest any of this fight has reached. While the monster goes after its target, the target's weight falls.
+/// </summary>
+public class AggroOptions
+{
+    /// <summary>A plain hit with a bow</summary>
+    public double RangedHitFactor { get; set; } = 1.2;
+
+    /// <summary>Magic, from a skill or a spell</summary>
+    public double MagicFactor { get; set; } = 1.2;
+
+    /// <summary>A skill at a distance</summary>
+    public double RangedSkillFactor { get; set; } = 1.5;
+
+    /// <summary>What the present target adds, on top of its kind</summary>
+    public double TargetFactor { get; set; } = 1.2;
+
+    /// <summary>Milliseconds after a target is set (the same one too) in which nobody takes the monster</summary>
+    public int HoldMs { get; set; } = 3000;
+
+    /// <summary>
+    /// Milliseconds between two steps of a chase (the monster moving after its target), counted on the clock whatever
+    /// the tick rate: 25 a second. Standing and fighting, nothing falls
+    /// </summary>
+    public int StepMs { get; set; } = 40;
+
+    /// <summary>At each step the target's weight falls by its level divided by this, plus <see cref="DecayFlat"/></summary>
+    public int DecayLevelDivisor { get; set; } = 3;
+
+    /// <summary>See <see cref="DecayLevelDivisor"/></summary>
+    public int DecayFlat { get; set; } = 1;
+
+    /// <summary>How near another must be to take a target whose weight fell under his</summary>
+    public int SwitchRange { get; set; } = 5000;
+
+    /// <summary>Of a hit on a group's leader, the others get the weight divided by this</summary>
+    public int LeaderShareDivisor { get; set; } = 2;
+
+    /// <summary>Of a hit on another of a group, the others get the weight divided by this</summary>
+    public int MemberShareDivisor { get; set; } = 3;
+
+    internal bool IsValid => Positive(RangedHitFactor) && Positive(MagicFactor) && Positive(RangedSkillFactor) &&
+                             Positive(TargetFactor) && HoldMs >= 0 && StepMs > 0 && DecayLevelDivisor > 0 && DecayFlat >= 0 && SwitchRange >= 0 &&
+                             LeaderShareDivisor > 0 && MemberShareDivisor > 0;
+
+    private static bool Positive(double factor) => double.IsFinite(factor) && factor > 0;
+
+    /// <summary>A copy of the numbers for a monster, so that a later change of this object cannot reach the tick; the defaults if they are not valid</summary>
+    internal AggroOptions Snapshot() => IsValid ? (AggroOptions)MemberwiseClone() : new AggroOptions();
+}
+
 public class ChatOptions
 {
     /// <summary>
@@ -446,6 +698,18 @@ public class GuildOptions
     /// <summary>Minutes in which a victim killed again by the same guild gives half the points the second time and none after</summary>
     public int RepeatKillMinutes { get; set; } = 5;
 
+    /// <summary>A player killed by an enemy guild in a war may restart where it died. True: as anywhere else</summary>
+    public bool WarRestartHere { get; set; } = true;
+
+    /// <summary>Seconds after a war death before either restart; 0: the usual waits (<c>Game:Restart</c>)</summary>
+    public int WarRestartSeconds { get; set; }
+
+    /// <summary>
+    /// A player killed by an enemy guild in a war who restarts where it died comes back with the whole life and SP (the owner's
+    /// rule); the town keeps the usual restart. False: the usual restart in both
+    /// </summary>
+    public bool WarRestartFull { get; set; } = true;
+
     /// <summary>Guilds that can ask one guild for a war at the same time</summary>
     public int WarMaxAsked { get; set; } = 3;
 
@@ -547,9 +811,39 @@ public class SkillsOptions
 
     /// <summary>
     /// How long after a skill is used its hits still count, in ms: a hit that comes later is refused (the original's
-    /// check of too long a skill term). 0 turns it off.
+    /// check of too long a skill term). This is the window of a skill the realm's <c>skill_motions.csv</c> does not list, or of every
+    /// skill when it has no such file, so it is generous: the longest motion is 2.8 s. 0 turns the window off.
     /// </summary>
-    public int CastWindowMs { get; set; } = 1500;
+    public int CastWindowMs { get; set; } = 3500;
+
+    /// <summary>What the network may add to the time of the last hit of a skill before its hits are refused</summary>
+    public int CastWindowMarginMs { get; set; } = 500;
+
+    /// <summary>
+    /// The extra targets one shot of a skill may add with AddFlyTargeting: a formula of the skill's power <c>k</c> (a skill number and its
+    /// formula). A skill with none takes no extra target: only the arrow shower (47) and the horse's bow skill (140) have them.
+    /// </summary>
+    public Dictionary<byte, string> ExtraTargets { get; set; } = new()
+    {
+        [47] = "2 + floor(6 * k)", // arrow shower
+        [140] = "5" // horse wild attack (bow)
+    };
+
+    /// <summary>The most loops the move packet of a skill may carry: a formula of <c>k</c> (a skill number and its formula), the packet's own 15 at most. A skill with none: no check</summary>
+    public Dictionary<byte, string> MotionRepeats { get; set; } = new()
+    {
+        [46] = "2 + floor(6 * k)" // repetitive shot
+    };
+
+    /// <summary>
+    /// The skills that end behind their victim (a skill number and the units past the victim): the server puts the player there once for each use
+    /// and tells the clients, on ground the line to it allows. A skill not listed does not move its user. The settings are added to these: a skill is turned off by giving it 0 (<c>"32": 0</c>), an empty list turns nothing off.
+    /// </summary>
+    public Dictionary<byte, int> Leaps { get; set; } = new()
+    {
+        [32] = 100, // fast attack
+        [36] = 100 // insidious poison
+    };
 
     /// <summary>
     /// The hits one cast may land on the same target with attack packets (a skill number and its count); every other
@@ -646,6 +940,71 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>
+public class PvpOptions
+{
+    /// <summary>The modes are used. Off: in one kingdom only a duel or a war allows a hit, and every player is peaceful</summary>
+    public bool Modes { get; set; }
+
+    /// <summary>Below this level a player is protected and cannot choose a mode</summary>
+    public int ProtectBelowLevel { get; set; } = 30;
+
+    /// <summary>How long the mark of an attacker lasts from the hit that set it</summary>
+    public int MarkSeconds { get; set; } = 30;
+
+    /// <summary>The kingdom each map belongs to, where its protected players are safe; a map not listed is neutral</summary>
+    public Dictionary<string, EEmpire> HomeMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["metin2_map_a1"] = EEmpire.SHINSOO, ["metin2_map_a3"] = EEmpire.SHINSOO,
+        ["metin2_map_b1"] = EEmpire.CHUNJO, ["metin2_map_b3"] = EEmpire.CHUNJO,
+        ["metin2_map_c1"] = EEmpire.JINNO, ["metin2_map_c3"] = EEmpire.JINNO,
+    };
+
+    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600;
+
+    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255 and Game:Pvp:MarkSeconds from 1 to 3600";
+}
+
+/// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
+public class MapsOptions
+{
+    /// <summary>
+    /// The names of the maps that nobody but the staff enters: a portal answers that the map is not open yet and a teleporter does not offer it. A
+    /// character saved on one logs in at his town. Read at start; a name that no map has stops it
+    /// </summary>
+    public IList<string> Closed { get; set; } = [];
+
+    internal bool IsClosed(string map) => Closed.Contains(map, StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>The portals between and inside the maps (CT-09)</summary>
+public class PortalOptions
+{
+    /// <summary>How near a player has to walk to go through. Many arrivals of the usual data are 400 units from the portal back: more than 300 makes them start inside it</summary>
+    public int Radius { get; set; } = 300;
+
+    /// <summary>Seconds after the last hit given or taken, of a player or a monster, in which no NPC takes him to another place (0: no wait). The portals do not ask it</summary>
+    public int FightSeconds { get; set; } = 10;
+
+    /// <summary>
+    /// Seconds a player has to be in the world before he may travel to another map, by a portal or an NPC (0: no wait). Every warp is a save, a
+    /// session key and a new connection, and the arrival is a step from the way back
+    /// </summary>
+    public int WarpSeconds { get; set; } = 5;
+
+    /// <summary>Seconds between two portals inside one map (0: no wait)</summary>
+    public int GotoSeconds { get; set; } = 1;
+
+    /// <summary>The lowest level that may travel to a map (by a portal or an NPC), by the name of that map; a map that is not here takes any</summary>
+    public Dictionary<string, byte> MinLevel { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal byte MinLevelOf(string map) => MinLevel.GetValueOrDefault(map);
+
+    internal const int MaxRadius = 1000;
+    internal bool IsValid => Radius is >= 1 and <= MaxRadius && FightSeconds is >= 0 and <= 600 &&
+                             WarpSeconds is >= 0 and <= 600 && GotoSeconds is >= 0 and <= 600;
 }
 
 /// <summary>The private shops (S2-62)</summary>
@@ -771,15 +1130,193 @@ public class MarketOptions
 
     public const int MinHoldSeconds = 10;
     public const int MaxHoldSeconds = 300;
+    /// <summary>
+    /// What would switch a guard off by accident: a negative wait, a factor or a count of 0, a limit of 0 or less. A wait of 0 is allowed (a test or a
+    /// choice); a factor of 0 would warn at every price and a count of 0 at every sale.
+    /// </summary>
+    public bool GuardsAreValid => AttemptWaitMilliseconds >= 0 && PurchaseWaitSeconds >= 0 && CollectWaitSeconds >= 0 && SearchWaitSeconds >= 0 &&
+                                  SanctionWaitSeconds >= 1 && CoolingMinutes >= 0 && UsualPriceFactor >= 2 && RepeatedSalesWarning >= 1 &&
+                                  HoldsWithoutPurchase >= 1 && SearchesPerMinute >= 1 && SearchesPerHour >= 1 && PurchasesPerDay >= 1 && MaxYangPerDay >= 1 &&
+                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice && MaxPrice <= uint.MaxValue; // the window's packets carry a price in 32 bits
+
+    public static string GuardsError =>
+        "Game:Market: waits must not be negative, SanctionWaitSeconds at least 1, UsualPriceFactor at least 2, RepeatedSalesWarning, HoldsWithoutPurchase, the limits of searches, " +
+        "PurchasesPerDay, MaxYangPerDay and MaxHoldsOpen at least 1, and MaxPrice not below MinPrice (MinPrice at least 1)";
+
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
 
     /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
     public int MaxHoldsOpen { get; set; } = 3;
 
+    /// <summary>Seconds between two purchases of one account</summary>
+    public int PurchaseWaitSeconds { get; set; } = 2;
+
+    /// <summary>
+    /// Milliseconds between two attempts (listing, withdrawing, buying, collecting) of one player, counted in memory before any database call:
+    /// an attempt that fails still reads and waits for the write queue
+    /// </summary>
+    public int AttemptWaitMilliseconds { get; set; } = 1000;
+
+    /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
+    public int SanctionWaitSeconds { get; set; } = 5;
+
+    /// <summary>Searches of one account: one every <see cref="SearchWaitSeconds"/>, so many a minute and an hour (they guard time, not money)</summary>
+    public int SearchWaitSeconds { get; set; } = 2;
+
+    public int SearchesPerMinute { get; set; } = 20;
+
+    public int SearchesPerHour { get; set; } = 300;
+
+    /// <summary>Holds of one account in an hour that did not end in a purchase; then it cannot buy for <see cref="CoolingMinutes"/></summary>
+    public int HoldsWithoutPurchase { get; set; } = 5;
+
+    public int CoolingMinutes { get; set; } = 10;
+
+    /// <summary>Seconds between two collections of one player (items or yang)</summary>
+    public int CollectWaitSeconds { get; set; } = 2;
+
+    /// <summary>How long the sales table is kept, in days (our choice)</summary>
+    public int SalesKeptDays { get; set; } = 400;
+
+    /// <summary>Sales between the same two accounts in a day that make a warning for the staff (our choice)</summary>
+    public int RepeatedSalesWarning { get; set; } = 5;
+
+    /// <summary>A sale this many times above or below the usual price makes a warning for the staff (our choice); it needs 10 sales to know the usual price</summary>
+    public int UsualPriceFactor { get; set; } = 20;
+
     /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
     public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;
+}
+
+/// <summary>The only setting of the party finder</summary>
+public class PartyFinderOptions
+{
+    /// <summary>Off by default: the packets, once they exist, answer "closed"</summary>
+    public bool Enabled { get; set; }
+}
+
+/// <summary>The horse (docs/design/horse.md); the numbers are those of docs/design/horse-numbers.md, section 1</summary>
+public class HorseOptions
+{
+    /// <summary>Hours with the horse outside (ridden or following) for each point of health lost</summary>
+    public int HealthHours { get; set; } = 6;
+
+    /// <summary>The pace of the rest as a percent of the pace stamina is spent</summary>
+    public int RestPercent { get; set; } = 50;
+
+    /// <summary>Minutes of riding from a full bar to none at the first level of each kind (beginner, war, military) and the minutes more for each level after it</summary>
+    public int BeginnerMinutes { get; set; } = 24;
+    public int BeginnerStep { get; set; } = 4;
+    public int WarMinutes { get; set; } = 180;
+    public int WarStep { get; set; } = 45;
+    public int MilitaryMinutes { get; set; } = 720;
+    public int MilitaryStep { get; set; } = 50;
+
+    /// <summary>The speed in the saddle as a percent of the speed on foot without any bonus of speed (260: 2.6 times as fast as a person, ours; the bonus of potions and skills does not count in the saddle)</summary>
+    public int SpeedPercent { get; set; } = 260;
+
+    /// <summary>The NPC that hires a horse for a ticket (the Stable Boy of the classic game)</summary>
+    public uint StableBoyVnum { get; set; } = 20349;
+
+    /// <summary>The lowest character level that may hire a horse</summary>
+    public int TicketMinLevel { get; set; } = 10;
+
+    /// <summary>Yang for one ticket (docs/design/horse-numbers.md: 2,000)</summary>
+    public int TicketPrice { get; set; } = 2000;
+
+    /// <summary>Seconds a ticket lasts, counted from the hire, ridden or not (600: ten minutes)</summary>
+    public int TicketSeconds { get; set; } = 600;
+
+    /// <summary>The character level of the first horse's test (docs/design/horse.md: 25)</summary>
+    public int FirstLevel { get; set; } = 25;
+
+    /// <summary>The monster of the first test (Savage Archer, 503), how many of it, and the minutes to do it in; only his own kills count</summary>
+    public uint FirstTestMonster { get; set; } = 503;
+
+    public int FirstTestKills { get; set; } = 20;
+
+    public int FirstTestMinutes { get; set; } = 30;
+
+    /// <summary>Yang for the first horse, taken when the seal is ordered (100,000), and the hours the Stable Boy needs to make it (24)</summary>
+    public int FirstPrice { get; set; } = 100_000;
+
+    public int SealHours { get; set; } = 24;
+
+    /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
+    public int MountAfterPvpHitSeconds { get; set; }
+
+    /// <summary>Seconds that must pass between getting on and getting off, and the other way round (ours)</summary>
+    public int ToggleSeconds { get; set; } = 2;
+
+    /// <summary>Seconds after a call that succeeded before the seal calls again (ours: no summoning in a loop, and no entity churn)</summary>
+    public int CallPauseSeconds { get; set; } = 3;
+
+    /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
+    public int StepGraceMs { get; set; } = 500;
+
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && FirstLevel is >= 1 and <= 120 && FirstTestKills > 0 && FirstTestMinutes is > 0 and <= 10080 && FirstPrice is >= 0 and <= 1_000_000_000 && SealHours is >= 0 and <= 8760 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+        BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
+
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000, FirstLevel 1 to 120, FirstTestKills above 0, FirstTestMinutes 1 to 10080, FirstPrice 0 to 1000000000, SealHours 0 to 8760";
+}
+
+public class QuestOptions
+{
+    /// <summary>
+    /// A quest text that breaks the limits of the writing guide (a line over 50 characters, a key in one language only...) stops the start.
+    /// Off, as in production, it is logged and used; on in the development executable
+    /// </summary>
+    public bool RefuseBadTexts { get; set; }
+
+    /// <summary>Clicks on a line of the quest page one player may make in a minute</summary>
+    public int LetterClicksPerMinute { get; set; } = 30;
+
+    /// <summary>Info requests of the lines of the quest page one player may make in a minute (the client asks for each line it shows)</summary>
+    public int LetterInfosPerMinute { get; set; } = 120;
+
+    /// <summary>
+    /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers
+    /// mean something else in this realm. Logged at the start of each
+    /// </summary>
+#pragma warning disable CA1819 // configuration binds an array
+    public string[] Off { get; set; } = [];
+#pragma warning restore CA1819
+
+    /// <summary>The time of day the daily quests open again (<c>Game:Quests:DailyResetTime</c>), as hours and minutes in <see cref="DailyResetZone"/></summary>
+    public string DailyResetTime { get; set; } = "06:00";
+
+    /// <summary>The time zone of <see cref="DailyResetTime"/> (<c>Game:Quests:DailyResetZone</c>): a name of the system's list, such as <c>Europe/Lisbon</c></summary>
+    public string DailyResetZone { get; set; } = "Europe/Lisbon";
+
+    /// <summary><see cref="DailyResetTime"/> as a time of day; zero if it is not valid</summary>
+    public TimeSpan ResetAt => TimeSpan.TryParseExact(DailyResetTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : TimeSpan.Zero;
+
+    public bool DailyResetIsValid => TimeSpan.TryParseExact(DailyResetTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) && at < TimeSpan.FromDays(1) &&
+        TimeZoneInfo.TryFindSystemTimeZoneById(DailyResetZone, out _);
+
+    public const string DailyResetError = "Game:Quests: DailyResetTime is hours and minutes as 06:00 and DailyResetZone a time zone of the system, such as Europe/Lisbon";
+
+    /// <summary>
+    /// The monsters that look the same and are one for every quest: the key is the second kind, the value the first (<c>Game:Quests:SameMonster:171</c> = <c>101</c>).
+    /// A kill of either counts as the first kind and either drops what a quest drops; a quest names the first only. Nothing configured: no id changes.
+    /// The two kinds of the first quests (101 and 171, 102 and 172, and so on) are in the appsettings that ship with the server
+    /// </summary>
+    public Dictionary<uint, uint> SameMonster { get; set; } = [];
+
+    public static string SameMonsterError =>
+        "Game:Quests:SameMonster: a monster cannot be paired with itself, and a first kind cannot be the second kind of another (no chains)";
+
+    /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
+    public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
+
+    public static string LettersError => "Game:Quests: LetterClicksPerMinute and LetterInfosPerMinute are 1 or more";
+
+    public bool LettersAreValid => LetterClicksPerMinute >= 1 && LetterInfosPerMinute >= 1;
+
+    /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
+    public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
 }

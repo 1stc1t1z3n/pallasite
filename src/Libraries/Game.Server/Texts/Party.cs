@@ -7,6 +7,11 @@ public static partial class Texts
     /// <summary>Parties; {0} is a player's name</summary>
     public static class Party
     {
+        /// <summary>{0} is the minutes without taking part</summary>
+        public static readonly Text NotTakingPart = new("party.not-taking-part",
+            "<Grupo> Não participas há {0} minutos: não recebes experiência do grupo. Luta, cura ou abençoa para voltares a receber.",
+            "<Party> You have not taken part for {0} minutes: you get no experience from the party. Fight, heal or bless to receive it again.");
+
         public static readonly Text NotFound = new("party.not-found",
             "<Grupo> Jogador não encontrado.",
             "<Party> Player not found.");
@@ -34,6 +39,14 @@ public static partial class Texts
         public static readonly Text Disbanded = new("party.disbanded",
             "<Grupo> O grupo foi desfeito.",
             "<Party> The party was disbanded.");
+
+        public static readonly Text NoAnswer = new("party.no-answer",
+            "<Grupo> {0} não respondeu ao convite para o grupo.",
+            "<Party> {0} did not answer the party invitation.");
+
+        public static readonly Text BlocksInvites = new("party.blocks-invites",
+            "<Grupo> {0} não aceita convites para grupos.",
+            "<Party> {0} does not accept party invitations.");
 
         public static readonly Text Declined = new("party.declined",
             "<Grupo> {0} recusou o convite para o grupo.",

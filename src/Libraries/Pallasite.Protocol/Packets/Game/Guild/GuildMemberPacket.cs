@@ -8,7 +8,8 @@ namespace Pallasite.API.Packets.Guild;
 [PacketGenerator]
 public partial class GuildMemberPacket
 {
-    [Field(0)] public ushort Size => (ushort)Members.Length;
+    // the whole packet, as the client splits the stream by it: header (1), size (2), sub header (1), 38 bytes a member
+    [Field(0)] public ushort Size => (ushort)(4 + 38 * Members.Length);
     [Field(1)] public GuildMember[] Members { get; set; } = [];
 }
 

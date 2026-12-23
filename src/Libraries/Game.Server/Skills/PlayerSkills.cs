@@ -17,6 +17,7 @@ using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Quest;
 using static Pallasite.API.Game.Types.Skills.ESkillLevelUtils;
 
 #pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a fixed one in tests (S1-81)
@@ -28,7 +29,7 @@ public partial class PlayerSkills : IPlayerSkills
     private readonly ConcurrentDictionary<ESkill, Skill>
         _skills = new(); //todo: probably no need for concurrent variant
 
-    private readonly Dictionary<ESkill, DateTimeOffset> _cooldownExpiry = new();
+    private readonly Dictionary<ESkill, double> _cooldownExpiry = new();
 
     private readonly ILogger<PlayerSkills> _logger;
     private readonly PlayerEntity _player;
@@ -126,7 +127,7 @@ public partial class PlayerSkills : IPlayerSkills
     #endregion
 
     public PlayerSkills(ILogger<PlayerSkills> logger, PlayerEntity player, IDbPlayerSkillsRepository repository,
-        ISkillManager skillManager, IOptions<SkillsOptions> skillsOptions)
+        ISkillManager skillManager, IOptions<SkillsOptions> skillsOptions, SkillMotions? motions = null)
     {
         ArgumentNullException.ThrowIfNull(skillsOptions);
         _logger = logger;
@@ -134,6 +135,7 @@ public partial class PlayerSkills : IPlayerSkills
         _repository = repository;
         _skillManager = skillManager;
         _skillsOptions = skillsOptions.Value;
+        _motions = motions;
     }
 
     public async Task LoadAsync()
@@ -426,6 +428,7 @@ public partial class PlayerSkills : IPlayerSkills
 
         _player.SendPoints();
         SendSkillLevelsPacket();
+        _player.RaiseQuestEvent(new(QuestEventKind.SkillUp, (uint)proto.Id, (uint)GetSkillLevel(proto.Id)));
     }
 
     private bool IsLearnableSkill(ESkill skillId)
@@ -456,7 +459,7 @@ public partial class PlayerSkills : IPlayerSkills
         return (int)proto.Type - 1 == JobIndex;
     }
 
-    private ESkillLevel GetSkillLevel(ESkill skillId)
+    internal ESkillLevel GetSkillLevel(ESkill skillId)
     {
         if (!skillId.IsDefined() || !_skills.TryGetValue(skillId, out var skill))
         {
@@ -575,7 +578,7 @@ public partial class PlayerSkills : IPlayerSkills
             return true;
         }
 
-        if (_cooldownExpiry.TryGetValue(skillId, out var expiry) && DateTimeOffset.UtcNow < expiry)
+        if (_cooldownExpiry.TryGetValue(skillId, out var expiry) && _player.ClockMs < expiry)
         {
             // used again before the cooldown ended: the hits of the last use stop too
             if (_casts.TryGetValue(skillId, out var running)) running.Stop();
@@ -673,6 +676,14 @@ public partial class PlayerSkills : IPlayerSkills
             _player.Mana -= cost;
         }
 
+        _player.EndReviveProtection(); // a skill he used, paid for: the monsters may take him again
+
+        // S2-68: what helps a member of the party takes part in its fight: a heal that had life to give, a blessing for its time, a cleansing
+        // that had something to take off. On oneself, or on somebody outside the party, it counts for nothing
+        var helpsAMember = recipient != _player && _player.Party is { } party && recipient.Party?.Id == party.Id;
+        var hadRoomToHeal = helpsAMember && (healsHp ? recipient.Health < recipient.GetPoint(EPoint.MAX_HP) : recipient.Mana < recipient.GetPoint(EPoint.MAX_SP));
+        var hadBadStatus = helpsAMember && recipient.HasBadStatus;
+
         // the SP the affect takes each second is the user's: only on itself
         ArgumentNullException.ThrowIfNull(recipient);
         if (put1)
@@ -687,11 +698,30 @@ public partial class PlayerSkills : IPlayerSkills
             StartMuyeong(proto, level, grandMaster);
         }
 
-        if (heal > 0) GiveBack(recipient, healsHp, heal);
+        if (heal > 0)
+        {
+            GiveBack(recipient, healsHp, heal);
+            if (hadRoomToHeal)
+            {
+                _player.TookPart();
+                _player.Acted();
+            }
+        }
+
+        if (helpsAMember && (put1 || put2))
+        {
+            _player.TookPartByBlessing(Math.Max(put1 ? duration : 0, put2 ? duration2 : 0));
+            _player.Acted();
+        }
         if ((proto.Flags & ESkillFlags.REMOVE_BAD_AFFECT) != 0 && SkillProgram.For(proto).Point2 is { } chance &&
             chance.TryEvaluate(vars, _player.Random, out var percent) && _player.Random.Next(1, 101) <= percent)
         {
             recipient.RemoveBadStatus();
+            if (hadBadStatus)
+            {
+                _player.TookPart();
+                _player.Acted();
+            }
         }
 
         var cooldownMs = 0;
@@ -699,7 +729,7 @@ public partial class PlayerSkills : IPlayerSkills
         {
             var castSpeed = 100 + _player.GetBonus(EApplyType.CAST_SPEED);
             cooldownMs = CooldownForCastSpeed(cooldown * 1000, castSpeed);
-            _cooldownExpiry[skillId] = DateTimeOffset.UtcNow.AddMilliseconds(cooldownMs);
+            _cooldownExpiry[skillId] = _player.ClockMs + cooldownMs;
         }
 
         if (cost > 0) _player.SendPoints();
@@ -707,6 +737,9 @@ public partial class PlayerSkills : IPlayerSkills
 
         // an attack skill: its hits follow (attack packets or shots), or come now if it hits around its user
         if (skillId == ESkill.FLAME_SPIRIT) return true; // it strikes on its own
+        // a skill that ends behind its victim: the server puts the player there, once for each use
+        if (target is Entity foe && foe != _player && _skillsOptions.Leaps.TryGetValue((byte)skillId, out var behind) && _player.CanHurt(foe))
+            _player.LeapBehind(foe, behind);
         OpenCast(skillId, proto, level, grandMaster, cooldownMs, target?.Vid ?? 0);
         return true;
     }
@@ -809,7 +842,8 @@ public partial class PlayerSkills : IPlayerSkills
             return false;
         }
 
-        if (_player.GetPoint(EPoint.EXPERIENCE) < _skillsOptions.SkillBookNeededExperience)
+        // at the last level there is no experience to ask for or to take: the book still has its wait, its chance and its reads
+        if (!_player.AtLastLevel && _player.GetPoint(EPoint.EXPERIENCE) < _skillsOptions.SkillBookNeededExperience)
         {
             _player.SendText(Texts.Skills.NotEnoughExperience);
             return false;
@@ -873,7 +907,13 @@ public partial class PlayerSkills : IPlayerSkills
             _player.SendText(Texts.Skills.ScrollSkipsWait);
         }
 
-        _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
+        if (!_player.AtLastLevel) // nothing is taken at the last level, and no packet of 0 goes out
+        {
+            var experienceBefore = _player.GetPoint(EPoint.EXPERIENCE);
+            _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
+            // its own packet: a kill no longer sends all the points, which used to show this too
+            _player.SendPointChange(EPoint.EXPERIENCE, (long)_player.GetPoint(EPoint.EXPERIENCE) - experienceBefore);
+        }
 
         var previousLevel = skill.Level;
         if (skill.ReadsRequired == 0) skill.ReadsRequired = ReadsToLevelUp(skill.Level); // saved before G+ counted

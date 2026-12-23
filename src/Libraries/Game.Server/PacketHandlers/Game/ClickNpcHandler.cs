@@ -13,9 +13,13 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
     private readonly ILogger<ClickNpcHandler> _logger;
     private readonly IOptions<GameOptions> options;
 
-    public ClickNpcHandler(ILogger<ClickNpcHandler> logger, IOptions<GameOptions>? options = null)
+    private readonly Dungeons.IDungeonGuards? _dungeons;
+
+    public ClickNpcHandler(ILogger<ClickNpcHandler> logger, IOptions<GameOptions>? options = null,
+        Dungeons.IDungeonGuards? dungeons = null)
     {
         _logger = logger;
+        _dungeons = dungeons;
         this.options = options ?? Options.Create(new GameOptions());
     }
 
@@ -34,6 +38,13 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             return Task.CompletedTask; // stale or unknown VID (e.g. the NPC just despawned): ignore, like the original
         }
 
+        if (entity is HorseEntity called)
+        {
+            // a click on his own called horse mounts it (within 3 m); on another's, nothing
+            if (player is PlayerEntity owner && called.Owner == owner && owner.GetOnHorse() is { } why) owner.SendText(why);
+            return Task.CompletedTask;
+        }
+
         if (entity is PlayerEntity { OwnShop: { } shop } seller && player is PlayerEntity visitor)
         {
             // a click on a player who sells: his shop window (S2-62); asked at most so often, and never in a trade
@@ -42,8 +53,8 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
                 // the owner on his own shop: the window with what is left (no visit, no pace: it asks nothing of anyone)
                 if (visitor.CanKeepTrade && visitor.CurrentQuest is null) shop.ShowToOwner();
             }
-            else if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute) && visitor.CanKeepTrade &&
-                     visitor.CurrentQuest is null && visitor.OwnShop is null)
+            else if (visitor.VisitPace.Allow(visitor.Time, options.Value.PrivateShops.VisitsPerMinute) &&
+                     visitor.WhyNot(Activity.Visit) is null)
             {
                 shop.Visit(visitor);
             }
@@ -51,6 +62,9 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             _ = seller;
             return Task.CompletedTask;
         }
+
+        // the guard of a dungeon (a file of the data folder): the way in, or out, and no quest
+        if (_dungeons is not null && _dungeons.Talks(entity, player)) return Task.CompletedTask;
 
         // Not awaited: a dialog waits for answers this connection still has to read
         GameEventManager.RunWithoutWaiting(GameEventManager.OnNpcClickAsync(entity.EntityClass, player, entity.Vid),

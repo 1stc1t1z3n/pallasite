@@ -408,6 +408,44 @@ public class GuildTests(TestDatabases databases)
             "no penalty for a guild that still exists");
     }
 
+    [Fact]
+    public async Task NewGuild_NamesItsRanksInTheLanguageOfItsFounderAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider(DateTimeOffset.UtcNow));
+        var db = services.GetRequiredService<GameDbContext>();
+        foreach (var id in new uint[] { 2, 3 })
+        {
+            db.Players.Add(new Player
+            {
+                Id = id, AccountId = Guid.NewGuid(), Name = "Fundador" + id, Empire = EEmpire.SHINSOO, CreatedAt = default,
+                UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 40, Experience = 0, Gold = 0,
+                St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0,
+                BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+
+        var pt = await gm.CreateGuildAsync("Portuguesa", 2, Pallasite.API.Language.Pt, ct);
+        var en = await gm.CreateGuildAsync("English", 3, Pallasite.API.Language.En, ct);
+
+        var ptRanks = await gm.GetRanksAsync(pt.Id, ct);
+        ptRanks[0].Name.Should().Be("Líder");
+        ptRanks.Skip(1).Should().OnlyContain(r => r.Name == "Membro");
+        (await gm.GetRanksAsync(en.Id, ct))[0].Name.Should().Be("Leader");
+        ptRanks.Should().OnlyContain(r => r.Name.Length <= 8, "the packet takes 8 characters");
+    }
+
+    [Theory]
+    [InlineData(Pallasite.API.Language.Pt)]
+    [InlineData(Pallasite.API.Language.En)]
+    public void OwnerLeaving_TellsToDisband_NotToHandOverTheLeadership(Pallasite.API.Language language)
+    {
+        Pallasite.Game.Texts.Guild.LeaveOwner.Format(language).Should().NotContainAny("liderança", "leadership");
+    }
+
     // Founding with a fee: the guild is written first with no member (that decides the name), the founder is added with
     // the charge, a guild left without a member (a crash in between) is purged after ten minutes. On every provider.
     [Theory]
@@ -487,6 +525,97 @@ public class GuildTests(TestDatabases databases)
         GuildManager.WaitingFoundings.TryRemove(waiting.Id, out _);
         await gm.PurgeEmptyGuildsAsync(ct);
         (await gm.GetGuildByIdAsync(waiting.Id, ct)).Should().BeNull("decided and old: it goes");
+    }
+
+    private static readonly (string Unit, Func<IGuildManager, CancellationToken, Task> Prepare, Func<IGuildManager, CancellationToken, Task> Run,
+        Func<IGuildManager, CancellationToken, Task<bool>> Done)[] CommitUnits =
+    [
+        ("AddMember", (_, _) => Task.CompletedTask, (gm, ct) => gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct),
+            async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.Any(x => x.Id == 2)),
+        ("CompleteFounding", async (gm, ct) => await gm.ReserveGuildAsync("Outra", 2, ct), async (gm, ct) =>
+            await gm.CompleteFoundingAsync((await gm.GetGuildByNameAsync("Outra", ct))!.Id, 2, ct),
+            async (gm, ct) => await gm.GetGuildForPlayerAsync(2, ct) is not null),
+        ("TryRemoveMember", async (gm, ct) => await gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct), (gm, ct) => gm.TryRemoveMemberAsync(1, 2, ct),
+            async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.All(x => x.Id != 2)),
+        ("RemoveMember", async (gm, ct) => await gm.AddMemberAsync(1, 2, GuildConstants.DEFAULT_JOIN_RANK, ct), (gm, ct) => gm.RemoveMemberAsync(2, ct),
+            async (gm, ct) => (await gm.GetGuildByIdAsync(1, ct))!.Members.All(x => x.Id != 2)),
+        ("Disband", (_, _) => Task.CompletedTask, (gm, ct) => gm.TryDisbandGuildAsync(1, ct),
+            async (gm, ct) => await gm.GetGuildByIdAsync(1, ct) is null),
+    ];
+
+    public static TheoryData<string> CommitUnitNames => [.. CommitUnits.Select(x => x.Unit)];
+
+    [Theory]
+    [MemberData(nameof(CommitUnitNames))]
+    public async Task AUnitWhoseCommitIsRefusedAsBusyOnce_IsTriedAgain_AndDoesItOnceAsync(string unit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var commits = new CommitFailures();
+        var services = await SetupServicesAsync(new FakeTimeProvider(), interceptors: commits);
+        await AddSecondPlayerAsync(services, ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+        var u = CommitUnits.Single(x => x.Unit == unit);
+        await u.Prepare(gm, ct);
+        commits.Refusals = 1;
+
+        await u.Run(gm, ct);
+
+        commits.Refused.Should().Be(1);
+        (await u.Done(gm, ct)).Should().BeTrue();
+    }
+
+    [Theory]
+    [MemberData(nameof(CommitUnitNames))]
+    public async Task AUnitWhoseCommitIsAlwaysRefusedAsBusy_LeavesNothingHalfDoneAsync(string unit)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var commits = new CommitFailures();
+        var services = await SetupServicesAsync(new FakeTimeProvider(), interceptors: commits);
+        await AddSecondPlayerAsync(services, ct);
+        var gm = services.GetRequiredService<IGuildManager>();
+        var u = CommitUnits.Single(x => x.Unit == unit);
+        await u.Prepare(gm, ct);
+        commits.Refusals = 100;
+
+        var run = () => u.Run(gm, ct);
+        await run.Should().ThrowAsync<Microsoft.Data.Sqlite.SqliteException>();
+
+        commits.Refusals = 0;
+        (await u.Done(gm, ct)).Should().BeFalse("the rolled back unit changed nothing");
+    }
+
+    [Fact]
+    public async Task ATransactionThatSavesWhatWasTrackedBeforeIt_Throws_AndCommitsNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider());
+        var db = services.GetRequiredService<GameDbContext>();
+        var guild = await db.Guilds.FirstAsync(ct); // tracked before the work
+        var name = guild.Name;
+
+        var work = () => TransientFailures.TransactionAsync(db, async () =>
+        {
+            guild.Name = "Changed";
+            await db.SaveChangesAsync(ct); // a second try would not write it again
+            return true;
+        }, ct);
+
+        (await work.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("tracked before");
+        db.ChangeTracker.Clear();
+        (await db.Guilds.AsNoTracking().FirstAsync(ct)).Name.Should().Be(name, "nothing was committed");
+    }
+
+    private static async Task AddSecondPlayerAsync(ServiceProvider services, CancellationToken ct)
+    {
+        var db = services.GetRequiredService<GameDbContext>();
+        db.Players.Add(new Player
+        {
+            Id = 2, AccountId = Guid.NewGuid(), Name = "Segundo", Empire = EEmpire.SHINSOO, CreatedAt = default,
+            UpdatedAt = default, PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 40, Experience = 0, Gold = 0,
+            St = 0, Ht = 0, Dx = 0, Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0,
+            BodyPart = 0, HairPart = 0, GivenStatusPoints = 0, AvailableStatusPoints = 0, AvailableSkillPoints = 0
+        });
+        await db.SaveChangesAsync(ct);
     }
 
     private static async Task<IGuildManager> SetupGuildAsync()

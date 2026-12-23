@@ -1,0 +1,135 @@
+using Pallasite.API;
+
+namespace Pallasite.Game;
+
+public static partial class Texts
+{
+    /// <summary>The way into a copy of a map, and out of it (docs/design/instances.md)</summary>
+    public static class Dungeons
+    {
+        public static readonly Text WrongPlace = new("dungeon.wrong-place",
+            "Só podes entrar a partir do mapa da entrada.", "You can only enter from the map of the entrance.");
+
+        public static readonly Text NotLeader = new("dungeon.not-leader",
+            "Só o chefe do grupo pode abrir a entrada.", "Only the leader of the party can open the entrance.");
+
+        public static readonly Text Members = new("dungeon.members",
+            "Esta entrada pede entre {0} e {1} jogadores.", "This entrance asks for {0} to {1} players.");
+
+        public static readonly Text NotOnline = new("dungeon.not-online",
+            "{0} não está no jogo.", "{0} is not in the game.");
+
+        public static readonly Text Level = new("dungeon.level",
+            "{0} não tem o nível pedido ({1} a {2}).", "{0} does not have the level asked ({1} to {2}).");
+
+        public static readonly Text TooFar = new("dungeon.too-far",
+            "{0} está longe daqui.", "{0} is too far from here.");
+
+        public static readonly Text MemberWhy = new("dungeon.member-why", "{0}: {1}", "{0}: {1}");
+
+        public static readonly Text Busy = new("dungeon.busy",
+            "{0} está ocupado (troca, loja, janela aberta ou a viajar).", "{0} is busy (trade, shop, open window or travelling).");
+
+        public static readonly Text Dead = new("dungeon.dead",
+            "{0} está morto.", "{0} is dead.");
+
+        public static readonly Text AlreadyIn = new("dungeon.already-in",
+            "{0} já tem um lugar noutra cópia.", "{0} has a place in another copy already.");
+
+        public static readonly Text NoFreeCopy = new("dungeon.no-free-copy",
+            "Não há nenhuma cópia livre agora. Tenta mais tarde.", "There is no free copy now. Try again later.");
+
+        public static readonly Text TooSoon = new("dungeon.too-soon",
+            "Espera {0} segundos antes de abrir outra vez.", "Wait {0} seconds before opening again.");
+
+        public static readonly Text GroundLost = new("dungeon.ground-lost",
+            "O que ficar no chão perde-se quando esta cópia fechar.", "What is left on the ground is lost when this copy closes.");
+
+        public static readonly Text Won = new("dungeon.won",
+            "Vitória! Sais daqui a {0} segundos.", "Victory! You leave in {0} seconds.");
+
+        public static readonly Text OutOfDeaths = new("dungeon.out-of-deaths",
+            "Sem mortes restantes: já não podes recomeçar aqui. Sai pelo guarda.", "No deaths left: you cannot restart here. Leave through the guard.");
+
+        public static readonly Text NextFloor = new("dungeon.next-floor",
+            "O piso seguinte começa.", "The next floor begins.");
+
+        public static readonly Text ClosesIn = new("dungeon.closes-in",
+            "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
+
+        public static readonly Text GuardFar = new("dungeon.guard-far",
+            "Aproxima-te do guarda.", "Come closer to the guard.");
+
+        public static readonly Text Fighting = new("dungeon.fighting",
+            "Não podes sair em combate. Espera {0} segundos sem combater.", "You cannot leave while fighting. Wait {0} seconds without fighting.");
+
+        public static readonly Text TooManyOpen = new("dungeon.too-many-open",
+            "Já tens cópias abertas a mais. Fecha ou espera que acabem.", "You have too many copies open. Close them or wait for them to end.");
+
+        public static readonly Text AskLine = new("dungeon.ask-line",
+            "{0} abre a entrada: {1}. Entras com o grupo?", "{0} opens the entrance: {1}. Do you go in with the party?");
+
+        public static readonly Text AskEnter = new("dungeon.ask-enter", "Entrar", "Enter");
+
+        public static readonly Text AskRefuse = new("dungeon.ask-refuse", "Recusar", "Refuse");
+
+        public static readonly Text Asking = new("dungeon.asking",
+            "À espera da resposta do grupo ({0} segundos).", "Waiting for the answer of the party ({0} seconds).");
+
+        public static readonly Text StillAsking = new("dungeon.still-asking",
+            "O grupo ainda está a responder: faltam {0} segundos.", "The party is still answering: {0} seconds left.");
+
+        public static readonly Text Refused = new("dungeon.refused",
+            "{0} recusou. A entrada foi cancelada.", "{0} refused. The entry is cancelled.");
+
+        public static readonly Text NoAnswer = new("dungeon.no-answer",
+            "{0} não respondeu. A entrada foi cancelada.", "{0} did not answer. The entry is cancelled.");
+
+        public static readonly Text Fought = new("dungeon.fought",
+            "{0} entrou em combate. A entrada foi cancelada.", "{0} got into a fight. The entry is cancelled.");
+
+        public static readonly Text Died = new("dungeon.died",
+            "{0} morreu. A entrada foi cancelada.", "{0} died. The entry is cancelled.");
+
+        public static readonly Text Left = new("dungeon.left",
+            "{0} saiu do jogo, do mapa ou foi levado para outro sítio. A entrada foi cancelada.",
+            "{0} left the game or the map, or was taken elsewhere. The entry is cancelled.");
+
+        public static readonly Text PartyChanged = new("dungeon.party-changed",
+            "O grupo mudou. A entrada foi cancelada.", "The party changed. The entry is cancelled.");
+
+        public static readonly Text AskAgainWait = new("dungeon.ask-again-wait",
+            "Alguém recusou. Espera {0} segundos antes de pedir outra vez.", "Somebody refused. Wait {0} seconds before asking again.");
+
+        public static readonly Text PrizeWaiting = new("dungeon.prize-waiting",
+            "{0} tem um prémio por receber. Faz espaço no inventário e fala com o guarda.", "{0} has a prize waiting. Make room in the bag and talk to the guard.");
+
+        public static readonly Text PrizeReminder = new("dungeon.prize-reminder",
+            "Tens um prémio de outro calabouço por receber: faz espaço no inventário e fala com o guarda dele.", "You have a prize from another dungeon waiting: make room in the bag and talk to its guard.");
+
+        public static readonly Text PrizeNoRoom = new("dungeon.prize-no-room",
+            "O prémio do calabouço espera por ti: faz espaço no inventário e fala com o guarda.", "Your dungeon prize waits: make room in the bag and talk to the guard.");
+
+        public static readonly Text PrizeGiven = new("dungeon.prize-given",
+            "Recebeste o prémio do calabouço.", "You received the dungeon prize.");
+
+        public static readonly Text PrizeCapped = new("dungeon.prize-capped",
+            "Já recebeste o prémio de hoje: só ganhas a experiência.", "You already got today's prize: you only get the experience.");
+
+        public static readonly Text IdleCloses = new("dungeon.idle-closes",
+            "Ninguém ataca nem ajuda há muito tempo: a cópia fecha em {0} segundos se ninguém combater.",
+            "Nobody has fought or helped for a long time: the copy closes in {0} seconds unless somebody does.");
+
+        public static readonly Text IdleClosed = new("dungeon.idle-closed",
+            "A cópia fechou: ninguém combateu durante muito tempo.", "The copy closed: nobody fought for a long time.");
+
+        public static readonly Text Broken = new("dungeon.broken",
+            "O calabouço não pôde ser montado e fecha. Nada foi perdido.", "The dungeon could not be built and closes. Nothing was lost.");
+
+        public static readonly Text PrizeOutOfDeaths = new("dungeon.prize-out-of-deaths",
+            "Sem mortes restantes: sem prémio nem experiência da vitória.", "No deaths left: no prize and no experience from the win.");
+
+        public static readonly Text NotInACopy = new("dungeon.not-in-a-copy",
+            "Não estás numa cópia.", "You are not in a copy.");
+    }
+}

@@ -36,6 +36,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     private readonly SimulationThread? _simulation;
     private readonly IWorld _world;
     private readonly EventSystem _events;
+    private readonly Quest.QuestTimers? _questTimers;
     private readonly TickStats? _tickStats;
     private readonly Management.ManagementTickQueue? _managementQueue;
 
@@ -62,6 +63,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         _commandManager = commandManager;
         _world = world;
         _events = events;
+        _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _tickStats = tickStats;
         _managementQueue = managementQueue;
         _targetElapsedTime = TimeSpan.FromSeconds(1) /
@@ -102,6 +104,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
     {
         _managementQueue?.Drain(); // at most MaxPerTick commands of the management API
         _events.Update(ctx);
+        _questTimers?.Update();
 
         _world.Update(ctx);
     }
@@ -142,16 +145,15 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
             return true;
         });
 
-        StartListening();
-
         // The tick runs on its own thread, not on the thread pool, so a busy pool (handlers, sends, I/O) can't
         // delay it. ExecuteAsync ends when the thread does, so StopAsync waits for the last tick.
+        var ticking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try
             {
-                RunTicks(stoppingToken);
+                RunTicks(ticking, stoppingToken);
                 stopped.SetResult();
             }
             catch (Exception e)
@@ -160,15 +162,21 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
             }
         }) { IsBackground = true, Name = "Game tick" };
         thread.Start();
+
+        // the port opens only once the tick runs: before it, a connection's first packets would run on its own
+        // thread (SimulationThread.RunAsync with no tick). A tick that fails to start, or a stop first: no port
+        await Task.WhenAny(ticking.Task, stopped.Task).ConfigureAwait(false);
+        if (ticking.Task.IsCompletedSuccessfully) StartListening();
         await stopped.Task.ConfigureAwait(false);
     }
 
-    private void RunTicks(CancellationToken stoppingToken)
+    private void RunTicks(TaskCompletionSource ticking, CancellationToken stoppingToken)
     {
         using var sleeper = new TickSleeper(_logger);
         _logger.LogInformation("Tick thread started at {Hz} Hz (high resolution timer: {HighResolution})",
             TimeSpan.FromSeconds(1) / _targetElapsedTime, sleeper.HighResolution);
-        _simulation?.Enter();
+        _simulation?.EnterAsTheTick();
+        ticking.SetResult();
         try
         {
             new TickLoop(Clock.TimeProvider, _targetElapsedTime, _maxElapsedTime, sleeper.Sleep)
@@ -176,6 +184,8 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
         }
         finally
         {
+            Scope.ServiceProvider.GetService<Matches.MatchManager>()?.Stop(); // every match ends and frees everybody, on the tick thread
+            Scope.ServiceProvider.GetService<Dungeons.DungeonManager>()?.Stop(); // a line for each win that was owed and is lost
             _simulation?.Exit();
         }
     }

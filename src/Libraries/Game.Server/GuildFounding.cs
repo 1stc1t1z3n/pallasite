@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Game.Types.Entities;
@@ -37,7 +38,7 @@ internal static class GuildFounding
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(options);
-        if (player.YangBusy) return new Refusal(Texts.Market.Busy);
+        if (player.WhyNot(Activity.Found) is { } why) return new Refusal(why.Reason is Reason.Trade or Reason.Shop ? Texts.Guild.FoundBusy : why.Text ?? Texts.Refusal.Pending); // the module's own wording; nobody reads a silent one
         if (player.Player.GuildId is not null) return new Refusal(Texts.Guild.FoundInGuild);
         var penalty = await player.Services.GetRequiredService<IGuildManager>().GetJoinPenaltyAsync(player.Player.Id, token);
         if (penalty.DisbandDays > 0) return new Refusal(Texts.Guild.FoundDisbanded, penalty.DisbandDays);
@@ -67,12 +68,6 @@ internal static class GuildFounding
         if (player.GuildNameAskedUntil is not { } until || until < player.UtcNow || player.Dead) return;
         player.GuildNameAskedUntil = null;
 
-        if (player.Trade is not null || player.Shop is not null || player.OwnShop is not null)
-        {
-            player.SendText(Texts.Guild.FoundBusy);
-            return;
-        }
-
         if (!Names.IsValid(name, NameMinLength, NameMaxLength))
         {
             player.SendText(Texts.Guild.FoundNameInvalid, NameMinLength, NameMaxLength);
@@ -91,7 +86,7 @@ internal static class GuildFounding
         GuildData guild;
         try
         {
-            guild = await guilds.ReserveGuildAsync(name, player.Player.Id, token);
+            guild = await guilds.ReserveGuildAsync(name, player.Player.Id, player.Language, token);
         }
         catch (NameInUseException)
         {
@@ -103,13 +98,15 @@ internal static class GuildFounding
         try
         {
             // the dialogue took time: no await from the last check to the charge, so two answers cannot both pay
+            // and what stopped a founding before the await may have begun in it: a trade, a market request, a yang unit
             if (player.Player.GuildId is not null || player.Player.Gold < options.CreateFee ||
-                player.Player.Level < options.CreateMinLevel || player.Dead)
+                player.Player.Level < options.CreateMinLevel || player.Dead || player.WhyNot(Activity.Found) is not null)
             {
                 player.SendText(Texts.Guild.FoundFailed);
                 return;
             }
 
+            using var move = MoveScope.Begin(MoveReason.GuildFounded); // the fee, and the refund below, have their reason in the ledger
             using (var unit = player.BeginWriteUnit())
             {
                 player.AddPoint(EPoint.GOLD, -(int)options.CreateFee);

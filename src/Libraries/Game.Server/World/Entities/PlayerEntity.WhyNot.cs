@@ -20,6 +20,21 @@ internal enum Activity
 
     /// <summary>Visiting the private shop of another player</summary>
     Visit,
+
+    /// <summary>Listing a party in the party finder, or asking to join one</summary>
+    FindParty,
+
+    /// <summary>Going into a dungeon, or answering the question of its entry: the list of the trade, nothing of a duel, a hit or a war (the portals and the consent have their own rules for those)</summary>
+    Dungeon,
+
+    /// <summary>Being put in an arena match</summary>
+    Arena,
+
+    /// <summary>Getting on the horse: nothing of the others may be open (what was opened on foot stays usable otherwise)</summary>
+    Mount,
+
+    /// <summary>A click on a line of the quest page: nothing else may be open, as for an NPC's dialog</summary>
+    Letter,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
@@ -31,8 +46,17 @@ internal enum Reason
     /// <summary>Not on a map, leaving, warping, the session or the connection ends: nobody is there to read a text</summary>
     Gone,
 
+    /// <summary>In an arena match: nothing else is done there</summary>
+    Match,
+
+    /// <summary>In the saddle: asked by the trade, the private shops (own and visited) and the storage; the market is allowed there, and a duel, a war and a cave allow the horse</summary>
+    Mounted,
+
     /// <summary>A market request is in flight</summary>
     MarketBusy,
+
+    /// <summary>A unit of the market that moves yang is in flight (one round trip): everything that moves yang waits</summary>
+    YangBusy,
 
     /// <summary>In a trade</summary>
     Trade,
@@ -51,6 +75,18 @@ internal enum Reason
 
     /// <summary>A write of a trade is in flight, or the reward of a quest is being given</summary>
     Pending,
+
+    /// <summary>Inside a copy of a map (a dungeon): asked by the arena only, by the code that sees the places</summary>
+    Copy,
+
+    /// <summary>In a duel: asked by the arena only</summary>
+    Duel,
+
+    /// <summary>A hit was given or taken a few seconds ago: asked by the arena only</summary>
+    Fight,
+
+    /// <summary>His guild fights a running war: asked by the arena only</summary>
+    War,
 }
 
 /// <summary>The answer of <see cref="PlayerEntity.WhyNot"/>: the reason, and the number its text may use (none today)</summary>
@@ -64,8 +100,14 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
     {
         Reason.Gone => null,
         Reason.Dead => Texts.Refusal.Dead,
+        Reason.Match => Texts.Refusal.Match,
+        Reason.Mounted => Texts.Horse.NotInTheSaddle,
         Reason.Trade => Texts.Refusal.Trade,
-        Reason.Pending or Reason.MarketBusy => Texts.Refusal.Pending,
+        Reason.Copy => Texts.Refusal.Copy,
+        Reason.Duel => Texts.Refusal.Duel,
+        Reason.Fight => Texts.Refusal.Fight,
+        Reason.War => Texts.Refusal.War,
+        Reason.Pending or Reason.MarketBusy or Reason.YangBusy => Texts.Refusal.Pending,
         _ => Texts.Refusal.Window,
     };
 }
@@ -78,17 +120,30 @@ public partial class PlayerEntity
     /// same. Null: yes. The first reason in the order of <see cref="Reason"/> wins, so the same state gives the same answer everywhere.
     /// A module that has its own wording uses <see cref="Refusal.Reason"/> with its text, and sends <see cref="Refusal.Text"/> when it has none.
     /// </summary>
-    internal Refusal? WhyNot(Activity what)
+    /// <param name="ownMarketRequest">The market's own request is the one in flight and is asking again (after its hold): that alone is not a reason</param>
+    internal Refusal? WhyNot(Activity what, bool ownMarketRequest = false)
     {
         if (Dead) return new Refusal(Reason.Dead);
-        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: what that one grows (YangBusy) is a reason with a text
-        if (MarketBusy) return new Refusal(Reason.MarketBusy);
+        if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
+        if (InMatch) return new Refusal(Reason.Match);
+        if (MountVnum != 0 && what is Activity.Trade or Activity.Storage or Activity.Visit) return new Refusal(Reason.Mounted);
+        if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
+        if (YangBusy) return new Refusal(Reason.YangBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);
-        if (Shop is not null || OwnShop is not null || Visiting is not null) return new Refusal(Reason.Shop);
+        // a visit to a shop does not refuse another one: the new visit ends the first (PrivateShop.Visit)
+        if (Shop is not null || OwnShop is not null || (Visiting is not null && what != Activity.Visit)) return new Refusal(Reason.Shop);
         if (what != Activity.Storage && Storage.IsActive) return new Refusal(Reason.Storage);
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
+        if (what is Activity.Arena)
+        {
+            // what a fight asks, and a trade or a shop does not (a place in a copy is asked by the arena service, which sees the places)
+            if (InDuel) return new Refusal(Reason.Duel);
+            if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
+            if (_pvp.InWar(this)) return new Refusal(Reason.War);
+        }
+
         return null;
     }
 }

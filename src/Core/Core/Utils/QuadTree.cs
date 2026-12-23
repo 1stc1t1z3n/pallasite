@@ -115,7 +115,9 @@ public class QuadTree : IQuadTree
                     continue;
                 }
 
-                if (Math.Pow(obj.PositionX - x, 2) + Math.Pow(obj.PositionY - y, 2) <= Math.Pow(radius, 2))
+                // squared in long: the coordinates reach millions, their squares overflow an int
+                long dx = obj.PositionX - x, dy = obj.PositionY - y;
+                if (dx * dx + dy * dy <= (long)radius * radius)
                 {
                     objects.Add(obj);
                 }
@@ -133,7 +135,6 @@ public class QuadTree : IQuadTree
         var xDist = Math.Abs(centerX - x);
         var yDist = Math.Abs(centerY - y);
 
-        var edges = Math.Pow(xDist - halfWidth, 2) + Math.Pow(yDist - halfHeight, 2);
         if (xDist > radius + halfWidth || yDist > radius + halfHeight)
         {
             return false;
@@ -144,7 +145,8 @@ public class QuadTree : IQuadTree
             return true;
         }
 
-        return edges <= Math.Pow(radius, 2);
+        long ex = xDist - halfWidth, ey = yDist - halfHeight;
+        return ex * ex + ey * ey <= (long)radius * radius;
     }
 
     private void Subdivide()

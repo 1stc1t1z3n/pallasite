@@ -1,0 +1,892 @@
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Core.Timekeeping;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Content;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Dungeons;
+
+/// <summary>
+/// The dungeons of the data folder (<c>dungeons/*.json</c>) and the way into them: the leader talks to the guard, every member is checked in one
+/// step of the tick, a copy is made, each one gets a place and a warp to the entry (docs/design/instances.md). With no file nothing of this exists
+/// for a player. Everything but the reading of the files runs on the tick.
+/// </summary>
+internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
+{
+    /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
+    internal const int MemberRange = 3000;
+
+    /// <summary>How far from the guard the player may click, as a shop (the original's)</summary>
+    internal const int GuardRange = 1000;
+
+    private readonly Dictionary<string, DungeonFile> _byId = new();
+    private Dictionary<uint, DungeonFile> _byNpc = new();
+    private readonly List<DungeonRun> _running = [];
+    private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
+    private readonly List<Waiting> _waiting = [];
+    private readonly Dictionary<uint, ServerTimestamp> _refusedUntil = new();
+    private readonly List<Owed> _owed = [];
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    /// <summary>A win whose prize is not counted yet: the character took part, and is not here or cannot receive now</summary>
+    internal sealed class Owed(DungeonRun run, uint character, ServerTimestamp until)
+    {
+        public DungeonRun Run { get; } = run;
+        public uint Character { get; } = character;
+        public ServerTimestamp Until { get; } = until;
+        public ServerTimestamp Next { get; set; }
+        public bool Busy { get; set; }
+        public bool Done { get; set; }
+        public bool Told { get; set; }
+        /// <summary>The tries of the claim of a waiting prize that failed (or threw)</summary>
+        public int Failures { get; set; }
+
+        /// <summary>When the tries are used the server stops asking every second: the guard still gives the prize, and the win is asked again now and then</summary>
+        public TimeSpan Retry(int tries) => Failures >= tries ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(1);
+    }
+
+    private enum Answer { Pending, Yes, No }
+
+    private sealed class Asked(PlayerEntity player, Answer answer)
+    {
+        public PlayerEntity Player { get; } = player;
+        public Answer Answer { get; set; } = answer;
+        public TimeSpan? FightAt { get; } = player.LastFightAt;
+        public Quest.InternalQuest? Quest { get; set; }
+    }
+
+    /// <summary>An entry that waits for the answers of a party: no copy, no place and no cooldown until it goes in</summary>
+    private sealed class Waiting(PlayerEntity leader, DungeonFile dungeon, long partyId, ServerTimestamp start, TimeSpan time)
+    {
+        public PlayerEntity Leader { get; } = leader;
+        public DungeonFile Dungeon { get; } = dungeon;
+        public long PartyId { get; } = partyId;
+        public ServerTimestamp Start { get; } = start;
+        public TimeSpan Time { get; } = time;
+        public List<Asked> Members { get; } = [];
+    }
+
+    private int Left(Waiting waiting, ServerTimestamp now) =>
+        (int)Math.Ceiling(Math.Max(0, (waiting.Time - clock.ElapsedBetween(waiting.Start, now)).TotalSeconds));
+
+    /// <summary>For tests: the dice that draw the number of kills of a phase</summary>
+    internal Random Dice { get; set; } = Random.Shared;
+
+    internal DungeonRun? RunOf(Map copy) => _running.FirstOrDefault(r => r.Copy == copy);
+
+    internal int Count => _byId.Count;
+
+    /// <summary>The prize of a dungeon, also of one that is off (what waits is still given); null for an id that no file has</summary>
+    internal DungeonPrize? PrizeOf(string id) => _all.GetValueOrDefault(id)?.Prize;
+
+    internal DungeonFile? GetByNpc(uint npc) => _byNpc.GetValueOrDefault(npc);
+
+    internal DungeonFile? Get(string id) => _byId.GetValueOrDefault(id);
+
+    internal int RunningCount => _running.Count;
+
+    /// <summary>
+    /// The base map of a dungeon only exists to be copied: no portal and no NPC takes anybody there, the guard does. A map that is also the
+    /// guard's (the party gathers on it) stays open. Read after the files are, which is before the maps enter the world
+    /// </summary>
+    public bool IsOnlyCopied(string mapName) => _onlyCopied.Contains(mapName);
+
+    public (string Map, int X, int Y)? ExitOf(string mapName) =>
+        _all.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
+            .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
+
+    private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
+    /// <summary>The maps that are closed to walkers (only copied) and the dungeon each one belongs to: the start logs them</summary>
+    internal List<(string Map, string Dungeon)> ClosedMaps { get; private set; } = [];
+
+    private readonly Dictionary<string, DungeonFile> _all = new(); // every file that is right, off or on: the prize that waits and the way out of a player saved inside are read from here
+
+    /// <summary>For tests: the dungeons that were read, instead of the folder. A file with <c>enabled: false</c> is kept but is not a way in</summary>
+    internal void Set(IEnumerable<DungeonFile> dungeons)
+    {
+        _byId.Clear();
+        _all.Clear();
+        var byNpc = new Dictionary<uint, DungeonFile>();
+        var every = dungeons.ToList();
+        foreach (var dungeon in every)
+        {
+            _all.Add(dungeon.Id, dungeon);
+            if (!dungeon.Enabled) continue;
+            _byId.Add(dungeon.Id, dungeon);
+            byNpc.Add(dungeon.Entry.Npc, dungeon);
+        }
+
+        _byNpc = byNpc;
+        // the base maps are closed to walkers; the map of any file that is also a guard's stays open, and so does one that is the exit of a file,
+        // for the maps of a dungeon that is off (which may name a town)
+        var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var exits = every.Select(d => d.Exit.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ClosedMaps = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => (d.Map, d.Id)).ToList();
+        _onlyCopied = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => d.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public async Task LoadAsync(CancellationToken token = default)
+    {
+        var report = new ContentReport();
+        var raw = new List<(string, byte[])>();
+        var folder = files.GetDirectoryContents("dungeons");
+        if (folder.Exists)
+        {
+            var found = folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+            if (found.Count > ContentFiles.MaxFiles)
+            {
+                report.Error("dungeons", "", ContentCodes.TooManyFiles, $"{found.Count} files: at most {ContentFiles.MaxFiles} are read");
+                found.RemoveRange(ContentFiles.MaxFiles, found.Count - ContentFiles.MaxFiles);
+            }
+
+            foreach (var info in found)
+            {
+                // a file on disk is read the way --check-dungeons reads it (no link, the size before the bytes); another provider is read up to the limit
+                if (!string.IsNullOrEmpty(info.PhysicalPath) && info.PhysicalPath is { } path)
+                {
+                    if (ContentFiles.Read(Path.GetDirectoryName(path)!, path, DungeonCheck.MaxBytes, report) is { } bytes) raw.Add((info.Name, bytes));
+                    continue;
+                }
+
+                try
+                {
+                    await using var stream = info.CreateReadStream();
+                    var buffer = new byte[DungeonCheck.MaxBytes + 1];
+                    var length = 0;
+                    int read;
+                    while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length), token)) > 0) length += read;
+                    if (length > DungeonCheck.MaxBytes) report.Error(info.Name, "", ContentCodes.TooBig, $"the file has more than {DungeonCheck.MaxBytes} bytes");
+                    else raw.Add((info.Name, buffer[..length]));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    report.Error(info.Name, "", ContentCodes.FileUnreadable, "the file cannot be read");
+                }
+            }
+        }
+
+        var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report);
+        foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning))
+            logger.LogWarning("dungeons/{File} {Pointer}: {Message}", warning.File, warning.Pointer, warning.Message);
+        // a file with a fault is no dungeon that is quietly missing: the start stops, with every fault at once (the owner's tool runs the same check before the file is put in place)
+        if (report.ExitCode != 0) throw new FatalLoadException(DungeonCheck.Describe(report));
+        Set(good.Select(g => g.File));
+        if (ClosedMaps.Count > 0) logger.LogInformation("dungeons: maps closed to walkers (copied only): {Maps}", string.Join(", ", ClosedMaps.Select(c => $"{c.Map} ({c.Dungeon})")));
+        if (good.Count > 0) logger.LogInformation("{Count} dungeons: {Ids}", good.Count, string.Join(", ", good.Select(d => d.File.Id + (d.File.Enabled ? "" : " (off)"))));
+    }
+
+    /// <summary>
+    /// What only the world can say, checked once it is loaded, so the start stops and not the first party: the maps exist on this process, the
+    /// entry and the exit are inside them, on ground that can be walked.
+    /// </summary>
+    internal void Validate(IWorld loaded)
+    {
+        // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
+        var withPrize = _all.Values.Count(d => d.Prize is not null);
+        if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
+            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
+        var faults = new List<string>();
+        foreach (var dungeon in _all.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList())
+        {
+            try
+            {
+                ValidateOne(loaded, dungeon);
+            }
+            catch (FatalLoadException e)
+            {
+                faults.Add(e.Message);
+            }
+        }
+
+        // every fault at once, so the owner fixes them in one go
+        if (faults.Count > 0) throw new FatalLoadException($"dungeons: {faults.Count} fault(s) in the world check:\n  " + string.Join("\n  ", faults));
+    }
+
+    // the prize and the exit of a dungeon are used while it is off too (what waits is paid, a player saved inside comes out)
+    private void CheckPrizeItems(DungeonFile dungeon)
+    {
+        foreach (var item in dungeon.Prize?.ItemList ?? [])
+        {
+            if (items is null) continue;
+            var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
+            var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
+            if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
+        }
+    }
+
+    private void CheckExit(IWorld loaded, DungeonFile dungeon)
+    {
+        var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
+        if (IsOnlyCopied(dungeon.Exit.Map))
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: the exit is on {dungeon.Exit.Map}, which is the base map of a dungeon: nobody can be sent there");
+        CheckGround(exitMap, Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y), dungeon, "exit");
+    }
+
+    private void ValidateOne(IWorld loaded, DungeonFile dungeon)
+    {
+        if (!dungeon.Enabled)
+        {
+            CheckPrizeItems(dungeon);
+            CheckExit(loaded, dungeon);
+            return;
+        }
+
+        {
+            Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
+            var map = Local(loaded, dungeon.Map, dungeon, "map");
+            if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
+            CheckPrizeItems(dungeon);
+
+            var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
+            CheckGround(map, entry, dungeon, "entry");
+            CheckExit(loaded, dungeon);
+            for (var i = 0; i < dungeon.PhaseList.Count; i++)
+            {
+                var phase = dungeon.PhaseList[i];
+                CheckGround(map, Corner(map, phase.At.X, phase.At.Y), dungeon, $"phases[{i}].at");
+                if (loaded is World.World real)
+                {
+                    foreach (var (what, list) in new[] { ("spawn", phase.Spawn), ("waves.spawn", phase.Waves?.Spawn) })
+                    {
+                        var size = (list ?? []).Sum(s => DungeonRun.SizeOf(real, s));
+                        if (size > DungeonFile.MaxMonstersAtOnce)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    }
+
+                    // each phase can end: a wave waits for room for the whole of it, and kills are only counted from what is put
+                    var wave = (phase.Waves?.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s));
+                    if (phase.Waves is { } w && wave > w.MaxAlive)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].waves puts {wave} monsters at once and allows {w.MaxAlive} alive: no wave would ever come");
+                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills)
+                    {
+                        var put = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s)) +
+                                  (phase.Thresholds ?? []).Sum(t => t.Group != 0 ? t.Count * (1 + (real.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
+                        if (phase.Until.Kills![1] > put)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends after up to {phase.Until.Kills[1]} kills and puts only {put} monsters (no waves): it could never end");
+                    }
+                }
+
+                if (loaded is World.World calls && phase.Thresholds is { Count: > 0 } called)
+                {
+                    // what the boss calls comes on top of what the phase put: together they stay inside the limit
+                    var together = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(calls, s)) +
+                                   called.Sum(t => t.Group != 0 ? t.Count * (1 + (calls.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
+                    if (together > DungeonFile.MaxMonstersAtOnce)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] and what its boss calls are {together} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
+                    foreach (var t in called.Where(t => t.Group != 0 && calls.GetGroup(t.Group) is { } g && (g.Leader == phase.Until.Vnum || g.Members.Any(m => m.Id == phase.Until.Vnum))))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which has the boss's own kind");
+                }
+
+                if (phase.Waves is { ExperiencePercent: > 100 }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] waves give {Percent} % of the experience: more than the monsters themselves", dungeon.Id, i, phase.Waves.ExperiencePercent);
+                if (phase.Waves is { Drops: true }) logger.LogWarning("dungeons/{Dungeon}: phases[{Phase}] has waves that drop: farming them is possible, the time of the copy is the limit", dungeon.Id, i);
+                foreach (var t in phase.Thresholds ?? [])
+                {
+                    if (t.Group != 0 && (loaded as World.World)?.GetGroup(t.Group) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the group {t.Group}, which is not in group.txt");
+                    if (t.Group == 0 && monsters is not null && monsters.GetMonster(t.Monster) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] has a threshold with the monster {t.Monster}, which is not in mob_proto");
+                }
+
+                foreach (var s in (phase.Spawn ?? []).Concat(phase.Waves?.Spawn ?? []))
+                {
+                    if (s.Group != 0 && (loaded as World.World)?.GetGroup(s.Group) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the group {s.Group}, which is not in group.txt");
+                    if (s.Group == 0 && monsters is not null && monsters.GetMonster(s.Monster) is null)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
+                    if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster outside the map {map.Name}");
+                    // a point with no free ground would close the copy in the middle of a run: it stops the start instead (an NPC ignores the ground)
+                    var ignoresGround = s.Group == 0 && monsters?.GetMonster(s.Monster) is { Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO };
+                    if (!ignoresGround && !map.HasFreeGroundNear(s.X, s.Y))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster at ({s.X}, {s.Y}), where there is no ground that can be walked");
+                }
+            }
+        }
+    }
+
+    private static Map Local(IWorld loaded, string name, DungeonFile dungeon, string what) =>
+        loaded.GetMapByName(name) as Map ??
+        throw new FatalLoadException($"dungeons/{dungeon.Id}: {what} {name} is not a map of this process (the places live in its memory)");
+
+    internal static (int X, int Y) Corner(Map map, int x, int y) => ((int)map.Position.X + x * 100, (int)map.Position.Y + y * 100);
+
+    private static void CheckGround(Map map, (int X, int Y) at, DungeonFile dungeon, string what)
+    {
+        if (!map.IsPositionInside(at.X, at.Y))
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: the {what} is outside the map {map.Name}");
+        if (map.IsAttr(new Coordinates((uint)at.X, (uint)at.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT))
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: the {what} is on ground that cannot be walked");
+    }
+
+    /// <summary>A click on an NPC: true when it is the guard of a dungeon (the caller does not look for a quest then). It runs on the tick</summary>
+    public bool Talks(IEntity npc, IPlayerEntity player)
+    {
+        if (player is not PlayerEntity entity) return false;
+        if (npc is not MonsterEntity { Proto.Type: EEntityType.NPC }) return false; // a monster of the same vnum is no guard
+        if (!_byNpc.TryGetValue(npc.EntityClass, out var dungeon)) return false;
+        if (npc.Map != entity.Map || entity.DistanceTo(npc) > GuardRange)
+        {
+            entity.SendText(Texts.Dungeons.GuardFar);
+            return true; // the guard's, and too far to talk: no quest of it either
+        }
+
+        _ = RunOnTheTickAsync(() =>
+        {
+            Talk(entity, dungeon);
+            return Task.CompletedTask;
+        });
+        return true;
+    }
+
+    private Task RunOnTheTickAsync(Func<Task> work) => simulation is null ? work() : simulation.RunAsync(work);
+
+    private void Talk(PlayerEntity player, DungeonFile dungeon)
+    {
+        if (player.LeftTheGame) return;
+        if (player.CopyPlace is not null)
+        {
+            player.LeaveByWill(options.Value.Dungeons.FightSeconds); // the guard of the way out
+            return;
+        }
+
+        TryEnter(player, dungeon);
+        if (player.GetQuestInstance<Quest.DungeonQuest>() is { } own && PrizeBook.Due(own.State) is not null) _ = RunOnTheTickAsync(() => ClaimAsync(player));
+    }
+
+    /// <summary>The whole entry, in one step of the tick with no await: check everybody, make the copy, give the places, warp. Nothing is half done</summary>
+    internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
+    {
+        var now = clock.Now;
+        if (_waiting.Find(w => w.Leader == leader) is { } open)
+        {
+            leader.SendText(Texts.Dungeons.StillAsking, Left(open, now));
+            return false;
+        }
+
+        if (_refusedUntil.TryGetValue(leader.Player.Id, out var until) && clock.ElapsedBetween(now, until) > TimeSpan.Zero)
+        {
+            leader.SendText(Texts.Dungeons.AskAgainWait, (int)Math.Ceiling(clock.ElapsedBetween(now, until).TotalSeconds));
+            return false;
+        }
+
+        if (!Check(leader, dungeon, now, out var members)) return false;
+        // a party is asked: the leader's click is his yes and the others say theirs. Alone, or with the question off, it goes in at once
+        return options.Value.Dungeons.ConsentSeconds > 0 && members.Count > 1 ? Begin(leader, dungeon, members, now) : Go(leader, dungeon, members, now);
+    }
+
+    /// <summary>Everything that can refuse the entry, with nothing changed: the leader reads the first reason</summary>
+    private bool Check(PlayerEntity leader, DungeonFile dungeon, ServerTimestamp now, out List<PlayerEntity> members)
+    {
+        members = [];
+        var real = (World.World)world;
+        if (leader.WhyNotEnter(dungeon.Map) is { } closed)
+        {
+            leader.SendText(closed.Text, closed.Argument); // the same words as a portal
+            return false;
+        }
+
+        var map = real.GetMapByName(dungeon.GuardMap) as Map; // where the guard stands and the party gathers
+        if (map is null || leader.SpawnedOn != map || map.IsCopy)
+        {
+            leader.SendText(Texts.Dungeons.WrongPlace);
+            return false;
+        }
+
+        var found = Members(real, leader, dungeon);
+        if (found is null) return false;
+        members = found;
+        if (members.Any(m => !m.MayEnter(dungeon.Map)))
+        {
+            leader.SendText(Texts.Travel.MapClosed);
+            return false;
+        }
+
+        foreach (var member in members)
+        {
+            if (!Ready(real, member, leader, map, dungeon)) return false;
+        }
+
+        var account = leader.Connection.AccountId ?? Guid.Empty;
+        if (_running.Count(r => r.Account == account && !r.Copy.Closing) >= options.Value.Dungeons.MaxLivePerAccount)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return false;
+        }
+
+        var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
+        if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
+        {
+            leader.SendText(Texts.Dungeons.TooSoon, (int)Math.Ceiling((every - clock.ElapsedBetween(last, now)).TotalSeconds));
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The copy, the places and the warps, in one step with no await (everything was checked just before)</summary>
+    private bool Go(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    {
+        var real = (World.World)world;
+        var account = leader.Connection.AccountId ?? Guid.Empty;
+        // never 0: a party id, or the character when it goes alone (below zero, so it is never a party's)
+        var owner = leader.Party?.Id ?? -(long)leader.Player.Id;
+        var copy = real.MakeCopy(dungeon.Map, owner);
+        if (copy is null)
+        {
+            leader.SendText(Texts.Dungeons.NoFreeCopy);
+            return false;
+        }
+
+        copy.IdleLimit = TimeSpan.FromSeconds(options.Value.Dungeons.EmptySeconds);
+        var entry = Corner(copy, dungeon.Entry.X, dungeon.Entry.Y);
+        var exitMap = (Map)real.GetMapByName(dungeon.Exit.Map)!;
+        var exit = Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y);
+        var made = new List<PlayerEntity>(members.Count);
+        foreach (var member in members)
+        {
+            if (real.Enter(member.Player.Id, copy, entry, exit) is null)
+            {
+                // nobody goes: what was given is taken back and the copy ends with the places it had
+                foreach (var done in made) real.RemovePlace(done.Player.Id);
+                copy.Closing = true;
+                leader.SendText(Texts.Dungeons.NoFreeCopy);
+                return false;
+            }
+
+            made.Add(member);
+        }
+
+        _lastMade[account] = now;
+        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds),
+            options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null) { OnWon = Won };
+        copy.Rules = run;
+        _running.Add(run);
+        foreach (var member in made)
+        {
+            member.EnterCopy(entry.X, entry.Y);
+            if (member.WarpTo is null)
+            {
+                // the warp cannot be made (no core for the entry): this one stays, and its place goes
+                real.RemovePlace(member.Player.Id);
+                logger.LogWarning("Dungeon {Id}: the warp of {Name} to the entry was refused", dungeon.Id, member.Name);
+            }
+        }
+
+        logger.LogInformation("Dungeon {Id}: copy {Number} for {Count} players of owner {Owner}", dungeon.Id, copy.Number, made.Count, owner);
+        return true;
+    }
+
+    private static List<PlayerEntity>? Members(World.World real, PlayerEntity leader, DungeonFile dungeon)
+    {
+        var entry = dungeon.Entry;
+        var members = new List<PlayerEntity>();
+        if (leader.Party is { } party)
+        {
+            if (party.LeaderId != leader.Player.Id)
+            {
+                leader.SendText(Texts.Dungeons.NotLeader);
+                return null;
+            }
+
+            foreach (var member in party.Members)
+            {
+                if (real.GetPlayerByPid(member.Id) is not PlayerEntity { LeftTheGame: false } online)
+                {
+                    leader.SendText(Texts.Dungeons.NotOnline, member.Name);
+                    return null;
+                }
+
+                members.Add(online);
+            }
+        }
+        else
+        {
+            members.Add(leader);
+        }
+
+        if (members.Count < entry.MinPlayers || members.Count > entry.MaxPlayers)
+        {
+            leader.SendText(Texts.Dungeons.Members, entry.MinPlayers, entry.MaxPlayers);
+            return null;
+        }
+
+        return members;
+    }
+
+    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon)
+    {
+        var entry = dungeon.Entry;
+        var level = member.GetPoint(EPoint.LEVEL);
+        if (level < entry.MinLevel || level > entry.MaxLevel)
+        {
+            leader.SendText(Texts.Dungeons.Level, member.Name, entry.MinLevel, entry.MaxLevel);
+        }
+        else if (member.SpawnedOn != map || Math.Abs(member.PositionX - leader.PositionX) > MemberRange ||
+                 Math.Abs(member.PositionY - leader.PositionY) > MemberRange)
+        {
+            leader.SendText(Texts.Dungeons.TooFar, member.Name);
+        }
+        else if (member.Dead)
+        {
+            leader.SendText(Texts.Dungeons.Dead, member.Name);
+        }
+        else if (member.GetQuestInstance<Quest.DungeonQuest>() is { } due && PrizeBook.Due(due.State) == dungeon.Id)
+        {
+            leader.SendText(Texts.Dungeons.PrizeWaiting, member.Name); // the prize of this dungeon waits: one at a time, so a second is never counted over it
+            _ = RunOnTheTickAsync(() => ClaimAsync(member)); // and the try is made now, so the next talk to the guard finds it given if the bag has room
+        }
+        else if (member.CopyPlace is not null || real.PlaceOf(member.Player.Id) is not null)
+        {
+            leader.SendText(Texts.Dungeons.AlreadyIn, member.Name);
+        }
+        else if (member.WhyNot(Activity.Dungeon) is not null || member.WarpTo is not null)
+        {
+            leader.SendText(Texts.Dungeons.Busy, member.Name);
+        }
+        else if (member.WhyNotTravel(afterFight: true) is { } why)
+        {
+            // the question of a portal and of the teleporter for every member (a duel, an enemy of a war in sight, a hit in the last seconds, the wait
+            // between two travels): the guard is an NPC, so the way in is no escape from a fight. A guild war alone does not refuse, an enemy in sight does
+            leader.SendText(Texts.Dungeons.MemberWhy, member.Name, why.Text?.Format(leader.Language, why.Argument) ?? Texts.Dungeons.Busy.Format(leader.Language, member.Name));
+        }
+        else
+        {
+            if (member.GetQuestInstance<Quest.DungeonQuest>() is { } other && PrizeBook.Due(other.State) is not null)
+            {
+                member.SendText(Texts.Dungeons.PrizeReminder); // the prize of another dungeon waits: this one is open, and the try to give it is made now
+                _ = RunOnTheTickAsync(() => ClaimAsync(member));
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool Begin(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
+    {
+        var seconds = options.Value.Dungeons.ConsentSeconds;
+        var waiting = new Waiting(leader, dungeon, leader.Party!.Id, now, TimeSpan.FromSeconds(seconds));
+        foreach (var member in members) waiting.Members.Add(new Asked(member, member == leader ? Answer.Yes : Answer.Pending));
+        _waiting.Add(waiting);
+        leader.SendText(Texts.Dungeons.Asking, seconds);
+        foreach (var asked in waiting.Members.ToList())
+        {
+            if (asked.Answer == Answer.Pending) _ = AskSafelyAsync(waiting, asked);
+        }
+
+        return true;
+    }
+
+    /// <summary>The question, with what it does not expect logged and counted as a "no" (nothing is lost without a line in the log)</summary>
+    private async Task AskSafelyAsync(Waiting waiting, Asked asked)
+    {
+        try
+        {
+            await AskAsync(waiting, asked);
+        }
+        catch (OperationCanceledException)
+        {
+            // the entry ended: nothing to say
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Dungeon {Id}: the question to {Name} failed", waiting.Dungeon.Id, asked.Player.Name);
+            asked.Answer = Answer.No;
+        }
+    }
+
+    /// <summary>The question of the dialogue of a member. The answer comes on the tick, from the packet of the client</summary>
+    private static async Task AskAsync(Waiting waiting, Asked asked)
+    {
+        if (asked.Player.GetQuestInstance<Quest.InternalQuest>() is not { } quest)
+        {
+            asked.Answer = Answer.No; // nothing to ask with: the same as a refusal
+            return;
+        }
+
+        asked.Quest = quest;
+        var language = asked.Player.Language;
+        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.NameIn(language))],
+            Texts.Dungeons.AskEnter.Format(language), Texts.Dungeons.AskRefuse.Format(language));
+        if (answer is not { } chosen) return; // cancelled: the entry ended already
+        asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;
+        quest.EndQuest(); // the window goes, and an open dialogue is not a "window" at the entry
+    }
+
+    /// <summary>Once a tick: an entry that waits goes in when all said yes, and ends when somebody said no, did not answer in time, or things changed</summary>
+    private void UpdateWaiting(TickContext ctx)
+    {
+        for (var i = _waiting.Count - 1; i >= 0; i--)
+        {
+            var waiting = _waiting[i];
+            if (Verdict(waiting, ctx.Timestamp) is not { } over) continue;
+            _waiting.RemoveAt(i);
+            if (over.Go)
+            {
+                // everything is asked again: the answers took time (a window opened, somebody walked away)
+                if (Check(waiting.Leader, waiting.Dungeon, ctx.Timestamp, out var members)) Go(waiting.Leader, waiting.Dungeon, members, ctx.Timestamp);
+                else Wait(waiting.Leader, ctx.Timestamp);
+            }
+            else
+            {
+                Cancel(waiting, over.Text!, over.Name, ctx.Timestamp);
+            }
+        }
+    }
+
+    private (bool Go, Pallasite.API.Text? Text, string Name)? Verdict(Waiting waiting, ServerTimestamp now)
+    {
+        var leader = waiting.Leader;
+        // somebody who joined the party since the question was asked was not asked: nobody goes in (the leader reads it)
+        if (leader.Party is { } now0 && now0.Members.Any(m => waiting.Members.All(a => a.Player.Player.Id != m.Id)))
+            return (false, Texts.Dungeons.PartyChanged, leader.Name);
+        foreach (var asked in waiting.Members)
+        {
+            var p = asked.Player;
+            if (p.LeftTheGame || p.Map is null || p.WarpTo is not null || p.CopyPlace is not null) return (false, Texts.Dungeons.Left, p.Name);
+            if (p.Dead) return (false, Texts.Dungeons.Died, p.Name);
+            if (p.LastFightAt != asked.FightAt) return (false, Texts.Dungeons.Fought, p.Name);
+            if (leader.Party is not { } party || party.Id != waiting.PartyId || p.Party?.Id != waiting.PartyId || party.LeaderId != leader.Player.Id ||
+                !party.Members.Any(m => m.Id == p.Player.Id))
+            {
+                return (false, Texts.Dungeons.PartyChanged, p.Name);
+            }
+
+            if (asked.Answer == Answer.No) return (false, Texts.Dungeons.Refused, p.Name);
+        }
+
+        if (waiting.Members.All(a => a.Answer == Answer.Yes)) return (true, null, "");
+        return clock.ElapsedBetween(waiting.Start, now) >= waiting.Time
+            ? (false, Texts.Dungeons.NoAnswer, waiting.Members.First(a => a.Answer == Answer.Pending).Player.Name)
+            : null;
+    }
+
+    private void Cancel(Waiting waiting, Pallasite.API.Text text, string name, ServerTimestamp now)
+    {
+        foreach (var asked in waiting.Members)
+        {
+            if (asked.Answer == Answer.Pending) asked.Quest?.CloseAsk(); // the window of whoever did not answer goes
+            if (!asked.Player.LeftTheGame) asked.Player.SendText(text, name);
+        }
+
+        Wait(waiting.Leader, now);
+    }
+
+    /// <summary>The leader waits <c>RefusalWaitSeconds</c> after every question that ended without an entry (a no, silence, a change): he cannot open a window for every member again at once</summary>
+    private void Wait(PlayerEntity leader, ServerTimestamp now) =>
+        _refusedUntil[leader.Player.Id] = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.RefusalWaitSeconds));
+
+
+    // The prize (docs/design/instances.md section 4). The win notes who took part and has a place; each of them is counted once, as soon as
+    // he is online and can receive, until PrizeWaitSeconds after the win. Counting is one write unit (the experience, the day, the count,
+    // the draw and the state "due"); giving is another (the items, the yang and the state "free"), and it is tried again at the guard
+    // as long as it does not fit. A stop between the two leaves "due" saved, and nothing is counted twice because the count is in the first.
+
+    /// <summary>For tests: who is owed a prize now</summary>
+    internal IReadOnlyList<uint> OwedCharacters => [.. _owed.Where(o => !o.Done).Select(o => o.Character)];
+
+    internal void Won(DungeonRun run)
+    {
+        if (run.File.Prize is null) return;
+        var now = clock.Now;
+        var until = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.PrizeWaitSeconds));
+        foreach (var place in run.Places())
+        {
+            var id = place.CharacterId; // a place is the right to be in the copy: who left it before the win has none
+            // acted (damage, a heal, a blessing given) in the share of the phases that ran with him inside: else no experience, no prize, and the day is not used
+            if (place.PhasesActed < 1 || place.PhasesActed * 100 < place.PhasesRan * options.Value.Dungeons.PrizeActPercent) continue;
+            if (run.OutOfDeaths(id))
+            {
+                if (run.PlayerOf(id) is { LeftTheGame: false } out1) out1.SendText(Texts.Dungeons.PrizeOutOfDeaths);
+                continue;
+            }
+
+            _owed.Add(new Owed(run, id, until) { Next = now });
+        }
+    }
+
+    /// <summary>Once a tick while a prize is owed: who is online and free is counted now, the others are asked again every second until the wait ends</summary>
+    private void PayOwed(TickContext ctx)
+    {
+        for (var i = _owed.Count - 1; i >= 0; i--)
+        {
+            var owed = _owed[i];
+            // past the wait: dropped, unless he is connected (a dead one who has not restarted, a reward that waits for the database) and not counted yet
+            var connected = owed.Run.PlayerOf(owed.Character) is { LeftTheGame: false };
+            if (owed.Done || (ctx.ElapsedSince(owed.Until) > TimeSpan.Zero && !connected))
+            {
+                if (owed.Busy) continue;
+                if (!owed.Done) logger.LogInformation("Dungeon {Id}: the win of character {Character} was not counted: he was away for {Seconds} s", owed.Run.File.Id, owed.Character, options.Value.Dungeons.PrizeWaitSeconds);
+                _owed.RemoveAt(i);
+                continue;
+            }
+
+            if (owed.Busy || ctx.ElapsedSince(owed.Next) < TimeSpan.Zero) continue;
+            owed.Next = clock.Advance(ctx.Timestamp, owed.Retry(options.Value.Dungeons.ClaimTries));
+            if (owed.Run.PlayerOf(owed.Character) is not { LeftTheGame: false } player) continue; // away: it is asked again when he is back
+            owed.Busy = true;
+            _ = RunOnTheTickAsync(() => PayAsync(owed, player));
+        }
+    }
+
+    private async Task PayAsync(Owed owed, PlayerEntity player)
+    {
+        try
+        {
+            var settings = options.Value.Dungeons;
+            if (!DungeonDay.TryParseStart(settings.DayStart, out var start)) start = new TimeOnly(6, 0); // the options were validated at the start
+            var today = DungeonDay.Of(_time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone), start);
+            if (player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || owed.Run.File.Prize is not { } prize)
+            {
+                owed.Done = true;
+                return;
+            }
+
+#pragma warning disable CA5394 // the draw of a prize is a game draw, saved with the count so that it is the same later
+            if (PrizeBook.Due(quest.State) is not null)
+            {
+                var tries = settings.ClaimTries;
+                if (owed.Failures < tries)
+                {
+                    var told = owed.Told;
+                    owed.Told = true;
+                    var failed = false;
+                    try
+                    {
+                        failed = await ClaimAsync(player, !told); // "make room" once for each owed win, not every second
+                    }
+#pragma warning disable CA1031 // any failure of the claim is counted: the exception is logged
+                    catch (Exception e)
+#pragma warning restore CA1031
+                    {
+                        failed = true;
+                        logger.LogWarning(e, "Dungeon {Id}: the prize that waits for the character {Character} could not be given", owed.Run.File.Id, owed.Character);
+                    }
+
+                    if (failed && ++owed.Failures >= tries)
+                        logger.LogError("Dungeon {Id}: the prize that waits for the character {Character} failed {Tries} times: the server stops trying every second; he gets it when he talks to the guard", owed.Run.File.Id, owed.Character, tries);
+                }
+            }
+
+            // a prize of another dungeon waits: it is given first, if it fits
+            owed.Done = true; // before the grant: whatever goes wrong after the commit must not give it twice
+            var (result, counted) = await quest.WinAsync(owed.Run.File.Id, prize, today, Dice.Next(1, int.MaxValue));
+#pragma warning restore CA5394
+            if (result is Quest.QuestRewardResult.Busy or Quest.QuestRewardResult.Unavailable)
+            {
+                owed.Done = false; // not now: asked again in a second, for as long as he is connected
+                return;
+            }
+
+            if (result != Quest.QuestRewardResult.Granted) return;
+            if (counted) await ClaimAsync(player);
+            else player.SendText(Texts.Dungeons.PrizeCapped);
+        }
+        catch (DeadLetterException e)
+        {
+            // the session ended: the write was refused, nothing was counted, and he is asked again if he is back in the wait
+            owed.Done = false;
+            logger.LogWarning(e, "Dungeon {Id}: the prize of the character {Character} was not written", owed.Run.File.Id, owed.Character);
+        }
+#pragma warning disable CA1031 // anything else may have happened after the commit: it is not asked again (it could be given twice), and the log says it was not clear
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            // before the count was begun (the claim of an earlier prize) nothing of this win moved: it is asked again. After, it may have been written
+            if (owed.Done) logger.LogWarning(e, "Dungeon {Id}: the win of the character {Character} failed in a way that does not say if it was written: it is not asked again", owed.Run.File.Id, owed.Character);
+            else logger.LogWarning(e, "Dungeon {Id}: the prize that waited for the character {Character} failed before his win was counted: the win is asked again", owed.Run.File.Id, owed.Character);
+        }
+        finally
+        {
+            owed.Busy = false;
+        }
+    }
+
+    /// <summary>Gives the prize that waits, drawn from the saved seed, so a full bag that comes back gets what it was drawn the first time</summary>
+    internal async Task<bool> ClaimAsync(PlayerEntity player, bool tell = true)
+    {
+        if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return false;
+        var prize = PrizeOf(id); // a dungeon that is off still gives what waits; one that no file has gives nothing, and the state is freed
+        var drawn = prize?.Draw(PrizeBook.SeedOf(quest.State)) ?? [];
+        try
+        {
+            var result = await quest.ClaimAsync(prize?.Yang ?? 0, drawn);
+            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven);
+            else if (tell && result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
+        }
+        catch (DeadLetterException e)
+        {
+            logger.LogWarning(e, "Dungeon {Id}: the prize of {Name} was not written", id, player.Name);
+            return true; // refused: counted by whoever tries again by itself
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// At the stop of the server, on the tick thread after the last tick: a line for each win that was owed and was not counted (the list lives in
+    /// memory, so it is lost). Writing them would mean the quest write of a player the server is saving at the same time: not done here.
+    /// Returns how many.
+    /// </summary>
+    public int Stop()
+    {
+        var lost = 0;
+        foreach (var owed in _owed.ToArray())
+        {
+            if (owed.Done) continue;
+            lost++;
+            logger.LogWarning("Dungeon {Id}: the win of the character {Character} was owed and not counted when the server stopped", owed.Run.File.Id, owed.Character);
+        }
+
+        return lost;
+    }
+
+    /// <summary>Every tick: the copies that were made for a dungeon are told that the end is near, and closed at the end of their longest life</summary>
+    internal void Update(TickContext ctx)
+    {
+        if (_waiting.Count > 0) UpdateWaiting(ctx);
+        if (_owed.Count > 0) PayOwed(ctx);
+        for (var i = _running.Count - 1; i >= 0; i--)
+        {
+            var running = _running[i];
+            if (running.Copy.Closing)
+            {
+                _running.RemoveAt(i); // closed by someone else, or by us a moment ago: the world takes it from here
+                continue;
+            }
+
+            if (running.Step(ctx))
+            {
+                if (running.Broken is { } broken) logger.LogError("Dungeon {Id}: the copy was closed, nobody lost a day or a death: {Why}", running.File.Id, broken);
+                _running.RemoveAt(i);
+            }
+        }
+
+        if (_lastMade.Count > 256) PruneLastMade(ctx);
+        if (_refusedUntil.Count > 256) PruneRefused(ctx);
+    }
+
+    // its own method, as PruneLastMade: a lambda that captures ctx makes the compiler allocate its closure when Update begins, on every tick, in any tier
+    private void PruneRefused(TickContext ctx)
+    {
+        foreach (var id in _refusedUntil.Where(r => ctx.ElapsedSince(r.Value) >= TimeSpan.Zero).Select(r => r.Key).ToList()) _refusedUntil.Remove(id);
+    }
+
+    private void PruneLastMade(TickContext ctx)
+    {
+        var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
+        foreach (var account in _lastMade.Where(a => ctx.ElapsedSince(a.Value) >= every).Select(a => a.Key).ToList()) _lastMade.Remove(account);
+    }
+}

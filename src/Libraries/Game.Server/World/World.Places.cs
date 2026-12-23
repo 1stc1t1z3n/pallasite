@@ -22,6 +22,40 @@ public partial class World
 
     internal int PlaceCount => _places.Count;
 
+    /// <summary>The places on a copy, in a list that is the caller's</summary>
+    internal List<Place> PlacesOn(Map copy) => [.. _places.Values.Where(p => p.Map == copy)];
+
+    /// <summary>
+    /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
+    /// says (the row has the exit). Runs on the tick, which owns the position.
+    /// </summary>
+    internal Task PutAtTheEntryAsync(PlayerEntity player) => _simulation is null ? PutAtTheEntryOnTheTickAsync(player) : _simulation.RunAsync(() => PutAtTheEntryOnTheTickAsync(player));
+
+    private Task PutAtTheEntryOnTheTickAsync(PlayerEntity player)
+    {
+        if (_places.TryGetValue(player.Player.Id, out var place) && !place.Map.Closing)
+        {
+            if (place.Dead && place.Map.Rules is { } rules && !rules.MayComeBack(player))
+            {
+                RemovePlace(player.Player.Id); // no deaths left: the row has the exit and that is where he stands
+                return Task.CompletedTask;
+            }
+
+            place.Dead = false; // it comes back standing
+            player.PlaceAt(place.Entry.X, place.Entry.Y);
+            player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then
+        }
+        else if (!player.LeftTheGame && GetMapAt((uint)player.PositionX, (uint)player.PositionY) is Map saved)
+        {
+            // the other ways a login puts somebody elsewhere are decided here too, before the client is told where it stands
+            // (SpawnEntity checks them again, for what changes between the two)
+            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
+            if (!player.MayEnter(saved.Name)) _ = LeaveClosed(player);
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Gives a character a place on a copy of this world, from now: the copy counts it as somebody (it does not close for want of players while
     /// the character is on its way), and the saves of the character write the exit. The character comes in through <see cref="SpawnEntity"/>,
@@ -42,6 +76,8 @@ public partial class World
         // in the world already: its saves write the exit from now, and the database has it at once
         if (GetPlayerByPid(characterId) is PlayerEntity { LeftTheGame: false } player)
         {
+            player.DismissHorse();
+            player.GetOffHorse(); // no horse in a copy or a match: the one place that gives a place (the dungeons and the arena both come here)
             player.CopyPlace = place;
             player.SavePlayerSnapshot();
         }
@@ -55,6 +91,9 @@ public partial class World
         _simulation?.AssertTick();
         if (!_places.Remove(characterId, out var place)) return false;
         place.Map.PlaceCount--;
+        // not on that copy (it left by another way, or never came): its saves write where it is. On the copy it keeps the place until its warp
+        // sets the destination, which is what the closing of the copy and a staff warp do
+        if (GetPlayerByPid(characterId) is PlayerEntity player && player.CopyPlace == place && player.SpawnedOn != place.Map) player.CopyPlace = null;
         return true;
     }
 
@@ -72,6 +111,7 @@ public partial class World
             if (GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } player && player.SpawnedOn == place.Map)
             {
                 place.AbsentSince = null;
+                if (place.Over) player.LeaveToExit(); // the match let him go and the warp did not begin (one was pending): again
                 continue;
             }
 

@@ -75,6 +75,14 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     private PlayerEntity _player = null!;
     private readonly IGameConnection _connection = Substitute.For<IGameConnection>();
     private readonly IItemManager _itemManager = CreateItemManager();
+    private readonly Pallasite.API.ISanctionService _sanctions = NoSanctions();
+
+    private static Pallasite.API.ISanctionService NoSanctions()
+    {
+        var sanctions = Substitute.For<Pallasite.API.ISanctionService>();
+        sanctions.BlockedAmongAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult<IReadOnlyList<Guid>>([]));
+        return sanctions;
+    }
     private readonly WriteFailures _writeFailures = new();
     private readonly FlakyRedisStore _serverCache = new(new InMemoryRedisStore());
     private readonly InMemoryRedisStore _sharedCache = new(); // what every core of a test shares
@@ -179,6 +187,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
             .AddSingleton<EventSystem>()
             .Replace(new ServiceDescriptor(typeof(IWorld), _ => _world, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _time, ServiceLifetime.Singleton))
+            .AddSingleton<Pallasite.API.ISanctionService>(_sanctions)
             .AddSingleton<IInterceptor>(_writeFailures)
             .AddSingleton<IInterceptor>(_commits)
             .AddSingleton<IInterceptor>(_contexts)
@@ -224,6 +233,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         _player.Dispose();
         if (_other is not null) _other.Dispose();
         _characterB?.Dispose();
+        _market?.Dispose();
         await _db.DisposeAsync();
         await _scope.DisposeAsync();
         if (_coreB is not null) await _coreB.DisposeDrainedAsync();
@@ -285,6 +295,72 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         await save; // before: ObjectDisposedException, the DbContext of the disposed scope
         _serverCache.HoldSet = null;
         await _player.OnDespawnAsync(); // after the dispose there is nothing left to save: returns, no exception
+    }
+
+    [Fact]
+    public async Task Dispose_WhileAHandlerRuns_LeavesTheScopeToTheHandlerAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = _player.RunHandlerAsync("Test", gate.Task);
+        _player.Dispose(); // the player leaves while the handler still reads through its services
+
+        // before: ObjectDisposedException, in the middle of founding a guild or reading the storage
+        (await _player.Services.GetRequiredService<GameDbContext>().Players.CountAsync(ct)).Should().BeGreaterThanOrEqualTo(0);
+
+        gate.SetResult();
+        await handler;
+        var late = () => _player.Services.GetRequiredService<GameDbContext>();
+        late.Should().Throw<ObjectDisposedException>("the last handler to end disposes the scope");
+    }
+
+    [Fact]
+    public async Task AWarp_WaitsForEveryHandlerThatRuns_NotOnlyTheLastOneAsync()
+    {
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var a = _player.RunHandlerAsync("A", first.Task);
+        var b = _player.RunHandlerAsync("B", second.Task);
+        var waiting = _player.WaitForHandlersAsync();
+
+        second.SetResult(); // the last one that began ends first: before, the warp went on here
+        await b;
+        waiting.IsCompleted.Should().BeFalse("the first handler still runs");
+
+        first.SetResult();
+        await a;
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AWarp_LogsOnce_WhenAHandlerIsSlow_ButKeepsWaitingUntilItEndsAsync()
+    {
+        var slow = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _player.HandlerWarpWait = TimeSpan.FromMilliseconds(50);
+        var handler = _player.RunHandlerAsync("Slow", slow.Task);
+
+        var waiting = _player.WaitForHandlersAsync();
+        await UntilAsync(() => _player.SlowHandlerWarnings == 1, "the line was logged");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        waiting.IsCompleted.Should().BeFalse("nothing of the old side may be written after the hand-over: the warp waits");
+        _player.SlowHandlerWarnings.Should().Be(1);
+
+        slow.SetResult();
+        await handler;
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AHandlerThatRunsLongAfterThePlayerLeft_IsWarnedOfOnce_AndOnlyWhileItRunsAsync()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _player.HandlerWarnAfter = TimeSpan.FromMilliseconds(20);
+        var handler = _player.RunHandlerAsync("Late", gate.Task);
+        (await _player.WarnOfLateHandlersAsync()).Should().BeTrue();
+
+        gate.SetResult();
+        await handler;
+        (await _player.WarnOfLateHandlersAsync()).Should().BeFalse("nothing runs any more");
     }
 
     // The quick bar has no cache of its own any more: a refused write leaves the database bar, and login reads it
@@ -1402,10 +1478,10 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
                     return true;
             }
         });
-        var holder = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER);
+        var holder = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER, null);
         await WithinAsync(loopHeld.Task, "the first batch of deletes holds the loop");
         var drop = _player.DropItemAsync(item, 2); // queued before its first await
-        var poison = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER);
+        var poison = Queue.DeleteItemCommittedAsync(Guid.NewGuid(), OTHER_PLAYER, null);
         gate.Set();
         await WithinAsync(holder, "the holder's delete is committed");
         await WithinAsync(retrying.Task, "the drop is committed and the poison waits to be retried");
@@ -2422,7 +2498,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     public async Task ItemWithBonuses_ChangedAfterTheSave_TheQueuedSaveKeepsTheOldBonuses()
     {
         var item = WithBonuses(await GiveStackAsync(1));
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
         item.Sockets[0] = 99;
         item.Attributes[0] = new ItemAttribute(2, 2);
 
@@ -2438,7 +2514,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         var item = await GiveStackAsync(1);
         item.Sockets = new int[2];
 
-        FluentActions.Invoking(() => Queue.SaveItem(item)).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => Queue.SaveItem(item, null)).Should().Throw<ArgumentException>();
         Queue.DeadLettered.Should().Be(0);
     }
 
@@ -2489,7 +2565,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         var item = await GiveStackAsync(5);
         (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(5);
         await FailOnAsync(FAIL_UPDATE);
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
         await Queue.FlushAsync();
         Queue.DeadLettered.Should().Be(1);
         await StopFailingAsync();
@@ -2614,6 +2690,9 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         public ValueTask<long> IncrAsync(string key, TimeSpan expiry) => inner.IncrAsync(key, expiry);
         public ValueTask<long> ExpireIfEqualsAsync(string key, object value, TimeSpan expiry) =>
             inner.ExpireIfEqualsAsync(key, value, expiry);
+
+        public ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry, string dependentKey, object dependentValue) =>
+            inner.RenewOrRestoreAsync(key, value, expiry, dependentKey, dependentValue);
         public ValueTask<long> DelIfEqualsAsync(string key, object value) => inner.DelIfEqualsAsync(key, value);
         public ValueTask<long> DelIfEqualsAsync(string key, object value, string dependentKey, object dependentValue) =>
             inner.DelIfEqualsAsync(key, value, dependentKey, dependentValue);

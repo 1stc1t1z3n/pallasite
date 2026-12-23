@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -435,8 +436,12 @@ public class MigrateTests(TestDatabases databases)
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(before, ct);
         var seller = Guid.NewGuid();
-        db.MarketBalances.Add(new MarketBalance { AccountId = seller, Yang = 5_000_000_000, UpdatedAt = DateTime.UtcNow });
-        await db.SaveChangesAsync(ct);
+        // by SQL: the model has columns (the staff hold) that this old schema does not have yet
+        var q = provider == DatabaseProvider.MYSQL ? "`" : "\"";
+#pragma warning disable EF1003 // only the quote character differs by provider; the values are parameters
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO " + q + "MarketBalances" + q + " (" + q + "AccountId" + q + ", " + q + "Yang" + q + ", " + q + "UpdatedAt" + q + ") VALUES ({0}, {1}, {2})", [seller, 5_000_000_000, DateTime.UtcNow], ct);
+#pragma warning restore EF1003
         db.ChangeTracker.Clear();
 
         await migrator.MigrateAsync(null, ct);
@@ -448,6 +453,69 @@ public class MigrateTests(TestDatabases databases)
 
         await migrator.MigrateAsync(before, ct);
         Assert.Equal(5_000_000_000, await db.MarketBalances.Where(x => x.AccountId == seller).Select(x => x.Yang).SingleAsync(ct));
+    }
+
+    /// <summary>The notice flag of the box (ME4) goes and comes back on each provider, with the listings kept</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task MarketLimits_UpAndDown_KeepTheListingsAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddMarketLimits", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(null, ct);
+        db.MarketListings.Add(new MarketListing
+        {
+            ItemId = Guid.NewGuid(), Vnum = 1, Count = 1, Price = 100, SellerAccountId = Guid.NewGuid(), SellerName = "S", State = MarketState.Box,
+            EndsAt = DateTime.UtcNow, VisibleAt = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, Announced = true,
+        });
+        db.MarketBalances.Add(new MarketBalance { AccountId = Guid.NewGuid(), Yang = 5, UpdatedAt = DateTime.UtcNow, Frozen = true, HeldBy = Guid.NewGuid(), HeldAt = DateTime.UtcNow, HeldReason = "r" });
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
+
+        await migrator.MigrateAsync(before, ct);
+        await migrator.MigrateAsync(null, ct);
+
+        Assert.Equal(1, await db.MarketListings.CountAsync(ct));
+        Assert.Equal(1, await db.MarketBalances.CountAsync(ct));
+    }
+
+    /// <summary>The columns of the horse go and come back on each provider, with the player kept; a horse written before the way back is gone, as a column is</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task PlayerHorse_UpAndDown_KeepThePlayersAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddPlayerHorse", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(null, ct);
+        var players = await db.Players.CountAsync(ct);
+        await db.Players.ExecuteUpdateAsync(x => x.SetProperty(p => p.HorseLevel, (byte)7).SetProperty(p => p.HorseHealth, 10), ct);
+
+        await migrator.MigrateAsync(before, ct);
+        await migrator.MigrateAsync(null, ct);
+
+        Assert.Equal(players, await db.Players.CountAsync(ct));
+        Assert.All(await db.Players.Select(p => p.HorseLevel).ToListAsync(ct), level => Assert.Equal(0, level));
+
+        // the way down rebuilt the table on SQLite once and lost the index of the names: it must be there, and refuse a name that differs in case
+        var first = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
+        var twin = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
+        twin.Id = first.Id + 1000;
+        twin.Slot = (byte)(first.Slot + 1); // another slot of the account: only the name may be refused
+        twin.Name = string.Equals(first.Name, first.Name.ToUpperInvariant(), StringComparison.Ordinal) ? first.Name.ToLowerInvariant() : first.Name.ToUpperInvariant();
+        db.ChangeTracker.Clear();
+        db.Players.Add(twin);
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        Assert.True(UniqueNames.Violates(refused, UniqueNames.PLAYER_INDEX));
     }
 
     [Theory]
@@ -470,6 +538,111 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(removed, await db.RevokeSeedOperatorOutsideDevelopmentAsync(ct));
         Assert.Equal(1 - removed, await seedGrant.CountAsync(ct));
         Assert.Equal(0, await db.RevokeSeedOperatorOutsideDevelopmentAsync(ct)); // idempotent
+    }
+
+    /// <summary>
+    /// The slot joins a database with characters: those of an account are numbered by id, as they were shown, and the
+    /// migration goes down and up again. The unique index of the names (written by hand, lost if SQLite rebuilds the
+    /// table) is there after each step, and the slot's index refuses a second character in a slot
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task CharacterSlots_NumbersTheCharactersByAccount_UpAndDown_KeepsTheNameIndexAsync(DatabaseProvider provider)
+    {
+        var before = provider switch
+        {
+            DatabaseProvider.SQLITE => "20261223085233_AddPlayerHorse",
+            DatabaseProvider.MYSQL => "20261223085400_AddPlayerHorse",
+            _ => "20261223085306_AddPlayerHorse",
+        };
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+
+        // two more characters of the seeded one's account and two of another account with ids in between, copies of it (every column but
+        // the slot and the shape, which are not there yet)
+        var sql = db.GetService<ISqlGenerationHelper>();
+        var type = db.Model.FindEntityType(typeof(Player))!;
+        var table = sql.DelimitIdentifier(type.GetTableName()!);
+        string Column(string property) => sql.DelimitIdentifier(type.FindProperty(property)!.GetColumnName());
+        var columns = type.GetProperties().Where(p => p.Name is not (nameof(Player.Slot) or nameof(Player.Shape))).Select(p => p.Name).ToArray();
+        const string other = "'0000000b-0000-0000-0000-0000000000b2'";
+        foreach (var (id, name, account) in new[] { (7, "Sete", (string?)null), (3, "Tres", null), (2, "Dois", other), (5, "Cinco", other) })
+        {
+            var values = columns.Select(c => c switch
+            {
+                nameof(Player.Id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                nameof(Player.Name) => $"'{name}'",
+                nameof(Player.AccountId) when account is not null => account,
+                _ => Column(c),
+            });
+            var insert = $"INSERT INTO {table} ({string.Join(", ", columns.Select(Column))}) SELECT {string.Join(", ", values)} FROM {table} WHERE {Column(nameof(Player.Id))} = 1";
+            await db.Database.ExecuteSqlRawAsync(insert, ct);
+        }
+
+        // the second chose the other shape at its create and wears no armour: the body column holds the shape
+        await db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.BodyPart, 1u), ct);
+
+        async Task SlotsAndIndexesAsync()
+        {
+            var slots = await db.Players.AsNoTracking().OrderBy(x => x.Id).Select(x => new { x.Id, x.Slot }).ToListAsync(ct);
+            Assert.Equal([(1u, (byte)0), (2u, (byte)0), (3u, (byte)1), (5u, (byte)1), (7u, (byte)2)], slots.Select(x => (x.Id, x.Slot)));
+            var shapes = await db.Players.AsNoTracking().OrderBy(x => x.Id).Select(x => x.Shape).ToListAsync(ct);
+            Assert.Equal([(byte)0, (byte)0, (byte)1, (byte)0, (byte)0], shapes);
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, "ADMIN"), ct));
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.Slot, (byte)0), ct));
+        }
+
+        await migrator.MigrateAsync(null, ct);
+        await SlotsAndIndexesAsync();
+
+        await migrator.MigrateAsync(before, ct);
+        var rename = $"UPDATE {table} SET {Column(nameof(Player.Name))} = 'ADMIN' WHERE {Column(nameof(Player.Id))} = 3";
+        await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(rename, ct)); // the name index came back down
+        await migrator.MigrateAsync(null, ct);
+        await SlotsAndIndexesAsync();
+    }
+
+    /// <summary>
+    /// QM-09: the table of the server's flags comes with a database that has data, takes rows and goes down again without touching
+    /// the rest (rollback plan: <c>Down</c> drops only this table, so a release that does not know it runs on the database as it was)
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task GameFlags_TakeRows_UpAndDown_KeepTheRestAsync(DatabaseProvider provider)
+    {
+        var before = provider switch
+        {
+            DatabaseProvider.SQLITE => "20261223115014_CharacterSlots",
+            DatabaseProvider.MYSQL => "20261223115030_CharacterSlots",
+            _ => "20261223115045_CharacterSlots",
+        };
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.GameFlags.Add(new GameFlag { Name = "sino_tocado_1", Value = 3_000_000_000 });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(3_000_000_000, await db.GameFlags.AsNoTracking().Select(x => x.Value).SingleAsync(ct));
+
+        db.ChangeTracker.Clear();
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await Assert.ThrowsAnyAsync<Exception>(() => db.GameFlags.CountAsync(ct)); // the table is gone
+
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.GameFlags.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
     }
 
     private static async Task ExecuteMigrateAsync(DatabaseProvider provider, string connectionString)

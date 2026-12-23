@@ -51,7 +51,7 @@ public sealed class FirstReloginTests
     public async Task TwoPeopleTakingTurns_IsNotALoopOfLoadsAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer();
+        await using var server = new TestServer { Hosting = (mode, o) => { if (mode == HostingOptions.MODE_AUTH) o.LoginTakeOverWait = TimeSpan.FromSeconds(1); } };
         await server.InitializeAsync();
         var (one, _) = await server.EnterGameAsync("partilha", "Partilha", ct);
         await using var _ = one;

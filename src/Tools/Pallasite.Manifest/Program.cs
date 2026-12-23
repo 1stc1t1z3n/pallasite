@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Pallasite.Networking.Cipher;
 using Pallasite.Networking.Manifest;
+using Pallasite.Release;
 
 namespace Pallasite.ManifestTool;
 
@@ -11,6 +12,7 @@ public static class Program
         pallasite-manifest keygen <private-file> <public-file>
         pallasite-manifest pubkey <private-key-file>        (prints the "keys" entry for realms.json)
         pallasite-manifest create <folder> --version N --valid-days D --out manifest.json [--realms realms.json] [--next-key public-file]   (--valid-days up to 14)
+        pallasite-manifest pack <folder> --out <release-folder> --version N --valid-days D [--previous <release-folder>] [--average 65536] [--issued-at <ISO date>] [--realms realms.json] [--next-key public-file]
         pallasite-manifest sign <manifest> --key <private-file> [--out manifest.json.sig]
         pallasite-manifest verify <manifest> --key <public-file> [--key <public-file>] [--sig file] [--folder dir] [--last-seen N]
         """;
@@ -33,6 +35,7 @@ public static class Program
             {
                 case "keygen": return KeyGen(positional, output);
                 case "pubkey": return PubKey(positional, output);
+                case "pack": return Pack(positional, options, output);
                 case "create": return Create(positional, options, output, error);
                 case "sign": return Sign(positional, options, output);
                 case "verify": return Verify(positional, options, output, error);
@@ -152,6 +155,8 @@ public static class Program
             files.Add(new ManifestFile(relative, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length));
         }
 
+        // one file on Windows, two on Linux: such a manifest could not be installed everywhere
+        ReleasePacker.RefuseCaseCollisions(files.Select(f => f.Path));
         var realms = o.ContainsKey("realms")
             ? JsonSerializer.Deserialize<List<ManifestRealm>>(File.ReadAllBytes(One(o, "realms")), Web)
               ?? throw new ArgumentException("Empty realms file")
@@ -161,6 +166,29 @@ public static class Program
             o.ContainsKey("next-key") ? File.ReadAllText(One(o, "next-key")).Trim() : null);
         File.WriteAllBytes(outFile, ManifestSigning.Serialize(manifest));
         output.WriteLine($"{files.Count} files, version {manifest.Version}, valid until {manifest.ExpiresAt:O}");
+        return 0;
+    }
+
+    private static int Pack(List<string> p, Dictionary<string, List<string>> o, TextWriter output)
+    {
+        if (p.Count != 1) throw new ArgumentException("pack needs the folder");
+        if (!long.TryParse(One(o, "version"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var version) || version < 1)
+            throw new ArgumentException("--version must be a whole number from 1");
+        if (!double.TryParse(One(o, "valid-days"), System.Globalization.CultureInfo.InvariantCulture, out var days) || !(days > 0 && days <= ManifestSigning.MaxValidity.TotalDays))
+            throw new ArgumentException($"--valid-days must be above 0 and up to {ManifestSigning.MaxValidity.TotalDays}");
+        var average = o.ContainsKey("average") ? int.Parse(One(o, "average"), System.Globalization.CultureInfo.InvariantCulture) : 64 * 1024;
+        DateTimeOffset? issued = o.ContainsKey("issued-at")
+            ? DateTimeOffset.Parse(One(o, "issued-at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal)
+            : null;
+        var realms = o.ContainsKey("realms")
+            ? JsonSerializer.Deserialize<List<ManifestRealm>>(File.ReadAllBytes(One(o, "realms")), Web) ?? throw new ArgumentException("Empty realms file")
+            : [];
+        var nextKey = o.ContainsKey("next-key") ? File.ReadAllText(One(o, "next-key")).Trim() : null;
+        var previous = o.ContainsKey("previous") ? One(o, "previous") : null;
+        var r = ReleasePacker.Pack(p[0], One(o, "out"),
+            new PackOptions(version, TimeSpan.FromDays(days), average, issued, realms, nextKey), previous);
+        output.WriteLine($"{r.Files} files, {r.Chunks} chunks ({r.NewChunks} new) in {r.NewPacks} new packs, {r.NewPackBytes} bytes of packs, index {r.IndexBytes} bytes. " +
+                         "Now sign manifest.json with `sign`, then upload packs, index, manifest.json and manifest.json.sig, in that order");
         return 0;
     }
 
@@ -226,6 +254,9 @@ public static class Program
                 foreach (var f in m.Files)
                 {
                     var path = f.Resolve(root);
+                    // a source folder does not hold the index that `pack` made: it is in the release folder, beside the manifest
+                    if (f.Path == ReleaseIndex.ManifestFilePath && !File.Exists(path))
+                        path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(p[0]))!, "index", f.Sha256 + ".idx");
                     if (!File.Exists(path) || !f.Matches(File.ReadAllBytes(path)))
                     {
                         error.WriteLine("Does not match the manifest: " + f.Path);

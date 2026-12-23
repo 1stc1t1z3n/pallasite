@@ -1,4 +1,5 @@
 using CommandLine;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.Game.World.Entities;
@@ -24,6 +25,18 @@ public class StatValCommand : ICommandHandler<StatValCommandOptions>
         ["iq"] = EPoint.IQ,
     };
 
+    /// <summary>
+    /// The status points the player has put in a stat: the base, without the strength and dexterity of worn items and food
+    /// (<c>GetPoint</c> has them) and without a horse's. The commands decide about points spent with this
+    /// </summary>
+    internal static uint OwnStat(PlayerData data, EPoint point) => point switch
+    {
+        EPoint.ST => data.St,
+        EPoint.HT => data.Ht,
+        EPoint.DX => data.Dx,
+        _ => data.Iq,
+    };
+
     public Task ExecuteAsync(CommandContext<StatValCommandOptions> context)
     {
         if (!StatMap.TryGetValue(context.Arguments.StatName, out var point) || context.Arguments.Count <= 0)
@@ -40,7 +53,7 @@ public class StatValCommand : ICommandHandler<StatValCommandOptions>
         if (available == 0)
             return Task.CompletedTask;
 
-        var current = context.Player.GetPoint(point);
+        var current = OwnStat(context.Player.Player, point); // the points spent, not what he wears or eats
         if (current >= StatMax)
             return Task.CompletedTask;
 

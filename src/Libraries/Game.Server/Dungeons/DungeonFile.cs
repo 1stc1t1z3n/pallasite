@@ -1,0 +1,138 @@
+using Pallasite.API;
+using Pallasite.API.Packets;
+using Pallasite.Networking;
+using System.Collections.Immutable;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Pallasite.Game.Content;
+
+namespace Pallasite.Game.Dungeons;
+
+/// <summary>
+/// A dungeon, as <c>dungeons/&lt;id&gt;.json</c> says it (docs/design/instances.md section 5). This step knows the way in, the way out and the
+/// longest life of the copy; the phases come with DG-05. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map.
+/// </summary>
+internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
+    int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
+    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true)
+{
+    public const int MaxPhases = 30;
+    public const int MaxMonstersAtOnce = 60;
+    public const int MaxRestSeconds = 600;
+
+    /// <summary>The phases, empty when the file has none (a dungeon of one open room: it ends by the clock)</summary>
+    public IReadOnlyList<DungeonPhase> PhaseList => Phases ?? [];
+
+    /// <summary>The map where the guard stands and the party gathers: <c>entry.map</c>, else the map that is copied</summary>
+    public string GuardMap => Entry.Map ?? Map;
+
+    /// <summary>The name the party reads when it is asked to go in, in the language of each; the id when the file has none</summary>
+    public string NameIn(Language language) => Name?.For(language) ?? Id;
+
+    /// <summary>The name stands in the question to the party: a short one</summary>
+    public const int NameMaxLength = 40;
+
+    public const int MaxTimeLimitSeconds = 6 * 3600;
+
+    /// <summary>The seconds before the end at which the players are told (and a half of the whole, when the whole is shorter)</summary>
+    public const int WarnSeconds = 60;
+
+    private static readonly Regex IdPattern = new("^[a-z0-9_.]{1,28}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    /// <summary>
+    /// Reads and checks one file and adds every fault to <paramref name="report"/> (<see cref="ContentReport"/>: the JSON of <c>--check-dungeons</c>). Null when
+    /// the file cannot be used; a file with <c>enabled: false</c> is checked in full all the same (its prize and its exit are still used), and the caller keeps it off
+    /// </summary>
+    public static DungeonFile? Read(string fileName, string json, DungeonLimits limits, ContentReport report)
+    {
+        var node = ContentFiles.Parse(fileName, json, report);
+        if (node is null) return null;
+        var before = report.Faults.Count;
+        ContentShape.Strip(node, typeof(DungeonFile), fileName, report);
+        DungeonFile? file;
+        try
+        {
+            file = node.Deserialize<DungeonFile>(Options);
+        }
+        catch (JsonException e)
+        {
+            report.Error(fileName, Pointer(e.Path), ContentCodes.BadValue, "a value is of the wrong kind or missing");
+            return null;
+        }
+
+        if (file is null)
+        {
+            report.Error(fileName, "", ContentCodes.MissingField, "the file is empty");
+            return null;
+        }
+
+        file.Check(fileName, limits, report);
+        return report.Faults.Count > before && report.Of(fileName).Any(f => f.Severity == ContentFault.Error) ? null : file;
+    }
+
+    private static string Pointer(string? path) => (path ?? "$").Replace("$", "", StringComparison.Ordinal).Replace('.', '/').Replace("[", "/", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
+
+    /// <summary>For the tests and the callers that want the first fault as an exception: the whole file is read and the first error stops it (<see cref="FatalLoadException"/>)</summary>
+    public static DungeonFile Parse(string fileName, string json)
+    {
+        var report = new ContentReport();
+        var file = Read(fileName, json, new DungeonLimits(), report);
+        if (report.Faults.FirstOrDefault(f => f.Severity == ContentFault.Error) is { } fault)
+            throw new FatalLoadException($"dungeons/{fileName}{(fault.Pointer.Length > 0 ? " " + fault.Pointer : "")}: {fault.Message}");
+        return file ?? throw new FatalLoadException($"dungeons/{fileName}: the file is empty");
+    }
+
+    private void Check(string fileName, DungeonLimits limits, ContentReport report)
+    {
+        void Fail(string pointer, string why, string code = ContentCodes.BadValue) => report.Error(fileName, pointer, code, why);
+        if (Id is null || !IdPattern.IsMatch(Id)) Fail("/id", "id is lower case letters, digits, _ or ., up to 28 characters");
+        if (string.IsNullOrWhiteSpace(Map)) Fail("/map", "map is missing", ContentCodes.MissingField);
+        if (Entry is null) Fail("/entry", "entry is missing", ContentCodes.MissingField);
+        if (Exit is null) Fail("/exit", "exit is missing", ContentCodes.MissingField);
+        if (Exit is not null && string.IsNullOrWhiteSpace(Exit.Map)) Fail("/exit/map", "exit.map is missing", ContentCodes.MissingField);
+        if (Entry is not null)
+        {
+            if (Entry.Map is { } guardMap && string.IsNullOrWhiteSpace(guardMap)) Fail("/entry/map", "entry.map is empty: leave it out to stand on map");
+            if (Entry.Npc == 0) Fail("/entry/npc", "entry.npc is the vnum of the guard");
+            if (Entry.MinLevel is < 1 or > 250 || Entry.MaxLevel is < 1 or > 250 || Entry.MinLevel > Entry.MaxLevel)
+                Fail("/entry", "entry.minLevel and maxLevel are 1 to 250, the first not above the second");
+            if (Entry.MinPlayers is < 1 or > 8 || Entry.MaxPlayers is < 1 or > 8 || Entry.MinPlayers > Entry.MaxPlayers)
+                Fail("/entry", "entry.minPlayers and maxPlayers are 1 to 8, the first not above the second");
+            if (Entry.X < 0 || Entry.Y < 0 || (Exit?.X ?? 0) < 0 || (Exit?.Y ?? 0) < 0) Fail("/entry", "a coordinate is not negative");
+        }
+
+        if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
+            Fail("/timeLimitSeconds", $"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
+        if (Id is not null && Id.Length != Id.Trim().Length) Fail("/id", "id has spaces");
+        if (Deaths is < 0 or > 50) Fail("/deaths", "deaths is 0 (no limit) to 50 for each character");
+        if (ExperiencePercent is < 1 or > 1000) Fail("/experiencePercent", "experiencePercent is 1 to 1000");
+        if (DeathLossPercent is < 0 or > 100) Fail("/deathLossPercent", "deathLossPercent is 0 to 100");
+        if (Name?.Why(NameMaxLength) is { } nameWhy) Fail("/name", $"name: {nameWhy}");
+        if (SayWon?.Why() is { } wonWhy) Fail("/sayWon", $"sayWon: {wonWhy}");
+        if (SayLost?.Why() is { } lostWhy) Fail("/sayLost", $"sayLost: {lostWhy}");
+        if (Prize?.Why() is { } prizeWhy) Fail("/prize", prizeWhy);
+        else if (Prize is not null) limits.Check(Prize, fileName, report);
+        if (Prize is not null && PhaseList.Count == 0) Fail("/prize", "a dungeon with a prize has phases: with none nothing ever wins it");
+        if (PhaseList.Count > MaxPhases) Fail("/phases", $"at most {MaxPhases} phases", ContentCodes.OverLimit);
+        for (var i = 0; i < PhaseList.Count; i++)
+        {
+            if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
+            if (phase.Why() is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+        }
+    }
+}
+
+/// <summary>The guard and who may pass; X and Y are where they land on <c>map</c>. <c>Map</c> is where the guard stands: the map of the dungeon when not said</summary>
+internal sealed record DungeonEntry(uint Npc, int MinLevel, int MaxLevel, int MinPlayers, int MaxPlayers, int X, int Y, string? Map = null);
+
+internal sealed record DungeonExit(string Map, int X, int Y);

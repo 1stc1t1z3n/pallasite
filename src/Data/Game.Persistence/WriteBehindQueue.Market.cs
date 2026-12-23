@@ -40,7 +40,7 @@ public sealed partial class WriteBehindQueue
     /// Queues a new listing (its <c>Number</c> is given by the database, and is read back by the item id once the unit is
     /// committed). The row must carry the item's columns; the caller deletes the item's row in the bag in the same unit.
     /// </summary>
-    public void InsertMarketListing(uint playerId, MarketListing row, PlayerSession? session = null)
+    public void InsertMarketListing(uint playerId, MarketListing row, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(row);
         Enqueue(new Op(default, null, null, null, null, new MarketInsertOp(playerId, row, WriterOf(playerId, session),
@@ -53,7 +53,7 @@ public sealed partial class WriteBehindQueue
     /// if somebody else holds the listing, and the expectation is what refuses the unit.
     /// </summary>
     public void SealMarketListing(uint playerId, MarketListing listing, Guid holder, MarketSeal seal,
-        Guid ownerAccountId = default, MarketBoxReason reason = MarketBoxReason.None, PlayerSession? session = null)
+        PlayerSession? session, Guid ownerAccountId = default, MarketBoxReason reason = MarketBoxReason.None)
     {
         ArgumentNullException.ThrowIfNull(listing);
         Enqueue(new Op(default, null, null, null, null, new MarketSealOp(playerId, listing.Number, holder, listing.ItemId,
@@ -61,12 +61,12 @@ public sealed partial class WriteBehindQueue
     }
 
     /// <summary>The unit is refused whole, with a <see cref="StorageConflictException"/>, if the listing is no longer held by <paramref name="holder"/></summary>
-    public void ExpectMarketHold(uint playerId, uint number, Guid holder, PlayerSession? session = null) =>
+    public void ExpectMarketHold(uint playerId, uint number, Guid holder, PlayerSession? session) =>
         Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
             WriterOf(playerId, session), new MarketHold(number, holder))));
 
     /// <summary>Adds yang to the box of an account (never written whole: two processes add to the same number)</summary>
-    public void AddMarketBalance(uint playerId, Guid accountId, long yang, PlayerSession? session = null)
+    public void AddMarketBalance(uint playerId, Guid accountId, long yang, PlayerSession? session)
     {
         if (yang <= 0) throw new ArgumentOutOfRangeException(nameof(yang));
         Enqueue(new Op(default, null, null, null, null, new MarketBalanceOp(playerId, accountId, yang,
@@ -77,12 +77,12 @@ public sealed partial class WriteBehindQueue
     /// The seal of a collection: the unit deletes the take <paramref name="takeId"/> (the delete is the check) and is refused whole,
     /// with a <see cref="StorageConflictException"/>, if the take already went back to the balance.
     /// </summary>
-    public void SealMarketTake(uint playerId, Guid takeId, PlayerSession? session = null) =>
+    public void SealMarketTake(uint playerId, Guid takeId, PlayerSession? session) =>
         Enqueue(new Op(default, null, null, null, null, new StorageExpectOp(playerId, default, [], [], [], [],
             WriterOf(playerId, session), null, new MarketTake(takeId))));
 
     /// <summary>The row of a sale (see <see cref="MarketSale"/>), written in the unit that moves the item and the yang</summary>
-    public void RecordMarketSale(uint playerId, MarketSale sale, PlayerSession? session = null)
+    public void RecordMarketSale(uint playerId, MarketSale sale, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(sale);
         Enqueue(new Op(default, null, null, null, null, new MarketSaleOp(playerId, sale, WriterOf(playerId, session))));

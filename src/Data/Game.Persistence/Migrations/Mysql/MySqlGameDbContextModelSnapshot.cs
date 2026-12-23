@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222205554_AddPlayerScores";
+    public override string LastMigrationId => "20261223155358_GameFlags";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -135,6 +135,20 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("DeletedPlayers");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.GameFlag", b =>
+            {
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)");
+
+                b.Property<long>("Value")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Name");
+
+                b.ToTable("GameFlags");
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.GmCommandLogEntry", b =>
@@ -622,6 +636,19 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("char(36)");
 
+                b.Property<bool>("Frozen")
+                    .HasColumnType("tinyint(1)");
+
+                b.Property<DateTime?>("HeldAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<Guid?>("HeldBy")
+                    .HasColumnType("char(36)");
+
+                b.Property<string>("HeldReason")
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)");
+
                 b.Property<DateTime>("UpdatedAt")
                     .HasColumnType("datetime(6)");
 
@@ -640,6 +667,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int unsigned");
 
                 MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(number);
+
+                b.Property<bool>("Announced")
+                    .HasColumnType("tinyint(1)");
 
                 b.Property<byte>("AttrType0")
                     .HasColumnType("tinyint unsigned");
@@ -974,6 +1004,34 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Health")
                     .HasColumnType("bigint");
 
+                b.Property<int>("HorseHealth")
+                    .HasColumnType("int");
+
+                b.Property<byte>("HorseLevel")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<string>("HorseName")
+                    .HasMaxLength(24)
+                    .HasColumnType("varchar(24)");
+
+                b.Property<DateTime?>("HorseNameUntil")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<int>("HorseOutMs")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HorseOutSince")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<int>("HorseStamina")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HorseStaminaAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime?>("HorseTestDay")
+                    .HasColumnType("datetime(6)");
+
                 b.Property<byte>("Ht")
                     .HasColumnType("tinyint unsigned");
 
@@ -1015,7 +1073,13 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("SessionNumber")
                     .HasColumnType("bigint");
 
+                b.Property<byte>("Shape")
+                    .HasColumnType("tinyint unsigned");
+
                 b.Property<byte>("SkillGroup")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<byte>("Slot")
                     .HasColumnType("tinyint unsigned");
 
                 b.Property<byte>("St")
@@ -1035,6 +1099,10 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("GuildId");
+
+                b.HasIndex("AccountId", "Slot")
+                    .IsUnique()
+                    .HasDatabaseName("IX_Players_AccountId_Slot");
 
                 b.HasIndex("Level", "Experience", "Id")
                     .IsDescending(true, true, false);
@@ -1060,6 +1128,10 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                         GrandMasterNextReadTime = 0,
                         HairPart = 0u,
                         Health = 99999L,
+                        HorseHealth = 0,
+                        HorseLevel = (byte)0,
+                        HorseOutMs = 0,
+                        HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
                         Level = (byte)99,
@@ -1073,7 +1145,9 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                         RandomSp = 1960u,
                         SashPart = 0u,
                         SessionNumber = 0L,
+                        Shape = (byte)0,
                         SkillGroup = (byte)1,
+                        Slot = (byte)0,
                         St = (byte)99,
                         Stamina = 0L,
                         StatResetCount = 0u,

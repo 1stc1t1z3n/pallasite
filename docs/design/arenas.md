@@ -1,4 +1,4 @@
-# Arenas: one against one and two against two (AR-01 to AR-08)
+﻿# Arenas: one against one and two against two (AR-01 to AR-08)
 
 Author: `tech-lead`, 22 Dec 2026. State: **approved** (22 Dec 2026). It stands on the copies of maps of [instances.md](instances.md) and on the split of
 the study `docs/plan/features-study.md`: the fight is in the core, the queue and the rankings are a feature ([ADR-008](../plan/ADR-008-features-as-modules.md)).
@@ -65,19 +65,22 @@ missing the match ends there: the team that came wins, and the other loses point
 | Before each round | everybody stands up, is put at the start point of his team (as when changing floor in a dungeon), full life and SP, and what the opponents put on him goes (poison, slow, fire). **Waits of skills go on**, so nobody saves everything for one round. 10 seconds, counted in the chat; hits do not count |
 | A player dies | he lies there until the round ends. Both restarts are refused with a text |
 | A whole team is dead | the other wins the round. Both in the same tick: nobody does |
-| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. Equal: nobody |
+| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. The maximum is each one's at the start of the round and it stays in the sum if he leaves (who left has no life): leaving does not raise the percent of the team. Equal: nobody |
 | Three rounds and nobody has two | who has more wins; with the same, a draw |
 
 ### Left
 
 | How | What happens |
 |---|---|
-| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**; his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
+| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**, and **it counts as a loss for the scores** (the one who leaves loses, however the match ended); his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
 | The party ends, or changes | nothing: the teams are by character |
 | The match ends | 15 seconds to read the result, then all are warped to the exit, standing up |
 
 *Why there is no coming back.* A character that enters the game has full life (`PlayerEntity.LoadAsync`): the 3 minutes of the dungeon would be a free
 heal in the middle of a fight, and would let a loser stop the clock.
+
+### Longest life and the one end
+A match has a **longest life** (waiting, three rounds with their countdowns, the result and 30 seconds more): then it is closed, whatever the state. There is **one end** (`MatchManager.Close`) and every way out ends in it: the result goes out if it did not, everybody is freed and the match leaves the registry, even if a call of the host fails. The server stopping closes all of them, with no winner.
 
 ### Ended
 The result goes out **once**, on the tick where it is known, as the event `MatchEnded` (number, teams, winner or none, rounds, who left). It does not
@@ -101,7 +104,7 @@ If the feature is gone or fails, the match runs to its end and everybody goes ho
 | `PlayerEntity.Damage` asks the duel and then the guild war what a death was | asks the match first: no murder, no war point, no alignment |
 | Healing and buffs go to anybody of the same kingdom near (`PlayerEntity.Skills`) | in a match, to the own team only. Without this one heals the opponent by mistake |
 | The two restarts (`RestartHereCommand`, `RestartTownCommand`) | refused in a match |
-| `ItemUseHandler` | potions of life and SP refused, with a text (section 8). Equipment and everything else as today |
+| `ItemUseHandler` | in the countdown and the round, **nothing is used**: potions, effect items, speed potions, books, boxes are refused with a text. The fighters bring their equipment; wearing and taking off is as today |
 | `/pvp`, trade, shop, storage, market, mount, dropping an item or yang | refused in a match. **Dropping matters:** what is on the ground of a copy goes when it closes |
 | The client only lets one hit a player of his kingdom in a duel | each opponent is announced with the packet of the duel (`Pvp`, mode of the fight) when a round begins, and taken back at the end. Only to those inside |
 
@@ -124,6 +127,14 @@ One queue. The size (one or two) is what the player asked for; the two sizes nev
    two rankings cannot be compared, and a level 50 should not lose any against a 99.
 4. The same two do not meet again within 10 minutes if there is anybody else.
 
+### Hours, busy players and the limit (decided with the queue)
+- **Hours** (the owner's): the arena is open **21:00 to 23:30 every day, and Saturday and Sunday 14:00 to 19:00** (`Features:arena:Windows`, in the zone of the players). Outside them, entering is refused with the next opening. When a window closes, those waiting leave the queue with a text; calls and matches already running finish.
+- **One who is in the queue and walks into a dungeon, a war, a trade or a shop** is *skipped* while the core's check (`IArenaMatches.WhyNot`: dead, in a match, a trade, shop or dialog open, in a duel, a hit in the last 10 seconds, in a place in another copy, in a running guild war) refuses him, and **leaves the queue after 30 seconds** of it, told why (`BusySeconds`). One who goes offline leaves at once, with no wait. A call is checked again by the core when the match starts, in one step.
+- **Lengths of time use the monotonic clock**; the wall clock is read only for the hour of the day, so a clock that jumps changes no wait and no call.
+- **Who meets whom:** two characters of one account, or of one party who queue alone, are never opponents. The queue holds at most 200 players. An opponent is shown only as class and level; the name appears when the match begins.
+- **A "no", `/arena leave`, a logout or the character screen while a call is open** are all a refusal: the call goes with the entry, and the wait of `RefuseMinutes` is the account's, not the character's.
+- **A start that cannot happen now** (no free copy, or the core's answer is "not available") keeps everybody in the queue and tries again 10 seconds later.
+
 ## 5. Points and rankings
 
 **Four lists:** two ranges of level, each with one against one and two against two. Everybody starts at 1000 in each. Who goes from 74 to 75 starts the other list at
@@ -135,6 +146,37 @@ One queue. The size (one or two) is what the player asked for; the two sizes nev
 - **Arranged matches:** nobody chooses the opponent, which is most of the protection. The third match in a day between the same two, and the ones after it, moves no points.
 - **To be listed:** 10 matches in that list. The list has 100 names, is read at most every 30 seconds for everybody, and leaves out the banned and the staff, as `GET /rankings/level` does: `TopAsync` does it in the core, because a feature does not know who is banned.
 - `/arena top` shows the first ten, `/arena me` one's own points.
+
+### The numbers of the first season (a season may change them)
+
+Everything here is off until `Features:arena:Season:Open` is true: the matches run, nothing is counted, and `/arena top` and `/arena me` say so.
+
+| What | Value |
+|---|---|
+| Start, K | 1000 in each list; K 32 (16 between equals), the formula of chess, rounded to the nearest |
+| Draw, forfeit | a draw is half a win; a forfeit (give-up, logout, the time runs out) is a defeat at the normal formula and a win for the other |
+| Left before the first round (or never came) | nothing moves and nothing counts; who left cannot queue for 5 minutes (`LeaveWaitMinutes`), 10 the second time on the same evening, and so on up to an hour; the others go back to the **head** of the queue |
+| The same opponents, per day | 1st match 100 %, 2nd 50 %, 3rd and after 0 (and they do not count towards the ten). Per pair of **accounts** across the teams, also in two against two, so changing the partner does not help. The day changes at 06:00 (arena time zone), as for the dungeons. Kept in memory: a restart forgets the day's counts |
+| A match that counts half | the **points** go by half, the win does not: it is a whole win (and a whole defeat, and a whole match for the ten) |
+| The points are written | in one write for the match, which a stopping server waits for (up to 15 s); a match that ends as the server stops is aborted and counts for nothing |
+| Stalling | a round that runs out of time goes to the team with more life, and to nobody if it is equal; one player cannot turn a lost series into a draw by waiting: a draw needs a round to each and then both to stand still in the third |
+| Counted once | by the number of the match; a match that was aborted (server stopping, a failure) counts for nothing; a match of the other ranking moves no points |
+| Listed | from 10 matches in that list (`MatchesToBeListed`); the list is read at most every 30 s |
+| Lists | `points`, `wins`, `losses` and `matches` (draws count as matches, so a fourth list), each `-50-1`, `-50-2`, `-75-1`, `-75-2` |
+
+**Ranks** (the number goes to the client, which has the emblems; configurable: `Features:arena:Season:Ranks`, a list of `From`, `Pt`, `En`):
+
+| Number | Pt | En | From |
+|---|---|---|---|
+| 0 | Por provar | Unproven | fewer than 10 matches in that list |
+| 1 | Recruta | Recruit | below 1000 |
+| 2 | Soldado | Soldier | 1000 |
+| 3 | Veterano | Veteran | 1150 |
+| 4 | Capitão | Captain | 1300 |
+| 5 | Campeão | Champion | 1450 |
+| 6 | Lenda | Legend | 1600 |
+
+The rank of a character is read with `/arena me`; no packet carries the number to the client yet (it needs the protocol engineer).
 
 ### Where the points live
 The study proposed to keep them with the player, as the flags of a quest. **That does not work here:** who leaves in the middle has to lose, and by then he is not in
@@ -280,7 +322,7 @@ seasons, prizes (they need the operation "spend and give" of the study), several
 
 | | Default | Why |
 |---|---|---|
-| Potions of life and SP | none in a match. Effects already on when entering (dews, blessings) stay | with them, a fight between equals is of who has more potions |
+| Items used | none in a countdown or a round (owner's rule: own equipment, nothing drunk or used). Effects already on when entering stay | with them, a fight between equals is of who has more potions |
 | Rounds | the best of three; 1:30 each for one against one, 2:30 for two against two | the window the owner has seen and liked |
 | The other range of level | accepted after 90 seconds, and that match moves no points | with few players nobody waits for ever |
 | To win | the place in the ranking, nothing else | a prize can come later |

@@ -40,10 +40,16 @@ public class PhaseSelectCommand : ICommandHandler
         var charactersFromCacheOrDb = await playerManager.GetPlayersAsync(context.Player.Connection.AccountId.Value);
         foreach (var player in charactersFromCacheOrDb)
         {
+            var slot = (int)player.Slot;
+            if (slot >= characters.CharacterList.Length)
+            {
+                // from before the slots were kept: the login logged it already
+                continue;
+            }
+
             var host = _world.GetMapHost(player.PositionX, player.PositionY);
             var guild = await guildManager.GetGuildForPlayerAsync(player.Id);
 
-            var slot = (int)player.Slot;
             characters.CharacterList[slot] = player.ToCharacter();
             characters.CharacterList[slot].Ip = BitConverter.ToInt32(host.Ip.GetAddressBytes());
             characters.CharacterList[slot].Port = host.Port;

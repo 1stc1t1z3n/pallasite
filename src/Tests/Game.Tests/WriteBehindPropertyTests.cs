@@ -77,7 +77,8 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
     private const uint CHANGE_BONUS = 71084, ADD_BONUS = 71085; // the bonus items (F2-17), the same
     private const uint BOOK = 50401; // a Leadership skill book, sold by 5 at 50, never sold back
     private const uint NO_BOOK_DELAY = 71001; // USE_AFFECT: NoBookDelayAffect (513) for 536870911 s
-    private const uint NO_DEATH_PENALTY = 71004; // USE_AFFECT 511: nothing reads it yet
+    private const uint NO_DEATH_PENALTY = 71004; // USE_AFFECT 511: spares one loss of experience at a death
+    private const uint UNBUILT_MALL = 71005; // USE_AFFECT 510 with an apply nothing counts yet (cast speed): not done
     private const uint STAT_RESET = 70014; // gives one /stat- (S2-06); the handler knows it by its vnum
     private const uint PRISM = 71113; // a chat item link uses one up; REAL_TIME here, to have expired ones too
     private const uint SOUL_STONE = 50513; // the grand master read (S1-111) uses one up
@@ -133,6 +134,11 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             {
                 Id = NO_DEATH_PENALTY, Size = 1, Type = (byte)EItemType.USE, Subtype = 8,
                 AntiFlags = (uint)EAntiFlags.SELL, Values = [511, 0, 0, 536870911, 0, 0],
+            },
+            UNBUILT_MALL => new ItemData
+            {
+                Id = UNBUILT_MALL, Size = 1, Type = (byte)EItemType.USE, Subtype = 8,
+                AntiFlags = (uint)EAntiFlags.SELL, Values = [510, (int)EApplyType.CAST_SPEED, 20, 1800, 0, 0],
             },
             PRISM => new ItemData
             {
@@ -476,6 +482,30 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         player.Dispose();
     }
 
+    // At the last level the book takes no experience, and the database refusing it still leaves the book and the wait as they were
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task SkillBookRefused_AtTheLastLevel_TheBookStays_NothingIsRead(DatabaseProvider provider)
+    {
+        var world = _world!;
+        await world.ResetAsync();
+        var player = await world.LoginAsync();
+        world.Services.GetRequiredService<IExperienceManager>().MaxLevel.Returns(player.Player.Level);
+        await world.Shop.BuyAsync(player, 5, 1);
+        await world.Queue.FlushAsync();
+        var book = player.Inventory.Items.Single(x => x.ItemId == BOOK);
+        var skill = player.Skills[ESkill.LEADERSHIP]!;
+        player.Player.Experience = 0;
+        var before = (player.GetPoint(EPoint.EXPERIENCE), skill.Level, skill.NextReadTime);
+        await world.FailItemsAsync(true);
+
+        await FluentActions.Awaiting(() => world.UseAsync(player, book)).Should().ThrowAsync<DeadLetterException>();
+
+        book.Count.Should().Be(5);
+        (player.GetPoint(EPoint.EXPERIENCE), skill.Level, skill.NextReadTime).Should().Be(before);
+        player.Dispose();
+    }
+
     // USE_AFFECT (71001): used, it is gone (written) and the affect is on; refused by the database, the item stays and
     // no affect is added
     [Theory]
@@ -503,7 +533,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         player.Dispose();
     }
 
-    // Not used up: a USE_AFFECT the server does not do yet (511), or a book affect already on (once per type)
+    // Not used up: a USE_AFFECT the server does not do yet (510 with an apply nobody counts), or a book affect already on (once per type)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -512,9 +542,9 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         var world = _world!;
         await world.ResetAsync();
         var player = await world.LoginAsync();
-        await world.Shop.BuyAsync(player, alreadyOn ? (byte)6 : (byte)7, 1);
+        await world.Shop.BuyAsync(player, alreadyOn ? (byte)6 : (byte)12, 1);
         await world.Queue.FlushAsync();
-        var id = alreadyOn ? NO_BOOK_DELAY : NO_DEATH_PENALTY;
+        var id = alreadyOn ? NO_BOOK_DELAY : UNBUILT_MALL;
         var scroll = player.Inventory.Items.Single(x => x.ItemId == id);
         if (alreadyOn)
         {
@@ -525,9 +555,30 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
 
         scroll.Count.Should().Be(1);
         player.Inventory.Items.Should().Contain(scroll);
-        player.HasAffect(511).Should().BeFalse();
+        player.HasAffect(510).Should().BeFalse();
         await world.Queue.FlushAsync();
         (await world.DatabaseStateAsync()).Should().Contain($"{id}x1@");
+        player.Dispose();
+    }
+
+    // The item of the protection against the loss of experience (511): used up, written, and the protection on
+    [Fact]
+    public async Task ProtectionItem_IsUsedUp_AndPutsTheProtectionOn()
+    {
+        var world = _world!;
+        await world.ResetAsync();
+        var player = await world.LoginAsync();
+        await world.Shop.BuyAsync(player, 7, 1);
+        await world.Queue.FlushAsync();
+        var scroll = player.Inventory.Items.Single(x => x.ItemId == NO_DEATH_PENALTY);
+
+        await world.UseAsync(player, scroll);
+
+        player.Inventory.Items.Should().NotContain(scroll, "used up");
+        player.HasAffect(PlayerEntity.NoDeathLossAffect).Should().BeTrue();
+        await world.Queue.FlushAsync();
+        (await world.DatabaseStateAsync()).Should().NotContain($"{NO_DEATH_PENALTY}x1@");
+        (await SavedAffectsAsync()).Keys.Should().Contain(PlayerEntity.NoDeathLossAffect);
         player.Dispose();
     }
 
@@ -1156,7 +1207,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             case Enchant enchant when Item(enchant.Index) is { ItemId: SINGLE } item:
                 item.Sockets[1] = enchant.Value; // never the open socket 2, where a stone goes
                 item.Attributes[6] = new ItemAttribute(7, enchant.Value);
-                world.Queue.SaveItem(item);
+                world.Queue.SaveItem(item, null);
                 break;
             case Warp:
                 session.Teleport(0, 0); // flushes, then the destination core loads the player from the database
@@ -1282,6 +1333,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             Shop.AddItem(PRISM, 1, 10); // position 9: one prism, a stack of its own
             Shop.AddItem(STAT_RESET, 1, 10); // position 10: not in the generated operations
             Shop.AddItem(SOUL_STONE, 2, 10); // position 11: not in the generated operations either
+            Shop.AddItem(UNBUILT_MALL, 1, 10); // position 12: not in the generated operations
         }
 
         public ServiceProvider Services { get; }

@@ -5,6 +5,7 @@ using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game.Skills;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
@@ -41,7 +42,7 @@ public class AttackHandler : IGamePacketHandler<Attack>
 
         // only the attacker's own map: a target on another map (or one already despawned) is not found
         var entity = attacker.Map?.GetEntity(ctx.Packet.Vid);
-        if (entity is null || entity == attacker)
+        if (entity is null || entity == attacker || entity is HorseEntity)
         {
             return;
         }
@@ -91,6 +92,8 @@ public class AttackHandler : IGamePacketHandler<Attack>
     /// </summary>
     private static void Broadcast(IPlayerEntity attacker, Attack packet)
     {
+        var mode = attacker is PlayerEntity entity ? entity.AttackBroadcast : AttackBroadcastMode.All;
+        if (mode == AttackBroadcastMode.Off) return;
         var broadcast = new AttackBroadcast
         {
             AttackerVid   = attacker.Vid,
@@ -105,7 +108,7 @@ public class AttackHandler : IGamePacketHandler<Attack>
 
         foreach (var nearby in attacker.NearbyEntities)
         {
-            if (nearby is IPlayerEntity player)
+            if (nearby is IPlayerEntity player && (mode == AttackBroadcastMode.All || player.Connection is GameConnection { KnowsNewerPackets: true }))
             {
                 player.Connection.Send(broadcast);
             }

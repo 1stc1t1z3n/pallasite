@@ -32,7 +32,7 @@ public sealed class DamageSplitTests
 
         // the dog gives 15; each takes the part of the damage they did, the overkill counting for nothing
         var hp = (int)dog.Proto.Hp;
-        await second.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, timeout, ct);
+        await TestServer.WaitForExperienceAsync(second, timeout, ct);
         await first.SyncAsync(ct);
         a.GetPoint(EPoint.EXPERIENCE).Should().Be((uint)(15 * hit / hp));
         b.GetPoint(EPoint.EXPERIENCE).Should().Be((uint)(15 * (hp - hit) / hp));

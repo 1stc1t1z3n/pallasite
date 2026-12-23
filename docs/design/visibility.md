@@ -82,8 +82,11 @@ Poison and burning do **not** end it (o). They go on doing damage, and whoever c
 - `PlayerEntity.HideEntity` must **not** be used as it is: it also tells guild members that he is offline.
 
 ## After getting up
-A player who gets up in place is **not** hidden: players see him. Monsters do not notice him for some seconds, or until he
-attacks or moves. The time is decided in S1-145; only the check of the monsters is shared with this document.
+A player who gets up in place is **not** hidden: players see him, and the client shows him faded. For
+`Game:Restart:ProtectSeconds` (5; 0 turns it off) no monster takes him as its target: not by sight, not by the hits he gave
+before. His own hit, also a blocked one, or a skill he uses ends it at once; a step does not. Restarting in town gives none.
+A hit the server refuses before it lands (on a corpse, inside a safe zone, out of reach, too soon) does not end it: only a hit
+the server takes does. His death ends it too; the next restart in place gives a new one. It is never saved.
 
 ## Invisible staff member
 

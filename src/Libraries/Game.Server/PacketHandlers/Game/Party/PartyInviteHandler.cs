@@ -40,7 +40,12 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
             return Task.CompletedTask;
         }
 
-        // ponytail: the original also refuses when the target blocks party invites; add it with the messenger block list
+        if (target is World.Entities.PlayerEntity asked && inviter is World.Entities.PlayerEntity asking && asked.RefusesFrom(asking, Friends.BlockMode.PartyInvite))
+        {
+            inviter.SendText(Texts.Party.BlocksInvites, target.Player.Name);
+            return Task.CompletedTask;
+        }
+
         var error = PartyRules.CheckJoin(inviter, target, _partyManager);
         if (error != PartyJoinError.None)
         {
@@ -64,7 +69,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         _events.EnqueueEvent(() =>
         {
             var left = _partyManager.ExpireInvite(inviteeId, leaderId, invite);
-            if (left == TimeSpan.Zero) world.GetPlayerByPid(leaderId)?.SendText(Texts.Party.Declined, name);
+            if (left == TimeSpan.Zero) world.GetPlayerByPid(leaderId)?.SendText(Texts.Party.NoAnswer, name);
             return left ?? TimeSpan.Zero;
         }, PartyManager.InviteTimeout);
 

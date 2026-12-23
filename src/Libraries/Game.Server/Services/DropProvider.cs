@@ -250,7 +250,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
         ArgumentNullException.ThrowIfNull(player);
 
         // long: the rate, the bonuses and the premium multiply it, and a configured rate can be large
-        long deltaPercentage = LevelDeltaPercent(player, monster, monster is { IsStone: false, Rank: >= EMonsterLevel.BOSS });
+        long deltaPercentage = LevelDeltaPercent(player, monster, DropChances.IsBoss(monster.Proto.Type, monster.Rank));
 
         if (1 == _random.Next(1, 50001))
             deltaPercentage += 1000;
@@ -327,12 +327,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// The original's drop percentage by level difference (for bosses or the rest): the table entry for
     /// <c>monster level + 15 - player level</c>, clamped to the table
     /// </summary>
-    private uint LevelDeltaPercent(IPlayerEntity player, MonsterEntity monster, bool boss)
-    {
-        var table = boss ? _options.Delta.BossOrOriginal : _options.Delta.NormalOrOriginal;
-        var index = (int)monster.GetPoint(EPoint.LEVEL) + 15 - (int)player.GetPoint(EPoint.LEVEL);
-        return table[Math.Clamp(index, 0, table.Count - 1)];
-    }
+    private uint LevelDeltaPercent(IPlayerEntity player, MonsterEntity monster, bool boss) =>
+        DropChances.LevelPercent(_options.Delta, player.GetPoint(EPoint.LEVEL), monster.GetPoint(EPoint.LEVEL), boss);
 
     #region Gold
 
@@ -472,6 +468,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// <summary>The dice range is 4,000,000 and a table chance is at least 1: past this delta every roll passes, so it is the most that counts</summary>
     internal const int MaxDelta = 400_000_000;
 
+    /// <summary>The ball of a monster holds that monster in its first socket: the monster the ball turns the user into</summary>
+    internal static void MarkBall(ItemInstance item, ItemData proto, MonsterData monster)
+    {
+        if (proto.IsType(EItemType.POLYMORPH) && monster.PolymorphItemId == proto.Id) item.Sockets[0] = (int)monster.Id;
+    }
+
     public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta, int yangDelta,
         int range)
     {
@@ -506,13 +508,8 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
                 var itemInstance = _itemManager.CreateItem(itemProto);
 
-                if (itemProto.IsType(EItemType.POLYMORPH))
-                {
-                    if (monster.Proto.PolymorphItemId == itemProto.Id)
-                    {
-                        // todo: set item socket 0 value to monster proto id (when ItemInstance have sockets implemented)
-                    }
-                }
+                // the ball of this monster holds it: the first socket is the monster the ball turns the user into
+                MarkBall(itemInstance, itemProto, monster.Proto);
 
                 items.Add(itemInstance);
             }
@@ -553,15 +550,9 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                     _logger.LogDebug("Monster {Name} ({MobProtoId}) dropped an item group ({Item})",
                         monster.Proto.TranslatedName, monster.Proto.Id, itemProto.TranslatedName);
 
-                    if (itemProto.IsType(EItemType.POLYMORPH))
-                    {
-                        if (monster.Proto.PolymorphItemId == itemProto.Id)
-                        {
-                            // todo: set item socket 0 value to monster proto id (when ItemInstance have sockets implemented)
-                        }
-                    }
-
                     var itemInstance = _itemManager.CreateItem(itemProto, (byte)drop.Amount);
+                    MarkBall(itemInstance, itemProto, monster.Proto);
+
                     items.Add(itemInstance);
                 }
             }
@@ -691,30 +682,10 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
     private (int SpiritStoneId, int Chance) DetermineDropMetinStone(MonsterEntity monster)
     {
-        var metinStoneId = (int)monster.Proto.Id;
-
-        // calculate the lower bound
-        var index = 0;
-        var upper = _options.MetinStones.Count - 1;
-        while (index < upper)
-        {
-            var middle = index + (upper - index) / 2;
-            if (_options.MetinStones[middle].MonsterProtoId.CompareTo(metinStoneId) < 0)
-            {
-                index = middle + 1;
-            }
-            else
-            {
-                upper = middle;
-            }
-        }
-
-        if (index >= _options.MetinStones.Count || _options.MetinStones[index].MonsterProtoId != metinStoneId)
+        if (DropChances.Metin(_options.MetinStones, monster.Proto.Id) is not { } stoneInfo)
         {
             return (0, 0);
         }
-
-        var stoneInfo = _options.MetinStones[index];
 
         // ItemProtoId of the spirit stone
         var spiritStoneId = (int)_options.SpiritStones[_random.Next(0, _options.SpiritStones.Count)];

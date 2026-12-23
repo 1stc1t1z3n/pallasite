@@ -46,21 +46,21 @@ public static class QueryExtensions
             RandomSp = x.RandomSp,
             Alignment = x.Alignment,
             StatResetCount = x.StatResetCount,
+            HorseLevel = x.HorseLevel,
+            HorseName = x.HorseName,
+            HorseNameUntil = x.HorseNameUntil,
+            HorseTestDay = x.HorseTestDay,
+            HorseHealth = x.HorseHealth,
+            HorseStamina = x.HorseStamina,
+            HorseOutMs = x.HorseOutMs,
+            HorseOutSince = x.HorseOutSince,
+            HorseStaminaAt = x.HorseStaminaAt,
             BlockMode = x.BlockMode,
             Empire = x.Empire,
+            Slot = x.Slot,
+            Shape = x.Shape,
             GuildId = x.GuildId
         });
-    }
-
-    public static PlayerData[] AssignIncrementalSlots(this PlayerData[] players)
-    {
-        ArgumentNullException.ThrowIfNull(players);
-        for (var i = 0; i < players.Length; i++)
-        {
-            players[i].Slot = (byte)i;
-        }
-
-        return players;
     }
 
     public static IQueryable<Skill> SelectPlayerSkill(this IQueryable<PlayerSkill> query)

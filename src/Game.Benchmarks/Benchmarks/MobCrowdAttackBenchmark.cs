@@ -34,6 +34,7 @@ public class MobCrowdAttackBenchmark : IDisposable
     }
 
     [Benchmark]
+    [ProbePeriod(1400)] // of ticks of 10 ms: whole periods of 2 s and of 1.4 s
     public void MobCrowdAttack_Tick() => _world.Tick(10);
 
     public void Dispose() => _world.Dispose();

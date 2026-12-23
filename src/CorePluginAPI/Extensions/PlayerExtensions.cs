@@ -138,13 +138,14 @@ public static class PlayerExtensions
                 Vid = player.Vid,
                 Level = 0, // players: level is sent in CharacterInfo, not here
                 AiFlag = 0,
-                CharacterType = EEntityType.PLAYER,
+                CharacterType = EEntityType.PLAYER, // type 6 with a race of 8 or more is a form for the client, and his own name stays over the head
                 Angle = 0,
                 PositionX = player.PositionX,
                 PositionY = player.PositionY,
-                Class = (ushort)player.Player.PlayerClass,
+                Class = player.PolymorphVnum != 0 ? (ushort)player.PolymorphVnum : (ushort)player.Player.PlayerClass, // in a form the race is the monster's
                 MoveSpeed = player.MovementSpeed,
                 AttackSpeed = player.AttackSpeed,
+                State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
                 Affects = player.AffectFlags // who comes later sees the effects already on
             });
         }
@@ -159,7 +160,7 @@ public static class PlayerExtensions
             var equipment = player.Inventory.EquipmentWindow;
             return
             [
-                (ushort)((equipment.Costume ?? equipment.Body)?.ItemId ?? 0),
+                (ushort)((equipment.Costume ?? equipment.Body)?.ItemId ?? player.Player.Shape), // without one, the shape chosen at the create
                 (ushort)((equipment.CostumeWeapon ?? equipment.Weapon)?.ItemId ?? 0), 0,
                 (ushort)player.Player.HairPart,
                 SashPart(equipment.Sash)
@@ -180,7 +181,9 @@ public static class PlayerExtensions
                 Level = player.Player.Level,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                Parts = player.Parts()
+                PvpMode = player.PvpMode,
+                Parts = player.Parts(),
+                MountVnum = player.MountVnum
             });
         }
 
@@ -195,7 +198,10 @@ public static class PlayerExtensions
                 Affects = player.AffectFlags,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                Level = player.Player.Level
+                State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
+                PvpMode = player.PvpMode,
+                Level = player.Player.Level,
+                MountVnum = player.MountVnum
             };
 
             player.Connection.Send(packet);
@@ -227,6 +233,16 @@ public static class PlayerExtensions
             player.Connection.Send(chat);
         }
 
+        /// <summary>A line on the notice strip of the client (the announcement of an event), where <see cref="SendChatInfo"/> is a line of the chat</summary>
+        public void SendChatNotice(string message)
+        {
+            var chat = new ChatOutcoming
+            {
+                MessageType = ChatMessageType.NOTICE, Vid = 0, Empire = player.Empire, Message = message
+            };
+            player.Connection.Send(chat);
+        }
+
         public void SendChatInfo(string message)
         {
             var chat = new ChatOutcoming
@@ -245,6 +261,13 @@ public static class PlayerExtensions
             ArgumentNullException.ThrowIfNull(text);
             if (ReferenceEquals(text, Text.None)) return;
             player.SendChatInfo(text.Format(player.Language));
+        }
+
+        /// <summary>The arguments of the text as an array (a <c>params object[]</c> passed on): never taken for one argument</summary>
+        public void SendText(Text text, object?[] args)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            player.SendChatInfo(text.Format(player.Language, args));
         }
 
         public void SendText<T0>(Text text, T0 arg0)

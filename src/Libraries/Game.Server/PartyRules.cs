@@ -1,6 +1,9 @@
 using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Party;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
@@ -10,7 +13,10 @@ internal enum PartyJoinError
     DifferentEmpire,
     LevelGap,
     AlreadyInParty,
-    PartyFull
+    PartyFull,
+
+    /// <summary>The one who is asked leads no party, but is a member of another</summary>
+    NotLeader
 }
 
 /// <summary>Party rules and notifications of the original, shared by the party handlers and the world.</summary>
@@ -38,12 +44,77 @@ internal static class PartyRules
     /// <summary>Checked when the leader invites and again when the guest accepts.</summary>
     public static PartyJoinError CheckJoin(IPlayerEntity leader, IPlayerEntity guest, IPartyManager parties)
     {
-        if (leader.Player.Empire != guest.Player.Empire) return PartyJoinError.DifferentEmpire;
+        ArgumentNullException.ThrowIfNull(leader);
+        ArgumentNullException.ThrowIfNull(guest);
+        return CheckJoin(leader.Player.Empire, leader.Player.Level, guest.Player.Empire, guest.Player.Level,
+            parties.GetPartyByMemberId(guest.Player.Id) is not null, parties.GetPartyByMemberId(leader.Player.Id)?.Members.Count ?? 0);
+    }
+
+    /// <summary>The same rules on plain facts, so that the party finder asks them without a player (docs/design/party-finder.md)</summary>
+    public static PartyJoinError CheckJoin(EEmpire leaderEmpire, byte leaderLevel, EEmpire guestEmpire, byte guestLevel, bool guestInParty, int leaderMembers)
+    {
+        if (leaderEmpire != guestEmpire) return PartyJoinError.DifferentEmpire;
         // ponytail: there are no dungeons yet; once they exist, block inviting and accepting while the leader is in one
-        if (Math.Abs(leader.Player.Level - guest.Player.Level) > MaxLevelGap) return PartyJoinError.LevelGap;
-        if (parties.GetPartyByMemberId(guest.Player.Id) is not null) return PartyJoinError.AlreadyInParty;
-        if (parties.GetPartyByMemberId(leader.Player.Id)?.Members.Count >= PartyData.MaxMembers)
-            return PartyJoinError.PartyFull;
+        if (Math.Abs(leaderLevel - guestLevel) > MaxLevelGap) return PartyJoinError.LevelGap;
+        if (guestInParty) return PartyJoinError.AlreadyInParty;
+        if (leaderMembers >= PartyData.MaxMembers) return PartyJoinError.PartyFull;
+        return PartyJoinError.None;
+    }
+
+    /// <summary>
+    /// The one way into a party, for an accepted invitation and for an accepted ask of the party finder: the checks again, the join, the
+    /// texts, and the packets of the party as they always were. <see cref="PartyJoinError.None"/>: the guest is in.
+    /// </summary>
+    public static PartyJoinError Admit(IPlayerEntity leader, IPlayerEntity invitee, IPartyManager parties, IWorld world)
+    {
+        ArgumentNullException.ThrowIfNull(leader);
+        ArgumentNullException.ThrowIfNull(invitee);
+        var leaderParty = parties.GetPartyByMemberId(leader.Player.Id);
+        if (leaderParty is not null && leaderParty.LeaderId != leader.Player.Id)
+        {
+            leader.SendText(Texts.Party.LeaderInvitesOnly);
+            return PartyJoinError.NotLeader;
+        }
+
+        PartyData? party = null;
+        var created = false;
+        var error = CheckJoin(leader, invitee, parties);
+        if (error == PartyJoinError.None)
+        {
+            // Join re-checks "already in a party" and "full" under the lock, in case another answer got there first
+            party = parties.Join(leader.Player.Id, leader.Player.Name, invitee.Player.Id, invitee.Player.Name, out created);
+            if (party is null) error = PartyJoinError.AlreadyInParty;
+        }
+
+        switch (error)
+        {
+            case PartyJoinError.None:
+                break;
+            case PartyJoinError.LevelGap:
+                invitee.SendText(Texts.Party.LevelGap);
+                return error;
+            case PartyJoinError.PartyFull:
+                leader.SendText(Texts.Party.Full);
+                invitee.SendText(Texts.Party.FullCannotJoin);
+                return error;
+            default:
+                invitee.SendText(Texts.Party.CannotAccept);
+                return error;
+        }
+
+        if (created)
+        {
+            Link(party!, leader, world);
+        }
+        else
+        {
+            leader.SendText(Texts.Party.Joined, invitee.Player.Name);
+            invitee.SendText(Texts.Party.YouJoined, leader.Player.Name);
+        }
+
+        Link(party!, invitee, world);
+        if (created) (leader as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.PartyJoin));
+        (invitee as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.PartyJoin));
         return PartyJoinError.None;
     }
 
@@ -66,6 +137,7 @@ internal static class PartyRules
 
             player.Connection.Send(new PartyLink { Pid = member.Id, Vid = other.Vid });
             player.Connection.Send(Update(party, member.Id, other.HealthPercentage));
+            (other as PlayerEntity)?.InvalidateMates(); // the one that joined or came back is a new entity for him
             other.Connection.Send(new PartyAdd { Pid = me.Id, Name = me.Name });
             other.Connection.Send(new PartyLink { Pid = me.Id, Vid = player.Vid });
             other.Connection.Send(Update(party, me.Id, player.HealthPercentage));
@@ -92,8 +164,9 @@ internal static class PartyRules
         foreach (var member in party.Members)
         {
             if (member.Id == player.Player.Id) continue;
-            world.GetPlayerByPid(member.Id)?.Connection
-                .Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
+            var other = world.GetPlayerByPid(member.Id);
+            (other as PlayerEntity)?.InvalidateMates(); // the one that left is not held
+            other?.Connection.Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
         }
     }
 
@@ -104,6 +177,7 @@ internal static class PartyRules
         {
             var player = world.GetPlayerByPid(member.Id);
             if (player is null) continue;
+            (player as PlayerEntity)?.InvalidateMates();
 
             if (disbanded)
             {

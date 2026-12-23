@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Pallasite.API;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
@@ -18,6 +19,11 @@ public static class GameEventManager
         public uint NpcId { get; set; }
         public Func<IPlayerEntity, uint, Task> Callback { get; set; }
         public Func<IPlayerEntity, bool>? Condition { get; set; }
+
+        /// <summary>The button of the choice when an NPC has several events, in the player's language; <see cref="Name"/> when there is none</summary>
+        public Text? Label { get; set; }
+
+        public readonly string LabelFor(IPlayerEntity player) => Label?.Format(player.Language) ?? Name;
     }
 
     internal struct NpcGiveEvent
@@ -72,7 +78,7 @@ public static class GameEventManager
                 return;
             }
 
-            var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.Name));
+            var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.LabelFor(player)));
             if (events[selected].Callback.Target is not Quest.Quest)
             {
                 internalQuest.EndQuest();
@@ -89,6 +95,24 @@ public static class GameEventManager
         }
 
         await events[0].Callback(player, entityVid);
+    }
+
+    /// <summary>
+    /// A quest of this player takes the item that is being given to this NPC (its give event holds its condition): an NPC that also refines
+    /// (the village blacksmith) hands the item to the quest, not to the refining window
+    /// </summary>
+    internal static bool AQuestTakes(uint npcId, IPlayerEntity player, ItemInstance item, byte count)
+    {
+        foreach (var quest in player.Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            foreach (var e in q.NpcGiveEvents)
+            {
+                if (e.NpcId == npcId && (e.Condition is null || e.Condition(player, item, count))) return true;
+            }
+        }
+
+        return false;
     }
 
     /// <param name="count">How many of the stack the player gave (CG 83; 1 up to the stack's count)</param>
@@ -179,9 +203,9 @@ public static class GameEventManager
 
     /// <summary>Process-wide event for every player (e.g. a shop). Per-player events belong on a quest.</summary>
     public static void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
-        Func<IPlayerEntity, bool>? condition = null)
+        Func<IPlayerEntity, bool>? condition = null, Text? label = null)
     {
-        var e = new NpcClickEvent { Name = name, NpcId = npcId, Callback = callback, Condition = condition };
+        var e = new NpcClickEvent { Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label };
         NpcClickEvents.AddOrUpdate(npcId, _ => [e], (_, old) => [..old, e]);
     }
 

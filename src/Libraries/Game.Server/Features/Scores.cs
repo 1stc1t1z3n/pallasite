@@ -11,14 +11,21 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.Features;
 
 /// <summary>The numbers of one feature (AR-04): every statement has its id, which only the core gives</summary>
-internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger) : IScores
+internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger, ScoreWrites? writes = null) : IScores
 {
     private const int Tries = 3;
+    private const int LoggedChanges = 16; // what a failure puts in the log: the rest is counted
     private const int BannedMargin = 100; // lines read besides the ones asked for, so that leaving out the banned does not shorten the list
 
     private readonly ConcurrentDictionary<string, HashSet<Guid>> _banned = new(); // by list, of the last read that worked
 
-    public async Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default)
+    public Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default)
+    {
+        var write = AddCoreAsync(changes, token);
+        return writes is null ? write : writes.TrackAsync(write); // a stop of the server waits for it (ScoreWrites)
+    }
+
+    private async Task<bool> AddCoreAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(changes);
         foreach (var change in changes)
@@ -30,12 +37,14 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             ArgumentOutOfRangeException.ThrowIfGreaterThan(change.Start, ScoreChange.MaxValue);
         }
 
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(changes.Count, ScoreChange.MaxChanges);
         if (changes.Count == 0) return true;
         // always in the same order: two matches that end together lock the rows one after the other, not crossed
         var ordered = changes.OrderBy(x => x.List, StringComparer.Ordinal).ThenBy(x => x.PlayerId).ToArray();
         var committing = false;
         for (var attempt = 1; ; attempt++)
         {
+            committing = false; // a try that was refused for a transient reason at its commit did nothing
             try
             {
                 await Task.Run(() => AddOnceAsync(ordered, () => committing = true, token), token); // SQLite does its I/O on the thread that calls
@@ -44,15 +53,16 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
             {
                 // a row that somebody else inserted first ends here too: the next try finds it. A commit that failed is not tried
-                // again: the database may have done it, and the points would count twice
-                if (attempt < Tries && !committing)
+                // again: the database may have done it, and the points would count twice. Unless it refused for a transient reason (a deadlock, a busy
+                // database): that outcome is certain, nothing was written
+                if (attempt < Tries && (!committing || TransientFailures.IsTransient(e)))
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), token);
                     continue;
                 }
 
                 logger.LogError(e, "The scores of {Feature} were not saved{Maybe}: {Changes}", feature,
-                    committing ? " (or were: the commit gave no answer)" : "", string.Join(", ", ordered));
+                    committing ? " (or were: the commit gave no answer)" : "", string.Join(", ", ordered.Take(LoggedChanges)) + (ordered.Length > LoggedChanges ? $" and {ordered.Length - LoggedChanges} more" : ""));
                 return false;
             }
         }
@@ -115,7 +125,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             var best = await rows.OrderByDescending(x => x.Value).ThenBy(x => x.PlayerId).Take(query.Count + BannedMargin)
                 .Select(x => new { x.PlayerId, x.Player.Name, x.Player.Level, x.Value, x.Player.AccountId }).ToListAsync(token);
             var banned = _banned[list] = await RankingBans.AmongAsync(scope.ServiceProvider, $"{feature}/{list}", best.Select(x => x.AccountId),
-                _banned.GetValueOrDefault(list) ?? [], logger, token);
+                _banned.GetValueOrDefault(list), logger, token);
             return [.. best.Where(x => !banned.Contains(x.AccountId)).Take(query.Count)
                 .Select((x, i) => new ScoreLine(i + 1, x.PlayerId, x.Name, x.Level, x.Value))];
         }, token);
@@ -140,6 +150,6 @@ internal sealed class FeatureServices(string feature, IServiceProvider services)
         ((IKeyedServiceProvider)services).GetRequiredKeyedService(serviceType, serviceKey);
 
     public object? GetService(Type serviceType) => serviceType == typeof(IScores)
-        ? new Scores(feature, services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<ILogger<Scores>>())
+        ? new Scores(feature, services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<ILogger<Scores>>(), services.GetService<ScoreWrites>())
         : services.GetService(serviceType);
 }

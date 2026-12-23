@@ -21,7 +21,7 @@ namespace Pallasite.Game.World.Entities;
 
 public abstract partial class Entity : IEntity
 {
-    private readonly IAnimationManager _animationManager;
+    private protected readonly IAnimationManager _animationManager;
     public uint Vid { get; }
     public EEmpire Empire { get; internal set; }
     public abstract EEntityType Type { get; }
@@ -62,6 +62,12 @@ public abstract partial class Entity : IEntity
         get => _positionChanged;
         set => _positionChanged = value;
     }
+
+    /// <summary>Where the view of this player was last worked out (<see cref="Map"/>): a walker's is again 100 units on</summary>
+    internal int ViewX, ViewY;
+
+    /// <summary>The map's mark of the last view work that met this entity (found, or found and already in view)</summary>
+    internal long ViewMark;
 
     private long _health;
 
@@ -112,7 +118,7 @@ public abstract partial class Entity : IEntity
     public int StartPositionX { get; private set; }
     public int TargetPositionY { get; private set; }
     public int StartPositionY { get; private set; }
-    public uint MovementDuration { get; private set; }
+    public uint MovementDuration { get; protected set; }
     /// <summary>Limited as the original limits the points (<see cref="LimitPoint"/>): what the packets, the movement and
     /// the attack interval read</summary>
     public byte MovementSpeed { get; set; }
@@ -181,6 +187,7 @@ public abstract partial class Entity : IEntity
         if (rate >= 1)
         {
             State = EEntityState.IDLE;
+            _positionChanged = true; // a walker who stops has his view worked out exactly (Map.UpdateView)
         }
     }
 
@@ -239,14 +246,18 @@ public abstract partial class Entity : IEntity
     /// Run speed at the current <see cref="MovementSpeed"/>, in map units per ms, the same speed
     /// <see cref="Goto(int,int,ServerTimestamp)"/> moves with; null without animation data (S1-05)
     /// </summary>
-    internal double? GetRunSpeedPerMs()
+    internal double? GetRunSpeedPerMs() => GetRunSpeedPerMs(MovementSpeed);
+
+    internal double? GetRunSpeedPerMs(byte movementSpeed)
     {
+        // a player in a form runs with the monster's motion
+        var race = this is PlayerEntity { PolymorphVnum: not 0 } formed ? formed.PolymorphVnum : EntityClass;
         var animation =
-            _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL);
+            _animationManager.GetAnimation(race, AnimationType.RUN, AnimationSubType.GENERAL);
         if (animation is null || animation.MotionDuration <= 0) return null;
 
         var animationSpeed = -animation.AccumulationY / animation.MotionDuration;
-        return RunSpeedPerMs(animationSpeed, MovementSpeed);
+        return RunSpeedPerMs(animationSpeed, movementSpeed);
     }
 
     /// <summary>Speed in map units per ms for a run animation speed (map units per s) and a movement speed</summary>
@@ -280,6 +291,7 @@ public abstract partial class Entity : IEntity
     public void Stop()
     {
         AssertTheTick();
+        if (State == EEntityState.MOVING) _positionChanged = true; // as an arrival: the view is worked out exactly
         State = EEntityState.IDLE;
         MovementDuration = 0;
     }
@@ -295,6 +307,7 @@ public abstract partial class Entity : IEntity
     {
         LastAttacker = attacker;
         LastHitAt = attacker.HitClock;
+        attacker.NoteHitDealt();
         KnockbackPending = true;
     }
 
@@ -363,7 +376,7 @@ public abstract partial class Entity : IEntity
                 RangeAttack(victim);
                 break;
             case EBattleType.MAGIC:
-                // todo magic attack
+                MagicAttack(victim);
                 break;
         }
     }
@@ -396,14 +409,24 @@ public abstract partial class Entity : IEntity
     /// <summary>The flat damage the party's attacker role adds to a physical hit (docs/design/game-loop-and-balance.md 4.5); players override it</summary>
     protected virtual int PartyAttackBonus() => 0;
 
+    /// <summary>
+    /// The part of a hit that comes before the victim: the attack grade and twice the weapon's roll, the hit rate (truncated toward zero, BAL-13), then once
+    /// the level, the weapon's bonus and the party's attacker bonus, then the percentages of the attacker. A melee hit, an arrow and the attack
+    /// the character window shows (at a rate of 1 and the lowest and the highest roll) are all this one function, so they cannot drift apart
+    /// </summary>
+    internal int AttackBeforeVictim(int weaponRoll, double attackRating)
+    {
+        var damage = weaponRoll * 2;
+        var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
+        attack = (int)(attack * attackRating);
+        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus();
+        return (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
+    }
+
     private int MeleeAttackValue(IEntity victim, bool ignoreTargetRating = false)
     {
         var attackRating = AttackRating(victim, ignoreTargetRating);
-        var damage = Random.Next(GetMinDamage(), GetMaxDamage() + 1) * 2;
-        var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
-        attack = (int)(attack * attackRating); // BAL-13: truncated toward zero, as the original
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
-        attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
+        var attack = AttackBeforeVictim(Random.Next(GetMinDamage(), GetMaxDamage() + 1), attackRating);
         attack = CalculateAttackBonus(victim, attack);
         if (this is MonsterEntity monster) attack = (int)(attack * monster.Proto.DamageMultiply);
         return attack;
@@ -415,7 +438,8 @@ public abstract partial class Entity : IEntity
     /// </summary>
     internal virtual EPoint? WeaponResistPoint => null;
 
-    private void MeleeAttack(IEntity victim)
+    /// <summary>The plain hit; <paramref name="type"/> NORMAL_RANGE for the shot of a form whose monster is ranged (it rolls the block and the dodge as an arrow)</summary>
+    internal void MeleeAttack(IEntity victim, EDamageType type = EDamageType.NORMAL)
     {
         // todo verify victim is in range
 
@@ -435,7 +459,7 @@ public abstract partial class Entity : IEntity
             damage = Random.Next(1, 6);
         }
 
-        victim.Damage(this, EDamageType.NORMAL, damage);
+        victim.Damage(this, type, damage);
     }
 
     private void RangeAttack(IEntity victim)
@@ -447,11 +471,7 @@ public abstract partial class Entity : IEntity
         var minDamage = GetMinDamage();
         var maxDamage = GetMaxDamage();
 
-        var damage = Random.Next(minDamage, maxDamage + 1) * 2;
-        var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
-        attack = (int)(attack * attackRating); // BAL-13: truncated toward zero
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
-        attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
+        var attack = AttackBeforeVictim(Random.Next(minDamage, maxDamage + 1), attackRating);
         attack = CalculateAttackBonus(victim, attack);
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -461,7 +481,7 @@ public abstract partial class Entity : IEntity
             attack = (int)(attack * thisMonster.Proto.DamageMultiply);
         }
 
-        damage = Math.Max(0, attack - defence);
+        var damage = Math.Max(0, attack - defence);
         if (damage < 3)
         {
             damage = Random.Next(1, 6);
@@ -469,6 +489,15 @@ public abstract partial class Entity : IEntity
 
         // todo reduce damage by weapon type resist
 
+        SendProjectile(victim);
+
+        // the victim may dodge it (S2-37): its Damage rolls
+        victim.Damage(this, EDamageType.NORMAL_RANGE, damage);
+    }
+
+    /// <summary>The targeting packet of a shot or a bolt, to the players in view: the client draws the flight, the hit follows at once</summary>
+    private void SendProjectile(IEntity victim)
+    {
         var projectile = new ProjectilePacket
         {
             TargetX = victim.PositionX, TargetY = victim.PositionY, Target = victim.Vid, Shooter = Vid
@@ -480,9 +509,26 @@ public abstract partial class Entity : IEntity
                 player.Connection.Send(projectile);
             }
         }
+    }
 
-        // the victim may dodge it (S2-37): its Damage rolls
-        victim.Damage(this, EDamageType.NORMAL_RANGE, damage);
+    /// <summary>
+    /// The magic hit of a monster: the value of its melee hit (<see cref="MeleeAttackValue"/>: the event rate, the element and the multiplier
+    /// included), the defence off in full, under 3 turned into 1 to 5, then the victim's resistance to magic, from 0 at 100 on up. It goes as a
+    /// skill's hit (<see cref="EDamageType.MAGIC"/>): the victim's defence against skills counts, and no block or dodge, which are
+    /// only for the normal hits. The resistances to sword or arrow play no part
+    /// </summary>
+    private void MagicAttack(IEntity victim)
+    {
+        var attack = MeleeAttackValue(victim);
+        var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) / 100);
+        var damage = Math.Max(0, attack - defence);
+        if (damage < 3) damage = Random.Next(1, 6);
+
+        var resist = Resist(victim, EPoint.RESIST_MAGIC);
+        damage = resist >= 100 ? 0 : (int)Math.Max(0L, (long)damage * (100 - resist) / 100);
+
+        SendProjectile(victim);
+        victim.Damage(this, EDamageType.MAGIC, damage);
     }
 
     /// <summary>
@@ -630,6 +676,7 @@ public abstract partial class Entity : IEntity
             }
         }
 
+        value += value * GetPoint(EPoint.MALL_ATT_BONUS) / 100; // the potions of the shop (item_proto 510): a share of the whole hit
         return (int)Math.Clamp(value, int.MinValue, int.MaxValue);
     }
 
@@ -668,8 +715,19 @@ public abstract partial class Entity : IEntity
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
-            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i], this));
-            members[i]!.SendPoints();
+            var member = members[i]!;
+            var (level, before) = (member.GetPoint(EPoint.LEVEL), member.GetPoint(EPoint.EXPERIENCE));
+            member.AddPoint(EPoint.EXPERIENCE, member.ScaleAndCapExperience(shares[i], this));
+            var after = member.GetPoint(EPoint.EXPERIENCE);
+            // a level: its CheckLevelUp sent all the points. A quarter of one moved the life, the SP and the status
+            // points: all of them. Otherwise only the experience moved: its own packet, not 1 KB of points
+            if (member.GetPoint(EPoint.LEVEL) == level)
+            {
+                if (PlayerEntity.CalcPartialLevelUps(before, after, member.GetPoint(EPoint.NEEDED_EXPERIENCE)) > 0)
+                    member.SendPoints();
+                else if (after != before) member.SendPointChange(EPoint.EXPERIENCE, (long)after - before);
+            }
+
             members[i] = null; // the buffer keeps no player
         }
     }
@@ -733,6 +791,25 @@ public abstract partial class Entity : IEntity
                 $"{attacker}->{this} Ignoring damage inside NoPvP zone -> {damage} (should never happen)");
             return -1;
         }
+
+        if (attacker is PlayerEntity striker)
+        {
+            striker.NoteFight();
+            striker.EndReviveProtection(); // his own hit, also one that was blocked
+        }
+
+        (this as PlayerEntity)?.NoteFight();
+        if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
+        {
+            pvpHitter.NotePvpHit();
+            pvpStruck.NotePvpHit();
+        }
+        // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
+        if (attacker is PlayerEntity hitter && this is MonsterEntity)
+        {
+            hitter.TookPart();
+        }
+        else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
@@ -829,6 +906,7 @@ public abstract partial class Entity : IEntity
         if (attackerPlayer is not null)
         {
             RecordHit(attackerPlayer);
+            if (damage > 0 && this is MonsterEntity) attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
             OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
         }
 
@@ -840,6 +918,7 @@ public abstract partial class Entity : IEntity
         var before = Health;
         Health = Math.Max(0, before - damage);
         (attacker as MonsterEntity)?.NoteFight();
+        if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
         if (damage > 0) OnHurt();
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);
@@ -854,7 +933,10 @@ public abstract partial class Entity : IEntity
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
+                // a stone is hit by several groups at once: the kill is told to each of them (before the damage table is freed)
+                if (this is MonsterEntity { IsStone: true } stone) stone.RaiseKillToDamagers(attackerPlayer);
                 GiveKillExperience(attackerPlayer);
+                if (!IsStone) attackerPlayer.RaiseKillToQuests(this);
                 attackerPlayer.AddAlignment(AlignmentRules.MonsterKill((int)GetPoint(EPoint.LEVEL),
                     (int)attackerPlayer.GetPoint(EPoint.LEVEL), attackerPlayer.Alignment,
                     attackerPlayer.HasUniqueItemEquipped(AlignmentRules.FasterByKillItem)));

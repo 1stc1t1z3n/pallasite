@@ -21,6 +21,59 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Characters keep their slot: `SlotInUseException`, `IPlayerManager.CreateAsync`
+
+- `SlotInUseException` is new: a create whose slot another create of the account took at the same moment. Nothing to change in a plugin.
+- The server's `IPlayerManager.CreateAsync` takes the slot (after the account) and returns null when the slot is not free or not one of the
+  account's, or no kingdom was chosen; it no longer throws for these. `PlayerData.Slot` is now stored with the character and never changes.
+- `PlayerData.Shape` is new: the body shape chosen at the create, shown when no armour or body costume is worn. `BodyPart` stays what is worn.
+- `IPlayerManager.CreateAsync` looks at the name itself, after the slot and the kingdom, and throws `NameInUseException` when it is
+  taken: a caller no longer needs `IsNameInUseAsync` first.
+- `ICachePlayerRepository` gains `KeepTempEmpireAsync` and `GetKeptEmpireAsync`, and `GetTempEmpireAsync` answers the kept kingdom first: the kingdom kept from the last character deleted,
+  which the select screen no longer changes. An own implementation of the interface adds both.
+
+## The kill event of a quest says which monster died
+
+`Pallasite.Game.Quest.QuestEventArgs` (the record that a quest event carries) takes one more optional parameter at the end, `IEntity? Victim`. For a `Kill` event it is the monster that died, so a quest can ask who was near it. Code that builds the record or reads it compiles as before; a plugin compiled against the old version has to be recompiled, because the constructor and the record's `Equals` changed.
+
+## The option `Game:Quests:StrictTexts` is now `Game:Quests:RefuseBadTexts`
+
+The option that stops the start of the server for a quest text that breaks the limits of the writing guide has a name that says what it does. `QuestOptions.StrictTexts`
+is `QuestOptions.RefuseBadTexts`, and the key in `appsettings.json` changes with it; the old key is no longer read (a settings file that still has it starts with the
+check off). Nothing else changes.
+
+## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
+
+- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
+
+## A quest names the button of its NPC event in the player's language
+
+`Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
+several things to offer the button shows the `label` in the language the player has at the click, and the `name` when there is none. A quest that
+registered an event compiles as before; a quest compiled against the old signature has to be recompiled.
+
+## An array of arguments is the arguments: `Text` and `SendText`
+
+- `Text.Format(Language, object?[])`, `Text.Line(object?[])` and `SendText(Text, object?[])` were added. An array passed to a text now fills its placeholders one by one; before, it was taken as one argument and printed as "System.Object[]". A plugin that wants the array printed as one value passes it as `(object)array`. Source compatible; recompile to pick up the new overloads.
+
+## Giving up a match: `IArenaMatches`
+
+- `IArenaMatches.Leave` returns `bool` instead of `void`: true when the player was in a match and has given it up, which
+  counts as a defeat; false when he was in none. A plugin that calls it is recompiled; one that implements it returns the
+  answer.
+
+## The session lasts as long as its connection: `IRedisStore`
+
+- `IRedisStore` (and so `ICacheManager`) gained `RenewOrRestoreAsync(string key, object value, TimeSpan expiry, string dependentKey, object dependentValue)`: in one step, 1 if the key held the
+  value and its expiry was renewed, 2 if the key was gone and was set to the value, 0 if it holds another value; unless 0, the dependent key gets the same treatment. A new member on an interface a plugin
+  may implement: whoever implements `IRedisStore` or `ICacheManager` adds it, with the same JSON comparison as `ExpireIfEqualsAsync`.
+
+## New guilds: ranks in the founder's language
+
+- `IGuildManager` gained the overloads `CreateGuildAsync(name, leaderId, language, token)` and
+  `ReserveGuildAsync(name, leaderId, language, token)`: the ranks of the new guild are named in the founder's language. New
+  members on an interface a plugin may implement. The old overloads stay and name the ranks in English ("Leader", "Member"). The game now calls the new ones: a plugin's own `IGuildManager`, or a test substitute of it, must answer them too (a substitute that only answers the old overloads returns null for the new ones).
+
 ## Leaving and expelling: `IGuildManager`
 
 - `IGuildManager` gained `TryRemoveMemberAsync(guildId, playerId)`: removes a member of that guild and starts its waiting
@@ -542,3 +595,11 @@ Not breaking: `IGuildSync` has a new member `AnnounceExpelledAsync(guildId, play
 ## The skills of the monsters
 
 Not breaking: `ISkillManager.GetMonsterSkill(int number)` and `IAnimationManager.GetSpecialBlow(uint monsterId, int slot)` are new members with a default body (null), so a class that implements the interfaces keeps compiling. `SkillData` gained `Number` (the row's number: the same as `Id` for the players' skills, above 255 for the monsters', whose `Id` stays `ESkill.UNKNOWN`). A row of `skilltable.txt` with a number above 255 was refused with a warning before; it now loads and `GetSkill` does not return it.
+
+## Points of the arena (AR-07)
+
+Breaking only for a plugin compiled against the old contract (the constructors have one more optional parameter; the source compiles as it is): `MatchEnded` has a new last parameter `Fought` (default `true`: false when the match ended before the first round began), and `MatchStartResult` has a new last parameter `Number` (default 0: the number of the match that started, the one `MatchEnded` carries). A plugin that only reads them is not affected: recompile it.
+
+## The horse (piece 2a)
+
+`IPlayerEntity` gained `uint MountVnum { get; }` (the horse the player rides, 0 on foot). A class that implements `IPlayerEntity` outside the server must add it; `PlayerData` gained the `Horse...` members (new, with defaults).

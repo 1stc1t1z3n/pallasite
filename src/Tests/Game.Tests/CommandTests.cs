@@ -129,6 +129,7 @@ public class CommandTests : IAsyncLifetime
     private readonly Faker<PlayerData> _playerDataFaker;
     private readonly IGameServer _gameServer;
     private readonly ISkillManager _skillManager;
+    private readonly IExperienceManager _experienceManager = Substitute.For<IExperienceManager, ILoadable>();
     private readonly AsyncServiceScope _scope;
     private readonly GameDbContext _db;
     private readonly FakeTimeProvider _timeProvider = new();
@@ -163,7 +164,7 @@ public class CommandTests : IAsyncLifetime
                 .RuleFor(x => x.Type, _ => EEntityType.MONSTER)
                 .Generate());
         monsterManagerMock.GetMonsters().Returns([]);
-        var experienceManagerMock = Substitute.For<IExperienceManager, ILoadable>();
+        var experienceManagerMock = _experienceManager;
         experienceManagerMock.GetNeededExperience(Arg.Any<byte>()).Returns(1000u);
         experienceManagerMock.MaxLevel.Returns((byte)100);
         var jobManagerMock = Substitute.For<IJobManager>();
@@ -946,6 +947,7 @@ public class CommandTests : IAsyncLifetime
         _player.PositionX.Should().Be(256000);
         _player.PositionY.Should().Be(665600);
         _player.Die();
+        _timeProvider.Advance(TimeSpan.FromSeconds(10)); // the wait after a death (RestartRulesTests)
 
         await _commandManager.HandleAsync(_connection, "/restart_here");
 
@@ -969,6 +971,7 @@ public class CommandTests : IAsyncLifetime
         _player.PositionX.Should().Be(256000);
         _player.PositionY.Should().Be(665600);
         _player.Die();
+        _timeProvider.Advance(TimeSpan.FromSeconds(7)); // the wait after a death (RestartRulesTests)
 
         await _commandManager.HandleAsync(_connection, "/restart_town");
 
@@ -1186,6 +1189,81 @@ public class CommandTests : IAsyncLifetime
 
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
         _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
+    }
+
+    // PR 260: GetPoint holds the strength of what he wears and eats; the commands count the points he spent
+    [Fact]
+    public async Task StatMinus_StopsAtTheJobsStartValue_WhateverHeWearsAsync()
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        job.St = 5;
+        _player.Player.StatResetCount = 1;
+        _player.Player.AvailableStatusPoints = 0;
+        _player.Player.St = 5;
+        ((PlayerEntity)_player).AddAffect(1, EApplyType.STR, 10, 0, -1, 0, isPassive: true);
+
+        await _commandManager.HandleAsync(_connection, "/stat- st");
+
+        _player.Player.St.Should().Be(5, "the 10 of strength he wears are not points he can take back");
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
+        _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StatVal_CapsTheOwnValue_NotWhatHeWearsAsync()
+    {
+        _player.Player.AvailableStatusPoints = 20;
+        _player.Player.St = 85;
+        ((PlayerEntity)_player).AddAffect(1, EApplyType.STR, 10, 0, -1, 0, isPassive: true);
+
+        await _commandManager.HandleAsync(_connection, "/stat_val st 10");
+
+        _player.Player.St.Should().Be(90, "5 points up to 90 of his own");
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(15);
+    }
+
+    // horse piece 5: from the saddle the commands still count his own points, not the horse's
+    [Theory]
+    [InlineData(11)]
+    [InlineData(30)]
+    public async Task StatCommands_InTheSaddle_CountTheOwnPointsAsync(byte horse)
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        job.St = 5;
+        var player = (PlayerEntity)_player;
+        player.GiveHorse(horse);
+        player.GetOnHorse(anywhere: true).Should().BeNull();
+        _player.Player.St = 5;
+        _player.Player.StatResetCount = 1;
+        _player.Player.AvailableStatusPoints = 2;
+        player.GetPoint(EPoint.ST).Should().BeGreaterThan(5u, "the horse's strength");
+
+        await _commandManager.HandleAsync(_connection, "/stat- st");
+        _player.Player.St.Should().Be(5, "already at the start value of the class");
+
+        await _commandManager.HandleAsync(_connection, "/stat st 2");
+        _player.Player.St.Should().Be(7);
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
+    }
+
+    // the page: every active skill is refused in the saddle, nothing spent, and it works again on foot
+    [Theory]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void Skills_InTheSaddle_AreRefusedWithoutCost_AndWorkOnFoot(byte horse)
+    {
+        PrepareBerserk();
+        var player = (PlayerEntity)_player;
+        player.Mana = 500;
+        player.GiveHorse(horse);
+        player.GetOnHorse(anywhere: true).Should().BeNull();
+
+        player.Skills.UseActiveSkill(ESkill.BERSERKER_FURY).Should().BeFalse();
+        player.Mana.Should().Be(500);
+        AttackSpeedBonus.Should().Be(0);
+
+        player.GetOffHorse();
+        player.Skills.UseActiveSkill(ESkill.BERSERKER_FURY).Should().BeTrue();
     }
 
     private async Task<IWorld> PrepareWorldAsync()
@@ -1573,6 +1651,46 @@ public class CommandTests : IAsyncLifetime
         failed.Should().Be(!lucky);
     }
 
+    // ---- at the last level a book asks for no experience and takes none; its wait, its chance and its reads stay
+
+    [Fact]
+    public void LearnSkillByBook_AtTheLastLevelWithNoExperience_IsRead_TakesNothing_AndWaits()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _player.Player.Level = _experienceManager.MaxLevel;
+        _player.Player.Experience = 0;
+        ((PlayerEntity)_player).Random = new FixedRandom((_, _) => 66);
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue();
+
+        _player.Player.Experience.Should().Be(0);
+        LeadershipLevel.Should().Be(ESkillLevel.NORMAL01);
+        _player.Skills.SetSkillNextReadTime(ESkill.LEADERSHIP, (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeFalse("still inside the wait");
+    }
+
+    [Theory]
+    [InlineData(19_999u, false)]
+    [InlineData(20_000u, true)]
+    public void LearnSkillByBook_OneLevelBelowTheLast_StillAsksForTheExperience(uint experience, bool read)
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _player.Player.Level = (byte)(_experienceManager.MaxLevel - 1);
+        _player.Player.Experience = experience;
+
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().Be(read);
+    }
+
+    [Fact]
+    public void LearnSkillByBook_WithNoExperienceTableLoaded_AsksForTheExperience()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _experienceManager.MaxLevel.Returns((byte)0); // a world with no table has no last level
+        _player.Player.Level = 100;
+        _player.Player.Experience = 19_999;
+
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1681,6 +1799,23 @@ public class CommandTests : IAsyncLifetime
 
         _player.Player.Experience.Should().Be(30000u);
         LeadershipLevel.Should().Be(ESkillLevel.NORMAL01);
+    }
+
+    // a read takes the experience: the client is told (it used to wait for the next kill's whole points to see it)
+    [Fact]
+    public void ReadingABook_SendsTheExperienceItTook()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _player.Player.Experience = 30000;
+        ((PlayerEntity)_player).Random = new FixedRandom((_, _) => 66);
+        var sent = ((MockedGameConnection)_connection).SentPackets;
+        sent.Clear();
+
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue();
+
+        var change = sent.OfType<CharacterPointChange>().Should().ContainSingle(p => p.Type == (byte)EPoint.EXPERIENCE).Subject;
+        (change.Value, change.Amount).Should().Be(((int)_player.Player.Experience, (int)_player.Player.Experience - 30000));
+        change.Amount.Should().BeNegative();
     }
 
     [Fact]
@@ -1974,7 +2109,7 @@ public class CommandTests : IAsyncLifetime
     [InlineData(210u, false)] // stun
     [InlineData(220u, false)] // polymorph
     [InlineData(1000u, false)] // a quest affect
-    [InlineData(215u, true)] // revive invisibility (never saved)
+    [InlineData(215u, false)] // revive invisibility: his death ends it
     [InlineData(222u, true)] // war flag (never saved)
     [InlineData(223u, true)] // chat block
     [InlineData(500u, true)] // premium
@@ -2515,6 +2650,7 @@ public class CommandTests : IAsyncLifetime
         {
             foreach (var command in commands)
             {
+                if (command.StartsWith("/restart", StringComparison.Ordinal)) _timeProvider.Advance(TimeSpan.FromSeconds(10));
                 await _commandManager.HandleAsync(_connection, string.Format(null, command, $"\"{_player.Name}\""));
             }
         });
@@ -2675,7 +2811,7 @@ public class CommandTests : IAsyncLifetime
 
         leaving.SetResult(); // back in the character selection
         await pong();
-        await shared.Received(1).ExpireAsync($"account:token:{_connection.AccountId}", Arg.Any<TimeSpan>());
+        await shared.Received(1).RenewOrRestoreAsync($"account:token:{_connection.AccountId}", 7u, Arg.Any<TimeSpan>(), Arg.Any<string>(), Arg.Any<object>());
     }
 
     [Fact]

@@ -8,10 +8,13 @@ on:
       - 'v*'
     paths:
       - 'src/**'
+      - 'content/**' # the texts of the quests: a test loads each of them
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
+      - 'content/**'
+      - '.github/workflows/dotnet-pipeline.yml' # a change of this file is tested by itself
   workflow_dispatch:
     inputs:
       publish:
@@ -29,15 +32,17 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  test:
+  # S2-92: the tests of Game.Tests run in a job of their own (the longest one, 9 of the 11 to 15 minutes), on another runner, and the check called `test`
+  # below is green only when both jobs are green. A new test project is in this job without anything added here
+  tests:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # a test that waits without end fails here, not at the default limit of 6 hours
+    timeout-minutes: 25 # a test that waits without end fails here, not at the default limit of 6 hours
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: '0'
 
@@ -50,10 +55,19 @@ jobs:
             exit 1
           fi
 
+      # a file saved in the code page of Windows reads right there and wrong here, and the compiler does not say so
+      - name: Every text file is UTF-8
+        run: |
+          bad=0
+          while IFS= read -r -d '' file; do
+            iconv -f UTF-8 -t UTF-8 -- "$file" > /dev/null 2>&1 || { echo "::error file=$file::This file is not UTF-8"; bad=1; }
+          done < <(git ls-files -z '*.cs' '*.json' '*.md' '*.csproj' '*.props' '*.yml')
+          exit $bad
+
       # setup .NET: global.json's SDK builds; 10.0.x too, for its runtime: the protocol's byte tests also run on
       # net10.0, the external C# client's target (S2-34)
       - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v6 # uses global.json value
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: src/global.json
           dotnet-version: '10.0.x'
@@ -68,11 +82,61 @@ jobs:
         working-directory: src
         run: dotnet build --verbosity minimal -warnaserror -c Release Game.Benchmarks
 
+      # each name of the default of the benchmark workflow names a case, or every run of it stops (docs/docs/Guides/benchmarks.md)
+      - name: The default cases of the benchmark exist
+        working-directory: src
+        run: |
+          cases=$(sed -n "/^      cases:/,/default:/ s/^ *default: '\(.*\)'$/\1/p" ../.github/workflows/benchmark.yml)
+          [[ -n $cases ]] || { echo "::error::benchmark.yml has no default cases"; exit 1; }
+          read -ra names <<<"$cases"
+          dotnet Game.Benchmarks/bin/Release/net11.0/Game.Benchmarks.dll probe find "${names[@]}"
+
+      # every test project of the solution except Game.Tests, each on its own, and the job fails if any one did
       - name: Test
         working-directory: src
         env:
           PALLASITE_REQUIRE_DOCKER: '1' # no Docker here would skip the MySQL and PostgreSQL tests: fail instead
-        run: dotnet test --no-build Pallasite.slnx
+        run: |
+          status=0
+          projects=$(grep -o 'Tests/[^"]*\.csproj' Pallasite.slnx | grep -v '^Tests/Game.Tests/')
+          [ -n "$projects" ] || { echo '::error::no test project found in Pallasite.slnx'; exit 1; }
+          for project in $projects; do
+            dotnet test --no-build --project "$project" || status=1
+          done
+          exit $status
+
+  game-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/global.json
+      - name: Build
+        working-directory: src
+        run: dotnet build --verbosity minimal -warnaserror Tests/Game.Tests/Game.Tests.csproj
+      - name: Test
+        working-directory: src
+        env:
+          PALLASITE_REQUIRE_DOCKER: '1'
+        run: dotnet test --no-build --project Tests/Game.Tests/Game.Tests.csproj
+
+  # the one check that says the tests passed: green only when both jobs above are
+  test:
+    needs:
+      - tests
+      - game-tests
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both test jobs passed
+        run: |
+          [[ "${{ needs.tests.result }}" == success && "${{ needs.game-tests.result }}" == success ]] || { echo "::error::tests: ${{ needs.tests.result }}, game-tests: ${{ needs.game-tests.result }}"; exit 1; }
 
   # the images are only published for a tag, so one that cannot start would be found by whoever runs the release
   image:
@@ -81,10 +145,28 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: '0' # publishing reads the version from the whole history
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/global.json
+      - name: The published single server and game server have the shipped quests
+        working-directory: src
+        run: |
+          dotnet publish Executables/Single -o "$RUNNER_TEMP/single" --verbosity minimal
+          dotnet publish Executables/Game -o "$RUNNER_TEMP/game" --verbosity minimal
+          cd ..
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single/data/quests/shipped"
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/game/data/quests/shipped"
       - name: The image of the game server starts
         run: |
-          docker build --quiet --tag game --file src/Executables/Game/Dockerfile src
+          docker build --quiet --tag game --file src/Executables/Game/Dockerfile .
+          # the quests that ship with the server are where it reads them (data/quests/shipped of the working folder, /app)
+          docker create --name layout game
+          docker cp layout:/app/data/quests/shipped "$RUNNER_TEMP/image-shipped"
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/image-shipped"
           docker network create --internal check
           docker run --detach --network check --name cache valkey/valkey:9.1.1-alpine3.24
           docker run --detach --network check --name game --env Cache__Host=cache --env Database__Provider=sqlite \
@@ -110,18 +192,18 @@ jobs:
       matrix:
         os: [ win-x64, osx-x64, linux-x64, linux-musl-x64 ]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: '0'
       - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v6 # uses global.json value
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: src/global.json
       - name: Build
         working-directory: src
         run: dotnet publish -r ${{ matrix.os }} --verbosity minimal -p DebugType=None -p DebugSymbols=false -p PublishSingleFile=true --self-contained Executables/Single/
       - name: Archive build artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pallasite-single-${{ matrix.os }}
           path: src/Executables/Single/bin/Release/net11.0/${{ matrix.os }}/publish
@@ -136,9 +218,9 @@ jobs:
     # only for a version tag, or by hand with the `publish` box ticked
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Login to Docker Registry
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
@@ -147,16 +229,16 @@ jobs:
       # game
       - name: Extract metadata (tags, labels) for Docker
         id: meta-game
-        uses: docker/metadata-action@v6.2.0
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/game
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
       - name: Build and push game image
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: src/
+          context: .
           file: src/Executables/Game/Dockerfile
           push: true
           tags: ${{ steps.meta-game.outputs.tags }}
@@ -165,14 +247,14 @@ jobs:
       # auth
       - name: Extract metadata (tags, labels) for Docker
         id: meta-auth
-        uses: docker/metadata-action@v6.2.0
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/auth
           tags: |
             type=ref,event=branch
             type=semver,pattern={{version}}
       - name: Build and push auth image
-        uses: docker/build-push-action@v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: src/
           file: src/Executables/Auth/Dockerfile

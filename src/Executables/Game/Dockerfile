@@ -1,5 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine
-COPY . /src
+# the context is the root of the repository: the quests that ship with the server are in content/
+COPY src /src
+COPY content /content
 WORKDIR /src/Executables/Game
 RUN dotnet publish -c Release -o /src/bin/core -r linux-musl-x64 --no-self-contained -p:PublishSingleFile=true -p:PublishReadyToRun=true
 

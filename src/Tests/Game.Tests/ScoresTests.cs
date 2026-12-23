@@ -25,6 +25,7 @@ namespace Game.Tests;
 public class ScoresTests(TestDatabases databases) : IAsyncLifetime
 {
     private readonly WriteFailures _writeFailures = new();
+    private readonly CommitFailures _commits = new();
     private readonly ISanctionService _sanctions = Substitute.For<ISanctionService>();
     private string _connectionString = "";
     private ServiceProvider _services = null!;
@@ -59,6 +60,7 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
             opts.Provider = TestDatabases.CurrentProvider;
         })
         .AddSingleton<IInterceptor>(_writeFailures)
+        .AddSingleton<IInterceptor>(_commits)
         .AddSingleton(_sanctions)
         .AddFeature<Arena>().AddFeature<Other>()
         .BuildServiceProvider();
@@ -93,6 +95,20 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
 
     private Task<IReadOnlyDictionary<string, int>> OfAsync(int player) =>
         Mine.GetAsync(_players[player], TestContext.Current.CancellationToken);
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ACallWithTooManyChanges_Throws_AndChangesNothingAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var many = Enumerable.Range(0, ScoreChange.MaxChanges + 1).Select(_ => Points(_players[0], 1)).ToArray();
+
+        var act = () => Mine.AddAsync(many, ct);
+
+        await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        (await OfAsync(0)).Should().BeEmpty();
+        (await Mine.AddAsync(many.Take(ScoreChange.MaxChanges).ToArray(), ct)).Should().BeTrue();
+    }
 
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
@@ -132,6 +148,32 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
         _writeFailures.Stop();
         (await Mine.AddAsync([.. _players.Select(x => Points(x, 10))], ct)).Should().BeTrue();
         (await OfAsync(3))["points"].Should().Be(1010);
+    }
+
+    [Fact]
+    public async Task ACommitRefusedAsBusy_IsTriedAgain_AndTheNumbersCountOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([Points(_players[0], 0)], ct);
+        _commits.Refusals = 1;
+
+        (await Mine.AddAsync([Points(_players[0], 10)], ct)).Should().BeTrue();
+
+        _commits.Refused.Should().Be(1);
+        (await OfAsync(0))["points"].Should().Be(1010, "the refused try wrote nothing and the second counted once");
+    }
+
+    [Fact]
+    public async Task ACommitAlwaysRefusedAsBusy_LeavesNothingHalfDone_AndIsToldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([Points(_players[0], 0), Points(_players[1], 0)], ct);
+        _commits.Refusals = 100;
+
+        (await Mine.AddAsync([Points(_players[0], 10), Points(_players[1], 10)], ct)).Should().BeFalse("it is told, not thrown");
+
+        _commits.Refusals = 0;
+        ((await OfAsync(0))["points"], (await OfAsync(1))["points"]).Should().Be((1000, 1000));
     }
 
     [Theory]
@@ -199,6 +241,23 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
         typeof(IScores).GetMethods().SelectMany(x => x.GetParameters()).Concat(
                 typeof(ScoreChange).GetConstructors().Concat(typeof(ScoreQuery).GetConstructors()).SelectMany(x => x.GetParameters()))
             .Should().NotContain(x => x.Name!.Contains("feature", StringComparison.OrdinalIgnoreCase), "no call takes the name of a feature");
+    }
+
+    // S2-82: before the sanctions service has answered once for a list, a read would show banned characters: it is not ready instead
+    [Fact]
+    public async Task TheBest_BeforeTheFirstAnswerOfTheSanctions_AreNotReady_AndAfterItAreServedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([.. _players.Select((x, i) => Points(x, i * 10))], ct);
+        _sanctions.BannedAmongAsync(null!, ct).ReturnsForAnyArgs(Task.FromException<IReadOnlyList<Guid>>(new IOException("the auth server is away")));
+
+        var early = () => Mine.TopAsync(new("points", 3), ct);
+        await early.Should().ThrowAsync<Pallasite.Game.Management.RankingNotReadyException>();
+
+        _sanctions.BannedAmongAsync(null!, ct).ReturnsForAnyArgs([]);
+        (await Mine.TopAsync(new("points", 3), ct)).Should().HaveCount(3);
+        _sanctions.BannedAmongAsync(null!, ct).ReturnsForAnyArgs(Task.FromException<IReadOnlyList<Guid>>(new IOException("away again")));
+        (await Mine.TopAsync(new("points", 3), ct)).Should().HaveCount(3, "after one answer, the last known ones are used");
     }
 
     [Theory]

@@ -1,6 +1,7 @@
 ﻿using CommandLine;
 using Pallasite.API.Game;
 using Pallasite.API.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
@@ -25,7 +26,9 @@ public class CommandTeleportHere : ICommandHandler<TeleportHereOptions>
         else
         {
             ctx.Player.SendText(Texts.Gm.TeleportingHere, target.Name);
-            target.Teleport(ctx.Player.PositionX, ctx.Player.PositionY);
+            // the staff goes where he is, even to a map that is not open: the one way that does
+            if (target is PlayerEntity summoned) summoned.Summon(ctx.Player.PositionX, ctx.Player.PositionY);
+            else target.Teleport(ctx.Player.PositionX, ctx.Player.PositionY);
         }
 
         return Task.CompletedTask;

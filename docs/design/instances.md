@@ -88,7 +88,7 @@ The next floor is another place of the same map. The players inside are put ther
 |---|---|
 | Talking to the guard inside (he stands at the start of each floor) | place removed, warp to the exit |
 | Dead, "restart in town" | the same |
-| Dead, "restart here" | start of the floor, one death more. Out of deaths: refused, he lies there and can still leave |
+| Dead, "restart here" | start of the floor, one death more. Out of deaths: refused, he lies there and can still leave. A guild war kill changes none of this: inside a copy, the copy's rule wins over the war's |
 | Any other warp (a GM's, for example) | place removed |
 | **Leaving the party, or being put out of it** | **stays.** The place is the character's, not the party's: nobody is thrown out right before the prize |
 | Quit, character select, lost connection | place kept for 3 minutes |
@@ -147,6 +147,16 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 - **The items are drawn from the seed.** With a full bag the prize is refused and the seed stays: trying again gives the same prize, so nobody keeps the bag full to draw until he likes it.
 - A member with a prize waiting cannot enter. So there is never more than one, and one flag is enough.
 - The day changes at 06:00 in Lisbon: a function of the clock, compared at the end and nowhere else. **It does not wait for QM-08**; it uses the same setting when that comes.
+- **Decided by the team, the owner may change it:**
+  - Who has no deaths left at the win gets no prize and no experience (and is told).
+  - Who left the copy before the win (no place any more) gets nothing. Who only logged out, with the place still open, gets it if he is back within `Game:Dungeons:PrizeWaitSeconds` (120) of the win.
+  - "Took part" for the prize is stricter than the party rule: he must have **acted** (damage that did damage: not a miss, a block or a 0; a heal or a blessing given to a member; being hit or blessed is not enough) in at least `Game:Dungeons:PrizeActPercent` (50) of the phases that ran since his first entry into the copy (also those he was away for), and in at least one. There is no minimum share of the damage. Who did not gets neither experience nor prize, and the day's count is not used. The rule for sharing a kill (S2-68) is unchanged.
+  - A prize that waits closes only the dungeon it belongs to; for the others the character is reminded. A win counted while another prize waits is kept (the waiting one is tried first), never dropped.
+  - Known limit: who is owed lives in the memory of the core that won; a login on another core within the wait gets nothing (backlog row).
+  - The win is counted once: the experience, the day, the count, the draw and the state `due.<id>` are one write unit; giving (items, yang, state `free`) is another, and is tried again at the guard while it does not fit. A stop between the win and the count counts nothing and uses nothing of the day (the win is lost, the day's chances are not); a stop after the count leaves `due.<id>` saved and the prize is given at the next try, never twice.
+  - The seed is saved, the list is not: if the file of the prize changes between the count and the claim, the saved seed is drawn against the new list (the character gets what the new file says that seed gives).
+  - A win that cannot be counted (dead, a reward waiting for the database) is asked again every second while the character is connected, and for `PrizeWaitSeconds` if he is away; after that it is dropped with a line in the log (information).
+  - The day (`DayStart`, `TimeZone`) is read at the count. A character with a prize waiting cannot enter any dungeon, and the guard tries to give it.
 - The limits of the state are far: 3 flags per dungeon of 64. The id is lower case, digits, `_` or `.`, up to 28 characters.
 
 ## 5. The file
@@ -169,6 +179,20 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 }
 ```
 
+- **Names and lines:** `name` is `{ "pt": "...", "en": "..." }`, what the party reads when it is asked to go in (the id when the file has none). `say` of a phase (read when it begins) and of a threshold (when the boss calls), and `sayWon` and `sayLost` of the file (the win; the clock ending a dungeon that has phases) have the same shape and go to everybody in the copy as an announcement, each in his language. Both languages are required, up to 200 characters each (`ChatOutcoming.MaxMessageLength`, which a chat packet of the client takes whole; the name 40, as it stands in a question), all writable in Windows-1252 (the code page of the chat), and no braces or control characters. Anything else stops the start.
+- **Metin stones in a copy:** what a stone calls appears on free ground and counts with the copy's monsters; with 60 alive already (the limit of a boss's call) it calls nothing. What a stone or a boss calls is **no kill** of a phase that ends by a number of kills (`kills`): only the monsters of the phase and its waves count. It still has to die for `killed` phases that name its vnum.
+- **As built in DG-05:** `phases[].spawn` and `waves.spawn` are lists of `{monster, x, y, count}` (monster groups come later); `until` is `{"killed":"all"}` (what the phase put at the start),
+  `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
+  `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
+  death (`ICopyRules`, null on every normal map; `"deathLossPercent": 0..100` in the file says how much of the normal loss of experience at a death by a monster the place keeps, 0 none, absent the normal rule); the manager acts at the end of the tick, phases before the clock.
+- **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls give `waves.experiencePercent` of their experience (25 by default; the start warns above 100) and carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
+  `experiencePercent` above 100); a floor change closes the dialog, the storage, the trade and the shops as a death does, and shows the player again; a character saved dead who has no deaths left
+  does not come back to the copy: his place ends and he logs in at the exit, and one with deaths left stands at the entry alive (the death was counted when he died). What a boss calls, with the
+  phase, stays inside 60 monsters (the groups counted), and a threshold never calls the boss's own kind, alone or inside a group.
+- **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
+  `belowPercent` is compared with the life in whole percent, rounded down: at 50 % a threshold of 50 is not called, at 49 it is.
+  percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
+  the help comes at the end of the tick. A hit that kills calls nothing.
 - Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
 - **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
@@ -191,7 +215,7 @@ Measured on 22 Dec 2026 with a throwaway test on `TickWorld`, Release, one run o
 
 | Limit | Value | Why |
 |---|---:|---|
-| copies at the same time (`Game:Dungeons:MaxCopies`) | 30 | the target of DG-09; full: a text to the leader |
+| copies at the same time (`Game:Dungeons:MaxCopies`, and `MaxArenaCopies` for the arena, each its own cap) | 30 | the target of DG-09; full: a text to the leader |
 | monsters alive in a copy | 60, plus what stones and thresholds call | the target of DG-09 |
 | copies per character | 1 | |
 | time to come back | 3 min | |
@@ -241,8 +265,48 @@ What the way in and out needs, written once for dungeons and arenas, which know 
 | copies waiting for their first player | `MakeCopy(map, owner)`: an owner (the party) has at most `Game:Dungeons:MaxWaitingPerOwner` |
 | the options | `IdleSeconds` and `AbsentSeconds` from 10 s, `MaxCopies` up to 500: the start refuses the rest |
 
-Left for DG-03b: the file, the guard, the `Warp` packet with the entry, `SelectGameCharacterHandler` giving the position of the place before
-`SendBasicData`, and the removal of the place when the player leaves by another warp (DG-04).
+### DG-03b. The file, the guard, in and out (done in `pf/dungeon-entry`)
+Off by default: with no `dungeons/*.json` nothing of this exists for a player. The file of this step (`docs/design/instances.md` section 5 without the
+phases, which come with DG-05):
+
+```jsonc
+{ "id": "test_cave", "map": "metin2_map_a1",
+  "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+  "exit":  { "map": "metin2_map_a1", "x": 654, "y": 701 },
+  "timeLimitSeconds": 600 }
+```
+Coordinates are those of `/goto`: units of 100 from the corner of the map. `timeLimitSeconds` (10 to 21600) is the **longest life of a copy**: the players are
+told 60 seconds before (half of it, for a short one), then everybody goes to the exit and the copy closes. An unknown field, a bad range, two files with the
+same id or the same guard, a map that is not on this process, an entry or exit outside the map or on ground that cannot be walked: the start stops, with the file
+and the line.
+
+| Step | Where |
+|---|---|
+| the guard | a click on the NPC of `entry.npc` (before any quest) asks `DungeonManager`: a monster of the same vnum is no guard, and the player must be within 1000 units (as a shop; else "come closer"). Inside a copy the same click takes the player out, by the same rules |
+| the checks, in one step of the tick | the leader of the party (or alone), from the map of the entrance, between `minPlayers` and `maxPlayers`, each one in the level range, alive, within 3000 units, not busy (trade, shop, window, travelling), without a place; one copy per account every `Game:Dungeons:EntryEverySeconds`; a free copy (`MaxCopies`, `MaxWaitingPerOwner`) |
+| the owner of the copy | never 0: the id of the party, or minus the id of the character when it goes alone |
+| the way in | a place for each member (`World.Enter`), then a `Warp` to the entry coordinates: the road of every warp, the client connects again |
+| the selection of the character | `PutAtTheEntryAsync` gives the entry as the position before `SendBasicData`: the row has the exit |
+| the way out | by will (the guard, `/leave_copy`): `LeaveByWill`, not within `FightSeconds` of a hit given or taken, unless dead. By the server: `LeaveToExit` for the end of the life of the copy and the close of the copy. Restarting in town needs the character dead, so it is never held |
+| any other warp | ends the place (`Warp` that is not `EnterCopy`) and the saves write where the player goes |
+| the text on entering | once: what is left on the ground is lost with the copy |
+| the end of a copy nobody uses | a dungeon copy with no player and no place closes after `EmptySeconds` (15), not `IdleSeconds` (300): a party that left it frees it |
+| copies of one account | at most `MaxLivePerAccount` open at once, counted by who opened them (a party leader or alone) |
+| a place that ends before the spawn | `PutAtTheEntryAsync` leaves the place on the player; if it is gone when `SpawnEntity` runs, the player is put at the exit of that place, not on the shared map at the entry |
+| `entry.map` | optional, the map where the guard stands and the party gathers (default: `map`, the map that is copied). A real dungeon has its guard on a map of the world and copies another |
+
+**Decided in DG-03b, for the next steps**
+- A character that logs in with a place goes to the entry (the position of a place), as the table above says, and not where it was inside.
+- The leader brings every member that is near him; one who cannot enter (level, dead, busy, market) stops the whole party, and the leader reads who and why.
+- **Consent (done in DG-03c).** A member is not taken to another map without a yes. When the leader of a party with more than one member clicks, all the checks
+  run once (the old entry), and if they pass the manager keeps a waiting record per leader (members, dungeon, deadline `Game:Dungeons:ConsentSeconds`, 20 by
+  default, 5 to 60, 0 asks nobody). No copy, no place and no cooldown stamp exist before the end. Each member gets the existing quest dialogue (no new packet):
+  who opens which dungeon, "Enter" and "Refuse"; the leader's click is his yes. When all said yes the whole entry is checked again (an answer takes time) and
+  they go in. One "Refuse" cancels it for the party with the name, and the same leader waits `RefusalWaitSeconds` (30) to ask again; a silence past the deadline
+  cancels it too ("X did not answer"), with no wait. Also cancelled by a hit, a death, a logout, a warp, leaving the party or a change of leader. A window opened or
+  a walk away is only checked at the entry (range 3000 as before). Alone, or with the question off, it goes in at once, as in DG-03b. A closed dialogue window
+  is not told to the server by the client for a question, so it ends as a silence.
+- A fight rule exists only for leaving a copy; `/logout` of the server has no wait today, so there is nothing to copy from it.
 
 ### DG-03. In and out (M, gameplay-engineer). Needs DG-02 and S1-142
 The file with entry, exit and time; guard; places; the line in `SyncPosition`; selection of the character; time over. A dungeon of this step is an empty map with a clock.

@@ -7,6 +7,7 @@ using Game.Tests.Fixtures;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -63,6 +64,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
                 .Build())
             .AddGameServices()
             .AddSingleton(Substitute.For<IHostEnvironment>())
+            .AddSingleton(Substitute.For<IFileProvider>())
             .Configure<DatabaseOptions>(HostingOptions.MODE_GAME, opts =>
             {
                 opts.ConnectionString = databaseFixture.ConnectionString;
@@ -101,7 +103,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     {
         var accountId = Guid.NewGuid();
         await _cachePlayer.SetTempEmpireAsync(accountId, empire);
-        var player = await _playerManager.CreateAsync(accountId, "Testificate", 0, 1);
+        var player = await _playerManager.CreateAsync(accountId, 0, "Testificate", 0, 1) ?? throw new InvalidOperationException("refused");
 
         player.Should().BeEquivalentTo(
             new PlayerData
@@ -112,6 +114,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
                 Empire = empire,
                 Ht = 4,
                 BodyPart = 1, // appearance passed to CreateAsync (fork: a1c795a0)
+                Shape = 1, // and kept as the shape chosen
                 PositionX = (int)_gameOptions.Empire[empire].X,
                 PositionY = (int)_gameOptions.Empire[empire].Y
             }, cfg => cfg.Excluding(x => x.Id));
@@ -134,7 +137,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     {
         var accountId = Guid.NewGuid();
         await _cachePlayer.SetTempEmpireAsync(accountId, EEmpire.CHUNJO);
-        var player = await _playerManager.CreateAsync(accountId, "Testificate", 0, 1);
+        var player = await _playerManager.CreateAsync(accountId, 0, "Testificate", 0, 1) ?? throw new InvalidOperationException("refused");
         player.RandomHp = 123;
         player.RandomSp = 45;
 
@@ -151,7 +154,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     {
         var accountId = Guid.NewGuid();
         await _cachePlayer.SetTempEmpireAsync(accountId, EEmpire.CHUNJO);
-        var player = await _playerManager.CreateAsync(accountId, "Testificate", 0, 1);
+        var player = await _playerManager.CreateAsync(accountId, 0, "Testificate", 0, 1) ?? throw new InvalidOperationException("refused");
         player.StatResetCount = 7;
 
         await _dbPlayerRepository.SetPlayerAsync(player);
@@ -160,11 +163,25 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     }
 
     [Fact]
+    public async Task ATakenName_IsToldOnlyToWhoCouldCreate_AfterTheSlotAndTheKingdomAsync()
+    {
+        var owner = Guid.NewGuid();
+        await _cachePlayer.SetTempEmpireAsync(owner, EEmpire.CHUNJO);
+        await _playerManager.CreateAsync(owner, 0, "Tomado", 0, 0);
+
+        var noKingdom = Guid.NewGuid();
+        (await _playerManager.CreateAsync(noKingdom, 0, "tomado", 0, 0)).Should().BeNull("no kingdom: refused, the name is not looked at");
+        (await _playerManager.CreateAsync(owner, 0, "tomado", 0, 0)).Should().BeNull("a taken slot: the same");
+        (await _playerManager.CreateAsync(owner, 9, "tomado", 0, 0)).Should().BeNull("no such slot: the same");
+        await _playerManager.Invoking(x => x.CreateAsync(owner, 1, "tomado", 0, 0)).Should().ThrowAsync<NameInUseException>();
+    }
+
+    [Fact]
     public async Task IsNameInUseOtherAccountAsync()
     {
         var accountId = Guid.NewGuid();
         await _cachePlayer.SetTempEmpireAsync(accountId, EEmpire.CHUNJO);
-        await _playerManager.CreateAsync(accountId, "Testificate", 0, 1);
+        await _playerManager.CreateAsync(accountId, 0, "Testificate", 0, 1);
 
         var resultCaseSensitive = await _playerManager.IsNameInUseAsync("Testificate");
         var resultCaseInsensitive = await _playerManager.IsNameInUseAsync("testificate");
@@ -227,8 +244,8 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
             Slot = 1
         };
         await _cachePlayer.SetTempEmpireAsync(accountId, empire);
-        await _playerManager.CreateAsync(accountId, input1.Name, 0, 0);
-        await _playerManager.CreateAsync(accountId, input2.Name, 0, 0);
+        await _playerManager.CreateAsync(accountId, 0, input1.Name, 0, 0);
+        await _playerManager.CreateAsync(accountId, 1, input2.Name, 0, 0);
         var output1 = await _playerManager.GetPlayerAsync(accountId, 0);
         var output2 = await _playerManager.GetPlayerAsync(accountId, 1);
 
@@ -262,7 +279,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     {
         var accountId = Guid.NewGuid();
         await _cachePlayer.SetTempEmpireAsync(accountId, EEmpire.CHUNJO);
-        var player = await _playerManager.CreateAsync(accountId, "Stale", 0, 0);
+        var player = await _playerManager.CreateAsync(accountId, 0, "Stale", 0, 0) ?? throw new InvalidOperationException("refused");
         player.Gold = 500;
         await _dbPlayerRepository.SetPlayerAsync(player);
         var stale = player.Clone();
@@ -293,13 +310,13 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         const uint FIRST_ID = 100u, SECOND_ID = 200u, THIRD_ID = 300u;
         await _dbPlayerRepository.CreateAsync(new PlayerData
         {
-            Id = FIRST_ID, AccountId = accountId, Name = "PlayerA"
+            Id = FIRST_ID, AccountId = accountId, Name = "PlayerA", Slot = 0
         });
         await _dbPlayerRepository.CreateAsync(
-            new PlayerData { Id = SECOND_ID, AccountId = accountId, Name = "PlayerB" });
+            new PlayerData { Id = SECOND_ID, AccountId = accountId, Name = "PlayerB", Slot = 1 });
         await _dbPlayerRepository.CreateAsync(new PlayerData
         {
-            Id = THIRD_ID, AccountId = accountId, Name = "PlayerC"
+            Id = THIRD_ID, AccountId = accountId, Name = "PlayerC", Slot = 2
         });
 
         var fetched = await _playerManager.GetPlayerAsync(SECOND_ID);
@@ -328,10 +345,11 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     {
         var accountId = Guid.NewGuid();
         await _cachePlayer.SetTempEmpireAsync(accountId, EEmpire.CHUNJO);
-        var player = await _playerManager.CreateAsync(accountId, "Testificate", 0, 1);
+        var player = await _playerManager.CreateAsync(accountId, 0, "Testificate", 0, 1) ?? throw new InvalidOperationException("refused");
         await _playerManager.DeletePlayerAsync(player);
 
-        (await _cacheManager.Server.KeysAsync("*")).Should().BeEquivalentTo([$"temp:empire-selection:{accountId}"]);
+        (await _cacheManager.Server.KeysAsync("*")).Should().BeEquivalentTo([$"temp:empire-selection:{accountId}", $"temp:empire-kept:{accountId}"]);
+        (await _cachePlayer.GetKeptEmpireAsync(accountId)).Should().Be(EEmpire.CHUNJO);
         (await _dbPlayerRepository.GetPlayersAsync(accountId)).Should().BeEmpty();
     }
 
@@ -353,7 +371,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         {
             var id = basePlayerId + i;
             await _dbPlayerRepository.CreateAsync(
-                new PlayerData { Id = id, AccountId = accountId, Name = $"Player{i}" });
+                new PlayerData { Id = id, AccountId = accountId, Name = $"Player{i}", Slot = (byte)i });
         }
 
         var players = await _playerManager.GetPlayersAsync(accountId);

@@ -74,6 +74,11 @@ are in `docs/plugins/API-BREAKS.md`.
 
 ## Consequences
 
+- The session lasts as long as its connection: a pong renews the account key and the owner key in one script, puts them back when they are gone and no other session holds them, and renews nothing for a connection that is closing or whose warp is pending. On a Redis or Valkey cluster the two keys (`account:token:{id}` and `account:core:{id}`) must be in one hash slot for the script to run: give them the same hash tag when a cluster is used.
+
+- Every method of the write queue takes the session as a required argument. A write that has no session of its own (a staff command for a player online on this core) names `WriteBehindQueue.LatestHere(playerId)`; for a character that is offline, or online on another core, there is none, the write is session 0 and the database refuses it for any character that was ever selected.
+- What the session number does not cover, on purpose: the friend list (`FriendRepository`) is written outside the queue with no session. A late write of an older session only adds or removes a friend entry again; it moves no item and no yang, and the next write of either session puts the list as that player left it.
+
 - Each batch save does one more `UPDATE` and one more `SELECT` (measured in ADR-003, point 12).
 - A save from a session that is no longer the current one leaves no trace in the DB and ends the session without saving.
 - The tests are in `Tests/E2E` and `Tests/Game.Tests` (`SingleSessionTests`, `WarpSaveTests`, `CloseSaveTests`,

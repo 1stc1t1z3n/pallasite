@@ -67,12 +67,18 @@ public class GuildManager : IGuildManager
     }
 
     public Task<GuildData> CreateGuildAsync(string name, uint leaderId, CancellationToken token = default) =>
-        AddGuildAsync(name, leaderId, withLeader: true, token);
+        AddGuildAsync(name, leaderId, withLeader: true, Language.En, token);
 
-    public async Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default)
+    public Task<GuildData> CreateGuildAsync(string name, uint leaderId, Language language, CancellationToken token = default) =>
+        AddGuildAsync(name, leaderId, withLeader: true, language, token);
+
+    public Task<GuildData> ReserveGuildAsync(string name, uint leaderId, CancellationToken token = default) =>
+        ReserveGuildAsync(name, leaderId, Language.En, token);
+
+    public async Task<GuildData> ReserveGuildAsync(string name, uint leaderId, Language language, CancellationToken token = default)
     {
         await PurgeEmptyGuildsAsync(token);
-        var guild = await AddGuildAsync(name, leaderId, withLeader: false, token);
+        var guild = await AddGuildAsync(name, leaderId, withLeader: false, language, token);
         WaitingFoundings.TryAdd(guild.Id, 0);
         return guild;
     }
@@ -95,9 +101,9 @@ public class GuildManager : IGuildManager
     // a reserved guild lives this long while its founder is being charged; seconds, in practice
     private const int PendingMinutes = 10;
 
-    private async Task<GuildData> AddGuildAsync(string name, uint leaderId, bool withLeader, CancellationToken token)
+    private async Task<GuildData> AddGuildAsync(string name, uint leaderId, bool withLeader, Language language, CancellationToken token)
     {
-        var leaderRank = new GuildRank { Position = 1, Name = "Leader", Permissions = GuildRankPermissions.ALL };
+        var leaderRank = new GuildRank { Position = 1, Name = Texts.Guild.RankLeader.Format(language), Permissions = GuildRankPermissions.ALL };
         var guild = new Guild
         {
             Name = name,
@@ -110,7 +116,7 @@ public class GuildManager : IGuildManager
                 ? new List<GuildMember> { new GuildMember { PlayerId = leaderId, IsLeader = true, Rank = leaderRank } }
                 : new List<GuildMember>(),
             Ranks = Enumerable.Range(2, GuildConstants.RANKS_LENGTH - 1)
-                .Select(rank => new GuildRank { Position = (byte)rank, Name = "Member" })
+                .Select(rank => new GuildRank { Position = (byte)rank, Name = Texts.Guild.RankMember.Format(language) })
                 .Prepend(leaderRank)
                 .ToList(),
             MaxMemberCount = GuildConstants.MEMBERS_MAX_DEFAULT
@@ -153,21 +159,23 @@ public class GuildManager : IGuildManager
 
     public async Task<bool> CompleteFoundingAsync(uint guildId, uint leaderId, CancellationToken token = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(token);
-        if (!await _db.Guilds.AnyAsync(x => x.Id == guildId, token) ||
-            await _db.GuildMembers.AnyAsync(x => x.PlayerId == leaderId, token))
+        // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
+        return await TransientFailures.TransactionAsync(_db, async () =>
         {
-            return false;
-        }
+            if (!await _db.Guilds.AnyAsync(x => x.Id == guildId, token) ||
+                await _db.GuildMembers.AnyAsync(x => x.PlayerId == leaderId, token))
+            {
+                return false;
+            }
 
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
-        _db.GuildMembers.Add(new GuildMember { GuildId = guildId, PlayerId = leaderId, RankPosition = 1, IsLeader = true });
+            _db.GuildMembers.Add(new GuildMember { GuildId = guildId, PlayerId = leaderId, RankPosition = 1, IsLeader = true });
 #pragma warning restore VSTHRD103
-        await _db.SaveChangesAsync(token);
-        await _db.Players.Where(x => x.Id == leaderId)
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, guildId), token);
-        await transaction.CommitAsync(token);
-        return true;
+            await _db.SaveChangesAsync(token);
+            await _db.Players.Where(x => x.Id == leaderId)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, guildId), token);
+            return true;
+        }, token);
     }
 
     public async Task AbandonGuildAsync(uint guildId, CancellationToken token = default)
@@ -259,22 +267,24 @@ public class GuildManager : IGuildManager
 
     private async Task<bool> RemoveAsync(uint guildId, bool unlessAtWar, CancellationToken token)
     {
-        // one transaction: the penalties only count if the guild is really gone, and the other way round
-        await using var transaction = await _db.Database.BeginTransactionAsync(token);
-        if (unlessAtWar) await LockGuildAsync(guildId, token);
-        if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
-        var now = Now;
-        await _db.Players
-            .Where(x => x.Members.Any(m => m.GuildId == guildId))
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now), token);
-        await _db.Players
-            .Where(x => x.GuildsToLead.Any(g => g.Id == guildId))
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildDisbandedAt, now), token);
-        await _db.Guilds
-            .Where(x => x.Id == guildId)
-            .ExecuteDeleteAsync(token);
-        await transaction.CommitAsync(token);
-        return true;
+        // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
+        return await TransientFailures.TransactionAsync(_db, async () =>
+        {
+            // one transaction: the penalties only count if the guild is really gone, and the other way round
+            if (unlessAtWar) await LockGuildAsync(guildId, token);
+            if (unlessAtWar && await IsAtWarAsync(guildId, token)) return false;
+            var now = Now;
+            await _db.Players
+                .Where(x => x.Members.Any(m => m.GuildId == guildId))
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now), token);
+            await _db.Players
+                .Where(x => x.GuildsToLead.Any(g => g.Id == guildId))
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildDisbandedAt, now), token);
+            await _db.Guilds
+                .Where(x => x.Id == guildId)
+                .ExecuteDeleteAsync(token);
+            return true;
+        }, token);
     }
 
     public async Task ChangePermissionAsync(uint guildId, byte position, GuildRankPermissions permissions,
@@ -287,23 +297,25 @@ public class GuildManager : IGuildManager
 
     public async Task<bool> AddMemberAsync(uint guildId, uint inviteeId, byte rank, CancellationToken token = default)
     {
-        // The guild row is locked first (a no-op update), so a second accept waits here until the first commits and
-        // then counts its member: the count and the insert are one unit on every provider (MySQL takes its snapshot at
-        // the first read, after the lock; SQLite has one writer)
-        await using var transaction = await _db.Database.BeginTransactionAsync(token);
-        await _db.Guilds.Where(x => x.Id == guildId)
-            .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, g => g.MaxMemberCount), token);
-        var max = await _db.Guilds.Where(x => x.Id == guildId).Select(x => (int?)x.MaxMemberCount)
-            .FirstOrDefaultAsync(token);
-        if (max is null || await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >= max) return false;
+        // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
+        return await TransientFailures.TransactionAsync(_db, async () =>
+        {
+            // The guild row is locked first (a no-op update), so a second accept waits here until the first commits and
+            // then counts its member: the count and the insert are one unit on every provider (MySQL takes its snapshot at
+            // the first read, after the lock; SQLite has one writer)
+            await _db.Guilds.Where(x => x.Id == guildId)
+                .ExecuteUpdateAsync(x => x.SetProperty(g => g.MaxMemberCount, g => g.MaxMemberCount), token);
+            var max = await _db.Guilds.Where(x => x.Id == guildId).Select(x => (int?)x.MaxMemberCount)
+                .FirstOrDefaultAsync(token);
+            if (max is null || await _db.GuildMembers.CountAsync(x => x.GuildId == guildId, token) >= max) return false;
 
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
-        _db.GuildMembers.Add(new GuildMember { PlayerId = inviteeId, GuildId = guildId, RankPosition = rank });
+            _db.GuildMembers.Add(new GuildMember { PlayerId = inviteeId, GuildId = guildId, RankPosition = rank });
 #pragma warning restore VSTHRD103
-        await _db.SaveChangesAsync(token);
-        await _db.Players.Where(x => x.Id == inviteeId).ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, guildId), token);
-        await transaction.CommitAsync(token);
-        return true;
+            await _db.SaveChangesAsync(token);
+            await _db.Players.Where(x => x.Id == inviteeId).ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildId, guildId), token);
+            return true;
+        }, token);
     }
 
     /// <summary>
@@ -316,29 +328,34 @@ public class GuildManager : IGuildManager
 
     public async Task<bool> TryRemoveMemberAsync(uint guildId, uint playerId, CancellationToken token = default)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(token);
-        await LockGuildAsync(guildId, token); // the war's accept takes this row too: one of the two goes first, the other sees it
-        if (await IsAtWarAsync(guildId, token)) return false;
-        if (await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId).ExecuteDeleteAsync(token) == 0) return false;
-        var now = Now;
-        await _db.Players.Where(x => x.Id == playerId)
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now).SetProperty(p => p.GuildId, (uint?)null), token);
-        await transaction.CommitAsync(token);
-        return true;
+        // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
+        return await TransientFailures.TransactionAsync(_db, async () =>
+        {
+            await LockGuildAsync(guildId, token); // the war's accept takes this row too: one of the two goes first, the other sees it
+            if (await IsAtWarAsync(guildId, token)) return false;
+            if (await _db.GuildMembers.Where(x => x.GuildId == guildId && x.PlayerId == playerId).ExecuteDeleteAsync(token) == 0) return false;
+            var now = Now;
+            await _db.Players.Where(x => x.Id == playerId)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now).SetProperty(p => p.GuildId, (uint?)null), token);
+            return true;
+        }, token);
     }
 
     public async Task RemoveMemberAsync(uint playerId, CancellationToken token = default)
     {
-        // one transaction: a member must never leave without the withdraw penalty
-        await using var transaction = await _db.Database.BeginTransactionAsync(token);
-        await _db.GuildMembers
-            .Where(x => x.PlayerId == playerId)
-            .ExecuteDeleteAsync(token);
-        var now = Now;
-        await _db.Players
-            .Where(x => x.Id == playerId)
-            .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now), token);
-        await transaction.CommitAsync(token);
+        // one transaction, tried again whole (and on a clean tracker) when the database rolls it back: a deadlock, a lock that ran out
+        await TransientFailures.TransactionAsync(_db, async () =>
+        {
+            // one transaction: a member must never leave without the withdraw penalty
+            await _db.GuildMembers
+                .Where(x => x.PlayerId == playerId)
+                .ExecuteDeleteAsync(token);
+            var now = Now;
+            await _db.Players
+                .Where(x => x.Id == playerId)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.GuildWithdrawnAt, now), token);
+            return true;
+        }, token);
     }
 
     public async Task<GuildJoinPenalty> GetJoinPenaltyAsync(uint playerId, CancellationToken token = default)

@@ -2,6 +2,7 @@ using Game.Tests.Extensions;
 using System.Net;
 using AwesomeAssertions;
 using Core.Persistence;
+using Pallasite.Game.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -89,6 +90,12 @@ public class WorldTests : IAsyncLifetime
                 mock.Subscribe().Returns(Substitute.For<IRedisSubscriber>());
                 return mock;
             }, ServiceLifetime.Singleton))
+            .Replace(new ServiceDescriptor(typeof(IGameFlagRepository), _ => // no database here: the table is read from this stand-in, empty
+            {
+                var flags = Substitute.For<IGameFlagRepository>();
+                flags.GetAllAsync(Arg.Any<CancellationToken>()).Returns(new Dictionary<string, long>());
+                return flags;
+            }, ServiceLifetime.Scoped))
             .Replace(new ServiceDescriptor(typeof(ICommandManager), null,
                 (_, _) => Substitute.For<ICommandManager, ILoadable>(), ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(INpcShopProvider), null, (_, _) =>
@@ -443,6 +450,21 @@ public class WorldTests : IAsyncLifetime
 
         copy.Entities.Should().BeEmpty();
         _world.Copies.Should().BeEmpty("gone at the end of the tick");
+    }
+
+    [Fact]
+    public async Task DungeonsAndTheArena_HaveTheirOwnCapsOfCopiesAsync()
+    {
+        await _world.LoadAsync(TestContext.Current.CancellationToken);
+        var options = _services.GetRequiredService<IOptions<GameOptions>>().Value.Dungeons;
+        (options.MaxCopies, options.MaxArenaCopies) = (1, 2);
+        _world.MakeCopy("test_map").Should().NotBeNull();
+        _world.MakeCopy("test_map").Should().BeNull("the dungeons' cap");
+
+        _world.MakeCopy("test_map", arena: true).Should().NotBeNull("the arena's own cap, whatever the dungeons hold");
+        _world.MakeCopy("test_map", arena: true).Should().NotBeNull("the second of the arena's two");
+        _world.MakeCopy("test_map", arena: true).Should().BeNull("the arena's cap");
+        (options.MaxCopies, options.MaxArenaCopies) = (30, 10);
     }
 
     [Fact]

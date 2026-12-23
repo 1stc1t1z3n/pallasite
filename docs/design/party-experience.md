@@ -14,6 +14,7 @@ killer's party who is
 - online and **alive**,
 - on the **same map** as the killer, and
 - within **5000 units** of the monster (the same range the alignment share of a murder uses, `AlignmentRules.PartyRange`).
+- **taking part** (S2-68, `docs/design/party-taking-part.md`): it hit a monster, was hit by one, healed or blessed a member, or took a harmful effect off one in the last `Game:Rates:PartyTakePartSeconds` (120; 0 turns the rule off). Who has not gets nothing, does not count for the bonus, and is told once. The killer always shares.
 
 Proposed (S2-68, not built): a member also has to have taken part in the last minutes, see
 [party-taking-part.md](party-taking-part.md).

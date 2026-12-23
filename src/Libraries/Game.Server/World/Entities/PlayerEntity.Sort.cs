@@ -18,11 +18,8 @@ public partial class PlayerEntity
     private long _sortedAt;
     private bool _sortedBefore;
 
-    /// <summary>
-    /// No trade, shop, private shop, dialog, sash or storage window is open and no write of a trade is in flight
-    /// (an upgrade in flight holds its items: <see cref="IsHeld"/>)
-    /// </summary>
-    internal bool CanSortBag => CanStartTrade && Trade is null && PendingTrades == 0;
+    // the sort asks WhyNot(Activity.Sort): no trade, shop, private shop, dialog, sash or storage window open and no write of a trade in flight
+    // (an upgrade in flight holds its items: <see cref="IsHeld"/>)
 
     /// <summary>What a sort did: the cells and shortcuts the client was told, and how many packets that was</summary>
     internal readonly record struct SortResult(bool Done, int Packets);
@@ -36,7 +33,7 @@ public partial class PlayerEntity
     /// </summary>
     internal async Task<SortResult> SortBagAsync()
     {
-        if (!CanSortBag || Bag.Sealed || Bag.AnyBusy || Bag.ItemList.Any(IsHeld))
+        if (WhyNot(Activity.Sort) is not null || Bag.Sealed || Bag.AnyBusy || Bag.ItemList.Any(IsHeld))
         {
             this.SendText(Texts.BagSort.Busy);
             return default;

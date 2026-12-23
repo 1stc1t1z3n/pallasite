@@ -23,7 +23,17 @@ namespace Pallasite.Game.PacketHandlers.Game;
 
 internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 {
-    private const byte USE_ABILITY_UP = 7, USE_AFFECT = 8; // the item_proto use subtypes
+    private const byte USE_SCROLL = 1, USE_ABILITY_UP = 7, USE_AFFECT = 8; // the item_proto use subtypes
+    private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
+
+    /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
+    private static readonly HashSet<byte> UseOnAnItem = [2, 14, 17, 18, 19, 20, 21, 22, 24, 27, 28, 29];
+
+    private const byte TYPE_TREASURE_BOX = 20, TYPE_GIFTBOX = 23;
+
+    /// <summary>A consumable or a box that reached the end of the rules with nothing to do</summary>
+    private static bool NothingYet(ItemData proto) =>
+        (proto.IsType(EItemType.USE) && !UseOnAnItem.Contains(proto.Subtype)) || proto.Type is TYPE_TREASURE_BOX or TYPE_GIFTBOX;
     private const uint MovementSpeedPotionAffect = 200, AttackSpeedPotionAffect = 201; // the original's affect numbers
     private const uint GIVE_STAT_RESET_COUNT = 70014; // the item that gives stat resets
 
@@ -71,6 +81,22 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         if (player is PlayerEntity timed && timed.IsHeld(item))
         {
             return; // expired (F2-05) or in the sash window (F2-04)
+        }
+
+        // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's
+        if (player is PlayerEntity { IsPolymorphed: true } formed &&
+            (player.IsEquippable(item) || (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)))
+        {
+            formed.SendText(Texts.Polymorph.NotNow);
+            return;
+        }
+
+        // in an arena match, from the waiting, the fighters bring their equipment and nothing is drunk or used (docs/design/arenas.md, section 3); wearing is as always
+        if (player is PlayerEntity { InRound: true } fighter && !player.IsEquippable(item) &&
+            !(ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size))
+        {
+            fighter.SendText(Texts.Match.NoUse);
+            return;
         }
 
         if (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)
@@ -230,11 +256,12 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             foreach (var type in usedUp) entity.RemoveAffects(type); // already saved without them, with the book
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_AFFECT && player is PlayerEntity user &&
-                 (uint)itemProto.Values[0] is PlayerSkills.BookReadBonusAffect or PlayerSkills.NoBookDelayAffect)
+                 ((uint)itemProto.Values[0] is PlayerSkills.BookReadBonusAffect or PlayerSkills.NoBookDelayAffect or PlayerEntity.NoDeathLossAffect ||
+                  ((uint)itemProto.Values[0] == ItemEffects.MallAffect && ItemEffects.MallIsBuilt((EApplyType)itemProto.Values[1]))))
         {
             // The original's USE_AFFECT: values are the affect type, its apply, value and duration (the
-            // book affects: 512 or 513, none, 0, 536870911 s). Only the book affects for now: the others (510 mall
-            // stats, 511 no death penalty) do nothing here yet, so their items are not used up. Once per type and
+            // book affects: 512 or 513, none, 0, 536870911 s). The book affects and 511 (the one that spares the loss of experience
+            // at a death), and the 510 mall stats that the server counts (ItemEffects.MallIsBuilt): the others do nothing here yet, so their items are not used up. Once per type and
             // apply; one of the stack and the affect written first, in one unit: if the database refuses (dead
             // letter) the item stays and nothing is added, and a crash keeps both or neither.
             var type = (uint)itemProto.Values[0];
@@ -251,15 +278,18 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             user.AddAffect(type, applyOn, value, 0, duration, 0, evenIfZero: true);
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_ABILITY_UP && player is PlayerEntity drinker &&
-                 (EApplyType)itemProto.Values[0] is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED)
+                 ((EApplyType)itemProto.Values[0] is EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED ||
+                  ItemEffects.AbilityUpIsBuilt((EApplyType)itemProto.Values[0])))
         {
             // The original's USE_ABILITY_UP: values are the apply, its duration in s and value; a new
             // potion replaces the one that is on. One of the stack and the affect in one unit, as USE_AFFECT.
-            // ponytail: the speed potions only; the stat and grade ones (STR, DEX, ...) when their affects count
             var applyOn = (EApplyType)itemProto.Values[0];
-            var (type, flag) = applyOn == EApplyType.MOV_SPEED
-                ? (MovementSpeedPotionAffect, EAffectFlags.MOVEMENT_SPEED_POTION)
-                : (AttackSpeedPotionAffect, EAffectFlags.ATTACK_SPEED_POTION);
+            var (type, flag) = applyOn switch
+            {
+                EApplyType.MOV_SPEED => (MovementSpeedPotionAffect, EAffectFlags.MOVEMENT_SPEED_POTION),
+                EApplyType.ATTACK_SPEED => (AttackSpeedPotionAffect, EAffectFlags.ATTACK_SPEED_POTION),
+                _ => (ItemEffects.AbilityUpAffectBase + (uint)applyOn, (EAffectFlags)0), // food and drink: strength, dexterity, the grades
+            };
             var (duration, value) = (itemProto.Values[1], itemProto.Values[2]);
             await drinker.UseOneAsync(item,
             [
@@ -267,6 +297,19 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                 new AffectData(type, (byte)applyOn, value, (uint)flag, Math.Max(0, duration), 0)
             ]);
             drinker.AddAffect(type, applyOn, value, (uint)flag, duration, 0);
+        }
+        else if (HorseRules.IsSeal(itemProto.Id) && player is PlayerEntity caller)
+        {
+            // the seal calls the horse and is not used up (docs/design/horse.md)
+            if (caller.CallHorse(out var needed) is { } why) caller.SendText(why, needed);
+        }
+        else if (HorseRules.IsFood(itemProto.Id) && player is PlayerEntity feeder)
+        {
+            if (await feeder.FeedHorseAsync(item) is { } why) feeder.SendText(why);
+        }
+        else if (HorseRules.IsHerb(itemProto.Id) && player is PlayerEntity herbHolder)
+        {
+            herbHolder.SendText(Texts.Horse.HerbAtStable); // the herb is given to the Stable Boy, not eaten
         }
         else if (_boxes?.Get(itemProto.Id) is { } boxGroup && player is PlayerEntity opener)
         {
@@ -296,12 +339,58 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // Not awaited: the dialog waits for answers this packet loop has to read (GameEventManager)
             GameEventManager.RunWithoutWaiting(training.UseSoulStoneAsync(item), _logger);
         }
+        else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_SCROLL && itemProto.Values[0] == SCROLL_TO_TOWN &&
+                 player is PlayerEntity scroller)
+        {
+            await ReadTownScrollAsync(scroller, item);
+        }
+        else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_SCROLL && itemProto.Values[0] == SCROLL_RETURN &&
+                 player is PlayerEntity returner)
+        {
+            await returner.ReadReturnScrollAsync(item);
+        }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY &&
                  player is PlayerEntity potion)
         {
             // last: subtype 0 is also what an item with a rule of its own (above, by its id) can have
             await DrinkAsync(potion, item, itemProto);
         }
+        else if (itemProto.IsType(EItemType.POLYMORPH) && player is PlayerEntity morpher)
+        {
+            await morpher.UsePolymorphBallAsync(item);
+        }
+        else if (player is PlayerEntity idle && NothingYet(itemProto))
+        {
+            // what no rule above takes: said, and not used up
+            idle.SendText(Texts.Items.NoEffectYet);
+        }
+    }
+
+    /// <summary>
+    /// The scroll of the city: one of the stack and the journey, which asks the same questions as a portal or an NPC (<see cref="PlayerEntity.WhyNotTravel"/>:
+    /// a fight, a duel, a war, the wait after the last warp, an open window). Told why not, and not used up.
+    /// </summary>
+    private static async Task ReadTownScrollAsync(PlayerEntity player, ItemInstance item)
+    {
+        if (player.TownForScroll() is not { } town)
+        {
+            player.SendText(Texts.Travel.NoTownHere);
+            return;
+        }
+
+        if (player.WhyNotTravel(afterFight: true) is { } why)
+        {
+            if (why.Text is { } text) player.SendText(text, why.Argument);
+            return;
+        }
+
+        using (player.BeginPaying()) // no portal or NPC takes him while the scroll is written; TryTravel is called after it
+        {
+            await player.UseOneAsync(item);
+        }
+
+        // ponytail: asked again by TryTravel after the write; a fight that began in between loses the scroll (told why), as the gold of a teleporter is refunded and an item cannot be
+        player.TryTravel(town.X, town.Y, afterFight: true);
     }
 
     /// <summary>
@@ -312,7 +401,6 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
     private static async Task DrinkAsync(PlayerEntity player, ItemInstance item, ItemData proto)
     {
         if (player.Dead) return;
-
         var v = proto.Values;
         var bonus = player.GetBonus(EApplyType.POTION_BONUS);
         var (maxHp, maxSp) = ((long)player.GetPoint(EPoint.MAX_HP), (long)player.GetPoint(EPoint.MAX_SP));

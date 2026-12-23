@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -21,6 +22,8 @@ using Pallasite.Game.Market;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
+using Core.Persistence;
+using Pallasite.Tests;
 using Xunit;
 
 namespace Game.Tests;
@@ -44,8 +47,10 @@ public partial class ItemDropPersistenceTests
         _player.Player.Gold = gold;
         await _db.Players.Where(x => x.Id == PLAYER_ID)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, gold), TestContext.Current.CancellationToken);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true } }), _itemManager, _world, _time,
+#pragma warning disable CA2000
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time, new MarketIndex(_itemManager, _time),
             NullLogger<MarketService>.Instance);
+#pragma warning restore CA2000
     }
 
     private readonly ContextSpy _contexts = new();
@@ -58,6 +63,10 @@ public partial class ItemDropPersistenceTests
         public int Distinct { get { lock (_seen) return _seen.Distinct().Count(); } }
 
         public void Clear() { lock (_seen) _seen.Clear(); }
+
+        /// <summary>How many claims of a listing (the UPDATE that holds it) the database still refuses as busy, and how many it refused</summary>
+        public int RefuseHolds;
+        public int Refused;
 
         private void Note(DbCommand command, CommandEventData data)
         {
@@ -76,6 +85,13 @@ public partial class ItemDropPersistenceTests
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
             Note(command, eventData);
+            if (command.CommandText.Contains("MarketListings", StringComparison.Ordinal) && command.CommandText.Contains("HeldBy", StringComparison.Ordinal) &&
+                command.CommandText.StartsWith("UPDATE", StringComparison.Ordinal) && Interlocked.Decrement(ref RefuseHolds) >= 0)
+            {
+                Interlocked.Increment(ref Refused);
+                throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
+            }
+
             return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
@@ -132,15 +148,18 @@ public partial class ItemDropPersistenceTests
         (await GoldInDatabaseAsync()).Should().Be(gold + 10_000);
     }
 
-    [Fact]
-    public async Task TheListingsOfTheDay_AreCountedAndLimited_WithTheInMemoryCacheToo()
+    [Theory] // on the three providers: the claim of a listing, the box and the sales table are what differs
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheListingsOfTheDay_AreCountedAndLimited_WithTheInMemoryCacheToo(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         var first = await BagItemAsync(MARKET_OK);
         var second = await BagItemAsync(MARKET_OK);
         var third = await BagItemAsync(MARKET_OK);
-        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, MaxListingsPerDay = 2 } }), _itemManager, _world,
-            _time, NullLogger<MarketService>.Instance);
+#pragma warning disable CA2000
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0, MaxListingsPerDay = 2 } }), _itemManager, _world,
+            _time, new MarketIndex(_itemManager, _time), NullLogger<MarketService>.Instance);
+#pragma warning restore CA2000
 
         await SellAsync(first, 1_000);
         await SellAsync(second, 1_000);
@@ -321,7 +340,7 @@ public partial class ItemDropPersistenceTests
         tick.Start();
         tick.Join();
         using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new GameOptions { Market = { Enabled = true } }), _world, _itemManager, _time,
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
             NullLogger<MarketEndJob>.Instance, simulation);
         _time.Advance(TimeSpan.FromHours(25));
         var before = SentTo<ChatOutcoming>(_player).Length;
@@ -375,10 +394,12 @@ public partial class ItemDropPersistenceTests
 
     // ---- listing
 
-    [Fact]
-    public async Task Sell_TakesTheItemOutOfTheBag_ChargesTheFee_AndKeepsTheItemId()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Sell_TakesTheItemOutOfTheBag_ChargesTheFee_AndKeepsTheItemId(DatabaseProvider provider)
     {
         await MarketSceneAsync();
+        _time.SetUtcNow(DateTimeOffset.UtcNow); // MySQL and PostgreSQL stamp the listing with their own clock
         var item = await BagItemAsync(MARKET_OK);
 
         await SellAsync(item, 1_000_000);
@@ -444,8 +465,9 @@ public partial class ItemDropPersistenceTests
         SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Market.NotYours));
     }
 
-    [Fact]
-    public async Task Withdraw_WithAFullBag_SendsTheItemToTheBox()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Withdraw_WithAFullBag_SendsTheItemToTheBox(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         var item = await BagItemAsync(MARKET_OK);
@@ -469,7 +491,7 @@ public partial class ItemDropPersistenceTests
         await SellAsync(item, 1_000);
         _world.GetPlayerByPid(PLAYER_ID).Returns(_player);
         using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new GameOptions { Market = { Enabled = true } }), _world, _itemManager, _time,
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
             NullLogger<MarketEndJob>.Instance);
 
         _time.Advance(TimeSpan.FromHours(23));
@@ -544,8 +566,9 @@ public partial class ItemDropPersistenceTests
         (await GoldInDatabaseAsync()).Should().Be(50_000);
     }
 
-    [Fact]
-    public async Task Collect_ByTwoCharactersOfTheAccount_GivesTheRowToOne()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Collect_ByTwoCharactersOfTheAccount_GivesTheRowToOne(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         await AddPlayerRowAsync(OTHER_PLAYER, "Other");
@@ -616,19 +639,19 @@ public partial class ItemDropPersistenceTests
         var act = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder);
-            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete);
-            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder, null);
+            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete, null);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500, null);
             await unit.CommitAsync();
         };
 
-        await act.Should().ThrowAsync<StorageConflictException>();
+        (await act.Should().ThrowAsync<StorageConflictException>()).Which.Market.Should().BeTrue("it was the hold of the listing");
         (await ListingsAsync()).Should().ContainSingle();
     }
 
     private async Task SeedBalanceAsync(long yang)
     {
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang, null);
         await Queue.FlushAsync();
     }
 
@@ -720,9 +743,9 @@ public partial class ItemDropPersistenceTests
         var act = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale);
-            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete);
-            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale, null);
+            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete, null);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500, null);
             await unit.CommitAsync();
         };
 
@@ -735,8 +758,8 @@ public partial class ItemDropPersistenceTests
     public async Task TheBalance_IsOnlyAddedTo_AndTheNumberOfAListingIsNeverUsedAgain()
     {
         await MarketSceneAsync();
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300);
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300, null);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200, null);
         await Queue.FlushAsync();
         (await _scope.ServiceProvider.GetRequiredService<IMarketRepository>().BalanceAsync(STORAGE_ACCOUNT)).Should().Be(500);
 

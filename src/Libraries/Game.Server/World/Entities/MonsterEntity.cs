@@ -60,7 +60,34 @@ public sealed class MonsterEntity : Entity
     /// The time between two of its hits: its attack motion played at its attack speed, as the client plays it
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
-    internal TimeSpan AttackInterval => _battle is { MobAttackSpeed: false } ? DefaultAttackInterval : _attackInterval;
+    internal TimeSpan AttackInterval =>
+        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
+
+    /// <summary>
+    /// The one function of the time between two blows, for the server and for the wiki export: the default with <c>MobAttackSpeed</c> off, the motion's
+    /// own pace (<paramref name="motionPace"/>, from <see cref="AttackIntervalOf"/>) with the floor at 0 or no speed, else <see cref="ClassicInterval"/>
+    /// </summary>
+    internal static TimeSpan IntervalOf(bool mobAttackSpeed, int floorMs, int attackSpeed, TimeSpan motionPace, double motionSeconds)
+    {
+        if (!mobAttackSpeed) return DefaultAttackInterval;
+        if (floorMs <= 0 || attackSpeed == 0) return motionPace;
+        return ClassicInterval(floorMs, attackSpeed, motionSeconds);
+    }
+
+    private readonly int _attackSpeed;
+    private readonly double _motionSeconds;
+
+    /// <summary>
+    /// The classic's wait between two blows: the longer of the floor scaled by the attack speed (at 100 or more <c>floor x 100 / speed</c>, under 100
+    /// <c>floor x (200 - speed) / 100</c>: 2 s at 100, 1.33 s at 150, 2.8 s at 60) and the length of the attack motion, which the speed does not scale.
+    /// Kept between <see cref="MinAttackInterval"/> and <see cref="MaxAttackInterval"/>
+    /// </summary>
+    internal static TimeSpan ClassicInterval(int floorMs, int attackSpeed, double motionSeconds)
+    {
+        var floor = attackSpeed >= 100 ? floorMs * 100d / attackSpeed : floorMs * (200d - attackSpeed) / 100;
+        var seconds = Math.Max(floor / 1000, motionSeconds);
+        return TimeSpan.FromSeconds(Math.Clamp(seconds, MinAttackInterval.TotalSeconds, MaxAttackInterval.TotalSeconds));
+    }
     public EMonsterLevel Rank => (EMonsterLevel)Proto.Rank;
 
     public override IEntity? Target
@@ -95,8 +122,26 @@ public sealed class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
+    /// <summary>Who is told when this monster is hurt and survives (null: nobody)</summary>
+    internal IHealthWatch? Watch { get; set; }
+
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
+    /// <summary>A wave or a call of a dungeon: it carries nothing, and gives this percent of its experience. Marks on the monster, as the run's own sets are cleared by its death</summary>
+    internal bool NoLoot { get; set; }
+
+    internal int? HelpPercent { get; set; }
+
+    /// <summary>
+    /// A metin stone called it, or a dungeon put it by a clock or a call (a wave, the help of a boss): anyone could make it happen at will. What a
+    /// phase puts when it begins (<c>spawn</c>), the boss that ends it included, is not called: a phase with waves ends by kills only, so no boss
+    /// ends a phase by coming in a wave, and the kill of the boss of a phase stays one a quest counts
+    /// </summary>
+    internal bool Called { get; set; }
+
+    /// <summary>Called by a stone, a boss or a wave, or gives no loot: a kill of it is not one that a quest counts for a reward (anyone can make it happen at will)</summary>
+    internal bool CalledOrEmpty => Called || NoLoot || (_map is Map { Rules: { } rules } && rules.NoDrops(this));
+
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
@@ -147,8 +192,10 @@ public sealed class MonsterEntity : Entity
         Rotation = rotation;
 
         MovementSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT);
-        _attackInterval = AttackIntervalOf(animationManager.GetAnimation(id, AnimationType.ATTACK,
-            AnimationSubType.GENERAL), Proto.AttackSpeed, out _);
+        _attackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT);
+        var motion = animationManager.GetAnimation(id, AnimationType.ATTACK, AnimationSubType.GENERAL);
+        _motionSeconds = motion?.MotionDuration ?? 0;
+        _attackInterval = AttackIntervalOf(motion, Proto.AttackSpeed, out _);
 
         Health = Proto.Hp;
         EntityClass = id;
@@ -157,7 +204,8 @@ public sealed class MonsterEntity : Entity
         if (Proto.Type == (byte)EEntityType.MONSTER)
         {
             // it's a monster
-            _behaviour = new SimpleBehaviour(monsterManager, Random);
+            _behaviour = new SimpleBehaviour(monsterManager, Random,
+                serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.Battle.Aggro);
         }
         else if (Proto.Type == EEntityType.NPC)
         {
@@ -332,6 +380,56 @@ public sealed class MonsterEntity : Entity
     internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>
         _damagers.Add(attacker.Player.Id, attacker.Party?.Id ?? 0, dealt, lethal);
 
+    /// <summary>
+    /// The share of a stone's life (percent) that a group, all of it together, or a player alone must have taken for the stone's kill to
+    /// count for the quests: one hit must not be enough to be told of a metin that others destroyed
+    /// </summary>
+    internal const int StoneShareMinimumPercent = 5;
+
+    /// <summary>
+    /// The kill event of a stone for each player or party that took at least <see cref="StoneShareMinimumPercent"/> of its life (the damage of
+    /// the party's members added) and is still near, each told once: groups share one stone, so they do not queue for it. Tick only.
+    /// </summary>
+    internal void RaiseKillToDamagers(PlayerEntity killer)
+    {
+        Lines<object?> told = default;
+        Span<object?> parties = told;
+        var m = 0;
+        var needed = (long)GetPoint(EPoint.MAX_HP) * StoneShareMinimumPercent / 100;
+        for (var i = 0; i < _damagers.Count; i++)
+        {
+            var p = Taker(_damagers[i].PlayerId, killer);
+            if (p is null) continue;
+            if (p.Party is { } party)
+            {
+                if (Told(parties, m, party)) continue;
+                if (m < parties.Length) parties[m++] = party;
+            }
+
+            long share = 0; // the damage of this player, or of all the party's members that hit it
+            for (var j = 0; j < _damagers.Count; j++)
+            {
+                var other = Taker(_damagers[j].PlayerId, killer);
+                if (other is not null && (ReferenceEquals(other, p) || other.Party is { } same && ReferenceEquals(same, p.Party))) share += _damagers[j].Damage;
+            }
+
+            if (share >= needed) p.RaiseKillToQuests(this);
+        }
+    }
+
+    /// <summary>The player of a damage line if he can be told of the kill: the killer, or one online, alive, on this map and near</summary>
+    private PlayerEntity? Taker(uint id, PlayerEntity killer) =>
+        id == killer.Player.Id ? killer
+        : killer.FindOnline(id) is { Dead: false } p && ReferenceEquals(p.Map, Map) &&
+          MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) < PartyExperience.Range ? p : null;
+
+    private static bool Told(Span<object?> parties, int count, object party)
+    {
+        for (var i = 0; i < count; i++)
+            if (ReferenceEquals(parties[i], party)) return true;
+        return false;
+    }
+
     [InlineArray(DamageTable.MaxLines)]
     private struct Lines<T>
     {
@@ -419,16 +517,18 @@ public sealed class MonsterEntity : Entity
 
         if (damage >= 0)
         {
-            Behaviour?.TookDamage(attacker, (uint)damage);
-            Group?.TriggerAll(attacker, this);
+            Behaviour?.TookDamage(attacker, damageType, (uint)damage);
+            Group?.TriggerAll(attacker, this, damageType, (uint)damage);
         }
 
         return damage;
     }
 
-    public void Trigger(IEntity attacker)
+    /// <summary>Another of its group was hit: its share of the weight, which it does not pass on</summary>
+    public void Trigger(IEntity attacker, EDamageType damageType, uint damage, bool leaderHit)
     {
-        Behaviour?.TookDamage(attacker, 0);
+        if (Behaviour is SimpleBehaviour simple) simple.TookShare(attacker, damageType, damage, leaderHit);
+        else Behaviour?.TookDamage(attacker, 0);
     }
 
     public override void AddPoint(EPoint point, int value)
@@ -506,6 +606,7 @@ public sealed class MonsterEntity : Entity
 
         Wake();
         base.Die();
+        if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
@@ -521,6 +622,7 @@ public sealed class MonsterEntity : Entity
     {
         // no drops if no killer
         if (LastAttacker is null) return;
+        if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = DropOwner()!;
 
         var drops = new List<ItemInstance>();
@@ -548,9 +650,11 @@ public sealed class MonsterEntity : Entity
             drops.AddRange(_dropProvider.CalculateMetinDropItems(this, delta, range));
         }
 
+        // the quests of the owner (QM-05)
+        if (owner.RollQuestDrops(this) is { } questDrops) drops.AddRange(questDrops);
+
         // todo:
         // - horse riding skill drops
-        // - quest item drops
         // - event item drops
 
         // Finally, drop the items
@@ -577,6 +681,9 @@ public sealed class MonsterEntity : Entity
 
     /// <summary>A player moved or came back to life in its view: a monster standing still would not notice</summary>
     internal void LookAt(IEntity player) => (_behaviour as SimpleBehaviour)?.LookAt(player);
+
+    /// <summary>It could take a player who comes near: aggressive and with nobody to fight (asleep or awake)</summary>
+    internal bool MightTakeSomebody => _behaviour is SimpleBehaviour { IsAggressive: true, Target: null };
 
     protected override void OnNewNearbyEntity(IEntity entity)
     {

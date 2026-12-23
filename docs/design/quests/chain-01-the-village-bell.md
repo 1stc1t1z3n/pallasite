@@ -101,7 +101,7 @@ Rules common to all:
 3. Click on the Guarda da Cidade (20354): dialog B; receives 5× Poção Vermelha(P) (27001).
 4. "Arrived at the place" event at the edge of the field (QM-07): a point to be chosen by the `gameplay-engineer`
    next to the first group of Cães Selvagens of each map. Without QM-07 this step is skipped.
-5. Kill 10× Cão Selvagem (101). Counter "Cães Selvagens" 0/10.
+5. Kill 10× Cão Selvagem (101 or 171). Counter "Cães Selvagens" 0/10.
 6. Click on the Guarda: dialog C and reward.
 
 The original has a similar starter quest, which takes the player to the town guard and then to the
@@ -138,6 +138,7 @@ Vai até lá e abate dez deles.
 Toma cinco Poções Vermelhas. Arrasta-as para
 a barra de atalhos e carrega na tecla certa
 quando a vida descer.
+Não esperes pelo fim: bebe antes de cair.
 ```
 
 C. Guarda da Cidade, step 6:
@@ -154,14 +155,14 @@ Passa pela Loja Geral antes que a noite caia.
 | When | XP | Yang | Items |
 |---|---|---|---|
 | Step 3 | — | — | 5× 27001 Poção Vermelha(P) |
-| Step 6 | 1,000 (67 % of level 3) | 1,000 | — |
+| Step 6 | 1,000 (187 % of level 2) | 1,000 | — |
 
 **Failure and repetition.** Dying does not reset the counter. If the player leaves on step 5, they come back with the
 counter where it was. If they are already above level 5 when they first enter (an old character),
 the chain starts all the same, but only if they click the Capitão (no automatic letter).
 
-**The server validates.** Range to the NPC (the same as S1-14) on each click; only kills of 101
-count; the potions of step 3 are given once (flag `pocoes_dadas`), even if the dialog repeats.
+**The server validates.** Range to the NPC (the same as S1-14) on each click; only kills of 101 and 171
+(the dog of every second pack, the same to the eye) count; the potions of step 3 are given once (flag `pocoes_dadas`), even if the dialog repeats.
 
 **E2E scenario.** New bot enters → receives the letter (or the message) → clicks 20355 and answers 0
 ("Vou já") → clicks 20354 and has 5× 27001 in the inventory → the test puts 10 Cães Selvagens next to it
@@ -187,7 +188,8 @@ Variant: after the 5th kill the bot leaves and enters again; the counter is stil
 
 1. Click on the Loja Geral (9003). Since the NPC is also a shop, the choice between the shop and the
    quest appears (`InternalQuest`). On the quest: dialog A.
-2. "Bought in the shop" event: buy at least 1× Poção Vermelha(P) (27001) in the shop of 9003.
+2. "Bought in the shop" event: buy at least 1× Poção Vermelha(P) (27001) in the shop of 9003. A line in the chat says
+   where to go next: `Agora fala com o Vendedor de Armaduras.`
 3. Click on the Vendedor de Armaduras (9002): dialog B; receives the helmet of their class.
 4. "Equipped" event: wear that helmet.
 5. Click on 9002: dialog C and reward.
@@ -230,14 +232,16 @@ If the player is not yet level 5, add: `Procura-a quando chegares ao nível 5.`
 | When | XP | Yang | Items (by class) |
 |---|---|---|---|
 | Step 3 | — | — | Guerreiro 12200 Elmo Tradicional+0; Ninja 12340 Capuz em Pele+0; Sura 12480 Capacete Sangrento+0; Xamã 12620 Chapéu de Monge+0 (all level 0) |
-| Step 5 | 1,800 (72 % of level 4) | 1,500 | — |
+| Step 5 | 1,800 (107 % of level 4) | 1,500 | — |
 
-The `balance-designer` confirms that these four helmets are the ones for each class (the anti-flags of the
-`item_proto`).
+Confirmed by the `balance-designer` on 23 Dec 2026: each of the four helmets is of its class only, and asks for no level.
 
 **Failure and repetition.** If the player sells or destroys the helmet before step 4, 9002 gives another one
 once (flag `elmo_reposto`); the third time, it says to buy one and accepts any helmet of the class. Buying
 the potion in another Loja Geral on the same map also counts.
+
+**Not built:** the third time (after the helmet was lost twice), "buy one and any helmet of the class counts". The seller says to buy another helmet and
+the step waits for the helmet of the class that he gave.
 
 **The server validates.** The buy event comes from the shop handler after the server debits the Yang
 (not from the client's request); the equip event comes from `SetItemAsync` in the equipment window with the
@@ -314,7 +318,7 @@ O caminho {caminho}. Tens a certeza?
 C. Idosa, after the choice:
 
 ```text
-Abre a janela das habilidades com a tecla K
+Abre a janela das habilidades com a tecla V
 e põe um ponto na primeira que te agradar.
 Depois vai à caça de Lobos e usa-a.
 Quero ver que aprendeste alguma coisa.
@@ -329,7 +333,10 @@ O Ferreiro quer falar contigo.
 Coisa do sino, diz ele.
 ```
 
-**Rewards (provisional).** XP 3,000 (70 % of level 5), 3,000 Yang, 5× 27004 Poção Azul(P).
+**Rewards (provisional).** XP 3,000 (100 % of level 5), 3,000 Yang, 5× 27004 Poção Azul(P).
+
+**Built (QC-03):** no letter at level 5 (QM-06); the Idosa speaks to a player of level 5 or more who finished M2. The step to "raised a skill" is taken by the
+`skill_up` event of the real handler. The path is set after the state moved, so two answers of one dialog choose once.
 
 **Failure and repetition.** The choice of path is not undone by this quest. Kills of Lobo only count
 after step 4, so that the player tries the skill.
@@ -394,6 +401,8 @@ Sinto-o no malho. Fala com o Capitão:
 isto já não é trabalho para um só.
 ```
 
+After this step the Smith says nothing more on this quest: a click on him is answered by M7 once M6 is done, and by nothing before.
+
 **Rewards (provisional).** XP 8,000 (47 % of level 8), 5,000 Yang and a level 5 weapon:
 
 | Class | Item |
@@ -403,7 +412,11 @@ isto já não é trabalho para um só.
 | Ninja (Arco) | 2010 Arco Longo+0 |
 | Xamã | 7010 Leque de Ferro+0 |
 
-The `balance-designer` confirms that the ninja can use the Espada Longa (anti-flags) or swaps it for another.
+Checked by the `balance-designer` on 23 Dec 2026: the ninja can wear the Espada Longa, **but it is worse than the dagger he starts with** (about 55 against 85
+damage a second on a Lobo Azul at level 8). Proposed for the Lâmina: 1001 Adaga+1. For the Arco: add 200× 8000 Flecha de Madeira, or the bow cannot shoot.
+The other weapons are of their class and ask for level 5.
+
+**Is a new character a source of gold?** No. By the balance author's page on the first hour, a character that sells the kit, the helmet, the potions and what the first three quests give takes out about 6,200 yang in about 16 minutes, 23,000 an hour; hunting at level 10 brings 35,000 an hour. M4 adds 5,000 yang for about the time of nine minutes of hunting, plus a weapon (not counted: its price in the realm's shops is not in this page). Items of the quests are therefore not bound to their character; the yang in the log by reason is the thing to watch.
 
 **Failure and repetition.** If the player throws away or sells the claws, they drop again. Extra claws
 stay in the inventory: the Blacksmith only accepts the ones that are missing and returns the rest of the stack. Outside this step
@@ -440,6 +453,14 @@ handovers at the same instant only deduct once.
 2. "Joined a group" event (or is already in a group of 2 or more).
 3. Kill 1× Metin do Combate (8002) with the group: counts for all group members on the same map within
    5,000 units of the stone when it is destroyed and who have this step active.
+   **No queue.** A map has only two of these stones, so the stone is not kept for one group: when it falls, the kill
+   counts for the killer's group and for every other group (and player) that hit it and is within 5,000 units. Each
+   one still needs a group of 2 or more at that moment, because the lesson is the group, not the stone. Groups can
+   fight at the same stone together; nobody waits for it to respawn. To be told of the kill, a group (all its members
+   together) or a player alone must have taken at least 5 % of the stone's life (`StoneShareMinimumPercent`): one hit from
+   the side must not be enough to be told of a metin that others destroyed. The group's second member must be online,
+   alive, near the stone and taking part (he has hit it lately); one who is away, far or idle does not make a group. One
+   metin counts once for a group, however many of its members hit it. (Metin 8003 is level 15: it does not count.)
 4. Click on the Capitão: dialog B and reward.
 
 **Dialogs.**
@@ -464,11 +485,11 @@ Quando fores mais forte, volta. Quero ver
 do que és capaz frente a outra pessoa.
 ```
 
-**Rewards (provisional).** XP 15,000 (35 % of level 11), 8,000 Yang and the level 9 armor of the
+**Rewards (provisional).** XP 15,000 (30 % of level 11), 8,000 Yang and the level 9 armor of the
 class: Guerreiro 11210 Armadura de Ferro+0, Ninja 11410 Quimono Marfim+0, Sura 11610 Armadura
 Tempestade+0, Xamã 11810 Robe Turquesa+0.
 
-**Failure and repetition.** Alone, the stone does not count. If the group breaks up before the stone falls, it does not
+**Failure and repetition.** Alone, the stone does not count (a player alone who hits a stone that other groups destroy gets nothing). If the group breaks up before the stone falls, it does not
 count for anyone. With few people online (closed beta), the `producer` may decide to accept 2 stones destroyed alone; it stays as a configuration option, turned off.
 
 **The server validates.** The group has 2 or more members at the moment of destruction; the distance of each
@@ -529,7 +550,9 @@ Vai ao Ferreiro: o badalo novo
 já deve estar a arrefecer.
 ```
 
-**Rewards (provisional).** XP 30,000 (30 % of level 14), 12,000 Yang, 5× 70038 Capa de Bravura.
+**Rewards (provisional).** XP 30,000 (29 % of level 14), 12,000 Yang, 5× 70038 Capa de Bravura.
+
+**Counting.** Both kinds of the Lobo Cinza count (`Game:Quests:SameMonster`: 106 and 176); one called by a stone or a boss does not. Once M5 is done, the Captain answers for M6 at once: under level 12 he says so (`Ainda és verde para isto. Volta no nível 12.`) and nothing starts, as M5 does at level 10. A duel that ends because somebody leaves the game does not count; only a death inside the duel does.
 
 **Failure and repetition.** One duel counts per character. A duel that is cancelled or expires (the `PvpManager`
 request lasts 10 minutes) does not count.
@@ -560,7 +583,7 @@ Variant: a duel between two characters of the same account does not count.
 
 **Steps.**
 
-1. Click on the Ferreiro (20016): dialog A. The clapper is not an item: it stays as a flag (`badalo_novo`).
+1. Click on the Ferreiro (20016): dialog A. The clapper is not an item: it stays as a flag (`new_clapper`).
 2. Kill 15× Lobo Alfa Cinza (107). Counter "Lobos Alfa" 0/15.
 3. Click on the Capitão: dialog B, the message to the map, dialog C and reward.
 4. Server flag `sino_tocado_<kingdom>` plus 1 (QM-09). Opens the daily D1.

@@ -42,17 +42,24 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.Polymorph.IsValid, PolymorphOptions.Error)
+            .Validate(o => o.Pvp.IsValid, PvpOptions.Error)
+            .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
+            .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
+            .Validate(o => o.Death.IsValid, DeathOptions.Error)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
                 $"Game:Rates:Exp needs a level (From) of 0 or more and a Rate between 0 and {RatesOptions.MaxRate}; " +
                 $"Game:Rates:Item, GoldDrop and GoldAmount are between 0 and {RatesOptions.MaxRate}; " +
-                $"Game:Rates:PartyBonus is empty or has {Pallasite.API.Game.Party.PartyData.MaxMembers - 1} values (2 to {Pallasite.API.Game.Party.PartyData.MaxMembers} members) from 0 to {RatesOptions.MaxPartyBonus}")
-            .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0,
-                "Game:Battle:MobDamageRate and Game:Battle:ElementApplyCap cannot be negative")
+                $"Game:Rates:PartyBonus is empty or has {Pallasite.API.Game.Party.PartyData.MaxMembers - 1} values (2 to {Pallasite.API.Game.Party.PartyData.MaxMembers} members) from 0 to {RatesOptions.MaxPartyBonus}; Game:Rates:PartyTakePartSeconds and PartyBlessingMaxSeconds are 0 to 3600")
+            .Validate(o => o.Battle.MobDamageRate >= 0 && o.Battle.ElementApplyCap >= 0 && o.Battle.MinAttackIntervalMs >= 0,
+                "Game:Battle:MobDamageRate, Game:Battle:ElementApplyCap and Game:Battle:MinAttackIntervalMs cannot be negative")
             .Validate(o => o.Battle.RefusedAttacksToKick > 0, "Game:Battle:RefusedAttacksToKick must be above 0")
+            .Validate(o => o.Battle.Aggro.IsValid,
+                "Game:Battle:Aggro: the factors must be finite and above 0, HoldMs and DecayFlat cannot be negative, StepMs and the divisors must be above 0")
             .Validate(o => o.Battle.MaxKnockbackUnits is >= 100 and <= 2500 && o.Battle.MaxKnockbackMonsterUnits is >= 100 and <= 2500,
                 "Game:Battle:MaxKnockbackUnits and MaxKnockbackMonsterUnits must be between 100 and 2500")
             .Validate(o => o.Battle.AttackAbuseMargin >= 0, "Game:Battle:AttackAbuseMargin cannot be negative")
@@ -70,17 +77,21 @@ public static class ServiceExtensions
             .Validate(o => o.Chat.WindowSeconds > 0 && o.Chat.DroppedMessagesToKick > 0,
                 "Game:Chat:WindowSeconds and Game:Chat:DroppedMessagesToKick must be above 0")
             .Validate(o => o.Market.HoldSecondsIsValid, MarketOptions.HoldSecondsError)
+            .Validate(o => o.Market.GuardsAreValid, MarketOptions.GuardsError)
             .Validate(o => o.YangUnitWaitIsValid, GameOptions.YangUnitWaitError)
-            // PurchasesPerDay, MaxYangPerDay and FightSeconds are read by market ME4: until then the market cannot be turned on (ME4 removes this line)
-            .Validate(o => !o.Market.Enabled, "Game:Market:Enabled cannot be on until the limits of the market (purchases and yang per day, fights) are built")
+            .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             // a fee nobody can hold could never be paid, and the charge works it out as an int
             .Validate(o => o.Guild.CreateFee < YangLimit.Max, $"Game:Guild:CreateFee must be below {YangLimit.Max} (the most yang a character holds)")
+            .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
+            .Validate(o => o.Quests.LettersAreValid, QuestOptions.LettersError)
+            .Validate(o => o.Quests.DailyResetIsValid, QuestOptions.DailyResetError)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
         services.AddSingleton(provider => Pallasite.Game.Channels.ChannelInfo.From(
             provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(),
             provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Channels));
+        services.AddSingleton(provider => new Pallasite.Game.Channels.ChannelState(provider.GetRequiredService<Pallasite.Game.Channels.ChannelInfo>()));
         return services;
     }
 
@@ -95,6 +106,8 @@ public static class ServiceExtensions
                 .WithScopedLifetime();
         });
         services.AddGameDatabase();
+        services.AddSingleton<Pallasite.Game.Features.ScoreWrites>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Features.ScoreWrites>()); // registered before the game server: it stops after it
         services.AddSingleton<TickStats>();
         services.AddSingleton(provider => new Management.ManagementTickQueue(
             int.TryParse(provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Management:Commands:MaxPerTick"], out var n) && n > 0 ? n : 4));
@@ -136,18 +149,38 @@ public static class ServiceExtensions
         services.AddHostedService<StaffAccountsPublisher>();
         services.AddSingleton<INpcTranslationManager, NpcTranslationManager>();
         services.AddSingleton<IPartyManager, PartyManager>();
+        services.AddSingleton(PartyFinding.PartyFinderHost.Create);
         services.AddSingleton<GuildWars.GuildWarManager>();
         services.AddSingleton<GuildWars.IGuildWarRules>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
         services.AddSingleton<ILoadable>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
+        services.AddSingleton<Pallasite.Game.Matches.MatchRegistry>();
+        services.AddSingleton<Pallasite.Game.Matches.IMatches>(p => p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>());
+        services.AddSingleton<Pallasite.Game.Matches.IMatchHost, Pallasite.Game.Matches.WorldMatchHost>();
+        services.AddSingleton<Pallasite.Game.Matches.MatchManager>(p => new Pallasite.Game.Matches.MatchManager(
+            p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>(), p.GetRequiredService<Pallasite.Game.Matches.IMatchHost>(), null,
+            p.GetService<Microsoft.Extensions.Logging.ILogger<Pallasite.Game.Matches.MatchManager>>()));
+        services.AddSingleton<Pallasite.Game.Matches.ArenaService>();
+        services.AddSingleton<Pallasite.API.Features.IArenaMatches>(p => p.GetRequiredService<Pallasite.Game.Matches.ArenaService>());
         services.AddSingleton<PvpManager>();
         services.AddSingleton<GuildSync>();
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
+        services.AddSingleton<Pallasite.Game.Dungeons.DungeonManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Pallasite.Game.World.IOnlyCopied>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Teleporters.TeleporterManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();
+        services.AddSingleton<Market.MarketIndex>();
         services.AddSingleton<Market.MarketService>();
+        // the market's database work runs on the pool: a request starts on the tick (the first wait of a provider, and the rows into objects, would too)
+        services.Replace(ServiceDescriptor.Scoped<Pallasite.Game.Persistence.IMarketRepository>(provider => new Market.PooledMarketRepository(provider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>())));
         services.AddHostedService<Market.MarketEndJob>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();
+        services.AddSingleton(provider => new Pallasite.Game.Quest.DailyReset(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Quests));
+        services.AddSingleton<Pallasite.Game.Quest.QuestTimers>();
         services.AddSingleton<SimulationThread>();
         services.AddSingleton<Features.GameEvents>();
         services.AddSingleton<Features.FeatureHost>();
@@ -164,7 +197,15 @@ public static class ServiceExtensions
         services.AddLoadable<ItemAttributeTables, ItemAttributeTables>();
         services.AddLoadable<RefineTables, RefineTables>();
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
+        // the skill options are a part of Game:Skills: without this the container hands out an unbound default to whoever asks for IOptions<SkillsOptions>
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<SkillsOptions>>(provider =>
+            Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
+        services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
+        services.AddSingleton<ServerFlags>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());
+        services.AddSingleton<QuestTexts>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());
         services.AddLoadable<IDropProvider, DropProvider>();
         services.AddLoadable<SpecialItemGroups, SpecialItemGroups>();
         services.AddLoadable<INpcShopProvider, TsvShopProvider>();

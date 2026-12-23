@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using DungeonManager = Pallasite.Game.Dungeons.DungeonManager;
 using System.Diagnostics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,6 +18,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.Game.PacketHandlers.Game;
 using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Quest;
 
 #pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a fixed one in tests (S1-81)
 
@@ -47,6 +49,16 @@ public partial class World : IWorld
     private static readonly System.Diagnostics.Metrics.Histogram<int> WorkPosted =
         GameServer.Meter.CreateHistogram<int>("TickWorkPosted",
             description: "Work posted to the tick: commands, warps, the parts of handlers and logouts (S1-60)");
+
+    private static readonly System.Diagnostics.Metrics.Histogram<int> WorkPostedLeft =
+        GameServer.Meter.CreateHistogram<int>("TickWorkPostedLeft",
+            description: "Posted work left for the next tick when one tick's share of time for it ran out");
+
+    /// <summary>
+    /// The time of a tick for the posted work, half of the 10 ms of the usual tick rate: what is left waits for the next tick.
+    /// ponytail: a constant; an option when a server shows TickWorkPostedLeft often
+    /// </summary>
+    internal static readonly TimeSpan PostedBudget = TimeSpan.FromMilliseconds(5);
     private TickPacketHandlers? _handlers;
     private readonly Dictionary<uint, SpawnGroup> _groups = new();
     private readonly Dictionary<uint, SpawnGroupCollection> _groupCollections = new();
@@ -145,14 +157,45 @@ public partial class World : IWorld
             }
         }
 
+        var stable = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.StableBoyVnum ?? 0;
+        if (stable != 0 && !_maps.Values.OfType<Map>().Any(m => m.SpawnPoints.Any(p => p.Monster == stable)) &&
+            !_groups.Values.Any(g => g.Leader == stable || g.Members.Any(x => x.Id == stable)))
+            _logger.LogWarning("Game:Horse:StableBoyVnum {Vnum} stands on no map of this server: nobody can hire a horse", stable);
+
+        _serviceProvider.GetService<PartyFinding.PartyFinder>()?.Load(); // the bosses of the maps, now that their spawn files are read
         LoadShops();
+        _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
+        var portals = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
+        foreach (var name in portals.MinLevel.Keys)
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Portals:MinLevel has {Map}, and this server has no map with that name", name);
+        }
+
+        // the session key lives as long as the connection answers its pings: with the pong check off a silent client keeps a connection with no key
+        if (_serviceProvider.GetService<IOptionsMonitor<HostingOptions>>()?.Get(HostingOptions.MODE_GAME).PongTimeout <= TimeSpan.Zero)
+            throw new FatalLoadException("Hosting:game:PongTimeout must be above 0: the session of a connection lasts as long as it answers its pings");
+
+        foreach (var name in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps.Closed ?? [])
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
+        }
+
+        var pvp = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp;
+        foreach (var name in pvp is { Modes: true } ? pvp.HomeMaps.Keys : Enumerable.Empty<string>())
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Pvp:HomeMaps has {Map}, and this server has no map with that name", name);
+        }
+
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
         {
             if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
                 _logger.LogWarning("Game:Respawn:DynamicMaps has {Map}, and this server has no map with that name", name);
         }
-
+        _serviceProvider.GetService<DungeonManager>()?.Validate(this);
     }
 
     private void LoadShops()
@@ -174,11 +217,12 @@ public partial class World : IWorld
                 shop.AddItem(item.Item, item.Amount); // the price of the stack, from the item data
             }
 
+            // a shop has no name of its own in the shop files: its button is the core's text, in the language of whoever clicks
             GameEventManager.RegisterNpcClickEvent(shop.Name, shopDef.Monster, (player, npcVid) =>
             {
                 shop.Open(player, npcVid);
                 return Task.CompletedTask;
-            });
+            }, label: string.IsNullOrWhiteSpace(shop.Name) ? Texts.Shops.ButtonName : null);
         }
     }
 
@@ -239,9 +283,35 @@ public partial class World : IWorld
             map.Update(ctx);
         }
 
+        if (!_finderLooked) (_finder, _finderLooked) = (_serviceProvider.GetService<PartyFinding.PartyFinder>(), true); // asked once: no finder is not asked again
+        _finder?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
+        DungeonGuards?.Update(ctx);
+        (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
     }
+
+    private DungeonManager? _dungeonManager;
+    private bool _dungeonManagerLooked;
+
+    /// <summary>The dungeons of the data folder, null where the server has none registered (a world of a test)</summary>
+    private DungeonManager? DungeonGuards
+    {
+        get
+        {
+            if (_dungeonManagerLooked) return _dungeonManager;
+            _dungeonManagerLooked = true;
+            return _dungeonManager = _serviceProvider.GetService<DungeonManager>();
+        }
+    }
+
+    private Matches.MatchManager? _matches;
+
+    private PartyFinding.PartyFinder? _finder;
+    private bool _finderLooked;
+
+    /// <summary>The maps of this process</summary>
+    internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
 
     private readonly List<Map> _copies = new(); // tick thread only
     private int _copyNumber;
@@ -257,20 +327,27 @@ public partial class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, uint owner = 0)
+    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
-        if (_copies.Count >= Dungeons.MaxCopies) return null;
+        var made = 0;
+        foreach (var existing in _copies)
+        {
+            if (existing.ForArena == arena) made++;
+        }
+
+        if (made >= (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies)) return null; // each has its own cap
+
         if (owner != 0 && WaitingOf(owner) >= Dungeons.MaxWaitingPerOwner) return null;
         var copy = Map.CopyOf(original, ++_copyNumber);
-        copy.Owner = owner;
+        (copy.Owner, copy.ForArena) = (owner, arena);
         _copies.Add(copy);
         return copy;
     }
 
     /// <summary>Copies of an owner (a party, for example) that no player has entered yet, and that are not closing</summary>
-    private int WaitingOf(uint owner)
+    private int WaitingOf(long owner)
     {
         var waiting = 0;
         foreach (var copy in _copies)
@@ -289,12 +366,13 @@ public partial class World : IWorld
     {
         for (var i = 0; i < _copies.Count; i++) _copies[i].Update(ctx);
 
-        var idle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
+        var normalIdle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
         for (var i = _copies.Count - 1; i >= 0; i--)
         {
             var copy = _copies[i];
             if (!copy.Closing)
             {
+                var idle = copy.IdleLimit ?? normalIdle;
                 if (copy.PlayerCount > 0 || copy.PlaceCount > 0) copy.IdleSince = null; // a place is somebody on the way
                 else if (copy.IdleSince is not { } since) copy.IdleSince = ctx.Timestamp;
                 else if (ctx.Clock.ElapsedAt(ctx.Timestamp) - ctx.Clock.ElapsedAt(since) >= idle) copy.Closing = true;
@@ -339,18 +417,7 @@ public partial class World : IWorld
         if (posted.IsEmpty) return;
 
         WorkPosted.Record(posted.Count);
-
-        for (var n = posted.Count; n > 0 && posted.TryDequeue(out var action); n--)
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception e)
-            {
-                _logger.LogError(e, "Work posted to the tick failed");
-            }
-        }
+        if (_simulation.RunPosted(PostedBudget) is > 0 and var left) WorkPostedLeft.Record(left);
     }
 
     public IMap? GetMapAt(uint x, uint y)
@@ -444,14 +511,75 @@ public partial class World : IWorld
         return value;
     }
 
+    private IOnlyCopied? _onlyCopied;
+    private bool _onlyCopiedAsked;
+
+    /// <summary>Who knows which maps only exist to be copied, resolved once (every spawn asks)</summary>
+    private IOnlyCopied? OnlyCopied
+    {
+        get
+        {
+            if (_onlyCopiedAsked) return _onlyCopied;
+            _onlyCopied = _serviceProvider.GetService<IOnlyCopied>();
+            _onlyCopiedAsked = true;
+            return _onlyCopied;
+        }
+    }
+
+    /// <summary>
+    /// Saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the exit of the
+    /// dungeon, else the town of the map. Null when there is nowhere to send him. Staff walk where they want (the caller asks)
+    /// </summary>
+    private IMap? LeaveOnlyCopied(PlayerEntity stray, Map onBase)
+    {
+        if (OnlyCopied is not { } copied) return null;
+        (int X, int Y)? to = copied.ExitOf(onBase.Name) is var (exitMap, exitX, exitY) && GetMapByName(exitMap) is { } exitOf
+            ? ((int)exitOf.Position.X + exitX * 100, (int)exitOf.Position.Y + exitY * 100)
+            : null;
+        if (to is null && onBase.TownCoordinates is { } town)
+        {
+            var at = stray.Player.Empire switch { Pallasite.API.Game.Types.EEmpire.CHUNJO => town.Chunjo, Pallasite.API.Game.Types.EEmpire.JINNO => town.Jinno, _ => town.Shinsoo };
+            to = ((int)at.X, (int)at.Y);
+        }
+
+        if (to is not { } point || GetMapAt((uint)point.X, (uint)point.Y) is not { } exit) return null;
+        _logger.LogInformation("Player {PlayerName} was saved on {Map}, which only exists to be copied: sent to its exit", stray.Name, onBase.Name);
+        stray.PlaceAt(point.X, point.Y);
+        return exit;
+    }
+
+    /// <summary>Saved on a map that is not open: he goes to the start of his kingdom. Null when it has none (or it is closed too), and nothing changed</summary>
+    private IMap? LeaveClosed(PlayerEntity early)
+    {
+        if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(early.Empire, out var town) != true ||
+            GetMapAt(town.X, town.Y) is not { } home || !early.MayEnter(home.Name)) return null;
+        _logger.LogInformation("Player {PlayerName} was saved on a map that is not open: he logs in at the start of his kingdom", early.Name);
+        early.PlaceAt((int)town.X, (int)town.Y);
+        return home;
+    }
+
+
     public void SpawnEntity(IEntity e)
     {
         ArgumentNullException.ThrowIfNull(e);
         _simulation?.AssertTick();
         var map = e is MonsterEntity monster ? monster.HomeMap : GetMapAt((uint)e.PositionX, (uint)e.PositionY);
+        var told = (e.PositionX, e.PositionY); // what the client of a player was told at the selection
+        var toldMap = map;
         Place? place = null;
+        if (e is PlayerEntity { LeftTheGame: false, PutAtEntry: { } put } lost && !_places.ContainsKey(lost.Player.Id))
+        {
+            // its place ended between the selection, which put it at the entry, and now: the entry is a point of a map of the world, so it goes to
+            // the exit and not to the shared map where the entry is
+            lost.PutAtEntry = null;
+            lost.PlaceAt(put.Exit.X, put.Exit.Y);
+            map = GetMapAt((uint)put.Exit.X, (uint)put.Exit.Y);
+            _logger.LogInformation("Player {PlayerName}: the place ended before the spawn, back to the exit", lost.Name);
+        }
+
         if (e is PlayerEntity { LeftTheGame: false } placed && _places.TryGetValue(placed.Player.Id, out place))
         {
+            placed.PutAtEntry = null; // the place was there at the spawn: the mark did its work
             map = place.Map; // a character with a place comes in on the copy, whatever its position says
             if (place.Map.Closing)
             {
@@ -463,6 +591,12 @@ public partial class World : IWorld
             }
         }
 
+        if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
+            OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name))
+        {
+            map = LeaveOnlyCopied(stray, onBase) ?? map;
+        }
+
         if (map is null)
         {
             _logger.LogWarning("Could not spawn entity at ({X};{Y}) No Map found for this coordinate", e.PositionX,
@@ -470,10 +604,27 @@ public partial class World : IWorld
             return;
         }
 
+        if (e is PlayerEntity { LeftTheGame: false } early && place is null && !early.MayEnter(map.Name))
+        {
+            // saved on a map that is not open: he logs in where a new character of his kingdom starts, or not at all
+            if (LeaveClosed(early) is { } home)
+            {
+                map = home;
+            }
+            else
+            {
+                _logger.LogWarning("Player {PlayerName} was saved on {Map}, which is not open, and it has no town to send him to: not spawned", early.Name, map.Name);
+                early.LeftTheGame = true;
+                early.Disconnect();
+                return;
+            }
+        }
+
         if (e is PlayerEntity refusedHere && _serviceProvider.GetService<Channels.MapClaims>() is { } claims && claims.IsLost(map.Name))
         {
             // another process took the claim of this map: two hold it, and this one takes nobody new until the claim is its own again
-            _logger.LogError("Map {Name} is held by another process of channel {Id}: {Player} is not let in", map.Name, Channel.Id, refusedHere.Name);
+            if (claims.TryLogRefusal(map.Name, TimeProvider.System, out var refused))
+                _logger.LogError("Map {Name} is held by another process of channel {Id}: nobody new is let in ({Count} refused since the last line, the last {Player})", map.Name, Channel.Id, refused, refusedHere.Name);
             refusedHere.LeftTheGame = true;
             refusedHere.Disconnect();
             return;
@@ -521,9 +672,23 @@ public partial class World : IWorld
         {
             spawned.SpawnedOn = map;
             spawned.CopyPlace = place; // none: the character has none (any more)
+            if (place is { Told: false })
+            {
+                place.Told = true;
+                spawned.SendText(Texts.Dungeons.GroundLost);
+            }
         }
 
         map.SpawnEntity(e);
+        if (place is not null && e is PlayerEntity) place.Entered = true; // from his first appearance every phase that ends counts for him, also while he is away
+        if (e is PlayerEntity moved && (moved.PositionX, moved.PositionY) != told)
+        {
+            // moved between the selection and now (the map closed, the place ended): the client was told the old point. The same map: it is shown
+            // again where it stands; another map: it is warped there (the save of the warp writes the destination)
+            if (ReferenceEquals(toldMap, map)) moved.ShowAgain();
+            else moved.Teleport(moved.PositionX, moved.PositionY);
+        }
+
         if (player is not null)
         {
             NotifyParty(player, login: true);
@@ -531,6 +696,8 @@ public partial class World : IWorld
             NotifyGuildWars(player);
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
+            (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Login));
+            (player as PlayerEntity)?.SendQuestLetters();
         }
     }
 
@@ -580,11 +747,16 @@ public partial class World : IWorld
         _simulation?.AssertTick();
         if (player is PlayerEntity entity)
         {
+            Quest.QuestTimers.CancelAll(entity); // a timer of his never fires for a player who is gone
+
+            entity.DismissHorse();
+            entity.GetOffHorse(); // before the save: the bars are written as they are now, and a warp arrives on foot
             entity.LeftTheGame = true; // before any await: SpawnEntity checks it
             entity.CancelTrade(TradeEnd.Left); // not at the end: the save below can take a while, and the trade must not finish meanwhile
         }
         // not in the world: still loading, or a refused second entry. It has nothing newer than the database to save
         if (!TryRemovePlayer(player)) return;
+        (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Logout)); // before the save; the callback does not wait
 
         try
         {

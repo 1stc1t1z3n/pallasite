@@ -1,9 +1,11 @@
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Finder;
 using Pallasite.API.Packets.Friends;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Packets.Party;
+using Pallasite.API.Packets.Market;
 using Pallasite.API.Packets.PrivateShop;
 using Pallasite.API.Packets.Quest;
 using Pallasite.API.Packets.Shop;
@@ -80,6 +82,15 @@ public class ClientPacketTests
         ["PartySetState"] = new(new PartySetState { Vid = 0x01020304, State = 2, Flag = 1 }, "4B 04 03 02 01 02 01 00"),
         ["PartyUseSkill"] = new(new PartyUseSkill { SkillIndex = 3, TargetVid = 0x01020304 }, "4C 03 04 03 02 01 00"),
         ["GuildCreateAnswer"] = new(new GuildCreateAnswer { Name = "Lua" }, "51 4C 75 61 z10 00"),
+        // TPacketCGGuild sub 5: the length of the text (not of the packet), the text, its terminator, the sequence byte
+        ["GuildNewsAdd"] = new(new GuildNewsAddPacket { Message = "AB" }, "50 05 02 41 42 00 00"),
+        ["GuildNewsAdd (empty)"] = new(new GuildNewsAddPacket(), "50 05 00 00 00"),
+        ["GuildNewsAdd (accent)"] = new(new GuildNewsAddPacket { Message = "Ol\u00e1" }, "50 05 03 4F 6C E1 00 00"),
+        ["GuildNewsAdd (50 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 50) }, "50 05 32 " + string.Join(' ', Enumerable.Repeat("78", 50)) + " 00 00"),
+        ["GuildNewsAdd (255 characters)"] = new(new GuildNewsAddPacket { Message = new string('x', 255) }, "50 05 FF " + string.Join(' ', Enumerable.Repeat("78", 255)) + " 00 00"),
+        // the party finder (PF-02): packets of this server, with no struct in the original client. Sizes of docs/design/party-finder.md, section 6
+        ["PartyFinderGet"] = new(new PartyFinderGet { Request = 0x01020304, Kind = FinderGetKind.Parties, Target = 0x0506, Page = 7 }, "E8 04 03 02 01 01 06 05 07 00"),
+        ["PartyFinderAct"] = new(new PartyFinderAct { Request = 0x01020304, Kind = FinderActKind.Accept, Number = 0x05060708, Target = 10 }, "E9 04 03 02 01 04 08 07 06 05 0A 00 00"),
         ["GuildRemoveMemberRequest"] = new(new GuildRemoveMemberRequest { PlayerId = 0x01020304 }, "50 01 04 03 02 01 00"),
         ["GuildChangeMemberGrade"] = new(new GuildChangeMemberGrade { PlayerId = 0x01020304, Grade = 5 }, "50 08 04 03 02 01 05 00"),
         ["GuildUseSkill"] = new(new GuildUseSkill { SkillId = 0x0A0B0C0D, TargetVid = 0x01020304 }, "50 09 0D 0C 0B 0A 04 03 02 01 00"),
@@ -126,6 +137,30 @@ public class ClientPacketTests
         }, "4A 0E 00 00 01 03 41 6E 61 00 03 42 6F 62", false),
         ["MessengerList (empty)"] = new(new MessengerList(), "4A 04 00 00", false),
 
+        // ---- the line of a quest in the quest page (flag bits: begin 1, title 2, clock name 4, clock value 8, counter name 16, counter value 32)
+        ["QuestInfo (begin)"] = new(new QuestInfo { Index = 0x0102, Begin = true, Title = "Ana", CounterName = "Lobos", CounterValue = 7 },
+            "51 3B 00 02 01 33 01 41 6E 61 z28 4C 6F 62 6F 73 z12 07 00 00 00", false),
+        ["QuestInfo (counter only)"] = new(new QuestInfo { Index = 5, CounterValue = 3 }, "51 0A 00 05 00 20 03 00 00 00", false),
+        ["QuestInfo (clock)"] = new(new QuestInfo { Index = 5, ClockName = "T", ClockValue = 90 },
+            "51 1B 00 05 00 0C 54 z16 5A 00 00 00", false),
+        ["QuestSteps"] = new(new QuestSteps
+        {
+            Index = 0x0102,
+            Steps = [new QuestStepEntry(QuestSteps.Monster, 13, 20, "Lobos"), new QuestStepEntry(QuestSteps.Duel, 0, 1, "A")],
+        }, "ED 52 00 02 01 02 01 0D 00 14 00 4C 6F 62 6F 73 z28 04 00 00 01 00 41 z32", false),
+        ["QuestSteps (none)"] = new(new QuestSteps { Index = 5 }, "ED 06 00 05 00 00", false),
+        ["QuestStepsAsk"] = new(new QuestStepsAsk(), "ED 00"),
+        ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
+
+        // ---- the arrow and the places of a quest (QM-07; TargetUpdate is 14 bytes, the last one reserved)
+        ["TargetCreate (place)"] = new(new TargetCreate { Id = 0x01020304, Name = "Ana", Type = TargetCreate.Place },
+            "7D 04 03 02 01 41 6E 61 z30 00 00 00 00 01", false),
+        ["TargetCreate (character)"] = new(new TargetCreate { Id = 5, Name = "Guard", Vid = 0x0A0B0C0D, Type = TargetCreate.Character },
+            "7D 05 00 00 00 47 75 61 72 64 z28 0D 0C 0B 0A 02", false),
+        ["TargetUpdate"] = new(new TargetUpdate { Id = 5, X = 0x01020304, Y = 0x0A0B0C0D },
+            "7B 05 00 00 00 04 03 02 01 0D 0C 0B 0A 00", false),
+        ["TargetDelete"] = new(new TargetDelete { Id = 0x01020304 }, "7C 04 03 02 01", false),
+
         // ---- private shops (S2-62)
         ["MyShopBuild"] = new(new MyShopBuild { Sign = "Shop", Days = 1, Items = TwoItems() },
             "37 53 68 6F 70 z29 02 01 " +
@@ -140,6 +175,38 @@ public class ClientPacketTests
            "53 77 6F 72 64 z20 0A 00 00 00 0B 00 00 00 00"),
         ["PrivateShopSearchClose"] = new(new PrivateShopSearchClose(), "D9 00"),
         ["PrivateShopSearchBuy"] = new(new PrivateShopSearchBuy { Position = 3, ShopPid = 0x01020304 }, "DA 03 04 03 02 01 00"),
+        // ---- the market window (ours: headers 0xE0 to 0xE4, not used by the original client)
+        ["MarketAct"] = new(new MarketAct { Request = 1, Kind = 2, Number = 0x01020304, Price = 1000, Cell = 5, Days = 1 },
+            "E0 01 00 00 00 02 04 03 02 01 E8 03 00 00 05 00 01 00"),
+        ["MarketQuote"] = new(new MarketQuote { Request = 7, Number = 0x01020304 }, "E1 07 00 00 00 04 03 02 01 00"),
+        ["MarketSearch"] = new(new MarketSearch
+        {
+            Request = 1, Page = 2, Job = 1, ItemType = 3, ItemSubtype = 4, MinLevel = 5, MaxLevel = 6, MinPrice = 7, MaxPrice = 8, ItemName = "Sw"
+        }, "E2 01 00 00 00 02 00 01 03 04 05 06 07 00 00 00 08 00 00 00 53 77 z23 00"),
+        ["MarketSearch (defaults)"] = new(new MarketSearch(),
+            "E2 00 00 00 00 00 00 FF FF FF 00 FF 00 00 00 00 FF FF FF FF z25 00"),
+        ["MarketOwn"] = new(new MarketOwn { Request = 5, Kind = 2 }, "E3 05 00 00 00 02 00"),
+        ["MarketOpen"] = new(new MarketOpen { Request = 9 }, "E4 09 00 00 00 00"),
+        ["MarketReply"] = new(new MarketReply { Request = 1, Code = 4, Ok = 1, Number = 0x01020304 }, "E0 01 00 00 00 04 00 01 04 03 02 01", false),
+        ["MarketQuoteResult"] = new(new MarketQuoteResult
+        {
+            Request = 1, Number = 2, Price = 1000, Fee = 40, Open = 1, ToBox = 0, Usual = 900, Count = 1
+        }, "E1 01 00 00 00 02 00 00 00 E8 03 00 00 28 00 00 00 01 00 84 03 00 00 01", false),
+        ["MarketStatus"] = new(new MarketStatus
+        {
+            Request = 1, Listings = 3, MaxListings = 20, Things = 9, MaxThings = 40, ListedToday = 5, MaxListedToday = 40,
+            PurchasesLeftToday = 25, YangLeftToday = 4_000_000_000, BoxYang = 500, WaitSeconds = 2, Enabled = 1
+        }, "E3 01 00 00 00 03 14 09 28 05 00 28 00 19 00 00 28 6B EE 00 00 00 00 F4 01 00 00 00 00 00 00 02 01", false),
+        ["MarketPage (empty)"] = new(new MarketPage { Request = 1, Kind = 1, Page = 0, Pages = 1 }, "E2 0C 00 01 00 00 00 01 00 00 01 00", false),
+        ["MarketPage"] = new(new MarketPage
+        {
+            Request = 1, Kind = 1, Page = 0, Pages = 1,
+            Entries =
+            [
+                new MarketEntry { Number = 1, ItemId = 100, Count = 2, Price = 1000, Unit = 500, Usual = 400, Seconds = 60, Flags = 1, Seller = "Ana" }
+            ]
+        }, "E2 60 00 01 00 00 00 01 00 00 01 00 " +
+           "01 00 00 00 64 00 00 00 02 E8 03 00 00 F4 01 00 00 90 01 00 00 3C 00 00 00 01 41 6E 61 z22 z12 z21", false),
         ["ShopSign"] = new(new ShopSign { Vid = 0x01020304, Sign = "Shop" }, "27 04 03 02 01 53 68 6F 70 z29", false),
         ["PrivateShopSearchOpen"] = new(new PrivateShopSearchOpen(), "D9", false),
         ["PrivateShopSearchResult"] = new(new PrivateShopSearchResult
@@ -166,6 +233,38 @@ public class ClientPacketTests
             "4B 14 00 11 01 00 00 00 02 00 00 00 03 00 00 00 04 00 00 00", false),
         ["GuildWarEndList"] = new(new GuildWarEndList { Pairs = [new GuildWarPair { First = 1, Second = 2 }] },
             "4B 0C 00 12 01 00 00 00 02 00 00 00", false),
+        ["PartyFinderReply"] = new(new PartyFinderReply { Request = 0x01020304, Code = 102, Ok = 0, Number = 0 }, "E8 04 03 02 01 66 00 00 00 00 00 00", false),
+        ["PartyFinderTargets"] = new(new PartyFinderTargets
+        {
+            Request = 0x01020304, Part = 1, Parts = 1,
+            Entries = [new FinderTargetEntry
+            {
+                Number = 1, Kind = 2, Id = "Map", Monster = 0x0A0B0C0D, Difficulty = 0, MinLevel = 5, MaxLevel = 6, MinPlayers = 1, MaxPlayers = 8,
+                ComesBackMin = 300, ComesBackMax = 600, Parties = 3, DropsVersion = 0, State = 1, MayEnterIn = 0x0102
+            }]
+        }, "E9 46 00 04 03 02 01 01 01  01 00 02 4D 61 70 z30 0D 0C 0B 0A 00 05 06 01 08 2C 01 00 00 58 02 00 00 03 00 00 00 00 01 02 01", false),
+        // a kind a client does not know (a new category): read like the others
+        ["PartyFinderTargets (unknown kind)"] = new(new PartyFinderTargets { Request = 1, Part = 0, Parts = 1, Entries = [new FinderTargetEntry { Number = 7, Kind = 9, Id = "x" }] },
+            "E9 46 00 01 00 00 00 00 01  07 00 09 78 z32 z4 00 z2 z2 z8 00 z4 00 z2", false),
+        ["PartyFinderParties"] = new(new PartyFinderParties
+        {
+            Request = 0x01020304, Target = 10, Page = 1, Pages = 2,
+            Entries = [new FinderPartyEntry
+            {
+                Number = 0x01020304, Offline = 2,
+                Members = [new() { Name = "Ana", Class = 3, Level = 40 }, new() { Class = 1, Level = 20 }, new(), new(), new(), new(), new(), new()]
+            }]
+        }, "EA E8 00 04 03 02 01 0A 00 01 02  04 03 02 01 02 41 6E 61 z22 03 28 z25 01 14 z162", false),
+        ["PartyFinderDrops"] = new(new PartyFinderDrops
+        {
+            Request = 0x01020304, Target = 10, Version = 0, Level = 40, Part = 1, Parts = 1,
+            Rows = [new FinderDropEntry { Monster = 0x0A0B0C0D, Item = 100, Count = 2, Chance = 10000, Rule = 2, FromLevel = 15 }]
+        }, "EB 22 00 04 03 02 01 0A 00 00 00 00 00 28 01 01  0D 0C 0B 0A 64 00 00 00 02 00 00 00 10 27 00 00 02 0F", false),
+        ["PartyFinderMine"] = new(new PartyFinderMine
+        {
+            Request = 0x01020304, Listing = 0x05060708, Target = 10, OwnAsk = 0,
+            Entries = [new FinderMineEntry { Kind = 0, Number = 0, Name = "Ana", Class = 3, Level = 40 }, new FinderMineEntry { Kind = 2, Number = 0x0A0B0C0D, Name = "Rui", Class = 1, Level = 20 }]
+        }, "EC 51 00 04 03 02 01 08 07 06 05 0A 00 00 00 00 00  00 00 00 00 00 41 6E 61 z22 03 28  02 0D 0C 0B 0A 52 75 69 z22 01 14", false),
         ["ShopSoldOut"] = new(new ShopSoldOut(), "26 04 00 06", false),
         ["ShopInvalidPos"] = new(new ShopInvalidPos(), "26 04 00 08", false),
         ["ShopNotEnoughCheque"] = new(new ShopNotEnoughCheque(), "26 04 00 0C", false),
@@ -212,6 +311,43 @@ public class ClientPacketTests
 
         results[1].Should().BeOfType(wire.FromClient ? typeof(CharacterPosition) : typeof(SafeboxWrongPassword));
         stream.Position.Should().Be(stream.Length);
+    }
+
+    [Fact]
+    public void GuildNewsAdd_ATextOfMoreThanOneByteOfLength_CannotBeWritten()
+    {
+        var packet = new GuildNewsAddPacket { Message = new string('x', 256) };
+
+        packet.Invoking(p => p.GetSize()).Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public async Task GuildNewsAdd_ATextOverTheServerLimit_IsReadAsSentAsync()
+    {
+        // the limit of 50 is the handler's to enforce (it closes the connection), not the reader's
+        var text = new string('y', 51);
+        var bytes = new byte[new GuildNewsAddPacket { Message = text }.GetSize()];
+        new GuildNewsAddPacket { Message = text }.Serialize(bytes);
+        using var stream = new MemoryStream(bytes);
+
+        var results = await NetworkingTests.GetReader(4096, ProtocolPackets.Game(EDirection.INCOMING))
+            .EnumerateAsync(stream, TestContext.Current.CancellationToken)
+            .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Should().ContainSingle().Which.Should().BeOfType<GuildNewsAddPacket>().Which.Message.Should().Be(text);
+    }
+
+    [Fact]
+    public async Task GuildNewsAdd_ReadsBackThroughTheStreamDeserializerAsync()
+    {
+        var packet = new GuildNewsAddPacket { Message = "Ol\u00e1 guild" };
+        var bytes = new byte[packet.GetSize()];
+        packet.Serialize(bytes);
+
+        // header, sub header and sequence byte are the reader's: the deserializer gets what is between
+        var body = bytes[2..^1];
+        GuildNewsAddPacket.Deserialize(body).Message.Should().Be(packet.Message);
+        ((GuildNewsAddPacket)await GuildNewsAddPacket.DeserializeFromStreamAsync(new MemoryStream(body))).Message.Should().Be(packet.Message);
     }
 
     [Fact]

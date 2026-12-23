@@ -15,6 +15,7 @@ import argparse
 import csv
 import math
 import os
+import re
 
 # Percent by (monster level - player level), -15 to +15.
 ABOVE_REF = [105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165, 170, 180]
@@ -36,6 +37,12 @@ metin2_map_spiderdungeon_02 metin2_map_spiderdungeon_03 metin2_map_devilcatacomb
 def lines(path):
     with open(path, encoding="latin-1") as f:
         return f.read().splitlines()
+
+
+def spawn_line(line):
+    """(kind, number) of a line of a spawn file, or None. As the server's ParserService: columns by tabs, or by two spaces or more."""
+    c = re.split(r" {2,}|\t+", line.strip())
+    return (c[0][:1].lower(), int(c[10])) if len(c) >= 11 and not c[0].startswith("//") and c[10].strip().isdigit() else None
 
 
 def rate(level, rates=RATES):
@@ -105,16 +112,12 @@ class World:
         count = {}
         for name in ("regen.txt", "stone.txt", "boss.txt"):
             path = os.path.join(folder, name)
-            for p in (x.split("\t") for x in (lines(path) if os.path.exists(path) else [])):
-                kind, v = p[0].strip(), p[-1].strip()
-                if len(p) < 11 or not v.isdigit():
-                    continue
-                v = int(v)
-                if kind.startswith("m"):
+            for kind, v in filter(None, map(spawn_line, lines(path) if os.path.exists(path) else [])):
+                if kind == "m":
                     got = [(v, 1.0)]
-                elif kind.startswith("g"):
+                elif kind == "g":
                     got = [(m, 1.0) for m, _ in group.get(v, [])]
-                elif kind.startswith("r"):
+                elif kind == "r":
                     total = sum(w for _, w in sets.get(v, [])) or 1
                     got = [(m, w / total) for s, w in sets.get(v, []) for m, _ in group.get(s, [])]
                 else:
@@ -248,6 +251,8 @@ def upgrades(refine, first, scrolls):
 def selfcheck():
     assert len(TODAY) == len(STUDY) == len(WIKI) == 31 and WIKI[29:] == [128, 130]
     assert percent(STUDY, 50, 40) == 50 and percent(TODAY, 50, 40) == 30 and percent(WIKI, 50, 58) == 116
+    assert spawn_line("m       502     502     200     200     0       0       1800s   100     1       8010") == ("m", 8010)
+    assert spawn_line("ma\t1\t2\t3\t4\t0\t0\t5s\t100\t1\t101\t") == ("m", 101) and spawn_line("//m\t1") is spawn_line("") is None
     assert (rate(69), rate(70)) == (2.5, 2.0)
     assert smith([50, 50]) == [4, 2] and scroll([50, 50]) == [4, 2]
     assert round(sum(scroll([70, 40, 30])), 2) == 20.24    # a = 1/.7, b = (1 + .6a)/.4, c = (1 + .7b)/.3

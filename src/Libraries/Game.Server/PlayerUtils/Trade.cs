@@ -84,19 +84,19 @@ internal sealed class Trade
             return;
         }
 
-        if (!me.CanStartTrade)
+        if (me.WhyNot(Activity.Trade) is not null)
         {
             me.SendText(Texts.Trade.CannotTradeNow);
             return;
         }
 
-        if (other.RefusesTrades)
+        if (other.RefusesTrades || other.RefusesFrom(me, Friends.BlockMode.Exchange))
         {
             me.SendText(Texts.Trade.RefusedBy, other.Name);
             return;
         }
 
-        if (!other.CanStartTrade)
+        if (other.WhyNot(Activity.Trade) is { } why && why.Reason != Reason.Trade) // one already in a trade is told so below (the client has its own reply)
         {
             me.SendText(Texts.Trade.OtherCannotTradeNow, other.Name);
             return;

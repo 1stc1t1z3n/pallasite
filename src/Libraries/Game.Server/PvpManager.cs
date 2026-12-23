@@ -1,7 +1,10 @@
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Matches;
+using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
@@ -74,17 +77,53 @@ public sealed class PvpManager
     private readonly HashSet<uint> _blocked = []; // players who take no duels: kept while the process runs (ponytail: not saved, add it to the account if players ask)
 
     private readonly GuildWars.IGuildWarRules? _wars;
+    private readonly Matches.IMatches? _matches;
 
-    public PvpManager(IWorld world, EventSystem events, TimeProvider time, GuildWars.IGuildWarRules? wars = null)
+    private readonly PvpOptions? _modes; // null when the modes are off
+
+    public PvpManager(IWorld world, EventSystem events, TimeProvider time, GuildWars.IGuildWarRules? wars = null,
+        Matches.IMatches? matches = null, Microsoft.Extensions.Options.IOptions<GameOptions>? options = null)
     {
+        _modes = options?.Value.Pvp is { Modes: true } pvp ? pvp : null;
+        _matches = matches;
         _world = world;
         _events = events;
         _time = time;
         _wars = wars;
     }
 
+    /// <summary>In a match (any state): no duel, war point, murder or alignment comes of a death there</summary>
+    public bool InMatch(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return _matches?.Of(player.Player.Id) is not null;
+    }
+
+    /// <summary>From the waiting to the end of the round of a match: what is refused there (restarts, items from the bag) is refused only then</summary>
+    public bool InRound(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return _matches?.Of(player.Player.Id) is { State: MatchState.Waiting or MatchState.Countdown or MatchState.Round };
+    }
+
+    /// <summary>Null if neither is in a match; else whether they are on one team of one</summary>
+    public bool? Teammates(IPlayerEntity a, IPlayerEntity b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return Matches.MatchRules.Teammates(_matches, a, b);
+    }
+
     /// <summary>A kill in a guild war (a duel death is no war kill): the killer's guild scores. <c>true</c> if it was one.</summary>
     public bool WarKill(IPlayerEntity killer, IPlayerEntity victim) => _wars?.Killed(killer, victim) == true;
+
+    /// <summary>The restart of a war death: the war's rule (<see cref="GuildWars.IGuildWarRules.Restart"/>)</summary>
+    public World.RestartRule WarRestart(World.RestartRule rule) => _wars?.Restart(rule) ?? rule;
+
+    /// <summary>Their guilds fight a running war with each other</summary>
+    public bool InWar(IPlayerEntity player) => _wars?.InWar(player) == true;
+
+    public bool AtWar(IPlayerEntity a, IPlayerEntity b) => _wars?.AreEnemies(a, b) == true;
 
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));
 
@@ -272,19 +311,38 @@ public sealed class PvpManager
     }
 
     /// <summary>
-    /// Whether one player may hit another, like the original's attack check for players: a guild at war with the
-    /// victim's guild always; another empire always; a duel being fought always, even for two who joined one party after
-    /// it began; otherwise no. Each hit of a duel keeps it alive.
+    /// Whether one player may hit another: the one place that decides it, for hits, area skills, damage over time and
+    /// knockbacks. A match decides alone; a guild at war with the victim's guild always; then the PvP modes
+    /// (<see cref="Judge"/>), or with them off another empire; otherwise only a duel being fought, even for two
+    /// who joined one party after it began. Each hit of a duel keeps it alive. It marks nobody.
+    /// No allocation; the duel lock only when the answer depends on a duel
     /// </summary>
-    // ponytail: PK modes (free/guild/revenge) and alignment are not implemented, so in the same empire only a duel
-    // allows a hit, as in the original's default peace mode.
-    public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim)
+    public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim) => CanAttack(attacker, victim, out _);
+
+    /// <summary>
+    /// <see cref="CanAttack(IPlayerEntity, IPlayerEntity)"/>, and from the same look whether the hit marks the attacker: <paramref name="marks"/> is true
+    /// when the hit is allowed by the attacker's mode (not by a match, a war, another kingdom, a marked victim or a duel) and so marks the attacker
+    /// </summary>
+    public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim, out bool marks)
     {
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(victim);
+        marks = false;
         if (attacker == victim) return false;
+        if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
-        if (attacker.Empire != victim.Empire) return true;
+        if (_modes is { } modes)
+        {
+            var verdict = Judge(attacker, victim, modes);
+            if (verdict != Verdict.No)
+            {
+                marks = verdict == Verdict.Marks && attacker.Empire == victim.Empire;
+                return true;
+            }
+        }
+        else if (attacker.Empire != victim.Empire) return true;
+
+        if (_duels.Count == 0) return false; // no duel at all, the usual answer, without the lock: one that begins meanwhile counts from the next hit
 
         lock (_lock)
         {
@@ -297,6 +355,51 @@ public sealed class PvpManager
             return true;
         }
     }
+
+    private enum Verdict : byte
+    {
+        No, // only a duel
+        Yes,
+        Marks, // yes, and the hit marks the attacker
+    }
+
+    /// <summary>
+    /// The modes of docs/design/pvp-modes.md, after the match and the war: a protected player on a map of its own
+    /// kingdom (either of the two), then another kingdom, one party, a marked victim, and last the attacker's mode.
+    /// Two kingdoms are settled by the two modes: only a protected one asks where he is
+    /// </summary>
+    private static Verdict Judge(IPlayerEntity attacker, IPlayerEntity victim, PvpOptions modes)
+    {
+        var mode = attacker.PvpMode;
+        if (ProtectedAtHome(attacker, mode, modes) || ProtectedAtHome(victim, victim.PvpMode, modes)) return Verdict.No;
+        if (attacker.Empire != victim.Empire) return Verdict.Yes;
+        if (victim.Party is not null && victim.Party == attacker.Party) return Verdict.No;
+        if (victim.Marked) return Verdict.Yes;
+
+        bool good = attacker.Alignment >= 0, victimGood = victim.Alignment >= 0;
+        switch (mode)
+        {
+            case EPvpMode.HOSTILE:
+                if (SameGuild(attacker, victim)) return Verdict.No;
+                if (!good && victimGood) return Verdict.Marks;
+                return good && !victimGood ? Verdict.Yes : Verdict.No;
+            case EPvpMode.GUILD when SameGuild(attacker, victim):
+                return Verdict.No;
+            case EPvpMode.GUILD:
+            case EPvpMode.FREE:
+                return good && !victimGood ? Verdict.Yes : Verdict.Marks; // the good hunting the bad is not marked
+            default:
+                return Verdict.No;
+        }
+    }
+
+    private static bool ProtectedAtHome(IPlayerEntity player, EPvpMode mode, PvpOptions modes) =>
+        mode == EPvpMode.PROTECTED && (player is PlayerEntity entity
+            ? entity.AtHome // looked up once for each map
+            : player.Map is { } map && modes.HomeMaps.TryGetValue(map.Name, out var home) && home == player.Empire);
+
+    private static bool SameGuild(IPlayerEntity a, IPlayerEntity b) =>
+        a.Player.GuildId is { } guild && guild == b.Player.GuildId;
 
     /// <summary>Whether the player is fighting a duel right now, with anyone</summary>
     public bool IsDueling(IPlayerEntity player)
@@ -351,6 +454,8 @@ public sealed class PvpManager
         }
 
         Broadcast(duel, state);
+        (killer as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.DuelEnd, Other: victim, Won: true));
+        (victim as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.DuelEnd, Other: killer));
         return true;
     }
 
@@ -391,6 +496,24 @@ public sealed class PvpManager
     internal bool IsBlocked(uint pid)
     {
         lock (_lock) return _blocked.Contains(pid);
+    }
+
+    /// <summary>
+    /// A client forgets the pair with the entity: whoever is shown again in the round of a match gets the fight on again with each opponent,
+    /// he and the opponent
+    /// </summary>
+    internal void ShowMatchAgain(IPlayerEntity player)
+    {
+        if (_matches?.Of(player.Player.Id) is not { State: MatchState.Round } match) return;
+        var team = match.TeamOf(player.Player.Id);
+        if (team < 0) return;
+        foreach (var id in match.Teams[1 - team])
+        {
+            if (match.Left.Contains(id) || _world.GetPlayerByPid(id) is not { } other) continue;
+            var packet = new Pvp { VidSrc = player.Vid, VidDst = other.Vid, Mode = MODE_FIGHT };
+            player.Connection.Send(packet);
+            other.Connection.Send(packet);
+        }
     }
 
     internal bool IsFight(uint pidA, uint pidB)
