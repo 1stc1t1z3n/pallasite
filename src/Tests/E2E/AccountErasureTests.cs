@@ -26,6 +26,8 @@ public sealed class AccountErasureTests : IAsyncLifetime
     {
         _server = new TestServer();
         await _server.InitializeAsync();
+        // the worker makes its first run when the server starts, beside the test: it could erase the accounts while they are being seeded
+        await Worker.StopAsync(TestContext.Current.CancellationToken);
     }
 
     public async ValueTask DisposeAsync() => await _server.DisposeAsync();
