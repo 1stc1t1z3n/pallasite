@@ -4,17 +4,21 @@ namespace Pallasite.Game.Dungeons;
 /// What a won dungeon gives each character that took part (docs/design/instances.md section 4): the experience every time, and for the first
 /// <see cref="PerDay"/> wins of the day also the items and the yang
 /// </summary>
-internal sealed record DungeonPrize(int PerDay, uint Experience = 0, IReadOnlyList<PrizeItem>? Items = null, uint Yang = 0)
+internal sealed record DungeonPrize(int PerDay, uint Experience = 0, IReadOnlyList<PrizeItem>? Items = null, uint Yang = 0, int ExperienceOverLimitPercent = 100)
 {
     public const int MaxPerDay = 10;
     public const int MaxItems = 10;
 
     public IReadOnlyList<PrizeItem> ItemList => Items ?? [];
 
+    /// <summary>The experience of a win after the limit of the day: the share the file says (100: all of it)</summary>
+    public uint OverLimitExperience => (uint)((ulong)Experience * (uint)ExperienceOverLimitPercent / 100);
+
     /// <summary>Why the prize is not good, or null</summary>
     public string? Why()
     {
         if (PerDay is < 1 or > MaxPerDay) return $"prize.perDay is 1 to {MaxPerDay}";
+        if (ExperienceOverLimitPercent is < 0 or > 100) return "prize.experienceOverLimitPercent is 0 to 100";
         if (Experience == 0 && Yang == 0 && ItemList.Count == 0) return "prize gives nothing";
         if (ItemList.Count > MaxItems) return $"prize has at most {MaxItems} items";
         for (var i = 0; i < ItemList.Count; i++)

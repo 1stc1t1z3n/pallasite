@@ -282,6 +282,22 @@ public sealed class PlacesTests : IDisposable
     }
 
     [Fact]
+    public void ItemsOnTheGroundOfACopy_AreLostWithIt_AndNothingIsLeft()
+    {
+        var copy = Copy();
+        copy.AddGroundItem(new Pallasite.API.Core.Models.ItemInstance { ItemId = 1, Count = 1 }, ENTRY_X, ENTRY_Y, 1);
+        _tick.Tick();
+        copy.Entities.OfType<Pallasite.Game.World.Entities.GroundItem>().Should().ContainSingle("it lies on the copy");
+
+        copy.Closing = true;
+        _tick.Tick();
+        _tick.Tick();
+
+        copy.Entities.Should().BeEmpty("what lay on the ground goes with the copy");
+        World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
     public void ACharacterThatComesToACopyThatCloses_IsNotSpawned_AndNothingIsLeftHalfIn()
     {
         var copy = Copy();

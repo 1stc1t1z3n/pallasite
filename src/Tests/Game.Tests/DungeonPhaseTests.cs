@@ -6,7 +6,9 @@ using Pallasite.API.Game.World;
 using Pallasite.Game.Services;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Packets;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
@@ -45,11 +47,11 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60));
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct);
         copy.Rules = run;
         return (run, copy);
     }
@@ -476,6 +478,96 @@ public sealed class DungeonPhaseTests : IDisposable
 
         var place = _tick.World.PlaceOf(sneaky.Player.Id)!;
         (place.PhasesRan, place.PhasesActed).Should().Be((2, 1));
+    }
+
+    private const string LongFight = """
+        "timeLimitSeconds": 3600,
+        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": "all" } } ]
+        """;
+
+    private static bool Told(PlayerEntity player, string start) =>
+        ((FakeConnection)player.Connection).Packets!.OfType<ChatOutcoming>().Any(c => c.Message.StartsWith(start, StringComparison.Ordinal));
+
+    [Fact]
+    public void WhoDoesNotComeIn_IsWaitedFor60Seconds_AndThenThePhaseBegins()
+    {
+        var (run, _) = Make(File(LongFight));
+        _tick.World.Enter(9_100, run.Copy, Corner(run.Copy, 500, 500), (40_000, 40_000)); // a place for somebody who never comes in
+
+        Step(run, 59_000);
+        run.Now.Should().Be(DungeonRun.Stage.Gathering, "59 s: still waiting");
+
+        Step(run, 2_000);
+        run.Now.Should().Be(DungeonRun.Stage.Fighting, "60 s: it begins without him");
+    }
+
+    [Fact]
+    public void AFightNobodyActsIn_IsToldTwoMinutesBefore_AndTheCopyClosesAtTheLimit()
+    {
+        var (run, copy) = Make(File(LongFight), noAct: TimeSpan.FromSeconds(600));
+        var player = Player(copy);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Fighting);
+
+        Step(run, 400_000).Should().BeFalse();
+        Told(player, "Nobody has fought").Should().BeFalse("not yet: 200 s are left");
+        Step(run, 100_000).Should().BeFalse();
+        Told(player, "Nobody has fought").Should().BeTrue("100 s are left: told");
+        Step(run, 99_000).Should().BeFalse();
+        Step(run, 2_000).Should().BeTrue("600 s with no act");
+
+        copy.Closing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AnAct_StartsTheCountOfIdleTimeAgain()
+    {
+        var (run, copy) = Make(File(LongFight), noAct: TimeSpan.FromSeconds(600));
+        var player = Player(copy);
+        Step(run);
+        Step(run, 500_000);
+        player.Acted();
+        Step(run); // the act is read
+
+        Step(run, 590_000).Should().BeFalse("590 s after the act: the count started again");
+        Step(run, 20_000).Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithNoLimit_NobodyActingNeverClosesTheCopy()
+    {
+        var (run, copy) = Make(File(LongFight));
+        Player(copy);
+        Step(run);
+
+        Step(run, 3_000_000).Should().BeFalse();
+    }
+
+    [Fact]
+    public void APhaseWhereNoMonsterFindsGround_ClosesTheCopyWithAnErrorLine_AndIsNotAWin()
+    {
+        using var blocked = new TickWorld(0, 0, groups: Groups(), ground: _ => EMapAttributes.BLOCK);
+        var file = DungeonFile.Parse("cave.json", File(LongFight));
+        var copy = blocked.World.MakeCopy("test_map", 1)!;
+        var run = new DungeonRun(copy, file, blocked.Now, Guid.NewGuid(), blocked.World, new Random(1), TimeSpan.FromSeconds(60));
+        copy.Rules = run;
+        var won = false;
+        run.OnWon = _ => won = true;
+
+        var closed = false;
+        blocked.Tick(61_000, ctx => closed = run.Step(ctx)); // the gathering ends, the phase begins
+
+        closed.Should().BeTrue();
+        run.Broken.Should().Contain("no free ground");
+        (copy.Closing, won, run.Now).Should().Be((true, false, DungeonRun.Stage.Fighting), "closed, never won");
+    }
+
+    [Fact]
+    public void AtTheStop_EachWinThatWasOwedIsCounted_ForALine()
+    {
+        var (manager, _, _, _) = WonWithAnAbsent();
+
+        manager.LogOwed().Should().Be(manager.OwedCharacters.Count).And.BeGreaterThan(0);
     }
 
     [Fact]

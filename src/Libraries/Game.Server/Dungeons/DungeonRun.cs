@@ -10,7 +10,7 @@ namespace Pallasite.Game.Dungeons;
 /// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
 /// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
 /// </summary>
-internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime) : ICopyRules, IHealthWatch
+internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime, TimeSpan? noAct = null) : ICopyRules, IHealthWatch
 {
     /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
     internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
@@ -27,6 +27,8 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
     private int _waveSize; // what a wave puts, groups counted: worked out when the phase begins
     private ServerTimestamp _since = start;
+    private ServerTimestamp _lastAct = start; // the last act of a character while a phase was under way (or the start of the phase)
+    private bool _acted, _noActWarned;
     private ServerTimestamp _lastWave = start;
     private int _kills;
     private int _target;
@@ -38,6 +40,12 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public ServerTimestamp Start { get; } = start;
     public bool Warned { get; set; }
     public Stage Now { get; private set; } = Stage.Gathering;
+
+    /// <summary>Why the copy could not go on (a phase that found no ground for any monster): it closes, and nobody loses a day or a death. Null: nothing wrong</summary>
+    public string? Broken { get; private set; }
+
+    /// <summary>How long before the close for want of acts the copy says so</summary>
+    internal static readonly TimeSpan NoActWarning = TimeSpan.FromSeconds(120);
 
     /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
     public int Phase { get; private set; } = -1;
@@ -92,8 +100,10 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// </summary>
     public bool Step(TickContext ctx)
     {
+        if (Broken is not null) return End();
         Call();
         StepPhases(ctx);
+        if (Broken is not null) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
         if (left <= TimeSpan.Zero) return End(); // the world sends everybody to the exit, then empties it
@@ -103,8 +113,35 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             Tell(Texts.Dungeons.ClosesIn, (int)Math.Ceiling(left.TotalSeconds));
         }
 
+        return noAct is { } limit && Now == Stage.Fighting && NoAct(ctx, limit);
+    }
+
+    /// <summary>A phase is under way and nobody acts: told 2 minutes before, and the copy closes at the limit. Any act starts the count again</summary>
+    private bool NoAct(TickContext ctx, TimeSpan limit)
+    {
+        if (_acted)
+        {
+            (_acted, _noActWarned, _lastAct) = (false, false, ctx.Timestamp);
+            return false;
+        }
+
+        var quiet = ctx.ElapsedSince(_lastAct);
+        if (quiet >= limit)
+        {
+            Tell(Texts.Dungeons.IdleClosed);
+            return End();
+        }
+
+        if (!_noActWarned && limit - quiet <= NoActWarning)
+        {
+            _noActWarned = true;
+            Tell(Texts.Dungeons.IdleCloses, (int)Math.Ceiling((limit - quiet).TotalSeconds));
+        }
+
         return false;
     }
+
+    public void Acted() => _acted = true;
 
     /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()
@@ -210,7 +247,14 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
         if (floor != _floor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
+        (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
         Put(phase.Spawn ?? [], first: true);
+        if ((phase.Spawn?.Count ?? 0) > 0 && _alive.Count == 0)
+        {
+            // not one monster found free ground: a phase that ends at once with nothing killed would be a win that nobody played
+            Broken = $"phase {index} put no monster: no free ground near its points";
+            Tell(Texts.Dungeons.Broken);
+        }
     }
 
     /// <summary>The boss is hurt and lives: every threshold it is below and has not called yet calls its help, once</summary>

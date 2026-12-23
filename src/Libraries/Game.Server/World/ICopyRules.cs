@@ -23,4 +23,7 @@ internal interface ICopyRules
     /// </summary>
     bool MayComeBack(Entities.PlayerEntity player);
 
+    /// <summary>A character of the copy dealt damage to a monster, healed or blessed a member</summary>
+    void Acted();
+
 }

@@ -154,6 +154,9 @@ public class DungeonOptions
     /// <summary>Copies that may exist at once in this process (the target of DG-09 is 30). 0: none can be made</summary>
     public int MaxCopies { get; set; } = 30;
 
+    /// <summary>Copies of the arena that may exist at once (its own cap: the dungeons' copies and the arena's do not take each other's places)</summary>
+    public int MaxArenaCopies { get; set; } = 10;
+
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
 
@@ -174,6 +177,12 @@ public class DungeonOptions
 
     /// <summary>Seconds after the last hit given or taken in which a character cannot leave a copy by its own will (0: no wait). The dead may</summary>
     public int FightSeconds { get; set; } = 10;
+
+    /// <summary>Seconds with a phase under way and nobody acting (damage, a heal, a blessing) after which the copy closes, with a warning 120 s before (0: never; else 30 to 86400)</summary>
+    public int NoActCloseSeconds { get; set; } = 600;
+
+    /// <summary>Tries of the prize that waits (and could not be given because it threw) before the server stops trying by itself and writes a line for the staff; it stays claimable at the guard (1 to 20)</summary>
+    public int ClaimTries { get; set; } = 3;
 
     /// <summary>Seconds between the win of a dungeon and the moment everybody still inside is sent to the exit</summary>
     public int WonSeconds { get; set; } = 60;
@@ -204,9 +213,10 @@ public class DungeonOptions
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
                            FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 &&
+                           MaxArenaCopies is >= 0 and <= MaxCopiesLimit && (NoActCloseSeconds == 0 || NoActCloseSeconds is >= 30 and <= MaxSeconds) && ClaimTries is >= 1 and <= 20 &&
                            Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
+    public const string Error = "Game:Dungeons: MaxCopies and MaxArenaCopies are 0 to 500, NoActCloseSeconds is 0 or 30 to 86400, ClaimTries is 1 to 20, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
 }
 
 /// <summary>BAL-11: the sash</summary>

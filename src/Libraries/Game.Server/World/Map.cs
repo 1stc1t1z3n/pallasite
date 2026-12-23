@@ -150,6 +150,9 @@ public class Map : IMap, IMovementTerrain
     /// <summary>Places on this copy (<see cref="World.Enter"/>): characters that are in it or on their way</summary>
     internal int PlaceCount { get; set; }
 
+    /// <summary>A copy of the arena: it counts against <c>Game:Dungeons:MaxArenaCopies</c> and not against the dungeons' <c>MaxCopies</c></summary>
+    internal bool ForArena { get; set; }
+
     /// <summary>Who asked for this copy (a party, for example); 0: nobody. Copies of one owner that wait for their first player are limited</summary>
     internal long Owner { get; set; }
 
