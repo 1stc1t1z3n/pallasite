@@ -1069,10 +1069,10 @@ public class HorseOptions
     public int MilitaryMinutes { get; set; } = 720;
     public int MilitaryStep { get; set; } = 50;
 
-    public bool IsValid => HealthHours > 0 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    public bool IsValid => HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours, RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more";
 }
 
 public class QuestOptions

@@ -1003,7 +1003,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime?>("HorseNameUntil")
                     .HasColumnType("datetime(6)");
 
-                b.Property<int>("HorseOutSeconds")
+                b.Property<int>("HorseOutMs")
                     .HasColumnType("int");
 
                 b.Property<DateTime?>("HorseOutSince")
@@ -1106,7 +1106,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                         Health = 99999L,
                         HorseHealth = 0,
                         HorseLevel = (byte)0,
-                        HorseOutSeconds = 0,
+                        HorseOutMs = 0,
                         HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
