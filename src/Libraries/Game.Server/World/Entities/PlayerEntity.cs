@@ -979,10 +979,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         into[0] = this;
         var count = 1;
         var members = Party?.Members;
-        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
+        var mates = members is null ? null : MatesOf(members);
+        for (var i = 0; mates is not null && i < mates.Length && count < into.Length; i++) // no foreach: its enumerator allocates
         {
-            if (members[i].Id == Player.Id) continue;
-            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (mates[i] is not { LeftTheGame: false } other || ReferenceEquals(other, this) || other.Dead || other.Map != Map) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
                 >= PartyExperience.Range) continue;
             if (!other.IsTakingPart)
@@ -2041,6 +2041,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
+        InvalidateMates();
+    }
+
+    // The online entities of the members of the party, by the index of Party.Members (the own entry is this player; null: not online).
+    // Only the tick touches it. Dropped when the party changes (SetParty) and when a member logs in or out (PartyRules): the kill then reads
+    // the members without the lock of the world. An entry that has left the game is skipped at the read, never given anything.
+    private PlayerEntity?[]? _mates;
+
+    // The members list it was made from: PartyData.Members is a new list at every change, on any path, so another list means another party state
+    private IReadOnlyList<PartyMember>? _matesFor;
+
+    internal void InvalidateMates() => (_mates, _matesFor) = (null, null);
+
+    private PlayerEntity?[] MatesOf(IReadOnlyList<PartyMember> members)
+    {
+        _simulation?.AssertTick();
+        var mates = _mates;
+        if (mates is not null && ReferenceEquals(_matesFor, members)) return mates;
+        mates = new PlayerEntity?[members.Count];
+        for (var i = 0; i < mates.Length; i++)
+        {
+            mates[i] = members[i].Id == Player.Id ? this : _world.GetPlayerByPid(members[i].Id) as PlayerEntity;
+        }
+
+        _matesFor = members;
+        return _mates = mates;
     }
 
     public void Respawn(bool town)
