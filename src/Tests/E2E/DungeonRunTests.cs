@@ -41,7 +41,7 @@ public sealed class DungeonRunTests
     {
         Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File },
         MobDrops = Drops,
-        GameSettings = o => ((o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds), o.Restart.HereSeconds) = ((0, 2), 0), // no wait to restart: the rule under test is the deaths'
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Restart.HereSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 2, 0, 0, 0, 0), // nobody is asked, no wait to restart, no wait after the control kill: the rules under test are the phases' and the deaths'
     };
 
     private static async Task<T> OnTheTickAsync<T>(TestServer server, Func<T> read)
