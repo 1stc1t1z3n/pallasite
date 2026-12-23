@@ -1069,10 +1069,19 @@ public class HorseOptions
     public int MilitaryMinutes { get; set; } = 720;
     public int MilitaryStep { get; set; } = 50;
 
-    public bool IsValid => HealthHours > 0 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    /// <summary>The speed in the saddle as a percent of the speed on foot (the classic game: 2.6 times, ours: the wiki gives no number)</summary>
+    public int SpeedPercent { get; set; } = 260;
+
+    /// <summary>Seconds that must pass between getting on and getting off, and the other way round (ours)</summary>
+    public int ToggleSeconds { get; set; } = 2;
+
+    /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
+    public int StepGraceMs { get; set; } = 500;
+
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && ToggleSeconds >= 0 && StepGraceMs is >= 0 and <= 5000 && HealthHours > 0 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours, RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more";
+    public const string Error = "Game:Horse: HealthHours, RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 0 or more, StepGraceMs 0 to 5000";
 }
 
 public class QuestOptions

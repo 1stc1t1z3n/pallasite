@@ -104,4 +104,50 @@ public sealed class HorseStateTests : IDisposable
         await ride.ExecuteAsync(new CommandContext(player));
         player.MountVnum.Should().Be(0u);
     }
+
+    [Fact]
+    public void InTheSaddle_TheMovementCheckAllowsTheSpeedOfTheHorse_OnFootItDoesNot()
+    {
+        var foot = Rider(5);
+        foot.AcceptClientPosition(foot.PositionX + 2000, foot.PositionY).Should().BeTrue("the first step may use the burst");
+        foot.AcceptClientPosition(foot.PositionX + 4000, foot.PositionY).Should().BeFalse("on foot the burst is spent");
+
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
+        rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue("2.6 times the burst is not spent by 2000");
+        rider.AcceptClientPosition(rider.PositionX + 6400, rider.PositionY).Should().BeFalse("one step above the speed of the horse is corrected");
+    }
+
+    [Fact]
+    public void GettingOff_KeepsTheSpeedOfTheSaddleForTheStepUnderWay_AndNotMuchLonger()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromSeconds(3));
+        rider.TryGetOffHorse().Should().BeNull();
+        rider.AcceptClientPosition(rider.PositionX + 2000, rider.PositionY).Should().BeTrue();
+        rider.AcceptClientPosition(rider.PositionX + 4000, rider.PositionY).Should().BeTrue("the step under way from the saddle");
+
+        clock.Advance(TimeSpan.FromSeconds(1));
+        rider.AcceptClientPosition(rider.PositionX + 6000, rider.PositionY).Should().BeFalse("a moment later it is the speed on foot");
+    }
+
+    [Fact]
+    public void TwoSecondsMustPass_BetweenGettingOnAndOff_InEitherOrder()
+    {
+        var rider = Rider(5);
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        rider.GetOnHorse().Should().BeNull();
+        clock.Advance(TimeSpan.FromMilliseconds(1999));
+        rider.TryGetOffHorse().Should().Be(Texts.Horse.TooSoon);
+        rider.MountVnum.Should().NotBe(0u);
+        clock.Advance(TimeSpan.FromMilliseconds(1));
+        rider.TryGetOffHorse().Should().BeNull();
+        rider.GetOnHorse().Should().Be(Texts.Horse.TooSoon);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        rider.GetOnHorse().Should().BeNull();
+    }
 }

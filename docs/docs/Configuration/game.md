@@ -209,6 +209,9 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |Name|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
 |`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
+|`SpeedPercent`|`int`|`260`|`false`|`Game:Horse:SpeedPercent=260`|the speed in the saddle as a percent of the speed on foot; the movement check allows exactly that while he rides|
+|`ToggleSeconds`|`int`|`2`|`false`|`Game:Horse:ToggleSeconds=2`|seconds between getting on and getting off, in either order|
+|`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
 |`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
 |`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|
 |`WarMinutes`, `WarStep`|`int`|`180`, `45`|`false`|`Game:Horse:WarMinutes=180`|the same from level 11|

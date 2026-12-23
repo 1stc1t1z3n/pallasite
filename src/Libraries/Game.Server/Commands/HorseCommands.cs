@@ -13,8 +13,8 @@ public class HorseRideCommand : ICommandHandler
     public Task ExecuteAsync(CommandContext context)
     {
         if (context.Player is not PlayerEntity player) return Task.CompletedTask;
-        if (player.MountVnum != 0) player.GetOffHorse(); // the key mounts and dismounts: in the saddle it gets him off
-        else if (player.GetOnHorse() is { } why) player.SendText(why);
+        // the key mounts and dismounts: in the saddle it gets him off
+        if ((player.MountVnum != 0 ? player.TryGetOffHorse() : player.GetOnHorse()) is { } why) player.SendText(why);
         return Task.CompletedTask;
     }
 }
@@ -26,7 +26,7 @@ public class HorseDismountCommand : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)
     {
-        if (context.Player is PlayerEntity player) player.GetOffHorse();
+        if (context.Player is PlayerEntity player && player.TryGetOffHorse() is { } why) player.SendText(why);
         return Task.CompletedTask;
     }
 }

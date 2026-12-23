@@ -777,10 +777,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
+        if (TooSoonToChange()) return Texts.Horse.TooSoon;
         var (health, stamina) = HorseBars;
         if (health == 0) return Texts.Horse.Dead;
         if (stamina == 0) return Texts.Horse.Tired;
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
+        _rideChangedAt = HitClock;
         MountVnum = HorseRules.MountVnum(Player.HorseLevel, Player.GuildId is null ? 0 : 1); // ponytail: the leader's coat (2) when the guild in memory says who leads
         this.SendCharacterUpdate();
         SendHorseState();
@@ -794,12 +796,31 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         this.SendChatCommand($"horse_state {HorseRules.Kind(Player.HorseLevel)} {HorseRules.HealthBar(health, Player.HorseLevel)} {HorseRules.StaminaBar(stamina)}");
     }
 
+    private TimeSpan _rideChangedAt = TimeSpan.FromHours(-1); // not MinValue: the clock minus it would overflow
+    private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
+
+    private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
+
+    /// <summary>The client's key: gets off, unless he got on a moment ago. Why not: null if he did</summary>
+    internal Text? TryGetOffHorse()
+    {
+        if (MountVnum == 0) return null;
+        if (TooSoonToChange()) return Texts.Horse.TooSoon;
+        GetOffHorse();
+        return null;
+    }
+
+    /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
+    private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
+
     /// <summary>Gets off: the bars as they are now are kept and the horse goes home. Also at a map change and a logout. Tick</summary>
     internal void GetOffHorse()
     {
         if (MountVnum == 0) return;
         HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         MountVnum = 0;
+        _rideChangedAt = HitClock;
+        _rideSpeedUntil = HitClock + TimeSpan.FromMilliseconds(_horse.StepGraceMs);
         if (!LeftTheGame)
         {
             this.SendCharacterUpdate();
@@ -1404,7 +1425,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal bool AcceptClientPosition(int x, int y)
     {
-        var speed = GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+        var speed = (GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed)) * SpeedFactor;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
         var verdict = _movement.Check(x, y, now, speed, Map as IMovementTerrain);
         switch (verdict)

@@ -15,6 +15,8 @@ public static partial class Texts
 
         public static readonly Text Tired = new("horse.tired", "O teu cavalo está cansado.", "Your horse is tired.");
 
+        public static readonly Text TooSoon = new("horse.too-soon", "Espera um momento.", "Wait a moment.");
+
         public static readonly Text Given = new("horse.given", "Cavalo de nível {0}.", "Horse of level {0}.");
 
         public static readonly Text Taken = new("horse.taken", "O cavalo foi retirado.", "The horse was taken away.");
