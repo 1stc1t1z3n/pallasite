@@ -95,6 +95,9 @@ public interface IPlayerEntity : IEntity
 
     /// <summary>The number of the horse the player rides, which the others see (docs/design/horse.md); 0 on foot</summary>
     uint MountVnum { get; }
+
+    /// <summary>The vnum of the monster he is turned into by a polymorph ball, which the others see; 0 in his own form</summary>
+    uint PolymorphVnum => 0;
     Task RefreshGuildAsync();
     PartyData? Party { get; }
     void SetParty(PartyData? party);

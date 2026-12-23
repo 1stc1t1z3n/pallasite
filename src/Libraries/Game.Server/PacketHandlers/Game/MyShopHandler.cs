@@ -26,6 +26,12 @@ public class MyShopHandler(IOptions<GameOptions> options) : IGamePacketHandler<M
             return Task.CompletedTask;
         }
 
+        if (player.IsPolymorphed)
+        {
+            player.SendText(Texts.Polymorph.NotNow); // he does not sit down to sell in a form
+            return Task.CompletedTask;
+        }
+
         var shops = options.Value.PrivateShops;
         if (!player.OpenPace.Allow(player.Time, shops.OpensPerMinute))
         {
