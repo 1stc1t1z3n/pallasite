@@ -35,6 +35,20 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// </summary>
     public RestartRule? Restart { get; set; }
 
+    /// <summary>
+    /// What the character <b>did</b> in this copy, for the prize of a dungeon: phases that ran while it was in the copy, and in how many of them it
+    /// acted (<c>PlayerEntity.Acted</c>: damage dealt, a heal or a blessing given). Being hit or blessed alone is no act. In memory, on the tick
+    /// </summary>
+    public int PhasesRan { get; set; }
+
+    public int PhasesActed { get; set; }
+
+    /// <summary>The character has been in the copy: from then on every phase that ends counts for it, also while it is away</summary>
+    public bool Entered { get; set; }
+
+    /// <summary>It acted since the phase began</summary>
+    public bool ActedNow { get; set; }
+
     /// <summary>The character was told, once, that what is left on the ground is lost with the copy</summary>
     public bool Told { get; set; }
 }

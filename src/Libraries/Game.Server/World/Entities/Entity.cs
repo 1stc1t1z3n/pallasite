@@ -749,7 +749,10 @@ public abstract partial class Entity : IEntity
         (attacker as PlayerEntity)?.NoteFight();
         (this as PlayerEntity)?.NoteFight();
         // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
-        if (attacker is PlayerEntity hitter && this is MonsterEntity) hitter.TookPart();
+        if (attacker is PlayerEntity hitter && this is MonsterEntity)
+        {
+            hitter.TookPart();
+        }
         else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
@@ -847,6 +850,7 @@ public abstract partial class Entity : IEntity
         if (attackerPlayer is not null)
         {
             RecordHit(attackerPlayer);
+            if (damage > 0 && this is MonsterEntity) attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
             OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
         }
 

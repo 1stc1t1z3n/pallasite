@@ -698,15 +698,27 @@ public partial class PlayerSkills : IPlayerSkills
         if (heal > 0)
         {
             GiveBack(recipient, healsHp, heal);
-            if (hadRoomToHeal) _player.TookPart();
+            if (hadRoomToHeal)
+            {
+                _player.TookPart();
+                _player.Acted();
+            }
         }
 
-        if (helpsAMember && (put1 || put2)) _player.TookPartByBlessing(Math.Max(put1 ? duration : 0, put2 ? duration2 : 0));
+        if (helpsAMember && (put1 || put2))
+        {
+            _player.TookPartByBlessing(Math.Max(put1 ? duration : 0, put2 ? duration2 : 0));
+            _player.Acted();
+        }
         if ((proto.Flags & ESkillFlags.REMOVE_BAD_AFFECT) != 0 && SkillProgram.For(proto).Point2 is { } chance &&
             chance.TryEvaluate(vars, _player.Random, out var percent) && _player.Random.Next(1, 101) <= percent)
         {
             recipient.RemoveBadStatus();
-            if (hadBadStatus) _player.TookPart();
+            if (hadBadStatus)
+            {
+                _player.TookPart();
+                _player.Acted();
+            }
         }
 
         var cooldownMs = 0;
