@@ -135,12 +135,14 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
                         if (WhyRich(key, pair, reasons) is { } both)
                         {
                             rich[(quest, key)] = both;
-                            texts[(quest, key)] = new Text($"quest.{quest}.{key}", ".", ".");
                             if (folder == "quests")
                             {
                                 var (replaced, added) = changed.GetValueOrDefault(quest);
                                 changed[quest] = texts.ContainsKey((quest, key)) ? (replaced + 1, added) : (replaced, added + 1);
                             }
+
+                            var place = $"quest.{quest}.{key}";
+                            texts[(quest, key)] = new Text(place, ".", "."); // only holds the key: the text itself is in rich
                         }
                         else
                         {
