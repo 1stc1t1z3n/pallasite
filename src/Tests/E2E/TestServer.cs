@@ -526,6 +526,12 @@ public sealed class TestServer : IAsyncLifetime
             WearFlags = (uint)EWearFlags.ARROW, Values = [0, 0, 0, 3, 0, 0],
         };
 
+        private static readonly ItemData CapeProto = new()
+        {
+            Id = 70038, Name = "Cape of Valor", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData SpeedPotionProto = new()
         {
             Id = SpeedPotion, Name = "Purple Potion(L)", Size = 1, Type = (byte)EItemType.USE, Subtype = 7,
@@ -639,7 +645,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
-            Bow => BowProto, Arrows => ArrowsProto,
+            Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
