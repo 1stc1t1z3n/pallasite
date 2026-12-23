@@ -42,6 +42,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
     public int Phase { get; private set; } = -1;
 
+    /// <summary>Told once, when the last phase ends</summary>
+    public Action<DungeonRun>? OnWon { get; set; }
+
     public int Alive => _alive.Count;
 
     internal IEnumerable<MonsterEntity> AliveMonsters => _alive;
@@ -74,7 +77,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
     }
 
-    private bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
+    internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
     public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
 
@@ -159,6 +162,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             Now = Stage.Won;
             Tell(Texts.Dungeons.Won, (int)wonTime.TotalSeconds);
+            OnWon?.Invoke(this);
         }
         else
         {

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Pallasite.API.Core.Models;
 using Pallasite.Game;
 using Pallasite.Game.Dungeons;
 
@@ -98,6 +99,125 @@ public sealed class DungeonPrizeTests
 
         file.Prize.Should().BeEquivalentTo(new DungeonPrize(2, 500000, [new PrizeItem(7, 1, 6)], 60000));
         DungeonFile.Parse("cave.json", Head + "\"timeLimitSeconds\": 600 }").Prize.Should().BeNull("a dungeon with no prize");
+    }
+
+    private sealed class Model(int perDay)
+    {
+        public QuestStateData Db { get; private set; } = new(PrizeBook.QuestId, "", []);
+        public QuestState Live { get; private set; } = new(PrizeBook.QuestId);
+        public int Counted { get; private set; }
+        public int Given { get; private set; }
+
+        public void Crash()
+        {
+            Live = new QuestState(PrizeBook.QuestId);
+            Live.Load(Db.State, Db.Flags);
+        }
+
+        // the unit of a win: all of it or nothing
+        public void Win(int today, int seed, bool databaseAccepts)
+        {
+            if (!PrizeBook.CanCount(Live)) return;
+            var count = PrizeBook.CountOn(Live, "cave", today);
+            if (count >= perDay) return; // the experience alone
+            Live.SetName(PrizeBook.DueState("cave"));
+            PrizeBook.Owe(Live, "cave", today, count + 1, seed);
+            Commit(databaseAccepts, () => Counted++);
+        }
+
+        public void Claim(bool bagHasRoom, bool databaseAccepts)
+        {
+            if (PrizeBook.Due(Live) is null || !bagHasRoom) return;
+            Live.SetName(PrizeBook.Free);
+            PrizeBook.Settle(Live);
+            Commit(databaseAccepts, () => Given++);
+        }
+
+        private void Commit(bool accepted, Action done)
+        {
+            if (!accepted)
+            {
+                Crash(); // refused: the session ends and the next one has what the database has
+                return;
+            }
+
+            Db = Live.ToData();
+            done();
+        }
+    }
+
+    [Fact]
+    public void AnyOrderOfWinClaimFullBagRefusalRelogAndCrash_GivesWhatWasCounted_OrOneIsWaiting_NeverTwo()
+    {
+        for (var seed = 0; seed < 300; seed++)
+        {
+#pragma warning disable CA5394 // a seeded dice of a test
+            var dice = new Random(seed);
+            var model = new Model(perDay: 2);
+            var today = 1000;
+            var drawn = new Dictionary<int, IReadOnlyList<PrizeItem>>();
+            var prize = new DungeonPrize(2, 1, [new PrizeItem(7, 1, 2), new PrizeItem(8, 1, 3)]);
+            for (var step = 0; step < 200; step++)
+            {
+                switch (dice.Next(6))
+                {
+                    case 0: model.Win(today, dice.Next(1, int.MaxValue), dice.Next(4) != 0); break;
+                    case 1: model.Claim(dice.Next(3) != 0, dice.Next(4) != 0); break;
+                    case 2: model.Crash(); break;
+                    case 3: if (dice.Next(4) == 0) today++; break;
+                    default: model.Win(today, dice.Next(1, int.MaxValue), true); break;
+                }
+
+                var waiting = PrizeBook.Due(model.Live) is null ? 0 : 1;
+                (model.Counted - model.Given).Should().Be(waiting, $"seed {seed} step {step}: prizes given plus the one waiting are the prizes counted");
+                if (waiting == 1)
+                {
+                    // the same draw every time it is asked, whatever happened in between
+                    var items = prize.Draw(PrizeBook.SeedOf(model.Live));
+                    if (!drawn.TryAdd(PrizeBook.SeedOf(model.Live), items)) drawn[PrizeBook.SeedOf(model.Live)].Should().BeEquivalentTo(items);
+                }
+            }
+#pragma warning restore CA5394
+        }
+    }
+
+    [Fact]
+    public void TheThirdWinOfTheDay_IsNotCounted_AndTheNextDayStartsAgain()
+    {
+        var model = new Model(perDay: 2);
+        foreach (var _ in new[] { 1, 2 })
+        {
+            model.Win(500, 11, true);
+            model.Claim(true, true);
+        }
+
+        model.Counted.Should().Be(2);
+        model.Win(500, 12, true);
+        model.Counted.Should().Be(2, "past the limit of the day");
+        PrizeBook.Due(model.Live).Should().BeNull();
+        PrizeBook.CountOn(model.Live, "cave", 500).Should().Be(2);
+
+        model.Win(501, 13, true);
+        model.Counted.Should().Be(3, "a new day");
+        PrizeBook.CountOn(model.Live, "cave", 501).Should().Be(1);
+    }
+
+    [Fact]
+    public void AWaitingPrize_BlocksACountedWin_AndAFullBagKeepsTheSameDraw()
+    {
+        var model = new Model(perDay: 5);
+        model.Win(500, 777, true);
+        var seed = PrizeBook.SeedOf(model.Live);
+        model.Win(500, 888, true);
+        model.Counted.Should().Be(1, "one prize waits: a second is not counted over it");
+        model.Claim(false, true);
+        PrizeBook.Due(model.Live).Should().Be("cave");
+        PrizeBook.SeedOf(model.Live).Should().Be(seed, "a full bag keeps the draw");
+        model.Crash();
+        PrizeBook.SeedOf(model.Live).Should().Be(seed, "a stop keeps it too");
+        model.Claim(true, true);
+        model.Given.Should().Be(1);
+        PrizeBook.SeedOf(model.Live).Should().Be(0, "given: the draw goes");
     }
 
     private const string Head = """

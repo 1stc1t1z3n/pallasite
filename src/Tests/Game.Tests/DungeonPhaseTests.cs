@@ -336,6 +336,37 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void AtTheWin_OnlyWhoDidSomething_AndStillHasAPlaceAndDeaths_IsOwedThePrize()
+    {
+        var file = DungeonFile.Parse("cave.json", File($$"""
+            "timeLimitSeconds": 600, "deaths": 1,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """));
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([file]);
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600, "deaths": 1,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """));
+        run.OnWon = manager.Won;
+        var (worked, idle, outOfDeaths, left) = (Player(copy), Player(copy), Player(copy), Player(copy));
+        foreach (var p in new[] { worked, outOfDeaths, left }) p.TookPart();
+        run.PlayerDied(outOfDeaths); // the one death it has
+        _tick.World.RemovePlace(left.Player.Id); // left the copy before the win
+        Step(run);
+        manager.OwedCharacters.Should().BeEmpty("nothing is owed before the win");
+
+        Kill(run, 1);
+        Step(run);
+
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        manager.OwedCharacters.Should().Equal([worked.Player.Id], "who did nothing, who left and who has no deaths left get neither the experience nor the prize");
+        idle.CopyPlace.Should().NotBeNull();
+    }
+
+    [Fact]
     public void AStepWithNothingToDo_AllocatesNothing_WithABossAndWavesOnTheField()
     {
         var (run, copy) = Make(File($$"""

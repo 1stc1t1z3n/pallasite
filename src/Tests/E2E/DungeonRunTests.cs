@@ -146,4 +146,61 @@ public sealed class DungeonRunTests
             (p.PositionX, p.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), name);
         }
     }
+    private const string PrizeFile = """
+        {
+          "id": "prize_cave", "map": "metin2_map_a1",
+          "entry": { "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+          "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 },
+          "timeLimitSeconds": 600,
+          "phases": [ { "at": { "x": 800, "y": 800 }, "spawn": [ { "monster": 101, "x": 800, "y": 800 } ], "until": { "killed": "all" } } ],
+          "prize": { "perDay": 1, "yang": 5000, "items": [ { "item": 10 } ] }
+        }
+        """;
+
+    [Fact]
+    public async Task TheWin_GivesTheItemsAndTheYangOnceADay_AndTheSecondWinOnlyTheExperienceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 2, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("premio1", "Premio1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Premio1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var pa = (PlayerEntity)server.Player("Premio1");
+        var yang = await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD));
+        var things = await OnTheTickAsync(server, () => pa.Inventory.Items.Count);
+
+        async Task WinAsync(int round)
+        {
+            await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            await server.FollowWarpAsync("premio1", a, "Premio1", ct);
+            pa = (PlayerEntity)server.Player("Premio1");
+            var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 1 }), $"the phase of round {round}", ct);
+            await server.OnTheTickAsync(() =>
+            {
+                foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+            });
+            await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), $"the win of round {round}", ct);
+            await server.FollowWarpAsync("premio1", a, "Premio1", ct);
+            pa = (PlayerEntity)server.Player("Premio1");
+        }
+
+        await WinAsync(1);
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD) == yang + 5000), "the yang of the prize", ct);
+        (await OnTheTickAsync(server, () => pa.Inventory.Items.Count)).Should().Be(things + 1, "the item of the prize");
+        var quest = await OnTheTickAsync(server, () => pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State);
+        (await OnTheTickAsync(server, () => (quest.Name, quest.GetFlag("n.prize_cave"), quest.GetFlag("seed")))).Should().Be(("free", 1, 0), "given, counted once, the draw gone");
+
+        await WinAsync(2);
+        await a.SyncAsync(ct);
+        await a.SyncAsync(ct);
+        (await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD))).Should().Be(yang + 5000, "the second win of the day gives no prize");
+        (await OnTheTickAsync(server, () => (quest.Name, quest.GetFlag("n.prize_cave")))).Should().Be(("free", 1), "and it is not counted");
+    }
 }

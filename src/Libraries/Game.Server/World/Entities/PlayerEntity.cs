@@ -866,6 +866,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var until = HitClock + TimeSpan.FromSeconds(seconds < 0 ? _rates.PartyTakePartSeconds : seconds);
         if (until > _takesPartUntil) _takesPartUntil = until;
         _toldNotTakingPart = false;
+        if (CopyPlace is { } place) place.Took = true; // the dungeon's prize asks it at the win
     }
 
     /// <summary>Changing map and leaving the game forget it (dying does not)</summary>

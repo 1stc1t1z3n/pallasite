@@ -35,6 +35,9 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// </summary>
     public RestartRule? Restart { get; set; }
 
+    /// <summary>The character did something that takes part in a fight while it was in this copy (<c>PlayerEntity.TookPart</c>: a hit, a hit taken, a heal or a blessing). In memory, on the tick</summary>
+    public bool Took { get; set; }
+
     /// <summary>The character was told, once, that what is left on the ground is lost with the copy</summary>
     public bool Told { get; set; }
 }
