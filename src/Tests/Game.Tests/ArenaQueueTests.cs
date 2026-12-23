@@ -53,8 +53,9 @@ public class ArenaQueueTests
             return Result;
         }
 
-        public void Leave(uint playerId)
+        public bool Leave(uint playerId)
         {
+            return false;
         }
     }
 

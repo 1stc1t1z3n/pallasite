@@ -117,5 +117,5 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
 
     private static (int X, int Y) Corner(Pallasite.Game.World.Map map, (int X, int Y) cell) => ((int)map.Position.X + cell.X * 100, (int)map.Position.Y + cell.Y * 100);
 
-    public void Leave(uint playerId) => matches.Leave(playerId, matches.Now);
+    public bool Leave(uint playerId) => matches.Leave(playerId, matches.Now);
 }

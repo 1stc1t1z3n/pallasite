@@ -231,4 +231,64 @@ public sealed class ArenaCopyTests
         }
     }
 
+
+    // /arena leave in a match gives it up: it counts as lost for him, the other wins, and both are out
+    [Theory]
+    [InlineData("waiting")]
+    [InlineData("countdown")]
+    [InlineData("round")]
+    [InlineData("between rounds")]
+    public async Task ArenaLeave_InAMatch_GivesItUp_AndItCountsAsLostAsync(string when)
+    {
+        ArgumentNullException.ThrowIfNull(when);
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (nameA, nameB) = ($"Giveup{when.Length}A", $"Giveup{when.Length}B");
+        var (a, _) = await server.EnterGameAsync(nameA.ToLowerInvariant(), nameA, ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync(nameB.ToLowerInvariant(), nameB, ct);
+        await using var _b = b;
+        var service = server.Services.GetRequiredService<ArenaService>();
+        var registry = server.Services.GetRequiredService<MatchRegistry>();
+        uint idA = 0, idB = 0;
+        var result = default(MatchStartResult);
+        Match match = null!;
+        await server.OnTheTickAsync(() =>
+        {
+            (idA, idB) = (server.Player(nameA).Player.Id, server.Player(nameB).Player.Id);
+            result = service.TryStart([idA], [idB], 60, Site);
+            match = registry.Of(idA)!;
+        });
+        result.Started.Should().BeTrue($"{result.Why}");
+
+        if (when != "waiting")
+        {
+            await Task.WhenAll(server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct), server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct));
+        }
+
+        if (when is "round" or "between rounds")
+        {
+            await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Round), "the first round", TimeSpan.FromSeconds(30), ct);
+        }
+
+        if (when == "between rounds")
+        {
+            var pb = (PlayerEntity)server.Player(nameB);
+            await server.OnTheTickAsync(() => pb.Damage((PlayerEntity)server.Player(nameA), EDamageType.NORMAL, int.MaxValue));
+            await TestServer.WaitUntilAsync(() => Task.FromResult(match.Round == 2 && match.State == MatchState.Countdown), "between the rounds", TimeSpan.FromSeconds(40), ct);
+        }
+
+        await a.ChatAsync("/arena leave", ct);
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(match.State == MatchState.Closed), "the match closed", TimeSpan.FromSeconds(30), ct);
+        match.Left.Should().Contain(idA, "he gave it up");
+        match.Winner.Should().Be(1, "the one who gave up lost, the other won");
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var inCopy = true;
+            await server.OnTheTickAsync(() => inCopy = ((PlayerEntity)server.Player(nameA)).CopyPlace is not null || ((PlayerEntity)server.Player(nameB)).CopyPlace is not null);
+            return !inCopy;
+        }, "both out of the copy", TimeSpan.FromSeconds(30), ct);
+    }
 }

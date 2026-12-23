@@ -83,9 +83,9 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
     /// A character leaves for good (quit, lost connection, warp, <c>/arena leave</c>): lost, and his place goes. It never throws: the
     /// logout goes through it, and a match that fails here is closed.
     /// </summary>
-    public void Leave(uint characterId, TimeSpan now)
+    public bool Leave(uint characterId, TimeSpan now)
     {
-        if (registry.Of(characterId) is not { } match || match.State == MatchState.Closed) return;
+        if (registry.Of(characterId) is not { } match || match.State == MatchState.Closed) return false;
         try
         {
             Out(match, characterId);
@@ -96,6 +96,8 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
             logger?.LogError(e, "Match {Number}: it failed when {Character} left; it is closed", match.Number, characterId);
             Close(match, aborted: true);
         }
+
+        return true;
     }
 
     /// <summary>The server stops: every match ends, with no winner, and everybody is freed</summary>

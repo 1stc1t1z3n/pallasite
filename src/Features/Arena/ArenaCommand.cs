@@ -21,7 +21,8 @@ internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOp
                 await arena.EnterAsync(id, 2);
                 break;
             case "leave":
-                player.SendText(arena.Queue.Leave(id) ? ArenaTexts.Left : ArenaTexts.NotQueued);
+                // in a match: gives it up (it counts as lost); else out of the queue
+                player.SendText(arena.GiveUp(id) ? ArenaTexts.GaveUp : arena.Queue.Leave(id) ? ArenaTexts.Left : ArenaTexts.NotQueued);
                 break;
             case "yes" or "no":
                 if (!arena.Queue.Answer(id, string.Equals(context.Arguments.Action, "yes", StringComparison.OrdinalIgnoreCase))) player.SendText(ArenaTexts.Nobody);

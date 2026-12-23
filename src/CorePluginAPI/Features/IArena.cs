@@ -30,8 +30,8 @@ public interface IArenaMatches
     /// <summary>Makes the match of two teams (one or two characters each) in one step, or changes nothing and says who cannot and why. <paramref name="roundSeconds"/> is 10 to 600</summary>
     MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds, ArenaSite? site);
 
-    /// <summary>A character leaves his match for good (<c>/arena leave</c>). Nothing happens if he is in none</summary>
-    void Leave(uint playerId);
+    /// <summary>A character leaves his match for good (<c>/arena leave</c>): it counts as lost for him. False, and nothing happens, if he is in none</summary>
+    bool Leave(uint playerId);
 }
 
 /// <summary>
