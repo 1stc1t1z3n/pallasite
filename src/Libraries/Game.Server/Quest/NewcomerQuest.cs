@@ -14,7 +14,7 @@ namespace Pallasite.Game.Quest;
 /// is clicked twice. Only the kills of the wild dog count that nobody called (<see cref="QuestEventArgs.Called"/>); the counter stops at the
 /// total, and a player who leaves keeps it. The letter and the arrival at the field (QM-06, QM-07) are not here yet.
 /// </remarks>
-[Quest(Id)]
+[Quest(Id, Texts = true, Npcs = [Captain, Guard])]
 public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Quest(state, player)
 {
     public const string Id = "sino_01";

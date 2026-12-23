@@ -1056,4 +1056,12 @@ public class QuestOptions
     /// Off, as in production, it is logged and used; on in the development executable
     /// </summary>
     public bool StrictTexts { get; set; }
+
+    /// <summary>
+    /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers
+    /// mean something else in this realm. Logged at the start of each
+    /// </summary>
+#pragma warning disable CA1819 // configuration binds an array
+    public string[] Off { get; set; } = [];
+#pragma warning restore CA1819
 }

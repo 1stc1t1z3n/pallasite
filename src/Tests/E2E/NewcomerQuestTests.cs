@@ -31,8 +31,9 @@ public sealed class NewcomerQuestTests
         var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests", "sino_01.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["sino_01.json"] = File.ReadAllText(file) },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
             GameSettings = o => o.Quests.StrictTexts = true,
+            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
         };
     }
 
