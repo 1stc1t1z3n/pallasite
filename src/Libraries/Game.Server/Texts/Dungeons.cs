@@ -25,6 +25,8 @@ public static partial class Texts
         public static readonly Text TooFar = new("dungeon.too-far",
             "{0} está longe daqui.", "{0} is too far from here.");
 
+        public static readonly Text MemberWhy = new("dungeon.member-why", "{0}: {1}", "{0}: {1}");
+
         public static readonly Text Busy = new("dungeon.busy",
             "{0} está ocupado (troca, loja, janela aberta ou a viajar).", "{0} is busy (trade, shop, open window or travelling).");
 
@@ -63,6 +65,41 @@ public static partial class Texts
 
         public static readonly Text TooManyOpen = new("dungeon.too-many-open",
             "Já tens cópias abertas a mais. Fecha ou espera que acabem.", "You have too many copies open. Close them or wait for them to end.");
+
+        public static readonly Text AskLine = new("dungeon.ask-line",
+            "{0} abre a entrada: {1}. Entras com o grupo?", "{0} opens the entrance: {1}. Do you go in with the party?");
+
+        public static readonly Text AskEnter = new("dungeon.ask-enter", "Entrar", "Enter");
+
+        public static readonly Text AskRefuse = new("dungeon.ask-refuse", "Recusar", "Refuse");
+
+        public static readonly Text Asking = new("dungeon.asking",
+            "À espera da resposta do grupo ({0} segundos).", "Waiting for the answer of the party ({0} seconds).");
+
+        public static readonly Text StillAsking = new("dungeon.still-asking",
+            "O grupo ainda está a responder: faltam {0} segundos.", "The party is still answering: {0} seconds left.");
+
+        public static readonly Text Refused = new("dungeon.refused",
+            "{0} recusou. A entrada foi cancelada.", "{0} refused. The entry is cancelled.");
+
+        public static readonly Text NoAnswer = new("dungeon.no-answer",
+            "{0} não respondeu. A entrada foi cancelada.", "{0} did not answer. The entry is cancelled.");
+
+        public static readonly Text Fought = new("dungeon.fought",
+            "{0} entrou em combate. A entrada foi cancelada.", "{0} got into a fight. The entry is cancelled.");
+
+        public static readonly Text Died = new("dungeon.died",
+            "{0} morreu. A entrada foi cancelada.", "{0} died. The entry is cancelled.");
+
+        public static readonly Text Left = new("dungeon.left",
+            "{0} saiu do jogo, do mapa ou foi levado para outro sítio. A entrada foi cancelada.",
+            "{0} left the game or the map, or was taken elsewhere. The entry is cancelled.");
+
+        public static readonly Text PartyChanged = new("dungeon.party-changed",
+            "O grupo mudou. A entrada foi cancelada.", "The party changed. The entry is cancelled.");
+
+        public static readonly Text AskAgainWait = new("dungeon.ask-again-wait",
+            "Alguém recusou. Espera {0} segundos antes de pedir outra vez.", "Somebody refused. Wait {0} seconds before asking again.");
 
         public static readonly Text NotInACopy = new("dungeon.not-in-a-copy",
             "Não estás numa cópia.", "You are not in a copy.");

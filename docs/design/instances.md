@@ -286,10 +286,14 @@ and the line.
 **Decided in DG-03b, for the next steps**
 - A character that logs in with a place goes to the entry (the position of a place), as the table above says, and not where it was inside.
 - The leader brings every member that is near him; one who cannot enter (level, dead, busy, market) stops the whole party, and the leader reads who and why.
-- **Consent (not done, DG-03c).** A member taken to another map without a word is not wanted. The smallest good answer: when the leader clicks, every member
-  reads one line ("<leader> opens <dungeon> in 5 seconds"), and the warp happens only after those seconds; moving away from the leader, a hit, a trade or
-  a death in the meantime cancels it for the whole party, with the reason. That needs one more state on the manager (a waiting entry per leader, checked
-  each tick) and no new packet. It is its own piece, because it changes when the copy and the places are made (after the wait, not at the click).
+- **Consent (done in DG-03c).** A member is not taken to another map without a yes. When the leader of a party with more than one member clicks, all the checks
+  run once (the old entry), and if they pass the manager keeps a waiting record per leader (members, dungeon, deadline `Game:Dungeons:ConsentSeconds`, 20 by
+  default, 5 to 60, 0 asks nobody). No copy, no place and no cooldown stamp exist before the end. Each member gets the existing quest dialogue (no new packet):
+  who opens which dungeon, "Enter" and "Refuse"; the leader's click is his yes. When all said yes the whole entry is checked again (an answer takes time) and
+  they go in. One "Refuse" cancels it for the party with the name, and the same leader waits `RefusalWaitSeconds` (30) to ask again; a silence past the deadline
+  cancels it too ("X did not answer"), with no wait. Also cancelled by a hit, a death, a logout, a warp, leaving the party or a change of leader. A window opened or
+  a walk away is only checked at the entry (range 3000 as before). Alone, or with the question off, it goes in at once, as in DG-03b. A closed dialogue window
+  is not told to the server by the client for a question, so it ends as a silence.
 - A fight rule exists only for leaving a copy; `/logout` of the server has no wait today, so there is nothing to copy from it.
 
 ### DG-03. In and out (M, gameplay-engineer). Needs DG-02 and S1-142
