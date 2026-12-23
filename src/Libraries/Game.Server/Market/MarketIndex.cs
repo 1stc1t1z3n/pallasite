@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
@@ -18,7 +20,7 @@ internal sealed record MarketFilter(byte Job, byte ItemType, byte ItemSubtype, b
 /// older than a minute or a local commit changed it. The search reads the copy outside the tick and never touches the world. What it
 /// shows may be old; the hold decides. One process: listings made on another one are seen after the next reload.
 /// </summary>
-internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisposable
+internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger<MarketIndex>? logger = null) : IDisposable
 {
     public const int PageSize = 25;
     public const int MaxResults = 100;
@@ -28,40 +30,84 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
     /// <summary>The most listings the copy holds (the oldest numbers first): the memory and the time of one search are bounded</summary>
     public const int MaxIndexed = 20_000;
 
-    private readonly SemaphoreSlim _loading = new(1, 1);
+    /// <summary>The least time between the start of two rebuilds of the copy, whatever changed</summary>
+    private static readonly TimeSpan MinBetweenBuilds = TimeSpan.FromSeconds(10);
+
+    private readonly object _gate = new();
     private MarketCopy _copy = MarketCopy.Empty;
-    private long _highest;
-
-    /// <summary>The highest listing number the copy has seen: a number far above it was never issued (the window only sends numbers it was given)</summary>
-    public bool NeverIssued(uint number) => number == 0 || (_loaded != DateTimeOffset.MinValue && !_capped && number > Interlocked.Read(ref _highest) + 10_000);
-
-    private volatile bool _capped; // the copy was cut at the bound: it does not see the highest number
     private DateTimeOffset _loaded = DateTimeOffset.MinValue;
+    private DateTimeOffset _started = DateTimeOffset.MinValue;
     private DateTimeOffset _dirtyAt = DateTimeOffset.MaxValue;
+    private Task<MarketCopy>? _building;
 
-    public void Dispose() => _loading.Dispose();
+    /// <summary>The rebuild that runs now, if any (tests wait for it)</summary>
+#pragma warning disable VSTHRD003 // a plain read for tests
+    internal Task<MarketCopy>? Building { get { lock (_gate) return _building; } }
+#pragma warning restore VSTHRD003
+
+    public void Dispose()
+    {
+        // nothing to release: the copy is plain memory
+    }
 
     /// <summary>A commit of this process changed what is on sale: the copy is read again soon (not at each change)</summary>
-    public void Changed() => _dirtyAt = time.GetUtcNow() + SoonDelay;
+    public void Changed()
+    {
+        lock (_gate) _dirtyAt = time.GetUtcNow() + SoonDelay;
+    }
 
-    /// <summary>The copy, read again when it is old or was changed more than a moment ago</summary>
-    public async Task<MarketCopy> CopyAsync(IMarketRepository repo)
+    /// <summary>
+    /// The copy. The first one is waited for; after that nobody waits for a rebuild: the older copy is served and, when it is old or was changed and
+    /// 10 seconds passed since the last rebuild started, one rebuild runs in the background on the pool with a scope of its own. A rebuild that fails
+    /// leaves the older copy.
+    /// </summary>
+    public Task<MarketCopy> CopyAsync(Func<IServiceScope> scopes)
     {
         var now = time.GetUtcNow();
-        if (now - _loaded < Reload && now < _dirtyAt) return _copy;
-        await _loading.WaitAsync();
+        lock (_gate)
+        {
+            var first = _loaded == DateTimeOffset.MinValue;
+            var due = now - _loaded >= Reload || now >= _dirtyAt;
+            if (_building is null && (first || (due && now - _started >= MinBetweenBuilds)))
+            {
+                _started = now;
+                var dirty = _dirtyAt;
+                _building = Task.Run(() => RebuildAsync(scopes, dirty));
+            }
+
+#pragma warning disable VSTHRD003 // started above with Task.Run: it waits for nothing of this context
+            return first ? _building! : Task.FromResult(_copy);
+#pragma warning restore VSTHRD003
+        }
+    }
+
+    private async Task<MarketCopy> RebuildAsync(Func<IServiceScope> scopes, DateTimeOffset dirtyBefore)
+    {
         try
         {
-            now = time.GetUtcNow();
-            if (now - _loaded < Reload && now < _dirtyAt) return _copy;
-            _copy = await BuildAsync(await repo.OnSaleAsync(MaxIndexed), repo);
-            _loaded = now;
-            _dirtyAt = DateTimeOffset.MaxValue;
+            using var scope = scopes();
+            var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+            var copy = await BuildAsync(await repo.OnSaleAsync(MaxIndexed), repo);
+            lock (_gate)
+            {
+                _copy = copy;
+                _loaded = time.GetUtcNow();
+                if (_dirtyAt == dirtyBefore) _dirtyAt = DateTimeOffset.MaxValue; // a change that came meanwhile stays due
+            }
+
+            return copy;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            bool older;
+            lock (_gate) older = _loaded != DateTimeOffset.MinValue;
+            if (!older) throw; // the first load: the search says try later
+            logger?.LogError(e, "The market copy was not rebuilt; the older one is served");
             return _copy;
         }
         finally
         {
-            _loading.Release();
+            lock (_gate) _building = null;
         }
     }
 
@@ -77,16 +123,10 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
             built.Add(new IndexRow(row, Fold(data.TranslatedName), data.Type, data.Subtype, level, data.AntiFlags, row.Price / Math.Max(1, (int)row.Count)));
         }
 
-        // the usual price of each item on sale, once for the copy: an entry of a page does not ask the database for it
-        var usual = new Dictionary<uint, uint>();
-        foreach (var vnum in built.Select(x => x.Row.Vnum).Distinct())
-        {
-            usual[vnum] = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(vnum, 10) ?? 0);
-        }
+        // the usual price of each item on sale, in one query for the copy: an entry of a page does not ask the database for it
+        var prices = await repo.UsualPricesAsync([.. built.Select(x => x.Row.Vnum).Distinct()], 10);
+        var usual = prices.ToDictionary(x => x.Key, x => (uint)Math.Min(uint.MaxValue, x.Value));
 
-        _capped = rows.Count >= MaxIndexed;
-        var top = rows.Count == 0 ? 0 : rows.Max(x => x.Number);
-        if (top > Interlocked.Read(ref _highest)) Interlocked.Exchange(ref _highest, top);
         return new MarketCopy(built.ToImmutable(), usual);
     }
 

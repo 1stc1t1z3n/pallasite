@@ -124,16 +124,28 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// </summary>
     private async Task<HashSet<Guid>?> BlockedAmongAsync(IServiceScope scope, IReadOnlyCollection<Guid> sellers)
     {
-        var now = time.GetTimestamp();
-        var ask = sellers.Where(x => !_sanctioned.TryGetValue(x, out var kept) || time.GetElapsedTime(kept.At, now) > SanctionKept).ToList();
-        if (ask.Count > 0)
+        if (StaleSellers(sellers).Count > 0)
         {
+            var wait = TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds));
             try
             {
-                var blocked = (await scope.ServiceProvider.GetRequiredService<ISanctionService>().BlockedAmongAsync(ask)
-                    .WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)))).ToHashSet();
-                if (_sanctioned.Count > MaxSanctionsKept) _sanctioned.Clear();
-                foreach (var x in ask) _sanctioned[x] = (blocked.Contains(x), now);
+                if (!await _asking.WaitAsync(wait)) throw new TimeoutException("another search is asking the sanctions service");
+                try
+                {
+                    // one asks at each expiry: the ones that waited find the answers fresh
+                    var ask = StaleSellers(sellers);
+                    if (ask.Count > 0)
+                    {
+                        var blocked = (await scope.ServiceProvider.GetRequiredService<ISanctionService>().BlockedAmongAsync(ask).WaitAsync(wait)).ToHashSet();
+                        if (_sanctioned.Count > MaxSanctionsKept) _sanctioned.Clear();
+                        var now = time.GetTimestamp();
+                        foreach (var x in ask) _sanctioned[x] = (blocked.Contains(x), now);
+                    }
+                }
+                finally
+                {
+                    _asking.Release();
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException)
             {
@@ -143,6 +155,14 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
 
         return [.. sellers.Where(x => _sanctioned.TryGetValue(x, out var kept) && kept.Blocked)];
+    }
+
+    private static readonly SemaphoreSlim _asking = new(1, 1);
+
+    private List<Guid> StaleSellers(IReadOnlyCollection<Guid> sellers)
+    {
+        var now = time.GetTimestamp();
+        return [.. sellers.Where(x => !_sanctioned.TryGetValue(x, out var kept) || time.GetElapsedTime(kept.At, now) > SanctionKept)];
     }
 
     private string NameOf(uint vnum) => items.GetItem(vnum)?.TranslatedName ?? "?";
@@ -959,7 +979,16 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     }
 
     /// <summary>A request that no window sends counts on the abuse counter of the connection, as a dropped packet does</summary>
-    private static void CountInvalid(PlayerEntity p) => (p.Connection as GameConnection)?.CountInvalidPacket();
+    private void CountInvalid(PlayerEntity p)
+    {
+        Interlocked.Increment(ref _invalidCounted);
+        (p.Connection as GameConnection)?.CountInvalidPacket();
+    }
+
+    private long _invalidCounted;
+
+    /// <summary>How many requests were counted as not valid in this process (tests read it)</summary>
+    internal long InvalidCounted => Interlocked.Read(ref _invalidCounted);
 
     private static void Reply(PlayerEntity p, uint request, MarketCode code, uint number = 0) =>
         p.Connection.Send(new MarketReply { Request = request, Code = (ushort)code, Ok = (byte)(code < MarketCode.Closed ? 1 : 0), Number = number });
@@ -976,10 +1005,10 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 break;
             case MarketActKind.Withdraw:
                 before = act.Number;
-                if (index.NeverIssued(act.Number)) CountInvalid(p); // counted; the flow answers it like any listing that is not there
+                if (act.Number == 0) CountInvalid(p); // no listing has number 0; the flow answers as for any listing that is not there
                 await WithdrawAsync(p, act.Number);
                 break;
-            case MarketActKind.Buy: before = act.Number; if (index.NeverIssued(act.Number)) CountInvalid(p); await BuyAsync(p, act.Number, act.Price); break;
+            case MarketActKind.Buy: before = act.Number; if (act.Number == 0) CountInvalid(p); await BuyAsync(p, act.Number, act.Price); break;
             case MarketActKind.CollectItems: await CollectAsync(p, Collecting.Items, act.Number); break;
             case MarketActKind.CollectYang: await CollectAsync(p, Collecting.Yang, 0); break;
             default: CountInvalid(p); Reply(p, act.Request, MarketCode.BadRequest); return;
@@ -1062,7 +1091,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
-        if (index.NeverIssued(number)) CountInvalid(p);
+        if (number == 0) CountInvalid(p);
 
         using var scope = p.CreateMarketScope();
         var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
@@ -1071,8 +1100,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var row = await repo.FindAsync(number);
         var now = await repo.NowAsync();
         var open = row is not null && row.State != MarketState.Box && row.EndsAt > now && row.VisibleAt <= now && row.SellerAccountId != account;
+        var toBox = false;
+        uint usual = 0;
+        var banned = false;
         if (open)
         {
+            // the same work whether the seller is banned or not: nobody can tell by how long a quote takes or what it reads
             var blockedSellers = await BlockedAmongAsync(scope, [row!.SellerAccountId]);
             if (blockedSellers is null)
             {
@@ -1081,17 +1114,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 return;
             }
 
-            if (blockedSellers.Count > 0) open = false; // the same answer as a listing that is gone
-        }
-
-        var toBox = false;
-        uint usual = 0;
-        if (open)
-        {
-            var item = row!.ToItem();
-            toBox = !((Inventory)p.Inventory).HasFreeSlotFor(item);
+            banned = blockedSellers.Count > 0;
+            toBox = !((Inventory)p.Inventory).HasFreeSlotFor(row.ToItem());
             usual = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0);
         }
+
+        if (banned) (open, toBox, usual) = (false, false, 0); // answered as a listing that is gone
 
         p.Connection.Send(new MarketQuoteResult
         {
@@ -1159,15 +1187,34 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
-        using var scope = p.CreateMarketScope();
-        var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
-
         if (WhyNotLooking(p) is { } why)
         {
             Say(p, why);
             Reply(p, s.Request, Codes.GetValueOrDefault(why.Id, MarketCode.Failed));
             return;
         }
+
+        // a place first: "slow" because the server is busy must not cost the player one of his searches
+        if (!await _searching.WaitAsync(TimeSpan.FromMilliseconds(250)))
+        {
+            Reply(p, s.Request, MarketCode.TooFast);
+            return;
+        }
+
+        try
+        {
+            await SearchHeldAsync(p, s, nowUtc, account);
+        }
+        finally
+        {
+            _searching.Release();
+        }
+    }
+
+    private async Task SearchHeldAsync(PlayerEntity p, MarketSearch s, DateTime nowUtc, Guid account)
+    {
+        using var scope = p.CreateMarketScope();
+        var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
 
         if (!await SearchAllowedAsync(p, account))
         {
@@ -1182,7 +1229,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
-        var copy = await index.CopyAsync(repo);
+        var copy = await index.CopyAsync(p.CreateMarketScope);
 
         // the listings of a seller under a ban or a suspension are not shown, and nothing says why
         HashSet<Guid>? hidden = null;
@@ -1199,22 +1246,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
         // the copy is immutable and the search reads no world state: it runs on the pool, a few at once, and only the answer comes back to the tick
         var filter = new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName);
-        if (!await _searching.WaitAsync(TimeSpan.FromMilliseconds(250)))
-        {
-            Reply(p, s.Request, MarketCode.TooFast); // all the places are taken: "slow", try again
-            return;
-        }
-
         IReadOnlyList<MarketListing> rows;
         bool more;
-        try
-        {
-            (rows, more) = await Task.Run(() => (MarketIndex.Search(copy, filter, account, nowUtc, hidden, out var m), m));
-        }
-        finally
-        {
-            _searching.Release();
-        }
+        (rows, more) = await Task.Run(() => (MarketIndex.Search(copy, filter, account, nowUtc, hidden, out var m), m));
 
         if (p.IsGone) return; // left while the search ran: nothing to answer
         var pages = Math.Max(1, (rows.Count + MarketIndex.PageSize - 1) / MarketIndex.PageSize);

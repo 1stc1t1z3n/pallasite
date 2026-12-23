@@ -509,3 +509,7 @@ Bots and a fake clock, except where the database itself is tested. Two processes
 - **Search limits** have a floor in memory per account (the wait and the minute), always; the shared cache adds the hour and the other processes.
 - **The reply code** of a request is kept in a box of its own for the request (`AsyncLocal`), so a second packet cannot change the first one's answer.
 - **A shipped configuration never has the market on** (a test).
+- **Counted as not valid:** number 0, an unknown kind of act, and a subtype without a type. A number above the ones in use is only a listing that is not there.
+- **The copy** is rebuilt at most once in 10 seconds, in the background; the older copy is served meanwhile and only the first load is waited for. The usual prices of the copy come from one query (the last 30 days). A seller reads his own new listing at once: his lists come from the database, not from the copy.
+- **A place for a search** is taken before the account's search count, so a busy server never costs a search. The sanctions are asked by one search at each expiry; the others wait for that answer.
+- **A quote** does the same work for a banned seller as for any other.

@@ -156,7 +156,7 @@ public partial class ItemDropPersistenceTests
             SellerPlayerId = 1, SellerName = "A", VisibleAt = now, EndsAt = now.AddDays(1), CreatedAt = now,
         }).ToList();
         var repo = Substitute.For<IMarketRepository>();
-        repo.UsualPriceAsync(Arg.Any<uint>(), Arg.Any<int>()).Returns((long?)null);
+        repo.UsualPricesAsync(Arg.Any<IReadOnlyCollection<uint>>(), Arg.Any<int>()).Returns(new Dictionary<uint, long>());
         var index = new MarketIndex(_itemManager, _time);
         var copy = await index.BuildAsync(rows, repo);
         var filter = new MarketFilter(255, 255, 255, 0, 255, 0, uint.MaxValue, "");
@@ -211,22 +211,83 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
-    public async Task TheIndex_KnowsANumberThatWasNeverIssued_OnlyOnceItIsLoaded()
+    public async Task OnlyNumberZero_AnUnknownKind_AndASubtypeWithoutAType_AreCounted_AnHonestSellerIsNot()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        var now = _time.GetUtcNow().UtcDateTime;
+        var before = _market.InvalidCounted;
+
+        await _market.QuoteAsync(_player, 1, listing.Number); // the seller quotes his own listing at once
+        await _market.ActAsync(_player, new MarketAct { Request = 2, Kind = (byte)MarketActKind.Withdraw, Number = listing.Number });
+        await _market.ActAsync(buyer, Buy(3, 4_000_000_000, 1_000)); // a big number is only a listing that is not there
+        _market.InvalidCounted.Should().Be(before, "an honest click is not counted");
+
+        await _market.QuoteAsync(buyer, 4, 0);
+        await _market.ActAsync(buyer, Buy(5, 0, 1_000));
+        await _market.ActAsync(buyer, new MarketAct { Request = 6, Kind = (byte)MarketActKind.Withdraw, Number = 0 });
+        await _market.ActAsync(buyer, new MarketAct { Request = 7, Kind = 99 });
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 8, ItemType = 255, ItemSubtype = 3 }, now);
+        _market.InvalidCounted.Should().Be(before + 5);
+    }
+
+    [Fact]
+    public async Task ABusyServer_DoesNotCostASearch()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var now = _time.GetUtcNow().UtcDateTime;
+        var held = new List<Task<bool>>();
+        for (var i = 0; i < 3; i++) held.Add(SearchPlace.WaitAsync(TimeSpan.Zero, TestContext.Current.CancellationToken)); // every place is taken
+        await Task.WhenAll(held);
+        try
+        {
+            await _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, now);
+            LastReplyCode(buyer, 1).Should().Be((ushort)MarketCode.TooFast);
+        }
+        finally
+        {
+            foreach (var _ in held) SearchPlace.Release();
+        }
+
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 2 }, now); // no wait was spent by the refused one
+        LastReplyCode(buyer, 2).Should().NotBe((ushort)MarketCode.TooFast);
+    }
+
+    [Fact]
+    public async Task TheCopy_IsRebuiltInTheBackground_NotMoreOftenThanEvery10Seconds_AndASellerSeesHisNewListingInHisOwnList()
     {
         await MarketSceneAsync();
         var index = new MarketIndex(_itemManager, _time);
         _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time, index,
             NullLogger<MarketService>.Instance);
         using var buyer = await BuyerAsync();
-        await ListedAsync(1_000_000);
         var now = _time.GetUtcNow().UtcDateTime;
-        index.NeverIssued(5_000_000).Should().BeFalse("nothing is known before the copy is loaded");
-        await _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, now); // the copy is loaded: the highest number is known
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, now); // the first copy is waited for
+        SentTo<MarketPage>(buyer).Last().Entries.Should().BeEmpty();
 
-        index.NeverIssued(0).Should().BeTrue();
-        index.NeverIssued(5_000_000).Should().BeTrue();
-        index.NeverIssued((await ListingsAsync()).Single().Number).Should().BeFalse();
+        var listing = await ListedAsync(1_000_000); // 61 s later, and the index was told of the change
+        await _market.OwnAsync(_player, 9, 0);
+        SentTo<MarketPage>(_player).Last().Entries.Should().ContainSingle("the seller reads his own list from the database at once");
+
+        now = _time.GetUtcNow().UtcDateTime;
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 2 }, now);
+        SentTo<MarketPage>(buyer).Last().Entries.Should().BeEmpty("the older copy is served at once; the rebuild runs behind");
+        if (index.Building is { } building) await building;
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 3 }, _time.GetUtcNow().UtcDateTime);
+        SentTo<MarketPage>(buyer).Last().Entries.Should().ContainSingle().Which.Number.Should().Be(listing.Number);
+
+        var started = index.Building;
+        index.Changed();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 4 }, _time.GetUtcNow().UtcDateTime);
+        index.Building.Should().Be(started, "no rebuild within 10 seconds of the last one, whatever changed");
     }
+
+    private static SemaphoreSlim SearchPlace => (SemaphoreSlim)typeof(MarketService).GetField("_searching", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
 
     private static bool IsDebugBuild =>
 #if DEBUG

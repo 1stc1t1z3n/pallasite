@@ -81,6 +81,9 @@ public interface IMarketRepository
     /// <summary>The usual price of one unit of an item (the median of its last sales), or null with fewer than <paramref name="minSales"/> sales</summary>
     Task<long?> UsualPriceAsync(uint vnum, int minSales);
 
+    /// <summary>The usual price of many items in one query: the median of the sales of the last 30 days (the last 21 of each); items with fewer than <paramref name="minSales"/> are left out</summary>
+    Task<IReadOnlyDictionary<uint, long>> UsualPricesAsync(IReadOnlyCollection<uint> vnums, int minSales);
+
     /// <summary>How many sales the two accounts made between them since <paramref name="since"/>, in either direction</summary>
     Task<int> SalesBetweenAsync(Guid first, Guid second, DateTime since);
 
@@ -260,6 +263,23 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         if (rows.Count < minSales) return null;
         var units = rows.Select(x => x.Price / Math.Max(1, (int)x.Count)).Order().ToList();
         return units[units.Count / 2];
+    }
+
+    public async Task<IReadOnlyDictionary<uint, long>> UsualPricesAsync(IReadOnlyCollection<uint> vnums, int minSales)
+    {
+        ArgumentNullException.ThrowIfNull(vnums);
+        if (vnums.Count == 0) return new Dictionary<uint, long>();
+        var since = (await NowAsync()).AddDays(-30);
+        var rows = await db.MarketSales.AsNoTracking().Where(x => vnums.Contains(x.Vnum) && x.Source == MarketSaleSource.Market && x.At >= since)
+            .OrderByDescending(x => x.At).Take(20_000).Select(x => new { x.Vnum, x.Price, x.Count }).ToListAsync();
+        var result = new Dictionary<uint, long>();
+        foreach (var group in rows.GroupBy(x => x.Vnum))
+        {
+            var units = group.Take(21).Select(x => (long)(x.Price / Math.Max(1, (int)x.Count))).Order().ToList();
+            if (units.Count >= minSales) result[group.Key] = units[units.Count / 2];
+        }
+
+        return result;
     }
 
     public async Task<IReadOnlyList<(Guid Other, int Count, long Yang)>> PairsAsync(Guid accountId, DateTime since, int top)
