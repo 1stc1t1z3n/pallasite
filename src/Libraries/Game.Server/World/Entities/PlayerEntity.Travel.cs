@@ -3,6 +3,7 @@ using Pallasite.API;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.World.Entities;
@@ -97,6 +98,34 @@ public partial class PlayerEntity
     }
 
     /// <summary>
+    /// Why nobody can arrive at <paramref name="map"/>: no process serves it, or it only exists to be copied. The questions about the destination that
+    /// do not depend on the player, asked by <see cref="TryTravel"/> and by what must know before it uses something up (the scroll of return)
+    /// </summary>
+    internal Text? WhyNotArrive(IMap? map)
+    {
+        if (map is RemoteMap { Host: null } down)
+        {
+            // everybody who walks into it: one line a minute for the map
+            if (down.NextDownLog <= HitClock)
+            {
+                down.NextDownLog = HitClock + TimeSpan.FromMinutes(1);
+                _logger.LogWarning("No process serves the map {Map}: nobody can travel to it (said once a minute)", down.Name);
+            }
+
+            return Texts.Travel.CannotTravel;
+        }
+
+        if (map is not null && _onlyCopied?.IsOnlyCopied(map.Name) == true)
+        {
+            // of the data of an NPC: a portal like this is closed when it enters its map
+            _logger.LogWarning("Nobody travels to {Map}: it only exists to be copied", map.Name);
+            return Texts.Travel.CannotTravel;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Takes the player to a point of the world, by a portal or by an NPC: asks <see cref="WhyNotTravel"/>, tells the player the reason, or
     /// begins the warp (the client connects again; the save, the key and the copy the player leaves are those of every warp). The lowest
     /// level is <paramref name="minLevel"/> or the one of the map (<see cref="PortalOptions.MinLevel"/>), the higher. The destination is of
@@ -123,24 +152,9 @@ public partial class PlayerEntity
         }
 
         if (!MayTravel(onlyFor, Math.Max(minLevel, map is null ? (byte)0 : MapMinLevel(map.Name)), afterFight)) return false;
-        if (map is RemoteMap { Host: null } down)
+        if (WhyNotArrive(map) is { } nobody)
         {
-            // everybody who walks into it: one line a minute for the map
-            if (down.NextDownLog <= HitClock)
-            {
-                down.NextDownLog = HitClock + TimeSpan.FromMinutes(1);
-                _logger.LogWarning("No process serves the map {Map}: nobody can travel to it (said once a minute)", down.Name);
-            }
-
-            this.SendText(Texts.Travel.CannotTravel);
-            return false;
-        }
-
-        if (map is not null && _onlyCopied?.IsOnlyCopied(map.Name) == true)
-        {
-            // of the data of an NPC: a portal like this is closed when it enters its map
-            _logger.LogWarning("Nobody travels to {Map}: it only exists to be copied", map.Name);
-            this.SendText(Texts.Travel.CannotTravel);
+            this.SendText(nobody);
             return false;
         }
 

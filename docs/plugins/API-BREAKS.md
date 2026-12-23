@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The kill event of a quest says which monster died
+
+`Pallasite.Game.Quest.QuestEventArgs` (the record that a quest event carries) takes one more optional parameter at the end, `IEntity? Victim`. For a `Kill` event it is the monster that died, so a quest can ask who was near it. Code that builds the record or reads it compiles as before; a plugin compiled against the old version has to be recompiled, because the constructor and the record's `Equals` changed.
+
 ## The option `Game:Quests:StrictTexts` is now `Game:Quests:RefuseBadTexts`
 
 The option that stops the start of the server for a quest text that breaks the limits of the writing guide has a name that says what it does. `QuestOptions.StrictTexts`

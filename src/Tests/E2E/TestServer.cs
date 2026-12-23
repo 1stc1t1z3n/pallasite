@@ -100,12 +100,15 @@ public sealed class TestServer : IAsyncLifetime
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
-    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005;
+    public const uint StrengthFood = 29001, ExperiencePotion = 29002, TownScroll = 29003, CastSpeedDrink = 29004, UselessItem = 29005, ReturnScroll = 29006;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
     /// <summary>The helmets of the four classes (QC-02), level 0</summary>
     public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
+
+    /// <summary>The weapons the clapper quest gives: long sword, dagger, long bow, iron fan</summary>
+    public static readonly uint[] QuestWeapons = [20, 1001, 2010, 7010, 11210, 11410, 11610, 11810]; // the weapons and the armours of the quests, all given as a test weapon
 
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
@@ -218,6 +221,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
     internal IReadOnlyList<uint> Copies { get; init; } = [];
 
+    /// <summary>More rows of the experience table (one number and a line break each), for a test that needs levels beyond the fifth</summary>
+    internal string ExtraExperience { get; init; } = "";
+
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
     /// <summary>Applied last to the services, e.g. to put a cache that fails or a save that waits in their place</summary>
@@ -245,7 +251,7 @@ public sealed class TestServer : IAsyncLifetime
         // one town point for every empire, a little before the start: where a restart in town goes (TownX, TownY)
         Directory.CreateDirectory(Path.Combine(_dataDir, "maps", MapName));
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", MapName, "Town.txt"), "650 700\n");
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable + ExtraExperience);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
@@ -444,6 +450,7 @@ public sealed class TestServer : IAsyncLifetime
                 property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
             proto.Id = id;
             if (npcs.Contains(id)) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
+            if (id == 8002) proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.STONE; // the Combat Metin
             return proto;
         }
 
@@ -543,6 +550,8 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData StrengthFoodProto = UseProto(StrengthFood, 7, (int)EApplyType.STR, 600, 10);
         private static readonly ItemData ExperiencePotionProto = UseProto(ExperiencePotion, 8, 510, (int)EApplyType.MALL_EXP_BONUS, 50, 1800);
         private static readonly ItemData TownScrollProto = UseProto(TownScroll, 1, 1);
+        private static readonly ItemData ReturnScrollProto = Stackable(UseProto(ReturnScroll, 1, 2)); // it stacks, until it has a mark
+        private static ItemData Stackable(ItemData proto) { proto.Flags = 1 << 2; return proto; }
         private static readonly ItemData CastSpeedDrinkProto = UseProto(CastSpeedDrink, 7, (int)EApplyType.CAST_SPEED, 600, 20);
         private static readonly ItemData UselessItemProto = UseProto(UselessItem, 10);
 
@@ -557,6 +566,12 @@ public sealed class TestServer : IAsyncLifetime
             Id = StackPotion, Name = "Stack Potion", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
             Values = [300, 0, 0, 0, 0, 0],
         };
+
+        private static readonly ItemData[] QuestWeaponProtos = [.. QuestWeapons.Select(id => new ItemData
+        {
+            Id = id, Name = "Test Weapon " + id, Size = 2, Type = (byte)EItemType.WEAPON, Subtype = 0,
+            WearFlags = (uint)EWearFlags.WEAPON, Values = [0, 0, 0, 15, 19, 0],
+        })];
 
         private static readonly ItemData[] HelmetProtos = [.. Helmets.Select(id => new ItemData
         {
@@ -621,7 +636,7 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
-        public ItemData? GetItem(uint id) => Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
+        public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto,
@@ -631,7 +646,7 @@ public sealed class TestServer : IAsyncLifetime
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
-            StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto,
+            StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto,
             _ => items.GetItem(id),
         };

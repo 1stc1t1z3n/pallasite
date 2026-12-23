@@ -37,6 +37,32 @@ public sealed class TradeTests(TestServer server) : IClassFixture<TestServer>
     }
 
     [Fact]
+    public async Task AMarkedScroll_ArrivesWithItsMarkAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (a, pa) = await EnterAsync("TrocaM1", ct);
+        await using var _a = a;
+        var (b, pb) = await EnterAsync("TrocaM2", ct);
+        await using var _b = b;
+        var mark = new[] { Pallasite.Game.World.Entities.PlayerEntity.ScrollMarkSign, 409600 + 1_000, 896000 + 2_000 };
+        await server.GiveItemAsync(pa, TestServer.ReturnScroll, i => i.Sockets = [.. mark]);
+        var scroll = await a.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ReturnScroll, Timeout, ct);
+        await OpenAsync(a, pa, b, pb, ct);
+
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.ItemAdd, Slot = 0, Window = scroll.Window, Cell = scroll.Position }, ct);
+        await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.ItemAdd && r.IsMe == 0 && r.Arg1 == TestServer.ReturnScroll, Timeout, ct);
+        await a.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+        await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.Accept && r.Arg1 == 1, Timeout, ct);
+        await b.SendAsync(new ExchangeRequest { Action = ExchangeAction.Accept }, ct);
+        await b.WaitForAsync<ExchangeReply>(r => r.Event == ExchangeEvent.End, Timeout, ct);
+        await b.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ReturnScroll, Timeout, ct);
+        await a.SyncAsync(ct);
+
+        pa.Inventory.Items.Should().BeEmpty();
+        pb.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(mark);
+    }
+
+    [Fact]
     public async Task ItemsAndYang_BothWays_AreThereAfterLoggingBackInAsync()
     {
         var ct = TestContext.Current.CancellationToken;
