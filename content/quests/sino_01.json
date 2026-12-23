@@ -21,6 +21,7 @@
   "guard.4": { "pt": "Toma cinco Poções Vermelhas. Arrasta-as para", "en": "Take five Red Potions. Drag them to" },
   "guard.5": { "pt": "a barra de atalhos e carrega na tecla certa", "en": "the shortcut bar and press the right key" },
   "guard.6": { "pt": "quando a vida descer.", "en": "when your health drops." },
+  "guard.7": { "pt": "Não esperes pelo fim: bebe antes de cair.", "en": "Do not wait for the end: drink before you fall." },
   "guard.where": { "pt": "Procura-os fora da aldeia, a seguir ao caminho.", "en": "Look for them beyond the village, by the road." },
   "guard.where.metin2_map_a1": { "pt": "Procura-os a leste da aldeia.", "en": "Look for them east of the village." },
   "guard.where.metin2_map_b1": { "pt": "Procura-os a nordeste da aldeia.", "en": "Look for them north-east of the village." },
