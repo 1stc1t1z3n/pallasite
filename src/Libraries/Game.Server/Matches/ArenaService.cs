@@ -48,7 +48,7 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
             for (var i = 0; i < team.Count; i++) starts.Add(Corner(original, points[i]));
         }
 
-        var copy = real.MakeCopy(site.Map);
+        var copy = real.MakeCopy(site.Map, arena: true);
         if (copy is null) return new MatchStartResult(false, 0, Texts.Match.NoCopy);
         copy.IdleLimit = TimeSpan.FromSeconds(10); // closes soon after the last one leaves
         var match = new Match(++_number, teamA, teamB) { Copy = copy };
@@ -85,7 +85,7 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
             if (player.WarpTo is null) real.RemovePlace(id); // the warp was refused: his place goes, and Leave is for the match to hear
         }
 
-        return new MatchStartResult(true);
+        return new MatchStartResult(true, Number: match.Number);
     }
 
     private int _number;

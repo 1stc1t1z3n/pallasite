@@ -12,7 +12,8 @@ public sealed record ArenaSite(string Map, IReadOnlyList<(int X, int Y)> TeamA, 
 /// <param name="Started">True: the match exists and the players are in it</param>
 /// <param name="PlayerId">Who cannot, or 0 when it is the match itself that cannot start now (no free copy, the feature of the arena has no map)</param>
 /// <param name="Why">What the player reads, or what the log says</param>
-public readonly record struct MatchStartResult(bool Started, uint PlayerId = 0, Text? Why = null);
+/// <param name="Number">The number of the match that started, the one <see cref="MatchEnded"/> carries (0 when it did not start)</param>
+public readonly record struct MatchStartResult(bool Started, uint PlayerId = 0, Text? Why = null, int Number = 0);
 
 /// <summary>What a feature asks of the core to make and end a match. In one step of the tick, no await</summary>
 public interface IArenaMatches
@@ -36,7 +37,8 @@ public interface IArenaMatches
 
 /// <summary>
 /// Fact: a match ended, once, on the tick where the result is known (it does not wait for the copy to close). <paramref name="Winner"/> is
-/// the team (0 or 1), or -1 for nobody; <paramref name="Aborted"/> is a match that was closed (the server stopped, a failure) and counts for nothing
+/// the team (0 or 1), or -1 for nobody; <paramref name="Aborted"/> is a match that was closed (the server stopped, a failure) and counts for nothing;
+/// <paramref name="Fought"/> is false when it ended before the first round began (somebody left, or did not come)
 /// </summary>
 public readonly record struct MatchEnded(int Number, IReadOnlyList<IReadOnlyList<uint>> Teams, int Winner, int Rounds, IReadOnlyList<int> Wins,
-    IReadOnlyList<uint> Left, bool Aborted);
+    IReadOnlyList<uint> Left, bool Aborted, bool Fought = true);

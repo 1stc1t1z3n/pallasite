@@ -871,7 +871,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The player dealt damage, healed or blessed a member: the dungeon's prize counts the phases in which that happened (<see cref="Place.ActedNow"/>)</summary>
     internal void Acted()
     {
-        if (CopyPlace is { } place) place.ActedNow = true;
+        if (CopyPlace is not { } place) return;
+        place.ActedNow = true;
+        place.Map.Rules?.Acted();
     }
 
     /// <summary>Changing map and leaving the game forget it (dying does not)</summary>

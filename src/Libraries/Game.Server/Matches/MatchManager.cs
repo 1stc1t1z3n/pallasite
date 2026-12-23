@@ -21,7 +21,7 @@ public readonly record struct MatchFighter(bool Present, bool Standing, long Hea
 
 /// <summary>The result of a match, sent once (the event MatchEnded of the design). <see cref="Winner"/> is the team (0 or 1), or -1 for nobody</summary>
 public sealed record MatchResult(int Number, IReadOnlyList<IReadOnlyList<uint>> Teams, int Winner, int Rounds, IReadOnlyList<int> Wins,
-    IReadOnlyList<uint> Left, bool Aborted);
+    IReadOnlyList<uint> Left, bool Aborted, bool Fought = true);
 
 /// <summary>What a match asks of the world. The copy and the warps join it later; the manager does not know them</summary>
 public interface IMatchHost
@@ -202,6 +202,7 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
         }
 
         m.State = MatchState.Round;
+        m.Fought = true;
         m.StateSince = now;
         host.Announce(m, true);
     }
@@ -315,7 +316,7 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
     {
         if (m.ResultSent) return;
         m.ResultSent = true;
-        host.Ended(new MatchResult(m.Number, m.Teams, aborted ? -1 : m.Winner, m.Round, [.. m.Wins], [.. m.Left], aborted));
+        host.Ended(new MatchResult(m.Number, m.Teams, aborted ? -1 : m.Winner, m.Round, [.. m.Wins], [.. m.Left], aborted, m.Fought));
     }
 
     /// <summary>The one end: whatever the way out, the result goes out if it did not, everybody is freed and the match is gone</summary>

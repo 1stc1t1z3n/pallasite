@@ -34,6 +34,11 @@ internal interface IArenaPeople
     Text? WhyNot(uint id);
 
     void Tell(uint id, Text text, params object[] args);
+
+    /// <summary>A match was made: what the queue knows of it, to count its result</summary>
+    void MatchStarted(int number, ArenaMatchInfo info)
+    {
+    }
 }
 
 internal readonly record struct ArenaRefusal(Text Text, object? Arg = null);
@@ -78,7 +83,7 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     private readonly long _origin = time.GetTimestamp();
     private readonly List<Entry> _queue = [];
     private readonly List<Call> _calls = [];
-    private readonly Dictionary<Guid, TimeSpan> _refusedUntil = []; // by account
+    private readonly Dictionary<Guid, (TimeSpan Until, Text Why)> _refusedUntil = []; // by account, and the text that says why
     private readonly Dictionary<(uint, uint), TimeSpan> _recent = [];
 
     /// <summary>Where the matches are, from the options; null when no map is given</summary>
@@ -127,8 +132,8 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
         foreach (var member in size == 2 ? me.Party : [id])
         {
             if (people.Find(member) is not { } p) return new ArenaRefusal(ArenaTexts.NeedPair);
-            if (_refusedUntil.TryGetValue(p.Account, out var until) && until > now) // the wait is the account's, not the character's
-                return new ArenaRefusal(ArenaTexts.Wait, (int)Math.Ceiling((until - now).TotalMinutes));
+            if (_refusedUntil.TryGetValue(p.Account, out var wait) && wait.Until > now) // the wait is the account's, not the character's
+                return new ArenaRefusal(wait.Why, (int)Math.Ceiling((wait.Until - now).TotalMinutes));
             if (p.Level < options.MinLevel) return new ArenaRefusal(ArenaTexts.TooLow, options.MinLevel);
             if (EntryOf(member) is not null) return new ArenaRefusal(ArenaTexts.AlreadyIn);
             if (people.WhyNot(member) is { } why) return new ArenaRefusal(why);
@@ -265,9 +270,9 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
         if (_refusedUntil.Count > 0)
         {
             _scratchAccounts.Clear();
-            foreach (var (account, until) in _refusedUntil)
+            foreach (var (account, wait) in _refusedUntil)
             {
-                if (until <= now) _scratchAccounts.Add(account);
+                if (wait.Until <= now) _scratchAccounts.Add(account);
             }
 
             foreach (var account in _scratchAccounts) _refusedUntil.Remove(account);
@@ -423,7 +428,7 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
                 if (punish)
                 {
                     // the account is the entry's own: a player who logs out is already out of the world when this runs
-                    _refusedUntil[entry.Accounts[at]] = now.Add(TimeSpan.FromMinutes(options.RefuseMinutes));
+                    _refusedUntil[entry.Accounts[at]] = (now.Add(TimeSpan.FromMinutes(options.RefuseMinutes)), ArenaTexts.Wait);
                     people.Tell(id, ArenaTexts.Wait, options.RefuseMinutes);
                 }
             }
@@ -431,6 +436,32 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
             if (guilty) _queue.Remove(entry);
             else Tell(entry, ArenaTexts.Refused);
         }
+    }
+
+    private static ArenaSide Side(Entry e) => new(e.Ids, e.Accounts, e.Points, e.Range);
+
+    /// <summary>The account cannot queue for <paramref name="minutes"/> (it left a match before the first round)</summary>
+    public void WaitFor(Guid account, uint id, int minutes)
+    {
+        _refusedUntil[account] = (Now.Add(TimeSpan.FromMinutes(minutes)), ArenaTexts.LeftEarlyWait);
+        people.Tell(id, ArenaTexts.LeftEarly, minutes);
+    }
+
+    /// <summary>
+    /// A match ended before the first round without these leaving: they go back to the queue, at its head, with the points they had. Not if one
+    /// of them is not in the game, or is in the queue already
+    /// </summary>
+    public void Requeue(ArenaSide side)
+    {
+        var parties = new uint[side.Ids.Length];
+        for (var i = 0; i < side.Ids.Length; i++)
+        {
+            if (people.Find(side.Ids[i]) is not { } p || EntryOf(side.Ids[i]) is not null) return;
+            parties[i] = p.PartyLeader;
+        }
+
+        _queue.Insert(0, new Entry(side.Ids, side.Accounts, parties, side.Ids.Length, side.Points, side.Range, Now));
+        Tell(_queue[0], ArenaTexts.OpponentLeft);
     }
 
     private void Start(Call call)
@@ -458,6 +489,7 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
 
             _queue.Remove(call.A);
             _queue.Remove(call.B);
+            people.MatchStarted(result.Number, new ArenaMatchInfo(call.A.Size, call.NoPoints, Side(call.A), Side(call.B)));
             return;
         }
 

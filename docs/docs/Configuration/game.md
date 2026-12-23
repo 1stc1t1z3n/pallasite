@@ -189,7 +189,7 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 
 |Name|Type|Default|Required|Example|Description|
 |---|---|---|---|---|---|
-|`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff (a player with a permission group) enters. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. Every way in is refused (portal, NPC, quest, `Teleport` of a plugin), except the server's own: a copy of a map is entered, the exit of a copy that is on a closed map goes to the start of the kingdom, and the staff's `/tphere` brings a player to where the staff is. A name that no map has stops the start. Read at start: opening a map is a restart|
+|`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff enters. **Staff is any player with a permission group, whichever it is**: do not give a group to ordinary players (a group for a title or a colour, say) or they walk into closed maps. The lowest level that keeps the others out (`Game:Portals:MinLevel` of 255, say) does not hold the staff. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. Every way in is refused (portal, NPC, quest, `Teleport` of a plugin), except the server's own: a copy of a map is entered, the exit of a copy that is on a closed map goes to the start of the kingdom, and the staff's `/tphere` brings a player to where the staff is. A name that no map has stops the start. Read at start: opening a map is a restart|
 
 ### Channels
 
@@ -217,7 +217,10 @@ Section: `Game:Dungeons`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map for dungeons that may exist at once in this process (the arena has `MaxArenaCopies`); at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxArenaCopies`|`int`|`10`|`false`|`10`|copies for the arena at once, apart from `MaxCopies`: a full arena never takes the room of a dungeon, nor the other way. 0 to 500|
+|`NoActCloseSeconds`|`int`|`600`|`false`|`600`|a dungeon with a phase under way where no character dealt damage, healed or blessed a member for this long closes (told 2 minutes before). `0` turns it off, otherwise 30 to 86400|
+|`ClaimTries`|`int`|`3`|`false`|`3`|how many times the server tries by itself to give a prize that waits; after that a line of error is logged and the guard gives it. 1 to 20|
 |`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player (and no place, see below) lives before it closes by itself. 10 to 86400|
 |`AbsentSeconds`|`int`|`180`|`false`|`180`|seconds a character that is not in the world on its copy (lost connection, or on its way in) keeps its place there. 10 to 86400|
 |`EntryEverySeconds`|`int`|`20`|`false`|`20`|seconds between two copies made by the same account at the guard of a dungeon. 0 to 3600|
@@ -317,7 +320,7 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 
 Section: `Features:arena`
 
-The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`, `/arena top [2]`, `/arena me`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -334,6 +337,11 @@ The queue for matches of one against one and two against two (see `docs/design/a
 |`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
 |`Windows:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days of the window. Empty: every day|
 |`Windows:N:Start`, `End`|`string`|none|`false`|`"21:00"`, `"23:30"`|The window; it does not cross midnight (write two). No window given: every day 21:00 to 23:30 and Saturday and Sunday 14:00 to 19:00|
+|`Season:Open`|`bool`|`false`|`false`|`true`|The points and rankings. While it is `false` the matches run and nothing is counted (no points, no wins, no waits), and `/arena top` and `/arena me` say so. Open it when the season begins|
+|`Season:MatchesToBeListed`|`int`|`10`|`false`|`10`|Matches in a list before a character is shown in it and has a rank (`0` to `1000`)|
+|`Season:LeaveWaitMinutes`|`int`|`5`|`false`|`5`|Who leaves a match before the first round cannot queue for this long, and as much more for each time on the same evening, up to an hour (`0` to `60`; `0` is no wait)|
+|`Season:DayChangesAtHour`|`int`|`6`|`false`|`6`|The day of the same-opponent limit (100 %, 50 %, then nothing) changes at this hour of `TimeZone`|
+|`Season:Ranks:N:From`, `Pt`, `En`|list|the seven of the design|`false`|`{"From":1000,"Pt":"Soldado","En":"Soldier"}`|The ranks, from the lowest: the first has `From` 0, then going up; 1 to 20. Under `MatchesToBeListed` a character is "Por provar" / "Unproven". Giving the list replaces the default (it does not add to it)|
 
 ## Jobs
 

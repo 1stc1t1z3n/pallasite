@@ -58,7 +58,7 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
 
     public void Ended(MatchResult result)
     {
-        events.MatchEnded.Raise(new(result.Number, result.Teams, result.Winner, result.Rounds, result.Wins, result.Left, result.Aborted));
+        events.MatchEnded.Raise(new(result.Number, result.Teams, result.Winner, result.Rounds, result.Wins, result.Left, result.Aborted, result.Fought));
         logger.LogDebug("Match {Number} ended: winner {Winner}, {Rounds} rounds, wins {A}-{B}", result.Number, result.Winner, result.Rounds,
             result.Wins[0], result.Wins[1]);
     }

@@ -303,14 +303,21 @@ public partial class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, long owner = 0)
+    internal Map? MakeCopy(string mapName, long owner = 0, bool arena = false)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
-        if (_copies.Count >= Dungeons.MaxCopies) return null;
+        var made = 0;
+        foreach (var existing in _copies)
+        {
+            if (existing.ForArena == arena) made++;
+        }
+
+        if (made >= (arena ? Dungeons.MaxArenaCopies : Dungeons.MaxCopies)) return null; // each has its own cap
+
         if (owner != 0 && WaitingOf(owner) >= Dungeons.MaxWaitingPerOwner) return null;
         var copy = Map.CopyOf(original, ++_copyNumber);
-        copy.Owner = owner;
+        (copy.Owner, copy.ForArena) = (owner, arena);
         _copies.Add(copy);
         return copy;
     }
