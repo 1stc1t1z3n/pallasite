@@ -106,11 +106,11 @@ public class PvpManagerTests
         _pvp.Request(a, b);
         _pvp.Request(b, a);
         _pvp.Died(loser, winner);
-        Wait(PvpManager.AskerWait);
+        Wait(PvpManager.PairWait);
 
         _pvp.Request(winner, loser);
 
-        ShouldHaveBeenTold(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name));
+        ShouldHaveBeenToldTimes(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name), firstAskerWins ? 2 : 1);
         ShouldNotHaveBeenTold(winner, Say(winner, Texts.Duels.AlreadyAsked, loser.Name));
         ShouldHaveBeenTold(loser, Texts.Duels.Challenged.Format(loser.Language, winner.Name, (int)PvpManager.ChallengeExpiry.TotalSeconds));
         _pvp.CanAttack(winner, loser).Should().BeFalse("it waits for the loser's answer");
@@ -120,14 +120,19 @@ public class PvpManagerTests
         _pvp.CanAttack(winner, loser).Should().BeTrue();
     }
 
-    private (IPlayerEntity Winner, IPlayerEntity Loser) AFinishedDuel()
+    /// <summary>a asked, b accepted, a won; by default the wait between two asks of the pair has passed</summary>
+    private (IPlayerEntity Winner, IPlayerEntity Loser) AFinishedDuel(bool pairWaitPassed = true)
     {
         var (a, b) = (Player(1), Player(2));
         _pvp.Request(a, b);
         _pvp.Request(b, a);
         _pvp.Died(b, a);
+        if (pairWaitPassed) Wait(PvpManager.PairWait);
         return (a, b);
     }
+
+    private static void ShouldHaveBeenToldTimes(IPlayerEntity player, string message, int times) =>
+        player.Connection.Received(times).Send(Arg.Is<ChatOutcoming>(c => c.Message == message));
 
     [Fact]
     public void TheWinnersNewChallenge_IsRefusedByTheLosersBlock_AndTheRevengeStays()
@@ -144,9 +149,49 @@ public class PvpManagerTests
     }
 
     [Fact]
+    public void TheWinnersNewChallenge_ThatLapses_GivesTheLoserHisRevengeBack_AndTheOnlookersHearIt()
+    {
+        var watcher = Player(3);
+        var (winner, loser) = AFinishedDuel();
+        _pvp.Request(winner, loser);
+        ShouldHaveBeenToldTimes(winner, Say(winner, Texts.Duels.ChallengeSent, loser.Name), 2);
+        watcher.Connection.Received(1).Send(Arg.Is<Pvp>(p => p.Mode == PvpManager.MODE_AGREE)); // the onlookers of the fight hear the new state
+
+        Wait(PvpManager.ChallengeExpiry + TimeSpan.FromSeconds(1)); // nobody answered
+
+        watcher.Connection.Received(2).Send(Arg.Is<Pvp>(p => p.Mode == PvpManager.MODE_REVENGE)); // the revenge is told again
+        _pvp.Request(loser, winner);
+        _pvp.CanAttack(winner, loser).Should().BeTrue("the loser's right to avenge stayed, whatever the winner did");
+    }
+
+    [Fact]
+    public void TheLoserTurningTheNewChallengeDown_OrTheWinnerTakingItBack_AlsoLeavesTheRevenge()
+    {
+        var (winner, loser) = AFinishedDuel();
+        _pvp.Request(winner, loser);
+        _pvp.Refuse(winner, loser); // takes it back
+
+        _pvp.Request(loser, winner);
+
+        _pvp.CanAttack(winner, loser).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TheWinner_CannotTakeBackTheRevengeThatWaitsForTheLoser()
+    {
+        var (winner, loser) = AFinishedDuel();
+
+        _pvp.Refuse(winner, loser);
+
+        ShouldHaveBeenTold(winner, Say(winner, Texts.Duels.NothingToRefuse, loser.Name));
+        _pvp.Request(loser, winner);
+        _pvp.CanAttack(winner, loser).Should().BeTrue();
+    }
+
+    [Fact]
     public void TheWinnersNewChallenge_WaitsTheSamePaceAsAnyOther()
     {
-        var (winner, loser) = AFinishedDuel(); // the winner asked a moment ago
+        var (winner, loser) = AFinishedDuel(pairWaitPassed: false); // the winner asked a moment ago
 
         _pvp.Request(winner, loser);
 
@@ -161,10 +206,11 @@ public class PvpManagerTests
         _pvp.Request(b, a);
         Wait(TimeSpan.FromSeconds(590)); // the first fight's ten minutes end 10 s from now
         _pvp.Died(b, a);
-        Wait(PvpManager.AskerWait);
+        Wait(PvpManager.PairWait);
         _pvp.Request(a, b); // a new record, a waiting challenge of a
         _pvp.Request(b, a); // answered at once: the new fight
         _pvp.CanAttack(a, b).Should().BeTrue();
+        ShouldHaveBeenToldTimes(a, Say(a, Texts.Duels.ChallengeSent, b.Name), 2);
 
         Wait(TimeSpan.FromSeconds(20)); // the old record's ten minutes pass
 
