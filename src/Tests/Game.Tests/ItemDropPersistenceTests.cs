@@ -302,9 +302,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     {
         var ct = TestContext.Current.CancellationToken;
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-#pragma warning disable VSTHRD003 // the test completes it below
-        var handler = _player.RunHandlerAsync("Test", () => gate.Task);
-#pragma warning restore VSTHRD003
+        var handler = _player.RunHandlerAsync("Test", gate.Task);
         _player.Dispose(); // the player leaves while the handler still reads through its services
 
         // before: ObjectDisposedException, in the middle of founding a guild or reading the storage
@@ -321,10 +319,8 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     {
         var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-#pragma warning disable VSTHRD003 // the test completes them below
-        var a = _player.RunHandlerAsync("A", () => first.Task);
-        var b = _player.RunHandlerAsync("B", () => second.Task);
-#pragma warning restore VSTHRD003
+        var a = _player.RunHandlerAsync("A", first.Task);
+        var b = _player.RunHandlerAsync("B", second.Task);
         var waiting = _player.WaitForHandlersAsync();
 
         second.SetResult(); // the last one that began ends first: before, the warp went on here
@@ -337,18 +333,21 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     }
 
     [Fact]
-    public async Task AWarp_GoesOnAfterItsLimit_WhenAHandlerNeverEndsAsync()
+    public async Task AWarp_LogsOnce_WhenAHandlerIsSlow_ButKeepsWaitingUntilItEndsAsync()
     {
-        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _player.HandlerWarpWait = TimeSpan.FromMilliseconds(50);
-#pragma warning disable VSTHRD003 // the test completes it below
-        var handler = _player.RunHandlerAsync("Never", () => never.Task);
-#pragma warning restore VSTHRD003
+        var handler = _player.RunHandlerAsync("Slow", slow.Task);
 
-        await _player.WaitForHandlersAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var waiting = _player.WaitForHandlersAsync();
+        await UntilAsync(() => _player.SlowHandlerWarnings == 1, "the line was logged");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        waiting.IsCompleted.Should().BeFalse("nothing of the old side may be written after the hand-over: the warp waits");
+        _player.SlowHandlerWarnings.Should().Be(1);
 
-        never.SetResult();
+        slow.SetResult();
         await handler;
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -356,9 +355,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _player.HandlerWarnAfter = TimeSpan.FromMilliseconds(20);
-#pragma warning disable VSTHRD003 // the test completes it below
-        var handler = _player.RunHandlerAsync("Late", () => gate.Task);
-#pragma warning restore VSTHRD003
+        var handler = _player.RunHandlerAsync("Late", gate.Task);
         (await _player.WarnOfLateHandlersAsync()).Should().BeTrue();
 
         gate.SetResult();
