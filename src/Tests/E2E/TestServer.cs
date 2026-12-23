@@ -154,6 +154,8 @@ public sealed class TestServer : IAsyncLifetime
         // 78: a toggle that strikes on its own, -1000 magic, 10 SP to start and 1 SP a second for 20 s
         "78\tFlameSpirit\t3\t1\t40\t0\tHP\t-1000\t10\t20\t1\t0\t-1000\t0\tATTACK,COMPUTE_MAGIC_DAMAGE,SPLASH,TOGGLE\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t1\t1\t800\t0\n" +
         // one attack skill for each of the other classes: 32 (ninja), 61 (sura), 93 (shaman), and the chain lightning 108
+        // 47: the arrow shower, a bow skill of the ninja (12 hits) with a small hit
+        "47\tArrowShower\t2\t1\t40\t0\tHP\t-5\t0\t0\t0\t0\t-5\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t12\t1\t2000\t0\n" +
         "32\tFastAttack\t2\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "61\tFingerStrike\t3\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "93\tDragonRoar\t4\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t3\t1\t500\t0\n" +
@@ -202,6 +204,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>The files of <c>quests/</c> (name to content): the texts of the quests (QM-10)</summary>
     internal IReadOnlyDictionary<string, string> QuestTexts { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The text of <c>skill_motions.csv</c>, the realm's optional motion lengths; empty: no file</summary>
+    internal string SkillMotions { get; init; } = "";
 
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
@@ -268,6 +273,7 @@ public sealed class TestServer : IAsyncLifetime
             foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
+        if (SkillMotions.Length > 0) await File.WriteAllTextAsync(Path.Combine(_dataDir, "skill_motions.csv"), SkillMotions);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "Seed", proto), Path.Combine(_dataDir, proto));
@@ -526,6 +532,12 @@ public sealed class TestServer : IAsyncLifetime
             WearFlags = (uint)EWearFlags.ARROW, Values = [0, 0, 0, 3, 0, 0],
         };
 
+        private static readonly ItemData CapeProto = new()
+        {
+            Id = 70038, Name = "Cape of Valor", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData SpeedPotionProto = new()
         {
             Id = SpeedPotion, Name = "Purple Potion(L)", Size = 1, Type = (byte)EItemType.USE, Subtype = 7,
@@ -643,7 +655,7 @@ public sealed class TestServer : IAsyncLifetime
         public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
             Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
-            Bow => BowProto, Arrows => ArrowsProto,
+            Bow => BowProto, Arrows => ArrowsProto, 70038 => CapeProto,
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,

@@ -169,6 +169,23 @@ public class AggressiveMonsterTests
     }
 
     [Fact]
+    public void RespawnedInPlace_ThenDead_IsNotProtectedAnyMore()
+    {
+        var (world, _, player) = Setup();
+        using var _w = world;
+        player.Die();
+        Run(world, 10_000);
+        player.Respawn(false);
+        player.ReviveProtected.Should().BeTrue();
+
+        player.Die();
+        player.ReviveProtected.Should().BeFalse("his death ends it");
+        Run(world, 10_000);
+        player.Respawn(true);
+        player.ReviveProtected.Should().BeFalse("in town: none");
+    }
+
+    [Fact]
     public void RespawnedInTown_OrWithTheProtectionOff_IsNotProtected()
     {
         var (world, _, player) = Setup();
