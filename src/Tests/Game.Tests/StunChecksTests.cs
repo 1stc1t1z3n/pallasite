@@ -91,10 +91,13 @@ public class StunChecksTests
         player.StartStun(TimeSpan.FromSeconds(5));
         var (x, y) = (player.PositionX, player.PositionY);
 
+        world.Connections[0].Packets = [];
         for (var i = 0; i < 200; i++) player.AcceptClientPosition(x + 40, y).Should().BeFalse();
 
         (player.PositionX, player.PositionY).Should().Be((x, y));
         world.Connections[0].Closed.Should().BeFalse("a step on its way when the stun came is no abuse");
+        world.Connections[0].Packets!.OfType<Pallasite.API.Packets.RemoveCharacter>().Should().ContainSingle(
+            "everybody near is shown him again once for a bunch of steps, not for each");
     }
 
     [Fact]

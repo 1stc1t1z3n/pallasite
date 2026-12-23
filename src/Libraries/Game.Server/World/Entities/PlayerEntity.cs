@@ -1805,6 +1805,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return drained;
     }
 
+    /// <summary>When a step refused by a stun may put him back again</summary>
+    private TimeSpan _nextDisabledPutBack;
+
     /// <summary>
     /// S1-05: checks a position the client reports in <c>CharacterMove</c> (speed, step length, walls and map
     /// limits). False if it was refused: then the character is put back where it was, or the connection is
@@ -1814,8 +1817,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (IsDisabled)
         {
-            // a step that was on its way when the stun came: the place is the server's, as when a step is refused, and it is no abuse
-            PutBack(PositionX, PositionY);
+            // a step that was on its way when the stun came: the place is the server's, as when a step is refused, and it is no abuse.
+            // Told to everybody near, so not for each step of a bunch; the others are dropped
+            if (HitClock >= _nextDisabledPutBack)
+            {
+                _nextDisabledPutBack = HitClock + TimeSpan.FromMilliseconds(500);
+                PutBack(PositionX, PositionY);
+            }
+
             return false;
         }
 
