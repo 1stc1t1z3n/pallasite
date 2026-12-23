@@ -271,7 +271,6 @@ public sealed class ReleaseUpdater
         WriteStaged(Path.Combine(_staging, "manifest.json"), manifestBytes, true);
         WriteStaged(Path.Combine(_staging, "manifest.json.sig"), signature, true);
         var journal = new StringBuilder();
-        foreach (var path in renamedByCase) journal.Append("D\t\t").Append(path).Append('\n');
         foreach (var (staged, path) in moves)
         {
             // the old name goes inside this move, and only while the staged file is still to be moved: finishing the journal again changes nothing
@@ -283,7 +282,8 @@ public sealed class ReleaseUpdater
         var lastSeen = new[] { now, manifest.IssuedAt, state.LastSeen ?? DateTimeOffset.MinValue }.Max();
         journal.Append(CultureInfo.InvariantCulture, $"V\t{manifest.Version}\t{verified.ContentHash}\t{lastSeen:O}\n");
         WriteAtomic(Path.Combine(_state, "pending.txt"), Encoding.UTF8.GetBytes(journal.ToString()));
-        ApplyPending();
+        // the journal was just written whole: if it cannot be read back, something is wrong with the disk, and success would be a lie
+        if (!ApplyPending()) throw new UpdateException(UpdateFailure.DataMismatch, "The journal that was just written cannot be read back");
         return new UpdateResult(manifest.Version, false, _bytes, _requests, moves.Count, deletes.Count + renamedByCase.Count, _chunksDownloaded, _reused);
     }
 
@@ -488,7 +488,8 @@ public sealed class ReleaseUpdater
     // ---- commit ----
 
     /// <summary>Does what the journal says, step by step and in a way that can be done again: after a cut, the next run calls this first</summary>
-    private void ApplyPending()
+    /// <returns>false if the journal was damaged and was dropped (the update begins again on the next run)</returns>
+    private bool ApplyPending()
     {
         var journal = Path.Combine(_state, "pending.txt");
         var records = ReadJournal(journal);
@@ -498,7 +499,7 @@ public sealed class ReleaseUpdater
             // whole or not, and the installed record is unchanged, so beginning again from the record is always right
             File.Delete(journal);
             if (Directory.Exists(_staging)) Directory.Delete(_staging, true);
-            return;
+            return false;
         }
 
         string version = "0", hash = "", seen = "";
@@ -559,6 +560,7 @@ public sealed class ReleaseUpdater
         _options.AfterStep?.Invoke(++steps);
         if (Directory.Exists(_staging)) Directory.Delete(_staging, true);
         _options.AfterStep?.Invoke(++steps);
+        return true;
     }
 
     /// <summary>The records of a journal, or null if it is not exactly what this updater writes: M (staged file, path, optional old name), D, and one V at the end</summary>

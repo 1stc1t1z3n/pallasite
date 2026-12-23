@@ -571,4 +571,41 @@ public sealed class ReleaseUpdaterTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => source.GetAsync("manifest.json", 10_000_000));
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(4));
     }
+
+    private (string Before, string After, string Old, string New) CaseRenamedReleases()
+    {
+        var before = _data.At("case-src1");
+        Directory.CreateDirectory(Path.Combine(before, "Docs"));
+        File.WriteAllText(Path.Combine(before, "Docs", "Readme.txt"), "one");
+        File.WriteAllText(Path.Combine(before, "keep.txt"), "keep");
+        File.WriteAllText(Path.Combine(before, "Gone.txt"), "gone");
+        var after = _data.At("case-src2");
+        Directory.CreateDirectory(Path.Combine(after, "Docs"));
+        File.WriteAllText(Path.Combine(after, "Docs", "README.txt"), "two");
+        File.WriteAllText(Path.Combine(after, "keep.txt"), "keep");
+        var relA = Release(before, "case-rel1", 10, null);
+        return (relA, Release(after, "case-rel2", 11, relA), before, after);
+    }
+
+    [Fact]
+    public async Task AnUpdateWithARenameByCase_CutAtAnySingleStep_IsFinishedByTheNextRun()
+    {
+        var (relA, relB, _, after) = CaseRenamedReleases();
+        await CutAtEveryStepAsync(relA, relB, [relA], after);
+    }
+
+    [Fact]
+    public async Task TheJournal_NeverDeletesAPathThatAMoveOfTheSameJournalNames_WhateverTheCase()
+    {
+        var (relA, relB, _, _) = CaseRenamedReleases();
+        var folder = _data.At("a");
+        await InstallAsync(folder, relA);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Updater(folder, new DirectorySource(relB, relA), Fast(afterStep: n => throw new InvalidOperationException("cut"))).UpdateAsync());
+        var lines = File.ReadAllLines(Path.Combine(folder, ReleaseUpdater.StateFolder, "pending.txt")).Select(l => l.Split('\t')).ToList();
+        var moved = lines.Where(l => l[0] == "M").SelectMany(l => l.Skip(2).Where(x => x.Length > 0)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        moved.Should().NotBeEmpty();
+        lines.Where(l => l[0] == "D").Select(l => l[2]).Should().NotContain(p => moved.Contains(p));
+        lines.Any(l => l[0] == "M" && l.Length > 3 && l[3] == "Docs/Readme.txt").Should().BeTrue("the old name rides on the move of the new one");
+    }
 }
