@@ -1,6 +1,12 @@
 namespace Pallasite.Game.Quest.Files;
 
-internal enum StepKind { Kill, Duel, Deliver, All }
+/// <summary>A text key ending in <c>.{map}</c> has a line for each map and one for the rest</summary>
+internal static class MapKey
+{
+    public const string Suffix = ".{map}";
+}
+
+internal enum StepKind { Kill, Duel, Deliver, All, Talk }
 
 /// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
 internal sealed class StepDef
@@ -42,6 +48,19 @@ internal sealed class StepDef
 
     /// <summary>Items that drop for the player who has this step, while it runs</summary>
     public DropDef[] Drops { get; init; } = [];
+
+    /// <summary>Top-level step that is not the last: what is given and said when the person takes it in (the last step's are the quest's reward)</summary>
+    public ItemDef[] Gives { get; init; } = [];
+
+    public string[][] Pages { get; init; } = [];
+
+    /// <summary>What is said when <see cref="Gives"/> does not fit in the bag, or the player is busy</summary>
+    public string? Full { get; init; }
+
+    public string? Busy { get; init; }
+
+    /// <summary>A text key said after the <see cref="Left"/> line; a key ending in <c>.{map}</c> has a line for each map and one for the rest</summary>
+    public string? Where { get; init; }
 
     /// <summary>What the step is done by: its inner steps for <c>all</c>, itself otherwise</summary>
     public StepDef[] Parts => _parts ??= Kind == StepKind.All ? Steps : [this];

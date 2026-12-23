@@ -68,6 +68,7 @@ internal static class QuestDefinitionChecks
                 if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
             }
 
+            for (var i = 0; i < step.Gives.Length; i++) Reward(step.Gives[i].Item, step.Gives[i].Count, $"{at}/gives/{i}");
             if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
             for (var i = 0; i < step.Drops.Length; i++)
             {

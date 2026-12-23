@@ -233,3 +233,10 @@ one by one, with their E2E tests unchanged (that is the proof), after a saved st
 - The arrow needs no word in the file: the giver while the quest is offered, the `turnIn` person while it runs.
 - A `deliver` step counts handed over plus carried (at most its total); it is done only when handed over.
 - Other fields: `start.flags` (flags set at the start), `reward.serverFlag` (`{empire}` allowed), `reward.notice` (`text`, `with`; once a minute per map).
+
+## M1 as a file: the `talk` step, items given in the middle, a text for each map
+
+- `talk` (top-level): done by the click that takes it in, on the `turnIn` person. It needs `shows` (kind `person`). It has no `turnIn.text`.
+- A top-level step that is not the last may have `gives` (items, with class and path as in a reward), `pages` (said after the hand-in) and `full`/`busy` (said when the bag has no room or the player is busy; needed with `gives`). The last step has none of these: the reward gives and says them.
+- `where` (any top-level step): a text key said after the `left` line. A key ending in `.{map}` (`guard.where.{map}`) is read as `guard.where.<map name>`, and as `guard.where` where the map has no text of its own; only the plain key must exist in the texts. The same key can sit in a page.
+- Not in a file: the "not now" answer of the class quest's first page (the Captain's pages begin the quest), and the lines of a finished quest (a done quest is silent).

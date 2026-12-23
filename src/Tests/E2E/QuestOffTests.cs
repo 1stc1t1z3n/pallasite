@@ -20,31 +20,31 @@ public sealed class QuestOffTests
         var (bot, _) = await server.EnterGameAsync("desligado", "Desligado", ct);
         await using var _ = bot;
         var player = server.Player("Desligado");
-        var npc = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, NewcomerQuest.Captain);
+        var npc = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, FallenStoneQuest.Captain);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == npc.Vid, HeadlessClient.DefaultTimeout, ct);
 
         await bot.SendAsync(new ClickNpc { Vid = npc.Vid }, ct);
         await Task.Delay(500, ct);
 
         Assert.False(bot.TryTake<QuestScript>(null, out var script), "an NPC of a quest that is off says nothing");
-        Assert.Contains(server.Logs, l => l.Contains("Quest sino_01 is off", StringComparison.Ordinal));
+        Assert.Contains(server.Logs, l => l.Contains("Quest sino_05 is off", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task WithoutItsTextsFile_TheQuestIsOffAsync()
     {
-        await using var server = new TestServer { Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard] };
+        await using var server = new TestServer { Npcs = [FallenStoneQuest.Captain] };
         await AssertOffAsync(server, TestContext.Current.CancellationToken);
         // an error, not a line among others: a release without its shipped texts must be noticed
-        Assert.Contains(server.Logs, l => l.StartsWith("Error ", StringComparison.Ordinal) && l.Contains("quests/sino_01.json is missing", StringComparison.Ordinal));
+        Assert.Contains(server.Logs, l => l.StartsWith("Error ", StringComparison.Ordinal) && l.Contains("quests/sino_05.json is missing", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task WithAnNpcThatTheTableDoesNotHave_TheQuestIsOffAsync()
     {
-        await using var server = new TestServer { QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Texts }, Npcs = [NewcomerQuest.Captain] };
+        await using var server = new TestServer { QuestTexts = new Dictionary<string, string> { ["shipped/sino_05.json"] = Texts }, Npcs = [] };
         await AssertOffAsync(server, TestContext.Current.CancellationToken);
-        Assert.Contains(server.Logs, l => l.Contains($"NPC {NewcomerQuest.Guard} is not in", StringComparison.Ordinal));
+        Assert.Contains(server.Logs, l => l.Contains($"NPC {FallenStoneQuest.Captain} is not in", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -52,9 +52,9 @@ public sealed class QuestOffTests
     {
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Texts },
-            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
-            Configuration = new Dictionary<string, string?> { ["Game:Quests:Off:0"] = "sino_01" },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_05.json"] = Texts },
+            Npcs = [FallenStoneQuest.Captain],
+            Configuration = new Dictionary<string, string?> { ["Game:Quests:Off:0"] = "sino_05" },
         };
         await AssertOffAsync(server, TestContext.Current.CancellationToken);
         Assert.Contains(server.Logs, l => l.Contains("Game:Quests:Off", StringComparison.Ordinal));
