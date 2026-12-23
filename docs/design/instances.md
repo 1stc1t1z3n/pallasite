@@ -184,7 +184,7 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 - **As built in DG-05:** `phases[].spawn` and `waves.spawn` are lists of `{monster, x, y, count}` (monster groups come later); `until` is `{"killed":"all"}` (what the phase put at the start),
   `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
   `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
-  death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
+  death (`ICopyRules`, null on every normal map; `"deathLossPercent": 0..100` in the file says how much of the normal loss of experience at a death by a monster the place keeps, 0 none, absent the normal rule); the manager acts at the end of the tick, phases before the clock.
 - **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls give `waves.experiencePercent` of their experience (25 by default; the start warns above 100) and carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
   `experiencePercent` above 100); a floor change closes the dialog, the storage, the trade and the shops as a death does, and shows the player again; a character saved dead who has no deaths left
   does not come back to the copy: his place ends and he logs in at the exit, and one with deaths left stands at the entry alive (the death was counted when he died). What a boss calls, with the

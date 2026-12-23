@@ -37,10 +37,10 @@ internal sealed class ArenaLedger(ArenaOptions options, TimeZoneInfo zone)
         if (_settled.Count > 10_000) _settled.Clear(); // a result reported twice does not come that much later
         if (!_settled.Add(e.Number)) return ArenaPlan.Nothing;
         var day = Day(now);
+        NewDay(day);
         if (!e.Fought) return EarlyLeave(e, info, day);
         if (info.NoPoints) return ArenaPlan.Nothing;
 
-        Forget(day);
         var earlier = 0;
         foreach (var a in info.A.Accounts)
         {
@@ -102,10 +102,16 @@ internal sealed class ArenaLedger(ArenaOptions options, TimeZoneInfo zone)
 
     private static (DateOnly, Guid, Guid) Key(DateOnly day, Guid a, Guid b) => a.CompareTo(b) <= 0 ? (day, a, b) : (day, b, a);
 
-    // yesterday's counts and older go; the limit of a day is of one day
-    private void Forget(DateOnly today)
+    private DateOnly _today;
+
+    // when the day changes, the counts and the leaves of the days before go: the limit of a day is of one day
+    private void NewDay(DateOnly today)
     {
-        if (_met.Count < 64) return;
+        if (today == _today) return;
+        _today = today;
         foreach (var key in _met.Keys.Where(k => k.Day < today).ToList()) _met.Remove(key);
+        foreach (var key in _left.Where(x => x.Value.Day < today).Select(x => x.Key).ToList()) _left.Remove(key);
     }
+
+    internal int Remembered => _met.Count + _left.Count;
 }
