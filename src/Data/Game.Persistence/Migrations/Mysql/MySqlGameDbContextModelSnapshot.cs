@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222220732_AddMarketLimits";
+    public override string LastMigrationId => "20261223085400_AddPlayerHorse";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -990,6 +990,34 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Health")
                     .HasColumnType("bigint");
 
+                b.Property<int>("HorseHealth")
+                    .HasColumnType("int");
+
+                b.Property<byte>("HorseLevel")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<string>("HorseName")
+                    .HasMaxLength(24)
+                    .HasColumnType("varchar(24)");
+
+                b.Property<DateTime?>("HorseNameUntil")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<int>("HorseOutMs")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HorseOutSince")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<int>("HorseStamina")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HorseStaminaAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime?>("HorseTestDay")
+                    .HasColumnType("datetime(6)");
+
                 b.Property<byte>("Ht")
                     .HasColumnType("tinyint unsigned");
 
@@ -1076,6 +1104,10 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                         GrandMasterNextReadTime = 0,
                         HairPart = 0u,
                         Health = 99999L,
+                        HorseHealth = 0,
+                        HorseLevel = (byte)0,
+                        HorseOutMs = 0,
+                        HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
                         Level = (byte)99,
