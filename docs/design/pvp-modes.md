@@ -1,0 +1,94 @@
+# PvP modes
+
+The classic rule of who may hit whom outside a duel. Behind `Game:Pvp:Modes`. When it is off, the game stays as it is
+today: within one kingdom only a duel or a war allows a hit, and every player is sent `PEACEFUL`.
+
+## The five modes (`EPvpMode`)
+
+| Mode | Chosen by | May hit, in the same kingdom |
+|---|---|---|
+| `PEACEFUL` (0) | `/pkmode 0`; the mode at every login | only a duel partner or a marked player |
+| `HOSTILE` (1, revenge) | `/pkmode 1` | outside its own guild: a player with alignment 0 or more may hit a player below 0. A player below 0 may hit one at 0 or more, and is marked for it |
+| `FREE` (2) | `/pkmode 2` | anyone outside its party; marked for it unless it is at 0 or more and the victim is below 0 |
+| `PROTECTED` (3) | the server only (below the level, GMs) | only a duel partner or a marked player |
+| `GUILD` (4) | `/pkmode 4` | like `FREE`, but not its own guild. A player without a guild who asks for it gets `FREE` |
+
+The mode is not saved: each login starts in `PEACEFUL`, or in `PROTECTED` below the level.
+
+## Who may hit whom, in this order
+
+1. Either player stands in a safe zone (`NON_PVP`): no. This holds for wars too.
+2. A match decides alone (as now).
+3. Their guilds are at war: yes, whatever the modes, party or protection.
+4. Either player is `PROTECTED` and stands in a map of its own kingdom: no. This holds for a duel too.
+5. They are of different kingdoms: yes.
+6. They are in one party: no. A duel already being fought stays fightable, as our duels already have it.
+7. The victim is marked: yes.
+8. The attacker's mode, from the table above.
+9. Otherwise, only a duel being fought.
+
+**The mark** is our murderer state bit, `ESpawnStateFlags.HOSTILE_PV_P`, which the client shows as the purple name.
+- It goes on with the first hit that earns it and lasts 30 s from then. Further hits do not renew it; once it lapses, the next such hit sets it again.
+- Death clears it.
+- A marked player may be hit by anyone of the kingdom, and killing one costs nothing.
+
+**Home maps:** each kingdom's own maps (the village maps and the maps beside them) are listed per map in the options. Every other map is neutral.
+
+## Changing the mode
+
+- The client sends `/pkmode n` as a chat command, as the original client writes it.
+- There is no wait and no cost; the original has neither.
+- Refused:
+  - `PROTECTED` (it cannot be asked for);
+  - an unknown number;
+  - any change while below the level.
+- The original lets a protected player type `/pkmode 0` and lose the protection. We refuse it: a gap, not a feature.
+- The new mode goes to the player and to everyone who sees it (`CharacterUpdate.PvpMode`). New viewers get it in `CharacterInfo.PvpMode`.
+
+## Protection of the low levels
+
+Below level 30 (option), and always for GMs, a player is `PROTECTED`.
+- On its own kingdom's maps nobody can hit it, and it can hit nobody, not even in a duel.
+- On neutral or foreign maps a foreign kingdom may hit it. So may a `FREE`/`GUILD`/`HOSTILE` player of its own kingdom, as the modes allow.
+- At level 30 it becomes `PEACEFUL` by itself.
+
+## What a kill costs
+
+- **Alignment (exists in `AlignmentRules`):**
+  - killing a player of one's own kingdom with alignment 0 or more, outside a duel, war or match, costs 20000 (2000 on screen);
+  - one roll in three (one in five for a killer below 0) spares it;
+  - a party near the killer shares the cost.
+  - **Missing:** a marked victim must cost nothing.
+- **Items at death (missing entirely today).** This applies to a player of level 50 or more, killed by a player outside a duel, war or match, any kingdom, with no private shop open. It depends on the victim's alignment:
+
+  | Alignment on screen | Bag: chance, up to n items | Worn: chance, 1 piece |
+  |---|---|---|
+  | 0 or more | nothing | nothing |
+  | 0 to -3999 | 2.5 %, 1 | 5 % |
+  | -4000 to -7999 | 5 %, 2 | 10 % |
+  | -8000 to -11999 | 7.5 %, 4 | 15 % |
+  | -12000 and below | 10 %, 8; with an empty bag every worn piece may go | 20 % |
+
+  How many is rolled between 1 and n.
+  - Items that cannot be traded, or are marked as never dropped by PvP, stay with the victim.
+  - A worn charm item that guards against this saves everything and is itself lost.
+  - What falls lies on the ground for anyone, for the usual ground time.
+
+  I propose this as a separate item after the modes: it moves items and needs its own security review.
+
+## What the places change
+
+| Place | Effect |
+|---|---|
+| Safe zone | no hit between players, wars included |
+| Match | its own rule only; modes, alignment and drops do not apply |
+| Dungeon copy | the same rules as the open world (the original has nothing special); a party cannot hit itself anyway |
+| Guild war | enemies hit each other always (outside safe zones); no alignment, no drops |
+| Duel | always allowed between the two, except under the protection in step 4; no alignment, no drops |
+
+## Cost on the hot path
+
+The check runs on every hit and every target of an area skill.
+- It reads fields of the two players: mode, mark time, alignment, empire, party, guild. There is no allocation.
+- It takes the duel lock only when the modes have said no and the attacker has a duel being fought. A per-player count is kept for that.
+- A fight benchmark is measured before and after.
