@@ -101,13 +101,17 @@ internal static class GcProbe
                 mobs.GlobalSetup();
                 (step, world) = (mobs.MobCrowdAttack_Tick, mobs);
                 break;
-            case "market":
-                var market = new MarketTickBenchmark { Mode = MarketTickBenchmark.Load.Full, Listings = 20_000 };
+            case "market" or "marketoff" or "marketidle" or "marketsearch":
+                var market = new MarketTickBenchmark
+                {
+                    Mode = args[0] switch { "marketoff" => MarketTickBenchmark.Load.Off, "marketidle" => MarketTickBenchmark.Load.Idle, "marketsearch" => MarketTickBenchmark.Load.Search, _ => MarketTickBenchmark.Load.Full },
+                    Listings = 20_000,
+                };
                 market.GlobalSetup();
                 (step, world) = (market.MarketTick, market);
                 break;
             default:
-                Console.WriteLine("gcprobe <crowd|mobcrowd|market> [seconds]");
+                Console.WriteLine("gcprobe <crowd|mobcrowd|market|marketoff|marketidle|marketsearch> [seconds]");
                 return 1;
         }
 
@@ -116,6 +120,7 @@ internal static class GcProbe
         GC.Collect();
         Thread.Sleep(500); // the events of that collection arrive late
         pauses.Clear();
+        var allocated = GC.GetTotalAllocatedBytes();
         var before = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration());
         var times = new double[seconds * 100];
         var next = Stopwatch.GetTimestamp();
@@ -140,7 +145,7 @@ internal static class GcProbe
         Console.WriteLine($"GCPROBE {args[0]} {seconds}s tick us: mean {times.Average():F0} p50 {P(times, .5):F0} p99 {P(times, .99):F0} p99.9 {P(times, .999):F0} max {times[^1]:F0} | " +
                           $"GCs {GC.CollectionCount(0) - before.Item1}/{GC.CollectionCount(1) - before.Item2}/{GC.CollectionCount(2) - before.Item3}, pauses {list.Count} " +
                           $"total {spent.TotalMilliseconds:F0} ms p99 {P([.. list], .99):F1} longest {(list.Count == 0 ? 0 : list[^1]):F1} ms | " +
-                          $"heap {info.HeapSizeBytes / mb:F0} MB committed {info.TotalCommittedBytes / mb:F0} MB workingset {me.WorkingSet64 / mb:F0} MB peak {me.PeakWorkingSet64 / mb:F0} MB private {me.PrivateMemorySize64 / mb:F0} MB");
+                          $"allocated {(GC.GetTotalAllocatedBytes() - allocated) / 1024 / 1024d / seconds:F1} MB/s, heap {info.HeapSizeBytes / mb:F0} MB committed {info.TotalCommittedBytes / mb:F0} MB workingset {me.WorkingSet64 / mb:F0} MB peak {me.PeakWorkingSet64 / mb:F0} MB private {me.PrivateMemorySize64 / mb:F0} MB");
         world.Dispose();
         return 0;
     }

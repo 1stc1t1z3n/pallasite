@@ -119,14 +119,14 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
     }
 
-    /// <summary>Test hook: the thread that starts each sanctions call</summary>
-    internal static Action? SanctionsProbe { get; set; }
+    /// <summary>Test hook of this service: called on the thread that starts each sanctions call</summary>
+    internal Action? SanctionsProbe { get; set; }
 
     /// <summary>
     /// The call runs on the pool with a scope of its own that lives until the call ends, also when the caller gave up waiting
     /// (the caller's scope may be disposed by then).
     /// </summary>
-    private static Task<IReadOnlyList<Guid>> AskSanctionsAsync(Func<IServiceScope> scopes, IReadOnlyCollection<Guid> ask) => Task.Run(async () =>
+    private Task<IReadOnlyList<Guid>> AskSanctionsAsync(Func<IServiceScope> scopes, IReadOnlyCollection<Guid> ask) => Task.Run(async () =>
     {
         SanctionsProbe?.Invoke();
         using var own = scopes();

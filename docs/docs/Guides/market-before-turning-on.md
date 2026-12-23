@@ -44,3 +44,23 @@ account number of the staff member, not a name: an erased staff account leaves i
   honest bargains exist; a price far above or below warns again at the purchase.
 * The warnings (a price far from the usual, the same two accounts trading often) stop nothing: one line per pair and kind in an hour, in
   the log and on the screen of staff who are playing, with the account ids. A person looks.
+
+## The garbage collector on a small machine
+
+The server ships with the runtime's defaults (workstation, concurrent) and nothing sets them for you; the realm chooses on its own machine. With the
+market busy, the collector is what shows in the tick (the database calls are off it). Measured on a machine of 4 cores and 6 GB for the process,
+the whole market busy (20,000 listings, 240 accounts, MySQL) at 100 ticks a second for a minute, one run each, so read the p99 as plus or minus 30 %:
+
+| Setting | Tick p99 | Longest pause | Pauses | Peak working set |
+|---|---|---|---|---|
+| default (workstation, concurrent) | 4.4 ms | 30 ms | 231, 1.2 s | 382 MB |
+| workstation, not concurrent | 1.9 ms | 37 ms | 194, 0.7 s | 391 MB |
+| server, DATAS on | 4.3 ms (p99.9 33 ms) | 26 ms | 34, 0.3 s | 481 MB |
+| server, DATAS off | 1.8 ms | 15.6 ms | 10, 84 ms | 672 MB |
+
+For a machine of 4 cores and 8 GB that also runs the database: `DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0` (DATAS off) and
+`DOTNET_GCHeapCount=2` (hexadecimal; two heaps leave cores to the database; the table above ran with one heap per core, 4, so this value is a recommendation that was not measured). It costs memory (the process holds more) and gains a tick that does not
+stall on the collector. Without a busy market the choice makes no difference: a world of players and monsters allocates almost nothing and the collector
+runs once a minute. Do not raise the size of the youngest generation (`GCgen0size`) or the memory pressure setting: both were worse.
+
+The usual price of an item in the search is up to 5 minutes old (the copy is read light between whole rereads); a purchase asks the database.

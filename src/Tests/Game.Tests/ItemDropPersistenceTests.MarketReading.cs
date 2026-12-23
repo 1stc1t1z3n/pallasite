@@ -240,7 +240,7 @@ public partial class ItemDropPersistenceTests
         using var over = new ManualResetEventSlim();
         using var inSearch = new ManualResetEventSlim();
         using var go = new ManualResetEventSlim();
-        MarketService.SanctionsProbe = () =>
+        _market.SanctionsProbe = () =>
         {
             ranOn.Add(Environment.CurrentManagedThreadId);
             inSearch.Set();
@@ -270,7 +270,7 @@ public partial class ItemDropPersistenceTests
         }
         finally
         {
-            MarketService.SanctionsProbe = null;
+            _market.SanctionsProbe = null;
             go.Set();
             over.Set();
         }
