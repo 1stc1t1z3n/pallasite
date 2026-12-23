@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Finder;
 using Pallasite.Auth.Packets;
 using Pallasite.Core.Packets;
 using Pallasite.Networking;
@@ -265,6 +266,16 @@ public sealed class HeadlessClient : IAsyncDisposable
         await _game.SendAsync(new SelectCharacter { Slot = _slot }, cancellationToken);
         await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOADING, _timeout, cancellationToken);
         await EnterGameAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Shows the server that this client knows the packets of the headers 0xE0 to 0xEF, as the first one of them does: a request of the party finder
+    /// ("my party"); whether the finder is on or off. Needed to be sent what an original client is not (S2-36, the <c>AttackBroadcast</c>).
+    /// </summary>
+    public async Task AnnounceNewerClientAsync(CancellationToken cancellationToken = default)
+    {
+        await Game.SendAsync(new PartyFinderGet { Request = 1, Kind = FinderGetKind.MyParty }, cancellationToken);
+        await SyncAsync(cancellationToken); // the server read it before the sync's chat line
     }
 
     /// <summary>Sends <see cref="EnterGame"/> and waits until the server is in the game phase</summary>
