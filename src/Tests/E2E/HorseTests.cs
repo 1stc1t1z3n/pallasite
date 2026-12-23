@@ -279,4 +279,43 @@ public class HorseTests
         await server.OnTheTickAsync(() => left = p.Map!.Entities.OfType<HorseEntity>().Any());
         left.Should().BeFalse();
     }
+
+    /// <summary>Horse piece 7: the wrong food is refused and kept, the right one is used up and gives one point, the key feeds the next</summary>
+    [Fact]
+    public async Task TheRightFood_GivesOnePoint_TheWrongOneIsRefused_AndTheKeyFeedsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("eater1", "Eater1", ct);
+        await using var _b = bot;
+        var p = (PlayerEntity)server.Player("Eater1");
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(5);
+            p.Player.HorseHealth = 3;
+        });
+        var carrot = await server.GiveItemAsync(p, TestServer.HorseCarrot);
+        var hay = await server.GiveItemAsync(p, TestServer.HorseHay);
+        var hay2 = await server.GiveItemAsync(p, TestServer.HorseHay);
+
+        var refused = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.WrongFood.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = carrot.Window, Position = (ushort)carrot.Position }, ct);
+        await refused;
+        p.Inventory.Items.Should().Contain(i => i.ItemId == TestServer.HorseCarrot);
+        p.Player.HorseHealth.Should().Be(3);
+
+        var ate = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.Fed.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemUse { Window = hay.Window, Position = (ushort)hay.Position }, ct);
+        await ate;
+        p.Player.HorseHealth.Should().Be(4);
+        p.Inventory.Items.Count(i => i.ItemId == TestServer.HorseHay).Should().Be(1);
+
+        var ateAgain = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.Fed.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await bot.ChatAsync("/user_horse_feed", ct);
+        await ateAgain;
+        p.Player.HorseHealth.Should().Be(5);
+        p.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseHay);
+        _ = hay2;
+    }
 }

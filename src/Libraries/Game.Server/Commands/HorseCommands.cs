@@ -18,6 +18,18 @@ public class HorseRideCommand : ICommandHandler
     }
 }
 
+/// <summary>Ctrl+F: feeds the horse with the first food in the bag that suits it</summary>
+[Command("user_horse_feed", "Feed your horse")]
+[CommandNoPermission]
+public class HorseFeedCommand : ICommandHandler
+{
+    public async Task ExecuteAsync(CommandContext context)
+    {
+        if (context.Player is not PlayerEntity player || !player.FeedPace.Allow(player.Time, 20)) return; // 20 a minute
+        if (await player.FeedHorseAsync(null) is { } why) player.SendText(why);
+    }
+}
+
 /// <summary>Staff: gets on his horse from anywhere, without calling it, until the quests give the seal</summary>
 [Command("ride", "Get on your horse without calling it")]
 public class HorseStaffRideCommand : ICommandHandler
