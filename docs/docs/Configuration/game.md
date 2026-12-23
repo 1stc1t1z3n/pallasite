@@ -132,6 +132,17 @@ Section: `Game:Battle`
 |`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
 |`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
 |`MonsterRegenStones`|`bool`|`false`|`false`|`false`|Whether metin stones recover too. The data gives them 1 to 2 %, but the stones are broken in shifts by many groups, so by default the damage stays until they break|
+|`Aggro:RangedHitFactor`|`double`|`1.2`|`false`|`1.2`|Who a monster fights when several hit it: each has a weight, apart from the damage that shares the drops and the experience. A hit adds its damage times its kind's factor; this one is a plain hit with a bow. The factors are finite and above 0. Read at start|
+|`Aggro:MagicFactor`|`double`|`1.2`|`false`|`1.2`|The factor of magic|
+|`Aggro:RangedSkillFactor`|`double`|`1.5`|`false`|`1.5`|The factor of a skill at a distance; every other hit counts 1|
+|`Aggro:TargetFactor`|`double`|`1.2`|`false`|`1.2`|What the present target does counts this many times more|
+|`Aggro:HoldMs`|`int`|`3000`|`false`|`3000`|After a target is set (the same one too), nobody takes the monster for this long. Then another takes it when his weight goes over the highest any of this fight has reached|
+|`Aggro:StepMs`|`int`|`40`|`false`|`40`|The step of a chase (the monster moving after its target, or wanting to with no way to it; standing and fighting nothing falls), on the clock whatever the tick rate: at each one the target's weight falls by its level / `DecayLevelDivisor` + `DecayFlat`, never under 0, and if it fell under the weight of another who is alive and within `SwitchRange`, the heaviest of them takes the monster|
+|`Aggro:DecayLevelDivisor`|`int`|`3`|`false`|`3`|See `StepMs` (above 0)|
+|`Aggro:DecayFlat`|`int`|`1`|`false`|`1`|See `StepMs`|
+|`Aggro:SwitchRange`|`int`|`5000`|`false`|`5000`|See `StepMs`, in game units|
+|`Aggro:LeaderShareDivisor`|`int`|`2`|`false`|`2`|A hit on a group's leader gives each other monster of the group its weight divided by this, which it does not pass on|
+|`Aggro:MemberShareDivisor`|`int`|`3`|`false`|`3`|The same for a hit on another monster of the group|
 |`MonsterSkills:Enabled`|`bool`|`false`|`false`|`true`|The monsters of `MonsterSkills:Monsters` use their skills (`docs/design/monster-skills.md`). Off: no monster uses a skill. Read at start|
 |`MonsterSkills:FallbackWarningSeconds`|`double`|`0.6`|`false`|`0.6`|Seconds between the motion of a skill and its blow when the row has none and the monster's motion file has no blow time|
 |`MonsterSkills:FallbackCooldownSeconds`|`double`|`4`|`false`|`4`|Cooldown when the skill's row in `skilltable.txt` has no formula for it|

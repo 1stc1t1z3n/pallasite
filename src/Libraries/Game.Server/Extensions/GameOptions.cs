@@ -353,6 +353,9 @@ public enum AttackBroadcastMode
 
 public class BattleOptions
 {
+    /// <summary>Who a monster fights when several hit it (<see cref="AggroOptions"/>). Read at start.</summary>
+    public AggroOptions Aggro { get; set; } = new();
+
     /// <summary>
     /// Who is sent the <c>AttackBroadcast</c> (0xDC). <see cref="AttackBroadcastMode.All"/> until a capture of the original client decides (S2-36).
     /// </summary>
@@ -430,6 +433,60 @@ public class BattleOptions
 }
 
 /// <summary>S2-10: the chat flood limits of each player</summary>
+/// <summary>
+/// A monster's weight for each one who fights it, apart from the damage that shares the drops and the experience. A hit
+/// adds its damage times the factor of its kind; what the target does counts <see cref="TargetFactor"/> times more.
+/// After a target is set nobody takes the monster for <see cref="HoldMs"/>; then another takes it when his weight goes
+/// over the highest any of this fight has reached. While the monster goes after its target, the target's weight falls.
+/// </summary>
+public class AggroOptions
+{
+    /// <summary>A plain hit with a bow</summary>
+    public double RangedHitFactor { get; set; } = 1.2;
+
+    /// <summary>Magic, from a skill or a spell</summary>
+    public double MagicFactor { get; set; } = 1.2;
+
+    /// <summary>A skill at a distance</summary>
+    public double RangedSkillFactor { get; set; } = 1.5;
+
+    /// <summary>What the present target adds, on top of its kind</summary>
+    public double TargetFactor { get; set; } = 1.2;
+
+    /// <summary>Milliseconds after a target is set (the same one too) in which nobody takes the monster</summary>
+    public int HoldMs { get; set; } = 3000;
+
+    /// <summary>
+    /// Milliseconds between two steps of a chase (the monster moving after its target), counted on the clock whatever
+    /// the tick rate: 25 a second. Standing and fighting, nothing falls
+    /// </summary>
+    public int StepMs { get; set; } = 40;
+
+    /// <summary>At each step the target's weight falls by its level divided by this, plus <see cref="DecayFlat"/></summary>
+    public int DecayLevelDivisor { get; set; } = 3;
+
+    /// <summary>See <see cref="DecayLevelDivisor"/></summary>
+    public int DecayFlat { get; set; } = 1;
+
+    /// <summary>How near another must be to take a target whose weight fell under his</summary>
+    public int SwitchRange { get; set; } = 5000;
+
+    /// <summary>Of a hit on a group's leader, the others get the weight divided by this</summary>
+    public int LeaderShareDivisor { get; set; } = 2;
+
+    /// <summary>Of a hit on another of a group, the others get the weight divided by this</summary>
+    public int MemberShareDivisor { get; set; } = 3;
+
+    internal bool IsValid => Positive(RangedHitFactor) && Positive(MagicFactor) && Positive(RangedSkillFactor) &&
+                             Positive(TargetFactor) && HoldMs >= 0 && StepMs > 0 && DecayLevelDivisor > 0 && DecayFlat >= 0 && SwitchRange >= 0 &&
+                             LeaderShareDivisor > 0 && MemberShareDivisor > 0;
+
+    private static bool Positive(double factor) => double.IsFinite(factor) && factor > 0;
+
+    /// <summary>A copy of the numbers for a monster, so that a later change of this object cannot reach the tick; the defaults if they are not valid</summary>
+    internal AggroOptions Snapshot() => IsValid ? (AggroOptions)MemberwiseClone() : new AggroOptions();
+}
+
 public class ChatOptions
 {
     /// <summary>

@@ -489,6 +489,24 @@ public sealed class PvpManager
         lock (_lock) return _blocked.Contains(pid);
     }
 
+    /// <summary>
+    /// A client forgets the pair with the entity: whoever is shown again in the round of a match gets the fight on again with each opponent,
+    /// he and the opponent
+    /// </summary>
+    internal void ShowMatchAgain(IPlayerEntity player)
+    {
+        if (_matches?.Of(player.Player.Id) is not { State: MatchState.Round } match) return;
+        var team = match.TeamOf(player.Player.Id);
+        if (team < 0) return;
+        foreach (var id in match.Teams[1 - team])
+        {
+            if (match.Left.Contains(id) || _world.GetPlayerByPid(id) is not { } other) continue;
+            var packet = new Pvp { VidSrc = player.Vid, VidDst = other.Vid, Mode = MODE_FIGHT };
+            player.Connection.Send(packet);
+            other.Connection.Send(packet);
+        }
+    }
+
     internal bool IsFight(uint pidA, uint pidB)
     {
         lock (_lock) return _duels.TryGetValue(Key(pidA, pidB), out var duel) && duel.IsFight;
