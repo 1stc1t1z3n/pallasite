@@ -1,12 +1,14 @@
 # The first hour
 
 Author: `balance-designer`, 23 Dec 2026. State: **proposal**, for `feat/new-character-start` and the first three quests.
-Computed by [first_hour.py](first_hour.py) on a server's own data; nobody played it. **Check on the model:** a naked level 1 against three dogs dies in 9.1 s in it; the trial gave ten.
+Computed by [first_hour.py](first_hour.py) on a server's own data; nobody played it.
+**Changed 24 Dec 2026: monsters hit at the classic's pace** (at least 2 s between two blows at attack speed 100, or the attack motion if longer; section 7), and 171 counts as 101. The first
+version had them hit 1.4 to 1.8 times as often. It gave 9.1 s for a naked level 1 against three dogs, and the trial of that day ten: the model and the server agreed. With the new pace it is 16 s.
 
 **In short**
-1. **With the kit, every class does the ten dogs without dying**, even with no potion if it rests between packs. No class is much worse off; the weakest are the sura and a shaman with a fan.
+1. **With the kit, every class does the ten dogs without dying**, with no potion and no rest. No class is much worse off; the weakest are the sura and a shaman with a fan.
 2. **The shaman's bell (5000) asks for level 10.** She starts with it worn, but if she takes it off she cannot put it back. Give her the fan (7000), her only weapon with no level.
-3. **Half of the "wild dogs" do not count.** Every second pack is of 171, which looks the same and bites harder. The quest should count it too.
+3. **Every second pack of "wild dogs" is of 171**, which looks the same and bites harder. The quest counts it since 23 Dec.
 4. **Level 5 in about 10 minutes.** A limit of rewards for each account (QC-10) is hardly worth having now.
 
 ## 1. One, two and three dogs (101)
@@ -15,37 +17,37 @@ From full life, no point spent, no potion, one dog touched by each swing (the wo
 
 | Class | Level 1: one | two | **three** | Level 2: three | Level 3 | Level 4 | Level 5 |
 |---|---|---|---|---|---|---|---|
-| Warrior (760 life) | 4 s, 8 % | 8 s, 26 % | **13 s, 55 %** | 12 s, 47 % | 10 s, 37 % | 10 s, 33 % | 9 s, 24 % |
-| Ninja (770) | 3 s, 8 % | 7 s, 24 % | **11 s, 48 %** | 9 s, 35 % | 8 s, 27 % | 7 s, 21 % | 6 s, 17 % |
-| Sura (770) | 4 s, 10 % | 9 s, 31 % | **14 s, 64 %** | 12 s, 51 % | 12 s, 43 % | 10 s, 35 % | 10 s, 30 % |
-| Shaman, bell (860) | 4 s, 7 % | 8 s, 24 % | **12 s, 48 %** | 11 s, 39 % | 10 s, 32 % | 9 s, 25 % | 9 s, 22 % |
-| Shaman, fan (860) | 5 s, 9 % | 10 s, 30 % | **16 s, 61 %** | 14 s, 49 % | 13 s, 40 % | 11 s, 33 % | 10 s, 26 % |
+| Warrior (760 life) | 4 s, 5 % | 8 s, 15 % | **13 s, 31 %** | 12 s, 26 % | 10 s, 20 % | 10 s, 18 % | 9 s, 13 % |
+| Ninja (770) | 3 s, 4 % | 7 s, 13 % | **11 s, 26 %** | 9 s, 19 % | 8 s, 15 % | 7 s, 12 % | 6 s, 10 % |
+| Sura (770) | 4 s, 5 % | 9 s, 17 % | **14 s, 36 %** | 12 s, 29 % | 12 s, 24 % | 10 s, 19 % | 10 s, 16 % |
+| Shaman, bell (860) | 4 s, 4 % | 8 s, 13 % | **12 s, 27 %** | 11 s, 21 % | 10 s, 18 % | 9 s, 14 % | 9 s, 12 % |
+| Shaman, fan (860) | 5 s, 5 % | 10 s, 16 % | **16 s, 34 %** | 14 s, 27 % | 13 s, 22 % | 11 s, 19 % | 10 s, 15 % |
 
-- **In potions** (300 life each): three dogs at level 1 cost 1.2 (ninja) to 1.8 (shaman with a fan); at level 5, 0.5 to 0.9. Nobody dies to three from full life.
+- **In potions** (300 life each): three dogs at level 1 cost 0.7 (ninja) to 1.0 (shaman with a fan); at level 5, 0.3 to 0.5. Nobody dies to three from full life.
 - If a swing touches two, three dogs take about 60 % of the time and of the life.
 - Dogs always come in packs of three and all turn on whoever hits one: the columns "one" and "two" are the end of a fight, not a choice.
-- **Three wolves (102) kill every class at level 1**, and nearly always at level 2. At level 3 the warrior, the ninja and a shaman with the bell win with 10 to 20 % of life left; the sura and a shaman with a fan usually die. Wolves do not attack first.
+- **Three wolves (102) still kill at level 1:** always the ninja, the sura and a shaman with a fan; one warrior in four. From level 2 all win, with 10 to 30 % of life left (a shaman with a fan dies one
+  time in seven). Wolves do not attack first.
 
 ## 2. The ten dogs with five potions
 
-| | Only packs of 101: potions used | Packs as the maps draw them, never resting: dead, potions | The same, resting to 80 % of life | Resting, no potion |
-|---|---:|---:|---:|---:|
-| Warrior | 1.9 | 7 %, 4.5 | 0 %, 4.3 | 0 % |
-| Ninja | 0.2 | 0 %, 1.9 | 0 %, 0.8 | 0 % |
-| Sura | 2.9 | **17 %**, 4.8 | 0 %, 4.9 | 0 % |
-| Shaman, bell | 0.4 | 4 %, 2.8 | 0 %, 2.0 | 0 % |
-| Shaman, fan | 2.5 | 8 %, 4.7 | 0 %, 4.7 | 0 % |
+| | Fighting | Deaths, never resting and with no potion |
+|---|---:|---:|
+| Ninja | 62 s | 0 % |
+| Shaman, bell | 69 s | 0 % |
+| Warrior | 70 s | 0 % |
+| Sura | 73 s | 0 % |
+| Shaman, fan | 80 s | 0 % |
 
-- **Yes, it can be done**, in 1 to 1.5 minutes of fighting on 101 alone and 2 to 3 with both kinds. What saves the newcomer is that life fills at each quarter of a level: one time in every two or three dogs at level 1.
-- Resting means standing still: after 10 s without a hit, 15 life and 5 % every 3 s.
-- **Five potions are right.** More would hide the lesson of the quest, to drink when life drops.
+- **Yes, and without needing the potions.** Life never falls under half, where the model drinks: it fills at each quarter of a level, one time in every two or three dogs at level 1.
+- **Keep the five potions.** They are for wolves and for who meets two packs at once. But the lesson "drink when life drops" no longer comes by itself with the dogs: the Guard's words have to carry it.
 
 ## 3. What to change
 
 | Where | Now | Proposed | Why |
 |---|---|---|---|
 | `Game:NewCharacter`, the shaman's kit | 5000 | **7000**, worn | level 10 on the bell. She becomes like the sura, not worse. In the code's `ClassicKit`, so that no server has to know |
-| `NewcomerQuest`, the kills that count | 101 | **101 and 171** | the same dog to the eye; today ten take about twenty |
+| `NewcomerQuest`, the kills that count | 101 | **101 and 171** (done) | the same dog to the eye |
 | The Guard's text in `metin2_map_a1` | "the edge of the field" | say **which side**, or wait for the arrow (QM-07) | there the first packs, 62 m away, are mostly wolves, which kill a level 1; the good place is at 126 m. In the other two villages it is at 74 m |
 
 Leave as they are: armour, no yang, no points, five potions. A helmet or a second armour at the start would take from the second quest what it teaches.
@@ -56,11 +58,11 @@ Leave as they are: armour, no yang, no points, five potions. A helmet or a secon
 |---|---:|
 | Walking, 750 to 880 m in a straight line, half as much again for a newcomer | 4.4 |
 | Seven talks and purchases of 20 s (a guess) | 2.3 |
-| The dogs, both kinds, resting | 2.3 to 3.1 |
-| Two or three more dogs after the rewards | 0.5 |
+| The ten dogs, both kinds | 1.0 to 1.3 |
+| Eleven more dogs after the rewards | 2.0 to 2.2 |
 | **In all, every class** | **about 10** |
 
-- Levels 1 to 4 ask 3,475 experience; the first two rewards are 2,800 of it (**81 %**). If 171 counts, ten dogs are fewer kills, and some ten more are needed: one or two minutes more.
+- Levels 1 to 4 ask 3,475 experience; the first two rewards are 2,800 of it (**81 %**).
 - **The third quest does not help to reach 5: it begins there.** Its 3,000 is exactly one level (5 to 6).
 
 ## 5. The rewards of the whole chain
@@ -93,6 +95,24 @@ The percentages in `quests/chain-01-the-village-bell.md` are now those of our cu
 - **If it is wanted as a guard against making and deleting characters:** yang of each quest to the first **4 characters** of an account, for ever, counting deleted ones; experience, potions and helmet always. Four is what an account holds, so an honest player who fills it loses nothing, and one who starts again loses at most 55,500. Setting: `Game:Quests:YangCharactersPerAccount`, 4, with 0 for no limit.
 - **Priority: from P1 to after the chain is whole.** The movement log already counts the yang by reason; look there first.
 
-## 7. Only a trial can tell
+## 7. The pace of the monsters, and the first thirty levels
+
+**The wait between two blows** is the longer of two times: 2 s scaled by the attack speed (at 100 or more, 200 / speed; under 100, 2 s × (200 − speed) / 100), and the attack motion, which the speed does not
+shorten. So 2 s at 100, 2.8 s at 60, 1.33 s at 150.
+
+Hunting alone, no quests, mean of the four classes, +3 pieces from level 10, the best of three open maps at each level, the loss of experience at death counted. The simulation is not in this repository:
+
+| | Before | Magic blows only | Magic blows and the new pace |
+|---|---:|---:|---:|
+| Hours to level 10 | 0.7 | 0.7 | 0.7 |
+| Hours to level 20 | 3.5 | 3.5 | 3.4 |
+| Hours to level 30 | 13.2 | 13.5 | **12.3** |
+| Hours to level 40 | 37.8 | 39.2 | 36.4 |
+| Deaths on the way to 30 | 3 | 12 | 2 |
+
+- **The magic blows need the pace.** Alone they make a wall from 20 to 25 for the sura and the shaman; together there is none.
+- The first ten levels are the same, and the pace from 10 to 40 moves by less than 10 %: no rate has to change.
+
+## 8. Only a trial can tell
 
 How many dogs a swing really touches, whether newcomers rest or run on, and whether they see the difference between the two dogs by the name alone.
