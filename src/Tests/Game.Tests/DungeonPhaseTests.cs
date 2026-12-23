@@ -727,6 +727,30 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void WhatABossCalls_IsNoKillInTheCountOfTheRun()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 50, "monster": 42, "count": 2 } ] } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick();
+        var boss = run.AliveMonsters.Single(m => m.Proto.Id == 43);
+        boss.Health = boss.Proto.Hp * 40 / 100;
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        Step(run);
+        var called = run.AliveMonsters.Where(m => m.NoLoot).ToList();
+        called.Should().HaveCount(2);
+
+        foreach (var monster in called) monster.Die();
+        Step(run);
+
+        run.Kills.Should().Be(0, "the monsters that the boss called are no kills");
+    }
+
+    [Fact]
     public void APhaseThatCouldNeverEnd_StopsTheStart()
     {
         void Check(string phase)

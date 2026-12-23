@@ -215,7 +215,7 @@ Measured on 22 Dec 2026 with a throwaway test on `TickWorld`, Release, one run o
 
 | Limit | Value | Why |
 |---|---:|---|
-| copies at the same time (`Game:Dungeons:MaxCopies`) | 30 | the target of DG-09; full: a text to the leader |
+| copies at the same time (`Game:Dungeons:MaxCopies`, and `MaxArenaCopies` for the arena, each its own cap) | 30 | the target of DG-09; full: a text to the leader |
 | monsters alive in a copy | 60, plus what stones and thresholds call | the target of DG-09 |
 | copies per character | 1 | |
 | time to come back | 3 min | |

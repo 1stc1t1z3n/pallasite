@@ -450,11 +450,12 @@ public class WorldTests : IAsyncLifetime
     {
         await _world.LoadAsync(TestContext.Current.CancellationToken);
         var options = _services.GetRequiredService<IOptions<GameOptions>>().Value.Dungeons;
-        (options.MaxCopies, options.MaxArenaCopies) = (1, 1);
+        (options.MaxCopies, options.MaxArenaCopies) = (1, 2);
         _world.MakeCopy("test_map").Should().NotBeNull();
         _world.MakeCopy("test_map").Should().BeNull("the dungeons' cap");
 
         _world.MakeCopy("test_map", arena: true).Should().NotBeNull("the arena's own cap, whatever the dungeons hold");
+        _world.MakeCopy("test_map", arena: true).Should().NotBeNull("the second of the arena's two");
         _world.MakeCopy("test_map", arena: true).Should().BeNull("the arena's cap");
         (options.MaxCopies, options.MaxArenaCopies) = (30, 10);
     }
