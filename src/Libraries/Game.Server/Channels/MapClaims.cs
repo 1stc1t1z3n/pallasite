@@ -20,6 +20,8 @@ public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, Ti
     private readonly string _instance = Guid.NewGuid().ToString("N");
     private readonly Dictionary<string, string> _keys = []; // key -> map
     private readonly ConcurrentDictionary<string, byte> _lost = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _pending = []; // key -> map: claims that could not be made because the cache threw
+    private readonly Dictionary<string, (long At, int Count)> _refusals = new(StringComparer.Ordinal);
     private readonly Lock _lock = new();
     private readonly CancellationTokenSource _stop = new();
     private Task? _renewing;
@@ -28,6 +30,32 @@ public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, Ti
     public IReadOnlyCollection<string> Lost => (IReadOnlyCollection<string>)_lost.Keys;
 
     public bool IsLost(string map) => _lost.ContainsKey(map);
+
+    /// <summary>
+    /// A player was refused on a lost map. True when a line should be logged now (the first, then one a minute for each map), with the number
+    /// refused since the last line
+    /// </summary>
+    public bool TryLogRefusal(string map, TimeProvider time, out int count)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        var now = time.GetTimestamp();
+        lock (_lock)
+        {
+            var known = _refusals.TryGetValue(map, out var last);
+            var (at, seen) = last;
+            seen++;
+            if (known && time.GetElapsedTime(at, now) < TimeSpan.FromMinutes(1))
+            {
+                _refusals[map] = (at, seen);
+                count = 0;
+                return false;
+            }
+
+            _refusals[map] = (now, 0);
+            count = seen;
+            return true;
+        }
+    }
 
     /// <summary>Takes the map for this process, or stops the start naming who has it</summary>
     public async Task ClaimAsync(ChannelInfo channel, string map)
@@ -41,8 +69,16 @@ public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, Ti
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // a cache that cannot do it (none is shared, or it is away): the map loads without the claim, which is what the version before did
-            logger.LogWarning(e, "The claim {Key} could not be made: the map {Map} is loaded without it", key, map);
+            // one channel: the map loads without the claim, as the version before did, and the renewal tries again. Several: the cache is what keeps them apart
+            if (channel.All.Count > 1)
+                throw new FatalLoadException($"the cache could not make the claim of the map {map} ({e.Message}), and Game:Channels lists {channel.All.Count} channels: they need it to stay apart");
+            logger.LogWarning(e, "The claim {Key} could not be made: the map {Map} is loaded without it, and it is tried again", key, map);
+            lock (_lock)
+            {
+                _pending[key] = map;
+                _renewing ??= RenewAsync(_stop.Token);
+            }
+
             return;
         }
 
@@ -63,6 +99,42 @@ public sealed class MapClaims(ICacheManager cache, ILogger<MapClaims> logger, Ti
     internal async Task RenewOnceAsync()
     {
         KeyValuePair<string, string>[] claims;
+        KeyValuePair<string, string>[] pending;
+        lock (_lock)
+        {
+            claims = [.. _keys];
+            pending = [.. _pending];
+        }
+
+        foreach (var (key, map) in pending)
+        {
+            try
+            {
+                if (await cache.SetIfAbsentAsync(key, _instance, _ttl))
+                {
+                    lock (_lock)
+                    {
+                        _pending.Remove(key);
+                        _keys[key] = map;
+                    }
+
+                    logger.LogInformation("The claim {Key} is made", key);
+                }
+                else
+                {
+                    lock (_lock)
+                    {
+                        _pending.Remove(key);
+                        _keys[key] = map; // it is held by another: the loop below finds it and the map is lost like any other
+                    }
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogWarning(e, "The claim {Key} is still not possible", key);
+            }
+        }
+
         lock (_lock) claims = [.. _keys];
         foreach (var (key, map) in claims)
         {

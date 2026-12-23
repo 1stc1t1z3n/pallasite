@@ -230,6 +230,8 @@ Each is one PR and changes nothing for a player while `Enabled` is false.
 
 **PF-06. Attempts** (S to M, security-engineer with qa-automation). Needs PF-02; before `Enabled` is true.
 
+**Two limits of the security review of PF-01 must be in `main`, with their tests, before `Enabled` may be true:** one live listing for each account, whatever the character or the party (`AlreadyListed`); and the purge of a full table at most once a second (`PartyFinder.FullPurges`, so a flood of requests against a full table scans it once, not for each request). PF-06 repeats both against 50 accounts and a table kept full.
+
 | Test | Expected |
 |---|---|
 | each packet in each state (dead, trading, in a copy, travelling, character screen); bursts; 50 accounts on one leader | refused, nothing changed |
@@ -247,3 +249,20 @@ Each is one PR and changes nothing for a player while `Enabled` is false.
 **PF-07. Other channels** (M, server-core-engineer). Needs C3 and C4 of the channels. E2E: a listing of channel 2 seen on channel 1 within 10 s, asking refused with the channel to go to, and gone 15 s after channel 2 stops. The tests of PF-06 again on the shared list, and lines written by hand in the cache (too long, another kingdom, no end): left out.
 
 No question is open for the owner.
+
+## PF-02 as built
+
+- Packets in `Packets/Game/Finder` (`Pallasite.API.Packets.Finder`); sizes as in section 6. They have no struct in the original client (no TPacketCG/TPacketGC). `part` and `page` count from 0.
+- `PartyFinderHandler` answers both client packets; `FinderPackets` builds the answers. A connection that never sent one is never sent one (`GameConnection.UsesPartyFinder`); the one thing sent unasked is the `Reply` with request 0 when an ask ended (`FinderHost.AskEnded`).
+- Invalid packets (a kind, target or page that does not exist, and the codes `NotFound`/`NoTarget`/`BadRequest`) count on the abuse counter of the connection: `GameConnection.CountInvalidPacket`, the one a dropped packet feeds (`PacketLimits.DroppedToKick`, `PlayerEntity.AddDroppedPacketAbuse`). `Gone` and the refusals by the rules do not.
+- Header limits of the connection: 0xE8 5 a second, 0xE9 3 a second (`PacketLimitOptions.Headers`).
+- `Act` with kind refuse and number 0 refuses every ask. `Drops` answers with no rows until PF-05.
+
+## PF-02 as built
+
+- Packets in `Packets/Game/Finder` (`Pallasite.API.Packets.Finder`); sizes as in section 6. They have no struct in the original client (no TPacketCG/TPacketGC). `part` and `page` count from 0.
+- `PartyFinderHandler` answers both client packets; `FinderPackets` builds the answers. A connection that never sent one is never sent one (`GameConnection.UsesPartyFinder`); the one thing sent unasked is the `Reply` with request 0 when an ask ended (`FinderHost.AskEnded`).
+- **A refusal is the code only.** `Reply` has no field for a name: the window says which rule failed, never whom (`FinderResult.Name` stays for the logs). Whatever is of the leader is already one answer ("try again later"), and the reasons about a member of the asker's own party need no name for the asker to know.
+- Invalid packets (a kind, target or page that does not exist: `NotFound`, `NoTarget`, `BadRequest`) count on the abuse counter of the connection: `GameConnection.CountInvalidPacket`, the one a dropped packet feeds (`PacketLimits.DroppedToKick`, `PlayerEntity.AddDroppedPacketAbuse`). `Gone` and the refusals by the rules do not. E2E: 120 invalid acts close the connection; 120 clicks on a listing that ended do not.
+- Header limits of the connection: 0xE8 5 a second, 0xE9 3 a second (`PacketLimitOptions.Headers`).
+- `Act` with kind refuse and number 0 refuses every ask. `Drops` answers with no rows until PF-05 connects `PartyFinder.DropsOf`.

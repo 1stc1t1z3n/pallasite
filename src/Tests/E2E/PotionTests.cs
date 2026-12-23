@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
 using Pallasite.Game.World.Entities;
@@ -69,5 +70,33 @@ public sealed class PotionTests(TestServer server) : IClassFixture<TestServer>
         await bot.WaitForAsync<SetTarget>(t => t.TargetVid == player.Vid, HeadlessClient.DefaultTimeout, ct);
 
         player.GetItem(potion.Window, potion.Position).Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData(TestServer.QuickPotion)]
+    [InlineData(TestServer.RedPotion)]
+    [InlineData(TestServer.SpeedPotion)]
+    public async Task Item_InAMatchRound_IsRefusedWithAText_AndIsNotUsedUpAsync(uint itemId)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("arenista" + itemId, "Arenista" + itemId, ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Arenista" + itemId);
+        var registry = server.Services.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>();
+        var match = new Pallasite.Game.Matches.Match(1, [player.Player.Id], [uint.MaxValue]) { State = Pallasite.Game.Matches.MatchState.Round };
+        await server.OnTheTickAsync(() =>
+        {
+            player.Health = 1;
+            registry.Add(match);
+        });
+        await server.GiveItemAsync(player, itemId);
+        var potion = await bot.WaitForAsync<SetItem>(i => i.ItemId == itemId, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == Pallasite.Game.Texts.Match.NoUse.Format(Pallasite.API.Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        player.Health.Should().Be(1);
+        player.GetItem(potion.Window, potion.Position).Should().NotBeNull();
+        registry.Remove(match);
     }
 }
