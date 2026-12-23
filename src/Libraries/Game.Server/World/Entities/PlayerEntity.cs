@@ -2086,6 +2086,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
+        EndReviveProtection(); // dead, also in a match (which keeps the affects): the next restart gives its own
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
@@ -4662,7 +4663,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     internal static bool KeptOnDeath(uint type) =>
-        type is ChatBlockAffect or WarFlagAffect or ReviveInvisibleAffect or >= 500 and < 600;
+        type is ChatBlockAffect or WarFlagAffect or >= 500 and < 600;
 
     /// <summary>Turned into a monster (the polymorph affect): status points do not move then (S2-06)</summary>
     internal bool IsPolymorphed => _activeAffects.Exists(a => a.Type == PolymorphAffect);

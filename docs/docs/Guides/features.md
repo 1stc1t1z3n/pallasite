@@ -58,6 +58,8 @@ and `src/Features/DailyEvent` is a complete example.
 ## Rules
 
 - **Everything runs on the tick.** Return at once: no waiting, no database, no files, no locks.
+- **Never `.Result`, `.Wait()` or `GetAwaiter().GetResult()` on the tick.** Since the tick carries its own synchronization context,
+  such a wait no longer only blocks: it hangs the whole server, because the task it waits for needs the tick to go on.
 - **Do not keep a player.** Keep the id and look the player up (`IWorld.GetPlayerByPid`), or the entity stays in memory
   after the logout.
 - **Do not count on the order** of the features. The answers are made so that it does not matter.

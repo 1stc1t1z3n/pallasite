@@ -2034,7 +2034,7 @@ public class CommandTests : IAsyncLifetime
     [InlineData(210u, false)] // stun
     [InlineData(220u, false)] // polymorph
     [InlineData(1000u, false)] // a quest affect
-    [InlineData(215u, true)] // revive invisibility (never saved)
+    [InlineData(215u, false)] // revive invisibility: his death ends it
     [InlineData(222u, true)] // war flag (never saved)
     [InlineData(223u, true)] // chat block
     [InlineData(500u, true)] // premium
