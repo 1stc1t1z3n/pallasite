@@ -7,7 +7,7 @@ using Pallasite.Networking.Manifest;
 namespace Pallasite.Release;
 
 /// <summary>
-/// Brings an installed folder to the release a signed manifest describes (ADR-008), fetching only what the folder does not already hold.
+/// Brings an installed folder to the release a signed manifest describes (ADR-009), fetching only what the folder does not already hold.
 /// In this order, and any refusal leaves the files as they were:
 /// manifest (signature first, ADR-006) -> index (its hash is in the manifest) -> the chunks that are missing (each checked against its id) ->
 /// every changed file built beside the folder and checked against the manifest -> a journal -> the files moved into place.
