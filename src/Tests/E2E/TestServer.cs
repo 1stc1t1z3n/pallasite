@@ -366,6 +366,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // Single's settings turn the PvP modes on; the tests of the modes turn them on again (PvpModeTests)
+            opts.Pvp.Modes = false;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);

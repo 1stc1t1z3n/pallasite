@@ -12,7 +12,7 @@ sent `PEACEFUL`.
 | `HOSTILE` (1, revenge) | `/pkmode 1` | outside its own guild: a player with alignment 0 or more may hit a player below 0. A player below 0 may hit one at 0 or more, and is marked for it |
 | `FREE` (2) | `/pkmode 2` | anyone outside its party; marked for it unless it is at 0 or more and the victim is below 0 |
 | `PROTECTED` (3) | the server only (below the level) | only a duel partner or a marked player |
-| `GUILD` (4) | `/pkmode 4` | like `FREE`, but not its own guild. A player without a guild who asks for it gets `FREE` |
+| `GUILD` (4) | `/pkmode 4` | like `FREE`, but not its own guild. A player without a guild who asks for it gets `FREE`; one who leaves his guild (or whose guild ends) goes back to `PEACEFUL` |
 
 The mode is not saved: each login (and each warp, which loads the character again) starts in `PEACEFUL`, or in
 `PROTECTED` below the level.
@@ -36,6 +36,11 @@ The mode is not saved: each login (and each warp, which loads the character agai
 - Its end is seen at the player's tick, with no timer of its own: one `CharacterUpdate` to the player and to all who
   see it. Death clears it the same way.
 - A new viewer gets it in the state of `SpawnCharacter`, and the mode in `CharacterInfo.PvpMode`.
+- It goes with the player through a warp, a portal and a relog: its end is kept with the saved affects (a row the
+  client never sees) and the time left is worked out from it at the load. One that ended while he was away is gone. The
+  mode itself starts again in `PEACEFUL`.
+- Killing a marked player gains nothing: no alignment, no item, now or when the items at death come. It only costs
+  nothing.
 - A marked player may be hit by anyone of the kingdom, and killing one costs nothing.
 
 **Home maps:** `Game:Pvp:HomeMaps`, a kingdom per map; the defaults are the village maps and the maps beside them of
@@ -57,7 +62,7 @@ the three kingdoms. A map not listed is neutral. An entry for a map this server 
 Below level 30 (`Game:Pvp:ProtectBelowLevel`) a player is `PROTECTED`.
 - On its own kingdom's maps nobody can hit it and it can hit nobody, a duel apart.
 - On neutral or foreign maps a foreign kingdom may hit it. So may a `FREE`/`GUILD`/`HOSTILE` player of its own kingdom, as the modes allow.
-- At level 30 it becomes `PEACEFUL` by itself.
+- At level 30 it becomes `PEACEFUL` by itself, and the client gets the new mode at once (`CharacterUpdate`).
 
 ## What a kill costs
 

@@ -312,9 +312,9 @@ public sealed class PvpManager
     /// <summary>
     /// Whether one player may hit another: the one place that decides it, for hits, area skills, damage over time and
     /// knockbacks. A match decides alone; a guild at war with the victim's guild always; then the PvP modes
-    /// (<see cref="ModesAllow"/>), or with them off another empire; otherwise only a duel being fought, even for two
-    /// who joined one party after it began. Each hit of a duel keeps it alive. No allocation; the duel lock only when
-    /// the answer depends on a duel
+    /// (<see cref="Judge"/>), or with them off another empire; otherwise only a duel being fought, even for two
+    /// who joined one party after it began. Each hit of a duel keeps it alive. It marks nobody (<see cref="Marks"/>).
+    /// No allocation; the duel lock only when the answer depends on a duel
     /// </summary>
     public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim)
     {
@@ -323,7 +323,7 @@ public sealed class PvpManager
         if (attacker == victim) return false;
         if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
-        if (_modes is { } modes ? ModesAllow(attacker, victim, modes) : attacker.Empire != victim.Empire) return true;
+        if (_modes is { } modes ? Judge(attacker, victim, modes) != Verdict.No : attacker.Empire != victim.Empire) return true;
 
         lock (_lock)
         {
@@ -338,38 +338,52 @@ public sealed class PvpManager
     }
 
     /// <summary>
-    /// The modes of docs/design/pvp-modes.md, after the match and the war: a protected player on a map of its own
-    /// kingdom (either of the two), then another kingdom, one party, a marked victim, and last the attacker's mode. A
-    /// hit the mode allows may mark the attacker. False leaves only a duel
+    /// Whether an accepted hit of <paramref name="attacker"/> on <paramref name="victim"/> marks the attacker: the hit
+    /// was allowed by the attacker's mode, not by a match, a war, another kingdom, a marked victim or a duel. Asked
+    /// once, by <see cref="PlayerEntity.Damage"/>, after the hit was accepted
     /// </summary>
-    private static bool ModesAllow(IPlayerEntity attacker, IPlayerEntity victim, PvpOptions modes)
+    public bool Marks(IPlayerEntity attacker, IPlayerEntity victim)
+    {
+        ArgumentNullException.ThrowIfNull(attacker);
+        ArgumentNullException.ThrowIfNull(victim);
+        if (_modes is not { } modes || attacker == victim || attacker.Empire != victim.Empire) return false;
+        if (Matches.MatchRules.MayHit(_matches, attacker, victim) is not null || _wars?.AreEnemies(attacker, victim) == true) return false;
+        return Judge(attacker, victim, modes) == Verdict.Marks;
+    }
+
+    private enum Verdict : byte
+    {
+        No, // only a duel
+        Yes,
+        Marks, // yes, and the hit marks the attacker
+    }
+
+    /// <summary>
+    /// The modes of docs/design/pvp-modes.md, after the match and the war: a protected player on a map of its own
+    /// kingdom (either of the two), then another kingdom, one party, a marked victim, and last the attacker's mode
+    /// </summary>
+    private static Verdict Judge(IPlayerEntity attacker, IPlayerEntity victim, PvpOptions modes)
     {
         var mode = attacker.PvpMode;
-        if (ProtectedAtHome(attacker, mode, modes) || ProtectedAtHome(victim, victim.PvpMode, modes)) return false;
-        if (attacker.Empire != victim.Empire) return true;
-        if (victim.Party is not null && victim.Party == attacker.Party) return false;
-        if (victim.Marked) return true;
+        if (ProtectedAtHome(attacker, mode, modes) || ProtectedAtHome(victim, victim.PvpMode, modes)) return Verdict.No;
+        if (attacker.Empire != victim.Empire) return Verdict.Yes;
+        if (victim.Party is not null && victim.Party == attacker.Party) return Verdict.No;
+        if (victim.Marked) return Verdict.Yes;
 
         bool good = attacker.Alignment >= 0, victimGood = victim.Alignment >= 0;
         switch (mode)
         {
             case EPvpMode.HOSTILE:
-                if (SameGuild(attacker, victim)) return false;
-                if (!good && victimGood)
-                {
-                    (attacker as PlayerEntity)?.Mark();
-                    return true;
-                }
-
-                return good && !victimGood;
+                if (SameGuild(attacker, victim)) return Verdict.No;
+                if (!good && victimGood) return Verdict.Marks;
+                return good && !victimGood ? Verdict.Yes : Verdict.No;
             case EPvpMode.GUILD when SameGuild(attacker, victim):
-                return false;
+                return Verdict.No;
             case EPvpMode.GUILD:
             case EPvpMode.FREE:
-                if (!good || victimGood) (attacker as PlayerEntity)?.Mark(); // the good hunting the bad is not marked
-                return true;
+                return good && !victimGood ? Verdict.Yes : Verdict.Marks; // the good hunting the bad is not marked
             default:
-                return false;
+                return Verdict.No;
         }
     }
 

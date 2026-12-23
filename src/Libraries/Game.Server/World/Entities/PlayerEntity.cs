@@ -801,6 +801,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return -1;
         }
 
+        // the one place an accepted hit marks its attacker (CanAttack only answers)
+        if (attacker is PlayerEntity marker && _pvp.Marks(marker, this)) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark
@@ -1966,6 +1968,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (version != Volatile.Read(ref _guildRefreshes)) return;
         Guild = found;
         Player.GuildId = Guild?.Id;
+        LeftTheGuildsMode();
         SendGuildInfo();
         this.SendCharacterUpdate();
     }
@@ -2180,6 +2183,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return false;
         }
 
+        var modeBefore = PvpMode;
+
         AddPoint(EPoint.SKILL, level);
         AddPoint(EPoint.SUB_SKILL, level < 10 ? 0 : level - Math.Max((int)Player.Level, 9));
 
@@ -2212,6 +2217,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         RecalculateStatusPoints();
         if (send) this.SendPoints();
+        if (PvpMode != modeBefore) this.SendCharacterUpdate(); // the end of the protection, seen at once
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
         return true;
     }
@@ -4158,6 +4164,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         foreach (var a in saved)
         {
+            if (a.Type == MarkRow)
+            {
+                RestoreMark(a);
+                continue;
+            }
+
             if (a.Type >= PlayerSkills.CooldownRowBase)
             {
                 (Skills as PlayerSkills)?.RestoreCooldown(a.Type - PlayerSkills.CooldownRowBase, a.Duration);
@@ -4211,6 +4223,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
+        AppendMark(rows);
         return rows;
     }
 

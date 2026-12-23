@@ -38,6 +38,35 @@ public sealed class PvpModeTests : IDisposable
 
     public void Dispose() => _world?.Dispose();
 
+    /// <summary>A hit that lands, through the one place that marks: true when it was accepted</summary>
+    private static bool Hit(PlayerEntity attacker, PlayerEntity victim) => victim.Damage(attacker, EDamageType.NORMAL, 1) >= 0;
+
+    [Fact]
+    public void OnlyAnAcceptedHit_Marks_NotTheQuestion()
+    {
+        var (a, b, _) = Start();
+        a.ChoosePvpMode((int)EPvpMode.FREE);
+
+        _pvp.CanAttack(a, b).Should().BeTrue(); // the knockback's check asks this
+        a.CanHurt(b).Should().BeTrue(); // the targets of a skill
+        a.Marked.Should().BeFalse();
+
+        Hit(a, b).Should().BeTrue();
+        a.Marked.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ARefusedHit_DoesNotMark()
+    {
+        var (a, b, _) = Start();
+        a.ChoosePvpMode((int)EPvpMode.FREE);
+        b.Player.Level = 10; // protected at home
+
+        Hit(a, b).Should().BeFalse();
+        a.CanHurt(b).Should().BeFalse();
+        a.Marked.Should().BeFalse();
+    }
+
     [Fact]
     public void Off_TheModesCannotBeChosen_AndOneKingdomHitsOnlyInADuel()
     {
@@ -66,12 +95,12 @@ public sealed class PvpModeTests : IDisposable
         var (a, b, c) = Start();
         a.ChoosePvpMode((int)EPvpMode.FREE).Should().BeTrue();
 
-        _pvp.CanAttack(a, b).Should().BeTrue();
+        Hit(a, b).Should().BeTrue();
 
         a.Marked.Should().BeTrue();
         _world.Connections[1].Packets!.OfType<CharacterUpdate>()
             .Should().Contain(u => u.Vid == a.Vid && u.State == ESpawnStateFlags.HOSTILE_PV_P && u.PvpMode == EPvpMode.FREE);
-        _pvp.CanAttack(c, a).Should().BeTrue(); // c is peaceful
+        Hit(c, a).Should().BeTrue(); // c is peaceful
         c.Marked.Should().BeFalse();
 
         a.Health = 1;
@@ -89,7 +118,7 @@ public sealed class PvpModeTests : IDisposable
         a.ChoosePvpMode((int)EPvpMode.FREE);
         b.AddAlignment(-1000);
 
-        _pvp.CanAttack(a, b).Should().BeTrue();
+        Hit(a, b).Should().BeTrue();
 
         a.Marked.Should().BeFalse();
     }
@@ -116,9 +145,9 @@ public sealed class PvpModeTests : IDisposable
         bad.ChoosePvpMode((int)EPvpMode.HOSTILE);
 
         _pvp.CanAttack(good, other).Should().BeFalse();
-        _pvp.CanAttack(good, bad).Should().BeTrue();
+        Hit(good, bad).Should().BeTrue();
         good.Marked.Should().BeFalse();
-        _pvp.CanAttack(bad, other).Should().BeTrue();
+        Hit(bad, other).Should().BeTrue();
         bad.Marked.Should().BeTrue();
 
         (good.Player.GuildId, other.Player.GuildId) = (7, 7);
@@ -139,6 +168,10 @@ public sealed class PvpModeTests : IDisposable
         a.PvpMode.Should().Be(EPvpMode.GUILD);
         _pvp.CanAttack(a, b).Should().BeFalse();
         _pvp.CanAttack(a, c).Should().BeTrue();
+
+        a.Player.GuildId = null; // left it: peaceful, not free
+        a.PvpMode.Should().Be(EPvpMode.PEACEFUL);
+        _pvp.CanAttack(a, c).Should().BeFalse();
     }
 
     [Fact]
@@ -191,9 +224,9 @@ public sealed class PvpModeTests : IDisposable
     {
         var (a, b, _) = Start();
         a.ChoosePvpMode((int)EPvpMode.FREE);
-        _pvp.CanAttack(a, b);
+        Hit(a, b);
         _world.Tick(20_000);
-        _pvp.CanAttack(a, b); // 20 s later: the mark runs from the first hit
+        Hit(a, b); // 20 s later: the mark runs from the first hit
         _world.Connections[1].Packets!.Clear();
 
         _world.Tick(10_500);
@@ -208,7 +241,7 @@ public sealed class PvpModeTests : IDisposable
     {
         var (a, b, _) = Start();
         a.ChoosePvpMode((int)EPvpMode.FREE);
-        _pvp.CanAttack(a, b);
+        Hit(a, b);
         var connection = _world.Connections[2];
         connection.Packets!.Clear();
 
