@@ -20,6 +20,9 @@ namespace Pallasite.Game.World;
 internal interface IOnlyCopied
 {
     bool IsOnlyCopied(string mapName);
+
+    /// <summary>Where who is found on such a map goes (a login at a saved position there), as a map and the point of it, in map units (x100 is the world): the exit of the dungeon; null: none</summary>
+    (string Map, int X, int Y)? ExitOf(string mapName) => null;
 }
 
 /// <summary>

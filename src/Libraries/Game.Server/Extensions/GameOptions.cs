@@ -281,8 +281,26 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
+/// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
+public enum AttackBroadcastMode
+{
+    /// <summary>Every player in view, as before: an original client closes on it</summary>
+    All,
+
+    /// <summary>Only a connection that showed it knows the packets of this server: it sent one of the headers 0xE0 to 0xEF</summary>
+    NewerClients,
+
+    /// <summary>Nobody</summary>
+    Off,
+}
+
 public class BattleOptions
 {
+    /// <summary>
+    /// Who is sent the <c>AttackBroadcast</c> (0xDC). <see cref="AttackBroadcastMode.All"/> until a capture of the original client decides (S2-36).
+    /// </summary>
+    public AttackBroadcastMode AttackBroadcast { get; set; } = AttackBroadcastMode.All;
+
     /// <summary>
     /// Monsters recover life by their data (<c>RegenDelay</c> seconds, <c>RegenPercentage</c> of the life) once they were not hit, nor
     /// hit anyone, for <see cref="MonsterRegenIdleSeconds"/>. Off: nothing recovers, as before. Read at start.
