@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Core.Persistence;
 using Game.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,6 +10,7 @@ using NSubstitute;
 using Pallasite;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.Persistence.Extensions;
 using Pallasite.Tests;
 
@@ -23,6 +25,7 @@ namespace Game.Tests;
 public class ServerFlagsTests(TestDatabases databases) : IAsyncLifetime
 {
     private ServiceProvider _services = null!;
+    private readonly WriteFailures _writeFailures = new();
     private WriteBehindQueue _queue = null!;
 
     public async ValueTask InitializeAsync()
@@ -39,10 +42,12 @@ public class ServerFlagsTests(TestDatabases databases) : IAsyncLifetime
                 opts.ConnectionString = connectionString;
                 opts.Provider = provider;
             })
+            .AddSingleton<IInterceptor>(_writeFailures)
             .BuildServiceProvider();
         _queue = _services.GetRequiredService<WriteBehindQueue>();
         await using var scope = _services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<GameDbContext>().Database.MigrateAsync(TestContext.Current.CancellationToken);
+        _queue.RetryBaseDelay = TimeSpan.FromMilliseconds(1);
     }
 
     public async ValueTask DisposeAsync()
@@ -89,5 +94,85 @@ public class ServerFlagsTests(TestDatabases databases) : IAsyncLifetime
         (await SavedAsync("e")).Should().Be(-8);
         _queue.SetFlag("e", 0);
         (await SavedAsync("e")).Should().Be(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AValueStopsAtTheBound_InMemoryAndInTheDatabase_BothWaysAsync(DatabaseProvider provider)
+    {
+        const long max = GameFlag.MaxValue;
+        var flags = new ServerFlags(_services.GetRequiredService<IServiceScopeFactory>(), _queue);
+        flags.Set("big", max - 1);
+        flags.Add("big", max).Should().Be(max);
+        flags.Add("big", max).Should().Be(max);
+        (await SavedAsync("big")).Should().Be(max);
+        flags.Add("big", -1).Should().Be(max - 1);
+        (await SavedAsync("big")).Should().Be(max - 1);
+
+        _queue.AddFlag("low", -max);
+        _queue.AddFlag("low", -max);
+        (await SavedAsync("low")).Should().Be(-max);
+        _queue.AddFlag("low", 1);
+        (await SavedAsync("low")).Should().Be(1 - max);
+        _queue.AddFlag("fresh", max); // no row yet, and added twice in the batch: the sum stops too
+        _queue.AddFlag("fresh", max);
+        (await SavedAsync("fresh")).Should().Be(max);
+
+        var outside = () => flags.Set("big", max + 1);
+        outside.Should().Throw<ArgumentOutOfRangeException>();
+        var wrong = () => _queue.AddFlag("x", long.MinValue);
+        wrong.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Theory]
+    [InlineData("Bell")]
+    [InlineData("sino tocado")]
+    [InlineData("")]
+    [InlineData("sino.tocado")]
+    [InlineData("sino_tocado_ç")]
+    public void ANameThatIsNotLowerCaseLettersDigitsUnderscoreAndDash_IsRefusedWhereItIsMade(string name)
+    {
+        var add = () => _queue.AddFlag(name, 1);
+        add.Should().Throw<ArgumentException>();
+        var set = () => new ServerFlags(_services.GetRequiredService<IServiceScopeFactory>()).Set(name, 1);
+        set.Should().Throw<ArgumentException>();
+        GameFlag.IsValidName("sino_tocado-1").Should().BeTrue();
+        GameFlag.IsValidName(new string('a', 65)).Should().BeFalse();
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ABatchThatFailsBeforeItsCommit_IsWrittenAgain_AndTheSumIsExactAsync(DatabaseProvider provider)
+    {
+        _queue.AddFlag("again", 3);
+        await SavedAsync("again");
+        var refused = 0;
+        var update = WriteFailures.Matches("UPDATE", "GameFlags");
+        _writeFailures.When(command => update(command) && Interlocked.Increment(ref refused) <= 2); // the first two tries fail, the third runs
+        for (var i = 0; i < 4; i++) _queue.AddFlag("again", 1);
+        (await SavedAsync("again")).Should().Be(7);
+        _writeFailures.Stop();
+        refused.Should().BeGreaterThan(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task WritersThatAddToANameWithNoRowYet_MeetOnTheKey_AndTheSumIsExactAsync(DatabaseProvider provider)
+    {
+        var queues = Enumerable.Range(0, 6).Select(_ => new WriteBehindQueue(_services.GetRequiredService<IServiceScopeFactory>(),
+            _services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<WriteBehindQueue>>()) { RetryBaseDelay = TimeSpan.FromMilliseconds(1) }).ToList();
+        try
+        {
+            await Task.WhenAll(queues.Select(q => Task.Run(() =>
+            {
+                for (var i = 0; i < 5; i++) q.AddFlag("meet", 1);
+                return q.FlushAsync();
+            }, TestContext.Current.CancellationToken)));
+            (await SavedAsync("meet")).Should().Be(30);
+        }
+        finally
+        {
+            foreach (var q in queues) q.Dispose();
+        }
     }
 }

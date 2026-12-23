@@ -461,19 +461,21 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <summary>
     /// Adds <paramref name="delta"/> to a flag of the server (QM-09), in the database: the write is one update that adds, so the
     /// sum of the additions is what is saved, however they are batched, and another core that adds meanwhile loses nothing. A
-    /// later <see cref="SetFlag"/> of the same batch replaces what was added before it. No I/O: safe in the tick, and inside
+    /// later <see cref="SetFlag"/> of the same batch replaces what was added before it. The value stops at <see cref="GameFlag.MaxValue"/>
+    /// either way. If the outcome of a commit is not known (the connection dropped while it ran), the batch is written again and the addition
+    /// may count twice: a flag is a count for the story, not money. No I/O: safe in the tick, and inside
     /// <see cref="BeginUnit"/> it joins the unit.
     /// </summary>
     public void AddFlag(string name, long delta)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        GameFlag.Check(name, delta);
         Enqueue(new Op(default, null, null, null, null, new FlagOp(name, delta, false)));
     }
 
     /// <summary>Sets a flag of the server to <paramref name="value"/> (a GM's command). Same rules as <see cref="AddFlag"/></summary>
     public void SetFlag(string name, long value)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        GameFlag.Check(name, value);
         Enqueue(new Op(default, null, null, null, null, new FlagOp(name, value, true)));
     }
 
@@ -1370,7 +1372,8 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 var rows = flag.Set
                     ? await db.GameFlags.Where(x => x.Name == flag.Name).ExecuteUpdateAsync(x => x.SetProperty(p => p.Value, flag.Value), token)
-                    : await db.GameFlags.Where(x => x.Name == flag.Name).ExecuteUpdateAsync(x => x.SetProperty(p => p.Value, p => p.Value + flag.Value), token);
+                    : await db.GameFlags.Where(x => x.Name == flag.Name).ExecuteUpdateAsync(x => x.SetProperty(p => p.Value,
+                        p => p.Value + flag.Value > GameFlag.MaxValue ? GameFlag.MaxValue : p.Value + flag.Value < -GameFlag.MaxValue ? -GameFlag.MaxValue : p.Value + flag.Value), token);
                 if (rows == 0)
                 {
 #pragma warning disable VSTHRD103 // use async overload - no because efcore
@@ -1804,7 +1807,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 // no character wrote it: nothing to check against a session
                 Flags[flag.Name] = Flags.TryGetValue(flag.Name, out var before) && !flag.Set
-                    ? before with { Value = before.Value + flag.Value }
+                    ? before with { Value = Math.Clamp(before.Value + flag.Value, -GameFlag.MaxValue, GameFlag.MaxValue) }
                     : flag;
             }
             else if (op.Row is StorageItemOp storage)

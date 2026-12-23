@@ -148,8 +148,12 @@ public static partial class Texts
             "The player would have 2,000,000,000 yang or more: not changed.");
 
         public static readonly Text FlagName = new("gm.flag-name",
-            "Usa: /eventflag <nome> [valor] (o nome tem até 64 caracteres).",
-            "Use: /eventflag <name> [value] (the name has up to 64 characters).");
+            "Usa: /eventflag <nome> [valor]. Nome: minúsculas, números, _ e -, até 64.",
+            "Use: /eventflag <name> [value]. Name: lower case, digits, _ and -, up to 64.");
+
+        public static readonly Text FlagRange = new("gm.flag-range",
+            "O valor fica entre -10^15 e 10^15.",
+            "The value stays between -10^15 and 10^15.");
 
         public static readonly Text FlagValue = new("gm.flag-value",
             "{0} = {1}",
