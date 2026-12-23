@@ -14,6 +14,9 @@ internal sealed class StepDef
     /// <summary>Top-level steps: the name (in <see cref="QuestDefinition.Npcs"/>) of the NPC that takes the step in</summary>
     public string? TurnIn { get; init; }
 
+    /// <summary>The line of the quest panel when the step is done: go back to the person who takes it in</summary>
+    public string? Back { get; init; }
+
     public uint[] Monsters { get; init; } = [];
     public int Count { get; init; } = 1;
     public bool Called { get; init; }

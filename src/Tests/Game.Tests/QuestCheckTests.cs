@@ -16,13 +16,13 @@ public sealed class QuestCheckTests : IDisposable
     private static string Definition(string id, string after = "", int yang = 100, string extra = "") => $$"""
         { "format": 1, "id": "{{id}}", "npcs": { "boss": 20355 },
           "start": { "npc": "boss", "level": { "min": 5, "tooLow": "low" }{{after}}, "pages": [["hello"]] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
             "steps": [{ "id": "wolves", "kind": "kill", "monsters": [106], "count": 3, "left": "left", "shows": { "text": "w.step", "kind": "monster" } }] }],
           "reward": { "yang": {{yang}}, "full": "full", "busy": "busy"{{extra}} } }
         """;
 
     private const string Texts = """
-        { "low": { "pt": "Volta com nível 5.", "en": "Come back at level 5." }, "hello": { "pt": "Olá.", "en": "Hello." },
+        { "low": { "pt": "Volta com nível 5.", "en": "Come back at level 5." }, "hello": { "pt": "Olá.", "en": "Hello." }, "back": { "pt": "Volta.", "en": "Back." },
           "left": { "pt": "Faltam {0}.", "en": "{0} to go." }, "w.step": { "pt": "Lobos", "en": "Wolves" },
           "full": { "pt": "Sem espaço.", "en": "No room." }, "busy": { "pt": "Tenta já.", "en": "Try now." } }
         """;

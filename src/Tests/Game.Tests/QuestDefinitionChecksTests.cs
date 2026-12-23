@@ -26,7 +26,7 @@ public sealed class QuestDefinitionChecksTests
     private static string Definition(string reward, string drops = "") => $$"""
         { "format": 1, "id": "q_one", "npcs": { "boss": 20355 },
           "start": { "npc": "boss", "pages": [["a"]] },
-          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "turnIn": { "npc": "boss" }{{drops}} }],
+          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" }{{drops}} }],
           "reward": { {{reward}}, "full": "full", "busy": "busy" } }
         """;
 

@@ -11,7 +11,7 @@
   },
   "steps": [
     {
-      "id": "hunt", "kind": "kill", "flag": "wolves", "count": 15, "monsters": [107], "turnIn": { "npc": "captain" }, "left": "captain.left",
+      "id": "hunt", "kind": "kill", "flag": "wolves", "count": 15, "monsters": [107], "turnIn": { "npc": "captain", "text": "captain.back" }, "left": "captain.left",
       "shows": { "text": "wolves.step", "kind": "monster" }
     }
   ],

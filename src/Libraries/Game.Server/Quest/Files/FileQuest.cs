@@ -46,6 +46,19 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     internal void OnGive(string npc, Func<IPlayerEntity, ItemInstance, byte, Task> callback, Func<IPlayerEntity, ItemInstance, byte, bool> condition) =>
         RegisterNpcGiveEvent(npc, definition.Npcs[npc], callback, condition);
 
+    /// <summary>
+    /// The arrow, with no word in the file: over the giver while the quest is offered to this player, over the person who takes the step in while it runs (the way back is the last
+    /// line of the panel), so a running quest always has a step to show and a person to go to
+    /// </summary>
+    protected override uint? ArrowNpc
+    {
+        get
+        {
+            if (State.Name.Length == 0) return definition.Start.Npcs.FirstOrDefault(Answers) is { } giver ? definition.Npcs[giver] : null;
+            return Active is { TurnIn: { } name } ? definition.Npcs[name] : null;
+        }
+    }
+
     private StepDef? Active => definition.StepNamed(State.Name);
 
     private bool BeginsHere => State.Name.Length == 0 && definition.Start.After.All(QuestDone);
@@ -74,7 +87,14 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             {
                 if (part.Shows is not { } shows) continue;
                 shown ??= new List<QuestStep>(step.Parts.Length);
-                shown.Add(new QuestStep(shows.Kind, shows.Text, Done(part), shows.Total > 0 ? shows.Total : Total(part)));
+                shown.Add(new QuestStep(shows.Kind, shows.Text, Shown(part), shows.Total > 0 ? shows.Total : Total(part)));
+            }
+
+            // all of it done: the last line is the way back to the person who takes the step in
+            if (step.Back is { } back && Finished(step))
+            {
+                shown ??= new List<QuestStep>(1);
+                shown.Add(new QuestStep(QuestStepKind.Person, back, 0, 1));
             }
 
             return shown;
@@ -84,6 +104,11 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     private static bool Counts(StepDef part) => StepKinds.Of(part.Kind).Counts;
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
+
+    /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
+    private int Shown(StepDef part) => part.Kind == StepKind.Deliver
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count))
+        : Done(part);
 
     private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
 

@@ -168,7 +168,7 @@ internal static partial class QuestDefinitionReader
             var o = new Obj(this, root, "");
             if (o.Int("format", 1, 1, true) is null) { /* reported */ }
             var id = o.Str("id", true);
-            if (id is not null && !QuestId().IsMatch(id)) Error("/id", "bad_value", "The id is lower case letters, digits and _, up to 32, and does not begin with _ (those belong to the server).");
+            if (id is not null && (!QuestId().IsMatch(id) || Pallasite.API.Core.Models.QuestState.IsServerOwn(id))) Error("/id", "bad_value", "The id is lower case letters, digits and _, up to 32, and does not begin with _ (those belong to the server).");
             var expected = fileName.EndsWith(".quest.json", StringComparison.Ordinal) ? fileName[..^".quest.json".Length] : fileName;
             if (id is not null && id != expected) Error("/id", "bad_value", $"The id '{id}' must be the name of the file ('{expected}').");
             var enabled = o.Flag("enabled", true);
@@ -333,12 +333,16 @@ internal static partial class QuestDefinitionReader
 
             var shows = Shows(o.Object("shows"));
             var turnIn = o.Object("turnIn");
-            string? npc = null;
+            string? npc = null, back = null;
             if (turnIn is not null)
             {
                 npc = NpcName(turnIn.Str("npc", true), $"{turnIn.Pointer}/npc");
+                back = TextKey(turnIn.Str("text", !string.Equals(kindName, "deliver", StringComparison.Ordinal)), $"{turnIn.Pointer}/text"); // the line of the panel when the step is done: go back to him
                 turnIn.End();
             }
+
+            // a running quest always has a step to show and a person to go to: every step that counts something has its line, and every step its way back
+            if (!string.Equals(kindName, "all", StringComparison.Ordinal) && shows is null) Error(pointer, "missing_field", "A step needs 'shows': the line of the quest panel while it runs.");
 
             if (top && turnIn is null) Error(pointer, "missing_field", "A top-level step needs 'turnIn'.");
             if (!top && turnIn is not null) Error($"{pointer}/turnIn", "unknown_field", "Only a top-level step has 'turnIn'.");
@@ -357,7 +361,7 @@ internal static partial class QuestDefinitionReader
                     var called = o.Flag("called", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -366,7 +370,7 @@ internal static partial class QuestDefinitionReader
                     var other = o.Flag("otherAccount", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -376,7 +380,7 @@ internal static partial class QuestDefinitionReader
                     var wanted = o.Int("count", 1, 1000, true) ?? 1;
                     if (usable && receiver is not null)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
+                        result = new StepDef { Id = id!, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
                     }
 
                     break;
@@ -396,7 +400,7 @@ internal static partial class QuestDefinitionReader
 
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Steps = [.. inner], Drops = drops };
+                        result = new StepDef { Id = id!, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Steps = [.. inner], Drops = drops };
                     }
 
                     break;

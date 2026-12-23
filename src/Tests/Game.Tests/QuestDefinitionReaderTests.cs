@@ -11,7 +11,7 @@ public class QuestDefinitionReaderTests
     private const string Good = """
         { "format": 1, "id": "q_one", "npcs": { "boss": 20355 },
           "start": { "npc": "boss", "level": { "min": 5, "tooLow": "low" }, "pages": [["a", "b"], "c"] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
             "steps": [{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }] }],
           "reward": { "xp": { "amount": 100 }, "yang": 50, "items": [{ "item": 70038, "count": 5 }], "full": "full", "busy": "busy" } }
         """;
@@ -114,7 +114,7 @@ public class QuestDefinitionReaderTests
 
     private const string Gather = """
         { "format": 1, "id": "q_two", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 6 } },
-          "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" },
+          "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" },
             "drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }] }],
           "reward": { "items": [{ "item": 1001, "classes": ["ninja"], "paths": ["a", "none"] }, { "item": 20, "classes": ["warrior", "sura"] }], "full": "f", "busy": "b" } }
         """;
@@ -166,5 +166,16 @@ public class QuestDefinitionReaderTests
         var (_, faults) = Read(Good.Replace("\"start\": {", "\"start\": { " + flags, StringComparison.Ordinal));
 
         faults.Should().Contain(f => f.Code == code);
+    }
+
+    [Theory]
+    [InlineData(", \"shows\": { \"text\": \"w.step\", \"kind\": \"monster\" } }]", " }]")] // a step that shows nothing
+    [InlineData("\"turnIn\": { \"npc\": \"boss\", \"text\": \"back\" }", "\"turnIn\": { \"npc\": \"boss\" }")] // no way back to the person
+    public void ARunningQuestAlwaysHasAStepToShowAndAWayBack_OtherwiseItIsAFault(string from, string to)
+    {
+        var (d, faults) = Read(Good.Replace(from, to, StringComparison.Ordinal));
+
+        d.Should().BeNull();
+        faults.Should().Contain(x => x.Code == "missing_field");
     }
 }

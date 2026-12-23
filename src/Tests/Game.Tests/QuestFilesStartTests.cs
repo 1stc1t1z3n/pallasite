@@ -20,7 +20,7 @@ public sealed class QuestFilesStartTests : IDisposable
 
     private const string Good = """
         { "format": 1, "id": "q_one", "npcs": { "boss": 20355 }, "start": { "npc": "boss", "pages": [["a"]] },
-          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "turnIn": { "npc": "boss" } }] }
+          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" } }] }
         """;
 
     private async Task LoadAsync(string shipped, string? realm = null)
