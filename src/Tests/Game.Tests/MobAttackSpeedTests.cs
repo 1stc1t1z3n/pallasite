@@ -173,6 +173,19 @@ public class MobAttackSpeedTests
         Hits(world, mob, seen, 100).Should().BeGreaterThan(0, "no new wait of 2 s after arriving");
     }
 
+    /// <summary>A stunned monster does not run, but the wait does: a stun longer than the wait, then a blow at once</summary>
+    [Fact]
+    public void TheWaitRunsInAStun_SoItHitsAtOnceAfterIt()
+    {
+        var (world, mob, seen) = Fight(new Animation(0.5f, 0, 0, 0), 100, floorMs: 2000);
+        using var _w = world;
+        Hits(world, mob, seen, 10).Should().Be(1, "the first at once");
+
+        mob.StartStun(TimeSpan.FromSeconds(3));
+        Hits(world, mob, seen, 2900).Should().Be(0, "stunned");
+        Hits(world, mob, seen, 200).Should().Be(1, "the 2 s were up during the stun: a blow at once when it ends");
+    }
+
     [Fact]
     public void WithTheFloorAtZero_OnlyTheMotionCounts()
     {

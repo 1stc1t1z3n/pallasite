@@ -32,7 +32,8 @@ public class SimpleBehaviour : IBehaviour
     private int _spawnX;
     private int _spawnY;
 
-    private TimeSpan _attackCooldown;
+    // when the next normal blow may land, on the world's clock: the wait runs by it, in a stun, on the way and with no target
+    private TimeSpan _nextBlowAt;
     private int _lastAttackX;
     private int _lastAttackY;
     private ServerTimestamp? _lastAttackTime;
@@ -319,8 +320,6 @@ public class SimpleBehaviour : IBehaviour
             // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             if (Target is not null)
             {
-                // the wait between two blows runs by the clock from the last one, also while the monster walks (the first blow on arriving is at once)
-                _attackCooldown -= ctx.Delta;
                 if (_entity.State == EEntityState.MOVING)
                 {
                     Chase(ctx);
@@ -344,17 +343,18 @@ public class SimpleBehaviour : IBehaviour
                     else if (_entity is MonsterEntity { Skills: { } skill } && skill.TryStart(ctx))
                     {
                         // a skill is cast or being cast: the next normal hit waits a whole interval after it
-                        _attackCooldown = ((MonsterEntity)_entity).AttackInterval;
+                        _nextBlowAt = ctx.TotalElapsed + ((MonsterEntity)_entity).AttackInterval;
                     }
                     else
                     {
-                        if (_attackCooldown <= TimeSpan.Zero)
+                        var now = ctx.TotalElapsed;
+                        if (_nextBlowAt <= now)
                         {
                             Attack(Target, ctx);
                             var interval = (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
                             // a late tick keeps the pace; a stall longer than a whole interval gives one hit, not a burst
-                            _attackCooldown += interval;
-                            if (_attackCooldown <= TimeSpan.Zero) _attackCooldown = interval;
+                            _nextBlowAt += interval;
+                            if (_nextBlowAt <= now) _nextBlowAt = now + interval;
                         }
                     }
                 }

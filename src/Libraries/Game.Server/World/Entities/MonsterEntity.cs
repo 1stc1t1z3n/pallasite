@@ -60,15 +60,18 @@ public sealed class MonsterEntity : Entity
     /// The time between two of its hits: its attack motion played at its attack speed, as the client plays it
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
-    internal TimeSpan AttackInterval
+    internal TimeSpan AttackInterval =>
+        IntervalOf(_battle?.MobAttackSpeed ?? true, _battle?.MinAttackIntervalMs ?? 0, _attackSpeed, _attackInterval, _motionSeconds);
+
+    /// <summary>
+    /// The one function of the time between two blows, for the server and for the wiki export: the default with <c>MobAttackSpeed</c> off, the motion's
+    /// own pace (<paramref name="motionPace"/>, from <see cref="AttackIntervalOf"/>) with the floor at 0 or no speed, else <see cref="ClassicInterval"/>
+    /// </summary>
+    internal static TimeSpan IntervalOf(bool mobAttackSpeed, int floorMs, int attackSpeed, TimeSpan motionPace, double motionSeconds)
     {
-        get
-        {
-            if (_battle is { MobAttackSpeed: false }) return DefaultAttackInterval;
-            var floorMs = _battle?.MinAttackIntervalMs ?? 0;
-            if (floorMs <= 0 || _attackSpeed == 0) return _attackInterval; // the motion's pace alone, as before the classic's floor
-            return ClassicInterval(floorMs, _attackSpeed, _motionSeconds);
-        }
+        if (!mobAttackSpeed) return DefaultAttackInterval;
+        if (floorMs <= 0 || attackSpeed == 0) return motionPace;
+        return ClassicInterval(floorMs, attackSpeed, motionSeconds);
     }
 
     private readonly int _attackSpeed;
