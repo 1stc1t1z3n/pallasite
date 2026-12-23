@@ -1242,6 +1242,10 @@ public class QuestOptions
     /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
     public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
 
+    public static string LettersError => "Game:Quests: LetterClicksPerMinute and LetterInfosPerMinute are 1 or more";
+
+    public bool LettersAreValid => LetterClicksPerMinute >= 1 && LetterInfosPerMinute >= 1;
+
     /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
     public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
 }

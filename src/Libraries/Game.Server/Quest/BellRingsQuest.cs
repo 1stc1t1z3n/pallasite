@@ -71,7 +71,9 @@ public sealed class BellRingsQuest(QuestState state, IPlayerEntity player) : Que
             return;
         }
 
-        var paid = await CompleteAsync("hunt", "done", new QuestReward(GoldReward, ExperienceReward, [new(RedPotion, 20), new(BluePotion, 10)]));
+        // the bell counts in the unit of the reward: both are written, or neither (a stop between the two cannot leave a reward with no bell)
+        var paid = await CompleteAsync("hunt", "done", new QuestReward(GoldReward, ExperienceReward, [new(RedPotion, 20), new(BluePotion, 10)]),
+            () => (Player as PlayerEntity)?.ServerFlags?.Add(BellFlag(Player.Player.Empire)));
         if (paid == QuestRewardResult.Granted)
         {
             Line("captain.1");
@@ -88,11 +90,10 @@ public sealed class BellRingsQuest(QuestState state, IPlayerEntity player) : Que
         Done();
     }
 
-    /// <summary>The bell of the player's kingdom counts one more, and the players of the map read that it rang (each in his language)</summary>
+    /// <summary>The players of the map read that the bell rang (each in his language); the bells of the same minute after the first are counted, not announced</summary>
     private void Ring()
     {
         if (Player is not PlayerEntity p || p.ServerFlags is not { } flags || Files is not { } files) return;
-        flags.Add(BellFlag(p.Empire));
         if (p.Map is not { } map || !flags.Allow("bell:" + map.Name, NoticePace, p.Time)) return;
         foreach (var entity in map.Entities)
         {
