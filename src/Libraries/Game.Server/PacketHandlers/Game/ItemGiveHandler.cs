@@ -31,6 +31,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
 
         // The original also refuses while the player cannot handle items (own shop, refine,
         // cube, warping); none of those exist here yet. A dead player gives nothing.
+        if (player is PlayerEntity { InMatch: true }) return Task.CompletedTask; // nothing changes hands in an arena match
         if (player.Dead)
         {
             _logger.LogDebug("Ignore item give from dead player {Name}", player.Name);

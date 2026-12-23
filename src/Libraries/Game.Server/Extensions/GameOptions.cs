@@ -178,6 +178,18 @@ public class DungeonOptions
     /// <summary>Seconds between the win of a dungeon and the moment everybody still inside is sent to the exit</summary>
     public int WonSeconds { get; set; } = 60;
 
+    /// <summary>Seconds after a win during which a character that was away (logged out, copy still open) gets its prize when it is back (0 to 600; 0: only who is there)</summary>
+    public int PrizeWaitSeconds { get; set; } = 120;
+
+    /// <summary>Percent of the phases that ran while a character was inside, in which he must have acted (damage, a heal or a blessing given), to have the prize and the experience of the win; at least one phase (0 to 100)</summary>
+    public int PrizeActPercent { get; set; } = 50;
+
+    /// <summary>The hour the day of the prizes starts, <c>HH:mm</c> on the clock of <see cref="TimeZone"/> (docs/design/instances.md section 4)</summary>
+    public string DayStart { get; set; } = "06:00";
+
+    /// <summary>The time zone of the day of the prizes (an id of the system, <c>Europe/Lisbon</c>)</summary>
+    public string TimeZone { get; set; } = "Europe/Lisbon";
+
     /// <summary>Seconds the members of a party have to answer "Enter" when the leader opens the entrance (5 to 60); 0: nobody is asked</summary>
     public int ConsentSeconds { get; set; } = 20;
 
@@ -191,9 +203,10 @@ public class DungeonOptions
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
-                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600;
+                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 && PrizeWaitSeconds is >= 0 and <= 600 && PrizeActPercent is >= 0 and <= 100 &&
+                           Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600";
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, PrizeWaitSeconds is 0 to 600, PrizeActPercent is 0 to 100, DayStart is HH:mm and TimeZone is a time zone of the system";
 }
 
 /// <summary>BAL-11: the sash</summary>

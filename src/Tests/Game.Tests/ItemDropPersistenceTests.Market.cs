@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -21,6 +22,8 @@ using Pallasite.Game.Market;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
+using Core.Persistence;
+using Pallasite.Tests;
 using Xunit;
 
 namespace Game.Tests;
@@ -134,8 +137,9 @@ public partial class ItemDropPersistenceTests
         (await GoldInDatabaseAsync()).Should().Be(gold + 10_000);
     }
 
-    [Fact]
-    public async Task TheListingsOfTheDay_AreCountedAndLimited_WithTheInMemoryCacheToo()
+    [Theory] // on the three providers: the claim of a listing, the box and the sales table are what differs
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheListingsOfTheDay_AreCountedAndLimited_WithTheInMemoryCacheToo(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         var first = await BagItemAsync(MARKET_OK);
@@ -379,10 +383,12 @@ public partial class ItemDropPersistenceTests
 
     // ---- listing
 
-    [Fact]
-    public async Task Sell_TakesTheItemOutOfTheBag_ChargesTheFee_AndKeepsTheItemId()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Sell_TakesTheItemOutOfTheBag_ChargesTheFee_AndKeepsTheItemId(DatabaseProvider provider)
     {
         await MarketSceneAsync();
+        _time.SetUtcNow(DateTimeOffset.UtcNow); // MySQL and PostgreSQL stamp the listing with their own clock
         var item = await BagItemAsync(MARKET_OK);
 
         await SellAsync(item, 1_000_000);
@@ -448,8 +454,9 @@ public partial class ItemDropPersistenceTests
         SentTo<ChatOutcoming>(_player).Should().Contain(x => x.Message == Told(_player, Texts.Market.NotYours));
     }
 
-    [Fact]
-    public async Task Withdraw_WithAFullBag_SendsTheItemToTheBox()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Withdraw_WithAFullBag_SendsTheItemToTheBox(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         var item = await BagItemAsync(MARKET_OK);
@@ -548,8 +555,9 @@ public partial class ItemDropPersistenceTests
         (await GoldInDatabaseAsync()).Should().Be(50_000);
     }
 
-    [Fact]
-    public async Task Collect_ByTwoCharactersOfTheAccount_GivesTheRowToOne()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Collect_ByTwoCharactersOfTheAccount_GivesTheRowToOne(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         await AddPlayerRowAsync(OTHER_PLAYER, "Other");
@@ -620,9 +628,9 @@ public partial class ItemDropPersistenceTests
         var act = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder);
-            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete);
-            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, holder, null);
+            Queue.SealMarketListing(PLAYER_ID, row, holder, WriteBehindQueue.MarketSeal.Delete, null);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500, null);
             await unit.CommitAsync();
         };
 
@@ -632,7 +640,7 @@ public partial class ItemDropPersistenceTests
 
     private async Task SeedBalanceAsync(long yang)
     {
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, yang, null);
         await Queue.FlushAsync();
     }
 
@@ -724,9 +732,9 @@ public partial class ItemDropPersistenceTests
         var act = async () =>
         {
             using var unit = Queue.BeginCommitUnit();
-            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale);
-            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete);
-            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500);
+            Queue.ExpectMarketHold(PLAYER_ID, row.Number, stale, null);
+            Queue.SealMarketListing(PLAYER_ID, row, stale, WriteBehindQueue.MarketSeal.Delete, null);
+            Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 500, null);
             await unit.CommitAsync();
         };
 
@@ -739,8 +747,8 @@ public partial class ItemDropPersistenceTests
     public async Task TheBalance_IsOnlyAddedTo_AndTheNumberOfAListingIsNeverUsedAgain()
     {
         await MarketSceneAsync();
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300);
-        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 300, null);
+        Queue.AddMarketBalance(PLAYER_ID, STORAGE_ACCOUNT, 200, null);
         await Queue.FlushAsync();
         (await _scope.ServiceProvider.GetRequiredService<IMarketRepository>().BalanceAsync(STORAGE_ACCOUNT)).Should().Be(500);
 

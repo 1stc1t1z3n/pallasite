@@ -81,6 +81,12 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     private readonly Dictionary<Guid, TimeSpan> _refusedUntil = []; // by account
     private readonly Dictionary<(uint, uint), TimeSpan> _recent = [];
 
+    /// <summary>Where the matches are, from the options; null when no map is given</summary>
+    private ArenaSite? Site => options.Map.Length == 0 ? null : _site ??= new ArenaSite(options.Map,
+        [.. options.Points.TeamA.Select(p => (p.X, p.Y))], [.. options.Points.TeamB.Select(p => (p.X, p.Y))]);
+
+    private ArenaSite? _site;
+
     /// <summary>The monotonic clock of the queue</summary>
     internal TimeSpan Now => time.GetElapsedTime(_origin);
 
@@ -435,7 +441,7 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
         MatchStartResult result;
         try
         {
-            result = matches.TryStart(call.A.Ids, call.B.Ids, rounds);
+            result = matches.TryStart(call.A.Ids, call.B.Ids, rounds, Site);
         }
         catch (Exception e)
         {

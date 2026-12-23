@@ -35,6 +35,9 @@ internal static class ArenaTexts
     public static readonly Text Left = new("arena.left",
         "Saíste da fila da arena.", "You left the arena queue.");
 
+    public static readonly Text GaveUp = new("arena.gave-up",
+        "Desististe do combate: conta como derrota.", "You gave up the match: it counts as a defeat.");
+
     public static readonly Text NotQueued = new("arena.not-queued",
         "Não estás na fila da arena.", "You are not in the arena queue.");
 

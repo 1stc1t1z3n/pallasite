@@ -58,8 +58,8 @@ public sealed class RatesTests
         await TestServer.KillAsync(bot, player, dog, ct, 0);
 
         // 15 XP of the dog x2.5 is 37, and a kill gives at most a tenth of the 300 that level 1 needs (BAL-04)
-        var points = await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, HeadlessClient.DefaultTimeout, ct);
-        points.Points[(int)EPoint.EXPERIENCE].Should().Be(30);
+        var points = await TestServer.WaitForExperienceAsync(bot, HeadlessClient.DefaultTimeout, ct);
+        points.Should().Be(30);
 
         Bands(await StatusAsync(server, ct)).Should().Equal((1, 250), (70, 200), (99, 100));
     }

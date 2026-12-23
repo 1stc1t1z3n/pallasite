@@ -162,6 +162,8 @@ public static class ServiceExtensions
         services.AddSingleton<Friends.FriendsManager>();
         services.AddSingleton<Market.MarketIndex>();
         services.AddSingleton<Market.MarketService>();
+        // the market's database work runs on the pool: a request starts on the tick (the first wait of a provider, and the rows into objects, would too)
+        services.Replace(ServiceDescriptor.Scoped<Pallasite.Game.Persistence.IMarketRepository>(provider => new Market.PooledMarketRepository(provider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>())));
         services.AddHostedService<Market.MarketEndJob>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();

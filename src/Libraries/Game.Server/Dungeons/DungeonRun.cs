@@ -42,6 +42,14 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
     public int Phase { get; private set; } = -1;
 
+    /// <summary>Told once, when the last phase ends</summary>
+    public Action<DungeonRun>? OnWon { get; set; }
+
+    /// <summary>The places on this copy now (a list: the win asks it once)</summary>
+    internal List<Place> Places() => world.PlacesOn(Copy);
+
+    internal PlayerEntity? PlayerOf(uint character) => world.GetPlayerByPid(character) as PlayerEntity;
+
     public int Alive => _alive.Count;
 
     internal IEnumerable<MonsterEntity> AliveMonsters => _alive;
@@ -74,7 +82,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
     }
 
-    private bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
+    internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
     public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
 
@@ -96,6 +104,21 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         }
 
         return false;
+    }
+
+    /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
+    private void ClosePhase()
+    {
+        foreach (var place in world.PlacesOn(Copy))
+        {
+            if (place.Entered)
+            {
+                place.PhasesRan++;
+                if (place.ActedNow) place.PhasesActed++;
+            }
+
+            place.ActedNow = false;
+        }
     }
 
     private bool End()
@@ -150,6 +173,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private void Finish(TickContext ctx)
     {
+        ClosePhase();
         _since = ctx.Timestamp;
         foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
         _alive.Clear();
@@ -159,6 +183,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             Now = Stage.Won;
             Tell(Texts.Dungeons.Won, (int)wonTime.TotalSeconds);
+            OnWon?.Invoke(this);
         }
         else
         {

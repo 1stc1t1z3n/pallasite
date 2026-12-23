@@ -87,9 +87,9 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task Save_StateAndFlags_ComeBackEqualAsync(DatabaseProvider provider)
     {
-        _queue.SaveQuestState(_players[0], Data("sino_01", "step5", ("kills", 5), ("neg", -3), ("big", int.MaxValue)));
-        _queue.SaveQuestState(_players[0], Data("sino_02", "", ("a", 1)));
-        _queue.SaveQuestState(_players[1], Data("sino_01", "step1"));
+        _queue.SaveQuestState(_players[0], Data("sino_01", "step5", ("kills", 5), ("neg", -3), ("big", int.MaxValue)), null);
+        _queue.SaveQuestState(_players[0], Data("sino_02", "", ("a", 1)), null);
+        _queue.SaveQuestState(_players[1], Data("sino_01", "step1"), null);
 
         (await SavedAsync(_players[0])).Should().BeEquivalentTo([
             Data("sino_01", "step5", ("big", int.MaxValue), ("kills", 5), ("neg", -3)),
@@ -103,11 +103,11 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task Save_ReplacesTheWholeState_RemovedFlagsAndEmptyStatesLeaveNoRowAsync(DatabaseProvider provider)
     {
-        _queue.SaveQuestState(_players[0], Data("q", "a", ("x", 1), ("y", 2), ("z", 3)));
-        _queue.SaveQuestState(_players[0], Data("q", "b", ("y", 9), ("w", 4)));
+        _queue.SaveQuestState(_players[0], Data("q", "a", ("x", 1), ("y", 2), ("z", 3)), null);
+        _queue.SaveQuestState(_players[0], Data("q", "b", ("y", 9), ("w", 4)), null);
         (await SavedAsync(_players[0])).Should().BeEquivalentTo([Data("q", "b", ("w", 4), ("y", 9))]);
 
-        _queue.SaveQuestState(_players[0], Data("q", ""));
+        _queue.SaveQuestState(_players[0], Data("q", ""), null);
 
         (await SavedAsync(_players[0])).Should().BeEmpty();
         (await _db.PlayerQuests.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
@@ -118,13 +118,13 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task Save_OfOneQuest_LeavesTheRowsOfTheOthersAndOfRemovedQuestsAsync(DatabaseProvider provider)
     {
-        _queue.SaveQuestState(_players[0], Data("kept", "k", ("a", 1)));
-        _queue.SaveQuestState(_players[0], Data("removed_quest", "r", ("b", 2)));
+        _queue.SaveQuestState(_players[0], Data("kept", "k", ("a", 1)), null);
+        _queue.SaveQuestState(_players[0], Data("removed_quest", "r", ("b", 2)), null);
         await _queue.FlushAsync();
 
-        _queue.SaveQuestState(_players[0], Data("kept", "k2", ("a", 5)));
-        _queue.SaveQuestState(_players[0], Data("kept", ""));
-        _queue.SaveQuestState(_players[0], Data("other", "o"));
+        _queue.SaveQuestState(_players[0], Data("kept", "k2", ("a", 5)), null);
+        _queue.SaveQuestState(_players[0], Data("kept", ""), null);
+        _queue.SaveQuestState(_players[0], Data("other", "o"), null);
 
         (await SavedAsync(_players[0])).Should().BeEquivalentTo([
             Data("other", "o"),
@@ -136,11 +136,11 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
     public async Task Save_OfARenamedQuest_MovesTheRowsOfTheOlderIdsAsync(DatabaseProvider provider)
     {
-        _queue.SaveQuestState(_players[0], Data("old_name", "mid", ("n", 2)));
-        _queue.SaveQuestState(_players[1], Data("old_name", "mid"));
+        _queue.SaveQuestState(_players[0], Data("old_name", "mid", ("n", 2)), null);
+        _queue.SaveQuestState(_players[1], Data("old_name", "mid"), null);
         await _queue.FlushAsync();
 
-        _queue.SaveQuestState(_players[0], Data("new_name", "mid", ("n", 2)) with { Replaces = ["old_name", "older"] });
+        _queue.SaveQuestState(_players[0], Data("new_name", "mid", ("n", 2)) with { Replaces = ["old_name", "older"] }, null);
 
         (await SavedAsync(_players[0])).Should().BeEquivalentTo([Data("new_name", "mid", ("n", 2))]);
         (await SavedAsync(_players[1])).Should().BeEquivalentTo([Data("old_name", "mid")], "another player is untouched");
@@ -154,17 +154,17 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
         var ct = TestContext.Current.CancellationToken;
         var player = await _db.Players.AsNoTracking().SelectPlayerData().FirstAsync(x => x.Id == _players[0], ct);
         var goldBefore = player.Gold;
-        _queue.SaveQuestState(_players[0], Data("q", "before"));
+        _queue.SaveQuestState(_players[0], Data("q", "before"), null);
         await _queue.FlushAsync();
         var insertItem = WriteFailures.Matches("INSERT", "Items");
         _writeFailures.When(command => insertItem(command));
 
         using (_queue.BeginUnit())
         {
-            _queue.SaveQuestState(_players[0], Data("q", "after", ("done", 1)));
-            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 });
+            _queue.SaveQuestState(_players[0], Data("q", "after", ("done", 1)), null);
+            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 }, null);
             player.Gold = goldBefore + 1_000;
-            _queue.SavePlayer(player);
+            _queue.SavePlayer(player, null);
         }
 
         await _queue.FlushAsync();
@@ -185,10 +185,10 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
 
         using (var unit = _queue.BeginUnit())
         {
-            _queue.SaveQuestState(_players[0], Data("q", "after", ("done", 1)));
-            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 });
+            _queue.SaveQuestState(_players[0], Data("q", "after", ("done", 1)), null);
+            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 }, null);
             player.Gold = goldBefore + 1_000;
-            _queue.SavePlayer(player);
+            _queue.SavePlayer(player, null);
             await unit.CommitAsync();
         }
 
@@ -205,16 +205,16 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
     {
         var reported = new List<uint>();
         _queue.PlayerDeadLettered += (id, _) => reported.Add(id);
-        _queue.SaveQuestState(_players[0], Data("q", "one"));
+        _queue.SaveQuestState(_players[0], Data("q", "one"), null);
         await _queue.FlushAsync();
         var insertQuest = WriteFailures.Matches("INSERT", "PlayerQuestFlags");
         _writeFailures.When(command => insertQuest(command));
 
-        _queue.SaveQuestState(_players[0], Data("q", "two", ("a", 1)));
-        _queue.SaveQuestState(_players[1], Data("q", "other")); // another player: fine
+        _queue.SaveQuestState(_players[0], Data("q", "two", ("a", 1)), null);
+        _queue.SaveQuestState(_players[1], Data("q", "other"), null); // another player: fine
         await _queue.FlushAsync();
         _writeFailures.Stop();
-        _queue.SaveQuestState(_players[0], Data("q", "three")); // the same session, after the dead letter: dropped
+        _queue.SaveQuestState(_players[0], Data("q", "three"), null); // the same session, after the dead letter: dropped
         await _queue.FlushAsync();
 
         reported.Should().Equal(_players[0]);
@@ -227,8 +227,8 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
     public async Task DeletedCharacter_TakesItsQuestStateAlong_AndALateWriteIsRefusedAsync(DatabaseProvider provider)
     {
         var ct = TestContext.Current.CancellationToken;
-        _queue.SaveQuestState(_players[0], Data("q", "s", ("a", 1)));
-        _queue.SaveQuestState(_players[1], Data("q", "s", ("a", 1)));
+        _queue.SaveQuestState(_players[0], Data("q", "s", ("a", 1)), null);
+        _queue.SaveQuestState(_players[1], Data("q", "s", ("a", 1)), null);
         await _queue.FlushAsync();
         var superseded = new List<uint>();
         _queue.SessionSuperseded += (id, _) => superseded.Add(id);
@@ -239,7 +239,7 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
         (await _db.PlayerQuests.CountAsync(x => x.PlayerId == _players[0], ct)).Should().Be(0);
         (await _db.PlayerQuestFlags.CountAsync(x => x.PlayerId == _players[0], ct)).Should().Be(0);
         (await _db.PlayerQuests.CountAsync(x => x.PlayerId == _players[1], ct)).Should().Be(1);
-        _queue.SaveQuestState(_players[0], Data("q", "late", ("a", 2))); // a session that still holds the deleted one
+        _queue.SaveQuestState(_players[0], Data("q", "late", ("a", 2)), null); // a session that still holds the deleted one
         await _queue.FlushAsync();
         superseded.Should().Equal(_players[0]);
         (await _db.PlayerQuests.CountAsync(ct)).Should().Be(1);
@@ -300,7 +300,7 @@ public class QuestStatePersistenceTests(TestDatabases databases) : IAsyncLifetim
             {
                 var state = new QuestState($"q{q}", budgets[p]);
                 var player = _players[p];
-                state.Changed += s => _queue.SaveQuestState(player, s.ToData());
+                state.Changed += s => _queue.SaveQuestState(player, s.ToData(), null);
                 return state;
             }).ToArray()).ToArray();
 

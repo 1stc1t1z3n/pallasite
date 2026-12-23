@@ -1156,7 +1156,7 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
             case Enchant enchant when Item(enchant.Index) is { ItemId: SINGLE } item:
                 item.Sockets[1] = enchant.Value; // never the open socket 2, where a stone goes
                 item.Attributes[6] = new ItemAttribute(7, enchant.Value);
-                world.Queue.SaveItem(item);
+                world.Queue.SaveItem(item, null);
                 break;
             case Warp:
                 session.Teleport(0, 0); // flushes, then the destination core loads the player from the database

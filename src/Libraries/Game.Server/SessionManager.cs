@@ -194,6 +194,25 @@ public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// A connection of this core whose account key is another session's closes: one character does not stand in two worlds.
+    /// A key that is gone is not that: the next pong puts it back (SessionKeys.RenewSessionAsync)
+    /// </summary>
+    private async Task EndSessionsOfOthersAsync()
+    {
+        var checks = _server.Connections.ToArray().Select(async connection =>
+        {
+            if (connection is not IGameConnection { AccountId: { } accountId, SessionKey: not 0 } game) return;
+            var current = await _cacheManager.Shared.GetAsync<uint>($"account:token:{accountId}");
+            if (current != 0 && current != game.SessionKey)
+            {
+                _logger.LogWarning("The session of {AccountId} was taken while this core was away: this connection closes", accountId);
+                connection.Close();
+            }
+        });
+        await Task.WhenAll(checks); // the reads go out together, not one after the other
+    }
+
     private async Task KeepAliveAsync(string aliveKey, CancellationToken token)
     {
         using var timer = new PeriodicTimer(AliveTtl / 3);
@@ -205,11 +224,18 @@ public sealed class SessionManager : ILoadable, IDisposable, IAsyncDisposable
                 {
                     // only while it is still this process's: one that lost it (the cache was away longer than the
                     // TTL) takes it back only if nobody has it now
-                    if (await _cacheManager.Shared.ExpireIfEqualsAsync(aliveKey, _instance, AliveTtl) == 0 &&
-                        !await _cacheManager.Shared.SetIfAbsentAsync(aliveKey, _instance, AliveTtl))
+                    if (await _cacheManager.Shared.ExpireIfEqualsAsync(aliveKey, _instance, AliveTtl) == 0)
                     {
-                        _logger.LogError("Another process took the core id of this one ({AliveKey}): two copies of " +
-                                         "one channel run on this cache", aliveKey);
+                        if (!await _cacheManager.Shared.SetIfAbsentAsync(aliveKey, _instance, AliveTtl))
+                        {
+                            _logger.LogError("Another process took the core id of this one ({AliveKey}): two copies of " +
+                                             "one channel run on this cache", aliveKey);
+                        }
+                        else
+                        {
+                            // this core was gone for the others for a while (it stalled longer than the TTL): a login may have freed its sessions
+                            await EndSessionsOfOthersAsync();
+                        }
                     }
                 }
                 catch (Exception e) when (e is not OperationCanceledException)

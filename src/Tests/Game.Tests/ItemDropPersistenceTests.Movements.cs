@@ -291,7 +291,7 @@ public partial class ItemDropPersistenceTests
         await ClearLogAsync();
         var hold = HoldWrites("INSERT", "ItemMovements");
         var item = new ItemInstance { ItemId = VNUM, Count = 3, PlayerId = PLAYER_ID };
-        using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(item);
+        using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(item, null);
         await ReachedAsync(hold);
 
         Queue.Dispose();
@@ -376,7 +376,7 @@ public partial class ItemDropPersistenceTests
     {
         await AddPlayerRowAsync(OTHER_PLAYER, "Doomed");
         var item = new ItemInstance { ItemId = VNUM, Count = 4, PlayerId = OTHER_PLAYER };
-        using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(item);
+        using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(item, null);
         await _db.Players.Where(x => x.Id == OTHER_PLAYER)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 777u), TestContext.Current.CancellationToken);
         await ClearLogAsync();
@@ -404,7 +404,7 @@ public partial class ItemDropPersistenceTests
         await ClearLogAsync();
         var item = new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID };
 
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
         await Queue.FlushAsync();
 
         var line = (await _db.ItemMovements.AsNoTracking().ToArrayAsync(TestContext.Current.CancellationToken))
@@ -421,7 +421,7 @@ public partial class ItemDropPersistenceTests
         await ClearLogAsync();
 
         item.Position += 7;
-        using (MoveScope.Begin(MoveReason.Trade)) Queue.SaveItem(item);
+        using (MoveScope.Begin(MoveReason.Trade)) Queue.SaveItem(item, null);
         await Queue.FlushAsync();
 
         (await _db.ItemMovements.CountAsync(TestContext.Current.CancellationToken)).Should().Be(0);
@@ -493,10 +493,10 @@ public partial class ItemDropPersistenceTests
 
         item.Window = WindowType.EQUIPMENT;
         item.Position = 4;
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
         item.Window = WindowType.INVENTORY;
         item.Position = 9;
-        Queue.SaveItem(item);
+        Queue.SaveItem(item, null);
 
         var (lines, yang) = await LogAsync(); // also asserts that no line has reason 0
         lines.Should().BeEmpty();
@@ -541,7 +541,7 @@ public partial class ItemDropPersistenceTests
         });
 
         await _player.UseOneAsync(stack); // a total line
-        using (MoveScope.Begin(MoveReason.Quest)) Queue.SaveItem(new ItemInstance { ItemId = WEAPON_A, Count = 1, PlayerId = PLAYER_ID });
+        using (MoveScope.Begin(MoveReason.Quest)) Queue.SaveItem(new ItemInstance { ItemId = WEAPON_A, Count = 1, PlayerId = PLAYER_ID }, null);
         await Queue.FlushAsync();
 
         failed.Should().Be(1, "the first attempt was refused");
@@ -574,11 +574,11 @@ public partial class ItemDropPersistenceTests
                     {
                         Id = ids[i % items], ItemId = VNUM, Count = (byte)((i + round) % 7 + 1), PlayerId = PLAYER_ID,
                         Position = (uint)(i % items),
-                    });
+                    }, null);
                     if (i % 10 == 0)
                     {
                         _player.Player.Gold += 5;
-                        Queue.SavePlayer(_player.Player);
+                        Queue.SavePlayer(_player.Player, null);
                     }
                 }
             }
@@ -652,14 +652,14 @@ public partial class ItemDropPersistenceTests
                             {
                                 Id = ids[s.Item], ItemId = VNUM, Count = (byte)s.Count, PlayerId = players[s.Player],
                                 Position = (uint)s.Item,
-                            });
+                            }, null);
                         }
 
                         break;
                     case 1: // an item leaves
                         using (MoveScope.Begin(reasons[(s.Item + s.Count) % reasons.Length]))
                         {
-                            Queue.DeleteItem(ids[s.Item], players[s.Player]);
+                            Queue.DeleteItem(ids[s.Item], players[s.Player], null);
                         }
 
                         break;
@@ -667,7 +667,7 @@ public partial class ItemDropPersistenceTests
                         using (MoveScope.Begin(yangReasons[s.Count % yangReasons.Length]))
                         {
                             _player.Player.Gold = (uint)s.Gold;
-                            Queue.SavePlayer(_player.Player);
+                            Queue.SavePlayer(_player.Player, null);
                         }
 
                         break;
