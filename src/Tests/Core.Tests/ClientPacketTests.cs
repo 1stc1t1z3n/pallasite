@@ -137,6 +137,14 @@ public class ClientPacketTests
         }, "4A 0E 00 00 01 03 41 6E 61 00 03 42 6F 62", false),
         ["MessengerList (empty)"] = new(new MessengerList(), "4A 04 00 00", false),
 
+        // ---- the line of a quest in the quest page (flag bits: begin 1, title 2, clock name 4, clock value 8, counter name 16, counter value 32, icon 64)
+        ["QuestInfo (begin)"] = new(new QuestInfo { Index = 0x0102, Begin = true, Title = "Ana", CounterName = "Lobos", CounterValue = 7 },
+            "51 3B 00 02 01 33 01 41 6E 61 z28 4C 6F 62 6F 73 z12 07 00 00 00", false),
+        ["QuestInfo (counter only)"] = new(new QuestInfo { Index = 5, CounterValue = 3 }, "51 0A 00 05 00 20 03 00 00 00", false),
+        ["QuestInfo (clock and icon)"] = new(new QuestInfo { Index = 5, ClockName = "T", ClockValue = 90, Icon = "a.tga" },
+            "51 34 00 05 00 4C 54 z16 5A 00 00 00 61 2E 74 67 61 z20", false),
+        ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
+
         // ---- private shops (S2-62)
         ["MyShopBuild"] = new(new MyShopBuild { Sign = "Shop", Days = 1, Items = TwoItems() },
             "37 53 68 6F 70 z29 02 01 " +

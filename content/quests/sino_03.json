@@ -29,5 +29,7 @@
   "path.sura.option1": { "pt": "Arma Encantada", "en": "Enchanted Weapon" },
   "path.sura.option2": { "pt": "Magia Negra", "en": "Black Magic" },
   "path.shaman.option1": { "pt": "Dragão", "en": "Dragon" },
-  "path.shaman.option2": { "pt": "Cura", "en": "Healing" }
+  "path.shaman.option2": { "pt": "Cura", "en": "Healing" },
+  "title": { "pt": "Os Dois Caminhos", "en": "The Two Paths" },
+  "counter": { "pt": "Lobos", "en": "Wolves" }
 }

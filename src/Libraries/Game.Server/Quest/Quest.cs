@@ -113,6 +113,51 @@ public abstract class Quest : IQuest
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
+    private bool _letterShown;
+    private int? _letterLeft;
+
+    /// <summary>Whether this quest has a line in the player's quest page: from its first step to its end (<c>done</c> or none)</summary>
+    protected virtual bool HasLetter => State.Name is not ("" or "done");
+
+    /// <summary>
+    /// What is left of what the quest counts (monsters, items) for the counter of its line, or null for no counter. It is what is left,
+    /// as the classic's hunts do: 10 of 10 becomes 9, 8, ... and 0 when it is done. The counter's name is the text <c>counter</c> of the quest
+    /// </summary>
+    protected virtual int? Left => null;
+
+    /// <summary>
+    /// Brings the quest's line in the client's quest page up to date (GC 81): creates it when the quest begins (the title is the text
+    /// <c>title</c>, in the player's language), updates the counter when it changes, and deletes it at the end. A quest without a <c>title</c>
+    /// text has no line. Tick only.
+    /// </summary>
+    internal void SendLetter()
+    {
+        if (Player is not PlayerEntity { Connection: { } connection } player || Files is null) return;
+        var show = HasLetter && Files.Find(State.QuestId, "title") is not null;
+        var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
+        var left = show ? Left : null;
+        if (!show)
+        {
+            if (!_letterShown) return;
+            _letterShown = false;
+            connection.Send(new QuestInfo { Index = index, Begin = false });
+            return;
+        }
+
+        var counter = left is null || Files.Find(State.QuestId, "counter") is null ? null : Say("counter");
+        if (_letterShown && (left is null || left == _letterLeft)) return; // nothing the page shows has changed
+        connection.Send(new QuestInfo
+        {
+            Index = index,
+            Begin = _letterShown ? null : true,
+            Title = _letterShown ? null : Say("title"),
+            CounterName = counter,
+            CounterValue = counter is null ? null : left,
+        });
+        _letterShown = true;
+        _letterLeft = left;
+    }
+
     protected void SendScript()
     {
         // a page that only ends the dialogue (a silent Done) has nothing to show: the client would open an empty window with an

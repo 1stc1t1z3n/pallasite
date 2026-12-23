@@ -1,0 +1,80 @@
+using AwesomeAssertions;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Packets.Quest;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>The line of a quest in the client's quest page (GC 81): created at the step, counted down, deleted at the end, sent again at login</summary>
+public sealed class QuestPageTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+#pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
+    private static TestServer NewServer()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
+        var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests", "sino_01.json");
+        return new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
+        };
+    }
+#pragma warning restore CA1849, VSTHRD103
+
+    [Fact]
+    public async Task TheLine_IsCreated_CountsWhatIsLeft_AndIsDeletedAtTheEndAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("pagina", "Pagina", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Pagina");
+        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+
+        await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
+        var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        begin.Title.Should().Be("Recém-Chegado");
+        begin.CounterName.Should().Be("Cães Selvagens");
+        begin.CounterValue.Should().Be(10, "what is left");
+
+        await server.OnTheTickAsync(() => quest.State.AddFlag("dogs", 3));
+        var update = await bot.WaitForAsync<QuestInfo>(q => q.Begin is null && q.CounterValue == 7, Timeout, ct);
+        update.Index.Should().Be(begin.Index);
+        update.Title.Should().BeNull("an update only carries the counter");
+
+        await server.OnTheTickAsync(() => quest.State.SetName("done"));
+        (await bot.WaitForAsync<QuestInfo>(q => q.Begin == false, Timeout, ct)).Index.Should().Be(begin.Index);
+    }
+
+    [Fact]
+    public async Task AtLogin_TheLineOfARunningQuestIsSentAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (first, _) = await server.EnterGameAsync("volta", "Volta", ct);
+        var player = (PlayerEntity)server.Player("Volta");
+        await server.OnTheTickAsync(() =>
+        {
+            var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+            quest.State.SetName("hunting");
+            quest.State.AddFlag("dogs", 4);
+        });
+        await first.WaitForAsync<QuestInfo>(q => q.CounterValue == 6, Timeout, ct);
+        await first.DisposeAsync();
+        await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Volta") is null), "the player left", ct);
+
+        var (second, _) = await server.EnterGameAsync("volta", "Volta", ct);
+        await using var _ = second;
+        var line = await second.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        line.CounterValue.Should().Be(6);
+    }
+}
