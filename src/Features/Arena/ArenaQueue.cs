@@ -417,11 +417,13 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
             var guilty = false;
             foreach (var id in culprits)
             {
-                if (!Has(entry, id)) continue;
+                var at = Array.IndexOf(entry.Ids, id);
+                if (at < 0) continue;
                 guilty = true;
-                if (punish && people.Find(id) is { } p)
+                if (punish)
                 {
-                    _refusedUntil[p.Account] = now.Add(TimeSpan.FromMinutes(options.RefuseMinutes));
+                    // the account is the entry's own: a player who logs out is already out of the world when this runs
+                    _refusedUntil[entry.Accounts[at]] = now.Add(TimeSpan.FromMinutes(options.RefuseMinutes));
                     people.Tell(id, ArenaTexts.Wait, options.RefuseMinutes);
                 }
             }

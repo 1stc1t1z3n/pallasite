@@ -90,6 +90,10 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
         Reason.Dead => Texts.Refusal.Dead,
         Reason.Match => Texts.Refusal.Match,
         Reason.Trade => Texts.Refusal.Trade,
+        Reason.Copy => Texts.Refusal.Copy,
+        Reason.Duel => Texts.Refusal.Duel,
+        Reason.Fight => Texts.Refusal.Fight,
+        Reason.War => Texts.Refusal.War,
         Reason.Pending or Reason.MarketBusy or Reason.YangBusy => Texts.Refusal.Pending,
         _ => Texts.Refusal.Window,
     };

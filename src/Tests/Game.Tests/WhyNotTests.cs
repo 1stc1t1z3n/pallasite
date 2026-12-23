@@ -152,4 +152,36 @@ public class WhyNotTests
         p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.War);
         p.WhyNot(Activity.Market).Should().BeNull();
     }
+
+    [Fact]
+    public void EveryReason_HasAText_AndOnlyTheFourWindowReasonsShareTheWindowOne()
+    {
+        var shareTheWindow = new[] { Reason.Shop, Reason.Storage, Reason.Sash, Reason.Dialog };
+        foreach (var reason in Enum.GetValues<Reason>())
+        {
+            var text = new Refusal(reason).Text;
+            if (reason == Reason.Gone) { text.Should().BeNull(); continue; }
+            text.Should().NotBeNull($"{reason}");
+            if (!shareTheWindow.Contains(reason)) text.Should().NotBeSameAs(Texts.Refusal.Window, $"{reason} has a text of its own");
+        }
+
+        Texts.Refusal.Duel.Should().BeSameAs(new Refusal(Reason.Duel).Text);
+    }
+
+    [Fact]
+    public void ForTheArena_ADuel_IsRefused()
+    {
+        using var world = new TickWorld(mobs: 0, players: 2);
+        var (a, b) = (world.Players[0], world.Players[1]);
+        (a.Player.Id, b.Player.Id) = (1001, 1002); // the test world gives every player the same id
+        world.Tick(0);
+        var pvp = world.Get<PvpManager>();
+        pvp.Request(a, b);
+        pvp.Request(b, a);
+
+        pvp.IsDueling(a).Should().BeTrue("the set-up is a duel");
+        a.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Duel);
+        b.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Duel);
+        a.WhyNot(Activity.Market).Should().BeNull();
+    }
 }
