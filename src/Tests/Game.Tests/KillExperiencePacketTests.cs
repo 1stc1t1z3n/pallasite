@@ -31,6 +31,7 @@ public class KillExperiencePacketTests
             member.Player.Level = 10; // the monster's: the whole share
             member.Player.Experience = 0;
             member.SetParty(party);
+            member.TookPart(); // S2-68: only who took part shares
         }
 
         world.Tick(10);

@@ -46,7 +46,7 @@ public sealed class MonsterRegenTests
         await second.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, timeout, ct);
         await TestServer.KillAsync(second, b, dog, ct);
 
-        await second.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, timeout, ct);
+        await TestServer.WaitForExperienceAsync(second, timeout, ct);
         b.GetPoint(EPoint.EXPERIENCE).Should().Be(15, "the whole of the dog's 15: the first player's hit was forgotten when it was whole");
     }
 }
