@@ -351,6 +351,39 @@ public sealed class MonsterEntity : Entity
     internal override void OnDamageDealt(PlayerEntity attacker, long dealt, bool lethal) =>
         _damagers.Add(attacker.Player.Id, attacker.Party?.Id ?? 0, dealt, lethal);
 
+    /// <summary>
+    /// The kill event of a stone for the killer's party and for every other player or party that hit it and is still near, each
+    /// told once: groups share one stone, so they do not queue for it. Tick only.
+    /// </summary>
+    internal void RaiseKillToDamagers(PlayerEntity killer)
+    {
+        killer.RaiseKillToQuests(this);
+        Lines<object?> told = default;
+        Span<object?> parties = told;
+        var m = 0;
+        if (killer.Party is { } own) parties[m++] = own;
+        for (var i = 0; i < _damagers.Count; i++)
+        {
+            var id = _damagers[i].PlayerId;
+            if (id == killer.Player.Id || killer.FindOnline(id) is not { Dead: false } p || !ReferenceEquals(p.Map, Map) ||
+                MathUtils.DistanceApprox(p.PositionX - PositionX, p.PositionY - PositionY) >= PartyExperience.Range) continue;
+            if (p.Party is { } party)
+            {
+                if (Told(parties, m, party)) continue;
+                if (m < parties.Length) parties[m++] = party;
+            }
+
+            p.RaiseKillToQuests(this);
+        }
+    }
+
+    private static bool Told(Span<object?> parties, int count, object party)
+    {
+        for (var i = 0; i < count; i++)
+            if (ReferenceEquals(parties[i], party)) return true;
+        return false;
+    }
+
     [InlineArray(DamageTable.MaxLines)]
     private struct Lines<T>
     {
