@@ -3765,7 +3765,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal WriteBehindQueue? WriteBehind => _writeBehind;
 
     /// <summary>The flags of the server (QM-09), null in a test without them</summary>
-    internal ServerFlags? ServerFlags => _scope.ServiceProvider.GetService<ServerFlags>();
+    internal ServerFlags? ServerFlags => _serverFlags ??= _scope.ServiceProvider.GetService<ServerFlags>(); // looked up once
+    private ServerFlags? _serverFlags;
 
     /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
     internal IRedisStore? SharedCache => _cacheManager.Shared;

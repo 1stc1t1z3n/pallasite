@@ -96,7 +96,9 @@ A flag of the whole server or of a kingdom (for example `sino_tocado_1`, the bel
 number in the table `GameFlags`. A quest reads it with `ServerFlag(name)` and adds with `AddServerFlag(name)`, on the tick. The memory is
 a copy read at the start; every change goes to the write-behind queue as an addition (the database adds, so a retried batch or another
 core loses nothing) or, for the GM's command `/eventflag <name> [value]`, as a new value. The command needs a permission group like the other
-staff commands. Rollback: the migration's `Down` drops only the table.
+staff commands. A name is lower case letters, digits, `_` and `-` (up to 64) and a value stays within plus and minus 10^15: an addition stops at
+the bound in memory and in the database. If the outcome of a commit is not known, the batch is written again and an addition may count twice (a flag is
+a count for the story, not money). Rollback: the migration's `Down` drops only the table.
 
 ## Tests
 

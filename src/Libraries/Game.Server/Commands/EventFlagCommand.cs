@@ -1,5 +1,6 @@
 using CommandLine;
 using Pallasite.API.Game;
+using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game.Commands;
 
@@ -9,9 +10,15 @@ internal sealed class EventFlagCommand(ServerFlags flags) : ICommandHandler<Even
     public Task ExecuteAsync(CommandContext<EventFlagCommandOptions> context)
     {
         var (name, value) = (context.Arguments.Name, context.Arguments.Value);
-        if (string.IsNullOrEmpty(name) || name.Length > Pallasite.Game.Persistence.Entities.GameFlag.MaxNameLength)
+        if (!GameFlag.IsValidName(name))
         {
             context.Player.SendText(Texts.Gm.FlagName);
+            return Task.CompletedTask;
+        }
+
+        if (value is < -GameFlag.MaxValue or > GameFlag.MaxValue)
+        {
+            context.Player.SendText(Texts.Gm.FlagRange);
             return Task.CompletedTask;
         }
 
