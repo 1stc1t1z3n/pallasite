@@ -54,6 +54,22 @@ public class BowTests
         Arrows(player)!.Count.Should().Be(10);
     }
 
+    /// <summary>The sword in the hand counts for the target's resistance to swords, but not in a form: the weapon is not his then</summary>
+    [Fact]
+    public void WeaponResistPoint_IsTheWornSwords_AndNoneInAForm()
+    {
+        using var world = World();
+        var (player, mob) = Archer(world, arrows: 0, weapon: SWORD);
+        mob.Proto.Type = EEntityType.MONSTER;
+
+        player.WeaponResistPoint.Should().Be(EPoint.RESIST_SWORD);
+
+        player.StaffForm(mob.EntityClass);
+        player.WeaponResistPoint.Should().BeNull();
+        player.EndForm();
+        player.WeaponResistPoint.Should().Be(EPoint.RESIST_SWORD);
+    }
+
     [Fact]
     public void Shot_TheLastArrow_LeavesTheBody()
     {
