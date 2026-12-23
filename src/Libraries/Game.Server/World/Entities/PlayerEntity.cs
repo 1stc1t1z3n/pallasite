@@ -2102,6 +2102,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
 
+        _defence += _defence * GetPoint(EPoint.MALL_DEF_BONUS) / 100; // the potions of the shop (item_proto 510)
+
         // todo add defence bonus from quests
     }
 
@@ -3139,11 +3141,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_SP:
                 return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800);
             case EPoint.ST:
-                return Player.St;
+                return (uint)Math.Clamp(Player.St + GetBonus(EApplyType.STR), 0, 255); // the food and the worn items that give strength
             case EPoint.HT:
                 return Player.Ht;
             case EPoint.DX:
-                return Player.Dx;
+                return (uint)Math.Clamp(Player.Dx + GetBonus(EApplyType.DEX), 0, 255);
             case EPoint.IQ:
                 return Player.Iq;
             case EPoint.ATTACK_SPEED: // the whole sum, as the original reads it (a point is unsigned here)
@@ -3524,7 +3526,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal IItemManager ItemManager => _itemManager;
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
-    internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
+    internal int ScaleExperience(int exp) =>
+        (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
 
     /// <summary>
     /// The share of a kill after the server rate of this level and what the features add (ADR-008), then cut to a tenth
@@ -4562,10 +4565,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             SpCost = spCost
         });
 
-        AffectChanged(applyOn);
+        var pointsSent = AffectChanged(applyOn);
         if (!isPassive) SaveAffects();
 
-        SendIfSeenChanged(seen); // the effect starts for whoever is around (a character update)
+        SendIfSeenChanged(seen, pointsSent); // the effect starts for whoever is around (a character update)
     }
 
     /// <summary>The flags of the affects on; the passive skills show none</summary>
@@ -4590,18 +4593,30 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// removal. A new speed goes to this player and the ones around (a character update), so they see it run faster and the
     /// movement check measures with it
     /// </summary>
-    private void AffectChanged(EApplyType applyOn)
+    /// <summary>True when it sent the points: <see cref="SendIfSeenChanged"/> then does not send them again for the same change</summary>
+    private bool AffectChanged(EApplyType applyOn)
     {
         switch (applyOn)
         {
-            case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE:
+            case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE or EApplyType.MALL_DEF_BONUS:
                 CalculateDefence();
                 break;
             case EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED:
                 CalculateMovement();
                 CalculateAttackSpeed();
                 break;
+            case EApplyType.MAX_HP_PCT or EApplyType.MAX_SP_PCT or EApplyType.MAX_HP or EApplyType.MAX_SP:
+                ClampHpSp(); // when it ends (or is taken away) life and SP are cut to the lower maximum, as the equipment does
+                this.SendPoints();
+                return true;
+            case EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.RESIST_MAGIC
+                or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
+                or EApplyType.MALL_EXP_BONUS or EApplyType.MALL_ITEM_BONUS or EApplyType.MALL_GOLD_BONUS:
+                this.SendPoints(); // the character window shows the new numbers
+                return true;
         }
+
+        return false;
     }
 
     /// <summary>What the others see of the affects: the speeds and the flags</summary>
@@ -4612,13 +4627,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// As the original after an affect change: one character update if the speeds or the flags changed (a speed potion
     /// changes both), and the points if a speed did
     /// </summary>
-    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags, uint From, uint To) before)
+    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags, uint From, uint To) before, bool pointsSent = false)
     {
         var now = Seen;
         if (now == before) return;
         // the others see the speeds and the flags; the attack the window shows is the player's own, and rides on the points a speed sends anyway
         if ((now.Movement, now.Attack, now.Flags) != (before.Movement, before.Attack, before.Flags)) this.SendCharacterUpdate();
-        if ((now.Movement, now.Attack, now.From, now.To) != (before.Movement, before.Attack, before.From, before.To)) this.SendPoints();
+        if ((now.Movement, now.Attack, now.From, now.To) != (before.Movement, before.Attack, before.From, before.To) && !pointsSent) this.SendPoints();
     }
 
     /// <summary>
@@ -4863,10 +4878,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = (byte)affect.ApplyOn });
 
-        AffectChanged(affect.ApplyOn);
+        var pointsSent = AffectChanged(affect.ApplyOn);
         if (!affect.IsPassive) SaveAffects(); // ended, used up or removed: not back at the next login
 
-        SendIfSeenChanged(seen); // the effect ends for whoever is around
+        SendIfSeenChanged(seen, pointsSent); // the effect ends for whoever is around
     }
 
     /// <summary>
