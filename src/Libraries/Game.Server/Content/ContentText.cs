@@ -22,7 +22,14 @@ internal static class ContentText
     public static string Clean(string text, int max)
     {
         var sb = new StringBuilder(Math.Min(text.Length, max));
-        for (var i = 0; i < text.Length && sb.Length < max; i++) sb.Append(IsBad(text, i) ? '?' : text[i]);
+        for (var i = 0; i < text.Length; i++)
+        {
+            // a pair of surrogates goes whole or not at all: a cut between its halves would leave a lone one
+            var pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+            if (sb.Length + (pair ? 2 : 1) > max) break;
+            sb.Append(IsBad(text, i) ? '?' : text[i]);
+            if (pair) sb.Append(text[++i]);
+        }
         return sb.ToString();
     }
 }
