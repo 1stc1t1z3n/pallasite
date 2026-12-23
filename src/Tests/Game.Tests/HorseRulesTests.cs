@@ -99,4 +99,34 @@ public class HorseRulesTests
     [InlineData(2100, 2)]
     [InlineData(2101, 3)]
     public void TheStaminaBar_IsEmptyUpTo10_ThenTheSameSteps(int milli, int bar) => HorseRules.StaminaBar(milli).Should().Be(bar);
+
+    [Fact]
+    public void GettingOnAndOffOften_StillLosesLife_NoFractionOfASecondIsLost()
+    {
+        var p = Horse(1);
+        var t = T0;
+        for (var i = 0; i < 43_200; i++) // 43,200 rides of half a second: six hours outside in all
+        {
+            HorseRules.Mount(p, t, _o);
+            HorseRules.Dismount(p, t.AddMilliseconds(500), _o);
+            t = t.AddSeconds(1);
+        }
+
+        p.HorseHealth.Should().Be(3);
+    }
+
+    [Fact]
+    public void ACrash_IsCountedOnlyUpToTheLastSave()
+    {
+        var p = Horse(1);
+        HorseRules.Mount(p, T0, _o);
+        HorseRules.Checkpoint(p, T0.AddHours(7), _o); // the save of a mounted player: 7 hours outside, one point gone, one hour toward the next
+        p.HorseHealth.Should().Be(3);
+        p.HorseOutSince.Should().Be(T0.AddHours(7));
+
+        HorseRules.AtLogin(p, _o); // the server was down for days
+        p.HorseOutSince.Should().BeNull("the horse is at home");
+        HorseRules.Health(p, T0.AddDays(5), _o).Should().Be(3);
+        p.HorseOutMs.Should().Be(3_600_000, "counted to the save and not a moment more: the hour toward the next point");
+    }
 }

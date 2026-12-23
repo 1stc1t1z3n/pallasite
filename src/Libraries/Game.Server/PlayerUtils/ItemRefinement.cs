@@ -250,6 +250,7 @@ internal sealed class ItemRefinement(IItemManager items, RefineTables tables)
     private Text? Check(PlayerEntity player, ItemInstance item, ItemInstance? scroll, IEntity? npc, out Offer? offer)
     {
         offer = null;
+        if (npc is not null && player.MountVnum != 0) return Texts.Horse.NotInTheSaddle; // the blacksmith is not asked from the saddle
         if (player.Dead || player.CurrentQuest is not null)
         {
             return Text.None;
