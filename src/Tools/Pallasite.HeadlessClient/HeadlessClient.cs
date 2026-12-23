@@ -1,4 +1,5 @@
 using Pallasite.API.Packets.Market;
+using Pallasite.API.Packets.Quest;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -452,6 +453,37 @@ public sealed class HeadlessClient : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         return Game.WaitForAsync(predicate, timeout, cancellationToken);
+    }
+
+    /// <summary>The next page of a quest dialogue the server shows this client</summary>
+    public async Task<QuestPage> ReadQuestAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    {
+        var script = await WaitForAsync<QuestScript>(null, timeout ?? DefaultTimeout, cancellationToken);
+        return QuestPage.Parse(script.Skin, script.Source);
+    }
+
+    /// <summary>Presses the choice at <paramref name="index"/> (0 is the first button) of the page on screen</summary>
+    public Task AnswerQuestAsync(byte index, CancellationToken cancellationToken = default) =>
+        SendAsync(new QuestAnswer { Answer = index }, cancellationToken);
+
+    /// <summary>Presses the Next of the page (or closes its window)</summary>
+    public Task ContinueQuestAsync(CancellationToken cancellationToken = default) =>
+        AnswerQuestAsync(QuestPage.Continue, cancellationToken);
+
+    /// <summary>
+    /// Waits, up to <paramref name="timeout"/>, for what this client was told to be true: <paramref name="what"/> reads only what
+    /// the client has seen (<see cref="Position"/>, the packets it took), and is asked again every 20 ms
+    /// </summary>
+    public static async Task WaitUntilAsync(Func<bool> what, string description, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(what);
+        var until = Stopwatch.GetTimestamp() + (long)((timeout ?? DefaultTimeout).TotalSeconds * Stopwatch.Frequency);
+        while (!what())
+        {
+            if (Stopwatch.GetTimestamp() > until)
+                throw new TimeoutException($"Not true within {(timeout ?? DefaultTimeout).TotalSeconds:0} s: {description}");
+            await Task.Delay(20, cancellationToken);
+        }
     }
 
     /// <inheritdoc cref="PacketConnection.TryTake{T}"/>
