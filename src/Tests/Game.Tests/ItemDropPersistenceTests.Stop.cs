@@ -87,9 +87,9 @@ public sealed partial class ItemDropPersistenceTests
         var told = false;
         using (MoveScope.Begin(MoveReason.GmCommand))
         {
-            Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }); // the batch the slow database is busy with
+            Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }, null); // the batch the slow database is busy with
             await Task.Delay(30, TestContext.Current.CancellationToken);
-            for (var i = 0; i < 7; i++) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }); // the backlog behind it
+            for (var i = 0; i < 7; i++) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }, null); // the backlog behind it
         }
 
         for (var i = 0; i < 300 && !told && Queue.Pending > 0; i++)
@@ -113,7 +113,7 @@ public sealed partial class ItemDropPersistenceTests
         _writeFailures.When(_ => true);
         for (var second = 0; second < 600; second++) // far more samples than the ring holds, changes coming all the while
         {
-            using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID });
+            using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }, null);
             time.Advance(TimeSpan.FromSeconds(1));
         }
 
@@ -137,7 +137,7 @@ public sealed partial class ItemDropPersistenceTests
         _writeFailures.When(_ => true);
         for (var second = 0; second < 40; second++)
         {
-            using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID });
+            using (MoveScope.Begin(MoveReason.GmCommand)) Queue.SaveItem(new ItemInstance { ItemId = VNUM, Count = 1, PlayerId = PLAYER_ID }, null);
             time.Advance(TimeSpan.FromSeconds(1));
         }
 

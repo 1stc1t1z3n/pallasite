@@ -273,7 +273,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>Inserts or updates the item row (by <see cref="ItemInstance.Id"/>, given one if empty)</summary>
-    public void SaveItem(ItemInstance item, PlayerSession? session = null)
+    public void SaveItem(ItemInstance item, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.Id == Guid.Empty)
@@ -291,7 +291,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>Deletes the item row; <paramref name="playerId"/> is the owner (whose dead letter discards it)</summary>
-    public void DeleteItem(Guid id, uint playerId, PlayerSession? session = null)
+    public void DeleteItem(Guid id, uint playerId, PlayerSession? session)
     {
         Enqueue(new Op(ItemDelete(id, playerId), null, null, null, null, WriterOf(playerId, session)));
     }
@@ -301,7 +301,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// For changes others can see right away (an item on the ground). Inside <see cref="BeginUnit"/> it only
     /// joins the unit.
     /// </summary>
-    public Task SaveItemCommittedAsync(ItemInstance item, PlayerSession? session = null)
+    public Task SaveItemCommittedAsync(ItemInstance item, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.Id == Guid.Empty)
@@ -313,14 +313,14 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>Like <see cref="DeleteItem"/>, but as <see cref="SaveItemCommittedAsync"/></summary>
-    public Task DeleteItemCommittedAsync(Guid id, uint playerId, PlayerSession? session = null) =>
+    public Task DeleteItemCommittedAsync(Guid id, uint playerId, PlayerSession? session) =>
         EnqueueCommittedAsync(new Op(ItemDelete(id, playerId), null, null, null, null, WriterOf(playerId, session)));
 
     /// <summary>
     /// Like <see cref="SavePlayer"/>, but completes when the row is committed and throws if it was dead-lettered
     /// or discarded (the player was dead-lettered before). For gold others can see right away (on the ground).
     /// </summary>
-    public Task SavePlayerCommittedAsync(PlayerData player, PlayerSession? session = null)
+    public Task SavePlayerCommittedAsync(PlayerData player, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(player);
         return EnqueueCommittedAsync(new Op(default, player.Clone(), null, null, null, WriterOf(player.Id, session),
@@ -375,7 +375,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>Updates the player row with a copy of <paramref name="player"/> as it is now</summary>
-    public void SavePlayer(PlayerData player, PlayerSession? session = null)
+    public void SavePlayer(PlayerData player, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(player);
         var writer = WriterOf(player.Id, session);
@@ -394,7 +394,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// is kept, so pass a new one). No I/O: safe in the tick. Discarded once the player is dead-lettered, as
     /// <see cref="SavePlayer"/>.
     /// </summary>
-    public void SaveAffects(uint playerId, AffectData[] affects, PlayerSession? session = null)
+    public void SaveAffects(uint playerId, AffectData[] affects, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(affects);
         var writer = WriterOf(playerId, session);
@@ -410,7 +410,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// Inserts or updates the skill's row (by player and skill) with a copy of it as it is now. No I/O: safe in the
     /// tick. Discarded once the player is dead-lettered, as <see cref="SavePlayer"/>.
     /// </summary>
-    public void SaveSkill(Skill skill, PlayerSession? session = null)
+    public void SaveSkill(Skill skill, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(skill);
         var writer = WriterOf(skill.PlayerId, session);
@@ -428,7 +428,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// when, the yang is taken. No I/O: safe in the tick. The guild itself (name, ranks) was written before, without
     /// members, so the name was decided before anything was charged.
     /// </summary>
-    public void SaveGuildFounding(uint guildId, uint leaderId, PlayerSession? session = null)
+    public void SaveGuildFounding(uint guildId, uint leaderId, PlayerSession? session)
     {
         var writer = WriterOf(leaderId, session);
         if (_deadPlayers.ContainsKey(KeyOf(writer, leaderId)))
@@ -446,7 +446,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <see cref="BeginUnit"/> it joins the unit (the quest step, the items and the gold of a reward are written together).
     /// Discarded once the player is dead-lettered, as <see cref="SavePlayer"/>.
     /// </summary>
-    public void SaveQuestState(uint playerId, QuestStateData state, PlayerSession? session = null)
+    public void SaveQuestState(uint playerId, QuestStateData state, PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(state);
         var writer = WriterOf(playerId, session);
@@ -465,7 +465,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// refused whole by the consumer, so one half is never written.
     /// </summary>
     public void SaveStorageItem(Guid accountId, ItemInstance item, uint position, uint playerId,
-        PlayerSession? session = null)
+        PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.Sockets is not { Length: ItemInstance.SOCKET_COUNT } ||
@@ -481,7 +481,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>Takes the row of the item out of the storage of the account (see <see cref="SaveStorageItem"/>)</summary>
-    public void DeleteStorageItem(Guid accountId, Guid id, uint playerId, PlayerSession? session = null) =>
+    public void DeleteStorageItem(Guid accountId, Guid id, uint playerId, PlayerSession? session) =>
         Enqueue(new Op(default, null, null, null, null, new StorageItemOp(playerId, accountId, id, true, 0, 0, 0, [], [],
             WriterOf(playerId, session), MoveScope.Current)));
 
@@ -496,7 +496,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     // the same id (an entry with an empty id says nothing may be there). The caller lists the cells above each free cell, where the top of a
     // tall item that covers it would be, as it read them.
     public void ExpectStorage(Guid accountId, uint playerId, IReadOnlyList<StoredRow> inStorage,
-        IReadOnlyList<StoredRow> inBag, IReadOnlyList<uint> freeCells, PlayerSession? session = null,
+        IReadOnlyList<StoredRow> inBag, IReadOnlyList<uint> freeCells, PlayerSession? session,
         IReadOnlyList<StoredRow>? around = null)
     {
         ArgumentNullException.ThrowIfNull(inStorage);
@@ -512,7 +512,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// <paramref name="lockedUntil"/> and the count starts again. Returns whether this try locked it.
     /// </summary>
     public async Task<bool> CountWrongStorageTryAsync(Guid accountId, int maxTries, DateTime lockedUntil, uint playerId,
-        PlayerSession? session = null)
+        PlayerSession? session)
     {
         var result = new WrongTryResult();
         await EnqueueCommittedAsync(new Op(default, null, null, null, null,
@@ -525,7 +525,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// committed; throws if it was refused. Wrong tries are counted this way, so that a restart does not forget them.
     /// </summary>
     public Task SaveStorageSettingsCommittedAsync(Guid accountId, StorageSettingsData settings, uint playerId,
-        PlayerSession? session = null)
+        PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return EnqueueCommittedAsync(new Op(default, null, null, null, null,
@@ -538,7 +538,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     /// is committed: inside one it joins the unit, and a bar the database refuses would take the character with it.
     /// </summary>
     public Task SaveQuickSlotsCommittedAsync(uint playerId, IReadOnlyList<QuickSlotData?> slots,
-        PlayerSession? session = null)
+        PlayerSession? session)
     {
         ArgumentNullException.ThrowIfNull(slots);
         var rows = new List<QuickSlotRow>(slots.Count);
@@ -613,13 +613,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// The session that writes: the one given, else the player's latest in this core (a GM command that gives an item
-    /// to a player online here), else none, which is session 0: it only passes for a character never selected.
+    /// The session that writes: the one given, else none, which is session 0 and only passes for a character never selected.
+    /// A write that has no session of its own (a staff command that gives an item to a player online here) names
+    /// <see cref="LatestHere"/> explicitly.
     /// </summary>
-    private PlayerSession? WriterOf(uint playerId, PlayerSession? session) =>
-        session is { PlayerId: not 0 } ? session
-        : playerId != 0 && _current.TryGetValue(playerId, out var current) ? current
-        : null;
+    private static PlayerSession? WriterOf(uint playerId, PlayerSession? session) =>
+        session is { PlayerId: not 0 } ? session : null;
+
+    /// <summary>
+    /// The latest session of the character in this core, or null: a character that is offline, or online on another core, has none here,
+    /// and a write that names null is session 0, refused by the database for any character that was ever selected
+    /// </summary>
+    public PlayerSession? LatestHere(uint playerId) =>
+        playerId != 0 && _current.TryGetValue(playerId, out var current) ? current : null;
 
     private static (uint Id, long Number) KeyOf(PlayerSession? session, uint playerId) =>
         session is null ? (playerId, 0) : (session.PlayerId, session.Number);

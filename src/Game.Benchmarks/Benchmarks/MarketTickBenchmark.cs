@@ -64,6 +64,12 @@ public class MarketTickBenchmark : IDisposable
         {
             { "Game:Market:Enabled", MarketOn ? "true" : "false" }, { "Game:Market:MinLevel", "1" }, { "Game:Market:HiddenSeconds", "0" },
         };
+        if (Environment.GetEnvironmentVariable("PALLASITE_BENCH_MYSQL") is { Length: > 0 } mysql)
+        {
+            settings["Database:Provider"] = "mysql"; // a database that waits really: a container on 127.0.0.1, started by the one who runs this
+            settings["Database:ConnectionString"] = mysql;
+        }
+
         _world = new TickWorld(0, Players, items: new Items(), settings: settings, firstPlayerId: 1, configure: services =>
         {
             // the sanctions are the auth server's, which is not here: nobody is banned
@@ -71,6 +77,9 @@ public class MarketTickBenchmark : IDisposable
             sanctions.BlockedAmongAsync(NSubstitute.Arg.Any<IReadOnlyCollection<Guid>>(), NSubstitute.Arg.Any<CancellationToken>())
                 .Returns(Task.FromResult<IReadOnlyList<Guid>>([]));
             services.AddSingleton(sanctions);
+            // the proof of where a call of the market's database starts and how long it runs before its first wait
+            var shipped = services.Last(d => d.ServiceType == typeof(IMarketRepository)).ImplementationFactory!;
+            services.AddScoped<IMarketRepository>(sp => Timed<IMarketRepository>.Wrap((IMarketRepository)shipped(sp), () => _simulation?.IsCurrent ?? false));
         });
         _simulation = _world.Get<SimulationThread>();
         _simulation.Enter(); // this thread is the tick, as the server's loop is
@@ -86,7 +95,7 @@ public class MarketTickBenchmark : IDisposable
         {
             using var scope = _world.Get<IServiceScopeFactory>().CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
-            var now = _world.Get<TimeProvider>().GetUtcNow().UtcDateTime; // the clock of the world is a fake one: listings in real time would be in its future
+            var now = Environment.GetEnvironmentVariable("PALLASITE_BENCH_MYSQL") is { Length: > 0 } ? DateTime.UtcNow : _world.Get<TimeProvider>().GetUtcNow().UtcDateTime; // MySQL judges by its own clock // the clock of the world is a fake one: listings in real time would be in its future
             var known = db.Players.Select(x => x.Id).ToHashSet(); // the world may have written some already
             foreach (var d in _world.Players.Select(x => x.Player))
             {
@@ -137,6 +146,7 @@ public class MarketTickBenchmark : IDisposable
         var pages = _world.Connections.SelectMany(c => c.Packets!).OfType<MarketPage>().Count();
         Console.WriteLine($"// market {Mode}: paced tick mean {times.Average():F0} us, p50 {times[500]:F0}, p99 {times[990]:F0}, max {times[^1]:F0} (budget 10000); " +
                           $"{_world.LoggedErrors} errors logged; pages {pages}; replies: {string.Join(", ", replies)}");
+        Timed<IMarketRepository>.Print($"market {Mode}");
         foreach (var c in _world.Connections) c.Packets = null; // a list that grows would be measured
     }
 
@@ -209,4 +219,47 @@ public class MarketTickBenchmark : IDisposable
     public void MarketTick() => Step();
 
     public void Dispose() => _world.Dispose();
+}
+
+/// <summary>Counts, for each call of an interface, how many started on the tick and how long they ran before they returned their task (the part before the first wait)</summary>
+public class Timed<T> : System.Reflection.DispatchProxy where T : class
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Calls, long OnTick, long Ticks, long Max)> Stats = new();
+    private T _target = null!;
+    private Func<bool> _onTick = null!;
+
+    public static T Wrap(T target, Func<bool> onTick)
+    {
+        var proxy = Create<T, Timed<T>>();
+        var timed = (Timed<T>)(object)proxy;
+        (timed._target, timed._onTick) = (target, onTick);
+        return proxy;
+    }
+
+    protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        var onTick = _onTick();
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            return method!.Invoke(_target, args);
+        }
+        finally
+        {
+            var spent = System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            Stats.AddOrUpdate(method!.Name, _ => (1, onTick ? 1 : 0, spent, spent),
+                (_, s) => (s.Calls + 1, s.OnTick + (onTick ? 1 : 0), s.Ticks + spent, Math.Max(s.Max, spent)));
+        }
+    }
+
+    public static void Print(string what)
+    {
+        foreach (var (name, s) in Stats.OrderByDescending(x => x.Value.Ticks))
+        {
+            Console.WriteLine($"// {what}: {name,-22} calls {s.Calls,5}, on the tick {s.OnTick,5}, sync part mean {s.Ticks * 1e6 / System.Diagnostics.Stopwatch.Frequency / s.Calls,8:F0} us, max {s.Max * 1e6 / System.Diagnostics.Stopwatch.Frequency,8:F0} us");
+        }
+
+        Stats.Clear();
+    }
 }

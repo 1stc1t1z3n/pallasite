@@ -440,7 +440,7 @@ public partial class ItemDropPersistenceTests
         var sash = await GiveAsync(SASH, 17, new ItemAttribute((byte)EApplyType.MAX_HP, 500),
             new ItemAttribute((byte)EApplyType.CRITICAL_PCT, 5));
         sash.Sockets[Sash.ABSORBED_SOCKET] = (int)PLATE;
-        Queue.SaveItem(sash);
+        Queue.SaveItem(sash, null);
         var scroll = await GiveAsync(CLEAN_SCROLL);
         await Queue.FlushAsync();
         return (scroll, sash);

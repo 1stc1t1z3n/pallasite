@@ -437,8 +437,8 @@ public partial class ItemDropPersistenceTests
         var queued = new ItemInstance { ItemId = STACK, Count = 8, Id = Guid.NewGuid(), PlayerId = PLAYER_ID, Position = 41 };
         using var move = MoveScope.Begin(MoveReason.PickedUp);
 
-        using (Queue.BeginCommitUnit()) Queue.SaveItem(dropped);
-        using (Queue.BeginUnit()) Queue.SaveItem(queued);
+        using (Queue.BeginCommitUnit()) Queue.SaveItem(dropped, null);
+        using (Queue.BeginUnit()) Queue.SaveItem(queued, null);
         await Queue.FlushAsync();
 
         (await _db.Items.AsNoTracking().AnyAsync(i => i.Id == dropped.Id, TestContext.Current.CancellationToken)).Should().BeFalse();
