@@ -181,9 +181,9 @@ Headers in decimal (hexadecimal in parentheses).
 | 29 (0x1D) | CG | `TPacketCGScriptAnswer` | header; answer (1 byte): option index starting at 0; above 250 means "continue" (the `[NEXT]` button) | yes (`QuestAnswer`) |
 | 66 (0x42) | CG | `TPacketCGScriptButton` | header; index (4 bytes): with bit 31 on it is a request for the letter's info, without it it is the click on the letter; during a confirmation it is the timeout | yes (`ScriptButton`) |
 | 81 (0x51) | GC | `TPacketGCQuestInfo` (`packet_quest_info`) | header; size (2 bytes); quest index (2 bytes); flags (1 byte) saying which blocks follow, in this order: begin/end (1 byte: 1 creates the letter, 0 deletes it), title (31 bytes, the client treats 28 as the useful maximum), clock name (17 bytes), clock value (4 bytes, seconds), counter name (17 bytes), counter value (4 bytes). The icon file has no bit in what we send. Without the begin/end block it is an update | yes (`QuestInfo`) |
-| 125 (0x7D) | GC | `TPacketGCTargetCreate` (in the client `TPacketGCTargetCreateNew`) | header; target id (4 bytes); name (33 bytes); entity VID (4 bytes); type (1 byte: 1 place, 2 character). Sets the arrow and the marker on the minimap | **no** |
-| 123 (0x7B) | GC | `TPacketGCTargetUpdate` | header; id; x; y (4 bytes each). **The reference client adds a boolean when its private shop search build option is on**: the `client-engineer` confirms it in the build before we implement it | **no** |
-| 124 (0x7C) | GC | `TPacketGCTargetDelete` | header; target id (4 bytes) | **no** |
+| 125 (0x7D) | GC | `TPacketGCTargetCreate` (in the client `TPacketGCTargetCreateNew`) | header; target id (4 bytes); name (33 bytes); entity VID (4 bytes); type (1 byte: 1 place, 2 character). Sets the arrow and the marker on the minimap | yes (QM-07) |
+| 123 (0x7B) | GC | `TPacketGCTargetUpdate` | header; id; x; y (4 bytes each). a last byte is reserved, 0 for a quest's arrow; the packet is 14 bytes. | yes (QM-07) |
+| 124 (0x7C) | GC | `TPacketGCTargetDelete` | header; target id (4 bytes) | yes (QM-07) |
 | 115 (0x73) | GC | `TPacketGCNPCPosition` | header; size; number of entries; and per entry: type (1 byte), name (25 bytes), x, y. The NPCs on the big minimap; it is not only for quests, but it helps find them | **no** |
 | 30 (0x1E) | CG | `TPacketCGQuestInputString` | header; text (65 bytes) | no (not needed yet) |
 | 31 (0x1F) / 46 (0x2E) | CG / GC | `TPacketCGQuestConfirm` / `TPacketGCQuestConfirm` | CG: header, answer (1 byte), PID of whoever asked (4 bytes). GC: header, message (65 bytes), timeout (4 bytes), PID (4 bytes) | no (not needed yet) |
@@ -230,7 +230,16 @@ counter), when its counter changes (an update with the counter only), when it en
 quests that are running).
 
 The value of the counter is **what is left**, as the classic's hunts do: "Lobos Cinza : 20" when it begins, "Lobos Cinza : 0" when the wolves are done.
-A quest gives it by overriding `Quest.Left` (null for no counter); `Quest.HasLetter` is true from the first step to the end and can be overridden.
+A quest gives what it asks for by overriding `Quest.Steps`, a list of at most 6 `QuestStep(kind, key, done, total)` for the step it is in (kind: monster,
+item, person, duel, place; `total` 1 means no numbers). `Left`, the number of the line above, comes from the first step with a total above 1 (it is
+`total - done`); a quest overrides `Left` only when it has no such step. `Quest.HasLetter` is true from the first step to the end and can be overridden.
+
+**The quest panel of our client (QM-12).** `QuestInfo` stays as it is for the original client. Our client sends `QuestStepsAsk` (0xED, once after
+entering the game) and from then on gets `QuestSteps` (0xED, server to client): the index of the quest (as in `QuestInfo`), the count (0 to 6) and for each
+step kind (1), done (2), total (2) and its text (33 bytes, 32 letters). It is sent for every running quest when the client asks, again at login and
+after a warp, and when a step or a count changes (the changes of one tick make one packet). What is done stays in the list until the step ends; the
+end of the quest is the end of its `QuestInfo`. The text of a step is the key `<name>.step` of the quest's file, in both languages, 32 characters at most
+(checked at the start like the others). A client that never asked gets nothing. Example, `sino_06`: `duel 0/1 "Acabar um duelo"`, `monster 13/20 "Lobos Cinza"`.
 
 A click on a line in the quest page (CG 66) opens a page with what to do now: the text `letter.<state>` of the quest's file (a quest
 with no such text for the state does nothing). The client asks for the info of a line with bit 31 of the index on and gets the title and the counter again.

@@ -143,7 +143,23 @@ public class ClientPacketTests
         ["QuestInfo (counter only)"] = new(new QuestInfo { Index = 5, CounterValue = 3 }, "51 0A 00 05 00 20 03 00 00 00", false),
         ["QuestInfo (clock)"] = new(new QuestInfo { Index = 5, ClockName = "T", ClockValue = 90 },
             "51 1B 00 05 00 0C 54 z16 5A 00 00 00", false),
+        ["QuestSteps"] = new(new QuestSteps
+        {
+            Index = 0x0102,
+            Steps = [new QuestStepEntry(QuestSteps.Monster, 13, 20, "Lobos"), new QuestStepEntry(QuestSteps.Duel, 0, 1, "A")],
+        }, "ED 52 00 02 01 02 01 0D 00 14 00 4C 6F 62 6F 73 z28 04 00 00 01 00 41 z32", false),
+        ["QuestSteps (none)"] = new(new QuestSteps { Index = 5 }, "ED 06 00 05 00 00", false),
+        ["QuestStepsAsk"] = new(new QuestStepsAsk(), "ED 00"),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
+
+        // ---- the arrow and the places of a quest (QM-07; TargetUpdate is 14 bytes, the last one reserved)
+        ["TargetCreate (place)"] = new(new TargetCreate { Id = 0x01020304, Name = "Ana", Type = TargetCreate.Place },
+            "7D 04 03 02 01 41 6E 61 z30 00 00 00 00 01", false),
+        ["TargetCreate (character)"] = new(new TargetCreate { Id = 5, Name = "Guard", Vid = 0x0A0B0C0D, Type = TargetCreate.Character },
+            "7D 05 00 00 00 47 75 61 72 64 z28 0D 0C 0B 0A 02", false),
+        ["TargetUpdate"] = new(new TargetUpdate { Id = 5, X = 0x01020304, Y = 0x0A0B0C0D },
+            "7B 05 00 00 00 04 03 02 01 0D 0C 0B 0A 00", false),
+        ["TargetDelete"] = new(new TargetDelete { Id = 0x01020304 }, "7C 04 03 02 01", false),
 
         // ---- private shops (S2-62)
         ["MyShopBuild"] = new(new MyShopBuild { Sign = "Shop", Days = 1, Items = TwoItems() },

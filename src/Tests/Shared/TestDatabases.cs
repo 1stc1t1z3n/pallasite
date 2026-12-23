@@ -66,7 +66,9 @@ public sealed class TestDatabases : IAsyncDisposable
                     .WithUsername("root").WithPassword("metin2").WithCommand(LoopbackContainers.MysqlNoNativeAio)
                     .OnLoopbackOnly().Build())).GetConnectionString(),
                 DatabaseProvider.POSTGRESQL => (_postgres ??= await StartAsync(() => new PostgreSqlBuilder(POSTGRES_IMAGE)
-                    .WithUsername("postgres").WithPassword("metin2").OnLoopbackOnly().Build())).GetConnectionString(),
+                    .WithUsername("postgres").WithPassword("metin2")
+                    // each test has its own database, so its own pool of connections that stay open for minutes
+                    .WithCommand("-c", "max_connections=500").OnLoopbackOnly().Build())).GetConnectionString(),
                 _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, null),
             };
         }

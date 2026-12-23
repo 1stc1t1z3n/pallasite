@@ -90,6 +90,16 @@ Same for the player: the dialogs, the answers, the continue button, the order of
 are saved in a single transaction (a failure in the middle does not leave the step taken without the prize nor the prize without the step), renaming the
 class does not lose progress, and the reward is not duplicated by two answers in a row.
 
+## Flags of the server (QM-09)
+
+A flag of the whole server or of a kingdom (for example `sino_tocado_1`, the bell of a village rung so many times) is a name and a
+number in the table `GameFlags`. A quest reads it with `ServerFlag(name)` and adds with `AddServerFlag(name)`, on the tick. The memory is
+a copy read at the start; every change goes to the write-behind queue as an addition (the database adds, so a retried batch or another
+core loses nothing) or, for the GM's command `/eventflag <name> [value]`, as a new value. The command needs a permission group like the other
+staff commands. A name is lower case letters, digits, `_` and `-` (up to 64) and a value stays within plus and minus 10^15: an addition stops at
+the bound in memory and in the database. If the outcome of a commit is not known, the batch is written again and an addition may count twice (a flag is
+a count for the story, not money). Rollback: the migration's `Down` drops only the table.
+
 ## Tests
 
 - `Tests/Game.Tests/QuestStateTests.cs`: limits, names, zero removes, `TryTransition`, loading, ids and aliases,
@@ -97,6 +107,7 @@ class does not lose progress, and the reward is not duplicated by two answers in
 - `Tests/Game.Tests/QuestStatePersistenceTests.cs` (SQLite, MySQL and PostgreSQL; the last two need Docker and run in
   CI): round trip, replace, delete, aliases, unit with item and yang refused or not, dead letter, deleted
   character, and the property test (memory equal to the database after random operations, also in units).
+- `Tests/Game.Tests/ServerFlagsTests.cs` and `MigrateTests.GameFlags_*`: 100 additions give 100, survive a restart, set and add, the migration up and down on each provider.
 - `Tests/Game.Tests/ItemDropPersistenceTests.QuestReward.cs`: `CompleteAsync` on the real player (no space, too much yang,
   wrong state, two answers, database refuses, relogin).
 - `Tests/E2E/QuestStateTests.cs`: the bot does 3 of 5, leaves, comes back with the right counter, finishes, gets the reward once.

@@ -43,13 +43,63 @@ public partial class PlayerEntity
         return found;
     }
 
-    internal void RaiseQuestEvent(in QuestEventArgs e)
+    /// <summary>QM-12: our client asked for <see cref="Pallasite.API.Packets.Quest.QuestSteps"/> (and so knows them)</summary>
+    internal bool QuestStepsAsked { get; set; }
+
+    /// <summary>The ask was answered: a second one does nothing until a login or a warp begins anew (<see cref="SendQuestLetters"/>)</summary>
+    internal bool QuestStepsAnswered { get; set; }
+
+    /// <summary>Some quest changed what it asks for in this tick: the tick sends what changed, once</summary>
+    internal bool QuestStepsDirty { get; set; }
+
+    /// <summary>The panel is sent everything again (<paramref name="all"/>) or only what changed since the last packet</summary>
+    internal void FlushQuestSteps(bool all = false)
+    {
+        QuestStepsDirty = false;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            if (all) q.ForgetSteps();
+            q.FlushSteps();
+        }
+    }
+
+    /// <summary>
+    /// QM-07: the validated movement came to (<paramref name="x"/>, <paramref name="y"/>): raises <see cref="QuestEventKind.Arrive"/> for each place
+    /// of his quests he has just come into, to the quest that owns it only (two quests may use the same number). A place whose condition does not hold counts as not entered.
+    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Costs one test while no quest waits for a place
+    /// </summary>
+    internal void CheckQuestAreas(int x, int y)
+    {
+        if ((QuestListens & (1 << (int)QuestEventKind.Arrive)) == 0 || Map is not { } map) return;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest { Areas.Count: > 0 } q) continue;
+            foreach (var area in q.Areas)
+            {
+                long dx = x - area.X, dy = y - area.Y;
+                var inside = (area.When is null || area.When()) && string.Equals(map.Name, area.Map, StringComparison.Ordinal) && dx * dx + dy * dy <= area.RadiusSquared;
+                if (inside == area.Inside) continue;
+                area.Inside = inside;
+                if (inside) (_arrived ??= []).Add((q, area.Id));
+            }
+        }
+
+        // raised after the walk over the quests: a callback may change them
+        if (_arrived is not { Count: > 0 }) return;
+        for (var i = 0; i < _arrived.Count; i++) RaiseQuestEvent(new(QuestEventKind.Arrive, _arrived[i].Id), _arrived[i].Quest); // only to the quest that owns the place
+        _arrived.Clear();
+    }
+
+    private List<(Quest.Quest Quest, uint Id)>? _arrived;
+
+    internal void RaiseQuestEvent(in QuestEventArgs e, Quest.Quest? only = null)
     {
         var bit = 1 << (int)e.Kind;
         if ((QuestListens & bit) == 0) return;
         foreach (var quest in Quests.Values)
         {
-            if (quest is not Quest.Quest q || (q.Listens & bit) == 0) continue;
+            if (quest is not Quest.Quest q || (q.Listens & bit) == 0 || (only is not null && !ReferenceEquals(q, only))) continue;
             var handlers = q.Events;
             for (var i = 0; i < handlers.Count; i++)
             {

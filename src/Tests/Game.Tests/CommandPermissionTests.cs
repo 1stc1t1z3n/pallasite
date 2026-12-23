@@ -15,9 +15,9 @@ public class CommandPermissionTests
     private static readonly HashSet<string> NeedsAGroup =
     [
         "a", "advance", "affect", "aggregate", "all_skills_master", "attract_ranger", "b", "ban", "con+", "dc", "debug_damage",
-        "deleteguild", "dex+", "event", "exp", "forgetme", "full_set", "give", "gold", "goto", "group", "grrandom", "gstate", "horse", "hp",
+        "deleteguild", "dex+", "event", "eventflag", "exp", "forgetme", "full_set", "give", "gold", "goto", "group", "grrandom", "gstate", "horse", "hp",
         "int+", "ip", "ipurge", "kick", "m", "mob", "notice", "pull", "r", "weak", "item", "kill", "level", "lift", "makeguild", "market_review", "mm", "mob_ld", "motion", "mspd", "mute",
-        "pull_monster", "purge", "reload_perms", "reset", "ride", "set", "set_maxhp", "set_maxsp", "setjob", "setskill", "setskillother",
+        "polymorph", "pull_monster", "purge", "reload_perms", "reset", "ride", "set", "set_maxhp", "set_maxsp", "setjob", "setskill", "setskillother",
         "sp", "spawn", "state", "stat_reset", "stat_reset_full", "str+", "suspend", "tp", "tphere", "user", "weaken", "who",
     ];
 

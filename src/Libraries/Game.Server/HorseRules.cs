@@ -28,6 +28,40 @@ public static class HorseRules
     /// <summary>The seals that call a horse (Horse Picture, Armed Horse Book, Military Horse Book): used, not used up</summary>
     public static bool IsSeal(uint vnum) => vnum is >= 50051 and <= 50053;
 
+    /// <summary>Hay, carrot, red ginseng (50054 to 50056): one for each kind of horse</summary>
+    public static bool IsFood(uint vnum) => vnum is >= 50054 and <= 50056;
+
+    /// <summary>The herbs that revive a dead horse (50057 to 50059): one for each kind, from the Stable Boy's side of the game</summary>
+    public static bool IsHerb(uint vnum) => vnum is >= 50057 and <= 50059;
+
+    /// <summary>The food that suits a horse of this level</summary>
+    public static uint FoodOf(byte level) => (uint)(50054 + Kind(level));
+
+    /// <summary>The herb that revives a horse of this level</summary>
+    public static uint HerbOf(byte level) => (uint)(50057 + Kind(level));
+
+    /// <summary>
+    /// One food gives back one point and starts the hours again (outside, from now). False when it is dead (a herb does that) or full
+    /// </summary>
+    public static bool Feed(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var health = Health(p, now, o);
+        if (health == 0 || health >= MaxHealth(p.HorseLevel)) return false;
+        p.HorseHealth = health + 1;
+        p.HorseOutMs = 0;
+        if (p.HorseOutSince is not null) p.HorseOutSince = now;
+        return true;
+    }
+
+    /// <summary>A herb: both bars full, at home. The caller checked that it is dead</summary>
+    public static void Revive(PlayerData p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        (p.HorseHealth, p.HorseStamina) = (MaxHealth(p.HorseLevel), Full);
+        (p.HorseOutSince, p.HorseStaminaAt, p.HorseOutMs) = (null, null, 0);
+    }
+
     /// <summary>SP a call costs, by the kind of the horse: 100, 200 or 300</summary>
     public static int CallCost(byte level) => 100 * (Kind(level) + 1);
 
@@ -83,10 +117,10 @@ public static class HorseRules
     }
 
     /// <summary>He gets off, the map changes or the player leaves: what the bars are now is kept, the horse goes home and no time counts there</summary>
-    public static void Dismount(PlayerData p, DateTime now, HorseOptions o)
+    public static void Dismount(PlayerData p, DateTime now, HorseOptions o, bool riding = true)
     {
         ArgumentNullException.ThrowIfNull(p);
-        p.HorseStamina = Stamina(p, now, riding: true, o);
+        p.HorseStamina = Stamina(p, now, riding, o);
         p.HorseStaminaAt = now; // resting from here
         var outside = OutsideMs(p, now);
         p.HorseHealth = Health(p, now, o);
@@ -98,11 +132,11 @@ public static class HorseRules
     /// What a save of a mounted player writes: the bars as they are now and the clock started again from now, so a crash is counted
     /// only up to this save (<see cref="AtLogin"/>)
     /// </summary>
-    public static void Checkpoint(PlayerData p, DateTime now, HorseOptions o)
+    public static void Checkpoint(PlayerData p, DateTime now, HorseOptions o, bool riding = true)
     {
         ArgumentNullException.ThrowIfNull(p);
         if (p.HorseOutSince is null) return;
-        Dismount(p, now, o);
+        Dismount(p, now, o, riding);
         p.HorseOutSince = now;
         p.HorseStaminaAt = now;
     }

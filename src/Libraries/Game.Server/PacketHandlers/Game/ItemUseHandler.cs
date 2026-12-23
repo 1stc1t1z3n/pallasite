@@ -83,6 +83,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             return; // expired (F2-05) or in the sash window (F2-04)
         }
 
+        // a form keeps the equipment on and a new one off: the weapon is not his in it, and the look is the monster's
+        if (player is PlayerEntity { IsPolymorphed: true } formed &&
+            (player.IsEquippable(item) || (ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size)))
+        {
+            formed.SendText(Texts.Polymorph.NotNow);
+            return;
+        }
+
         // in an arena match, from the waiting, the fighters bring their equipment and nothing is drunk or used (docs/design/arenas.md, section 3); wearing is as always
         if (player is PlayerEntity { InRound: true } fighter && !player.IsEquippable(item) &&
             !(ctx.Packet.Window == WindowType.INVENTORY && ctx.Packet.Position >= player.Inventory.Size))
@@ -295,6 +303,14 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
             // the seal calls the horse and is not used up (docs/design/horse.md)
             if (caller.CallHorse(out var needed) is { } why) caller.SendText(why, needed);
         }
+        else if (HorseRules.IsFood(itemProto.Id) && player is PlayerEntity feeder)
+        {
+            if (await feeder.FeedHorseAsync(item) is { } why) feeder.SendText(why);
+        }
+        else if (HorseRules.IsHerb(itemProto.Id) && player is PlayerEntity herbHolder)
+        {
+            herbHolder.SendText(Texts.Horse.HerbAtStable); // the herb is given to the Stable Boy, not eaten
+        }
         else if (_boxes?.Get(itemProto.Id) is { } boxGroup && player is PlayerEntity opener)
         {
             // A box with prizes (S2-68): one use of the item, the prizes in the same write unit
@@ -338,6 +354,10 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
         {
             // last: subtype 0 is also what an item with a rule of its own (above, by its id) can have
             await DrinkAsync(potion, item, itemProto);
+        }
+        else if (itemProto.IsType(EItemType.POLYMORPH) && player is PlayerEntity morpher)
+        {
+            await morpher.UsePolymorphBallAsync(item);
         }
         else if (player is PlayerEntity idle && NothingYet(itemProto))
         {

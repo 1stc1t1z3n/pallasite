@@ -17,13 +17,13 @@ namespace Pallasite.Game.Quest;
 /// them stops the start, otherwise it is logged and used.
 /// </summary>
 /// <remarks>
-/// The limit of a text comes from the last part of its key: <c>title</c> 28, <c>counter</c> 16, <c>option</c> 30, <c>target</c> 32,
+/// The limit of a text comes from the last part of its key: <c>title</c> 28, <c>counter</c> 16, <c>option</c> 30, <c>target</c> 32, <c>step</c> 32,
 /// anything else is a line of a page: 50. A <c>{n}</c> counts as 3 characters in the check; the line that is made is measured again with
 /// the real arguments (<see cref="Say"/>). None of <c>[ ] ; |</c> in a text, and the same arguments in both languages.
 /// </remarks>
 internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvider files, IOptions<GameOptions> options) : ILoadable
 {
-    public const int LineMax = 50, TitleMax = 28, CounterMax = 16, OptionMax = 30, TargetMax = 32, KeyMax = 48;
+    public const int LineMax = 50, TitleMax = 28, CounterMax = 16, OptionMax = 30, TargetMax = 32, StepMax = 32, KeyMax = 48;
 
     [GeneratedRegex(@"^(?<id>[a-z0-9_.]{1,32})\.json$", RegexOptions.CultureInvariant)]
     private static partial Regex FileName();
@@ -155,6 +155,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
             "title" => TitleMax,
             "counter" => CounterMax,
             "target" => TargetMax,
+            "step" => StepMax,
             _ when last.StartsWith("option", StringComparison.Ordinal) => OptionMax,
             _ => LineMax,
         };

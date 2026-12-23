@@ -32,6 +32,9 @@ internal enum Activity
 
     /// <summary>Getting on the horse: nothing of the others may be open (what was opened on foot stays usable otherwise)</summary>
     Mount,
+
+    /// <summary>A click on a line of the quest page: nothing else may be open, as for an NPC's dialog</summary>
+    Letter,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>

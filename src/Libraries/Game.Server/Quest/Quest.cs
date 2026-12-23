@@ -57,6 +57,9 @@ public abstract class Quest : IQuest
     /// <summary>What this quest does for the events of its player (<see cref="RegisterEvent"/>); read by the player's tick</summary>
     internal List<QuestEventHandler> Events { get; } = [];
 
+    /// <summary>The places this quest waits for its player to come into (<see cref="RegisterArrival"/>)</summary>
+    internal List<QuestArea> Areas { get; } = [];
+
     /// <summary>Bit per <see cref="QuestEventKind"/> this quest listens to</summary>
     internal int Listens { get; private set; }
 
@@ -96,6 +99,75 @@ public abstract class Quest : IQuest
         Listens |= 1 << (int)kind;
     }
 
+    /// <summary>
+    /// QM-07: <paramref name="callback"/> runs when the validated movement of this quest's player comes into the circle of
+    /// <paramref name="radius"/> units around (<paramref name="x"/>, <paramref name="y"/>) on <paramref name="map"/> (the map's name, the world's
+    /// coordinates). It runs once for each entering: leaving the circle and coming back runs it again. Same rules as <see cref="RegisterEvent"/>.
+    /// A step that starts and ends outside the circle does not count, whatever it crossed.
+    /// <paramref name="when"/> is the step the quest waits for it in (<c>() =&gt; State.Name == "hunting"</c>): while it is false the place is not asked for at all and counts as not entered.
+    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Only this quest hears it, whatever number other quests use
+    /// </summary>
+    protected void RegisterArrival(uint id, string map, int x, int y, int radius, Func<Task> callback, Func<bool>? when = null)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(callback);
+        ArgumentOutOfRangeException.ThrowIfLessThan(radius, 1);
+        Areas.Add(new QuestArea(id, map, x, y, radius, when));
+        RegisterEvent(QuestEventKind.Arrive, _ => callback(), e => e.Id == id && (when is null || when()));
+    }
+
+    private const byte TargetPlace = 1;
+
+    /// <summary>
+    /// QM-07: puts this quest's arrow number <paramref name="slot"/> (1 to 15; the quest's own, two quests never share a number) at a place on the player's minimap and in the world (GC 125 then GC 123).
+    /// Showing a number that is already shown sends its <c>TargetDelete</c> first: a second create with the same number would make a second entry in the client.
+    /// The coordinates are the world's. Tick only. The name is cut at 32 characters
+    /// </summary>
+    protected void ShowArrow(int slot, string name, int x, int y)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(slot, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(slot, SlotsPerQuest - 1);
+        ShowTarget(OwnNumber(slot), name, x, y);
+    }
+
+    /// <summary>The numbers of the targets the server builds: a quest's own arrows from 10000 (16 for each quest), the NPC arrows from 1000 (one for each quest)</summary>
+    private const int SlotsPerQuest = 16, OwnBase = 10_000, NpcBase = 1_000;
+
+    private int? _index;
+
+    /// <summary>The quest's place in the player's list when it first needed a number, kept: the delete always names the number that was sent</summary>
+    private int Index => _index ??= Player is PlayerEntity p ? p.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() : 0;
+
+    private int OwnNumber(int slot) => OwnBase + Index * SlotsPerQuest + slot;
+
+    private void ShowTarget(int id, string name, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (Player is not PlayerEntity { Connection: { } connection }) return;
+        if (!_shown.Add(id)) connection.Send(new TargetDelete { Id = id });
+        connection.Send(new TargetCreate { Id = id, Name = name.Length > 32 ? name[..32] : name, Type = TargetPlace });
+        connection.Send(new TargetUpdate { Id = id, X = x, Y = y });
+    }
+
+    /// <summary>QM-07: takes this quest's arrow number <paramref name="slot"/> away (GC 124)</summary>
+    protected void HideArrow(int slot) => HideTarget(OwnNumber(slot));
+
+    private void HideTarget(int id)
+    {
+        if (Player is PlayerEntity { Connection: { } connection } && _shown.Remove(id)) connection.Send(new TargetDelete { Id = id });
+    }
+
+    private readonly HashSet<int> _shown = [];
+
+    /// <summary>At login and after a warp the client has forgotten every target: nothing counts as shown, so nothing is deleted and the arrow is sent again</summary>
+    internal void ForgetArrows()
+    {
+        _shown.Clear();
+        _arrowNpc = null;
+        _arrowMap = null; // the NPC is looked for again
+        foreach (var area in Areas) area.Inside = false; // a warp: standing in a place on arriving counts as entering it
+    }
+
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
         Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null) =>
@@ -132,6 +204,12 @@ public abstract class Quest : IQuest
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
+    /// <summary>The value of a flag of the whole server or of a kingdom (QM-09, <c>/eventflag</c>): 0 if it was never set</summary>
+    protected long ServerFlag(string name) => (Player as PlayerEntity)?.ServerFlags?.Get(name) ?? 0;
+
+    /// <summary>Adds to a flag of the server (the value is read on the tick and saved by the write-behind queue) and returns the new value</summary>
+    protected long AddServerFlag(string name, long delta = 1) => (Player as PlayerEntity)?.ServerFlags?.Add(name, delta) ?? 0;
+
     /// <summary>
     /// The click on this quest's line in the quest page (CG 66): the page of what to do now, the text <c>letter.&lt;state&gt;</c> of the quest's file,
     /// or nothing when the file has none for the state. A quest overrides it for something else. Runs as an NPC click does: the player is not in
@@ -166,9 +244,61 @@ public abstract class Quest : IQuest
 
     /// <summary>
     /// What is left of what the quest counts (monsters, items) for the counter of its line, or null for no counter. It is what is left,
-    /// as the classic's hunts do: 10 of 10 becomes 9, 8, ... and 0 when it is done. The counter's name is the text <c>counter</c> of the quest
+    /// as the classic's hunts do: 10 of 10 becomes 9, 8, ... and 0 when it is done. It comes from the first of the <see cref="Steps"/> that
+    /// asks for more than one. The counter's name is the text <c>counter</c> of the quest
     /// </summary>
-    protected virtual int? Left => null;
+    protected virtual int? Left
+    {
+        get
+        {
+            if (Steps is not { } steps) return null;
+            foreach (var step in steps) if (step.Total > 1) return Math.Max(0, step.Total - step.Done);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// QM-12: the things the quest asks for in the step the player is in, at most 6, for the quest panel of our client (<see cref="QuestSteps"/>): a monster
+    /// count, an item count, a person to talk to, a duel, a place. What is done stays in the list until the step ends. Null or empty: none. The
+    /// text of each is the quest's <c>&lt;key&gt;</c> (the key ends in <c>.step</c>, 32 characters at most). Built on each change: keep it small
+    /// </summary>
+    protected virtual IReadOnlyList<QuestStep>? Steps => null;
+
+    private QuestStep[]? _stepsSent;
+
+    /// <summary>The client's panel will be sent everything again (it asked, or the player came into a map)</summary>
+    internal void ForgetSteps() => _stepsSent = null;
+
+    /// <summary>
+    /// Sends <see cref="QuestSteps"/> when what it holds has changed since the last time, to a client that asked for it. Called by the player's tick,
+    /// so that several changes of one tick make one packet. A quest that ended sends nothing: its <see cref="QuestInfo"/> ended it
+    /// </summary>
+    internal void FlushSteps()
+    {
+        if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is null) return;
+        var steps = HasLetter && Files.Find(State.QuestId, "title") is not null ? Steps ?? [] : null; // a step with nothing asked: the empty list, so the panel drops the old one
+        if (steps is null)
+        {
+            _stepsSent = null;
+            return;
+        }
+
+        var shown = steps.Take(QuestSteps.MaxSteps).ToArray();
+        if (_stepsSent is not null && shown.SequenceEqual(_stepsSent)) return;
+        if (_stepsSent is null && shown.Length == 0) return; // nothing was shown and nothing is asked
+        _stepsSent = shown;
+        steps = shown;
+        var entries = new QuestStepEntry[shown.Length];
+        for (var i = 0; i < shown.Length; i++)
+        {
+            var total = (ushort)Math.Clamp(steps[i].Total, 1, ushort.MaxValue);
+            var text = Say(steps[i].Key);
+            entries[i] = new QuestStepEntry((byte)steps[i].Kind, (ushort)Math.Clamp(steps[i].Done, 0, total), total, text.Length > QuestTexts.StepMax ? text[..QuestTexts.StepMax] : text);
+        }
+
+        var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
+        connection.Send(new QuestSteps { Index = index, Steps = entries });
+    }
 
     /// <summary>
     /// Brings the quest's line in the client's quest page up to date (GC 81): creates it when the quest begins (the title is the text
@@ -176,6 +306,43 @@ public abstract class Quest : IQuest
     /// text has no line. Tick only.
     /// </summary>
     internal void SendLetter()
+    {
+        if (Player is PlayerEntity { QuestStepsAsked: true } asked) asked.QuestStepsDirty = true;
+        SendLetterLine();
+        SendArrow();
+    }
+
+    /// <summary>
+    /// QM-07: the number of the NPC this quest's player should go to in the step he is in, or null for none. The arrow follows it
+    /// (<see cref="SendArrow"/>); an NPC that is not on the player's map has no arrow
+    /// </summary>
+    protected virtual uint? ArrowNpc => null;
+
+    private uint? _arrowNpc, _arrowWanted;
+    private IMap? _arrowMap;
+
+    /// <summary>The arrow of this quest (its target number is the quest's place in the player's list) on the NPC of <see cref="ArrowNpc"/>: put, moved or taken away. Tick only</summary>
+    private void SendArrow()
+    {
+        if (Player is not PlayerEntity { Connection: { } connection, Map: { } map } player) return;
+        var wanted = ArrowNpc;
+        // the map is walked only when the step changes or he came to another map (or logged in): not on each counted kill
+        if (wanted == _arrowWanted && ReferenceEquals(map, _arrowMap)) return;
+        _arrowWanted = wanted;
+        _arrowMap = map;
+        MonsterEntity? npc = null;
+        if (wanted is { } id)
+            foreach (var entity in map.Entities)
+                if (entity is MonsterEntity m && m.Proto.Id == id) { npc = m; break; }
+
+        var found = npc is null ? null : wanted;
+        var target = NpcBase + Index;
+        if (_arrowNpc is not null) HideTarget(target);
+        _arrowNpc = found;
+        if (npc is not null) ShowTarget(target, npc.Proto.TranslatedName, npc.PositionX, npc.PositionY);
+    }
+
+    private void SendLetterLine()
     {
         if (Player is not PlayerEntity { Connection: { } connection } player || Files is null) return;
         var show = HasLetter && Files.Find(State.QuestId, "title") is not null;

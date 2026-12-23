@@ -42,6 +42,7 @@ public static class ServiceExtensions
                 $"Game:Drops:Delta:Boss and Game:Drops:Delta:Normal need {DeltaChances.Size} entries each " +
                 "(level difference -15 to +15), or none for the original tables")
             .Validate(o => o.Dungeons.IsValid, DungeonOptions.Error)
+            .Validate(o => o.Polymorph.IsValid, PolymorphOptions.Error)
             .Validate(o => o.Pvp.IsValid, PvpOptions.Error)
             .Validate(o => o.NewCharacter.IsValid, NewCharacterOptions.Error)
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
@@ -81,6 +82,7 @@ public static class ServiceExtensions
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
+            .Validate(o => o.Quests.LettersAreValid, QuestOptions.LettersError)
             .Validate(o => o.Quests.DailyResetIsValid, QuestOptions.DailyResetError)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
@@ -198,6 +200,8 @@ public static class ServiceExtensions
             Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
         services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
+        services.AddSingleton<ServerFlags>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());
         services.AddSingleton<QuestTexts>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());
         services.AddLoadable<IDropProvider, DropProvider>();
