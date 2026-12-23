@@ -155,4 +155,77 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
         (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Name == "Vaga3x", ct))
             .Empire.Should().Be(EEmpire.CHUNJO, "the kingdom chosen");
     }
+
+    [Fact]
+    public async Task TheShapeChosenAtTheCreate_IsShownWithoutArmour_AlsoAfterTakingItOff_AndAfterANewLoginAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("forma1");
+        uint id;
+        await using (var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "forma1", TestServer.Password, cancellationToken: ct))
+        {
+            await bot.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct);
+            await bot.SendAsync(new CreateCharacter { Slot = 0, Name = "Forma1", Class = EPlayerClassGendered.SURA_MALE, Appearance = 1 }, ct);
+            var created = await bot.WaitForAsync<CreateCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
+            id = created.Character.Id;
+            created.Character.BodyPart.Should().Be(1);
+            await bot.SendAsync(new SelectCharacter { Slot = 0 }, ct);
+            await SingleSessionTests.WaitUntilCreatedAsync(server, id, ct);
+            await bot.EnterGameAsync(ct);
+            var (viewer, _) = await server.EnterGameAsync("forma1v", "Forma1v", ct);
+            await using var _ = viewer;
+            var player = server.Player("Forma1");
+            var seen = await viewer.WaitForAsync<CharacterInfo>(c => c.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
+            seen.Parts[0].Should().Be(1, "no armour: the shape he chose");
+            player.Player.BodyPart.Should().Be(1u, "what the first entry keeps for the select");
+
+            // the armour on, then off: the shape again
+            await server.GiveItemAsync(player, TestServer.Armour);
+            var bag = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour, HeadlessClient.DefaultTimeout, ct);
+            await bot.SendAsync(new ItemUse { Window = bag.Window, Position = bag.Position }, ct);
+            var worn = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Armour && i.Position != bag.Position, HeadlessClient.DefaultTimeout, ct);
+            await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.Parts[0] == TestServer.Armour, HeadlessClient.DefaultTimeout, ct);
+            await bot.SendAsync(new ItemUse { Window = worn.Window, Position = worn.Position }, ct);
+            await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && u.Parts[0] == 1, HeadlessClient.DefaultTimeout, ct);
+            player.Player.BodyPart.Should().Be(1u);
+        }
+
+        await server.WaitForTheSessionToEndAsync("forma1", ct);
+        await using var again = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "forma1", TestServer.Password, cancellationToken: ct);
+        (again.Characters.CharacterList[0].Id, again.Characters.CharacterList[0].BodyPart).Should().Be((id, (ushort)1));
+    }
+
+    [Fact]
+    public async Task AfterTheLastCharacterIsDeleted_ACreateNeedsNoNewKingdomAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("ultimo1");
+        await using (var first = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "ultimo1", TestServer.Password, cancellationToken: ct))
+        {
+            await first.SendAsync(new Empire { EmpireId = EEmpire.JINNO }, ct);
+            await CreateAsync(first, 0, "Ultimo1", ct);
+        }
+
+        // a new login, as after a restart of the server: the choice of the first session is not what is asked
+        await server.WaitForTheSessionToEndAsync("ultimo1", ct);
+        var account = await AccountIdAsync("Ultimo1");
+        await server.Services.GetRequiredService<Pallasite.API.ICacheManager>().Server.DelAsync($"temp:empire-selection:{account}");
+        await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "ultimo1", TestServer.Password, cancellationToken: ct);
+        bot.AccountEmpire.Should().Be(EEmpire.JINNO);
+        await bot.SendAsync(new DeleteCharacter { Slot = 0, Code = Code }, ct);
+        await bot.WaitForAsync<DeleteCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
+
+        var again = await CreateAsync(bot, 2, "Ultimo1b", ct);
+        again.Slot.Should().Be(2);
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Name == "Ultimo1b", ct))
+            .Empire.Should().Be(EEmpire.JINNO, "the kingdom of the account");
+    }
+
+    private async Task<Guid> AccountIdAsync(string name)
+    {
+        using var scope = server.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking()
+            .Where(x => x.Name == name).Select(x => x.AccountId).SingleAsync();
+    }
 }
