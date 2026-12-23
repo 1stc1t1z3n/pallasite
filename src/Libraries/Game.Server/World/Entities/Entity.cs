@@ -754,7 +754,12 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
-        (attacker as PlayerEntity)?.NoteFight();
+        if (attacker is PlayerEntity striker)
+        {
+            striker.NoteFight();
+            striker.EndReviveProtection(); // his own hit, also one that was blocked
+        }
+
         (this as PlayerEntity)?.NoteFight();
         // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
         if (attacker is PlayerEntity hitter && this is MonsterEntity)
