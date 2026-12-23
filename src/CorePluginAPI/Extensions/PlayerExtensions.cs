@@ -138,11 +138,11 @@ public static class PlayerExtensions
                 Vid = player.Vid,
                 Level = 0, // players: level is sent in CharacterInfo, not here
                 AiFlag = 0,
-                CharacterType = EEntityType.PLAYER,
+                CharacterType = EEntityType.PLAYER, // type 6 with a race of 8 or more is a form for the client, and his own name stays over the head
                 Angle = 0,
                 PositionX = player.PositionX,
                 PositionY = player.PositionY,
-                Class = (ushort)player.Player.PlayerClass,
+                Class = player.PolymorphVnum != 0 ? (ushort)player.PolymorphVnum : (ushort)player.Player.PlayerClass, // in a form the race is the monster's
                 MoveSpeed = player.MovementSpeed,
                 AttackSpeed = player.AttackSpeed,
                 State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
