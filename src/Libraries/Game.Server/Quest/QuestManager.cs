@@ -5,6 +5,7 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Microsoft.Extensions.Options;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.World.Entities;
@@ -89,12 +90,57 @@ internal sealed class QuestManager : IQuestManager, ILoadable
 
             quest.Files = _serviceProvider.GetService<QuestTexts>();
             quest.Init();
+            if (CheckDropsOnce(key, quest)) continue;
             player.Quests[key] = quest;
             if (player is PlayerEntity listener)
             {
                 listener.QuestListens |= quest.Listens;
                 listener.HasQuestDrops |= quest.Drops.Count > 0;
             }
+        }
+    }
+
+    /// <summary>Quests whose drops were looked at (the drops exist only on an instance, so it is the first player's) and the ones left off by them</summary>
+    private readonly Dictionary<string, bool> _dropsChecked = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// QM-05: what a quest drops is quest property: it must not be tradable, sellable, storable or fit for a private shop (the flags of its item), or
+    /// it is farmed and sold. Checked once per quest, at its first instance, when the items are read. A missing flag is a warning that names the quest,
+    /// the item and the flag; with <see cref="QuestOptions.StrictTexts"/> (development) it is an error and the quest is left off. True: off
+    /// </summary>
+    private bool CheckDropsOnce(string key, Quest quest)
+    {
+        lock (_dropsChecked)
+        {
+            if (_dropsChecked.TryGetValue(key, out var off)) return off;
+            var strict = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.StrictTexts == true;
+            var items = _serviceProvider.GetService<IItemManager>();
+            var problems = 0;
+            foreach (var drop in quest.Drops)
+            {
+                var proto = items?.GetItem(drop.Item);
+                if (items is null) break;
+                if (proto is null)
+                {
+                    problems++;
+                    if (strict) _logger.LogError("Quest {Quest} drops item {Item}, which is not in the items' table", quest.GetType().Name, drop.Item);
+                    else _logger.LogWarning("Quest {Quest} drops item {Item}, which is not in the items' table", quest.GetType().Name, drop.Item);
+                    continue;
+                }
+
+                foreach (var flag in new[] { EAntiFlags.GIVE, EAntiFlags.SELL, EAntiFlags.SAFEBOX, EAntiFlags.MYSHOP })
+                {
+                    if ((proto.AntiFlags & (uint)flag) != 0) continue;
+                    problems++;
+                    if (strict) _logger.LogError("Quest {Quest} drops item {Item} that lacks the flag {Flag}: it would be traded, sold or stored", quest.GetType().Name, drop.Item, flag);
+                    else _logger.LogWarning("Quest {Quest} drops item {Item} that lacks the flag {Flag}: it would be traded, sold or stored", quest.GetType().Name, drop.Item, flag);
+                }
+            }
+
+            off = strict && problems > 0;
+            if (off) _logger.LogError("Quest {Quest} is off: its drops are not quest property", quest.GetType().Name);
+            _dropsChecked[key] = off;
+            return off;
         }
     }
 

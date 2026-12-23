@@ -47,6 +47,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>What a character is given when it is made (docs/docs/Configuration/game.md)</summary>
+    public NewCharacterOptions NewCharacter { get; set; } = new();
+
     /// <summary>The quests (QM-10)</summary>
     public QuestOptions Quests { get; set; } = new();
 
@@ -1098,4 +1101,20 @@ public class QuestOptions
 #pragma warning disable CA1819 // configuration binds an array
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
+
+    /// <summary>
+    /// The monsters that look the same and are one for every quest: the key is the second kind, the value the first (<c>Game:Quests:SameMonster:171</c> = <c>101</c>).
+    /// A kill of either counts as the first kind and either drops what a quest drops; a quest names the first only. Nothing configured: no id changes.
+    /// The two kinds of the first quests (101 and 171, 102 and 172, and so on) are in the appsettings that ship with the server
+    /// </summary>
+    public Dictionary<uint, uint> SameMonster { get; set; } = [];
+
+    public static string SameMonsterError =>
+        "Game:Quests:SameMonster: a monster cannot be paired with itself, and a first kind cannot be the second kind of another (no chains)";
+
+    /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
+    public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
+
+    /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
+    public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
 }

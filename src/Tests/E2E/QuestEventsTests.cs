@@ -54,7 +54,7 @@ public sealed class QuestEventsTests
 
     private static async Task<TestServer> ServerAsync()
     {
-        var server = new TestServer();
+        var server = new TestServer { Copies = [171] };
         await server.InitializeAsync();
         server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Probe));
         return server;

@@ -261,6 +261,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // S2-10: on the tick only (since #160 the chat and whisper handlers run there, one packet after the other)
     private readonly ChatOptions _chat;
     private readonly RatesOptions _rates;
+    private readonly QuestOptions _questOptions;
     private readonly int _sashCap;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
@@ -424,6 +425,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
+        _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
@@ -979,10 +981,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         into[0] = this;
         var count = 1;
         var members = Party?.Members;
-        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
+        var mates = members is null ? null : MatesOf(members);
+        for (var i = 0; mates is not null && i < mates.Length && count < into.Length; i++) // no foreach: its enumerator allocates
         {
-            if (members[i].Id == Player.Id) continue;
-            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (mates[i] is not { LeftTheGame: false } other || ReferenceEquals(other, this) || other.Dead || other.Map != Map) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
                 >= PartyExperience.Range) continue;
             if (!other.IsTakingPart)
@@ -2041,6 +2043,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
+        InvalidateMates();
+    }
+
+    // The online entities of the members of the party, by the index of Party.Members (the own entry is this player; null: not online).
+    // Only the tick touches it. Dropped when the party changes (SetParty) and when a member logs in or out (PartyRules): the kill then reads
+    // the members without the lock of the world. An entry that has left the game is skipped at the read, never given anything.
+    private PlayerEntity?[]? _mates;
+
+    // The members list it was made from: PartyData.Members is a new list at every change, on any path, so another list means another party state
+    private IReadOnlyList<PartyMember>? _matesFor;
+
+    internal void InvalidateMates() => (_mates, _matesFor) = (null, null);
+
+    private PlayerEntity?[] MatesOf(IReadOnlyList<PartyMember> members)
+    {
+        _simulation?.AssertTick();
+        var mates = _mates;
+        if (mates is not null && ReferenceEquals(_matesFor, members)) return mates;
+        mates = new PlayerEntity?[members.Count];
+        for (var i = 0; i < mates.Length; i++)
+        {
+            mates[i] = members[i].Id == Player.Id ? this : _world.GetPlayerByPid(members[i].Id) as PlayerEntity;
+        }
+
+        _matesFor = members;
+        return _mates = mates;
     }
 
     public void Respawn(bool town)
@@ -2321,6 +2349,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
 
         _lastSnapshot ??= ctx.Timestamp;
@@ -2818,6 +2847,27 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
+    private ServerTimestamp? _lastPartyBonusCheck;
+
+    /// <summary>
+    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
+    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
+    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
+    /// at the edge of the distance costs one packet a second at most
+    /// </summary>
+    internal void CheckPartyBonus(TickContext ctx)
+    {
+        _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
+        if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
+        _lastPartyBonusCheck = ctx.Timestamp;
+        if (Party is null && _shownPartyBonus == 0) return;
+        var bonus = PartyAttackBonus();
+        if (bonus == _shownPartyBonus) return;
+        _shownPartyBonus = bonus;
+        this.SendPoints();
+    }
+
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
     {
         RecalculateEquipmentBonus();
@@ -2839,6 +2889,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 break;
         }
     }
+
+    /// <summary>
+    /// The attack the character window shows (points 29 and 30, from and to): <see cref="Entity.AttackBeforeVictim"/> at the weapon's lowest
+    /// and highest roll and a hit rate of 1, so no victim, no defence, no bonus against a race. With a bell or a fan it is the normal hit, not the magic of the skills
+    /// </summary>
+    private uint ShownAttack(int weaponRoll) => (uint)Math.Max(AttackBeforeVictim(weaponRoll, 1), 0);
+
+    /// <summary>The party's attacker bonus the window last showed (it is part of every hit, so of the attack shown)</summary>
+    private int _shownPartyBonus;
 
     public override uint GetPoint(EPoint point)
     {
@@ -2877,9 +2936,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_WEAPON_DAMAGE:
                 return Player.MaxWeaponDamage;
             case EPoint.MIN_ATTACK_DAMAGE:
-                return Player.MinAttackDamage;
+                return ShownAttack(GetMinDamage());
             case EPoint.MAX_ATTACK_DAMAGE:
-                return Player.MaxAttackDamage;
+                return ShownAttack(GetMaxDamage());
             case EPoint.ATTACK_GRADE:
                 // ponytail: never mounted until the mounts (F2-06) exist
                 return AttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.ST),
@@ -2989,9 +3048,31 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// connection thread. Disposing under it closed the SQLite connection with an active statement ("Tick failed",
     /// SQLite Error 5) or failed the save with ObjectDisposedException.
     /// </summary>
+    /// <summary>Packet handlers of this player that are still running (they may read through <see cref="Services"/>)</summary>
+    private int _handlers;
+
+    /// <summary>
+    /// Runs a packet handler of this player. The scope of the player is not disposed while one runs: the last one to end disposes it if the player
+    /// was disposed meanwhile (as the save does), so a handler in the middle of founding a guild or reading the storage never meets a disposed context.
+    /// </summary>
+    internal async Task RunHandlerAsync(Func<Task> handler)
+    {
+        Interlocked.Increment(ref _handlers);
+        try
+        {
+            await handler();
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _handlers);
+            Thread.MemoryBarrier(); // store-load, as in Dispose: the count is visible before the flag is read
+            if (_disposeRequested) TryDisposeScope();
+        }
+    }
+
     private void TryDisposeScope()
     {
-        if (!_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
+        if (Volatile.Read(ref _handlers) > 0 || !_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
         try
         {
             if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0) _scope.Dispose();
@@ -3305,6 +3386,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!CanUnequip(item))
         {
             return; // the weapon stays on under a weapon costume (F2-05)
+        }
+
+        // the flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag. The one way
+        // an item of the player reaches the ground is here (the loot of a monster is not his); a trade, a shop or a reward never lays one down
+        if (_itemManager.GetItem(item.ItemId) is { } proto && (proto.AntiFlags & (uint)(EAntiFlags.DROP | EAntiFlags.GIVE)) != 0)
+        {
+            this.SendText(Texts.Items.CannotDrop);
+            return;
         }
 
         if (!TryTakeDrop())
@@ -4204,18 +4293,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>What the others see of the affects: the speeds and the flags</summary>
-    private (byte Movement, byte Attack, ulong Flags) Seen => (MovementSpeed, AttackSpeed, AffectFlags);
+    private (byte Movement, byte Attack, ulong Flags, uint From, uint To) Seen =>
+        (MovementSpeed, AttackSpeed, AffectFlags, GetPoint(EPoint.MIN_ATTACK_DAMAGE), GetPoint(EPoint.MAX_ATTACK_DAMAGE));
 
     /// <summary>
     /// As the original after an affect change: one character update if the speeds or the flags changed (a speed potion
     /// changes both), and the points if a speed did
     /// </summary>
-    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags) before)
+    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags, uint From, uint To) before)
     {
         var now = Seen;
         if (now == before) return;
-        this.SendCharacterUpdate();
-        if ((now.Movement, now.Attack) != (before.Movement, before.Attack)) this.SendPoints();
+        // the others see the speeds and the flags; the attack the window shows is the player's own, and rides on the points a speed sends anyway
+        if ((now.Movement, now.Attack, now.Flags) != (before.Movement, before.Attack, before.Flags)) this.SendCharacterUpdate();
+        if ((now.Movement, now.Attack, now.From, now.To) != (before.Movement, before.Attack, before.From, before.To)) this.SendPoints();
     }
 
     /// <summary>

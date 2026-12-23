@@ -34,7 +34,7 @@ public sealed class TwoPathsQuestTests
             },
             GameSettings = o => o.Quests.StrictTexts = true,
             Npcs = [TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
-            Wolves = [TwoPathsQuest.Wolf],
+            Copies = [TwoPathsQuest.Wolf],
         };
     }
 
