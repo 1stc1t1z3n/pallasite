@@ -1868,7 +1868,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void PutOnFloor(int x, int y)
     {
         CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
-        PlaceAt(x, y);
+        Move(x, y);
         ShowAgain();
     }
 
