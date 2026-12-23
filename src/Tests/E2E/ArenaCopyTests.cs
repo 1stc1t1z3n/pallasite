@@ -67,8 +67,19 @@ public sealed class ArenaCopyTests
         (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
 
         // one leaves and comes out at once; the match ends, and the other comes out when it closes (here: the server stops it)
+        // what the match put on him goes with him (poison, a team-mate's blessing), and the life he had at the entry is capped at his maximum now
+        var maxHp = pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
+        await server.OnTheTickAsync(() =>
+        {
+            pb.AddAffect(209, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 60, 0, evenIfZero: true);
+            pb.AddAffect(7, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 60, 0, evenIfZero: true);
+            pb.CopyPlace!.Restore = (maxHp + 1000, 0);
+        });
         await server.OnTheTickAsync(() => matches.Leave(idB, matches.Now));
         await server.FollowWarpAsync("arena2", b, "Arena2", ct);
+        pb.HasAffect(209).Should().BeFalse("a match leaves nothing behind");
+        pb.HasAffect(7).Should().BeFalse("what a team-mate blessed him with goes too");
+        pb.Health.Should().Be(maxHp, "the life of the entry never goes above his maximum");
         await server.OnTheTickAsync(() => matches.Stop());
         await server.FollowWarpAsync("arena1", a, "Arena1", ct);
         foreach (var name in new[] { "Arena1", "Arena2" })

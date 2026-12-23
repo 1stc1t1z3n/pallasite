@@ -2035,15 +2035,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The match is over for him: up if dead, with what he had at the entry (the place writes it), and out to the exit</summary>
     internal void LeaveMatch()
     {
-        if (CopyPlace is { } place)
-        {
-            place.Over = true; // a warp that is pending now is tried again by the world each second
-            if (place.Restore is { } life) (Health, Mana) = life;
-        }
-
+        if (CopyPlace is { } place) place.Over = true; // a warp that is pending now is tried again by the world each second
         if (Dead) Revive(false);
-        if (CopyPlace?.Restore is { } kept) (Health, Mana) = kept; // Revive gives the life of a restart
+        OnBadStatusRemoved();
+        ClearAffectsOnDeath(); // a match leaves nothing behind: the weakenings of the other side and what a team-mate blessed him with go
+        if (CopyPlace?.Restore is not null) (Health, Mana) = RestoredLife(CopyPlace); // Revive gives the life of a restart
         LeaveToExit();
+    }
+
+    /// <summary>The life and SP of the entry of a match, never above his maximum now (a match can take an item's bonus away, a level goes up)</summary>
+    private (long Health, long Mana) RestoredLife(Place place)
+    {
+        var (health, mana) = place.Restore!.Value;
+        return (Math.Min(health, GetPoint(EPoint.MAX_HP)), Math.Min(mana, GetPoint(EPoint.MAX_SP)));
     }
 
     public void RecalculateStatusPoints()
@@ -2898,7 +2902,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
-        (Player.Health, Player.Mana) = CopyPlace?.Restore ?? (Dead
+        (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead
             ? (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
             : (Health, Mana));
     }
