@@ -111,6 +111,9 @@ internal sealed class FinderHost
     /// <summary>What a monster drops for a player of this level (<see cref="DropChances.Rows"/>): in memory, no file is read</summary>
     public required Func<uint, byte, IEnumerable<DropRow>> Drops { get; init; }
 
+    /// <summary>What a dungeon gives for a player of this level, by its id: its prize and what its monsters drop (<see cref="FinderDungeonDrops"/>); none when the file is gone</summary>
+    public Func<string, byte, IEnumerable<DropRow>> DungeonDrops { get; init; } = (_, _) => [];
+
     /// <summary>The data of an item, for the order of the rows</summary>
     public required Func<uint, ItemData?> Item { get; init; }
 

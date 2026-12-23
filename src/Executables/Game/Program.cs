@@ -12,6 +12,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 
+if (await Pallasite.Game.Quest.Files.QuestCheck.RunAsync(args, Console.Out) is { } checkedQuests) return checkedQuests; // --check-quests
 if (Pallasite.Game.Dungeons.ContentCommands.TryRun(args) is { } checkCode) return checkCode; // --check-dungeons
 
 var hostBuilder = PallasiteHost.CreateBuilder(args);

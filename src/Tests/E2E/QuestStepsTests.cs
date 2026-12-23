@@ -20,10 +20,12 @@ public sealed class QuestStepsTests
         var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_06.json"), "content", "quests");
         return new TestServer
         {
-            Npcs = [CaptainsTrialQuest.Captain],
+            Npcs = [CaptainsTrial.Captain],
+            Copies = [CaptainsTrial.GreyWolf],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_06.json"] = File.ReadAllText(Path.Combine(root, "sino_06.json")),
+                ["shipped/sino_06.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_06.quest.json")),
                 ["shipped/sino_05.json"] = "{}",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
@@ -39,7 +41,7 @@ public sealed class QuestStepsTests
         await server.InitializeAsync();
         var (bot, _) = await server.EnterGameAsync("passos", "Passos", ct);
         await using var _ = bot;
-        var quest = ((PlayerEntity)server.Player("Passos")).Quests.Values.OfType<CaptainsTrialQuest>().Single();
+        var quest = ((PlayerEntity)server.Player("Passos")).QuestOf(CaptainsTrial.Id);
 
         await server.OnTheTickAsync(() => quest.State.SetName("run"));
         await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);

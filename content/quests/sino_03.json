@@ -2,7 +2,7 @@
   "idosa.1": { "pt": "Então és tu que o Capitão anda a gabar.", "en": "So you are the one the Captain praises." },
   "idosa.2": { "pt": "Os lobos não têm medo de músculos.", "en": "The wolves do not fear muscles." },
   "idosa.3": { "pt": "Têm medo de quem sabe o que faz.", "en": "They fear those who know what they do." },
-  "idosa.4": { "pt": "Cada arte tem dois caminhos. Escolhe um,", "en": "Every art has two paths. Choose one," },
+  "idosa.4": { "pt": "Cada arte tem 2 caminhos. Escolhe um,", "en": "Every art has 2 paths. Choose one," },
   "idosa.5": { "pt": "e escolhe bem: não há volta atrás.", "en": "and choose well: there is no way back." },
   "idosa.ask": { "pt": "Que caminho queres seguir?", "en": "Which path do you want to follow?" },
   "idosa.confirm": { "pt": "O caminho {0}. Tens a certeza?", "en": "The path of {0}. Are you sure?" },

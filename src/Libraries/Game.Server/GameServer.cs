@@ -128,6 +128,9 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
             }
         }));
 
+        // what the quests from files need from the realm (its items, monsters, texts, teleporters and dungeons are read by now): a fault stops the start
+        (Scope.ServiceProvider.GetService<IQuestManager>() as Quest.QuestManager)?.ValidateDefinitions();
+
         await _world.InitAsync();
 
         // Register all default commands

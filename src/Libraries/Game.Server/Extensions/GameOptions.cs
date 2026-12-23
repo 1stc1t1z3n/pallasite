@@ -1286,6 +1286,9 @@ public class QuestOptions
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
 
+    /// <summary>What a quest from a file may give (<c>Game:Quests:Limits</c>): a file over a limit is off, with a line that names the field and the limit</summary>
+    public QuestLimits Limits { get; set; } = new();
+
     /// <summary>The time of day the daily quests open again (<c>Game:Quests:DailyResetTime</c>), as hours and minutes in <see cref="DailyResetZone"/></summary>
     public string DailyResetTime { get; set; } = "06:00";
 
@@ -1319,4 +1322,34 @@ public class QuestOptions
 
     /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
     public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
+}
+
+/// <summary>The most a quest from a file may give; a missing option is the safe default, to give more the realm raises it on purpose</summary>
+public class QuestLimits
+{
+    /// <summary>Yang of one reward</summary>
+    public uint MaxYang { get; set; } = 100_000;
+
+    /// <summary>Count of one item in one reward, and the most of an item a quest drop holds: one full stack (200 arrows)</summary>
+    public int MaxItemCount { get; set; } = 200;
+
+    /// <summary>Items in one reward</summary>
+    public int MaxItemsPerReward { get; set; } = 6;
+
+    /// <summary>The chance, in percent, of one quest drop</summary>
+    public int MaxDropPercent { get; set; } = 25;
+
+    /// <summary>Drops on one step</summary>
+    public int MaxDropsPerStep { get; set; } = 4;
+
+    /// <summary>Experience points of one reward (an amount; a share of what is missing is held to 50 %)</summary>
+    public uint MaxExperience { get; set; } = 1_000_000;
+
+    /// <summary>Items no quest of a file gives, besides the built-in minimum (the money): the realm may add, never take away</summary>
+#pragma warning disable CA1819 // configuration binds an array
+    public uint[] ItemsNeverGiven { get; set; } = [];
+
+    /// <summary>NPCs no quest of a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons): the realm may add, never take away</summary>
+    public uint[] NpcsNeverUsed { get; set; } = [];
+#pragma warning restore CA1819
 }

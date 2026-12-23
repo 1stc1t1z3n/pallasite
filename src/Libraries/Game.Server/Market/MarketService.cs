@@ -311,6 +311,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             ? item
             : null;
 
+    private bool Bound(uint vnum) => items.GetItem(vnum) is { } proto && (proto.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0;
+
     /// <summary>Anti flags, and a running clock (a timed item never goes to a market)</summary>
     private bool ProtoRefuses(PlayerEntity p, ItemInstance item)
     {
@@ -752,6 +754,12 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             var pre = await repo.FindAsync(number);
             var seen = pre is not null && pre.State != MarketState.Box && pre.EndsAt > await repo.NowAsync() &&
                        pre.VisibleAt <= await repo.NowAsync();
+            if (pre is not null && Bound(pre.Vnum))
+            {
+                Say(p, Texts.Market.Gone); // the server bound it to its owner after it was listed: nobody buys it, and the job ends it
+                return;
+            }
+
             if (pre is not null && pre.SellerAccountId == account)
             {
                 Say(p, Texts.Market.Own);

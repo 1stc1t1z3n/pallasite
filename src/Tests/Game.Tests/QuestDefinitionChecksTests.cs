@@ -1,0 +1,91 @@
+using System.Text;
+using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.Game.Content;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Quest.Files;
+
+namespace Game.Tests;
+
+/// <summary>What a definition needs from a realm's data: the same checks stop the start of the server and run in <c>--check-quests</c></summary>
+public sealed class QuestDefinitionChecksTests
+{
+    private sealed class Items(params ItemData[] all) : IItemManager
+    {
+        public ItemData? GetItem(uint id) => all.FirstOrDefault(i => i.Id == id);
+        public bool TryGetItem(uint id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ItemData? itemData) => (itemData = GetItem(id)) is not null;
+        public ItemData? GetItemByName(ReadOnlySpan<char> name) => null;
+        public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
+        public ItemInstance CreateItem(ItemData proto, byte count = 1) => throw new NotSupportedException();
+    }
+
+    private const uint Stackable = 1 << 2;
+
+    private static string Definition(string reward, string drops = "") => $$"""
+        { "format": 1, "id": "q_one", "npcs": { "boss": 20355 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "turnIn": { "npc": "boss" }{{drops}} }],
+          "reward": { {{reward}}, "full": "full", "busy": "busy" } }
+        """;
+
+    private static ContentReport Check(string json, IItemManager items, QuestLimits? limits = null, IReadOnlySet<uint>? ordinary = null, params uint[] neverNpcs)
+    {
+        var report = new ContentReport();
+        var d = QuestDefinitionReader.Read("q_one.quest.json", Encoding.UTF8.GetBytes(json), report);
+        d.Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Message)));
+        QuestDefinitionChecks.Check(d!, null, null, items, limits ?? new QuestLimits(), new HashSet<uint>(neverNpcs), report, ordinary);
+        return report;
+    }
+
+    private static ItemData Item(uint id, uint flags = 0, uint anti = 0, byte type = 3) => new() { Id = id, Flags = flags, AntiFlags = anti, Type = type };
+
+    [Fact]
+    public void ADropThatADropTableNames_IsAnError_AnItemNoTableNamesIsNot()
+    {
+        const string drops = ", \"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }]";
+        var items = new Items(Item(30028, anti: QuestDefinitionChecks.QuestPropertyMask));
+
+        Check(Definition("\"yang\": 10", drops), items, ordinary: new HashSet<uint> { 30028 }).Faults.Should().ContainSingle(f => f.Severity == ContentFault.Error && f.Message.Contains("drop table", StringComparison.Ordinal));
+        Check(Definition("\"yang\": 10", drops), items, ordinary: new HashSet<uint> { 27001 }).Faults.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
+    {
+        const string drops = ", \"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }]";
+        var report = Check(Definition("\"yang\": 10", drops), new Items(Item(30028, anti: (uint)(EAntiFlags.GIVE | EAntiFlags.SELL))));
+
+        report.Faults.Should().ContainSingle(f => f.File == "q_one.quest.json" && f.Severity == ContentFault.Warning && f.Message.StartsWith("Note", StringComparison.Ordinal));
+        report.HasErrors.Should().BeFalse();
+        Check(Definition("\"yang\": 10", drops), new Items(Item(30028, anti: QuestDefinitionChecks.QuestPropertyMask))).Faults.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnItemOfARewardIsHeldToWhatOnePlaceHolds_AsForTheDungeonsPrize()
+    {
+        var report = Check(Definition("\"items\": [{ \"item\": 1, \"count\": 2 }, { \"item\": 2, \"count\": 200 }, { \"item\": 3, \"count\": 100 }]"),
+            new Items(Item(1), Item(2, Stackable), Item(3)), new QuestLimits { MaxItemCount = 1000 });
+
+        report.Faults.Select(f => f.Pointer).Should().Equal("/reward/items/0/count", "/reward/items/2/count");
+    }
+
+    [Fact]
+    public void TheExperienceOfAReward_TheItemsNeverGiven_AndTheNpcsOfTheSystem_AreHeld()
+    {
+        Check(Definition("\"xp\": { \"amount\": 2000000 }"), new Items()).Faults.Should().ContainSingle(f => f.Pointer == "/reward/xp" && f.Code == "over_limit");
+        Check(Definition("\"items\": [{ \"item\": 5 }]"), new Items(Item(5)), new QuestLimits { ItemsNeverGiven = [5] }).Faults.Should().ContainSingle(f => f.Code == "bad_value");
+        Check(Definition("\"items\": [{ \"item\": 6 }]"), new Items(Item(6, type: 0))).Faults.Should().ContainSingle(f => f.Message.Contains("money"));
+        Check(Definition("\"yang\": 1"), new Items(), null, null, 20355).Faults.Should().ContainSingle(f => f.Pointer == "/npcs/boss");
+        Check(Definition("\"yang\": 1"), new Items(), new QuestLimits { NpcsNeverUsed = [20355] }).Faults.Should().ContainSingle(f => f.Pointer == "/npcs/boss");
+    }
+
+    [Fact]
+    public void ANameTwiceInOneObject_IsAFaultOfTheSharedReading()
+    {
+        var report = new ContentReport();
+        QuestDefinitionReader.Read("q_one.quest.json", Encoding.UTF8.GetBytes("{ \"format\": 1, \"format\": 1 }"), report).Should().BeNull();
+        report.Faults.Should().Contain(f => f.Code == "duplicate_name");
+    }
+}

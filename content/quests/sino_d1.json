@@ -1,0 +1,18 @@
+{
+  "patrol.1": { "pt": "A ronda de hoje: 30 {0}.", "en": "Today's round: 30 {0}." },
+  "patrol.2": { "pt": "Quando voltares, há Yang e poções para ti.", "en": "When you are back, there is yang and potions." },
+  "opt.yes": { "pt": "Aceito.", "en": "I accept." },
+  "opt.no": { "pt": "Hoje não.", "en": "Not today." },
+  "patrol.left": { "pt": "Faltam {0}. A ronda ainda não acabou.", "en": "{0} to go. The round is not over." },
+  "patrol.done": { "pt": "Ronda feita. Amanhã há mais.", "en": "Round done. There is more tomorrow." },
+  "patrol.today": { "pt": "Já fizeste a ronda de hoje. Volta amanhã.", "en": "You did today's round. Come back tomorrow." },
+  "patrol.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
+  "patrol.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
+  "mob.105": { "pt": "Lobos Alfa Azuis ou Javalis", "en": "Alpha Blue Wolves or Boars" },
+  "mob.106": { "pt": "Lobos Cinza", "en": "Grey Wolves" },
+  "mob.107": { "pt": "Lobos Alfa Cinza", "en": "Alpha Grey Wolves" },
+  "round.step": { "pt": "Monstros da ronda", "en": "Monsters of the round" },
+  "title": { "pt": "Ronda ao Anoitecer", "en": "The Dusk Patrol" },
+  "counter": { "pt": "Monstros", "en": "Monsters" },
+  "letter.run": { "pt": "Abate os monstros da ronda e fala com o Capitão.", "en": "Slay the round's monsters and talk to the Captain." }
+}

@@ -244,11 +244,30 @@ public class QuestTextsTests
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
         var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
-        var files = Directory.GetFiles(folder, "*.json").Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray();
+        var files = Directory.GetFiles(folder, "*.json").Where(f => !f.EndsWith(".quest.json", StringComparison.Ordinal)).Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray();
 
         var load = () => Texts(strict: true).Load([], files);
 
         files.Should().NotBeEmpty();
         load.Should().NotThrow("a broken line of a shipped quest fails here, not in a realm");
+    }
+
+    [Theory]
+    [InlineData("Escreve /pvp no chat.", "Open the window.")]
+    [InlineData("Abre a janela.", "Type /pvp.")]
+    [InlineData("/duelo", "Open the window.")]
+    public void ATextThatNamesACommand_IsRefused(string pt, string en)
+    {
+        var load = () => Texts(strict: true).Load(File(("line", pt, en)));
+
+        load.Should().Throw<FatalLoadException>().WithMessage("*names a command*");
+    }
+
+    [Fact]
+    public void ASlashInsideAWord_IsNotACommand()
+    {
+        var load = () => Texts(strict: true).Load(File(("line", "HP/SP e 3/4 do caminho.", "HP/SP and 3/4 of the way.")));
+
+        load.Should().NotThrow();
     }
 }

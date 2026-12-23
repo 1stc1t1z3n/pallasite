@@ -33,7 +33,7 @@ public sealed class FallenStoneQuest(QuestState state, IPlayerEntity player) : Q
         _ => [new(Turquoise)],
     };
 
-    private bool CanStart => Player.Quests.Values.OfType<CrackedClapperQuest>().Any(q => q.State.Name == "done");
+    private bool CanStart => QuestDone("sino_04");
 
     public override void Init()
     {
