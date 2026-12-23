@@ -83,11 +83,32 @@ public class KillExperiencePacketTests
 
         player.GetPoint(EPoint.LEVEL).Should().Be(level ? levelBefore + 1 : levelBefore);
         var packets = world.Connections[1].Packets!;
-        // a level sends them from LevelUp and CheckLevelUp both (as before this): what counts is the last
-        packets.OfType<CharacterPoints>().Should().NotBeEmpty();
-        packets.OfType<CharacterPoints>().Last().Points[(int)EPoint.EXPERIENCE].Should()
+        // one packet of all the points, whatever it moved
+        packets.OfType<CharacterPoints>().Should().ContainSingle();
+        packets.OfType<CharacterPoints>().Single().Points[(int)EPoint.EXPERIENCE].Should()
             .Be(player.GetPoint(EPoint.EXPERIENCE));
         packets.OfType<CharacterPointChange>().Should().NotContain(p => p.Type == (byte)EPoint.EXPERIENCE);
         world.Connections[0].Packets!.OfType<CharacterPoints>().Should().BeEmpty("the killer reached neither");
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task SeveralLevelsAtOnce_SendAllThePointsOnceAsync(int levels)
+    {
+        var (world, mob) = await PartyAsync();
+        using var _w = world;
+        var player = world.Players[1];
+        var levelBefore = player.GetPoint(EPoint.LEVEL);
+        // the experience of the levels in one go: set it, then the kill adds its share
+        var table = world.Get<IExperienceManager>();
+        uint total = 0;
+        for (var i = 0; i < levels; i++) total += table.GetNeededExperience((byte)(levelBefore + i));
+        player.Player.Experience = total - 1;
+
+        Kill(world, mob);
+
+        player.GetPoint(EPoint.LEVEL).Should().Be(levelBefore + (uint)levels);
+        world.Connections[1].Packets!.OfType<CharacterPoints>().Should().ContainSingle("all the points once, not one per level");
     }
 }

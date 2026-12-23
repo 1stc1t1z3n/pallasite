@@ -2093,19 +2093,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private bool CheckLevelUp()
     {
-        var exp = GetPoint(EPoint.EXPERIENCE);
-        var needed = GetPoint(EPoint.NEEDED_EXPERIENCE);
-
-        if (needed > 0 && exp >= needed)
+        var up = false;
+        // every level the experience pays, then all the points once (each level sent them before: n levels, n + 1 packets of 1 KB)
+        while (GetPoint(EPoint.NEEDED_EXPERIENCE) is var needed and > 0 && GetPoint(EPoint.EXPERIENCE) is var exp && exp >= needed)
         {
-            SetPoint(EPoint.EXPERIENCE, exp - needed);
-            LevelUp();
+            Player.Experience = (uint)(exp - needed); // not SetPoint: it calls CheckLevelUp, which would send the points again
+            up = true;
+            if (!LevelUp(1, send: false)) break; // at the last level: nothing to gain, nothing to loop on
+        }
 
-            if (!CheckLevelUp())
-            {
-                this.SendPoints();
-            }
-
+        if (up)
+        {
+            this.SendPoints();
             return true;
         }
 
@@ -2113,11 +2112,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return false;
     }
 
-    private void LevelUp(int level = 1)
+    /// <summary>Raises the level; <paramref name="send"/> false leaves all the points to the caller (once for several levels)</summary>
+    private bool LevelUp(int level = 1, bool send = true)
     {
         if (Player.Level + level > _experienceManager.MaxLevel)
         {
-            return;
+            return false;
         }
 
         AddPoint(EPoint.SKILL, level);
@@ -2151,8 +2151,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         RecalculateStatusPoints();
-        this.SendPoints();
+        if (send) this.SendPoints();
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
+        return true;
     }
 
     /// <summary>
