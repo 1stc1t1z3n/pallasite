@@ -105,5 +105,5 @@ key is offline, on a medium that is not connected to a server.
 ## Open
 
 - Where the client keeps the highest version seen and the good manifest (client side; the format does not depend on it).
-- Partial/differential transfer of the files (not part of the format).
+- Partial/differential transfer of the files: see [ADR-009](ADR-009-release-packs.md) (not part of this format: the index is one more file of the manifest).
 - The realm memory of ADR-005 can use the manifest: a realm that has been seen with `cipherRequired` does not regress.

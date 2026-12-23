@@ -49,6 +49,7 @@ public class WhyNotTests
         Activity.Sort => p.CanStartTrade && p.Trade is null && p.PendingTrades == 0, // PlayerEntity.Sort.cs CanSortBag, gone
         Activity.Found => !p.YangBusy && p.Trade is null && p.Shop is null && p.OwnShop is null, // GuildFounding.cs
         Activity.Visit => p.CanKeepTrade && p.CurrentQuest is null && p.OwnShop is null, // ClickNpcHandler.cs
+        Activity.Dungeon => p.CanStartTrade && !p.MarketBusy, // DungeonManager.cs, the list of the entry
         _ => throw new ArgumentOutOfRangeException(nameof(what)),
     };
 
@@ -60,6 +61,7 @@ public class WhyNotTests
         [Activity.Market] = State.Dialog | State.Reward | State.YangBusy,
         [Activity.Sort] = State.MarketBusy | State.Reward,
         [Activity.Found] = State.MarketBusy | State.Visiting | State.Dialog | State.Pending | State.Reward,
+        [Activity.Dungeon] = State.Trade | State.Pending | State.Reward,
         [Activity.Visit] = State.MarketBusy | State.Trade | State.NpcShop | State.Pending | State.Reward,
     };
 
@@ -70,6 +72,7 @@ public class WhyNotTests
     [InlineData("Sort")]
     [InlineData("Found")]
     [InlineData("Visit")]
+    [InlineData("Dungeon")]
     public void TheNewList_NeverAllowsWhatAnOldOneRefused_AndDiffersExactlyWhereTheTableSays(string name)
     {
         var what = Enum.Parse<Activity>(name);

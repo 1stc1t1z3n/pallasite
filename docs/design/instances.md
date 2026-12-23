@@ -169,6 +169,18 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 }
 ```
 
+- **As built in DG-05:** `phases[].spawn` and `waves.spawn` are lists of `{monster, x, y, count}` (monster groups come later); `until` is `{"killed":"all"}` (what the phase put at the start),
+  `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
+  `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
+  death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
+- **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls give `waves.experiencePercent` of their experience (25 by default; the start warns above 100) and carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
+  `experiencePercent` above 100); a floor change closes the dialog, the storage, the trade and the shops as a death does, and shows the player again; a character saved dead who has no deaths left
+  does not come back to the copy: his place ends and he logs in at the exit, and one with deaths left stands at the entry alive (the death was counted when he died). What a boss calls, with the
+  phase, stays inside 60 monsters (the groups counted), and a threshold never calls the boss's own kind, alone or inside a group.
+- **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
+  `belowPercent` is compared with the life in whole percent, rounded down: at 50 % a threshold of 50 is not called, at 49 it is.
+  percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
+  the help comes at the end of the tick. A hit that kills calls nothing.
 - Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
 - **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
@@ -274,10 +286,14 @@ and the line.
 **Decided in DG-03b, for the next steps**
 - A character that logs in with a place goes to the entry (the position of a place), as the table above says, and not where it was inside.
 - The leader brings every member that is near him; one who cannot enter (level, dead, busy, market) stops the whole party, and the leader reads who and why.
-- **Consent (not done, DG-03c).** A member taken to another map without a word is not wanted. The smallest good answer: when the leader clicks, every member
-  reads one line ("<leader> opens <dungeon> in 5 seconds"), and the warp happens only after those seconds; moving away from the leader, a hit, a trade or
-  a death in the meantime cancels it for the whole party, with the reason. That needs one more state on the manager (a waiting entry per leader, checked
-  each tick) and no new packet. It is its own piece, because it changes when the copy and the places are made (after the wait, not at the click).
+- **Consent (done in DG-03c).** A member is not taken to another map without a yes. When the leader of a party with more than one member clicks, all the checks
+  run once (the old entry), and if they pass the manager keeps a waiting record per leader (members, dungeon, deadline `Game:Dungeons:ConsentSeconds`, 20 by
+  default, 5 to 60, 0 asks nobody). No copy, no place and no cooldown stamp exist before the end. Each member gets the existing quest dialogue (no new packet):
+  who opens which dungeon, "Enter" and "Refuse"; the leader's click is his yes. When all said yes the whole entry is checked again (an answer takes time) and
+  they go in. One "Refuse" cancels it for the party with the name, and the same leader waits `RefusalWaitSeconds` (30) to ask again; a silence past the deadline
+  cancels it too ("X did not answer"), with no wait. Also cancelled by a hit, a death, a logout, a warp, leaving the party or a change of leader. A window opened or
+  a walk away is only checked at the entry (range 3000 as before). Alone, or with the question off, it goes in at once, as in DG-03b. A closed dialogue window
+  is not told to the server by the client for a question, so it ends as a silence.
 - A fight rule exists only for leaving a copy; `/logout` of the server has no wait today, so there is nothing to copy from it.
 
 ### DG-03. In and out (M, gameplay-engineer). Needs DG-02 and S1-142

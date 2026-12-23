@@ -83,6 +83,13 @@ public class Map : IMap, IMovementTerrain
 
     private readonly List<IEntity> _nearby = new();
     private readonly List<IEntity> _remove = new();
+
+    /// <summary>
+    /// What <see cref="UpdateView"/> found, to ask in O(1) whether an entity is still in view: kept and cleared, so
+    /// nothing is allocated once it has grown to the largest view. It replaced a List.Remove per entity in view,
+    /// O(n²): 5.8 ms for one move among 2,040
+    /// </summary>
+    private readonly HashSet<IEntity> _found = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentQueue<IEntity> _pendingRemovals = new();
     private readonly ConcurrentQueue<IEntity> _pendingSpawns = new();
     private readonly IMonsterManager _monsterManager;
@@ -111,6 +118,31 @@ public class Map : IMap, IMovementTerrain
 
     /// <summary>A copy that is closing: it takes no more entities and leaves the world when it has none</summary>
     internal bool Closing { get; set; }
+
+    /// <summary>What the dungeon that made this copy asks of it (null: nothing, as every normal map)</summary>
+    internal ICopyRules? Rules { get; set; }
+
+    /// <summary>Puts a group of group.txt (its leader and members, who wake together) near (x, y); what could be put, none when the group is unknown</summary>
+    internal List<MonsterEntity> SpawnGroupMonsters(uint groupId, int x, int y)
+    {
+        var put = new List<MonsterEntity>();
+        if (_world.GetGroup(groupId) is not { } group) return put;
+        var instance = new MonsterGroup(); // no spawn point: it does not respawn
+        var point = new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y };
+        foreach (var id in group.Members.Select(m => m.Id).Prepend(group.Leader))
+        {
+            if (!TrySpawnMonster(id, point, out var monster)) continue;
+            monster.Group = instance;
+            instance.Monsters.Add(monster);
+            put.Add(monster);
+        }
+
+        return put;
+    }
+
+    /// <summary>Puts a monster of this vnum near (x, y), in units of 100 from the corner of the map, on free ground; null when there is none</summary>
+    internal MonsterEntity? SpawnMonster(uint vnum, int x, int y) =>
+        TrySpawnMonster(vnum, new SpawnPoint { Type = ESpawnPointType.MONSTER, X = x, Y = y }, out var monster) ? monster : null;
 
     /// <summary>Players on this map, counted when they enter and leave: the tick must not walk the entities to know it</summary>
     internal int PlayerCount { get; private set; }
@@ -546,14 +578,20 @@ public class Map : IMap, IMovementTerrain
 
         if (entity.Type != EEntityType.PLAYER) return;
 
+        // what a move that threw half way (a LookAt) left: with the set, one gone out of range would stay in view
+        _nearby.Clear();
+        _remove.Clear();
+        _found.Clear();
+
         // Update entities nearby
         _quadTree.QueryAround(_nearby, entity.PositionX, entity.PositionY, Entity.VIEW_DISTANCE);
+        foreach (var e in _nearby) _found.Add(e);
 
         // Check nearby entities and mark all entities which are too far away now
         foreach (var e in entity.NearbyEntities)
         {
-            // Remove this entity from our temporary list as they are already in it
-            if (_nearby.Remove(e))
+            // already in view: not added again below
+            if (_found.Remove(e))
             {
                 // still in view: an aggressive monster, which only sees what enters its view, notices the player
                 // coming close (LookAt only sets its target: nothing here changes the list being walked)
@@ -573,12 +611,12 @@ public class Map : IMap, IMovementTerrain
             RemoveFromView(entity, e);
         }
 
-        // Add new nearby entities on both sides
+        // Add new nearby entities on both sides, in the order they were found
         foreach (var e in _nearby)
         {
-            if (e == entity)
+            if (e == entity || !_found.Contains(e))
             {
-                continue; // do not add ourself!
+                continue; // do not add ourself, nor who was in view already
             }
 
             AddToViews(e, entity);
@@ -587,6 +625,7 @@ public class Map : IMap, IMovementTerrain
         // Clear our temporary lists
         _nearby.Clear();
         _remove.Clear();
+        _found.Clear();
 
         (entity as PlayerEntity)?.StepOn(PortalUnder(entity)); // last: it may move the player or take it out of the world
     }

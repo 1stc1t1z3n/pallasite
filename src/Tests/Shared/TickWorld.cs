@@ -83,11 +83,13 @@ internal sealed class TickWorld : IDisposable
     /// <param name="mobAttack">The monsters' attack motion, with the run of <paramref name="spreadMobs"/> (none: they hit every 2 s)</param>
     /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
     /// <param name="ground">The map attributes of every cell (walls, zones without PvP); none: all of it free</param>
+    /// <param name="firstPlayerId">The id of the first player (the next ones follow); 0 leaves every player with id 0, as before. What writes a row for a player needs the id before the entity is made, since the inventory takes it then</param>
     /// <param name="configure">Changes to the services before they are built (a substitute for what needs a server that is not here)</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
-        Func<Coordinates, EMapAttributes>? ground = null, IGuildManager? guilds = null, Action<IServiceCollection>? configure = null)
+        Func<Coordinates, EMapAttributes>? ground = null, ISpawnGroupProvider? groups = null, IGuildManager? guilds = null,
+        Action<IServiceCollection>? configure = null, uint firstPlayerId = 0)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -172,6 +174,7 @@ internal sealed class TickWorld : IDisposable
                 var proto = TestMonster();
                 proto.AttackSpeed = mobAttackSpeed;
                 mock.GetMonster(42).Returns(proto);
+                mock.GetMonster(43).Returns(TestMonster(43)); // another kind: a boss that calls the 42
                 return mock;
             }, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _timeProvider, ServiceLifetime.Singleton))
@@ -183,6 +186,7 @@ internal sealed class TickWorld : IDisposable
         if (guilds is not null) collection.Replace(ServiceDescriptor.Singleton(guilds));
         if (items is not null) collection.Replace(ServiceDescriptor.Singleton(items));
         if (dice is not null) collection.Replace(ServiceDescriptor.Singleton(dice));
+        if (groups is not null) collection.Replace(ServiceDescriptor.Singleton(groups));
         if (spreadMobs || mobAttack is not null || ground is not null)
         {
             collection.Replace(ServiceDescriptor.Singleton<IAnimationManager>(new FakeRun(mobAttack)));
@@ -213,7 +217,7 @@ internal sealed class TickWorld : IDisposable
             var player = new PlayerData
             {
                 // among the mobs (49500..50500), so their moves reach the players' connections (the broadcast)
-                Name = i.ToString(), PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = centre * 100,
+                Id = firstPlayerId == 0 ? 0 : firstPlayerId + (uint)i, Name = i.ToString(), PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = centre * 100,
                 PositionY = centre * 100
             };
             var conn = new FakeConnection(services.GetRequiredService<IServerBase>());
@@ -256,9 +260,9 @@ internal sealed class TickWorld : IDisposable
     /// A whole monster, as the mob_proto has them. With only its type, every hit made it answer with an empty
     /// DamageRange (IndexOutOfRangeException, caught and logged by the map), and the benchmarks measured that.
     /// </summary>
-    private static MonsterData TestMonster() => new()
+    private static MonsterData TestMonster(uint id = 42) => new()
     {
-        Id = 42, Name = "test_mob", TranslatedName = "Test mob", Type = EEntityType.MONSTER,
+        Id = id, Name = "test_mob", TranslatedName = "Test mob", Type = EEntityType.MONSTER,
         BattleType = EBattleType.MELEE, Level = 10, Size = 1, Experience = 100, Hp = 1000, RegenDelay = 3,
         RegenPercentage = 5, Defence = 10, St = 10, Dx = 10, Ht = 10, Iq = 10, DamageRange = [10, 20],
         AttackSpeed = 100, MoveSpeed = 100, AggressiveSight = 2000, AttackRange = 150, Enchantments = new byte[6],
@@ -266,6 +270,14 @@ internal sealed class TickWorld : IDisposable
     };
 
     public void Tick(double elapsedMilliseconds = 0.2) => _world.Update(Context(elapsedMilliseconds));
+
+    /// <summary>A tick of the world, and then what runs at the end of it (the rules of a dungeon)</summary>
+    public void Tick(double elapsedMilliseconds, Action<TickContext> atTheEnd)
+    {
+        var ctx = Context(elapsedMilliseconds);
+        _world.Update(ctx);
+        atTheEnd(ctx);
+    }
 
     /// <summary>A whole tick of the server: the timed events (affects, respawns) and then the world</summary>
     /// <param name="elapsedMilliseconds">Since the last tick</param>

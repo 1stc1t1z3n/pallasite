@@ -1,5 +1,6 @@
 using NSubstitute;
 using BenchmarkDotNet.Attributes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
@@ -63,7 +64,7 @@ public class MarketTickBenchmark : IDisposable
         {
             { "Game:Market:Enabled", MarketOn ? "true" : "false" }, { "Game:Market:MinLevel", "1" }, { "Game:Market:HiddenSeconds", "0" },
         };
-        _world = new TickWorld(0, Players, items: new Items(), settings: settings, configure: services =>
+        _world = new TickWorld(0, Players, items: new Items(), settings: settings, firstPlayerId: 1, configure: services =>
         {
             // the sanctions are the auth server's, which is not here: nobody is banned
             var sanctions = NSubstitute.Substitute.For<ISanctionService>();
@@ -78,7 +79,6 @@ public class MarketTickBenchmark : IDisposable
         {
             var data = _world.Players[i].Player;
             data.Gold = 50_000_000;
-            data.Id = (uint)(i + 1); // a purchase writes the item to the buyer, so the buyer has a row
             data.AccountId = _world.Connections[i].AccountId!.Value;
         }
 
@@ -88,7 +88,7 @@ public class MarketTickBenchmark : IDisposable
             var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
             var now = _world.Get<TimeProvider>().GetUtcNow().UtcDateTime; // the clock of the world is a fake one: listings in real time would be in its future
             var known = db.Players.Select(x => x.Id).ToHashSet(); // the world may have written some already
-            foreach (var d in _world.Players.Select(x => x.Player).Append(new PlayerData { Id = 0, AccountId = Guid.NewGuid(), Name = "zero" })) // the row 0: a player that was not given its id
+            foreach (var d in _world.Players.Select(x => x.Player))
             {
                 if (known.Contains(d.Id)) continue;
                 db.Players.Add(new Player
@@ -124,7 +124,25 @@ public class MarketTickBenchmark : IDisposable
         // Paced: ten seconds at the server's own 100 Hz, so the requests arrive at the rate that the limits allow and the pool has the time that it
         // has in production; each step is timed alone. This is what the tick pays (BenchmarkDotNet below runs the steps back to back, which is
         // a hundred times the request rate, and only compares the modes).
+        Paced(new double[500]); // warm: the first purchases, the plans of the first queries, the compiler
+        var gc = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration());
         var times = new double[1000];
+        Paced(times);
+        Drain();
+        var slow = Enumerable.Range(0, times.Length).OrderByDescending(i => times[i]).Take(5).Select(i => $"{i}:{times[i]:F0}");
+        var pause = GC.GetTotalPauseDuration() - gc.Item4;
+        Console.WriteLine($"// market {Mode}: slowest steps {string.Join(' ', slow)}; GC in the run gen0 {GC.CollectionCount(0) - gc.Item1}, gen1 {GC.CollectionCount(1) - gc.Item2}, gen2 {GC.CollectionCount(2) - gc.Item3}, paused {pause.TotalMilliseconds:F1} ms");
+        Array.Sort(times);
+        var replies = _world.Connections.SelectMany(c => c.Packets!).OfType<MarketReply>().GroupBy(r => (MarketCode)r.Code).Select(g => $"{g.Key} {g.Count()}");
+        var pages = _world.Connections.SelectMany(c => c.Packets!).OfType<MarketPage>().Count();
+        Console.WriteLine($"// market {Mode}: paced tick mean {times.Average():F0} us, p50 {times[500]:F0}, p99 {times[990]:F0}, max {times[^1]:F0} (budget 10000); " +
+                          $"{_world.LoggedErrors} errors logged; pages {pages}; replies: {string.Join(", ", replies)}");
+        foreach (var c in _world.Connections) c.Packets = null; // a list that grows would be measured
+    }
+
+    /// <summary>Steps at the server's own 100 Hz, each one timed alone (microseconds)</summary>
+    private void Paced(double[] times)
+    {
         var next = System.Diagnostics.Stopwatch.GetTimestamp();
         var step = System.Diagnostics.Stopwatch.Frequency / 100;
         for (var i = 0; i < times.Length; i++)
@@ -135,14 +153,6 @@ public class MarketTickBenchmark : IDisposable
             next += step;
             while (System.Diagnostics.Stopwatch.GetTimestamp() < next) Thread.Sleep(0);
         }
-
-        Drain();
-        Array.Sort(times);
-        var replies = _world.Connections.SelectMany(c => c.Packets!).OfType<MarketReply>().GroupBy(r => (MarketCode)r.Code).Select(g => $"{g.Key} {g.Count()}");
-        var pages = _world.Connections.SelectMany(c => c.Packets!).OfType<MarketPage>().Count();
-        Console.WriteLine($"// market {Mode}: paced tick mean {times.Average():F0} us, p50 {times[500]:F0}, p99 {times[990]:F0}, max {times[^1]:F0} (budget 10000); " +
-                          $"{_world.LoggedErrors} errors logged; pages {pages}; replies: {string.Join(", ", replies)}");
-        foreach (var c in _world.Connections) c.Packets = null; // a list that grows would be measured
     }
 
     /// <summary>Ticks for two seconds without new requests' worth of waiting: the answers that are still on their way come back to the tick</summary>

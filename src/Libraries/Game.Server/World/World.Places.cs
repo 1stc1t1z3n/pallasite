@@ -22,6 +22,9 @@ public partial class World
 
     internal int PlaceCount => _places.Count;
 
+    /// <summary>The places on a copy, in a list that is the caller's</summary>
+    internal List<Place> PlacesOn(Map copy) => [.. _places.Values.Where(p => p.Map == copy)];
+
     /// <summary>
     /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
     /// says (the row has the exit). Runs on the tick, which owns the position.
@@ -32,9 +35,22 @@ public partial class World
     {
         if (_places.TryGetValue(player.Player.Id, out var place) && !place.Map.Closing)
         {
-            player.PositionX = place.Entry.X;
-            player.PositionY = place.Entry.Y;
+            if (place.Dead && place.Map.Rules is { } rules && !rules.MayComeBack(player))
+            {
+                RemovePlace(player.Player.Id); // no deaths left: the row has the exit and that is where he stands
+                return Task.CompletedTask;
+            }
+
+            place.Dead = false; // it comes back standing
+            player.PlaceAt(place.Entry.X, place.Entry.Y);
             player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then
+        }
+        else if (!player.LeftTheGame && GetMapAt((uint)player.PositionX, (uint)player.PositionY) is Map saved)
+        {
+            // the other ways a login puts somebody elsewhere are decided here too, before the client is told where it stands
+            // (SpawnEntity checks them again, for what changes between the two)
+            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
+            if (!player.MayEnter(saved.Name)) _ = LeaveClosed(player);
         }
 
         return Task.CompletedTask;

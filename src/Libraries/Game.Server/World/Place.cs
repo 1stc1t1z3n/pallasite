@@ -15,12 +15,16 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// <summary>The copy</summary>
     public Map Map { get; } = map;
 
-    public (int X, int Y) Entry { get; } = entry;
+    /// <summary>Where the character stands when it comes back: the start of the floor, which a dungeon moves</summary>
+    public (int X, int Y) Entry { get; set; } = entry;
 
     public (int X, int Y) Exit { get; } = exit;
 
     /// <summary>Since when the character is not in the world on this map (null: it is, or it was not looked at yet)</summary>
     public ServerTimestamp? AbsentSince { get; set; }
+
+    /// <summary>The character died here and was not stood up since, so a logout left it dead: it comes back alive only if the copy lets it. In memory, on the tick</summary>
+    public bool Dead { get; set; }
 
     /// <summary>
     /// How a death on this copy restarts (a dungeon's floor, an arena); null: the server's own rule. It wins wholly over the rule of
