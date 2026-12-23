@@ -316,17 +316,25 @@ public class SimpleBehaviour : IBehaviour
 
             // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it), at
             // steps on the clock whatever the tick rate: the steps of the time that passed at once, then one look for
-            // the heaviest
-            if (Target is not null &&
-                (_entity.State == EEntityState.MOVING || _proto.AttackRange < _entity.DistanceTo(Target)))
+            // the heaviest. The distance to the target is worked out once, for this and for the attack below
+            var moving = _entity.State == EEntityState.MOVING;
+            var outOfReach = false;
+            if (Target is { } chased)
             {
-                _stepIn -= ctx.Delta;
-                if (_stepIn <= TimeSpan.Zero)
+                outOfReach = !moving && _proto.AttackRange < _entity.DistanceTo(chased);
+                if (moving || outOfReach)
                 {
-                    var step = TimeSpan.FromMilliseconds(_aggro.StepMs);
-                    var steps = 1 + (-_stepIn).Ticks / step.Ticks;
-                    _stepIn += step * steps;
-                    Step(steps);
+                    _stepIn -= ctx.Delta;
+                    if (_stepIn <= TimeSpan.Zero)
+                    {
+                        var step = TimeSpan.FromMilliseconds(_aggro.StepMs);
+                        var steps = 1 + (-_stepIn).Ticks / step.Ticks;
+                        _stepIn += step * steps;
+                        Step(steps);
+                        // the step may have given the monster to another
+                        if (!moving && Target is { } taken && !ReferenceEquals(taken, chased))
+                            outOfReach = _proto.AttackRange < _entity.DistanceTo(taken);
+                    }
                 }
             }
 
@@ -345,7 +353,7 @@ public class SimpleBehaviour : IBehaviour
                 else
                 {
                     // Check if we can potentially attack or not
-                    if (_proto.AttackRange < _entity.DistanceTo(Target))
+                    if (outOfReach)
                     {
                         MoveTo(Target, ctx);
                     }
