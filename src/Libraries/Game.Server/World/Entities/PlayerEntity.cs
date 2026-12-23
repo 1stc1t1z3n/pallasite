@@ -3237,6 +3237,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return; // the weapon stays on under a weapon costume (F2-05)
         }
 
+        // the flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag. The one way
+        // an item of the player reaches the ground is here (the loot of a monster is not his); a trade, a shop or a reward never lays one down
+        if (_itemManager.GetItem(item.ItemId) is { } proto && (proto.AntiFlags & (uint)(EAntiFlags.DROP | EAntiFlags.GIVE)) != 0)
+        {
+            this.SendText(Texts.Items.CannotDrop);
+            return;
+        }
+
         if (!TryTakeDrop())
         {
             return;
