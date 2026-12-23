@@ -5,7 +5,7 @@
   "smith.4": { "pt": "Sentem que o sino vai voltar a tocar.", "en": "They sense the bell will ring again." },
   "smith.5": { "pt": "Abate 15 antes que cheguem às casas.", "en": "Slay 15 before they reach the houses." },
   "smith.green": { "pt": "Ainda és verde para isto. Volta no nível 16.", "en": "Still too green for this. Come back at level 16." },
-  "captain.left": { "pt": "Faltam {0} Lobos Alfa Cinza. Termina a ronda.", "en": "{0} Alpha Grey Wolves to go. Finish the round." },
+  "captain.left": { "pt": "Faltam *{0}* {monster:107|Lobos Alfa Cinza}. Termina a ronda.", "en": "*{0}* {monster:107|Alpha Grey Wolves} to go. Finish the round." },
   "captain.1": { "pt": "É este. Pesa como deve pesar.", "en": "This is it. It weighs as it should." },
   "captain.2": { "pt": "Afasta-te, que o sino é velho e o som é forte.", "en": "Stand back: the bell is old and loud." },
   "captain.3": { "pt": "Ouviste? Os lobos também ouviram.", "en": "Did you hear? The wolves heard it too." },

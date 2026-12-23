@@ -89,7 +89,7 @@ Bot capabilities that each scenario asks for (for S0-04):
 
 ### SEC-03 · Unknown header
 - **Cheating bot:** after entering the game, a header byte that exists in no protocol
-  (e.g. `0xEE`) followed by an `ItemMove`, in the same write; 1 s later, another `ItemMove`.
+  (e.g. `0xF0`) followed by an `ItemMove`, in the same write; 1 s later, another `ItemMove`.
 - **Expected:** the connection closes, as in the original (an unknown header closes the connection): without a
   size there is no way to find the next header, so the `ItemMove` of the same write is not executed.
   The header is logged as a warning (at most one per second, with the count), without payload.
