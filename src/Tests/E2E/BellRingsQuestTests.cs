@@ -35,7 +35,8 @@ public sealed class BellRingsQuestTests
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_07.json"] = File.ReadAllText(Path.Combine(root, "sino_07.json")),
-                ["shipped/sino_06.json"] = "{}", // M6 must be on to be done
+                ["shipped/sino_06.json"] = "{}", // M6 must be on to be done: a quest of its own id, the smallest that is valid
+                ["shipped/sino_06.quest.json"] = $$"""{ "format": 1, "id": "sino_06", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{BellRingsQuest.AlphaGreyWolf}}], "count": 1 }] }] }""",
                 ["shipped/sino_05.json"] = "{}",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
@@ -55,7 +56,7 @@ public sealed class BellRingsQuestTests
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, level);
-            player.Quests.Values.OfType<CaptainsTrialQuest>().Single().State.SetName("done");
+            player.QuestOf(CaptainsTrial.Id).State.SetName("done");
         });
         return new Scene(bot, player, smith, captain, player.Quests.Values.OfType<BellRingsQuest>().Single());
     }

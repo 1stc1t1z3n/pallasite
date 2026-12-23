@@ -65,7 +65,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         var read = new List<(string, string)>();
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return read;
-        foreach (var info in folder.Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
+        foreach (var info in folder.Where(f => !f.IsDirectory && !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
             try
             {
@@ -168,8 +168,13 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         if (pair is null) return "the text is missing";
         if (pair.Why(LimitOf(key), template: true) is { } why) return why;
         if (pair.Pt.IndexOfAny(ScriptMarks) >= 0 || pair.En.IndexOfAny(ScriptMarks) >= 0) return "has one of [ ] ; |, which are the marks of the script";
+        if (Command().IsMatch(pair.Pt) || Command().IsMatch(pair.En)) return "names a command (a word that begins with / and a letter): a player does everything through the interface";
         return null;
     }
+
+    /// <summary>A word that begins with <c>/</c> and a letter: a chat command, which a quest text never asks a player to type</summary>
+    [GeneratedRegex(@"(^|[\s(\{""'\u201C\u2018\u00AB])/[A-Za-z]", RegexOptions.CultureInvariant)]
+    private static partial Regex Command();
 
     private static readonly char[] ScriptMarks = ['[', ']', ';', '|'];
 

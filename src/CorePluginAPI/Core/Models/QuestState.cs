@@ -116,6 +116,60 @@ public sealed class QuestState
         return true;
     }
 
+    /// <summary>
+    /// Like <see cref="TryTransition(string,string)"/>, and the flags are set in the same step: one <see cref="Changed"/>,
+    /// so whoever reads or saves the state sees the new name with its flags or neither (a flag of value 0 removes it).
+    /// Nothing changes, and false comes back, if the state is not <paramref name="from"/>. Throws, and nothing changes,
+    /// if a name is not valid or a limit would be passed.
+    /// </summary>
+    public bool TryTransition(string from, string to, params (string Flag, int Value)[] flags)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(flags);
+        ArgumentNullException.ThrowIfNull(to);
+        if (Name != from) return false;
+        if (to.Length != 0 && !IsValidName(to))
+        {
+            throw new ArgumentException($"Not a valid state name: '{to}'", nameof(to));
+        }
+
+        var added = 0;
+        foreach (var (flag, value) in flags)
+        {
+            if (!IsValidName(flag))
+            {
+                throw new ArgumentException($"Not a valid flag name: '{flag}'", nameof(flags));
+            }
+
+            var had = _flags.ContainsKey(flag);
+            if (!had && value != 0) added++;
+            else if (had && value == 0) added--;
+        }
+
+        if (added > 0 && (_flags.Count + added > MaxFlagsPerQuest || _budget.Used + added > _budget.Max))
+        {
+            throw new QuestLimitException(
+                $"Quest '{QuestId}' cannot set its flags: at most {MaxFlagsPerQuest} flags per quest and {_budget.Max} per player");
+        }
+
+        foreach (var (flag, value) in flags)
+        {
+            if (value == 0)
+            {
+                if (_flags.Remove(flag)) _budget.Used--;
+            }
+            else
+            {
+                if (!_flags.ContainsKey(flag)) _budget.Used++;
+                _flags[flag] = value;
+            }
+        }
+
+        Name = to;
+        Changed?.Invoke(this);
+        return true;
+    }
+
     /// <summary>The flag's value, <paramref name="fallback"/> (0) if it is not set</summary>
     public int GetFlag(string flag, int fallback = 0) => _flags.TryGetValue(flag, out var value) ? value : fallback;
 

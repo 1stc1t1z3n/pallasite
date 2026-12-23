@@ -78,6 +78,13 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     public ImmutableArray<CommonDropEntry> CommonDrops { get; private set; } = ImmutableArray<CommonDropEntry>.Empty;
 
     public ImmutableArray<EtcItemDropEntry> EtcDrops { get; private set; } = ImmutableArray<EtcItemDropEntry>.Empty;
+    /// <summary>Every item that a drop table names (monsters, groups, common, etc, level)</summary>
+    internal IEnumerable<uint> NamedItems =>
+        _monsterDrops.Values.SelectMany(g => g.Drops).Select(d => d.ItemProtoId)
+            .Concat(_itemDrops.Values.SelectMany(g => g.Drops).Select(d => d.ItemProtoId))
+            .Concat(LevelDrops.SelectMany(g => g.Drops).Select(d => d.ItemProtoId))
+            .Concat(CommonDrops.Select(d => d.ItemProtoId)).Concat(EtcDrops.Select(d => d.ItemProtoId));
+
     public ImmutableArray<LevelItemGroup> LevelDrops { get; private set; } = ImmutableArray<LevelItemGroup>.Empty;
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)

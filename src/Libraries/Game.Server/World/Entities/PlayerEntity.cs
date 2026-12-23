@@ -1031,6 +1031,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return LeftTheGame || _questTimers is null ? NoTimer.Instance : _questTimers.Start(delay, work, this);
     }
 
+    /// <summary>The experience missing for the next level (0 at the last one): what a quest that pays a part of it counts on</summary>
+    internal uint ExperienceMissing()
+    {
+        var needed = _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL));
+        var have = (uint)GetPoint(EPoint.EXPERIENCE);
+        return needed > have ? needed - have : 0;
+    }
+
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;
 
