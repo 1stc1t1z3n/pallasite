@@ -5,7 +5,7 @@ namespace Pallasite.Release;
 /// <summary>
 /// Content-defined chunking with a gear hash: a boundary depends on the last 64 bytes only, so an insertion or a deletion moves
 /// the boundaries near it and leaves the rest where they were. Sizes are between average/4 and average*4. The table and the
-/// rule are part of the format (ADR-008): changing either changes every chunk of every release.
+/// rule are part of the format (ADR-009): changing either changes every chunk of every release.
 /// </summary>
 public static class ContentChunker
 {

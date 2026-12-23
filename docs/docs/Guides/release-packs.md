@@ -1,7 +1,7 @@
 # Release packs
 
 `pallasite-manifest pack` makes a release for a patcher: the files of a folder cut into chunks by content, compressed with zstd, stored
-in a few pack files, with an index that the signed manifest covers (ADR-008). A first install fetches everything once; an update fetches only
+in a few pack files, with an index that the signed manifest covers (ADR-009). A first install fetches everything once; an update fetches only
 the chunks that are new, and an interrupted download continues where it stopped.
 
 The installed game is still a folder of ordinary files. Packing is about the transfer, not about protecting the files.

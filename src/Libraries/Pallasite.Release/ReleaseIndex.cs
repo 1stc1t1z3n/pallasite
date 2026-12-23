@@ -11,7 +11,7 @@ namespace Pallasite.Release;
 public sealed record Chunk(string Id, int Pack, long Offset, int StoredLength, int RawLength, bool Compressed);
 
 /// <summary>
-/// The index of a release (ADR-008): the packs, the chunks and, for each file, the chunks that make it up. Text, one record
+/// The index of a release (ADR-009): the packs, the chunks and, for each file, the chunks that make it up. Text, one record
 /// per line, in exactly one form: a reader refuses anything that does not serialize back to the same bytes. Its hash is in the signed
 /// manifest, as a file at <see cref="ManifestFilePath"/>.
 /// </summary>
@@ -79,7 +79,7 @@ public sealed class ReleaseIndex
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
-    /// <summary>Reads an index and refuses everything the format does not allow (see ADR-008): the reader never trusts a number</summary>
+    /// <summary>Reads an index and refuses everything the format does not allow (see ADR-009): the reader never trusts a number</summary>
     /// <exception cref="ReleaseFormatException"/>
     public static ReleaseIndex Parse(ReadOnlySpan<byte> bytes)
     {

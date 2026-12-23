@@ -1,4 +1,4 @@
-# ADR-008 — Release packs: chunks by content, an index the manifest covers
+# ADR-009 — Release packs: chunks by content, an index the manifest covers
 
 Status: **proposed** (December 2026). Continues [ADR-006](ADR-006-signed-manifest.md), whose "Open" list names partial transfer of the files.
 This ADR is the format and the writer. How a patcher uses it is a second step (the reader side: resume, journal, atomic replace).
