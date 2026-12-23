@@ -90,6 +90,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     // what the target windows and the party's list were told last, and when: the tick sends a change at most twice a second (the last value wins)
     private byte _percentSent = 100;
+    private long _vitalsLife = long.MinValue;
     private ServerTimestamp? _percentSentAt;
     private static readonly TimeSpan VitalsInterval = TimeSpan.FromMilliseconds(500);
 
@@ -99,8 +100,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     private void SendVitalsIfChanged(TickContext ctx)
     {
-        if (HealthPercentage == _percentSent) return;
-        if (_percentSentAt is { } at && ctx.ElapsedSince(at) < VitalsInterval) return;
+        // an idle player costs one comparison: the percentage is worked out only when the life moved since it was last looked at
+        // (a change of the maximum alone is seen at the next change of the life)
+        var life = Health;
+        if (life == _vitalsLife) return;
+        if (HealthPercentage == _percentSent)
+        {
+            _vitalsLife = life;
+            return;
+        }
+
+        if (_percentSentAt is { } at && ctx.ElapsedSince(at) < VitalsInterval) return; // looked at again by the next tick
+        _vitalsLife = life;
         _percentSentAt = ctx.Timestamp;
         SendVitals();
     }
