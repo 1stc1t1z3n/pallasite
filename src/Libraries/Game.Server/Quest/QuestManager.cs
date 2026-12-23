@@ -240,6 +240,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
 
         state.Changed += changed =>
         {
+            entity.QuestChanges++;
             entity.SaveQuestState(changed.ToData(replaces));
             entity.SendQuestLetters(changed.QuestId);
         };

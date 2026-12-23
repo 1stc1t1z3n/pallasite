@@ -32,6 +32,13 @@ public sealed class BellRingsQuest(QuestState state, IPlayerEntity player) : Que
 
     private bool CanStart => QuestDone("sino_06");
 
+    protected override uint? ArrowNpc => State.Name switch
+    {
+        "" when CanStart && Player.Player.Level >= MinimumLevel => Smith,
+        "hunt" when State.GetFlag("wolves") >= Wolves => Captain,
+        _ => null,
+    };
+
     public override void Init()
     {
         RegisterNpcClickEvent("Smith", Smith, (_, _) => SmithAsync(), _ => string.IsNullOrEmpty(State.Name) && CanStart);
