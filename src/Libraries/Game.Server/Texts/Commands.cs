@@ -52,8 +52,8 @@ public static partial class Texts
             "Invalid group. Use /skillgroup 1 or /skillgroup 2.");
 
         public static readonly Text SkillGroupDone = new("commands.skill-group-done",
-            "Caminho escolhido! Abre a janela de Habilidades (K) e começa a subir as tuas habilidades.",
-            "Skill path chosen! Open the Skills window (K) and start levelling up your skills.");
+            "Caminho escolhido! Abre a janela de Habilidades e começa a subir as tuas habilidades.",
+            "Skill path chosen! Open the Skills window and start levelling up your skills.");
 
         public static readonly Text CostumeHeader = new("commands.costume-header",
             "Trajes vestidos:",
