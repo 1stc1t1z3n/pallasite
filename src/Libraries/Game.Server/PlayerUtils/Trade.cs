@@ -339,7 +339,7 @@ internal sealed class Trade
     private bool Tradable(ItemInstance item, out ItemData proto)
     {
         proto = _items.GetItem(item.ItemId)!;
-        return proto is not null && (proto.AntiFlags & (uint)EAntiFlags.GIVE) == 0;
+        return proto is not null && (proto.AntiFlags & WayOut.Trade) == 0;
     }
 
     /// <summary>The item is still the one that was offered: in the bag at its slot, as it was shown, not expired</summary>

@@ -311,13 +311,13 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             ? item
             : null;
 
-    private bool Bound(uint vnum) => items.GetItem(vnum) is { } proto && (proto.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0;
+    private bool Bound(uint vnum) => items.GetItem(vnum) is { } proto && (proto.AntiFlags & WayOut.Market) != 0;
 
     /// <summary>Anti flags, and a running clock (a timed item never goes to a market)</summary>
     private bool ProtoRefuses(PlayerEntity p, ItemInstance item)
     {
         if (items.GetItem(item.ItemId) is not { } proto) return true;
-        if ((proto.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0) return true;
+        if ((proto.AntiFlags & WayOut.Market) != 0) return true;
         return proto.Limits.Any(l => (ELimitType)l.Type is ELimitType.REAL_TIME or ELimitType.REAL_TIME_START_FIRST_USE);
     }
 

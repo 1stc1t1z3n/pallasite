@@ -569,7 +569,7 @@ internal sealed class StorageWindow(IItemManager items, TimeProvider time, ILogg
         }
 
         if (items.GetItem(item.ItemId) is not { } proto) return;
-        if ((proto.AntiFlags & (uint)EAntiFlags.SAFEBOX) != 0)
+        if ((proto.AntiFlags & WayOut.Storage) != 0)
         {
             p.SendText(Texts.Storage.CannotStore);
             return;
