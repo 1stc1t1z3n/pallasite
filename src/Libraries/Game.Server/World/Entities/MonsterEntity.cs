@@ -588,6 +588,9 @@ public sealed class MonsterEntity : Entity
     /// <summary>A player moved or came back to life in its view: a monster standing still would not notice</summary>
     internal void LookAt(IEntity player) => (_behaviour as SimpleBehaviour)?.LookAt(player);
 
+    /// <summary>It could take a player who comes near: aggressive and with nobody to fight (asleep or awake)</summary>
+    internal bool MightTakeSomebody => _behaviour is SimpleBehaviour { IsAggressive: true, Target: null };
+
     protected override void OnNewNearbyEntity(IEntity entity)
     {
         _behaviour?.OnNewNearbyEntity(entity);

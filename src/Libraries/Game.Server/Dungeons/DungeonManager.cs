@@ -20,7 +20,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied, IDisposable
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -47,6 +47,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         public bool Busy { get; set; }
         public bool Done { get; set; }
         public bool Told { get; set; }
+        public ClaimBudget Claims { get; set; } = new(0);
     }
 
     private enum Answer { Pending, Yes, No }
@@ -391,7 +392,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _lastMade[account] = now;
-        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds)) { OnWon = Won };
+        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds),
+            options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null) { OnWon = Won };
         copy.Rules = run;
         _running.Add(run);
         foreach (var member in made)
@@ -540,7 +542,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         asked.Quest = quest;
         var language = asked.Player.Language;
-        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.Id)],
+        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.NameIn(language))],
             Texts.Dungeons.AskEnter.Format(language), Texts.Dungeons.AskRefuse.Format(language));
         if (answer is not { } chosen) return; // cancelled: the entry ended already
         asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;
@@ -635,7 +637,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 continue;
             }
 
-            _owed.Add(new Owed(run, id, until) { Next = now });
+            _owed.Add(new Owed(run, id, until) { Next = now, Claims = new ClaimBudget(options.Value.Dungeons.ClaimTries) });
         }
     }
 
@@ -679,8 +681,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 #pragma warning disable CA5394 // the draw of a prize is a game draw, saved with the count so that it is the same later
             if (PrizeBook.Due(quest.State) is not null)
             {
-                await ClaimAsync(player, !owed.Told); // "make room" once for each owed win, not every second
+                var told = owed.Told;
                 owed.Told = true;
+                var last = await owed.Claims.RunAsync(() => ClaimAsync(player, !told), // "make room" once for each owed win, not every second
+                    e => logger.LogWarning(e, "Dungeon {Id}: the prize that waits for the character {Character} could not be given", owed.Run.File.Id, owed.Character));
+                if (last)
+                    logger.LogError("Dungeon {Id}: the prize that waits for the character {Character} failed {Tries} times: the server stops trying; he gets it when he talks to the guard", owed.Run.File.Id, owed.Character, owed.Claims.Failures);
             }
 
             // a prize of another dungeon waits: it is given first, if it fits
@@ -718,9 +724,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     }
 
     /// <summary>Gives the prize that waits, drawn from the saved seed, so a full bag that comes back gets what it was drawn the first time</summary>
-    private async Task ClaimAsync(PlayerEntity player, bool tell = true)
+    private async Task<bool> ClaimAsync(PlayerEntity player, bool tell = true)
     {
-        if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return;
+        if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return false;
         var prize = Get(id)?.Prize; // a dungeon that is no longer in the files gives nothing, and the state is freed
         var drawn = prize?.Draw(PrizeBook.SeedOf(quest.State)) ?? [];
         try
@@ -732,7 +738,26 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         catch (DeadLetterException e)
         {
             logger.LogWarning(e, "Dungeon {Id}: the prize of {Name} was not written", id, player.Name);
+            return true; // refused: counted by whoever tries again by itself
         }
+
+        return false;
+    }
+
+    /// <summary>At the stop of the server: a line for each win that was owed and was not counted (it is lost: the list lives in memory)</summary>
+    public void Dispose() => _ = LogOwed();
+
+    internal int LogOwed()
+    {
+        var lost = 0;
+        foreach (var owed in _owed)
+        {
+            if (owed.Done) continue;
+            lost++;
+            logger.LogWarning("Dungeon {Id}: the win of the character {Character} was owed and not counted when the server stopped", owed.Run.File.Id, owed.Character);
+        }
+
+        return lost;
     }
 
     /// <summary>Every tick: the copies that were made for a dungeon are told that the end is near, and closed at the end of their longest life</summary>
@@ -749,7 +774,11 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 continue;
             }
 
-            if (running.Step(ctx)) _running.RemoveAt(i);
+            if (running.Step(ctx))
+            {
+                if (running.Broken is { } broken) logger.LogError("Dungeon {Id}: the copy was closed, nobody lost a day or a death: {Why}", running.File.Id, broken);
+                _running.RemoveAt(i);
+            }
         }
 
         if (_lastMade.Count > 256) PruneLastMade(ctx);

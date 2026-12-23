@@ -217,7 +217,10 @@ Section: `Game:Dungeons`
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
-|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map (for dungeons) that may exist at once in this process; at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxCopies`|`int`|`30`|`false`|`30`|copies of a map for dungeons that may exist at once in this process (the arena has `MaxArenaCopies`); at the limit no copy is made. `0` allows none (`docs/design/instances.md`)|
+|`MaxArenaCopies`|`int`|`10`|`false`|`10`|copies for the arena at once, apart from `MaxCopies`: a full arena never takes the room of a dungeon, nor the other way. 0 to 500|
+|`NoActCloseSeconds`|`int`|`600`|`false`|`600`|a dungeon with a phase under way where no character dealt damage, healed or blessed a member for this long closes (told 2 minutes before). `0` turns it off, otherwise 30 to 86400|
+|`ClaimTries`|`int`|`3`|`false`|`3`|how many times the server tries by itself to give a prize that waits; after that a line of error is logged and the guard gives it. 1 to 20|
 |`IdleSeconds`|`int`|`300`|`false`|`300`|seconds a copy with no player (and no place, see below) lives before it closes by itself. 10 to 86400|
 |`AbsentSeconds`|`int`|`180`|`false`|`180`|seconds a character that is not in the world on its copy (lost connection, or on its way in) keeps its place there. 10 to 86400|
 |`EntryEverySeconds`|`int`|`20`|`false`|`20`|seconds between two copies made by the same account at the guard of a dungeon. 0 to 3600|

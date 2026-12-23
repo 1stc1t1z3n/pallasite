@@ -6,7 +6,9 @@ using Pallasite.API.Game.World;
 using Pallasite.Game.Services;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Packets;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.Game;
@@ -45,11 +47,11 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60));
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct);
         copy.Rules = run;
         return (run, copy);
     }
@@ -478,6 +480,96 @@ public sealed class DungeonPhaseTests : IDisposable
         (place.PhasesRan, place.PhasesActed).Should().Be((2, 1));
     }
 
+    private const string LongFight = """
+        "timeLimitSeconds": 3600,
+        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": "all" } } ]
+        """;
+
+    private static bool Told(PlayerEntity player, string start) =>
+        ((FakeConnection)player.Connection).Packets!.OfType<ChatOutcoming>().Any(c => c.Message.StartsWith(start, StringComparison.Ordinal));
+
+    [Fact]
+    public void WhoDoesNotComeIn_IsWaitedFor60Seconds_AndThenThePhaseBegins()
+    {
+        var (run, _) = Make(File(LongFight));
+        _tick.World.Enter(9_100, run.Copy, Corner(run.Copy, 500, 500), (40_000, 40_000)); // a place for somebody who never comes in
+
+        Step(run, 59_000);
+        run.Now.Should().Be(DungeonRun.Stage.Gathering, "59 s: still waiting");
+
+        Step(run, 2_000);
+        run.Now.Should().Be(DungeonRun.Stage.Fighting, "60 s: it begins without him");
+    }
+
+    [Fact]
+    public void AFightNobodyActsIn_IsToldTwoMinutesBefore_AndTheCopyClosesAtTheLimit()
+    {
+        var (run, copy) = Make(File(LongFight), noAct: TimeSpan.FromSeconds(600));
+        var player = Player(copy);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Fighting);
+
+        Step(run, 400_000).Should().BeFalse();
+        Told(player, "Nobody has fought").Should().BeFalse("not yet: 200 s are left");
+        Step(run, 100_000).Should().BeFalse();
+        Told(player, "Nobody has fought").Should().BeTrue("100 s are left: told");
+        Step(run, 99_000).Should().BeFalse();
+        Step(run, 2_000).Should().BeTrue("600 s with no act");
+
+        copy.Closing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void AnAct_StartsTheCountOfIdleTimeAgain()
+    {
+        var (run, copy) = Make(File(LongFight), noAct: TimeSpan.FromSeconds(600));
+        var player = Player(copy);
+        Step(run);
+        Step(run, 500_000);
+        player.Acted();
+        Step(run); // the act is read
+
+        Step(run, 590_000).Should().BeFalse("590 s after the act: the count started again");
+        Step(run, 20_000).Should().BeTrue();
+    }
+
+    [Fact]
+    public void WithNoLimit_NobodyActingNeverClosesTheCopy()
+    {
+        var (run, copy) = Make(File(LongFight));
+        Player(copy);
+        Step(run);
+
+        Step(run, 3_000_000).Should().BeFalse();
+    }
+
+    [Fact]
+    public void APhaseWhereNoMonsterFindsGround_ClosesTheCopyWithAnErrorLine_AndIsNotAWin()
+    {
+        using var blocked = new TickWorld(0, 0, groups: Groups(), ground: _ => EMapAttributes.BLOCK);
+        var file = DungeonFile.Parse("cave.json", File(LongFight));
+        var copy = blocked.World.MakeCopy("test_map", 1)!;
+        var run = new DungeonRun(copy, file, blocked.Now, Guid.NewGuid(), blocked.World, new Random(1), TimeSpan.FromSeconds(60));
+        copy.Rules = run;
+        var won = false;
+        run.OnWon = _ => won = true;
+
+        var closed = false;
+        blocked.Tick(61_000, ctx => closed = run.Step(ctx)); // the gathering ends, the phase begins
+
+        closed.Should().BeTrue();
+        run.Broken.Should().Contain("no free ground");
+        (copy.Closing, won, run.Now).Should().Be((true, false, DungeonRun.Stage.Fighting), "closed, never won");
+    }
+
+    [Fact]
+    public void AtTheStop_EachWinThatWasOwedIsCounted_ForALine()
+    {
+        var (manager, _, _, _) = WonWithAnAbsent();
+
+        manager.LogOwed().Should().Be(manager.OwedCharacters.Count).And.BeGreaterThan(0);
+    }
+
     [Fact]
     public void ALoggedOutMember_BackInTheWaitIsCounted_AfterItNothingIsOwed()
     {
@@ -632,6 +724,30 @@ public sealed class DungeonPhaseTests : IDisposable
         whole.Should().BeGreaterThan(0);
         fromACall.Should().Be(whole / 4);
         called.NoLoot.Should().BeTrue();
+    }
+
+    [Fact]
+    public void WhatABossCalls_IsNoKillInTheCountOfTheRun()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 50, "monster": 42, "count": 2 } ] } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick();
+        var boss = run.AliveMonsters.Single(m => m.Proto.Id == 43);
+        boss.Health = boss.Proto.Hp * 40 / 100;
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        Step(run);
+        var called = run.AliveMonsters.Where(m => m.NoLoot).ToList();
+        called.Should().HaveCount(2);
+
+        foreach (var monster in called) monster.Die();
+        Step(run);
+
+        run.Kills.Should().Be(0, "the monsters that the boss called are no kills");
     }
 
     [Fact]
@@ -857,6 +973,114 @@ public sealed class DungeonPhaseTests : IDisposable
         _tick.Tick(); // the map takes it in
         boss.Watch.Should().BeSameAs(run, "the boss of a phase with thresholds is watched");
         return (run, copy, boss, player);
+    }
+
+    private static IEnumerable<string> Notices(PlayerEntity player) =>
+        ((FakeConnection)player.Connection).Packets!.OfType<ChatOutcoming>().Where(c => c.MessageType == ChatMessageType.NOTICE).Select(c => c.Message);
+
+    [Fact]
+    public void ThePhaseAndTheWin_AreAnnouncedToEverybodyInTheCopy_InTheirLanguage()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "name": { "pt": "A Gruta", "en": "The Grotto" },
+            "sayWon": { "pt": "Vitoria!", "en": "Victory!" },
+            "phases": [ { "at": { "x": 500, "y": 500 }, "say": { "pt": "Avancem", "en": "Move on" }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        Notices(player).Should().Equal("Move on");
+
+        Kill(run, 1);
+        Step(run);
+
+        Notices(player).Should().Equal("Move on", "Victory!");
+        run.File.NameIn(Language.En).Should().Be("The Grotto");
+    }
+
+    [Theory]
+    [InlineData("\"name\": { \"pt\": \"A\" },", "name: en is missing")]
+    [InlineData("\"sayWon\": { \"pt\": \"A {0}\", \"en\": \"B\" },", "brace")]
+    [InlineData("\"sayLost\": { \"pt\": \"\", \"en\": \"B\" },", "pt is missing")]
+    [InlineData("\"sayLost\": { \"pt\": \"A \u0436\", \"en\": \"B\" },", "Windows-1252")]
+    [InlineData("\"name\": { \"pt\": \"A\", \"en\": \"0123456789012345678901234567890123456789X\" },", "at most 40")]
+    public void ALineWithoutBothLanguages_OrWithABrace_StopsTheStart(string line, string why)
+    {
+        var parse = () => DungeonFile.Parse("cave.json", File(line + " \"timeLimitSeconds\": 600"));
+        parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain(why);
+    }
+
+    [Fact]
+    public void ALineOfMoreThanTheClientTakes_StopsTheStart()
+    {
+        var long1 = new string('a', DungeonText.MaxLength + 1);
+        var parse = () => DungeonFile.Parse("cave.json", File($"\"name\": {{ \"pt\": \"{long1}\", \"en\": \"b\" }}, \"timeLimitSeconds\": 600"));
+        parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("at most");
+    }
+
+    private void LoadTheGroupsOfTheStones()
+    {
+#pragma warning disable VSTHRD002 // the stones read the groups of the service's world, which this fixture does not load
+        _tick.Get<IWorld>().LoadAsync().GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
+    private (DungeonRun Run, MonsterEntity Stone, PlayerEntity Player) Metin(int others)
+    {
+        LoadTheGroupsOfTheStones();
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 44, "x": 500, "y": 500 }, {{Spawn(others)}} ], "until": { "killed": 44 } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick();
+        return (run, run.AliveMonsters.Single(m => m.Proto.Id == 44), player);
+    }
+
+    [Fact]
+    public void AMetinInACopy_CallsItsGroupOnFreeGround_AndTheCallIsCounted()
+    {
+        var (run, stone, player) = Metin(others: 1);
+        run.Alive.Should().Be(2);
+
+        stone.Damage(player, EDamageType.NORMAL, 150); // the first tenth of its life: one group of four
+
+        run.Alive.Should().Be(2 + 4, "the group is one of the copy's monsters, as a boss's call is");
+    }
+
+    [Fact]
+    public void WhatAMetinCalls_IsNoKillOfAPhaseThatEndsByKills()
+    {
+        LoadTheGroupsOfTheStones();
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 44, "x": 500, "y": 500 }, {{Spawn(1)}} ], "until": { "kills": [2, 2] } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick(); // the map takes them in
+        var stone = run.AliveMonsters.Single(m => m.Proto.Id == 44);
+        stone.Damage(player, EDamageType.NORMAL, 150);
+        run.Alive.Should().BeGreaterThan(2);
+
+        foreach (var called in run.AliveMonsters.Where(m => m.Proto.Id == 42 && m.NoLoot).ToList()) called.Die();
+        Step(run);
+
+        run.Kills.Should().Be(0, "the monsters that the stone called are no kills of the phase");
+    }
+
+    [Fact]
+    public void AMetinInACopy_CallsNothing_PastTheLimitOfMonstersOfTheCopy()
+    {
+        var (run, stone, player) = Metin(others: 57);
+        run.Alive.Should().Be(58);
+
+        stone.Damage(player, EDamageType.NORMAL, 150);
+        _tick.Tick();
+
+        run.Alive.Should().Be(58, "4 more would be 62 of the 60 that a copy holds at once");
+        run.Copy.Entities.OfType<MonsterEntity>().Should().HaveCount(58, "none is on the ground either");
     }
 
     [Fact]
