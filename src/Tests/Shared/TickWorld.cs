@@ -175,6 +175,9 @@ internal sealed class TickWorld : IDisposable
                 proto.AttackSpeed = mobAttackSpeed;
                 mock.GetMonster(42).Returns(proto);
                 mock.GetMonster(43).Returns(TestMonster(43)); // another kind: a boss that calls the 42
+                var stone = TestMonster(44);
+                (stone.Type, stone.AttackSpeed, stone.MoveSpeed) = (EEntityType.STONE, 7, 7); // a metin that calls the group 7
+                mock.GetMonster(44).Returns(stone);
                 return mock;
             }, ServiceLifetime.Singleton))
             .Replace(new ServiceDescriptor(typeof(TimeProvider), _ => _timeProvider, ServiceLifetime.Singleton))

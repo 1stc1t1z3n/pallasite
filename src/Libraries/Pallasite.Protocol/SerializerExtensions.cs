@@ -14,6 +14,18 @@ public static class SerializerExtensions
     private static readonly Encoding Cp1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252,
         new EncoderReplacementFallback("?"), new DecoderReplacementFallback("?"))!;
 
+    /// <summary>The place of the first char of <paramref name="text"/> that the client's code page cannot write (it would go out as '?'), or -1</summary>
+    public static int FirstUnwritable(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '?' && Cp1252.GetBytes(text.AsSpan(i, 1).ToString())[0] == (byte)'?') return i;
+        }
+
+        return -1;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static async ValueTask<T> ReadEnumFromStreamAsync<T>(this Stream stream, byte[] buffer)
     {
