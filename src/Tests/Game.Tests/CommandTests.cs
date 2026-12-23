@@ -2678,7 +2678,7 @@ public class CommandTests : IAsyncLifetime
 
         leaving.SetResult(); // back in the character selection
         await pong();
-        await shared.Received(1).ExpireAsync($"account:token:{_connection.AccountId}", Arg.Any<TimeSpan>());
+        await shared.Received(1).RenewOrRestoreAsync($"account:token:{_connection.AccountId}", 7u, Arg.Any<TimeSpan>());
     }
 
     [Fact]

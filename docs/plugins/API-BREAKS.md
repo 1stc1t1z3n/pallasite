@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The session lasts as long as its connection: `IRedisStore`
+
+- `IRedisStore` (and so `ICacheManager`) gained `RenewOrRestoreAsync(string key, object value, TimeSpan expiry)`: in one step, 1 if the key held the
+  value and its expiry was renewed, 2 if the key was gone and was set to the value, 0 if it holds another value. A new member on an interface a plugin
+  may implement: whoever implements `IRedisStore` or `ICacheManager` adds it, with the same JSON comparison as `ExpireIfEqualsAsync`.
+
 ## New guilds: ranks in the founder's language
 
 - `IGuildManager` gained the overloads `CreateGuildAsync(name, leaderId, language, token)` and

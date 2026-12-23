@@ -32,6 +32,10 @@ public interface IRedisStore
     /// step: 1 if it was set</summary>
     ValueTask<long> ExpireIfEqualsAsync(string key, object value, TimeSpan expiry);
 
+    /// <summary>In one step: the key holds <paramref name="value"/> (compared as SetAsync stores it): its expiry is renewed, 1; the key is gone:
+    /// it is set to <paramref name="value"/> with that expiry, 2; it holds another value: nothing changes, 0</summary>
+    ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry);
+
     /// <summary>DEL only while the key holds <paramref name="value"/> (compared as SetAsync stores it), in one
     /// step: 1 if it was deleted</summary>
     ValueTask<long> DelIfEqualsAsync(string key, object value);
