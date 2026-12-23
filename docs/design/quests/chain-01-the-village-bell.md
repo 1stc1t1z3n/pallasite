@@ -399,6 +399,8 @@ Sinto-o no malho. Fala com o Capitão:
 isto já não é trabalho para um só.
 ```
 
+After this step the Smith says nothing more on this quest: a click on him is answered by M7 once M6 is done, and by nothing before.
+
 **Rewards (provisional).** XP 8,000 (47 % of level 8), 5,000 Yang and a level 5 weapon:
 
 | Class | Item |

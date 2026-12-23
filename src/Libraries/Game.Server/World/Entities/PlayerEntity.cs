@@ -67,6 +67,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
+    internal Shops.ShopPace LetterClickPace { get; } = new();
+    internal Shops.ShopPace LetterInfoPace { get; } = new();
     internal TimeProvider Time => _time;
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>

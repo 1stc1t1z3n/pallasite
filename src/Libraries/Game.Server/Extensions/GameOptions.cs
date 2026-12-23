@@ -1177,6 +1177,12 @@ public class QuestOptions
     /// </summary>
     public bool RefuseBadTexts { get; set; }
 
+    /// <summary>Clicks on a line of the quest page one player may make in a minute</summary>
+    public int LetterClicksPerMinute { get; set; } = 30;
+
+    /// <summary>Info requests of the lines of the quest page one player may make in a minute (the client asks for each line it shows)</summary>
+    public int LetterInfosPerMinute { get; set; } = 120;
+
     /// <summary>
     /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers
     /// mean something else in this realm. Logged at the start of each
