@@ -34,7 +34,7 @@ public sealed class DailyPatrolQuestTests
         {
             ExtraExperience = string.Concat(Enumerable.Range(6, 14).Select(i => $"{i * 1000}\n")),
             Npcs = [DailyPatrol.Captain, BellRingsQuest.Smith],
-            Copies = [DailyPatrol.GreyAlpha],
+            Copies = [DailyPatrol.GreyAlpha, 105, 106, 109],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_d1.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.json")),
@@ -150,7 +150,7 @@ public sealed class DailyPatrolQuestTests
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
-            player.SetPoint(EPoint.LEVEL, level);
+            player.SetPoint(EPoint.LEVEL, (uint)level);
             player.QuestOf(BellRingsQuest.Id).State.SetName("done");
         });
         return (server, bot, player, captain);

@@ -173,7 +173,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var first = definition.Steps[0];
         var chosen = first.Parts.Select(p => p.Levels).FirstOrDefault(l => l.Length > 0);
         var level = chosen?.FirstOrDefault(l => l.Max == 0 || Player.Player.Level <= l.Max);
-        var flags = level is null ? [] : new[] { ("kind", (int)level.Monsters[0]) };
+        // a repeat starts from nothing: the counters of the first step are put to 0 in the same change (what the last round left stays out)
+        var flags = first.Parts.Where(Counts).Select(p => (p.Flag, 0)).Concat(level is null ? [] : [("kind", (int)level.Monsters[0])]).ToArray();
         if (!State.TryTransition(State.Name, first.Id, flags)) return;
         await SayPagesAsync(start.Pages, level is null ? [] : [Say(level.Text)]);
     }
