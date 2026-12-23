@@ -131,6 +131,11 @@ public sealed class QuestMarksTests
     [InlineData("{0:{x}}", false)]
     [InlineData("{0:a b}", false)]
     [InlineData("{0:a|b}", false)]
+    [InlineData("{0:N99}", true)]
+    [InlineData("{0:N999999999}", false)]
+    [InlineData("{0:D}", true)]
+    [InlineData("{0:NN}", false)]
+    [InlineData("{0:#,##0.000000000}", false)]
     public void TheFormatOfAnArgument_IsFromAClosedSetOfCharacters(string template, bool fine)
     {
         var errors = new List<string>();
