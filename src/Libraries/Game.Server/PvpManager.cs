@@ -4,6 +4,7 @@ using Pallasite.API.Packets;
 using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Matches;
+using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
@@ -451,6 +452,8 @@ public sealed class PvpManager
         }
 
         Broadcast(duel, state);
+        (killer as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.DuelEnd, Other: victim, Won: true));
+        (victim as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.DuelEnd, Other: killer));
         return true;
     }
 

@@ -10,6 +10,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Packets.General;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
+using Pallasite.Game.Quest;
 using ShopItem = Pallasite.API.Core.Models.ShopItem;
 
 namespace Pallasite.Game.World;
@@ -228,6 +229,10 @@ public class Shop : IShop
         if (!placed)
         {
             p.Connection.Send(new ShopNoSpaceLeft()); // no item, no charge
+        }
+        else
+        {
+            p.RaiseQuestEvent(new(QuestEventKind.ShopBuy, item.ItemId, item.Count));
         }
     }
 

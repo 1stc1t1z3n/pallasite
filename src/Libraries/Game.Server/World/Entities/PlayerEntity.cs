@@ -26,6 +26,7 @@ using Pallasite.Extensions;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest;
 using Pallasite.Game.Skills;
 using Pallasite.Game.PacketHandlers.Game;
 
@@ -717,6 +718,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendItem(used);
             }
         }
+
+        // once the items are gone and the client knows: a callback that touches the bag finds it as it is now
+        for (var i = 0; i < uses.Count; i++) RaiseQuestEvent(new(QuestEventKind.Use, uses[i].Item.ItemId, uses[i].Uses));
     }
 
     /// <summary>One per-level HP/SP draw from the job's range.</summary>
@@ -2228,6 +2232,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (send) this.SendPoints();
         if (PvpMode != modeBefore) this.SendCharacterUpdate(); // the end of the protection, seen at once
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
+        RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
     }
 
@@ -3966,6 +3971,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                         await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
                         this.SendCharacterUpdate();
                         this.SendPoints();
+                        RaiseQuestEvent(new(QuestEventKind.Equip, item.ItemId));
                     }
                 }
                 else

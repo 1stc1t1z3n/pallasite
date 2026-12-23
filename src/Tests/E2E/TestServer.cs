@@ -183,6 +183,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
     internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>The files of <c>quests/</c> (name to content): the texts of the quests (QM-10)</summary>
+    internal IReadOnlyDictionary<string, string> QuestTexts { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
 
@@ -229,6 +232,11 @@ public sealed class TestServer : IAsyncLifetime
         {
             Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
             foreach (var (name, content) in Dungeons) await File.WriteAllTextAsync(Path.Combine(_dataDir, "dungeons", name), content);
+        }
+        if (QuestTexts.Count > 0)
+        {
+            Directory.CreateDirectory(Path.Combine(_dataDir, "quests"));
+            foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
         foreach (var proto in new[] { "item_proto", "mob_proto" })

@@ -2,6 +2,8 @@ using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets.Party;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
 
@@ -111,6 +113,8 @@ internal static class PartyRules
         }
 
         Link(party!, invitee, world);
+        if (created) (leader as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.PartyJoin));
+        (invitee as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.PartyJoin));
         return PartyJoinError.None;
     }
 
