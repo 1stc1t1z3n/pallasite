@@ -61,6 +61,28 @@ public sealed class PolymorphTests
     }
 
     [Fact]
+    public async Task AMatchTakesTheForm_AndRefusesANewOne()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("luta1", "Luta1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("luta2", "Luta2", ct);
+        await using var _b = b;
+        var (pa, pb) = ((PlayerEntity)server.Player("Luta1"), (PlayerEntity)server.Player("Luta2"));
+        var service = server.Services.GetRequiredService<Pallasite.Game.Matches.ArenaService>();
+        var site = new Pallasite.API.Features.ArenaSite(TestServer.MapName, [(800, 800), (802, 800)], [(810, 800), (812, 800)]);
+        await server.OnTheTickAsync(() => pa.StaffForm(TestServer.WildDog).Should().BeNull());
+        (await OnTheTickAsync(server, () => pa.PolymorphVnum)).Should().Be(TestServer.WildDog);
+
+        await server.OnTheTickAsync(() => service.TryStart([pa.Player.Id], [pb.Player.Id], 20, site).Started.Should().BeTrue());
+        await Task.WhenAll(server.FollowWarpAsync("luta1", a, "Luta1", ct), server.FollowWarpAsync("luta2", b, "Luta2", ct));
+
+        (await OnTheTickAsync(server, () => (pa.PolymorphVnum, pa.WhyNotPolymorph(Dog(server))))).Should().Be((0u, Texts.Polymorph.NotHere), "ended at the entry, and no new one inside");
+    }
+
+    [Fact]
     public async Task AFormIsKeptByARelog_WithItsTimeAsync()
     {
         var ct = TestContext.Current.CancellationToken;

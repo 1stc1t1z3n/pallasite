@@ -201,6 +201,18 @@ public class PolymorphFormTests
     }
 
     [Fact]
+    public void TheHitPaceCheck_FitsTheFormsAttackSpeed_AFasterMonsterIsNeverFlaggedForAHitItsMotionAllows()
+    {
+        var (world, player, mob) = Fighters();
+        using var _w = world;
+        var own = player.AttackInterval();
+
+        player.StaffForm(mob.EntityClass); // attack speed 130 in the table
+
+        player.AttackInterval().Should().BeLessThan(own, "the form's own faster pace is allowed, and one plain hit at a time is far above the combo's first step");
+    }
+
+    [Fact]
     public void TheBallOfAMonster_HoldsThatMonster_AnyOtherItemDoesNot()
     {
         var mob = new MonsterData { Id = 101, PolymorphItemId = 70104 };
