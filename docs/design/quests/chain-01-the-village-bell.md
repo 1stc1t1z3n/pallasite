@@ -581,7 +581,7 @@ Variant: a duel between two characters of the same account does not count.
 
 **Steps.**
 
-1. Click on the Ferreiro (20016): dialog A. The clapper is not an item: it stays as a flag (`badalo_novo`).
+1. Click on the Ferreiro (20016): dialog A. The clapper is not an item: it stays as a flag (`new_clapper`).
 2. Kill 15× Lobo Alfa Cinza (107). Counter "Lobos Alfa" 0/15.
 3. Click on the Capitão: dialog B, the message to the map, dialog C and reward.
 4. Server flag `sino_tocado_<kingdom>` plus 1 (QM-09). Opens the daily D1.
