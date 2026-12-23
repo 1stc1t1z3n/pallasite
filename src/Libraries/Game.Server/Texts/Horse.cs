@@ -27,6 +27,28 @@ public static partial class Texts
 
         public static readonly Text AfterPvp = new("horse.after-pvp", "Não podes montar logo depois de um combate contra jogadores.", "You cannot mount right after fighting players.");
 
+        public static readonly Text TicketLevel = new("horse.ticket.level", "Só podes alugar um cavalo a partir do nível {0}.", "You can hire a horse from level {0}.");
+
+        public static readonly Text TicketOwn = new("horse.ticket.own", "Já tens um cavalo teu: não precisas de bilhete.", "You have a horse of your own: you need no ticket.");
+
+        public static readonly Text TicketNoYang = new("horse.ticket.no-yang", "Um bilhete custa {0} Yang e não tens o suficiente.", "A ticket costs {0} Yang and you do not have enough.");
+
+        public static readonly Text TicketBusy = new("horse.ticket.busy", "Fecha primeiro o que tens aberto.", "Close what you have open first.");
+
+        public static readonly Text TicketBought = new("horse.ticket.bought", "Alugaste um cavalo por {0} minutos. Boa viagem!", "You have hired a horse for {0} minutes. Safe travels!");
+
+        public static readonly Text TicketHeld = new("horse.ticket.held", "Já alugaste um cavalo: restam {0} minuto(s). Não pagas outra vez.", "You have hired a horse already: {0} minute(s) left. You do not pay again.");
+
+        public static readonly Text TicketEnded = new("horse.ticket.ended", "O bilhete acabou e o cavalo voltou para a cavalariça.", "Your ticket has run out and the horse went back to the stable.");
+
+        public static readonly Text StableHello = new("horse.stable.hello", "Bem-vindo à cavalariça! Alugo cavalos por {0} minutos, a partir do nível {1}.", "Welcome to the stable! I hire out horses for {0} minutes, from level {1}.");
+
+        public static readonly Text StableHire = new("horse.stable.hire", "Alugar um cavalo ({0} Yang)", "Hire a horse ({0} Yang)");
+
+        public static readonly Text StableClose = new("horse.stable.close", "Fechar", "Close");
+
+        public static readonly Text StableName = new("horse.stable.name", "Cavalariça", "Stable");
+
         public static readonly Text Given = new("horse.given", "Cavalo de nível {0}.", "Horse of level {0}.");
 
         public static readonly Text BadLevel = new("horse.bad-level", "O nível do cavalo vai de 0 a {0}.", "The level of the horse goes from 0 to {0}.");

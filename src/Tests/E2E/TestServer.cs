@@ -576,6 +576,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [100, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData BluePotionProto = new()
+        {
+            Id = 27004, Name = "Blue Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [0, 100, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData PrizeBoxProto = new()
         {
             Id = PrizeBox, Name = "Prize Box", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
@@ -623,7 +629,7 @@ public sealed class TestServer : IAsyncLifetime
             TimedCostume => TimedCostumeProto,
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
-            PrizeBox => PrizeBoxProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
             QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto,

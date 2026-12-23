@@ -333,6 +333,9 @@ Coisa do sino, diz ele.
 
 **Rewards (provisional).** XP 3,000 (100 % of level 5), 3,000 Yang, 5× 27004 Poção Azul(P).
 
+**Built (QC-03):** no letter at level 5 (QM-06); the Idosa speaks to a player of level 5 or more who finished M2. The step to "raised a skill" is taken by the
+`skill_up` event of the real handler. The path is set after the state moved, so two answers of one dialog choose once.
+
 **Failure and repetition.** The choice of path is not undone by this quest. Kills of Lobo only count
 after step 4, so that the player tries the skill.
 
