@@ -172,6 +172,8 @@ The state of a quest from a file is the same `QuestState` as today: the name is 
 named by the **step's `flag`** (default: the step's id) for counts, and by fixed names for the marks: the choices, `paid`, the chosen monster (`kind`) and the saved day (`day`). The states a class saves today are the ones the file
 version must load: each quest that moves has a test that loads every state its class can save (name and flags) and plays on from it. The names `""`, `done`, `rest` and `paid` are reserved; no step has them.
 
+**One rule: the state and the flags of a step change together, in one write unit.** Moving to a step sets the flags the step starts with (its counter at 0, the chosen monster, a mark) in the same call that moves the name (`QuestState.TryTransition(from, to, flags)`): one change is raised, so a reader, a save or a kill that comes in between sees the old step or the new one with its flags, never the new name without its flags. The engine does it for every `start`, step change and reward (`alongside` is the same unit); a limit that would be passed changes nothing. Found by a test that read the state between the two writes of a class that did them one after the other.
+
 The file has `"format": 1`. A server reads its own format and older ones; a file of a newer format is an `error`. `--upgrade <folder>` rewrites the files of an older format to the current one (and says what changed). The decision is
 recorded in [ADR-010](../../plan/ADR-010-quests-from-files.md).
 
