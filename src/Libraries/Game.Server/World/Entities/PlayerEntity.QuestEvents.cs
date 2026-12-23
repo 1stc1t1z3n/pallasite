@@ -45,7 +45,8 @@ public partial class PlayerEntity
 
     /// <summary>
     /// QM-07: the validated movement came to (<paramref name="x"/>, <paramref name="y"/>): raises <see cref="QuestEventKind.Arrive"/> for each place
-    /// of his quests he has just come into. Costs one test while no quest waits for a place
+    /// of his quests he has just come into, to the quest that owns it only (two quests may use the same number). A place whose condition does not hold counts as not entered.
+    /// "Arrived" means the first accepted step inside the circle, also after a push or a warp: it does not mean he walked there. Costs one test while no quest waits for a place
     /// </summary>
     internal void CheckQuestAreas(int x, int y)
     {
@@ -56,28 +57,28 @@ public partial class PlayerEntity
             foreach (var area in q.Areas)
             {
                 long dx = x - area.X, dy = y - area.Y;
-                var inside = string.Equals(map.Name, area.Map, StringComparison.Ordinal) && dx * dx + dy * dy <= area.RadiusSquared;
+                var inside = (area.When is null || area.When()) && string.Equals(map.Name, area.Map, StringComparison.Ordinal) && dx * dx + dy * dy <= area.RadiusSquared;
                 if (inside == area.Inside) continue;
                 area.Inside = inside;
-                if (inside) (_arrived ??= []).Add(area.Id);
+                if (inside) (_arrived ??= []).Add((q, area.Id));
             }
         }
 
         // raised after the walk over the quests: a callback may change them
         if (_arrived is not { Count: > 0 }) return;
-        for (var i = 0; i < _arrived.Count; i++) RaiseQuestEvent(new(QuestEventKind.Arrive, _arrived[i]));
+        for (var i = 0; i < _arrived.Count; i++) RaiseQuestEvent(new(QuestEventKind.Arrive, _arrived[i].Id), _arrived[i].Quest); // only to the quest that owns the place
         _arrived.Clear();
     }
 
-    private List<uint>? _arrived;
+    private List<(Quest.Quest Quest, uint Id)>? _arrived;
 
-    internal void RaiseQuestEvent(in QuestEventArgs e)
+    internal void RaiseQuestEvent(in QuestEventArgs e, Quest.Quest? only = null)
     {
         var bit = 1 << (int)e.Kind;
         if ((QuestListens & bit) == 0) return;
         foreach (var quest in Quests.Values)
         {
-            if (quest is not Quest.Quest q || (q.Listens & bit) == 0) continue;
+            if (quest is not Quest.Quest q || (q.Listens & bit) == 0 || (only is not null && !ReferenceEquals(q, only))) continue;
             var handlers = q.Events;
             for (var i = 0; i < handlers.Count; i++)
             {

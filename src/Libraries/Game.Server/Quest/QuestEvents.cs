@@ -53,8 +53,10 @@ public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, u
 internal sealed record QuestEventHandler(QuestEventKind Kind, Func<QuestEventArgs, Task> Callback, Func<QuestEventArgs, bool>? Condition);
 
 /// <summary>QM-07: a round place on a map that a quest waits for the player to come into. <see cref="Inside"/> makes it fire once for each entering</summary>
-internal sealed class QuestArea(uint id, string map, int x, int y, int radius)
+internal sealed class QuestArea(uint id, string map, int x, int y, int radius, Func<bool>? when)
 {
+    /// <summary>Only while this holds is the place asked for (the quest's step); null: always</summary>
+    public Func<bool>? When { get; } = when;
     public uint Id { get; } = id;
     public string Map { get; } = map;
     public int X { get; } = x;
