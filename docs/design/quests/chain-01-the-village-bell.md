@@ -412,6 +412,8 @@ Checked by the `balance-designer` on 23 Dec 2026: the ninja can wear the Espada 
 damage a second on a Lobo Azul at level 8). Proposed for the Lâmina: 1001 Adaga+1. For the Arco: add 200× 8000 Flecha de Madeira, or the bow cannot shoot.
 The other weapons are of their class and ask for level 5.
 
+**Is a new character a source of gold?** No. By the balance author's page on the first hour, a character that sells the kit, the helmet, the potions and what the first three quests give takes out about 6,200 yang in about 16 minutes, 23,000 an hour; hunting at level 10 brings 35,000 an hour. M4 adds 5,000 yang for about the time of nine minutes of hunting, plus a weapon (not counted: its price in the realm's shops is not in this page). Items of the quests are therefore not bound to their character; the yang in the log by reason is the thing to watch.
+
 **Failure and repetition.** If the player throws away or sells the claws, they drop again. Extra claws
 stay in the inventory: the Blacksmith only accepts the ones that are missing and returns the rest of the stack. Outside this step
 30028 does not drop from these monsters because of the quest.
