@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223085233_AddPlayerHorse";
+    public override string LastMigrationId => "20261223115014_CharacterSlots";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1038,7 +1038,13 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("SessionNumber")
                     .HasColumnType("INTEGER");
 
+                b.Property<byte>("Shape")
+                    .HasColumnType("INTEGER");
+
                 b.Property<byte>("SkillGroup")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Slot")
                     .HasColumnType("INTEGER");
 
                 b.Property<byte>("St")
@@ -1058,6 +1064,10 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("GuildId");
+
+                b.HasIndex("AccountId", "Slot")
+                    .IsUnique()
+                    .HasDatabaseName("IX_Players_AccountId_Slot");
 
                 b.HasIndex("Level", "Experience", "Id")
                     .IsDescending(true, true, false);
@@ -1100,7 +1110,9 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                         RandomSp = 1960u,
                         SashPart = 0u,
                         SessionNumber = 0L,
+                        Shape = (byte)0,
                         SkillGroup = (byte)1,
+                        Slot = (byte)0,
                         St = (byte)99,
                         Stamina = 0L,
                         StatResetCount = 0u,

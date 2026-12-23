@@ -11,6 +11,7 @@ using Pallasite.Cache;
 using Pallasite.Caching;
 using Pallasite.Core.Networking;
 using Pallasite.Extensions;
+using Game.Caching;
 using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.PacketHandlers;
@@ -28,12 +29,14 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
     private readonly Language _defaultLanguage;
     private readonly Channels.ChannelState? _channel;
     private readonly IStaffAccounts? _staff;
+    private readonly ICachePlayerRepository? _playerCache;
 
     public TokenLoginHandler(ILogger<TokenLoginHandler> logger, ICacheManager cacheManager, IWorld world,
         IPlayerManager playerManager, IGuildManager guildManager, IOptionsMonitor<HostingOptions> hosting,
         ISanctionService? sanctions = null, IOptions<GameOptions>? game = null, Channels.ChannelState? channel = null,
-        IStaffAccounts? staff = null)
+        IStaffAccounts? staff = null, ICachePlayerRepository? playerCache = null)
     {
+        _playerCache = playerCache;
         _channel = channel;
         _staff = staff;
         _defaultLanguage = Languages.Parse(game?.Value.DefaultLanguage) ?? Language.Pt;
@@ -199,10 +202,11 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         var charactersFromCacheOrDb = await _playerManager.GetPlayersAsync(token.AccountId);
         foreach (var player in charactersFromCacheOrDb)
         {
+            var slot = (int)player.Slot;
+            if (slot >= characters.CharacterList.Length) continue; // the list has four places: told once below
             var host = _world.GetMapHost(player.PositionX, player.PositionY);
 
             var guild = await _guildManager.GetGuildForPlayerAsync(player.Id, cancellationToken);
-            var slot = (int)player.Slot;
             characters.CharacterList[slot] = player.ToCharacter();
             var advertisedIp = ResolveAdvertisedAddress(host.Ip, ctx.Connection.BoundIpAddress);
             characters.CharacterList[slot].Ip = BitConverter.ToInt32(advertisedIp.GetAddressBytes());
@@ -211,9 +215,20 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
             characters.GuildNames[slot] = guild?.Name ?? "";
         }
 
-        // When there are no characters belonging to the account, the empire status is stored in the cache.
-        var empire = EEmpire.SHINSOO;
-        if (charactersFromCacheOrDb.Length > 0)
+        if (charactersFromCacheOrDb.Length > 0 && charactersFromCacheOrDb[^1].Slot >= characters.CharacterList.Length)
+        {
+            _logger.LogWarning("Account {AccountId} has characters past the {Places} places of the select screen: they are not shown",
+                token.AccountId, characters.CharacterList.Length);
+        }
+
+        // With no character, the kingdom chosen in this session's select (in the cache), else none: the client then opens its
+        // choice of a kingdom
+        var empire = EEmpire.NEUTRAL;
+        if (charactersFromCacheOrDb.Length == 0)
+        {
+            empire = (_playerCache is null ? null : await _playerCache.GetTempEmpireAsync(token.AccountId)) ?? EEmpire.NEUTRAL;
+        }
+        else
         {
             empire = charactersFromCacheOrDb[0].Empire;
             await _cacheManager.Server.SetAsync($"account:{ctx.Connection.AccountId}:game:select:selected-player",

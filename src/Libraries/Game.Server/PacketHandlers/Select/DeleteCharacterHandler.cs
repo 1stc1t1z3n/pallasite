@@ -35,8 +35,8 @@ public class DeleteCharacterHandler : IGamePacketHandler<DeleteCharacter>
         var player = await _playerManager.GetPlayerAsync(accountId.Value, ctx.Packet.Slot);
         if (player is null)
         {
-            ctx.Connection.Close();
-            _logger.LogWarning("Invalid or not exist character");
+            _logger.LogWarning("Account {AccountId} asked to delete slot {Slot}, which has no character", accountId, ctx.Packet.Slot);
+            ctx.Connection.Send(new DeleteCharacterFail());
             return;
         }
 

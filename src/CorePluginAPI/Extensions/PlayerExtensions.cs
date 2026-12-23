@@ -160,7 +160,7 @@ public static class PlayerExtensions
             var equipment = player.Inventory.EquipmentWindow;
             return
             [
-                (ushort)((equipment.Costume ?? equipment.Body)?.ItemId ?? 0),
+                (ushort)((equipment.Costume ?? equipment.Body)?.ItemId ?? player.Player.Shape), // without one, the shape chosen at the create
                 (ushort)((equipment.CostumeWeapon ?? equipment.Weapon)?.ItemId ?? 0), 0,
                 (ushort)player.Player.HairPart,
                 SashPart(equipment.Sash)
