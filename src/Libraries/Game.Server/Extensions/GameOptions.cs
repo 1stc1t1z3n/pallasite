@@ -207,6 +207,9 @@ public class DungeonOptions
     /// <summary>Copies of the arena that may exist at once (its own cap: the dungeons' copies and the arena's do not take each other's places)</summary>
     public int MaxArenaCopies { get; set; } = 10;
 
+    /// <summary>What the prize of a dungeon file may give (see <c>DungeonLimits</c>)</summary>
+    public Pallasite.Game.Dungeons.DungeonLimits Limits { get; set; } = new();
+
     /// <summary>Seconds a copy with no player in it lives before it closes by itself (so a copy nobody entered cannot stay)</summary>
     public int IdleSeconds { get; set; } = 300;
 

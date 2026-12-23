@@ -43,6 +43,12 @@ public sealed class DungeonPhaseTests : IDisposable
 
     public void Dispose() => _tick.Dispose();
 
+    /// <summary>Validates: a fault stops the start</summary>
+    private void Validated(DungeonManager manager)
+    {
+        manager.Validate(_tick.World);
+    }
+
     private static string File(string rest) => Head + rest + "}";
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
@@ -310,7 +316,7 @@ public sealed class DungeonPhaseTests : IDisposable
                 "timeLimitSeconds": 600,
                 "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "group": 7, "x": 500, "y": 500, "count": {{count}} } ], "until": { "killed": "all" } } ]
                 """))]);
-            manager.Validate(_tick.World);
+            Validated(manager);
         }
 
         ((Action)(() => Check(15))).Should().NotThrow();
@@ -776,7 +782,7 @@ public sealed class DungeonPhaseTests : IDisposable
         {
             var manager = _tick.Get<DungeonManager>();
             manager.Set([DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"phases\": [ {phase} ]"))]);
-            manager.Validate(_tick.World);
+            Validated(manager);
         }
 
         ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "waves": { "spawn": [ {{Spawn(5)}} ], "everySeconds": 5, "maxAlive": 4 }, "until": { "kills": [10, 10] } }"""))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("no wave would ever come");
@@ -857,13 +863,13 @@ public sealed class DungeonPhaseTests : IDisposable
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 }, { "monster": 42, "x": 500, "y": 500, "count": 30 } ], "until": { "killed": 43 },
                           "thresholds": [ { "belowPercent": 75, "monster": 42, "count": 15 }, { "belowPercent": 50, "monster": 42, "count": 15 } ] } ]
             """))]);
-        ((Action)(() => manager.Validate(_tick.World))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("61");
+        ((Action)(() => Validated(manager))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("61");
         manager.Set([DungeonFile.Parse("cave.json", File("""
             "timeLimitSeconds": 600,
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 }, { "monster": 42, "x": 500, "y": 500, "count": 30 } ], "until": { "killed": 43 },
                           "thresholds": [ { "belowPercent": 75, "monster": 42, "count": 14 }, { "belowPercent": 50, "monster": 42, "count": 15 } ] } ]
             """))]);
-        ((Action)(() => manager.Validate(_tick.World))).Should().NotThrow("1 + 30 + 29 = 60");
+        ((Action)(() => Validated(manager))).Should().NotThrow("1 + 30 + 29 = 60");
     }
 
     [Theory]

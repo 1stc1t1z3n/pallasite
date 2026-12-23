@@ -98,7 +98,7 @@ public sealed class DungeonPrizeTests
         var file = DungeonFile.Parse("cave.json", Head + Phase + "\"prize\": { \"perDay\": 2, \"experience\": 500000, \"items\": [ { \"item\": 7, \"count\": 1, \"oneIn\": 6 } ], \"yang\": 60000 } }");
 
         file.Prize.Should().BeEquivalentTo(new DungeonPrize(2, 500000, [new PrizeItem(7, 1, 6)], 60000));
-        DungeonFile.Parse("cave.json", Head + "\"timeLimitSeconds\": 600 }").Prize.Should().BeNull("a dungeon with no prize");
+        DungeonFile.Parse("cave.json", Head + "\"deaths\": 0 }").Prize.Should().BeNull("a dungeon with no prize");
     }
 
     [Theory]
