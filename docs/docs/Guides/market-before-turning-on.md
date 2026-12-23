@@ -21,7 +21,7 @@ Do these in order; each one is a thing that has gone wrong, or would, if left ou
 1. **Sanctions service.** In the game host it is the typed client of the auth server: check that `Auth:BaseUrl` is the auth server's real address and
    that the credential is the one the auth server accepts. With the market on and no service registered the server refuses to start; with a wrong
    address it starts, and every purchase answers "try later" with a warning ("The sanctions service did not answer...") in the log.
-2. **Settings** (`Game:Market:*`). Set `Enabled`, `MinLevel`, `MinPrice` and `MaxPrice` (not above 4,294,967,295: the packets carry 32 bits), the daily limits
+2. **Settings** (`Game:Market:*`). Set `Enabled`, `MinLevel`, `MinPrice` and `MaxPrice` (shipped: 100 and 1,999,999,999; never above 4,294,967,295, since the packets carry 32 bits), the daily limits
    (`PurchasesPerDay`, `MaxYangPerDay`, `MaxListingsPerDay`), the waits (`AttemptWaitMilliseconds`, `PurchaseWaitSeconds`, `CollectWaitSeconds`,
    `SearchWaitSeconds`), `SanctionWaitSeconds` and `HoldSeconds` (10 to 300). A value outside what `GuardsAreValid` accepts stops the start with a message that names it.
    The shipped configuration keeps `Enabled` false, and a test checks that.
@@ -38,9 +38,9 @@ Do these in order; each one is a thing that has gone wrong, or would, if left ou
 
 ## Opening in steps
 
-1. Turn it on for the staff only (the permission group of the review) or for one day, with the limits as shipped.
+1. There is no switch for staff only: `Game:Market` has `Enabled` and `MinLevel`. What one can do today is open it first on a test realm, or for a first day with a high `MinLevel` (so only the top characters can use it) and low daily limits (`PurchasesPerDay`, `MaxYangPerDay`, `MaxListingsPerDay`), and lower `MinLevel` and raise the limits when the first day looks right.
 2. Watch `MarketSales` (prices against the usual ones, the same two accounts trading often), the holds that are left open, and the warnings above.
-3. Look at the tick: the benchmark `MarketTick` (modes Off, Idle, Search, Full) has the market off beside the market busy; the busy one must stay under 5 % of a tick.
+3. Look at the tick: in the benchmark `MarketTick`, compare the paced time of `Full` (20,000 listings, the searches, quotes and purchases the limits allow for 240 accounts) with `Off`, by the p99 of one tick: the market must add less than 5 % of the 10 ms of a tick. The numbers are printed at its setup, on lines that start `// market`.
 4. Only then open it to everyone. If something looks wrong, hold the account (`/market_review <account> hold "reason"`) before turning the market off: a pause does not freeze a suspect.
 
 ## Who may use the review
