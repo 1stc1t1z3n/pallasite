@@ -20,6 +20,8 @@ One quest = two files with the same id, side by side:
 A definition of the realm with the same id **replaces the whole shipped definition** (no merging of steps); texts stay layered per key, as now.
 
 - **Id**: lower case letters, digits and `_`, up to 32 (`sino_06`). Never reused for another quest. A rename needs `"replaces": ["old_id"]` (it exists today).
+- **Off without deleting**: `"enabled": false` (default true) switches the quest off and keeps the saved states of its players; it is also the way to withdraw a
+  shipped quest (a realm file with the same id and `enabled: false`).
 - **Step id**: same alphabet, up to 24. It is the name of the state saved for the player, so it is part of the format and never changes
   (section 5).
 - Unknown fields: the server ignores a field that starts with `x-` (the editor keeps its own data there). Any other unknown field is a `warning` of the
@@ -34,6 +36,7 @@ A definition of the realm with the same id **replaces the whole shipped definiti
   "format": 1,
   "id": "sino_06",
   "replaces": [],
+  "enabled": true,
   "title": "title",
   "npcs": { "captain": 20355 },
   "start": {
@@ -83,7 +86,7 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 | `kind` | Fields | Done when |
 |---|---|---|
 | `talk` | `npc`, `pages`, optional `choices` | the pages were read (and the choice made) |
-| `kill` | `monsters` (kinds that count together, on top of `Game:Quests:SameMonster`), `count`, `own` (only his own kills; default: party mates in range count), `called` (count the monsters a boss called; default false), `party` (`{ "min": 2 }`: at least so many take part), `drop` (`{ "item", "percent", "max" }`: a drop only while this step runs) | `count` kills |
+| `kill` | `monsters` (kinds that count together, on top of `Game:Quests:SameMonster`), `count`, `own` (only his own kills; default: party mates in range count), `called` (count the monsters a boss called; default false), `party` (`{ "min": 2 }`: at least so many take part) | `count` kills |
 | `deliver` | `npc`, `item`, `count` | that many of the item were dragged onto the NPC (taken by the server's own count, a partial handover is kept) |
 | `duel` | `opponentLevel`, `otherAccount` | a duel ended against such a player (won or lost) |
 | `arrive` | `place`, `radius` | he stands at the place (a name, see below) |
@@ -92,12 +95,13 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 | `wait` | `seconds` | the time passed (saved as a time, not a timer) |
 | `all` | `steps` | every inner step is done |
 
+- **A drop only for the quest** is `"drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }]` on **any** step (M4: a `deliver` step whose claws drop only while it runs). The drop is for the player who has the step.
 - **A place is a name**, `"place": "field_edge_1"`, and the realm gives it its map, x, y in `Game:Quests:Places`. The public files never carry a coordinate of a realm.
 - **A time limit** is a field of any step: `"limit": { "seconds": 600, "text": "late" }`; when it runs out the quest goes back to the start of that step.
 - **A step by level** (D1: the monster depends on the level when it is accepted): `"monstersByLevel": [{ "max": 12, "monsters": [105, 109] }, ...]`, chosen once when the step begins.
 - **What a step shows**: `shows` is `{ "text": key, "kind": "monster|item|person|duel|place", "total": n, "arrow": name }`. `text` ends in `.step`; `total` defaults to the count (1:
   no number); `arrow` is an NPC name or a place name. This is what the quest page (`QuestSteps`) and the arrow take, so no quest writes it in code.
-- **Dialog pages**: `pages` is a list of text keys; a page with `choices` is `{ "text": key, "choices": [{ "text": key, "set": { "path": 1 } }] }`. A page that is
+- **Dialog pages**: a text key is **one line** (as today: one key per line, layered per key). `pages` is a list of pages, and a page is one key or a list of keys (`["smith.1", "smith.2"]`: the lines of one window, at most 6); the editor shows a page as one block and writes the keys. The check counts the letters of each line (50) and the lines of each page. A page with choices is a page with `choices` is `{ "text": key, "choices": [{ "text": key, "set": { "path": 1 } }] }`. A page that is
   too long for one window is split by the server at `[ENTER]` as today.
 - `turnIn` on a step: the NPC and the pages where it is handed in, and `left` (a text with `{0}` = what is left) when it is not done yet.
 
@@ -116,9 +120,11 @@ A reward is one write unit with the step and the server flag: all or nothing, as
 
 ## 3. Rules of a file
 
+0. **A check of one file runs against the whole folder**: `after` that names a quest that does not exist or is off, two quests that begin on the same NPC with overlapping conditions, a circle of `after`, a text key that is not in the texts file. `--previous <folder>` adds a warning for a step id that the version in use has and the file drops without a `stateAliases` entry.
 1. **Checked at the start** and by `Pallasite.Game --check-quests <folder|file> [--data <folder>]` without starting the server. It prints a JSON array,
-   each fault `{ "file", "pointer" (JSON pointer), "code" (stable, such as `unknown_text_key`), "severity" (`error`|`warning`), "message" }`, and exits 1 on an
+   each fault `{ "file" (the definition or the texts file), "pointer" (JSON pointer into that file), "code" (stable, such as `unknown_text_key`), "severity" (`error`|`warning`), "args" (the values, such as `{ "limit": 50, "found": 57 }`, so a tool writes its own sentence), "message" (English) }`, and exits 1 on an
    `error`. With `--data` it also checks that the items, monsters, NPCs and places exist.
+1b. `--quest-choices` prints as JSON what a file may use: the limits (`Game:Quests:Limits`), the place names with their map, `ItemsNeverGiven` and the items not for quests, the allowed flag name prefixes. The back office reads the same through the management API.
 2. **A fault switches off only its quest**: one line at Error in the log with the file and the first fault; the rest of the server and the other quests run.
 3. A realm's file wins over the shipped one with the same id; both are checked, and the log says which one is in use.
 4. **Loaded at the start only.** A change needs a restart (no hot reload: players in the middle of a quest would see steps change under them).
