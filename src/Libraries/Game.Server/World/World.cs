@@ -680,6 +680,7 @@ public partial class World : IWorld
         }
 
         map.SpawnEntity(e);
+        (e as PlayerEntity)?.TellDungeon();
         if (place is not null && e is PlayerEntity) place.Entered = true; // from his first appearance every phase that ends counts for him, also while he is away
         if (e is PlayerEntity moved && (moved.PositionX, moved.PositionY) != told)
         {

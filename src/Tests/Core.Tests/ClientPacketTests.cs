@@ -156,6 +156,8 @@ public class ClientPacketTests
             "EF 27 00 01 01 05 00 00 00 41 6E 61 z22 14 00 02 1E 00", false),
         ["Notice (duel ended, started)"] = new(Notice.Duel(Notice.Ended, 5, "Ana", 20, 2, 0, 6),
             "EF 27 00 01 03 05 00 00 00 41 6E 61 z22 14 00 02 00 06", false),
+        ["Notice (dungeon in)"] = new(Notice.Dungeon(true, "cave", 2), "EF 27 00 04 01 63 61 76 65 z29 02", false),
+        ["Notice (dungeon out)"] = new(Notice.Dungeon(false, "", 0), "EF 27 00 04 00 z33 00", false),
         ["Notice (a kind of no payload)"] = new(new Notice { Kind = Notice.KindSkillPathOpen }, "EF 04 00 02", false),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
