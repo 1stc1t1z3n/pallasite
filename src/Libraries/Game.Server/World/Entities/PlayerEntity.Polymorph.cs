@@ -4,6 +4,7 @@ using Pallasite.API.Game.World;
 using Pallasite.Game.Persistence;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Monsters;
@@ -69,6 +70,30 @@ public partial class PlayerEntity
         var seconds = FormSeconds;
         await UseOneAsync(ball, [.. AffectsToSave(), new AffectData(PolymorphAffect, (byte)EApplyType.NONE, (int)monster!.Id, 0, seconds, 0)]);
         AddAffect(PolymorphAffect, EApplyType.NONE, (int)monster.Id, 0, seconds, 0, evenIfZero: true);
+    }
+
+    /// <summary>
+    /// The shot (kind 0) of a form: only a form whose monster is ranged shoots, with no bow and no arrow, from as far as that monster's attack
+    /// range, and the damage is the plain hit with the form's bonus; the pace is the plain attack's. A form that is not ranged, a ninja's bow
+    /// in the hand included, does not shoot. The target, the safe zone and the PvP are asked as for the plain hit
+    /// </summary>
+    internal void ShootAsForm(uint vid, PvpManager pvp)
+    {
+        if (Form is not { BattleType: EBattleType.RANGE, AttackRange: > 0 } form || vid == 0) return;
+        var victim = Map?.GetEntity(vid);
+        if (victim is null || victim == this || victim.Dead || victim is HorseEntity) return;
+        if (InSafeZone(this, victim)) return;
+        if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;
+        if (RiderCannotHit) return;
+        var distance = DistanceTo(victim);
+        if (distance > form.AttackRange)
+        {
+            OutOfReach(victim, distance, form.AttackRange);
+            return;
+        }
+
+        if (IsSpeedHack(victim)) return;
+        MeleeAttack(victim, EDamageType.NORMAL_RANGE);
     }
 
     /// <summary>Staff: turns him into a monster for the base time, with no ball and no level limit</summary>

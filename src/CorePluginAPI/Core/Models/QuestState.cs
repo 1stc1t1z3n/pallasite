@@ -67,6 +67,9 @@ public sealed class QuestState
     /// <summary>Raised after every change (never for one that changes nothing); the player's save hooks here</summary>
     public event Action<QuestState>? Changed;
 
+    /// <summary>Ids that start with an underscore are the server's own rows (the duel block): no quest registers one, no quest file may name one</summary>
+    public static bool IsServerOwn(string? id) => id is { Length: > 0 } && id[0] == '_';
+
     /// <summary>Whether this is a name the state and the flags accept: 1 to 32 characters of a-z 0-9 _ .</summary>
     public static bool IsValidName([NotNullWhen(true)] string? name)
     {

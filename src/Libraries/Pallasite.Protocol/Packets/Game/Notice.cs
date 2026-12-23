@@ -8,6 +8,12 @@ namespace Pallasite.API.Packets;
 /// A packet of this server: the original client has no struct for it and never gets it (it is sent only to a connection that sent
 /// <see cref="Quest.QuestStepsAsk"/>). After the header (1): the size of the whole packet (2), the kind (1) and the payload of that kind. A client
 /// that does not know a kind skips to the size.
+/// <para>
+/// <b>Rules.</b> (1) The payload of a kind grows only at its end: a client reads what it knows and passes over the rest up to the size.
+/// (2) A notice carries ids and numbers, never sentences: the texts are the client's. (3) A list comes in pages (<c>page, pages</c> first, several
+/// frames); no frame is above <see cref="MaxSize"/> bytes, and <see cref="Create"/> checks it where a notice is built. (4) One ask
+/// (<see cref="Quest.QuestStepsAsk"/>) opens every kind. (5) A kind sent often writes into a buffer that is used again, not a new array.
+/// </para>
 /// </summary>
 [Packet(0xEF, EDirection.OUTGOING)]
 public class Notice : IPacketSerializable
@@ -16,7 +22,15 @@ public class Notice : IPacketSerializable
     public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4;
 
     private const int Fixed = 4; // header, size, kind
-    private const int MaxSize = 512;
+    public const int MaxSize = 512;
+
+    /// <summary>A notice of <paramref name="kind"/>; refused here, where it is built, when the frame would pass <see cref="MaxSize"/></summary>
+    public static Notice Create(byte kind, byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        if (Fixed + payload.Length > MaxSize) throw new ArgumentException($"notice: {Fixed + payload.Length} bytes, the most is {MaxSize}", nameof(payload));
+        return new Notice { Kind = kind, Payload = payload };
+    }
 
     /// <summary>The duel kind: <c>event</c> (1), the other player's vid (4), his name (25), his level (2), his race (1), the seconds left (1) and the reason (1)</summary>
     public const int DuelPayloadSize = 35, NameSize = 25;
@@ -46,7 +60,7 @@ public class Notice : IPacketSerializable
         payload[32] = race;
         payload[33] = seconds;
         payload[34] = reason;
-        return new Notice { Kind = KindDuel, Payload = payload };
+        return Create(KindDuel, payload);
     }
 
     /// <summary>The arena kind (B2-38): state 0 out, 1 queued, 2 called, 3 in the match, 4 result known; mode 1 or 2; seconds (waited, or left to answer); two opponents (race 1, level 2; 0 when none); the round, rounds won by us and by them, and how many there are</summary>

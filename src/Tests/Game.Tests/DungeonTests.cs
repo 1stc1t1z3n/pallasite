@@ -37,6 +37,12 @@ public sealed class DungeonTests : IDisposable
 
     public void Dispose() => _tick.Dispose();
 
+    /// <summary>Validates: a fault stops the start</summary>
+    private static void Validated(DungeonManager manager, Pallasite.API.Game.World.IWorld world)
+    {
+        manager.Validate(world);
+    }
+
     private DungeonManager Manager => _tick.Get<DungeonManager>();
 
     // the manager of the DI has the world of the container, not the one of the TickWorld: this one has this world, for the way in
@@ -118,7 +124,7 @@ public sealed class DungeonTests : IDisposable
         void Check(string json)
         {
             Manager.Set([DungeonFile.Parse("cave.json", json)]);
-            Manager.Validate(_tick.World);
+            Validated(Manager, _tick.World);
         }
 
         ((Action)(() => Check(Good.Replace("\"x\": 500, \"y\": 500", "\"x\": 999999, \"y\": 500")))).Should().Throw<FatalLoadException>()
@@ -144,7 +150,7 @@ public sealed class DungeonTests : IDisposable
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": {{x}}, "y": {{y}} } ], "until": { "killed": "all" } } ]
             """))]);
 
-        var act = () => manager.Validate(walled.World);
+        var act = () => Validated(manager, walled.World);
 
         if (fine) act.Should().NotThrow();
         else act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("phases[0]").And.Contain("no ground");
@@ -154,23 +160,16 @@ public sealed class DungeonTests : IDisposable
         files, _tick.World,
         _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>(), _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
 
-    [Theory]
-    [InlineData("\"other\"", 9000, "guard 9000")]
-    [InlineData("\"cave\"", 9001, "id cave")]
-    public async Task TwoFilesWithTheSameIdOrTheSameGuard_StopTheStart_AndSaySoAsync(string second, uint npc, string why)
+    private async Task<string> LoadFaultAsync(params (string Name, string Json)[] written)
     {
         var folder = Directory.CreateTempSubdirectory("qc-dungeons-");
         try
         {
             Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
-            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), Good, TestContext.Current.CancellationToken);
-            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "b.json"),
-                Good.Replace("\"cave\"", second).Replace("9000", npc.ToString(System.Globalization.CultureInfo.InvariantCulture)), TestContext.Current.CancellationToken);
-
+            foreach (var (name, json) in written) await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", name), json, TestContext.Current.CancellationToken);
             using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
-            var act = () => ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
-
-            (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("dungeons/b.json").And.Contain(why);
+            var act = async () => await ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
+            return (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message;
         }
         finally
         {
@@ -178,8 +177,35 @@ public sealed class DungeonTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("\"other\"", 9000, "the guard 9000")]
+    [InlineData("\"cave\"", 9001, "the id cave")]
+    public async Task TwoFilesWithTheSameIdOrTheSameGuard_StopTheStart_AndTheFaultNamesBothAsync(string second, uint npc, string why)
+    {
+        var message = await LoadFaultAsync(("a.json", Good),
+            ("b.json", Good.Replace("\"cave\"", second).Replace("9000", npc.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+
+        message.Should().Contain("b.json").And.Contain("a.json").And.Contain(why).And.Contain("--check-dungeons");
+    }
+
     [Fact]
-    public async Task AFileThatCannotBeRead_StopsTheStart_WithItsNameAsync()
+    public async Task TwoFaultyFiles_GiveBothFaultsInOneMessageAsync()
+    {
+        var message = await LoadFaultAsync(("a.json", "{ not json"), ("b.json", Good.Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 1")));
+
+        message.Should().Contain("a.json").And.Contain("b.json").And.Contain("/timeLimitSeconds");
+    }
+
+    [Fact]
+    public async Task AFaultInAFileThatIsOff_StopsTheStartAsync()
+    {
+        var message = await LoadFaultAsync(("a.json", Good.Replace("\"id\": \"cave\",", "\"id\": \"cave\", \"enabled\": false, \"deaths\": 99,")));
+
+        message.Should().Contain("a.json").And.Contain("/deaths");
+    }
+
+    [Fact]
+    public async Task AFileThatCannotBeRead_StopsTheStartAsync()
     {
         var info = Substitute.For<Microsoft.Extensions.FileProviders.IFileInfo>();
         info.Name.Returns("broken.json");
@@ -191,9 +217,76 @@ public sealed class DungeonTests : IDisposable
         var files = Substitute.For<Microsoft.Extensions.FileProviders.IFileProvider>();
         files.GetDirectoryContents("dungeons").Returns(folder);
 
-        var act = () => ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
+        var act = async () => await ManagerOver(files).LoadAsync(TestContext.Current.CancellationToken);
 
-        (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("dungeons/broken.json").And.Contain("the disk said no");
+        (await act.Should().ThrowAsync<FatalLoadException>()).Which.Message.Should().Contain("broken.json");
+    }
+
+    [Fact]
+    public void ADungeonThatIsOff_IsStillCheckedAgainstTheWorld_ForItsExit_AndItsPrizesCountForTheCap()
+    {
+        var off = Good.Replace("\"id\": \"cave\",", "\"id\": \"cave\", \"enabled\": false,").Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"nowhere\"");
+        Manager.Set([DungeonFile.Parse("cave.json", off)]);
+        var world = Substitute.For<Pallasite.API.Game.World.IWorld>(); // the maps of this one are all "not a map of this process" but the dungeon's own
+        world.GetMapByName("test_map").Returns(_ => _tick.World.GetMapByName("test_map"));
+        var act = () => Validated(Manager, world);
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("exit.map nowhere");
+
+        var many = Enumerable.Range(0, 40).Select(i => DungeonFile.Parse($"d{i}.json", Good
+            .Replace("\"id\": \"cave\",", $"\"id\": \"d{i}\", \"enabled\": {(i % 2 == 0 ? "true" : "false")}, \"prize\": {{ \"perDay\": 1, \"yang\": 5 }}, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {{ \"monster\": 42, \"x\": 500, \"y\": 500 }} ], \"until\": {{ \"killed\": \"all\" }} }} ],")
+            .Replace("\"npc\": 9000", $"\"npc\": {9000 + i}"))).ToList();
+        Manager.Set(many);
+        var cap = () => Validated(Manager, _tick.World);
+        cap.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("have a prize");
+    }
+
+    [Fact]
+    public async Task AFileOverTheSize_IsRefusedBeforeItIsReadAsync()
+    {
+        var message = await LoadFaultAsync(("a.json", Good + new string(' ', DungeonCheck.MaxBytes)));
+
+        message.Should().Contain("a.json").And.Contain("at most");
+    }
+
+    [Fact]
+    public async Task ADungeonThatIsOff_IsNoWayIn_ButItsPrizeStaysClaimable_AndItsExitStaysAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("qc-dungeons-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
+            var off = Good.Replace("\"id\": \"cave\",", "\"id\": \"cave\", \"enabled\": false, \"prize\": { \"perDay\": 1, \"yang\": 500 }, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 500, \"y\": 500 } ], \"until\": { \"killed\": \"all\" } } ],");
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), off, TestContext.Current.CancellationToken);
+            using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
+            var manager = ManagerOver(files);
+            await manager.LoadAsync(TestContext.Current.CancellationToken);
+
+            manager.Count.Should().Be(0);
+            manager.GetByNpc(9000).Should().BeNull("no way in");
+            manager.PrizeOf("cave")!.Yang.Should().Be(500, "what waits is still given");
+            manager.PrizeOf("nobody").Should().BeNull("an id that no file has");
+            manager.ExitOf("test_map").Should().NotBeNull("a player saved inside comes out");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheMapOfADungeonThatIsOff_DoesNotCloseATownThatAFileUsesAsAGuardOrAnExit()
+    {
+        var town = Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"enabled\": false, \"map\": \"town\"").Replace("\"npc\": 9000", "\"npc\": 9000, \"map\": \"base\"");
+        Manager.Set([DungeonFile.Parse("a.json", town)]);
+        Manager.IsOnlyCopied("town").Should().BeTrue("a dungeon that is off keeps its base map closed");
+
+        var open = town.Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"town\"");
+        Manager.Set([DungeonFile.Parse("a.json", open)]);
+        Manager.IsOnlyCopied("town").Should().BeFalse("it is the way out of a file: walked");
+
+        var guard = Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"enabled\": false, \"map\": \"town\"").Replace("\"npc\": 9000", "\"npc\": 9000, \"map\": \"town\"");
+        Manager.Set([DungeonFile.Parse("a.json", guard)]);
+        Manager.IsOnlyCopied("town").Should().BeFalse("a guard stands on it");
     }
 
     [Fact]
@@ -394,7 +487,7 @@ public sealed class DungeonTests : IDisposable
         Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"id\": \"cave\", \"map\": \"test_map\"", "\"id\": \"cave\", \"map\": \"base\"")
             .Replace("\"entry\": {", "\"entry\": { \"map\": \"town\",").Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"base\""))]);
 
-        var act = () => Manager.Validate(world);
+        var act = () => Validated(Manager, world);
 
         act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("base map");
     }

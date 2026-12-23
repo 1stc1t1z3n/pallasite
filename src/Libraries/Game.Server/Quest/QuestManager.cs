@@ -249,7 +249,7 @@ internal sealed class QuestManager : IQuestManager, ILoadable
         }
 
         var names = id is null ? [] : new[] { id }.Concat(aliases).ToArray();
-        if (names.FirstOrDefault(name => !QuestState.IsValidName(name) || name[0] == '_') is { } invalid)
+        if (names.FirstOrDefault(name => !QuestState.IsValidName(name) || QuestState.IsServerOwn(name)) is { } invalid)
         {
             throw new InvalidOperationException(
                 $"Can't register quest {questType.FullName}: '{invalid}' is not a valid quest id (1 to 32 of a-z 0-9 _ ., not starting with _: those are the server's own rows)");

@@ -61,6 +61,33 @@ public sealed class PolymorphTests
     }
 
     [Fact]
+    public async Task ARangedForm_ShootsWithNoBowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        Dog(server).BattleType = Pallasite.API.Game.Types.Combat.EBattleType.RANGE;
+        Dog(server).AttackRange = 1500;
+        var (bot, _) = await server.EnterGameAsync("arqueiro", "Arqueiro", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Arqueiro");
+        var target = server.SpawnMonster(TestServer.WildDog, player.PositionX + 1_000, player.PositionY);
+        long before = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.StaffForm(TestServer.WildDog).Should().BeNull();
+            target.Health = 1_000_000;
+            before = target.Health;
+        });
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == target.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.SendAsync(new FlyTargeting { TargetVid = target.Vid }, ct);
+        await bot.SendAsync(new Shoot { Type = 0 }, ct);
+
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => target.Health) < before, "the shot hit", ct);
+    }
+
+    [Fact]
     public async Task AMatchTakesTheForm_AndRefusesANewOne()
     {
         var ct = TestContext.Current.CancellationToken;

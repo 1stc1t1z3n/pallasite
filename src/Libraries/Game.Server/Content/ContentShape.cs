@@ -57,7 +57,8 @@ internal static class ContentShape
         if (!IsRecord(inner))
         {
             // fail closed: a type this cannot read the names of is a mistake of the code, found by the first test, never a file that slips through
-            if (inner.IsClass && inner != typeof(string) && inner != typeof(JsonElement) && !typeof(JsonNode).IsAssignableFrom(inner))
+            var unreadable = inner.IsInterface || (inner.IsValueType && !inner.IsPrimitive && !inner.IsEnum && inner != typeof(JsonElement) && inner.Namespace != nameof(System));
+            if ((unreadable || inner.IsClass) && inner != typeof(string) && inner != typeof(JsonElement) && !typeof(JsonNode).IsAssignableFrom(inner))
                 throw new InvalidOperationException($"{inner.Name}: the names of this type cannot be checked: make it a record or a dictionary");
             return;
         }
