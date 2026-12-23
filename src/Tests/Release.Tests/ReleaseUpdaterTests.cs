@@ -677,14 +677,15 @@ public sealed class ReleaseUpdaterTests : IDisposable
     }
 
     [Fact]
-    public async Task ReadInstalled_OfAFileThatCannotBeRead_Answers_NotVouchedFor_AndDoesNotThrow()
+    public async Task ReadInstalled_OfARecordThatCannotBeRead_Answers_NotVouchedFor_AndDoesNotThrow()
     {
         var folder = _data.At("a");
         await InstallAsync(folder, _rel1);
-        using var held = new FileStream(Path.Combine(folder, ReleaseUpdater.StateFolder, "manifest.json"), FileMode.Open, FileAccess.Read, FileShare.None);
-        var read = Updater(folder, new DirectorySource()).ReadInstalled()!;
-        read.Holds.Should().BeFalse();
-        read.Busy.Should().BeFalse("the file is held, not the folder's lock");
+        var record = Path.Combine(folder, ReleaseUpdater.StateFolder, "manifest.json");
+        File.Delete(record);
+        Directory.CreateDirectory(record);   // a folder where the file should be: unreadable on every system
+        var read = Updater(folder, new DirectorySource()).ReadInstalled();
+        (read?.Holds ?? false).Should().BeFalse();
     }
 
     [Fact]

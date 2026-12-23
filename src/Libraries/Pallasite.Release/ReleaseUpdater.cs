@@ -134,7 +134,7 @@ public sealed class ReleaseUpdater
     {
         var manifestFile = Path.Combine(_state, "manifest.json");
         var signatureFile = Path.Combine(_state, "manifest.json.sig");
-        if (!File.Exists(manifestFile) || !File.Exists(signatureFile) || File.Exists(Path.Combine(_state, "pending.txt"))) return null;
+        if (!File.Exists(manifestFile) || !File.Exists(signatureFile)) return null;
         FileStream gate;
         try
         {
@@ -155,6 +155,8 @@ public sealed class ReleaseUpdater
         using (gate)
         try
         {
+            // looked for again with the lock held: an update that began a moment ago may have written its journal
+            if (File.Exists(Path.Combine(_state, "pending.txt"))) return null;
             var now = _options.Clock.GetUtcNow();
             var state = ReadState();
             // what RunAsync passes: an older signed manifest put into the folder does not count
