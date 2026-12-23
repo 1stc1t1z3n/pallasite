@@ -53,8 +53,9 @@ count as such: its damage roll is not used and its own bonuses do not apply; the
 
 ## What it makes impossible, and what it could abuse
 
+Fishing and mining do not exist in the server yet: a form will be refused there when they do.
 Refused with a word each (tests one each): the skills (already `CannotUseSkills`), mounting and calling the horse, changing equipment and the sash,
-refining, opening a private shop of his own, the status points (`/stat`, done), fishing and mining, a second ball, entering a match or an arena.
+refining, opening a private shop of his own, the status points (`/stat`, done), a second ball, entering a match or an arena.
 Not refused, because the form changes nothing about them: trade, other people's shops, the NPC shops, the storage, the market, potions and scrolls, chat, the party
 and the guild.
 
@@ -64,14 +65,14 @@ and the guild.
 |---|---|
 | The clock | the affect ends and his own look is sent to everybody again |
 | Death | it is not an affect kept at death (`KeptOnDeath`): it ends |
-| A map change or a warp | kept; the look is sent again on the new map. A warp into a match, an arena or a place that forbids it ends it first |
+| A map change or a warp | kept; the look is sent again on the new map. A warp into a match or an arena ends it first |
 | Logout and login | kept with the time left |
 | A GM command | `/polymorph 0` ends it |
 
 ## PvP, arenas, dungeons
 
-In the open world the same rules as any player. **Not in arenas and not in matches:** refused there, and a form is ended when he is placed into one. Dungeons: allowed, with
-the place's switch (`NoPolymorph`).
+In the open world the same rules as any player, **duels and guild wars included** (decided: a form is allowed there, as in the classic). **Not in arenas and not in matches:** refused there, and a form is ended when he is placed into one. Dungeons: allowed, no switch until a dungeon asks for one.
+**No bosses:** a monster of boss or king rank cannot be a form, whatever its level. A monster with speed 0 in the table takes the normal speed, so nobody is frozen.
 
 ## The packets
 

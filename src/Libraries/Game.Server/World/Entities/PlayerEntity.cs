@@ -826,6 +826,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Text? GetOnHorse()
     {
         _simulation?.AssertTick();
+        if (IsPolymorphed) return Texts.Polymorph.NotNow; // before every other word: the form is why
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
@@ -982,7 +983,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
-    private double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+    internal double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
 
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
 
@@ -1693,6 +1694,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
         var animationSpeed = GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
         var speed = animationSpeed * factor;
+        if (HitClock < _formStepUntil) speed = Math.Max(speed, _formStepSpeed); // the step under way when the form began or ended is at the old speed
         // the step under way after getting off refills at the speed of the saddle but never above what a walker may have
         double? burstSpeed = MountVnum == 0 && factor > 1.0 ? FootSpeed : null;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
@@ -2227,14 +2229,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         // in a form the speed is the monster's, not his gear's
-        _movementSpeedPoint = Form is { } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
+        _movementSpeedPoint = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
         MovementSpeed = LimitPoint(_movementSpeedPoint, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
 
     private void CalculateAttackSpeed()
     {
-        _attackSpeedPoint = Form is { } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
+        _attackSpeedPoint = Form is { AttackSpeed: > 0 } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
         AttackSpeed = LimitPoint(_attackSpeedPoint, PLAYER_ATTACK_SPEED_LIMIT);
     }
 

@@ -468,6 +468,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
     /// <summary>The dice range is 4,000,000 and a table chance is at least 1: past this delta every roll passes, so it is the most that counts</summary>
     internal const int MaxDelta = 400_000_000;
 
+    /// <summary>The ball of a monster holds that monster in its first socket: the monster the ball turns the user into</summary>
+    internal static void MarkBall(ItemInstance item, ItemData proto, MonsterData monster)
+    {
+        if (proto.IsType(EItemType.POLYMORPH) && monster.PolymorphItemId == proto.Id) item.Sockets[0] = (int)monster.Id;
+    }
+
     public ImmutableArray<ItemInstance> CalculateCommonDropItems(IPlayerEntity player, MonsterEntity monster, int delta, int yangDelta,
         int range)
     {
@@ -503,10 +509,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                 var itemInstance = _itemManager.CreateItem(itemProto);
 
                 // the ball of this monster holds it: the first socket is the monster the ball turns the user into
-                if (itemProto.IsType(EItemType.POLYMORPH) && monster.Proto.PolymorphItemId == itemProto.Id)
-                {
-                    itemInstance.Sockets[0] = (int)monster.Proto.Id;
-                }
+                MarkBall(itemInstance, itemProto, monster.Proto);
 
                 items.Add(itemInstance);
             }
@@ -548,10 +551,7 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                         monster.Proto.TranslatedName, monster.Proto.Id, itemProto.TranslatedName);
 
                     var itemInstance = _itemManager.CreateItem(itemProto, (byte)drop.Amount);
-                    if (itemProto.IsType(EItemType.POLYMORPH) && monster.Proto.PolymorphItemId == itemProto.Id)
-                    {
-                        itemInstance.Sockets[0] = (int)monster.Proto.Id; // see above
-                    }
+                    MarkBall(itemInstance, itemProto, monster.Proto);
 
                     items.Add(itemInstance);
                 }

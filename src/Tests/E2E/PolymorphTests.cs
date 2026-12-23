@@ -46,8 +46,8 @@ public sealed class PolymorphTests
         await a.SendAsync(new ItemUse { Window = slot.Window, Position = slot.Position }, ct);
 
         await a.WaitForAsync<AffectAdd>(f => f.Type == PlayerEntity.PolymorphAffect, HeadlessClient.DefaultTimeout, ct);
-        var seen = await b.WaitForAsync<SpawnCharacter>(s => s.Vid == player.Vid && s.CharacterType == EEntityType.POLYMORPH_PLAYER, HeadlessClient.DefaultTimeout, ct);
-        seen.Class.Should().Be((ushort)TestServer.WildDog, "the monster's race");
+        var seen = await b.WaitForAsync<SpawnCharacter>(s => s.Vid == player.Vid && s.CharacterType == EEntityType.PLAYER && s.Class == TestServer.WildDog, HeadlessClient.DefaultTimeout, ct);
+        seen.Class.Should().Be((ushort)TestServer.WildDog, "the monster's race, as a player of type 6");
         (await OnTheTickAsync(server, () => (player.Inventory.Items.Count(i => i.ItemId == TestServer.PolymorphBall), player.MovementSpeed))).Should()
             .Be((0, (byte)Math.Min((int)Dog(server).MoveSpeed, 200)), "the ball is used up and the speed is the monster's");
 

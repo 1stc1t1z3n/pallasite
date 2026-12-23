@@ -138,7 +138,7 @@ public static class PlayerExtensions
                 Vid = player.Vid,
                 Level = 0, // players: level is sent in CharacterInfo, not here
                 AiFlag = 0,
-                CharacterType = player.PolymorphVnum != 0 ? EEntityType.POLYMORPH_PLAYER : EEntityType.PLAYER,
+                CharacterType = EEntityType.PLAYER, // type 6 with a race of 8 or more is a form for the client, and his own name stays over the head
                 Angle = 0,
                 PositionX = player.PositionX,
                 PositionY = player.PositionY,

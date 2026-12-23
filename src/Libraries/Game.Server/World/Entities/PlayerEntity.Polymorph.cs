@@ -6,6 +6,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game.Extensions;
 
@@ -16,6 +17,11 @@ namespace Pallasite.Game.World.Entities;
 public partial class PlayerEntity
 {
     private PolymorphOptions _polymorph = new();
+
+    // the step under way when the form begins or ends was started at the old speed: the movement check allows it for a moment
+    private double _formStepSpeed;
+    internal double FormStepSpeed => _formStepSpeed;
+    private TimeSpan _formStepUntil = TimeSpan.MinValue;
 
     /// <summary>The monster he is now, from the form's affect; null on his own form</summary>
     internal MonsterData? Form { get; private set; }
@@ -32,8 +38,9 @@ public partial class PlayerEntity
     internal Text? WhyNotPolymorph(MonsterData? monster)
     {
         if (monster is null || monster.Type != EEntityType.MONSTER) return Texts.Polymorph.NoMonster;
+        if (monster.Rank >= (byte)EMonsterLevel.BOSS) return Texts.Polymorph.NoBoss;
         if (IsPolymorphed) return Texts.Polymorph.AlreadyIn;
-        if (Dead || MountVnum != 0 || InMatch || CopyPlace?.NoPolymorph == true) return Texts.Polymorph.NotHere;
+        if (Dead || MountVnum != 0 || InMatch) return Texts.Polymorph.NotHere;
         return monster.Level > _polymorph.MaxMonsterLevel((int)GetPoint(EPoint.LEVEL)) ? Texts.Polymorph.TooStrong : null;
     }
 
@@ -69,6 +76,7 @@ public partial class PlayerEntity
     {
         var monster = Services.GetService<IMonsterManager>()?.GetMonster(vnum);
         if (monster is null || monster.Type != EEntityType.MONSTER) return Texts.Polymorph.NoMonster;
+        GetOffHorse(); // a form is not on a horse
         AddAffect(PolymorphAffect, EApplyType.NONE, (int)monster.Id, 0, FormSeconds, 0, evenIfZero: true);
         return null;
     }
@@ -85,20 +93,14 @@ public partial class PlayerEntity
     /// </summary>
     private void FormChanged()
     {
+        var oldSpeed = FootSpeed;
         var vnum = _activeAffects.Find(a => a.Type == PolymorphAffect)?.Value ?? 0;
         var before = Form;
         Form = vnum > 0 ? Services.GetService<IMonsterManager>()?.GetMonster((uint)vnum) : null;
         CalculateMovement();
         CalculateAttackSpeed();
-        if (LeftTheGame) return;
-        ShowEntity(Connection);
-        foreach (var entity in NearbyEntities)
-        {
-            if (entity is not IPlayerEntity other) continue;
-            other.Connection.Send(new Pallasite.API.Packets.RemoveCharacter { Vid = Vid });
-            ShowEntity(other.Connection);
-        }
-
+        (_formStepSpeed, _formStepUntil) = (oldSpeed, HitClock + TimeSpan.FromMilliseconds(_horse.StepGraceMs));
+        if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // one place that redraws him for all, with a duel's state
         this.SendPoints();
         if (before is not null && Form is null) this.SendText(Texts.Polymorph.Ended);
     }

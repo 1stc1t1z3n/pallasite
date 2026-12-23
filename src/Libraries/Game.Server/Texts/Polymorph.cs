@@ -9,6 +9,8 @@ public static partial class Texts
     {
         public static readonly Text NoMonster = new("polymorph.no-monster", "Esta bola não tem nenhum monstro.", "This ball holds no monster.");
 
+        public static readonly Text NoBoss = new("polymorph.no-boss", "Não te podes transformar num chefe.", "You cannot turn into a boss.");
+
         public static readonly Text TooStrong = new("polymorph.too-strong", "Ainda não tens nível para te transformares neste monstro.", "You are not high enough a level to become this monster.");
 
         public static readonly Text AlreadyIn = new("polymorph.already-in", "Já estás transformado.", "You are already transformed.");

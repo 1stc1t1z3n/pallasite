@@ -250,8 +250,10 @@ public abstract partial class Entity : IEntity
 
     internal double? GetRunSpeedPerMs(byte movementSpeed)
     {
+        // a player in a form runs with the monster's motion
+        var race = this is PlayerEntity { PolymorphVnum: not 0 } formed ? formed.PolymorphVnum : EntityClass;
         var animation =
-            _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL);
+            _animationManager.GetAnimation(race, AnimationType.RUN, AnimationSubType.GENERAL);
         if (animation is null || animation.MotionDuration <= 0) return null;
 
         var animationSpeed = -animation.AccumulationY / animation.MotionDuration;
