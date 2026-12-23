@@ -776,22 +776,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Text? GetOnHorse()
     {
         _simulation?.AssertTick();
-        if (Player.HorseLevel == 0) return Texts.Horse.None;
+        var hired = Player.HorseLevel == 0;
+        if (hired && !Hired) return Texts.Horse.None;
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
         // inside a copy, not for the place he keeps for a return while he is in a village
         if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
         if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
-        var (health, stamina) = HorseBars;
+        var (health, stamina) = hired ? (3, 3) : HorseBars;
         if (health == 0) return Texts.Horse.Dead;
         if (stamina == 0) return Texts.Horse.Tired;
         if (WhyNot(Activity.Mount) is { Reason: not Reason.Gone } busy) return busy.Text; // the windows still open from foot (Gone is nobody to read it)
         if (Refinement.IsOpen) return Texts.Refusal.Window;
         if (TooSoonToChange()) return Texts.Horse.TooSoon;
-        HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
         _rideChangedAt = HitClock;
-        var staminaMs = (double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse) * 1000;
-        _throwAt = HitClock + TimeSpan.FromMilliseconds(Math.Min(staminaMs, HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse))); // one event for the first bar to empty, no count on the tick
-        MountVnum = HorseRules.MountVnum(Player.HorseLevel, Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
+        _ridingHired = hired;
+        if (hired)
+        {
+            _throwAt = _hiredUntil; // a hired horse has no bars: the end of the ticket is the end of the ride
+        }
+        else
+        {
+            HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
+            var staminaMs = (double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse) * 1000;
+            _throwAt = HitClock + TimeSpan.FromMilliseconds(Math.Min(staminaMs, HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse))); // one event for the first bar to empty, no count on the tick
+        }
+
+        MountVnum = HorseRules.MountVnum(Math.Max(Player.HorseLevel, (byte)1), Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1); // ponytail: the coat is chosen at the mount; a change of guild or of leader shows at the next one
         this.SendCharacterUpdate();
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
@@ -801,6 +811,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The client's own command (docs/design/horse.md): the kind and the two bars, 0 to 3, for the icon</summary>
     internal void SendHorseState()
     {
+        if (_ridingHired)
+        {
+            this.SendChatCommand("horse_state 1 3 3"); // the level is never 0: it would take the icon away
+            return;
+        }
+
         var (health, stamina) = HorseBars;
         var (healthBar, staminaBar) = (HorseRules.HealthBar(health, Player.HorseLevel), HorseRules.StaminaBar(stamina));
         _barsSent = (healthBar, staminaBar);
@@ -816,10 +832,66 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     private void RefreshHorseBars()
     {
-        if (HitClock - _barsCheckedAt < TimeSpan.FromSeconds(1)) return;
+        if (_ridingHired || HitClock - _barsCheckedAt < TimeSpan.FromSeconds(1)) return;
         _barsCheckedAt = HitClock;
         var (health, stamina) = HorseBars;
         if ((HorseRules.HealthBar(health, Player.HorseLevel), HorseRules.StaminaBar(stamina)) != _barsSent) SendHorseState();
+    }
+
+    /// <summary>Within reach of an NPC's dialog, on the same map</summary>
+    internal bool IsNear(IEntity npc) => npc.Map == Map && DistanceTo(npc) <= PlayerUtils.SashWindow.MAX_DISTANCE;
+
+    private TimeSpan _hiredUntil = TimeSpan.MinValue;
+    private bool _ridingHired;
+
+    /// <summary>A ticket of the Stable Boy is running (in memory only: a warp or a login ends it, as it ends every ride)</summary>
+    internal bool Hired => HitClock < _hiredUntil;
+
+    internal HorseOptions HorseOptions => _horse;
+
+    /// <summary>
+    /// The click on the Stable Boy, asked again at the answer: the level, no horse of his own, the yang, a ticket not running (two clicks pay once),
+    /// nothing open. The yang is taken and queued in one step with no await, and he is put on the horse. Null: done, else the reason
+    /// </summary>
+    internal Text? HireHorse(out int argument)
+    {
+        _simulation?.AssertTick();
+        argument = 0;
+        if (Dead || Map is null) return Texts.Horse.CannotMount;
+        if (GetPoint(EPoint.LEVEL) < _horse.TicketMinLevel)
+        {
+            argument = _horse.TicketMinLevel;
+            return Texts.Horse.TicketLevel;
+        }
+
+        if (Player.HorseLevel > 0) return Texts.Horse.TicketOwn;
+        if (Hired)
+        {
+            argument = (int)Math.Ceiling((_hiredUntil - HitClock).TotalMinutes);
+            return Texts.Horse.TicketHeld; // no charge: one ticket for the ten minutes
+        }
+
+        if (WhyNot(Activity.Mount) is { Reason: not Reason.Gone } || Refinement.IsOpen) return Texts.Horse.TicketBusy;
+        if (Player.Gold < _horse.TicketPrice)
+        {
+            argument = _horse.TicketPrice;
+            return Texts.Horse.TicketNoYang;
+        }
+
+        if (_horse.TicketPrice > 0)
+        {
+            using (MoveScope.Begin(MoveReason.Quest))
+            {
+                AddPoint(EPoint.GOLD, -_horse.TicketPrice);
+                SavePlayerSnapshot(); // queued
+            }
+        }
+
+        _hiredUntil = HitClock + TimeSpan.FromMinutes(_horse.TicketMinutes);
+        _rideChangedAt = TimeSpan.FromHours(-1); // the two seconds are for those who toggle, not for the first ride of a ticket
+        this.SendText(Texts.Horse.TicketBought, _horse.TicketMinutes);
+        if (GetOnHorse() is { } why) this.SendText(why); // paid, and the ticket runs: he can mount by the key when this says why not
+        return null;
     }
 
     private TimeSpan? _lastPvpHit;
@@ -853,7 +925,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void GetOffHorse()
     {
         if (MountVnum == 0) return;
-        HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
+        if (!_ridingHired) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
+        _ridingHired = false;
         MountVnum = 0;
         _movement.Cap(FootSpeed * MovementValidator.BurstMs); // what a walker may have, from this moment
         _throwAt = TimeSpan.MaxValue;
@@ -2377,8 +2450,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (MountVnum != 0) RefreshHorseBars();
         if (MountVnum != 0 && HitClock >= _throwAt)
         {
+            var hiredEnded = _ridingHired;
             GetOffHorse(); // no stamina or no life: it throws him off
-            this.SendText(HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0 ? Texts.Horse.Died : Texts.Horse.Threw);
+            this.SendText(hiredEnded ? Texts.Horse.TicketEnded : HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0 ? Texts.Horse.Died : Texts.Horse.Threw);
         }
 
         _lastSnapshot ??= ctx.Timestamp;

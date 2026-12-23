@@ -212,6 +212,10 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`SpeedPercent`|`int`|`260`|`false`|`Game:Horse:SpeedPercent=260`|the speed in the saddle as a percent of the speed on foot; the movement check allows exactly that while he rides|
 |`ToggleSeconds`|`int`|`2`|`false`|`Game:Horse:ToggleSeconds=2`|seconds between getting on and getting off, in either order|
 |`MountAfterPvpHitSeconds`|`int`|`0`|`false`|`Game:Horse:MountAfterPvpHitSeconds=0`|seconds after a hit given to or taken from a player in which mounting is refused; 0 allows it at once|
+|`StableBoyVnum`|`uint`|`20349`|`false`|`Game:Horse:StableBoyVnum=20349`|the NPC that hires a horse for a ticket|
+|`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|
+|`TicketPrice`|`int`|`2000`|`false`|`Game:Horse:TicketPrice=2000`|yang for one ticket|
+|`TicketMinutes`|`int`|`10`|`false`|`Game:Horse:TicketMinutes=10`|minutes a ticket lasts from the hire|
 |`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
 |`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
 |`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|

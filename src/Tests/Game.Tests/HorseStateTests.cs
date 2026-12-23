@@ -461,4 +461,66 @@ public sealed class HorseStateTests : IDisposable
         rider.WhyNot(Activity.Visit)!.Value.Reason.Should().Be(Reason.Mounted);
         rider.WhyNot(Activity.Market).Should().BeNull("the market is allowed everywhere, the saddle included");
     }
+
+    private PlayerEntity Hirer(uint level, uint gold, uint id)
+    {
+        var p = Rider(0, id);
+        p.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.LEVEL, level);
+        p.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD, gold);
+        return p;
+    }
+
+    private TimeSpan ClockAdvance(TimeSpan by)
+    {
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(by);
+        return by;
+    }
+
+    [Fact]
+    public void TheTicket_AtLevelNine_IsRefused_AtTen_PaysAndRides_AndRidesForTenMinutes()
+    {
+        var nine = Hirer(9, 5_000, 710);
+        nine.HireHorse(out var level).Should().Be(Texts.Horse.TicketLevel);
+        level.Should().Be(10);
+        nine.Player.Gold.Should().Be(5_000u);
+        nine.MountVnum.Should().Be(0u);
+
+        var ten = Hirer(10, 5_000, 711);
+        ten.HireHorse(out _).Should().BeNull();
+        ten.Player.Gold.Should().Be(3_000u, "the ticket costs 2,000");
+        ten.MountVnum.Should().Be(20101u);
+        Conn(ten).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message == "horse_state 1 3 3").And.NotContain(m => m.Message.StartsWith("horse_state 0", StringComparison.Ordinal));
+
+        ClockAdvance(TimeSpan.FromMinutes(9));
+        _tick.Tick();
+        ten.MountVnum.Should().NotBe(0u, "nine minutes in");
+
+        ClockAdvance(TimeSpan.FromMinutes(2));
+        _tick.Tick();
+        ten.MountVnum.Should().Be(0u, "off after ten minutes");
+        ten.GetOnHorse().Should().Be(Texts.Horse.None, "the ticket is over");
+    }
+
+    [Fact]
+    public void TwoClicks_ChargeOneTicket_AndWithoutYangOrWithAHorseOfHisOwnNothingIsTaken()
+    {
+        var p = Hirer(12, 2_500, 712);
+        p.HireHorse(out _).Should().BeNull();
+        ClockAdvance(TimeSpan.FromSeconds(3));
+        p.GetOffHorse();
+        ClockAdvance(TimeSpan.FromSeconds(3));
+        p.HireHorse(out var minutes).Should().Be(Texts.Horse.TicketHeld);
+        minutes.Should().BeInRange(1, 10);
+        p.Player.Gold.Should().Be(500u, "charged once");
+
+        var poor = Hirer(12, 1_999, 713);
+        poor.HireHorse(out var price).Should().Be(Texts.Horse.TicketNoYang);
+        (price, poor.Player.Gold).Should().Be((2000, 1_999u));
+
+        var owner = Rider(5, 703);
+        owner.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.LEVEL, 30);
+        owner.SetPoint(Pallasite.API.Game.Types.Entities.EPoint.GOLD, 9_000);
+        owner.HireHorse(out _).Should().Be(Texts.Horse.TicketOwn);
+        owner.Player.Gold.Should().Be(9_000u);
+    }
 }
