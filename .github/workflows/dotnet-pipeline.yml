@@ -12,6 +12,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - 'src/**'
+      - '.github/workflows/dotnet-pipeline.yml' # a change of this file is tested by itself
   workflow_dispatch:
     inputs:
       publish:
