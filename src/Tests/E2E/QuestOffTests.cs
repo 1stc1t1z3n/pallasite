@@ -41,7 +41,7 @@ public sealed class QuestOffTests
     [Fact]
     public async Task WithAnNpcThatTheTableDoesNotHave_TheQuestIsOffAsync()
     {
-        await using var server = new TestServer { QuestTexts = new Dictionary<string, string> { ["sino_01.json"] = Texts }, Npcs = [NewcomerQuest.Captain] };
+        await using var server = new TestServer { QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Texts }, Npcs = [NewcomerQuest.Captain] };
         await AssertOffAsync(server, TestContext.Current.CancellationToken);
         Assert.Contains(server.Logs, l => l.Contains($"NPC {NewcomerQuest.Guard} is not in", StringComparison.Ordinal));
     }
@@ -51,7 +51,7 @@ public sealed class QuestOffTests
     {
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["sino_01.json"] = Texts },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Texts },
             Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
             Configuration = new Dictionary<string, string?> { ["Game:Quests:Off:0"] = "sino_01" },
         };

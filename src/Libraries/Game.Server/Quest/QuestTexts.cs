@@ -44,71 +44,92 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     private HashSet<string> _quests = [];
     private int _missingLogged, _longLogged;
 
-    /// <summary>For tests: the files as (name, content), instead of the folder</summary>
-    internal void Load(IEnumerable<(string Name, string Content)> source) => Build(source, options.Value.Quests.StrictTexts);
+    /// <summary>
+    /// For tests: the files as (name, content), instead of the folders. <paramref name="realm"/> is the realm's layer (<c>quests/</c>);
+    /// <paramref name="shipped"/> the one the server ships (<c>quests/shipped/</c>), under it
+    /// </summary>
+    internal void Load(IEnumerable<(string Name, string Content)> realm, IEnumerable<(string Name, string Content)>? shipped = null) =>
+        Build(shipped ?? [], realm, options.Value.Quests.StrictTexts);
 
+    /// <summary>
+    /// The folders: <c>quests/shipped/</c> is what the server ships (a build or a release writes it anew every time), <c>quests/</c> is the realm's,
+    /// and holds only what it changes: a key of the realm's file replaces the shipped one, key by key
+    /// </summary>
     public async Task LoadAsync(CancellationToken token = default)
     {
+        Build(await ReadAsync("quests/shipped", token), await ReadAsync("quests", token), options.Value.Quests.StrictTexts);
+    }
+
+    private async Task<List<(string, string)>> ReadAsync(string path, CancellationToken token)
+    {
         var read = new List<(string, string)>();
-        var folder = files.GetDirectoryContents("quests");
-        if (folder.Exists)
+        var folder = files.GetDirectoryContents(path);
+        if (!folder.Exists) return read;
+        foreach (var info in folder.Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
-            foreach (var info in folder.Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
+            try
             {
-                try
-                {
-                    await using var stream = info.CreateReadStream();
-                    using var reader = new StreamReader(stream, Encoding.UTF8);
-                    read.Add((info.Name, await reader.ReadToEndAsync(token)));
-                }
-                catch (IOException e)
-                {
-                    throw new FatalLoadException($"quests/{info.Name}: the file cannot be read: {e.Message}");
-                }
+                await using var stream = info.CreateReadStream();
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                read.Add((info.Name, await reader.ReadToEndAsync(token)));
+            }
+            catch (IOException e)
+            {
+                throw new FatalLoadException($"{path}/{info.Name}: the file cannot be read: {e.Message}");
             }
         }
 
-        Build(read, options.Value.Quests.StrictTexts);
+        return read;
     }
 
-    private void Build(IEnumerable<(string Name, string Content)> source, bool strict)
+    private void Build(IEnumerable<(string Name, string Content)> shipped, IEnumerable<(string Name, string Content)> realm, bool strict)
     {
         var problems = new List<string>();
         var texts = new Dictionary<(string, string), Text>();
         var quests = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (name, content) in source)
+        var changed = new Dictionary<string, (int Replaced, int Added)>(StringComparer.Ordinal);
+        foreach (var (folder, source) in new[] { ("quests/shipped", shipped), ("quests", realm) })
         {
-            if (FileName().Match(name) is not { Success: true } match)
+            foreach (var (name, content) in source)
             {
-                problems.Add($"quests/{name}: the name is <quest id>.json");
-                continue;
-            }
-
-            Dictionary<string, TextPair?>? entries;
-            try
-            {
-                entries = JsonSerializer.Deserialize<Dictionary<string, TextPair?>>(content, Json);
-            }
-            catch (JsonException e)
-            {
-                var line = e.LineNumber is { } n ? $" line {n + 1}" : "";
-                throw new FatalLoadException($"quests/{name}{line}: {e.Message}"); // not a text: no start, strict or not
-            }
-
-            var quest = match.Groups["id"].Value;
-            quests.Add(quest);
-            foreach (var (key, pair) in entries ?? [])
-            {
-                if (Why(key, pair) is { } why)
+                if (FileName().Match(name) is not { Success: true } match)
                 {
-                    problems.Add($"quests/{name}: {key}: {why}");
-                    if (pair is null || string.IsNullOrWhiteSpace(pair.Pt) || string.IsNullOrWhiteSpace(pair.En)) continue;
+                    problems.Add($"{folder}/{name}: the name is <quest id>.json");
+                    continue;
                 }
 
-                var id = $"quest.{quest}.{key}";
-                var text = new Text(id, pair!.Pt, pair.En);
-                if (text.Problem is { } problem) problems.Add($"quests/{name}: {key}: {problem}");
-                texts[(quest, key)] = text;
+                Dictionary<string, TextPair?>? entries;
+                try
+                {
+                    entries = JsonSerializer.Deserialize<Dictionary<string, TextPair?>>(content, Json);
+                }
+                catch (JsonException e)
+                {
+                    var line = e.LineNumber is { } n ? $" line {n + 1}" : "";
+                    throw new FatalLoadException($"{folder}/{name}{line}: {e.Message}"); // not a text: no start, strict or not
+                }
+
+                var quest = match.Groups["id"].Value;
+                quests.Add(quest);
+                foreach (var (key, pair) in entries ?? [])
+                {
+                    if (Why(key, pair) is { } why)
+                    {
+                        problems.Add($"{folder}/{name}: {key}: {why}");
+                        if (pair is null || string.IsNullOrWhiteSpace(pair.Pt) || string.IsNullOrWhiteSpace(pair.En)) continue;
+                    }
+
+                    var id = $"quest.{quest}.{key}";
+                    var text = new Text(id, pair!.Pt, pair.En);
+                    if (text.Problem is { } problem) problems.Add($"{folder}/{name}: {key}: {problem}");
+                    if (folder == "quests")
+                    {
+                        var (replaced, added) = changed.GetValueOrDefault(quest);
+                        changed[quest] = texts.ContainsKey((quest, key)) ? (replaced + 1, added) : (replaced, added + 1);
+                    }
+
+                    texts[(quest, key)] = text;
+                }
             }
         }
 
@@ -121,6 +142,8 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         _texts = texts;
         _quests = quests;
         if (texts.Count > 0) logger.LogInformation("{Count} quest texts", texts.Count);
+        foreach (var (quest, (replaced, added)) in changed.OrderBy(x => x.Key, StringComparer.Ordinal))
+            logger.LogInformation("Quest {Quest}: the realm replaces {Replaced} shipped texts and adds {Added}", quest, replaced, added);
     }
 
     /// <summary>The most characters the text of this key may have: what the key says it is</summary>
