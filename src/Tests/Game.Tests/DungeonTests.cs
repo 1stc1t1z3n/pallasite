@@ -505,6 +505,25 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void ADuelThatBeginsWhileTheQuestionIsOpen_StopsTheEntryAtTheSecondCheck()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        var (other, _) = NewPlayer();
+        (other.PositionX, other.PositionY) = (leader.PositionX, leader.PositionY);
+        Mine.TryEnter(leader, file).Should().BeTrue("the first check passes: the question is asked");
+        ask.Answer(0);
+
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(member, other); // a duel begins while the question was open
+        pvp.Request(other, member);
+        pvp.IsDueling(member).Should().BeTrue("the set-up is a duel");
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty("the second check, with the answers in, found the duel");
+    }
+
+    [Fact]
     public void AMemberWhoLeavesTheParty_StopsTheEntry()
     {
         var file = DungeonFile.Parse("cave.json", Good);
