@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Core.Utils;
@@ -11,6 +12,35 @@ public partial class PlayerEntity
 {
     /// <summary>Bit per <see cref="QuestEventKind"/>: some quest of this player listens to it. 0 while none does, and then raising costs this one test</summary>
     internal int QuestListens { get; set; }
+
+    /// <summary>Some quest of this player has a quest drop (QM-05): when none has, a death costs this one test</summary>
+    internal bool HasQuestDrops { get; set; }
+
+    /// <summary>
+    /// QM-05: what the monster that this player owns the kill of drops because of his quests: for each drop of a quest that is active, one roll,
+    /// unless he already holds the most he needs. The caller adds them to the ground, owned by him
+    /// </summary>
+    internal List<ItemInstance>? RollQuestDrops(MonsterEntity monster)
+    {
+        if (!HasQuestDrops || monster.CalledOrEmpty) return null;
+        List<ItemInstance>? found = null;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            foreach (var drop in q.Drops)
+            {
+                if (drop.Monster != monster.Proto.Id || (drop.Condition is not null && !drop.Condition())) continue;
+                var held = 0;
+                foreach (var item in Inventory.Items) if (item.ItemId == drop.Item) held += item.Count;
+#pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
+                if (held >= drop.Max || monster.Random.NextDouble() * 100 >= drop.Percent) continue;
+#pragma warning restore CA5394
+                (found ??= []).Add(new ItemInstance { ItemId = drop.Item, Count = 1 });
+            }
+        }
+
+        return found;
+    }
 
     internal void RaiseQuestEvent(in QuestEventArgs e)
     {
@@ -44,7 +74,7 @@ public partial class PlayerEntity
     /// <summary>
     /// A kill of this player: the kill event for him and for each member of his party on this map, alive and within
     /// <see cref="PartyExperience.Range"/> of the victim, whether they took part or not. Nothing is allocated:
-    /// a player alone with no listening quest costs one bit test; in a party each member costs one lookup of the player before his own bit is read.
+    /// a player alone with no listening quest costs one bit test; in a party the members are read from the player's own list (no lookup, no lock).
     /// </summary>
     internal void RaiseKillToQuests(Entity victim)
     {
@@ -56,15 +86,16 @@ public partial class PlayerEntity
         }
 
         QuestEventArgs? args = null; // made when somebody listens: the monster's rules are not asked for nothing
-        for (var i = 0; i < members.Count; i++) // no foreach: its enumerator allocates
+        var mates = MatesOf(members);
+        for (var i = 0; i < mates.Length; i++) // no foreach: its enumerator allocates
         {
-            if (members[i].Id == Player.Id)
+            if (ReferenceEquals(mates[i], this))
             {
                 if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent((args ??= KillArgs(victim)));
                 continue;
             }
 
-            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map ||
+            if (mates[i] is not { LeftTheGame: false } other || other.Dead || other.Map != Map ||
                 (other.QuestListens & (1 << (int)QuestEventKind.Kill)) == 0) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY) >= PartyExperience.Range) continue;
             other.RaiseQuestEvent((args ??= KillArgs(victim)));

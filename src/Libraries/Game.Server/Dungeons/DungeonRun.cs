@@ -159,6 +159,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     public void Acted() => _acted = true;
 
+    /// <summary>The file's word on the loss of experience at a death (null: the normal rule)</summary>
+    public int? DeathLossPercent => File.DeathLossPercent;
+
     /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()
     {

@@ -286,6 +286,8 @@ and a character carried by strong friends would level in 4 or 5 kills instead of
 
 ### 2.5 Losing experience on death
 
+**Status: built** (`Game:Death`, `PlayerEntity.SettleDeathLoss`; the item that halves the loss is not built).
+
 **In the original:** when a monster kills the player there is one chance in three of losing a share of the experience the
 next level needs. The wiki says 3 %; in the reference server it goes down with the level, from 5 % to 1 %. The cap is
 800,000. Nothing is lost below level 10, when another player kills, or when reviving in the city.

@@ -531,6 +531,45 @@ public class ArenaQueueTests
     }
 
     [Fact]
+    public void TheSameTwoAccounts_DoNotMeetAgainWithinTenMinutes_WhateverTheirCharacters_IfThereIsAnybodyElse()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
+        _matches.Started.Should().ContainSingle();
+
+        _people.Add(3);
+        _people.SameAccount(1, 3);
+        _people.Add(4);
+        _people.SameAccount(2, 4);
+        _people.Add(5);
+        Enter(3, 1000);
+        Enter(4, 1000); // the closest, but the same two accounts as the match a moment ago
+        Enter(5, 1100);
+        _queue.Tick();
+
+        _people.Heard(5, ArenaTexts.Called).Should().BeTrue("the stranger is chosen");
+        _people.Heard(4, ArenaTexts.Called).Should().BeFalse();
+    }
+
+    [Fact]
+    public void ABrokenQueue_IsClosedForGood_EverybodyInItIsTold_AndNobodyEnters()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        Enter(1);
+        _queue.Halt();
+
+        _people.Heard(1, ArenaTexts.Halted).Should().BeTrue();
+        _queue.Waiting.Should().Be(0);
+        _queue.Check(2, 1).Should().Be(new ArenaRefusal(ArenaTexts.Halted));
+    }
+
+    [Fact]
     public void WhoLeftBeforeTheFirstRound_CannotQueueForTheWait_AndTheTextSaysWhy_AndTheOtherIsAtTheHead()
     {
         _people.Add(1);

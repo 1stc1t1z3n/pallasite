@@ -95,7 +95,9 @@ internal class SerializeGenerator
         };
 
 
-        if (!field.IsArray)
+        // a nested class has moved the offset itself, field by field (GenerateLineForMisc): adding its size again wrote what came after it
+        // (the sequence byte of a sequence packet) too far, past the end of the buffer
+        if (!field.IsArray && !field.IsCustom)
         {
             offset += field.ElementSize;
         }

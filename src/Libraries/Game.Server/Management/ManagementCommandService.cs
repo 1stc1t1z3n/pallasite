@@ -356,7 +356,8 @@ public sealed partial class ManagementCommandService : BackgroundService
     private async Task<bool> ShowNoticeAsync(SendNoticeCommand notice, ManagementRequest request, CancellationToken token)
     {
         if (request.Channel is { } channel && channel != _channel) return false; // for another channel: not shown here
-        var chat = _scopes.CreateScope().ServiceProvider.GetRequiredService<IChatManager>();
+        using var scope = _scopes.CreateScope(); // the chat manager is a singleton: the scope only resolves it, and is not left open
+        var chat = scope.ServiceProvider.GetRequiredService<IChatManager>();
         _ = token;
         await _tick.RunAsync(() => _ = chat.NoticeAsync(notice.Text)); // it only sends packets: it is done when it returns
         return true;
@@ -380,7 +381,8 @@ public sealed partial class ManagementCommandService : BackgroundService
                 (request.Channel is { } c && c != _channel) || !_noticesSeen.TryAdd(request.Id, now))
                 return false;
             foreach (var old in _noticesSeen.Where(x => x.Value < now.AddMinutes(-10)).Select(x => x.Key)) _noticesSeen.TryRemove(old, out _);
-            var chat = _scopes.CreateScope().ServiceProvider.GetRequiredService<IChatManager>();
+            using var scope = _scopes.CreateScope(); // singleton, as above
+            var chat = scope.ServiceProvider.GetRequiredService<IChatManager>();
             _ = _tick.RunAsync(() => _ = chat.NoticeAsync(notice.Text));
             return true;
         }

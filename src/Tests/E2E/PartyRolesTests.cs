@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -75,10 +76,16 @@ public sealed class PartyRolesTests(TestServer server) : IClassFixture<TestServe
             ((PlayerEntity)lead).PositionY = attacker.PositionY;
         });
         attacker.PartyBonus.Should().Be(35);
+        // the bonus is in every hit, so in the attack the window shows: the points go out when it comes and when it goes
+        var withBonus = attacker.GetPoint(EPoint.MIN_ATTACK_DAMAGE);
+        await one.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.MIN_ATTACK_DAMAGE] == withBonus, Timeout, ct);
         plain.PartyBonus.Should().Be(0, "no role");
         ((PlayerEntity)lead).PartyBonus.Should().Be(0, "the leader has none");
         await server.OnTheTickAsync(() => ((PlayerEntity)lead).PositionX = attacker.PositionX + 5_000);
         attacker.PartyBonus.Should().Be(0, "at exactly 5,000 it does not count");
+        var without = attacker.GetPoint(EPoint.MIN_ATTACK_DAMAGE);
+        without.Should().Be(withBonus - 35);
+        await one.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.MIN_ATTACK_DAMAGE] == without, Timeout, ct);
 
         // taking the role away does nothing to a member who has none, and clears the one who has it
         await server.OnTheTickAsync(() => ((PlayerEntity)lead).PositionX = attacker.PositionX);

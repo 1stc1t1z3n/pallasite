@@ -119,14 +119,14 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
     }
 
-    /// <summary>Test hook: the thread that starts each sanctions call</summary>
-    internal static Action? SanctionsProbe { get; set; }
+    /// <summary>Test hook of this service: called on the thread that starts each sanctions call</summary>
+    internal Action? SanctionsProbe { get; set; }
 
     /// <summary>
     /// The call runs on the pool with a scope of its own that lives until the call ends, also when the caller gave up waiting
     /// (the caller's scope may be disposed by then).
     /// </summary>
-    private static Task<IReadOnlyList<Guid>> AskSanctionsAsync(Func<IServiceScope> scopes, IReadOnlyCollection<Guid> ask) => Task.Run(async () =>
+    private Task<IReadOnlyList<Guid>> AskSanctionsAsync(Func<IServiceScope> scopes, IReadOnlyCollection<Guid> ask) => Task.Run(async () =>
     {
         SanctionsProbe?.Invoke();
         using var own = scopes();
@@ -387,7 +387,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         try
         {
             // the claim: one conditional update. Nothing is changed before its answer.
-            var listing = await repo.TryHoldAsync(number, holder, MarketHoldKind.Withdraw, account, o.HoldSeconds);
+            var (busy, listing) = await HoldAsync(p, repo, number, holder, MarketHoldKind.Withdraw, account, o.HoldSeconds);
+            if (busy) return;
             if (listing is null)
             {
                 Say(p, Texts.Market.NotYours);
@@ -800,7 +801,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
             // the claim first: nothing is changed before its answer
             var started = time.GetTimestamp();
-            var listing = await repo.TryHoldAsync(number, holder, MarketHoldKind.Buy, account, o.HoldSeconds, price);
+            var (busy, listing) = await HoldAsync(p, repo, number, holder, MarketHoldKind.Buy, account, o.HoldSeconds, price);
+            if (busy) return;
             held = listing is not null;
             if (listing is null)
             {
@@ -908,6 +910,25 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             p.MarketBusy = false;
             if (held && !bought) await CountHoldWithoutPurchaseAsync(p, account); // five in an hour and the account rests
             if (!done) await ReleaseAsync(repo, number, holder);
+        }
+    }
+
+    /// <summary>
+    /// The claim of a listing. The repository tries it again when the database rolls it back (a deadlock, a lock that ran out); if it still fails
+    /// for that reason, nothing was changed and the player reads "later": never a charge, never a silent nothing.
+    /// </summary>
+    private async Task<(bool Busy, MarketListing? Listing)> HoldAsync(PlayerEntity p, IMarketRepository repo, uint number, Guid holder,
+        MarketHoldKind kind, Guid account, int holdSeconds, long price = 0)
+    {
+        try
+        {
+            return (false, await repo.TryHoldAsync(number, holder, kind, account, holdSeconds, price));
+        }
+        catch (Exception e) when (TransientFailures.IsTransient(e))
+        {
+            logger.LogWarning(e, "The claim of market listing {Number} was refused by the database after several attempts", number);
+            Say(p, Texts.Market.Later);
+            return (true, null);
         }
     }
 
@@ -1485,7 +1506,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var done = false;
         try
         {
-            var listing = await repo.TryHoldAsync(number, holder, MarketHoldKind.Collect, account, o.HoldSeconds);
+            var (busy, listing) = await HoldAsync(p, repo, number, holder, MarketHoldKind.Collect, account, o.HoldSeconds);
+            if (busy) return false;
             if (listing is null) return true; // another character of the account was first: nothing here for this one
 
             var item = listing.ToItem();
