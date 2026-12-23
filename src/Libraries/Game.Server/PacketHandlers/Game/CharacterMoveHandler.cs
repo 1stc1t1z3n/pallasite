@@ -6,6 +6,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
+using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
@@ -65,6 +66,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             logger.LogDebug("Received movement packet with type {MovementType}", ctx.Packet.MovementType);
         }
 
+        var loops = ctx.Packet.Argument;
         if (ctx.Packet.MovementType == CharacterMovementType.MOVE)
         {
             ctx.Connection.Player.Rotation = ctx.Packet.Rotation * 5;
@@ -80,13 +82,24 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             else if (ctx.Packet.MovementType.HasAnyFlags(CharacterMovementType.SKILL_FLAG))
             {
                 var rawMotion = (byte)ctx.Packet.MovementType & MASK_SKILL_MOTION;
-                var motion = (ESkill)rawMotion;
-
-                if (!ctx.Connection.Player.IsUsableSkillMotion(motion))
+                if (ctx.Connection.Player is PlayerEntity caster)
                 {
-                    logger.LogError("Player is not allowed to use skill motion {SkillMotion}", motion);
-                    TickPacketHandlers.Close(ctx.Connection);
-                    return;
+                    var verdict = caster.CheckSkillMotion(rawMotion, ctx.Packet.Argument, out loops);
+                    if (verdict == MotionVerdict.Drop) return;
+                    if (verdict == MotionVerdict.Refuse)
+                    {
+                        var count = ++caster.MotionsRefused;
+                        if (count == 1 || count % 50 == 0) // a hostile client sends many: the line is the first and every 50th
+                            logger.LogWarning("Skill motion {SkillMotion} dropped for {Player} ({Count} so far): not one this player can announce", rawMotion, caster.Name, count);
+                        return;
+                    }
+
+                    if (verdict == MotionVerdict.Close)
+                    {
+                        logger.LogError("Skill motion {SkillMotion} is outside what a client sends", rawMotion);
+                        TickPacketHandlers.Close(ctx.Connection);
+                        return;
+                    }
                 }
 
                 // todo: cancel mining if actually mining
@@ -101,7 +114,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
         var movement = new CharacterMoveOut
         {
             MovementType = ctx.Packet.MovementType,
-            Argument = ctx.Packet.Argument,
+            Argument = loops,
             Rotation = ctx.Packet.Rotation,
             Vid = ctx.Connection.Player.Vid,
             PositionX = ctx.Packet.PositionX,

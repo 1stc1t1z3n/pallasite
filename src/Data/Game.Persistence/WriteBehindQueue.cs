@@ -459,6 +459,25 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
     }
 
     /// <summary>
+    /// Adds <paramref name="delta"/> to a flag of the server (QM-09), in the database: the write is one update that adds, so the
+    /// sum of the additions is what is saved, however they are batched, and another core that adds meanwhile loses nothing. A
+    /// later <see cref="SetFlag"/> of the same batch replaces what was added before it. No I/O: safe in the tick, and inside
+    /// <see cref="BeginUnit"/> it joins the unit.
+    /// </summary>
+    public void AddFlag(string name, long delta)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        Enqueue(new Op(default, null, null, null, null, new FlagOp(name, delta, false)));
+    }
+
+    /// <summary>Sets a flag of the server to <paramref name="value"/> (a GM's command). Same rules as <see cref="AddFlag"/></summary>
+    public void SetFlag(string name, long value)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        Enqueue(new Op(default, null, null, null, null, new FlagOp(name, value, true)));
+    }
+
+    /// <summary>
     /// Puts the item in the storage of the account (S2-60): inserts or updates its row there, at <paramref name="position"/>.
     /// Meant for a write unit (<see cref="BeginUnit"/>): the move of an item between the bag and the storage is the delete
     /// of one row and the save of the other, in one transaction. Never skipped: a unit of a dead-lettered character is
@@ -1347,6 +1366,19 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
                 await WriteQuestsAsync(db, _changes.Quests, token);
             }
 
+            foreach (var flag in _changes.Flags.Values)
+            {
+                var rows = flag.Set
+                    ? await db.GameFlags.Where(x => x.Name == flag.Name).ExecuteUpdateAsync(x => x.SetProperty(p => p.Value, flag.Value), token)
+                    : await db.GameFlags.Where(x => x.Name == flag.Name).ExecuteUpdateAsync(x => x.SetProperty(p => p.Value, p => p.Value + flag.Value), token);
+                if (rows == 0)
+                {
+#pragma warning disable VSTHRD103 // use async overload - no because efcore
+                    db.GameFlags.Add(new GameFlag { Name = flag.Name, Value = flag.Value });
+#pragma warning restore VSTHRD103
+                }
+            }
+
             if (_changes.StorageItems.Count > 0 || _changes.StorageSettings.Count > 0 || _changes.StorageTries.Count > 0)
             {
                 await WriteStorageAsync(db, _changes, token);
@@ -1661,6 +1693,9 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
 
     private sealed record SkillOp(Skill Skill, PlayerSession? Session);
 
+    /// <summary>A flag of the server: what to add to it, or (Set) its new value</summary>
+    private sealed record FlagOp(string Name, long Value, bool Set);
+
     /// <summary>The whole state of one quest of a player, replacing the saved one</summary>
     private sealed record QuestOp(uint PlayerId, QuestStateData Data, PlayerSession? Session);
 
@@ -1703,6 +1738,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly Dictionary<(uint, ESkill), Skill> Skills = new();
         public readonly Dictionary<uint, QuickSlotsOp> QuickSlots = new();
         public readonly Dictionary<(uint, string), QuestOp> Quests = new();
+        public readonly Dictionary<string, FlagOp> Flags = new();
         public readonly Dictionary<Guid, StorageItemOp> StorageItems = new();
         public readonly Dictionary<Guid, StorageSettingsOp> StorageSettings = new();
         public readonly List<StorageTryOp> StorageTries = new();
@@ -1712,7 +1748,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
         public readonly HashSet<(uint, long)> Sessions = new(); // who wrote the changes
 
         public bool IsEmpty => Items.Count == 0 && Players.Count == 0 && Affects.Count == 0 && Skills.Count == 0 &&
-                               QuickSlots.Count == 0 && Quests.Count == 0 && StorageItems.Count == 0 &&
+                               QuickSlots.Count == 0 && Quests.Count == 0 && Flags.Count == 0 && StorageItems.Count == 0 &&
                                StorageSettings.Count == 0 && StorageTries.Count == 0 && MarketSeq.Count == 0 && Foundings.Count == 0;
 
         public void Deconstruct(out Dictionary<Guid, ItemOp> items, out Dictionary<uint, PlayerData> players,
@@ -1730,6 +1766,7 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             Skills.Clear();
             QuickSlots.Clear();
             Quests.Clear();
+            Flags.Clear();
             StorageItems.Clear();
             StorageSettings.Clear();
             StorageTries.Clear();
@@ -1762,6 +1799,13 @@ public sealed partial class WriteBehindQueue : IHostedService, IDisposable
             {
                 Sessions.Add(KeyOf(quest.Session, quest.PlayerId));
                 Quests[(quest.PlayerId, quest.Data.QuestId)] = quest;
+            }
+            else if (op.Row is FlagOp flag)
+            {
+                // no character wrote it: nothing to check against a session
+                Flags[flag.Name] = Flags.TryGetValue(flag.Name, out var before) && !flag.Set
+                    ? before with { Value = before.Value + flag.Value }
+                    : flag;
             }
             else if (op.Row is StorageItemOp storage)
             {

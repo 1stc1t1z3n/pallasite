@@ -1960,6 +1960,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var distance = DistanceTo(target);
         // a skill with no range of its own reaches as far as the player sees
         var reach = skill.TargetRange > 0 ? skill.TargetRange + 49L : VIEW_DISTANCE; // the original refuses from TargetRange + 50 on
+        // a bow skill reaches as far as the plain arrow does beyond its own range: the bow's bonus of distance, 100 units for each point
+        if (skill.TargetRange > 0 && PlayerSkills.UsesArrow(skill.Id)) reach += GetBonus(EApplyType.BOW_DISTANCE) * 100L;
         if (distance <= reach) return true;
 
         OutOfReach(target, distance, reach);
@@ -3764,6 +3766,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
     internal WriteBehindQueue? WriteBehind => _writeBehind;
 
+    /// <summary>The flags of the server (QM-09), null in a test without them</summary>
+    internal ServerFlags? ServerFlags => _scope.ServiceProvider.GetService<ServerFlags>();
+
     /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
     internal IRedisStore? SharedCache => _cacheManager.Shared;
 
@@ -4180,10 +4185,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return 0; // todo: implement premium system
     }
 
-    public bool IsUsableSkillMotion(ESkill motion)
+    /// <summary>The move packets of a cast dropped because the motion is not one this player can announce</summary>
+    internal int MotionsRefused { get; set; }
+
+    public bool IsUsableSkillMotion(ESkill motion) => CheckSkillMotion((int)motion, 0, out _) == MotionVerdict.Ok;
+
+    /// <summary>
+    /// The move packet of a cast (the motion number is the skill's own plus 25 for each grade; 101 to 106 are the guild's, 121 to 123 the
+    /// horse's): a class motion is refused in the saddle, a horse motion on foot, and a class motion must belong to a skill the player has, at a
+    /// grade he has reached (<see cref="PlayerSkills.CheckMotion"/>). <paramref name="argument"/> comes back with the loops cut to what the skill gives.
+    /// </summary>
+    internal MotionVerdict CheckSkillMotion(int motion, byte argument, out byte checkedArgument)
     {
-        // todo: check if riding, mining or fishing
-        return true;
+        checkedArgument = argument;
+        if (motion is < 1 or > 127) return MotionVerdict.Close;
+        var horse = motion is >= 121 and <= 123;
+        if (MountVnum != 0 ? motion < SkillMotions.FirstSharedMotion : horse) return MotionVerdict.Refuse; // no foot skill in the saddle, no riding motion on foot
+        return Skills is PlayerSkills skills ? skills.CheckMotion(motion, ref checkedArgument) : MotionVerdict.Ok;
     }
 
     public bool HasUniqueGroupItemEquipped(uint itemProtoId)
