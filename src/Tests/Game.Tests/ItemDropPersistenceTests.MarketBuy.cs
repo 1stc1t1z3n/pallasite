@@ -125,6 +125,38 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task Buy_WhenTheDatabaseRefusesTheClaimTwice_TriesAgain_AndBuys()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _contexts.RefuseHolds = 2;
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        _contexts.Refused.Should().Be(2);
+        (await ListingsAsync()).Should().BeEmpty();
+        buyer.Player.Gold.Should().Be(4_000_000);
+    }
+
+    [Fact]
+    public async Task Buy_WhenTheDatabaseKeepsRefusingTheClaim_ChargesNothing_AndLeavesTheListingOpen()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _contexts.RefuseHolds = 100;
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        _contexts.Refused.Should().Be(8, "the claim: the first try and three more; and the same for the release that follows");
+        _contexts.RefuseHolds = 0;
+        (await ListingsAsync()).Single().State.Should().Be(MarketState.Open);
+        buyer.Player.Gold.Should().Be(5_000_000);
+        buyer.Inventory.Items.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Buy_InTheFirstMinute_IsRefused()
     {
         await MarketSceneAsync();

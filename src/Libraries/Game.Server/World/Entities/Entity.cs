@@ -407,14 +407,24 @@ public abstract partial class Entity : IEntity
     /// <summary>The flat damage the party's attacker role adds to a physical hit (docs/design/game-loop-and-balance.md 4.5); players override it</summary>
     protected virtual int PartyAttackBonus() => 0;
 
+    /// <summary>
+    /// The part of a hit that comes before the victim: the attack grade and twice the weapon's roll, the hit rate (truncated toward zero, BAL-13), then once
+    /// the level, the weapon's bonus and the party's attacker bonus, then the percentages of the attacker. A melee hit, an arrow and the attack
+    /// the character window shows (at a rate of 1 and the lowest and the highest roll) are all this one function, so they cannot drift apart
+    /// </summary>
+    internal int AttackBeforeVictim(int weaponRoll, double attackRating)
+    {
+        var damage = weaponRoll * 2;
+        var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
+        attack = (int)(attack * attackRating);
+        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus();
+        return (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
+    }
+
     private int MeleeAttackValue(IEntity victim, bool ignoreTargetRating = false)
     {
         var attackRating = AttackRating(victim, ignoreTargetRating);
-        var damage = Random.Next(GetMinDamage(), GetMaxDamage() + 1) * 2;
-        var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
-        attack = (int)(attack * attackRating); // BAL-13: truncated toward zero, as the original
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
-        attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
+        var attack = AttackBeforeVictim(Random.Next(GetMinDamage(), GetMaxDamage() + 1), attackRating);
         attack = CalculateAttackBonus(victim, attack);
         if (this is MonsterEntity monster) attack = (int)(attack * monster.Proto.DamageMultiply);
         return attack;
@@ -458,11 +468,7 @@ public abstract partial class Entity : IEntity
         var minDamage = GetMinDamage();
         var maxDamage = GetMaxDamage();
 
-        var damage = Random.Next(minDamage, maxDamage + 1) * 2;
-        var attack = (int)(GetPoint(EPoint.ATTACK_GRADE) + damage - GetPoint(EPoint.LEVEL) * 2);
-        attack = (int)(attack * attackRating); // BAL-13: truncated toward zero
-        attack += (int)GetPoint(EPoint.LEVEL) * 2 + GetBonusDamage() * 2 + PartyAttackBonus(); // BAL-13: once, after the hit rate, before the percentages
-        attack = (int)(attack * (100 + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
+        var attack = AttackBeforeVictim(Random.Next(minDamage, maxDamage + 1), attackRating);
         attack = CalculateAttackBonus(victim, attack);
 
         var defence = (int)(victim.GetPoint(EPoint.DEFENCE_GRADE) * (100 + victim.GetPoint(EPoint.DEFENCE_BONUS)) /
@@ -472,7 +478,7 @@ public abstract partial class Entity : IEntity
             attack = (int)(attack * thisMonster.Proto.DamageMultiply);
         }
 
-        damage = Math.Max(0, attack - defence);
+        var damage = Math.Max(0, attack - defence);
         if (damage < 3)
         {
             damage = Random.Next(1, 6);
@@ -756,7 +762,12 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
-        (attacker as PlayerEntity)?.NoteFight();
+        if (attacker is PlayerEntity striker)
+        {
+            striker.NoteFight();
+            striker.EndReviveProtection(); // his own hit, also one that was blocked
+        }
+
         (this as PlayerEntity)?.NoteFight();
         if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
         {

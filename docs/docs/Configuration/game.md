@@ -46,7 +46,7 @@ Section: `Game:Skills`
 |---|---|---|---|---|---|
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
-|`SkillBookNeededExperience`|`int`|`50400`|`false`|`50400`|Consumed player experience when using a skill book|
+|`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
 |`SoulStoneId`|`int`|`50513`|`false`|`50513`|Identifier for the soul stone item|
@@ -91,6 +91,18 @@ Section: `Game:Rates`
 |`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
 |`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
 
+### Death
+
+Section: `Game:Death`. The experience a death by a monster takes when the character restarts on the spot (design: `docs/design/game-loop-and-balance.md`, 2.5). Never taken: in the city, by a player, in a duel, a guild war or a match, below `MinLevel`, at the top level. The effect 511 (the item that gives it is used from the bag) spares one loss and is used up only then. Leaving the game dead counts as restarting on the spot.
+
+|Key|Type|Default|Required|Example|Description|
+|-|-|-|-|-|-|
+|`Enabled`|`bool`|`true`|`false`|`true`|False: a death never takes experience|
+|`OneIn`|`int`|`3`|`false`|`3`|One death in this many takes experience. 1 to 1000|
+|`SharePercent`|`int`|`3`|`false`|`3`|The share of the experience the next level needs that is lost. 0 to 100|
+|`MinLevel`|`int`|`10`|`false`|`10`|Nothing is lost below this level. 1 to 250|
+|`CapBase`|`long`|`800000`|`false`|`800000`|The most one death takes, times the experience rate of the level (`Game:Rates:Exp`, 100 = x1). The level never goes down and the experience of the level goes to 0 at most|
+
 ### Sash
 
 Section: `Game:Sash`
@@ -106,6 +118,17 @@ Section: `Game:Drops`
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`OwnershipSeconds`|`int`|`30`|`false`|`10`|Seconds only the killer (or a member of the killer's party, for the killer) can pick up a monster item drop. The original uses 10, raised to 30 in its Europe locales; 30 is this project's choice; `0` = no ownership (negative values count as `0`). Ground items disappear after 5 minutes (gold dropped by a player after 150 s)|
+
+### PvP modes
+
+Section: `Game:Pvp` (`docs/design/pvp-modes.md`). Read at start.
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Modes`|`bool`|`false`|`false`|`true`|The classic PvP modes (`/pkmode`): peaceful, revenge, free and guild, the mark of an attacker and the protection of the low levels. The shipped game configuration turns it on. Off: in one kingdom only a duel or a war allows a hit, and every player is sent as peaceful|
+|`ProtectBelowLevel`|`int`|`30`|`false`|`30`|Below this level a player is protected (0 to 255): on a map of its own kingdom nobody hits it and it hits nobody, a duel apart; it cannot choose a mode|
+|`MarkSeconds`|`int`|`30`|`false`|`30`|How long the mark of an attacker lasts from the hit that set it (1 to 3600); a hit while marked does not renew it|
+|`HomeMaps`|`map`|the villages and the maps beside them of the three kingdoms|`false`|`{"metin2_map_a1":"SHINSOO"}`|The kingdom each map belongs to; a map not listed is neutral. A map this server does not load is a warning at start|
 
 ### Battle
 
@@ -269,6 +292,21 @@ Section: `Game:Dungeons`
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 
+### NewCharacter
+
+What a character is given when it is created. It is written in the same transaction as the character: either both exist or neither does.
+
+|Key|Type|Default|Notes|
+|---|---|---|---|
+|`Enabled`|`bool`|`false`|`false`: a new character starts with nothing. The `appsettings.json` of the game server and of `Single` turn it on with the classic kit|
+|`Gold`|`uint`|`0`|yang at the start, up to 2000000000. Yang can be traded, so it is the one thing an alternative account can hand to a main one: keep it small|
+|`StatusPoints`, `SkillPoints`|`byte`|`0`|points to spend at level 1|
+|`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed, or has an empty list, gets nothing. At most 20 items a class. The configuration merges lists by index across files, so a realm that overrides a class in a second file must write the whole list of that class|
+
+The shipped kit is the first weapon and the first body armour of each class, worn (the shaman's is the fan). A vnum that the item table does not have is skipped and logged when the character is made. A worn item has to fit its place by the rules of the game (the place, level 1 and the stats of the class); if not it goes into the bag with a line in the log, and a count above 1 on an item that does not stack is written as 1, also with a line. The character list shows the worn armour from the start. The level 1 stats are the class's own and do not change.
+
+Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or turn `Enabled` off.
+
 ### Respawn
 
 Section: `Game:Respawn` (`docs/design/dynamic-respawn.md`)
@@ -305,6 +343,16 @@ Section: `Game:Guild`
 |`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
 |`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
 |`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
+
+### Quests
+
+Section: `Game:Quests`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Quests:StrictTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
+|`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
+|`Game:Quests:SameMonster`|`map of uint to uint`|`{}`|`false`|`{ "171": 101 }`|Monsters that look the same: the key is the second kind, the value the first. For every quest a kill of either counts as the first kind, and either drops what a quest drops. A quest names the first kind only. The eight pairs of the first quests (171 to 101, 172 to 102, 173 to 103, 174 to 104, 175 to 105, 176 to 106, 177 to 107, 179 to 109) ship in the appsettings of `Game` and `Single`; with nothing configured no id changes. The server does not start with a monster paired with itself, or with a chain (the first kind of one pair as the second kind of another)|
 
 ## Features
 

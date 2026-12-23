@@ -21,6 +21,16 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
+
+- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
+
+## A quest names the button of its NPC event in the player's language
+
+`Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
+several things to offer the button shows the `label` in the language the player has at the click, and the `name` when there is none. A quest that
+registered an event compiles as before; a quest compiled against the old signature has to be recompiled.
+
 ## An array of arguments is the arguments: `Text` and `SendText`
 
 - `Text.Format(Language, object?[])`, `Text.Line(object?[])` and `SendText(Text, object?[])` were added. An array passed to a text now fills its placeholders one by one; before, it was taken as one argument and printed as "System.Object[]". A plugin that wants the array printed as one value passes it as `(object)array`. Source compatible; recompile to pick up the new overloads.

@@ -44,9 +44,12 @@ public class DbPlayerRepository : IDbPlayerRepository
 #pragma warning restore CA1862
     }
 
-    public async Task CreateAsync(PlayerData player)
+    public Task CreateAsync(PlayerData player) => CreateAsync(player, []);
+
+    public async Task CreateAsync(PlayerData player, IReadOnlyList<StartingItem> items)
     {
         ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(items);
         var entity = new Player
         {
             Id = player.Id,
@@ -93,6 +96,17 @@ public class DbPlayerRepository : IDbPlayerRepository
             UpdatedAt = DateTime.UtcNow
         };
         _db.Add(entity);
+        var now = DateTime.UtcNow;
+        foreach (var item in items)
+        {
+            // the player's key is known once the row is written: the navigation fills the foreign key in the same SaveChanges
+            _db.Add(new Item
+            {
+                Id = Guid.NewGuid(), PlayerId = 0, Player = entity, ItemId = item.ItemId, Window = item.Window, Position = item.Position,
+                Count = item.Count, CreatedAt = now, UpdatedAt = now
+            });
+        }
+
         try
         {
             await _db.SaveChangesAsync();
@@ -101,6 +115,7 @@ public class DbPlayerRepository : IDbPlayerRepository
         {
             // another create took the name (in any case) after the name check: the index refused this one
             _db.Entry(entity).State = EntityState.Detached;
+            foreach (var started in _db.ChangeTracker.Entries<Item>().ToList()) started.State = EntityState.Detached;
             throw new NameInUseException($"The name {player.Name} is in use", e);
         }
 

@@ -84,7 +84,8 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     private readonly List<Entry> _queue = [];
     private readonly List<Call> _calls = [];
     private readonly Dictionary<Guid, (TimeSpan Until, Text Why)> _refusedUntil = []; // by account, and the text that says why
-    private readonly Dictionary<(uint, uint), TimeSpan> _recent = [];
+    private readonly Dictionary<(Guid, Guid), TimeSpan> _recent = []; // by pair of accounts: another character of the same two accounts is the same pair
+    private bool _halted;
 
     /// <summary>Where the matches are, from the options; null when no map is given</summary>
     private ArenaSite? Site => options.Map.Length == 0 ? null : _site ??= new ArenaSite(options.Map,
@@ -122,6 +123,7 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     public ArenaRefusal? Check(uint id, int size)
     {
         var now = Now;
+        if (_halted) return new ArenaRefusal(ArenaTexts.Halted);
         if (!schedule.IsOpen(time.GetUtcNow()))
             return new ArenaRefusal(ArenaTexts.Closed, schedule.NextOpening(time.GetUtcNow()) is { } next ? schedule.Local(next) : "-");
         if (people.Find(id) is not { } me) return new ArenaRefusal(Text.None);
@@ -234,7 +236,7 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
         }
 
         Prune(now);
-        if (open) Pair(now);
+        if (open && !_halted) Pair(now);
     }
 
     private bool Offline(Entry e)
@@ -262,7 +264,9 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
     }
 
     private readonly List<Guid> _scratchAccounts = [];
-    private readonly List<(uint, uint)> _scratchPairs = [];
+    private readonly List<(Guid, Guid)> _scratchPairs = [];
+
+    private static (Guid, Guid) PairOf(Guid x, Guid y) => x.CompareTo(y) <= 0 ? (x, y) : (y, x);
 
     // the waits and the pairs that met are forgotten when they have run out
     private void Prune(TimeSpan now)
@@ -344,11 +348,11 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
 
     private bool Recent(Entry a, Entry b, TimeSpan now)
     {
-        foreach (var x in a.Ids)
+        foreach (var x in a.Accounts)
         {
-            foreach (var y in b.Ids)
+            foreach (var y in b.Accounts)
             {
-                if (_recent.TryGetValue((Math.Min(x, y), Math.Max(x, y)), out var at) && now - at < RecentPairs) return true;
+                if (_recent.TryGetValue(PairOf(x, y), out var at) && now - at < RecentPairs) return true;
             }
         }
 
@@ -438,6 +442,15 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
         }
     }
 
+    /// <summary>The queue stops for good until the restart (matches that never end): everybody in it is told and leaves it</summary>
+    public void Halt()
+    {
+        _halted = true;
+        foreach (var entry in _queue) Tell(entry, ArenaTexts.Halted);
+        _queue.Clear();
+        _calls.Clear();
+    }
+
     private static ArenaSide Side(Entry e) => new(e.Ids, e.Accounts, e.Points, e.Range);
 
     /// <summary>The account cannot queue for <paramref name="minutes"/> (it left a match before the first round)</summary>
@@ -482,9 +495,9 @@ internal sealed class ArenaQueue(ArenaOptions options, ArenaSchedule schedule, I
 
         if (result.Started)
         {
-            foreach (var x in call.A.Ids)
+            foreach (var x in call.A.Accounts)
             {
-                foreach (var y in call.B.Ids) _recent[(Math.Min(x, y), Math.Max(x, y))] = now;
+                foreach (var y in call.B.Accounts) _recent[PairOf(x, y)] = now;
             }
 
             _queue.Remove(call.A);

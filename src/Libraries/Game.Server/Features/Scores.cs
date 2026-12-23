@@ -11,7 +11,7 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.Features;
 
 /// <summary>The numbers of one feature (AR-04): every statement has its id, which only the core gives</summary>
-internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger) : IScores
+internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger, ScoreWrites? writes = null) : IScores
 {
     private const int Tries = 3;
     private const int LoggedChanges = 16; // what a failure puts in the log: the rest is counted
@@ -19,7 +19,13 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
 
     private readonly ConcurrentDictionary<string, HashSet<Guid>> _banned = new(); // by list, of the last read that worked
 
-    public async Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default)
+    public Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default)
+    {
+        var write = AddCoreAsync(changes, token);
+        return writes is null ? write : writes.TrackAsync(write); // a stop of the server waits for it (ScoreWrites)
+    }
+
+    private async Task<bool> AddCoreAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(changes);
         foreach (var change in changes)
@@ -38,6 +44,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
         var committing = false;
         for (var attempt = 1; ; attempt++)
         {
+            committing = false; // a try that was refused for a transient reason at its commit did nothing
             try
             {
                 await Task.Run(() => AddOnceAsync(ordered, () => committing = true, token), token); // SQLite does its I/O on the thread that calls
@@ -46,8 +53,9 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
             {
                 // a row that somebody else inserted first ends here too: the next try finds it. A commit that failed is not tried
-                // again: the database may have done it, and the points would count twice
-                if (attempt < Tries && !committing)
+                // again: the database may have done it, and the points would count twice. Unless it refused for a transient reason (a deadlock, a busy
+                // database): that outcome is certain, nothing was written
+                if (attempt < Tries && (!committing || TransientFailures.IsTransient(e)))
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), token);
                     continue;
@@ -142,6 +150,6 @@ internal sealed class FeatureServices(string feature, IServiceProvider services)
         ((IKeyedServiceProvider)services).GetRequiredKeyedService(serviceType, serviceKey);
 
     public object? GetService(Type serviceType) => serviceType == typeof(IScores)
-        ? new Scores(feature, services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<ILogger<Scores>>())
+        ? new Scores(feature, services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<ILogger<Scores>>(), services.GetService<ScoreWrites>())
         : services.GetService(serviceType);
 }

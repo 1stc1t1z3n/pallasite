@@ -34,8 +34,8 @@ public class GuildManagerQuest : Quest
         var line = args.Length switch
         {
             0 => text.Format(language),
-            1 => text.Format(language, args[0]),
-            _ => text.Format(language, args[0], args[1]),
+            1 => text.Format(language, QuestTexts.Arg(args[0], language)),
+            _ => text.Format(language, QuestTexts.Arg(args[0], language), QuestTexts.Arg(args[1], language)),
         };
         foreach (var part in line.Split('\n')) Text(part);
     }

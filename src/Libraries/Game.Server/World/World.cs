@@ -167,6 +167,13 @@ public partial class World : IWorld
                 throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
         }
 
+        var pvp = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp;
+        foreach (var name in pvp is { Modes: true } ? pvp.HomeMaps.Keys : Enumerable.Empty<string>())
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Pvp:HomeMaps has {Map}, and this server has no map with that name", name);
+        }
+
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
         {
@@ -195,11 +202,12 @@ public partial class World : IWorld
                 shop.AddItem(item.Item, item.Amount); // the price of the stack, from the item data
             }
 
+            // a shop has no name of its own in the shop files: its button is the core's text, in the language of whoever clicks
             GameEventManager.RegisterNpcClickEvent(shop.Name, shopDef.Monster, (player, npcVid) =>
             {
                 shop.Open(player, npcVid);
                 return Task.CompletedTask;
-            });
+            }, label: string.IsNullOrWhiteSpace(shop.Name) ? Texts.Shops.ButtonName : null);
         }
     }
 

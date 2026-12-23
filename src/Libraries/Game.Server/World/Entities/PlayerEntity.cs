@@ -261,6 +261,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // S2-10: on the tick only (since #160 the chat and whisper handlers run there, one packet after the other)
     private readonly ChatOptions _chat;
     private readonly RatesOptions _rates;
+    private readonly QuestOptions _questOptions;
     private readonly int _sashCap;
     private readonly HorseOptions _horse;
     private readonly double _droppedChatScore;
@@ -356,9 +357,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The warp, from leaving the world until the Warp is sent or given up. Never fails</summary>
     internal Task? Warping { get; private set; }
 
-    /// <summary>The last packet handler of this player run on the tick (GameConnection.OnReceiveAsync)</summary>
-    internal Task? Handling { get; set; }
-
     /// <summary>
     /// The logout save committed the player. The quick slots are apart: when only they fail, the way out goes on
     /// </summary>
@@ -426,14 +424,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
+        _pvpOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp ?? new PvpOptions();
+        _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
+        _protectSeconds = Math.Max(0, restart.ProtectSeconds);
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
         Inventory = new Inventory(itemManager, _cacheManager, _itemRepository, player.Id,
             WindowType.INVENTORY, InventoryConstants.DEFAULT_INVENTORY_WIDTH,
             InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES);
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
         Player = player;
+        RefreshPvpMode();
         HorseRules.AtLogin(Player, _horse); // a horse left outside by a crash is at home, counted to the last save
         if (_writeBehind is not null)
         {
@@ -760,6 +762,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var guildManager = _scope.ServiceProvider.GetRequiredService<IGuildManager>();
         Guild = await guildManager.GetGuildForPlayerAsync(Player.Id);
         Player.GuildId = Guild?.Id;
+        RefreshPvpMode();
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
@@ -969,6 +972,65 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal void NoteHitDealt() => _lastHitDealtTick = Environment.TickCount64;
 
+    /// <summary>The affect that spares the loss of experience at a death (an item of the mall; the original's number 511, named in our words)</summary>
+    internal const uint NoDeathLossAffect = 511;
+
+    /// <summary>A monster killed this character and the experience it takes has not been settled yet: it is, when he restarts on the spot or leaves the game dead</summary>
+    private bool _lossDue;
+
+    /// <summary>
+    /// The experience a death by a monster takes (<c>Game:Death</c>, docs/design/game-loop-and-balance.md 2.5): once for each death that
+    /// asked for it, when he restarts on the spot. One death in <c>OneIn</c>; never below <c>MinLevel</c>, at the top level, by a player, in a duel,
+    /// a war or a match; the share of what the level needs, capped; the experience of the level goes to 0 at most. The effect that spares it is used
+    /// up only when there would have been a loss. A dungeon's file may keep a share of it, or none.
+    /// </summary>
+    internal void SettleDeathLoss(bool tell = true)
+    {
+        if (!_lossDue) return;
+        _lossDue = false;
+        var settings = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Death ?? new DeathOptions();
+        var level = (byte)GetPoint(EPoint.LEVEL);
+        var needed = _experienceManager.GetNeededExperience(level);
+        if (!settings.Enabled || level < settings.MinLevel) return;
+        // the highest level: no level to lose experience of, and no word either. Without a table (MaxLevel 0) no level is the last one
+        if (needed == 0 || (_experienceManager.MaxLevel > 0 && level >= _experienceManager.MaxLevel)) return;
+        var dungeon = Map is Map { Rules: { } rules } ? rules.DeathLossPercent : null;
+        var before = GetPoint(EPoint.EXPERIENCE);
+#pragma warning disable CA5394 // the draw of a loss is a game draw, as the rest of the combat
+        var lost = Random.Next(settings.OneIn) == 0 ? settings.Lost(needed, before, _rates.ExpRateFor(level), dungeon ?? 100) : 0;
+#pragma warning restore CA5394
+        if (lost == 0)
+        {
+            if (tell) this.SendText(Texts.Combat.DeathNothingLost);
+            return;
+        }
+
+        // the effect is used up only by a loss it spares
+        if (RemoveAffects(NoDeathLossAffect))
+        {
+            if (tell) this.SendText(Texts.Combat.DeathProtected);
+            return;
+        }
+
+        AddPoint(EPoint.EXPERIENCE, -(int)Math.Min(lost, int.MaxValue));
+        if (!tell) return;
+        this.SendPointChange(EPoint.EXPERIENCE, (long)GetPoint(EPoint.EXPERIENCE) - before);
+        this.SendText(Texts.Combat.DeathLost, lost);
+    }
+
+    /// <summary>
+    /// A duel with someone who is on this map and in sight: a duel kept open by two accounts, with the partner somewhere else, spares nothing
+    /// </summary>
+    private bool DuelsInSight()
+    {
+        foreach (var entity in NearbyEntities)
+        {
+            if (entity is PlayerEntity other && other != this && _pvp.InDuel(this, other)) return true;
+        }
+
+        return false;
+    }
+
     internal static readonly TimeSpan SafeZoneNoticeInterval = TimeSpan.FromSeconds(3);
     private TimeSpan? _lastSafeZoneNotice;
 
@@ -985,13 +1047,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         // every hit on a player ends here (melee, range, and later skills and area), so the duel check lives here
         // the zone first: a refused hit must not keep a duel alive
-        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this)))
+        // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
+        var marks = false;
+        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this, out marks)))
         {
             return -1;
         }
 
+        // the one place an accepted hit marks its attacker (CanAttack only answers)
+        if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
         var wasDead = Dead;
+        var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
         if (!wasDead && Dead && attacker is IPlayerEntity killer)
         {
@@ -1000,9 +1067,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             // a duel death scores nothing for a war; a war kill is no murder
             var duel = _pvp.Died(this, killer);
             var war = !duel && _pvp.WarKill(killer, this);
-            PunishMurder(killer, duel: duel || war);
+            // a marked victim's death costs nothing, as a duel's
+            PunishMurder(killer, duel: duel || war || wasMarked);
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
+        }
+        else if (!wasDead && Dead)
+        {
+            // a monster (or its poison or fire) killed him; a duel, a war or a match takes no experience even when a monster gives the last blow
+            _lossDue = !DuelsInSight() && !_pvp.InWar(this) && !_pvp.InMatch(this);
         }
 
         return dealt;
@@ -1013,7 +1086,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// duel, who has no negative alignment, costs 20000, unless the roll spares it (32 %, or 19 % for a killer
     /// with a negative alignment). In a party, the members near the killer (him included) share it.
     /// </summary>
-    // ponytail: no guild war, arena, three-way war nor killer mode yet; each of them makes a death no murder
+    // ponytail: no three-way war yet; it would make a death no murder too
     internal void PunishMurder(IPlayerEntity killer, bool duel)
     {
         if (!AlignmentRules.IsMurder(killer.Empire == Empire, duel, Alignment)) return;
@@ -1101,10 +1174,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         into[0] = this;
         var count = 1;
         var members = Party?.Members;
-        for (var i = 0; members is not null && i < members.Count && count < into.Length; i++) // no foreach: its enumerator allocates
+        var mates = members is null ? null : MatesOf(members);
+        for (var i = 0; mates is not null && i < mates.Length && count < into.Length; i++) // no foreach: its enumerator allocates
         {
-            if (members[i].Id == Player.Id) continue;
-            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
+            if (mates[i] is not { LeftTheGame: false } other || ReferenceEquals(other, this) || other.Dead || other.Map != Map) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
                 >= PartyExperience.Range) continue;
             if (!other.IsTakingPart)
@@ -1285,9 +1358,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         await Task.Yield(); // lets the caller end: it can be the handler waited for below
         // What a handler of this player began is saved with it. No other starts: GameConnection drops the packets.
         // A packet handler; a quest it started is not waited for
-#pragma warning disable VSTHRD003 // never throws here; its connection logs it
-        if (Handling is { } handling) await Task.WhenAny(handling);
-#pragma warning restore VSTHRD003
+        await WaitForHandlersAsync();
         Warping = LeaveAndWarpAsync(packet);
     }
 
@@ -2097,6 +2168,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
+        Unmark();
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
@@ -2162,6 +2234,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (version != Volatile.Read(ref _guildRefreshes)) return;
         Guild = found;
         Player.GuildId = Guild?.Id;
+        RefreshPvpMode();
         SendGuildInfo();
         this.SendCharacterUpdate();
     }
@@ -2170,6 +2243,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
+        InvalidateMates();
+    }
+
+    // The online entities of the members of the party, by the index of Party.Members (the own entry is this player; null: not online).
+    // Only the tick touches it. Dropped when the party changes (SetParty) and when a member logs in or out (PartyRules): the kill then reads
+    // the members without the lock of the world. An entry that has left the game is skipped at the read, never given anything.
+    private PlayerEntity?[]? _mates;
+
+    // The members list it was made from: PartyData.Members is a new list at every change, on any path, so another list means another party state
+    private IReadOnlyList<PartyMember>? _matesFor;
+
+    internal void InvalidateMates() => (_mates, _matesFor) = (null, null);
+
+    private PlayerEntity?[] MatesOf(IReadOnlyList<PartyMember> members)
+    {
+        _simulation?.AssertTick();
+        var mates = _mates;
+        if (mates is not null && ReferenceEquals(_matesFor, members)) return mates;
+        mates = new PlayerEntity?[members.Count];
+        for (var i = 0; i < mates.Length; i++)
+        {
+            mates[i] = members[i].Id == Player.Id ? this : _world.GetPlayerByPid(members[i].Id) as PlayerEntity;
+        }
+
+        _matesFor = members;
+        return _mates = mates;
     }
 
     public void Respawn(bool town)
@@ -2199,7 +2298,27 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         if (!town && Restart.Here is { } stand) Move(stand.X, stand.Y); // where its place says (the start of a floor), else where it died
+        if (!town) SettleDeathLoss();
         Revive(town);
+        if (!town && _protectSeconds > 0)
+        {
+            // up on the spot: the monsters there do not take him for a while (the client shows him faded)
+            AddAffect(ReviveInvisibleAffect, EApplyType.NONE, 0, (uint)EAffectFlags.REVIVE_INVISIBLE, _protectSeconds, 0, evenIfZero: true);
+        }
+    }
+
+    private readonly int _protectSeconds;
+
+    /// <summary>
+    /// Just restarted on the spot (<see cref="RestartOptions.ProtectSeconds"/>): no monster takes him as its target. Kept beside the affect, which
+    /// says it to the client, so a monster's look costs one read
+    /// </summary>
+    internal bool ReviveProtected { get; private set; }
+
+    /// <summary>His own hit or skill ends the protection of the restart; a step does not</summary>
+    internal void EndReviveProtection()
+    {
+        if (ReviveProtected) RemoveAffects(ReviveInvisibleAffect);
     }
 
     /// <summary>
@@ -2210,6 +2329,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void Revive(bool town)
     {
         if (!Dead) return;
+        _lossDue = false; // a revive that is not a restart on the spot (a new floor, the town) costs nothing
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
@@ -2226,8 +2346,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Dead = false;
         HpRecovery = SpRecovery = 0;
         PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
-
-        // todo spawn with invisible affect
 
         this.SendChatCommand("CloseRestartWindow");
         Connection.SetPhase(EPhase.GAME);
@@ -2350,6 +2468,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Player.GivenStatusPoints = shouldHavePoints;
     }
 
+    /// <summary>At the highest level of the experience table: no experience is taken, none is shown (the table still lists what the next level would cost)</summary>
+    internal bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
+
     private bool CheckLevelUp()
     {
         var up = false;
@@ -2379,10 +2500,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return false;
         }
 
+        var modeBefore = PvpMode;
+
         AddPoint(EPoint.SKILL, level);
         AddPoint(EPoint.SUB_SKILL, level < 10 ? 0 : level - Math.Max((int)Player.Level, 9));
 
         Player.Level = (byte)(Player.Level + level);
+        RefreshPvpMode();
 
         // Each level-up draws its HP/SP gain once and keeps it; the level-up also refills HP and SP
         for (var i = 0; i < level; i++)
@@ -2411,6 +2535,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         RecalculateStatusPoints();
         if (send) this.SendPoints();
+        if (PvpMode != modeBefore) this.SendCharacterUpdate(); // the end of the protection, seen at once
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
         RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
@@ -2445,7 +2570,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
+        UpdateMark(ctx.Timestamp);
 
         if (MountVnum != 0) RefreshHorseBars();
         if (MountVnum != 0 && HitClock >= _throwAt)
@@ -2780,9 +2907,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 LevelUp(value);
                 break;
             case EPoint.EXPERIENCE:
-                if (_experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
+                if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
                 {
-                    // we cannot add experience if no level up is possible
+                    // we cannot add experience if no level up is possible (at the last level none is taken)
                     return;
                 }
 
@@ -2922,6 +3049,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
                 // Setting the level (GM) redraws the gain like the original's point reset:
                 // one draw times the levels above 1
+                RefreshPvpMode();
                 var (hp, sp) = RollLevelGain();
                 Player.RandomHp = (uint)(Player.Level - 1) * hp;
                 Player.RandomSp = (uint)(Player.Level - 1) * sp;
@@ -2930,6 +3058,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendCharacterUpdate();
                 break;
             case EPoint.EXPERIENCE:
+                if (AtLastLevel) break; // none is taken at the last level
                 Player.Experience = value;
                 CheckLevelUp();
                 break;
@@ -2947,6 +3076,27 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 _logger.LogError("Failed to set point to {Point}, unsupported", point);
                 break;
         }
+    }
+
+    private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
+    private ServerTimestamp? _lastPartyBonusCheck;
+
+    /// <summary>
+    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
+    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
+    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
+    /// at the edge of the distance costs one packet a second at most
+    /// </summary>
+    internal void CheckPartyBonus(TickContext ctx)
+    {
+        _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
+        if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
+        _lastPartyBonusCheck = ctx.Timestamp;
+        if (Party is null && _shownPartyBonus == 0) return;
+        var bonus = PartyAttackBonus();
+        if (bonus == _shownPartyBonus) return;
+        _shownPartyBonus = bonus;
+        this.SendPoints();
     }
 
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
@@ -2971,6 +3121,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    /// <summary>
+    /// The attack the character window shows (points 29 and 30, from and to): <see cref="Entity.AttackBeforeVictim"/> at the weapon's lowest
+    /// and highest roll and a hit rate of 1, so no victim, no defence, no bonus against a race. With a bell or a fan it is the normal hit, not the magic of the skills
+    /// </summary>
+    private uint ShownAttack(int weaponRoll) => (uint)Math.Max(AttackBeforeVictim(weaponRoll, 1), 0);
+
+    /// <summary>The party's attacker bonus the window last showed (it is part of every hit, so of the attack shown)</summary>
+    private int _shownPartyBonus;
+
     public override uint GetPoint(EPoint point)
     {
         switch (point)
@@ -2978,9 +3137,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.LEVEL:
                 return Player.Level;
             case EPoint.EXPERIENCE:
-                return Player.Experience;
+                return AtLastLevel ? 0 : Player.Experience;
             case EPoint.NEEDED_EXPERIENCE:
-                return _experienceManager.GetNeededExperience(Player.Level);
+                return AtLastLevel ? 0 : _experienceManager.GetNeededExperience(Player.Level);
             case EPoint.HP:
                 return (uint)Health;
             case EPoint.SP:
@@ -3008,9 +3167,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_WEAPON_DAMAGE:
                 return Player.MaxWeaponDamage;
             case EPoint.MIN_ATTACK_DAMAGE:
-                return Player.MinAttackDamage;
+                return ShownAttack(GetMinDamage());
             case EPoint.MAX_ATTACK_DAMAGE:
-                return Player.MaxAttackDamage;
+                return ShownAttack(GetMaxDamage());
             case EPoint.ATTACK_GRADE:
                 // ponytail: never mounted until the mounts (F2-06) exist
                 return AttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.ST),
@@ -3114,6 +3273,105 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    // The handlers that run, by packet name, under the lock; the TaskCompletionSource is made only when somebody waits (no allocation for each packet)
+    private readonly object _handlersLock = new();
+    private readonly List<string> _running = [];
+    private TaskCompletionSource? _handlersIdle;
+
+    /// <summary>How long a handler may run after its player left before one warning names its packet (a test shortens it)</summary>
+    internal TimeSpan HandlerWarnAfter { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long a warp waits for the handlers that still run before one line in the log names them (it goes on waiting; a test shortens it)</summary>
+    internal TimeSpan HandlerWarpWait { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Lines the warp wrote about handlers that kept it waiting (read by tests)</summary>
+    internal int SlowHandlerWarnings { get; private set; }
+
+    private string RunningNames()
+    {
+        lock (_handlersLock) return string.Join(", ", _running);
+    }
+
+    /// <summary>
+    /// Counts a packet handler of this player that was just started (<paramref name="packet"/> names it in the logs) and ends the count when
+    /// <paramref name="handling"/> ends. Call it on the same turn that started the handler. The scope of the player is not disposed while one runs:
+    /// the last one to end disposes it if the player was disposed meanwhile (as the save does), so a handler in the middle of founding a guild or
+    /// reading the storage never meets a disposed context. Work that a handler starts without awaiting it is not counted: it must be awaited or take a
+    /// scope of its own (the guild and storage handlers were looked through once: none starts such work on the services of the player).
+    /// </summary>
+    internal async Task RunHandlerAsync(string packet, Task handling)
+    {
+        lock (_handlersLock) _running.Add(packet);
+        try
+        {
+#pragma warning disable VSTHRD003 // a handler started by the caller on this turn
+            await handling;
+#pragma warning restore VSTHRD003
+        }
+        finally
+        {
+            TaskCompletionSource? idle = null;
+            lock (_handlersLock)
+            {
+                _running.Remove(packet);
+                if (_running.Count == 0)
+                {
+                    idle = _handlersIdle;
+                    _handlersIdle = null;
+                }
+            }
+
+            idle?.TrySetResult();
+            Thread.MemoryBarrier(); // store-load, as in Dispose: the count is visible before the flag is read
+            if (_disposeRequested) TryDisposeScope();
+        }
+    }
+
+    /// <summary>
+    /// Ends when no handler of this player runs (all of them, not only the last one). After <see cref="HandlerWarpWait"/> one line in the log names
+    /// the packets, and it goes on waiting: nothing of the old side may be written after the hand-over. Never blocks a thread: the warp is in the tick.
+    /// </summary>
+    internal async Task WaitForHandlersAsync()
+    {
+        Task idle;
+        lock (_handlersLock)
+        {
+            if (_running.Count == 0) return;
+            idle = (_handlersIdle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+        }
+
+#pragma warning disable VSTHRD003 // completed by the handlers of this player, never by a task that waits for this one
+        try
+        {
+            await idle.WaitAsync(HandlerWarpWait);
+        }
+        catch (TimeoutException)
+        {
+            SlowHandlerWarnings++;
+            _logger.LogWarning("The warp of {Name} still waits for handlers: {Packets}", Name, RunningNames());
+            await idle;
+        }
+#pragma warning restore VSTHRD003
+    }
+
+    /// <summary>One warning, a while after the player left, naming the packets whose handlers still run (they keep the scope of the player open)</summary>
+    internal async Task<bool> WarnOfLateHandlersAsync()
+    {
+        await Task.Delay(HandlerWarnAfter);
+        var names = RunningNames();
+        if (names.Length == 0) return false;
+        _logger.LogWarning("{Name} left {Seconds:F0} s ago and these handlers still run: {Packets}", Name, HandlerWarnAfter.TotalSeconds, names);
+        return true;
+    }
+
+    private bool HandlersRun
+    {
+        get
+        {
+            lock (_handlersLock) return _running.Count > 0;
+        }
+    }
+
     /// <summary>
     /// Disposes _scope (its DbContext) unless a save holds it; then the save does it when it ends. Never waits:
     /// Dispose runs in the tick (Map.Update), and a second OnCloseAsync can still be saving this player on its
@@ -3122,7 +3380,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     private void TryDisposeScope()
     {
-        if (!_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
+        if (HandlersRun || !_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
         try
         {
             if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0) _scope.Dispose();
@@ -3437,6 +3695,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!CanUnequip(item))
         {
             return; // the weapon stays on under a weapon costume (F2-05)
+        }
+
+        // the flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag. The one way
+        // an item of the player reaches the ground is here (the loot of a monster is not his); a trade, a shop or a reward never lays one down
+        if (_itemManager.GetItem(item.ItemId) is { } proto && (proto.AntiFlags & (uint)(EAntiFlags.DROP | EAntiFlags.GIVE)) != 0)
+        {
+            this.SendText(Texts.Items.CannotDrop);
+            return;
         }
 
         if (!TryTakeDrop())
@@ -3765,6 +4031,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task OnDespawnAsync()
     {
+        // leaving the game dead counts as restarting on the spot; before the save, so that it writes the experience and the effect used up
+        if (Dead && WarpTo is null) SettleDeathLoss(tell: false);
         CancelTrade(TradeEnd.Left); // the save below is no reason to leave it open
         OwnShop?.Close(Shops.ShopEndReason.Left);
         await PersistAsync();
@@ -4280,6 +4548,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Add(affect);
         _affectBonus[(byte)applyOn] += value;
+        if (type == ReviveInvisibleAffect) ReviveProtected = true;
 
         Connection.Send(new AffectAdd
         {
@@ -4334,18 +4603,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>What the others see of the affects: the speeds and the flags</summary>
-    private (byte Movement, byte Attack, ulong Flags) Seen => (MovementSpeed, AttackSpeed, AffectFlags);
+    private (byte Movement, byte Attack, ulong Flags, uint From, uint To) Seen =>
+        (MovementSpeed, AttackSpeed, AffectFlags, GetPoint(EPoint.MIN_ATTACK_DAMAGE), GetPoint(EPoint.MAX_ATTACK_DAMAGE));
 
     /// <summary>
     /// As the original after an affect change: one character update if the speeds or the flags changed (a speed potion
     /// changes both), and the points if a speed did
     /// </summary>
-    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags) before)
+    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags, uint From, uint To) before)
     {
         var now = Seen;
         if (now == before) return;
-        this.SendCharacterUpdate();
-        if ((now.Movement, now.Attack) != (before.Movement, before.Attack)) this.SendPoints();
+        // the others see the speeds and the flags; the attack the window shows is the player's own, and rides on the points a speed sends anyway
+        if ((now.Movement, now.Attack, now.Flags) != (before.Movement, before.Attack, before.Flags)) this.SendCharacterUpdate();
+        if ((now.Movement, now.Attack, now.From, now.To) != (before.Movement, before.Attack, before.From, before.To)) this.SendPoints();
     }
 
     /// <summary>
@@ -4367,6 +4638,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         foreach (var a in saved)
         {
+            if (a.Type == MarkRow)
+            {
+                RestoreMark(a);
+                continue;
+            }
+
             if (a.Type >= PlayerSkills.CooldownRowBase)
             {
                 (Skills as PlayerSkills)?.RestoreCooldown(a.Type - PlayerSkills.CooldownRowBase, a.Duration);
@@ -4420,6 +4697,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         (Skills as PlayerSkills)?.AppendCooldowns(rows);
+        AppendMark(rows);
         return rows;
     }
 
@@ -4574,6 +4852,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var seen = Seen;
         if (!_activeAffects.Remove(affect)) return;
         _affectBonus[(byte)affect.ApplyOn] -= affect.Value;
+        if (affect.Type == ReviveInvisibleAffect)
+        {
+            ReviveProtected = false;
+            PositionChanged = true; // the aggressive monsters near look at him again (Map.UpdateView)
+        }
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = (byte)affect.ApplyOn });
@@ -4597,6 +4880,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Clear();
         Array.Clear(_affectBonus);
+        ReviveProtected = false;
     }
 
     /// <summary>Server-side (window, position) to the slot id the original client expects
@@ -4668,6 +4952,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
             _disposeRequested = true; // before the try, so a save releasing the lock now sees it
             Thread.MemoryBarrier(); // store-load: the flag must be visible before Wait(0) reads the count
+            bool anyRunning;
+            lock (_handlersLock) anyRunning = _running.Count > 0;
+            if (anyRunning) _ = WarnOfLateHandlersAsync();
             TryDisposeScope();
         }
 

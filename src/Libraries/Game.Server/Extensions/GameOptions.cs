@@ -26,7 +26,12 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public PvpOptions Pvp { get; set; } = new();
+
     public RestartOptions Restart { get; set; } = new();
+
+    /// <summary>The experience a monster takes when it kills a character (docs/design/game-loop-and-balance.md, section 2.5)</summary>
+    public DeathOptions Death { get; set; } = new();
 
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
@@ -43,6 +48,9 @@ public class GameOptions
     public SashOptions Sash { get; set; } = new SashOptions();
 
     public DungeonOptions Dungeons { get; set; } = new();
+
+    /// <summary>What a character is given when it is made (docs/docs/Configuration/game.md)</summary>
+    public NewCharacterOptions NewCharacter { get; set; } = new();
 
     /// <summary>The quests (QM-10)</summary>
     public QuestOptions Quests { get; set; } = new();
@@ -332,6 +340,37 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
+/// <summary>The loss of experience at a death by a monster, when the character restarts on the spot</summary>
+public class DeathOptions
+{
+    /// <summary>False: a death never takes experience</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>One death in this many takes experience (3: one in three)</summary>
+    public int OneIn { get; set; } = 3;
+
+    /// <summary>The share of the experience the next level needs that is lost, in percent</summary>
+    public int SharePercent { get; set; } = 3;
+
+    /// <summary>Nothing is lost below this level</summary>
+    public int MinLevel { get; set; } = 10;
+
+    /// <summary>The most one death takes, before the rate: it is multiplied by the experience rate of the level (<c>Game:Rates:Exp</c>) so that it costs the same time</summary>
+    public long CapBase { get; set; } = 800_000;
+
+    public bool IsValid => OneIn is >= 1 and <= 1000 && SharePercent is >= 0 and <= 100 && MinLevel is >= 1 and <= 250 && CapBase is >= 0 and <= 1_000_000_000;
+
+    public const string Error = "Game:Death: OneIn goes from 1 to 1000, SharePercent from 0 to 100, MinLevel from 1 to 250 and CapBase from 0 to 1000000000";
+
+    /// <summary>What a death takes of a character with <paramref name="current"/> experience of a level that needs <paramref name="needed"/>, at a rate in percent. Never more than it has</summary>
+    public uint Lost(uint needed, uint current, int ratePercent, int dungeonPercent = 100)
+    {
+        var share = (long)needed * SharePercent / 100 * Math.Clamp(dungeonPercent, 0, 100) / 100;
+        var cap = RatesOptions.Scale(CapBase, ratePercent);
+        return (uint)Math.Min(Math.Min(share, cap), current);
+    }
+}
+
 /// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
 public class RestartOptions
 {
@@ -340,6 +379,12 @@ public class RestartOptions
 
     /// <summary>Seconds after the death before "restart in town"</summary>
     public int TownSeconds { get; set; } = 7;
+
+    /// <summary>
+    /// Seconds after "restart here" during which no monster takes the player as its target, as the original: players may still hit him,
+    /// and his own hit or skill ends it. 0 turns it off. Never saved
+    /// </summary>
+    public int ProtectSeconds { get; set; } = 5;
 }
 
 /// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
@@ -820,6 +865,31 @@ public class SkillsOptions
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
 }
 
+/// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>
+public class PvpOptions
+{
+    /// <summary>The modes are used. Off: in one kingdom only a duel or a war allows a hit, and every player is peaceful</summary>
+    public bool Modes { get; set; }
+
+    /// <summary>Below this level a player is protected and cannot choose a mode</summary>
+    public int ProtectBelowLevel { get; set; } = 30;
+
+    /// <summary>How long the mark of an attacker lasts from the hit that set it</summary>
+    public int MarkSeconds { get; set; } = 30;
+
+    /// <summary>The kingdom each map belongs to, where its protected players are safe; a map not listed is neutral</summary>
+    public Dictionary<string, EEmpire> HomeMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["metin2_map_a1"] = EEmpire.SHINSOO, ["metin2_map_a3"] = EEmpire.SHINSOO,
+        ["metin2_map_b1"] = EEmpire.CHUNJO, ["metin2_map_b3"] = EEmpire.CHUNJO,
+        ["metin2_map_c1"] = EEmpire.JINNO, ["metin2_map_c3"] = EEmpire.JINNO,
+    };
+
+    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600;
+
+    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255 and Game:Pvp:MarkSeconds from 1 to 3600";
+}
+
 /// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
 public class MapsOptions
 {
@@ -1106,4 +1176,28 @@ public class QuestOptions
     /// Off, as in production, it is logged and used; on in the development executable
     /// </summary>
     public bool StrictTexts { get; set; }
+
+    /// <summary>
+    /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers
+    /// mean something else in this realm. Logged at the start of each
+    /// </summary>
+#pragma warning disable CA1819 // configuration binds an array
+    public string[] Off { get; set; } = [];
+#pragma warning restore CA1819
+
+    /// <summary>
+    /// The monsters that look the same and are one for every quest: the key is the second kind, the value the first (<c>Game:Quests:SameMonster:171</c> = <c>101</c>).
+    /// A kill of either counts as the first kind and either drops what a quest drops; a quest names the first only. Nothing configured: no id changes.
+    /// The two kinds of the first quests (101 and 171, 102 and 172, and so on) are in the appsettings that ship with the server
+    /// </summary>
+    public Dictionary<uint, uint> SameMonster { get; set; } = [];
+
+    public static string SameMonsterError =>
+        "Game:Quests:SameMonster: a monster cannot be paired with itself, and a first kind cannot be the second kind of another (no chains)";
+
+    /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
+    public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
+
+    /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
+    public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
 }

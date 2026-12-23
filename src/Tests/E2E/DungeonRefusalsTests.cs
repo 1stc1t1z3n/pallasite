@@ -121,7 +121,7 @@ public sealed class DungeonRefusalsTests
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await server.FollowWarpAsync("recusa4", a, "Recusa4", ct);
 
-        await server.FollowWarpAsync("recusa4", a, "Recusa4", ct); // the end of the copy's life: the exit is on a map nobody may enter, and the server's own way is not refused
+        await server.FollowWarpAsync("recusa4", a, "Recusa4", ct, TimeSpan.FromSeconds(60)); // the end of the copy's life (the server's clock: no race with the default wait): the exit is on a map nobody may enter, and the server's own way is not refused
 
         var player = (PlayerEntity)server.Player("Recusa4");
         player.SpawnedOn!.Name.Should().Be(TestServer.MapName, "the login on a closed map puts him where his kingdom starts");

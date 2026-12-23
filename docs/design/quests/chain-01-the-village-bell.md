@@ -101,7 +101,7 @@ Rules common to all:
 3. Click on the Guarda da Cidade (20354): dialog B; receives 5× Poção Vermelha(P) (27001).
 4. "Arrived at the place" event at the edge of the field (QM-07): a point to be chosen by the `gameplay-engineer`
    next to the first group of Cães Selvagens of each map. Without QM-07 this step is skipped.
-5. Kill 10× Cão Selvagem (101). Counter "Cães Selvagens" 0/10.
+5. Kill 10× Cão Selvagem (101 or 171). Counter "Cães Selvagens" 0/10.
 6. Click on the Guarda: dialog C and reward.
 
 The original has a similar starter quest, which takes the player to the town guard and then to the
@@ -154,14 +154,14 @@ Passa pela Loja Geral antes que a noite caia.
 | When | XP | Yang | Items |
 |---|---|---|---|
 | Step 3 | — | — | 5× 27001 Poção Vermelha(P) |
-| Step 6 | 1,000 (67 % of level 3) | 1,000 | — |
+| Step 6 | 1,000 (187 % of level 2) | 1,000 | — |
 
 **Failure and repetition.** Dying does not reset the counter. If the player leaves on step 5, they come back with the
 counter where it was. If they are already above level 5 when they first enter (an old character),
 the chain starts all the same, but only if they click the Capitão (no automatic letter).
 
-**The server validates.** Range to the NPC (the same as S1-14) on each click; only kills of 101
-count; the potions of step 3 are given once (flag `pocoes_dadas`), even if the dialog repeats.
+**The server validates.** Range to the NPC (the same as S1-14) on each click; only kills of 101 and 171
+(the dog of every second pack, the same to the eye) count; the potions of step 3 are given once (flag `pocoes_dadas`), even if the dialog repeats.
 
 **E2E scenario.** New bot enters → receives the letter (or the message) → clicks 20355 and answers 0
 ("Vou já") → clicks 20354 and has 5× 27001 in the inventory → the test puts 10 Cães Selvagens next to it
@@ -230,14 +230,16 @@ If the player is not yet level 5, add: `Procura-a quando chegares ao nível 5.`
 | When | XP | Yang | Items (by class) |
 |---|---|---|---|
 | Step 3 | — | — | Guerreiro 12200 Elmo Tradicional+0; Ninja 12340 Capuz em Pele+0; Sura 12480 Capacete Sangrento+0; Xamã 12620 Chapéu de Monge+0 (all level 0) |
-| Step 5 | 1,800 (72 % of level 4) | 1,500 | — |
+| Step 5 | 1,800 (107 % of level 4) | 1,500 | — |
 
-The `balance-designer` confirms that these four helmets are the ones for each class (the anti-flags of the
-`item_proto`).
+Confirmed by the `balance-designer` on 23 Dec 2026: each of the four helmets is of its class only, and asks for no level.
 
 **Failure and repetition.** If the player sells or destroys the helmet before step 4, 9002 gives another one
 once (flag `elmo_reposto`); the third time, it says to buy one and accepts any helmet of the class. Buying
 the potion in another Loja Geral on the same map also counts.
+
+**Not built:** the third time (after the helmet was lost twice), "buy one and any helmet of the class counts". The seller says to buy another helmet and
+the step waits for the helmet of the class that he gave.
 
 **The server validates.** The buy event comes from the shop handler after the server debits the Yang
 (not from the client's request); the equip event comes from `SetItemAsync` in the equipment window with the
@@ -329,7 +331,7 @@ O Ferreiro quer falar contigo.
 Coisa do sino, diz ele.
 ```
 
-**Rewards (provisional).** XP 3,000 (70 % of level 5), 3,000 Yang, 5× 27004 Poção Azul(P).
+**Rewards (provisional).** XP 3,000 (100 % of level 5), 3,000 Yang, 5× 27004 Poção Azul(P).
 
 **Failure and repetition.** The choice of path is not undone by this quest. Kills of Lobo only count
 after step 4, so that the player tries the skill.
@@ -403,7 +405,9 @@ isto já não é trabalho para um só.
 | Ninja (Arco) | 2010 Arco Longo+0 |
 | Xamã | 7010 Leque de Ferro+0 |
 
-The `balance-designer` confirms that the ninja can use the Espada Longa (anti-flags) or swaps it for another.
+Checked by the `balance-designer` on 23 Dec 2026: the ninja can wear the Espada Longa, **but it is worse than the dagger he starts with** (about 55 against 85
+damage a second on a Lobo Azul at level 8). Proposed for the Lâmina: 1001 Adaga+1. For the Arco: add 200× 8000 Flecha de Madeira, or the bow cannot shoot.
+The other weapons are of their class and ask for level 5.
 
 **Failure and repetition.** If the player throws away or sells the claws, they drop again. Extra claws
 stay in the inventory: the Blacksmith only accepts the ones that are missing and returns the rest of the stack. Outside this step
@@ -464,7 +468,7 @@ Quando fores mais forte, volta. Quero ver
 do que és capaz frente a outra pessoa.
 ```
 
-**Rewards (provisional).** XP 15,000 (35 % of level 11), 8,000 Yang and the level 9 armor of the
+**Rewards (provisional).** XP 15,000 (30 % of level 11), 8,000 Yang and the level 9 armor of the
 class: Guerreiro 11210 Armadura de Ferro+0, Ninja 11410 Quimono Marfim+0, Sura 11610 Armadura
 Tempestade+0, Xamã 11810 Robe Turquesa+0.
 
@@ -529,7 +533,7 @@ Vai ao Ferreiro: o badalo novo
 já deve estar a arrefecer.
 ```
 
-**Rewards (provisional).** XP 30,000 (30 % of level 14), 12,000 Yang, 5× 70038 Capa de Bravura.
+**Rewards (provisional).** XP 30,000 (29 % of level 14), 12,000 Yang, 5× 70038 Capa de Bravura.
 
 **Failure and repetition.** One duel counts per character. A duel that is cancelled or expires (the `PvpManager`
 request lasts 10 minutes) does not count.

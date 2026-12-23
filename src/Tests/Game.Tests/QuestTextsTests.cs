@@ -109,6 +109,23 @@ public class QuestTextsTests
     }
 
     [Fact]
+    public void EveryArgument_IsMadeAStringFirst_ATextInThePlayersLanguage_AndCleaned()
+    {
+        var texts = Texts(strict: true);
+        texts.Load(File(("line", "{0} {1} {2} {3}", "{0} {1} {2} {3}")));
+        var other = new Pallasite.API.Text("t.other", "Ola", "Hello");
+
+        var line = texts.Say("sino_01", "line", Language.En, ['[', other, new FreeText(), 7]);
+
+        line.Should().Be(" Hello abc 7");
+    }
+
+    private sealed class FreeText
+    {
+        public override string ToString() => "a;b]c";
+    }
+
+    [Fact]
     public void InProduction_ABrokenText_IsLoggedAndStillUsed()
     {
         var logger = new Recorder();
@@ -195,5 +212,43 @@ public class QuestTextsTests
         {
             dir.Delete(true);
         }
+    }
+
+    [Fact]
+    public void TheRealmsFile_ReplacesAndAddsKeyByKey_OverWhatTheServerShips()
+    {
+        var logger = new Recorder();
+        var texts = Texts(strict: true, logger);
+
+        texts.Load(
+            realm: File(("greet", "Olá, realm.", "Hello, realm."), ("extra", "Só aqui.", "Only here.")),
+            shipped: File(("greet", "Olá.", "Hello."), ("bye", "Adeus.", "Bye.")));
+
+        texts.Say("sino_01", "greet", Language.En, []).Should().Be("Hello, realm.", "the realm's key wins");
+        texts.Say("sino_01", "bye", Language.En, []).Should().Be("Bye.", "a shipped key the realm does not change stays, so a new key of a release arrives");
+        texts.Say("sino_01", "extra", Language.Pt, []).Should().Be("Só aqui.");
+        logger.Levels.Should().Contain(LogLevel.Information);
+    }
+
+    [Fact]
+    public void ABrokenLineOfTheRealm_IsNamedWithItsOwnFolder()
+    {
+        var load = () => Texts(strict: true).Load(realm: Same("line", new string('a', 51)), shipped: Same("line", "ok"));
+
+        load.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("quests/sino_01.json").And.NotContain("shipped");
+    }
+
+    [Fact]
+    public void EveryFileOfTheContentFolder_LoadsInStrictMode()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
+        var files = Directory.GetFiles(folder, "*.json").Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray();
+
+        var load = () => Texts(strict: true).Load([], files);
+
+        files.Should().NotBeEmpty();
+        load.Should().NotThrow("a broken line of a shipped quest fails here, not in a realm");
     }
 }

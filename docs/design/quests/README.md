@@ -47,7 +47,7 @@ To choose the skill path there is `PlayerSkills.SetSkillGroup` (the player also 
 | Flags per player | **yes** (QM-03) | `State.GetFlag`, `SetFlag`, `AddFlag`: up to 64 per quest and 256 per player |
 | Server flags (event flags) and per kingdom | **no** | No table, no GM command |
 | Kill X of Y | **yes** (QM-04) | `RegisterEvent(QuestEventKind.Kill, callback, condition)`: the killer and the party members alive, on the map, within 5,000 units of the monster, whether they took part or not. The count and the step are the quest's (flags) |
-| Quest-only drop | **no** | The same `todo` |
+| Quest-only drop | **yes** (QM-05) | `RegisterDrop(monster, item, percent, max, when)`; see "Quest drops" below |
 | Go to a place | **no** | There is no area event or arrow on the map (`TargetCreate`) |
 | Quest letter and quest window (title, counter, clock) | **no** | `QuestInfo` (GC 81) and `ScriptButton` (CG 66) are missing. **Without the CG 66 handler, a click on a letter closes the connection** (unknown header, as in the original) |
 | Login, logout and level-up events | **yes** (QM-04) | `QuestEventKind.Login` and `Logout` also fire for a warp to another map (the entity is made again); `LevelUp` carries the new level. A `Logout` callback runs before the save and must not wait |
@@ -84,6 +84,7 @@ the tick. A `Logout` callback does not wait at all: it runs before the save, and
   again.
 - Counters live in the state of the quest and are raised before the first await. The event is a hint, not a count. If the reward answers
   "busy", the next event or a talk with the NPC tries it again.
+- **Two kinds of one monster.** The monsters of the first quests come in a second kind that looks the same (101 and 171, 102 and 172, and so on). A quest names the first kind only. The pairs are in the configuration (`Game:Quests:SameMonster:171 = 101`, the key is the second kind; the eight pairs of today ship in the appsettings of `Game` and `Single`); nothing configured means that no id changes, and the start refuses a pair of a monster with itself or a chain. The `Kill` event arrives with the first kind's id whichever was killed, and a quest drop (`RegisterDrop`) falls from both.
 - `Kill` also reaches party members who did nothing, and monsters that others called. `QuestEventArgs.Called` says the monster was called
   by a stone, a boss or a wave, or gives no loot: a condition refuses those. A quest counts kinds that nobody can call at will, and a
   repeatable one has a limit per character and day.
@@ -91,6 +92,24 @@ the tick. A `Logout` callback does not wait at all: it runs before the save, and
 - `LevelUp`: the reward hangs on the level it carries, one mark per level.
 - `Use`, `Equip`, `ShopBuy` and `SkillUp` can be repeated at little cost: once, by a mark, or with a limit per day.
 - `DuelEnd`: with a limit per pair of accounts and day and a least time of real fight; nothing for the loser.
+
+### Quest drops (QM-05)
+
+`RegisterDrop(monster, item, percent, max, when)` in `Init`: the monster (a proto id) drops the item with that probability for the player whose
+quest has the step active (`when`, for example `() => State.Name == "gathering"`). One roll per drop, for the owner of the kill only (not for
+his party), and the item is his on the ground like his other drops. It stops dropping when he holds `max` of the item. **The count is what
+the bag holds**: items of his still on the ground do not count, so two kills before the first pickup can pass `max` by one; a handover that
+takes only what is missing (M4) is not affected. Nothing drops from a monster that was called (a stone, a boss, a wave) or that gives no loot.
+
+Rules for a quest that uses drops, so that the item stays the quest's:
+- **The item is quest property.** Its flags must forbid trade (`GIVE`), sale to a shop (`SELL`), the safebox (`SAFEBOX`) and a private shop (`MYSHOP`).
+  The first player of a quest checks it: a missing flag is a warning that names quest, item and flag; with `Game:Quests:StrictTexts` on (development)
+  it is an error and the quest is left off.
+- **`max` bounds the roll, not what one holds.** A player can hold more (a pile from before, a bag from a shop). The hand-over takes only what the
+  step still needs and pays nothing for the extra.
+- **What pays is a count in the quest's state** (`State.AddFlag`), not the number of items in the bag: raise the flag by what the hand-over took,
+  never read the bag to decide the reward.
+- **A quest that ends takes the items that remain** (`TakeItemAsync`) so none are left to carry on, sell or hand to another.
 
 ### How the original does it (for reference only)
 
@@ -119,7 +138,7 @@ dungeon files; comments and trailing commas allowed, the same strict start):
 }
 ```
 
-In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
+The texts of the quests that ship with the server are in `content/quests/` (the realm copies them to the `quests/` folder of its data). In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
 `{0}`, `{1}`... as every text of the game does. The files are read once, at the start: another text needs a restart, not a build. A key
 the files do not have shows as `<quest.key>` in the game and is logged; it never throws.
 
@@ -129,6 +148,19 @@ page 1252 and no control characters (the check every pair of languages has, dung
 arguments in both languages. With `Game:Quests:StrictTexts` on (the development executable has it on) one broken text stops the start
 with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
 that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
+
+A quest that cannot run in the realm is **off, with one line in the log**, and its NPCs do nothing from it, instead of showing
+`<quest.key>` to the players. `[Quest("id", Texts = true, Npcs = [...])]` says that its texts are in `quests/<id>.json` and which NPCs it
+talks through. At the first player (the texts and the monsters are read by then) a quest is turned off when its file is missing, when an NPC is
+not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
+something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
+
+The quests that ship are in `content/quests/`. The `Single` server's build and publish write them anew to `quests/shipped/` every time. The
+realm's own folder, `quests/`, holds **only what the realm changes**: a file `quests/<id>.json` with just the keys it replaces or adds, laid
+over the shipped one key by key (the realm's key wins). So a release with new lines and corrections always reaches a realm, and the realm's
+changes stay. The log says at the start, for each quest, how many shipped texts the realm replaces and how many it adds. A realm that runs its own
+host copies `content/quests/` to `quests/shipped/` at each release. A test
+loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
 
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
 and one day something a player typed, cannot end a line, open a tag or add an option); the text itself is not touched. A choice whose
