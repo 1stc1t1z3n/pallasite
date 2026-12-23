@@ -31,6 +31,21 @@ public static class SessionKeys
     }
 
     /// <summary>
+    /// The session lasts as long as its connection: a pong renews the account key (and the owner key) for <paramref name="lifetime"/>, which is longer
+    /// than the server waits before it closes a silent connection, so a few pings that come late lose nothing. A key that is gone is put back, in one
+    /// step with the check that no other session has taken it. False: another session of the account holds the key, and this connection is the older one
+    /// </summary>
+    internal static async Task<bool> RenewSessionAsync(this ICacheManager cacheManager, IGameConnection connection, TimeSpan lifetime)
+    {
+        ArgumentNullException.ThrowIfNull(cacheManager);
+        ArgumentNullException.ThrowIfNull(connection);
+        if (connection.AccountId is not { } accountId || connection.SessionKey == 0) return true;
+        if (await cacheManager.Shared.RenewOrRestoreAsync($"account:token:{accountId}", connection.SessionKey, lifetime) == 0) return false;
+        await cacheManager.Shared.RenewOrRestoreAsync(SessionManager.OwnerKey(accountId), SessionManager.Owner(connection.Server, connection.SessionKey), lifetime);
+        return true;
+    }
+
+    /// <summary>
     /// The account key is what makes auth answer ALREADY, on every core, and the pongs keep it alive, for
     /// <see cref="NetworkingConstants.PingIntervalInSeconds"/> + 1 s each. While a player leaves, its save may take
     /// longer than that without a pong: the key is kept until the save ended and the session is closed (or goes on in
