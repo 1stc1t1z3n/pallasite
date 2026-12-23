@@ -12,6 +12,18 @@ public partial class PlayerEntity
 {
     private readonly PortalOptions _travel;
     private readonly IOnlyCopied? _onlyCopied;
+    private readonly MapsOptions _maps;
+
+    /// <summary>May this player enter the map by name? A map that is not open (<see cref="MapsOptions.Closed"/>) is the staff's: they have a permission group</summary>
+    internal bool MayEnter(string mapName) => !_maps.IsClosed(mapName) || Groups.Count > 0;
+
+    /// <summary>The limits of the map itself, before anything is taken from him: a map that is not open, or its lowest level (<see cref="PortalOptions.MinLevel"/>)</summary>
+    internal (Text Text, int Argument)? WhyNotEnter(string mapName)
+    {
+        if (!MayEnter(mapName)) return (Texts.Travel.MapClosed, 0);
+        var min = _travel.MinLevelOf(mapName);
+        return GetPoint(EPoint.LEVEL) < min ? (Texts.Travel.Level, min) : null;
+    }
 
     /// <summary>
     /// Inside the radius of some portal. A portal only takes who comes in from outside of all of them: who arrives on one, is put or
@@ -98,6 +110,12 @@ public partial class PlayerEntity
     {
         _simulation?.AssertTick();
         var map = _world.GetMapAt((uint)x, (uint)y);
+        if (map is not null && !MayEnter(map.Name))
+        {
+            this.SendText(Texts.Travel.MapClosed);
+            return false;
+        }
+
         if (!MayTravel(onlyFor, Math.Max(minLevel, map is null ? (byte)0 : _travel.MinLevelOf(map.Name)), afterFight)) return false;
         if (map is RemoteMap { Host: null } down)
         {

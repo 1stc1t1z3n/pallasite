@@ -181,6 +181,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     internal bool TryEnter(PlayerEntity leader, DungeonFile dungeon)
     {
         var real = (World.World)world;
+        if (leader.WhyNotEnter(dungeon.Map) is { } closed)
+        {
+            leader.SendText(closed.Text, closed.Argument); // the same words as a portal
+            return false;
+        }
+
         var map = real.GetMapByName(dungeon.GuardMap) as Map; // where the guard stands and the party gathers
         if (map is null || leader.SpawnedOn != map || map.IsCopy)
         {
@@ -190,6 +196,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         var members = Members(real, leader, dungeon);
         if (members is null) return false;
+        if (members.Any(m => !m.MayEnter(dungeon.Map)))
+        {
+            leader.SendText(Texts.Travel.MapClosed);
+            return false;
+        }
+
         foreach (var member in members)
         {
             if (!Ready(real, member, leader, map, dungeon)) return false;

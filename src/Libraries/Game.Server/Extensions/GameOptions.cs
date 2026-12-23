@@ -68,6 +68,8 @@ public class GameOptions
 
     public PortalOptions Portals { get; set; } = new();
 
+    public MapsOptions Maps { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -721,6 +723,18 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
+public class MapsOptions
+{
+    /// <summary>
+    /// The names of the maps that nobody but the staff enters: a portal answers that the map is not open yet and a teleporter does not offer it. A
+    /// character saved on one logs in at his town. Read at start; a name that no map has stops it
+    /// </summary>
+    public IList<string> Closed { get; set; } = [];
+
+    internal bool IsClosed(string map) => Closed.Contains(map, StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>The portals between and inside the maps (CT-09)</summary>
