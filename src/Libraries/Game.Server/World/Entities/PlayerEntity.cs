@@ -781,16 +781,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
-        if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
-        // inside a copy, not for the place he keeps for a return while he is in a village
-        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
-        if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
-        var (health, stamina) = hired ? (3, 3) : HorseBars;
-        if (health == 0) return Texts.Horse.Dead;
-        if (stamina == 0) return Texts.Horse.Tired;
-        if (WhyNot(Activity.Mount) is { Reason: not Reason.Gone } busy) return busy.Text; // the windows still open from foot (Gone is nobody to read it)
-        if (Refinement.IsOpen) return Texts.Refusal.Window;
-        if (TooSoonToChange()) return Texts.Horse.TooSoon;
+        if (WhyNotMount(hired, toggle: true) is { } why) return why;
+        var (_, stamina) = hired ? (3, 3) : HorseBars;
         _rideChangedAt = HitClock;
         _ridingHired = hired;
         if (hired)
@@ -809,6 +801,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         SendHorseState();
         this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
         return null;
+    }
+
+    /// <summary>
+    /// Every reason he cannot get on now, in one place: the mount by the key and the ticket (which asks before the yang is taken) share it.
+    /// <paramref name="toggle"/>: also the two seconds between getting on and off, which a first ride of a ticket does not wait for
+    /// </summary>
+    private Text? WhyNotMount(bool hired, bool toggle)
+    {
+        if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
+        // inside a copy, not for the place he keeps for a return while he is in a village
+        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
+        var (health, stamina) = hired ? (3, 3) : HorseBars;
+        if (health == 0) return Texts.Horse.Dead;
+        if (stamina == 0) return Texts.Horse.Tired;
+        if (WhyNot(Activity.Mount) is { Reason: not Reason.Gone } busy) return busy.Text; // the windows still open from foot (Gone is nobody to read it)
+        if (Refinement.IsOpen) return Texts.Refusal.Window;
+        return toggle && TooSoonToChange() ? Texts.Horse.TooSoon : null;
     }
 
     /// <summary>The client's own command (docs/design/horse.md): the kind and the two bars, 0 to 3, for the icon</summary>
@@ -881,6 +891,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return Texts.Horse.TicketNoYang;
         }
 
+        if (WhyNotMount(hired: true, toggle: false) is { } refused) return refused; // before the yang: a ticket that cannot be ridden is not sold
+
         if (_horse.TicketPrice > 0)
         {
             using (MoveScope.Begin(MoveReason.Quest))
@@ -893,7 +905,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _hiredUntil = HitClock + TimeSpan.FromSeconds(_horse.TicketSeconds);
         _rideChangedAt = TimeSpan.FromHours(-1); // the two seconds are for those who toggle, not for the first ride of a ticket
         this.SendText(Texts.Horse.TicketBought, Math.Max(1, _horse.TicketSeconds / 60));
-        if (GetOnHorse() is { } why) this.SendText(why); // paid, and the ticket runs: he can mount by the key when this says why not
+        _rideChangedAt = TimeSpan.FromHours(-1);
+        GetOnHorse(); // every refusal was asked above
         return null;
     }
 

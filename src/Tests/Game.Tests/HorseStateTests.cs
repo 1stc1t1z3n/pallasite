@@ -523,4 +523,18 @@ public sealed class HorseStateTests : IDisposable
         owner.HireHorse(out _).Should().Be(Texts.Horse.TicketOwn);
         owner.Player.Gold.Should().Be(9_000u);
     }
+
+    /// <summary>A refusal of the mount is asked before the yang is taken: the pause after a hit between players leaves the ticket unsold</summary>
+    [Fact]
+    public void TheTicket_IsNotSold_WhenTheMountWouldBeRefused()
+    {
+        var p = Hirer(12, 5_000, 714);
+        OptionsOf(p).MountAfterPvpHitSeconds = 5;
+        p.NotePvpHit();
+
+        p.HireHorse(out _).Should().Be(Texts.Horse.AfterPvp);
+
+        p.Player.Gold.Should().Be(5_000u);
+        p.Hired.Should().BeFalse();
+    }
 }
