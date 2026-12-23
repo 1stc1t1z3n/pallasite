@@ -44,6 +44,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>The quests (QM-10)</summary>
+    public QuestOptions Quests { get; set; } = new();
+
     /// <summary>The party finder (docs/design/party-finder.md)</summary>
     public PartyFinderOptions PartyFinder { get; set; } = new();
 
@@ -987,4 +990,13 @@ public class PartyFinderOptions
 {
     /// <summary>Off by default: the packets, once they exist, answer "closed"</summary>
     public bool Enabled { get; set; }
+}
+
+public class QuestOptions
+{
+    /// <summary>
+    /// A quest text that breaks the limits of the writing guide (a line over 50 characters, a key in one language only...) stops the start.
+    /// Off, as in production, it is logged and used; on in the development executable
+    /// </summary>
+    public bool StrictTexts { get; set; }
 }

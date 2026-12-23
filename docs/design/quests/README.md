@@ -80,6 +80,31 @@ flags (`pc.setqf`, `pc.getqf`) and the server's in event flags (`game.set_event_
 We are not going to copy the format or the Lua engine. The proposal is to keep quests in C#, with the same set
 of events and a state with a name and flags, and to put the **texts** outside the code (see item QM-10).
 
+### Texts of the quests (QM-10)
+
+What an NPC says is not in the code. Each quest has two files in the data folder, one per language: `quests/<quest id>.pt.json` and
+`quests/<quest id>.en.json`, where the id is the one of `[Quest("<id>")]`. A file is a flat JSON object of key to text, read like the
+files of `dungeons/` (comments and trailing commas allowed, the same strict start):
+
+```json
+{
+  "greet": "Bom dia, {0}.",
+  "intro.title": "Recém-Chegado",
+  "hunt.counter": "Cães Selvagens",
+  "ask.option1": "Sim"
+}
+```
+
+In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
+`{0}`, `{1}`... as every text of the game does. The files are read once, at the start: another text needs a restart, not a build. A key
+the files do not have shows as `<quest.key>` in the game and is logged; it never throws.
+
+The limits of `writing-guide.md` are checked at the start. The last part of the key says what the text is: `title` 28 characters,
+`counter` 16, `target` 32, a key that starts with `option` 30, anything else is a line of a page: 50. A `{n}` counts as 3. Only code
+page 1252, none of `[ ] ; |`, both languages for every key, and the same arguments in both. With `Game:Quests:StrictTexts` on (the
+development executable has it on) one broken text stops the start with the file, the key and the reason; with it off (production) each is
+logged as a warning and the text is used as it is. A file that is not valid JSON, or has another name, stops the start in both modes.
+
 ## 2. What the client expects
 
 Packet layouts of the reference client and of the original server. The fields are described in words; no code is copied.

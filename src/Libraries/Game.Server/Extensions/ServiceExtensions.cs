@@ -182,6 +182,8 @@ public static class ServiceExtensions
         services.AddLoadable<RefineTables, RefineTables>();
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
         services.AddLoadable<IQuestManager, QuestManager>();
+        services.AddSingleton<QuestTexts>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());
         services.AddLoadable<IDropProvider, DropProvider>();
         services.AddLoadable<SpecialItemGroups, SpecialItemGroups>();
         services.AddLoadable<INpcShopProvider, TsvShopProvider>();
