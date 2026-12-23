@@ -25,10 +25,12 @@ public static class MathUtils
     }
 
     /// <summary>
-    /// Returns the rotation in degrees
+    /// Returns the rotation in degrees; 0 for no direction (both 0), which would otherwise be NaN: two entities on the same
+    /// point give it, and a NaN facing fails every comparison made with it later (the ambush's angle)
     /// </summary>
     public static double Rotation(double x, double y)
     {
+        if (x == 0 && y == 0) return 0;
         var vectorLength = Math.Sqrt(x * x + y * y);
 
         var normalizedX = x / vectorLength;

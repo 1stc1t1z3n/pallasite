@@ -18,17 +18,19 @@ public sealed class CrackedClapperQuestTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
-    private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null)
+    private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null, uint clawAntiFlags = 0)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_04.json"))) dir = dir.Parent;
         var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_04.json"), "content", "quests");
         return new TestServer
         {
+            ClawAntiFlags = clawAntiFlags, // as in the realm's table: none; the server binds what the file quest drops
             ExtraExperience = "6000\n8000\n",
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
+                ["shipped/sino_04.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_04.quest.json")),
                 ["shipped/sino_03.json"] = "{}", // M3 must be on to be done
                 ["shipped/sino_02.json"] = "{}",
             },
@@ -37,28 +39,28 @@ public sealed class CrackedClapperQuestTests
             {
                 if (beforeItemRepository is not null) CloseSaveTests.Decorate<Pallasite.API.IItemRepository>(services, beforeItemRepository);
             },
-            Npcs = [CrackedClapperQuest.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
-            Copies = [CrackedClapperQuest.AlphaWolf, CrackedClapperQuest.BlueWolf, 173, 174],
+            Npcs = [CrackedClapper.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
+            Copies = [CrackedClapper.AlphaWolf, CrackedClapper.BlueWolf, 173, 174],
         };
     }
 
-    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, CrackedClapperQuest Quest);
+    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, Pallasite.Game.Quest.Quest Quest);
 
     private static async Task<Scene> EnterAsync(TestServer server, CancellationToken ct, Pallasite.API.Game.Types.Skills.ESkillGroup path = Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A,
         EPlayerClassGendered job = EPlayerClassGendered.SURA_MALE)
     {
         var (bot, _) = await server.EnterGameAsync("badalo", "Badalo", ct, job);
         var player = (PlayerEntity)server.Player("Badalo");
-        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, CrackedClapperQuest.Smith);
+        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, CrackedClapper.Smith);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
-            player.SetPoint(EPoint.LEVEL, CrackedClapperQuest.MinimumLevel);
+            player.SetPoint(EPoint.LEVEL, CrackedClapper.MinimumLevel);
             player.Player.SkillGroup = path;
             player.Quests.Values.OfType<TwoPathsQuest>().Single().State.SetName("done");
         });
-        player.Player.Level.Should().Be(CrackedClapperQuest.MinimumLevel);
-        return new Scene(bot, player, smith, player.Quests.Values.OfType<CrackedClapperQuest>().Single());
+        player.Player.Level.Should().Be(CrackedClapper.MinimumLevel);
+        return new Scene(bot, player, smith, player.QuestOf(CrackedClapper.Id));
     }
 
     private static async Task<QuestPage> TalkAsync(Scene s, string expected, CancellationToken ct)
@@ -124,7 +126,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
         Claws(s.Player).Should().Be(2, "of the four given, two were needed and the stack keeps what was not");
-        s.Player.Inventory.Items.Should().Contain(i => i.ItemId == CrackedClapperQuest.LongSword);
+        s.Player.Inventory.Items.Should().Contain(i => i.ItemId == CrackedClapper.LongSword);
     }
 
     [Fact]
@@ -146,8 +148,8 @@ public sealed class CrackedClapperQuestTests
     }
 
     [Theory]
-    [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapperQuest.Dagger, false)]
-    [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapperQuest.LongBow, true)]
+    [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapper.Dagger, false)]
+    [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapper.LongBow, true)]
     public async Task TheNinja_GetsTheDaggerOnTheBladePath_AndTheBowWithTwoHundredArrowsOnTheBowPathAsync(
         Pallasite.API.Game.Types.Skills.ESkillGroup path, uint weapon, bool arrows)
     {
@@ -163,7 +165,7 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
 
         s.Player.Inventory.Items.Should().Contain(i => i.ItemId == weapon);
-        s.Player.Inventory.Items.Where(i => i.ItemId == CrackedClapperQuest.Arrows).Sum(i => (int)i.Count).Should().Be(arrows ? 200 : 0);
+        s.Player.Inventory.Items.Where(i => i.ItemId == CrackedClapper.Arrows).Sum(i => (int)i.Count).Should().Be(arrows ? 200 : 0);
     }
 
     [Fact]
@@ -205,5 +207,50 @@ public sealed class CrackedClapperQuestTests
         await Task.Delay(500, ct);
 
         s.Quest.State.GetFlag("claws").Should().Be(0, "the take did not happen, so nothing may stay counted");
+    }
+
+    /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>
+    [Theory]
+    [InlineData(0, "Faltam 5", "gather")]
+    [InlineData(2, "Faltam 3", "gather")]
+    [InlineData(5, "Chegam", "done")]
+    public async Task ASavedGather_PlaysOnFromItsClawsAsync(int claws, string expected, string after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("gather");
+            s.Quest.State.SetFlag("claws", claws);
+        });
+
+        await TalkAsync(s, expected, ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be(after);
+        s.Quest.State.GetFlag("claws").Should().Be(claws, "what he had stays");
+    }
+
+    [Fact]
+    public async Task TheClawOfARealmTableWithoutFlags_IsBoundByTheServer_AndStaysOffTheGroundAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+        var slot = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+
+        await s.Bot.SendAsync(new ItemDrop { Window = slot.Window, Position = slot.Position, Count = 1 }, ct);
+
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Este item não pode ser largado", StringComparison.Ordinal), Timeout, ct);
+        s.Bot.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().NotContain(g => g.ItemId == TestServer.QuestClaw);
+
+        // destroying it is still allowed: a full bag never holds a player to it
+        await s.Bot.SendAsync(new ItemDestroy { Window = slot.Window, Position = slot.Position }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(Claws(s.Player) == 0), "the claw is destroyed", ct);
     }
 }

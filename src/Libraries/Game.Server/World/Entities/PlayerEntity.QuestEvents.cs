@@ -46,6 +46,9 @@ public partial class PlayerEntity
     /// <summary>QM-12: our client asked for <see cref="Pallasite.API.Packets.Quest.QuestSteps"/> (and so knows them)</summary>
     internal bool QuestStepsAsked { get; set; }
 
+    /// <inheritdoc />
+    public bool NoticesAsked => QuestStepsAsked && Connection is GameConnection { KnowsNewerPackets: true };
+
     /// <summary>The ask was answered: a second one does nothing until a login or a warp begins anew (<see cref="SendQuestLetters"/>)</summary>
     internal bool QuestStepsAnswered { get; set; }
 

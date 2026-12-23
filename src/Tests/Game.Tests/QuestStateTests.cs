@@ -12,6 +12,22 @@ namespace Game.Tests;
 /// <summary>QM-03: the state of a quest (name and flags), its limits, and how the quest manager loads it</summary>
 public class QuestStateTests
 {
+    [Quest("_duel_block")]
+    internal sealed class Owned(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() { }
+    }
+
+    [Fact]
+    public void AQuestIdWithALeadingUnderscore_IsTheServersOwn_AndCannotBeRegistered()
+    {
+        var quests = new QuestManager(new ServiceCollection().BuildServiceProvider(), NullLogger<QuestManager>.Instance);
+
+        var register = () => quests.RegisterQuest(typeof(Owned));
+
+        register.Should().Throw<InvalidOperationException>().WithMessage("*server's own rows*");
+    }
+
     [Fact]
     public void NewState_IsEmpty()
     {
@@ -157,6 +173,36 @@ public class QuestStateTests
         state.TryTransition("open", "done").Should().BeTrue();
         state.TryTransition("open", "done").Should().BeFalse("the second answer of the same dialog");
         state.Name.Should().Be("done");
+    }
+
+    [Fact]
+    public void TryTransition_WithFlags_MovesTheNameAndTheFlagsInOneChange()
+    {
+        var state = new QuestState("q");
+        state.SetFlag("kills", 4);
+        var raised = 0;
+        state.Changed += _ => raised++;
+
+        state.TryTransition("open", "run", ("kills", 0), ("kind", 7)).Should().BeFalse("the state is not open");
+        raised.Should().Be(0);
+        state.GetFlag("kind").Should().Be(0);
+
+        state.TryTransition("", "run", ("kills", 0), ("kind", 7)).Should().BeTrue();
+        raised.Should().Be(1, "one change, so nobody sees the new name without its flags");
+        (state.Name, state.GetFlag("kills"), state.GetFlag("kind")).Should().Be(("run", 0, 7));
+    }
+
+    [Fact]
+    public void TryTransition_WithFlags_ChangesNothingWhenALimitWouldBePassed()
+    {
+        var state = new QuestState("q");
+        for (var i = 0; i < QuestState.MaxFlagsPerQuest; i++) state.SetFlag($"f{i}", 1);
+
+        var act = () => state.TryTransition("", "run", ("one_more", 1));
+
+        act.Should().Throw<QuestLimitException>();
+        state.Name.Should().BeEmpty();
+        state.HasFlag("one_more").Should().BeFalse();
     }
 
     [Fact]

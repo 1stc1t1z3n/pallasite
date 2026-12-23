@@ -173,11 +173,14 @@ public abstract class Quest : IQuest
 
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
-        Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null) =>
+        Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null)
+    {
+        label ??= Files?.Find(State.QuestId, "title"); // two quests on one person: each button carries its quest's title, not the person's name
         NpcClickEvents.Add(new GameEventManager.NpcClickEvent
         {
             Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label
         });
+    }
 
     /// <summary>NPC give event for this quest's player only; the count is how many of the stack were given</summary>
     protected void RegisterNpcGiveEvent(string name, uint npcId,
@@ -212,6 +215,10 @@ public abstract class Quest : IQuest
 
     /// <summary>Adds to a flag of the server (the value is read on the tick and saved by the write-behind queue) and returns the new value</summary>
     protected long AddServerFlag(string name, long delta = 1) => (Player as PlayerEntity)?.ServerFlags?.Add(name, delta) ?? 0;
+
+    /// <summary>The quest <paramref name="questId"/> of this player is done (a quest of a class or of a file: the state is what tells)</summary>
+    protected bool QuestDone(string questId) =>
+        Player.Quests.Values.Any(q => q is Quest quest && quest.State.QuestId == questId && quest.State.Name == "done");
 
     /// <summary>
     /// The click on this quest's line in the quest page (CG 66): the page of what to do now, the text <c>letter.&lt;state&gt;</c> of the quest's file,

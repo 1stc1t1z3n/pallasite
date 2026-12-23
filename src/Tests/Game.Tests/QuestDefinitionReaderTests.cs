@@ -1,0 +1,145 @@
+using Pallasite.Game.Content;
+using System.Text;
+using AwesomeAssertions;
+using Pallasite.Game.Quest.Files;
+
+namespace Game.Tests;
+
+/// <summary>The reader of <c>&lt;id&gt;.quest.json</c>: every fault at once, a stable code each, and nothing runs with an error</summary>
+public class QuestDefinitionReaderTests
+{
+    private const string Good = """
+        { "format": 1, "id": "q_one", "npcs": { "boss": 20355 },
+          "start": { "npc": "boss", "level": { "min": 5, "tooLow": "low" }, "pages": [["a", "b"], "c"] },
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
+            "steps": [{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }] }],
+          "reward": { "xp": { "amount": 100 }, "yang": 50, "items": [{ "item": 70038, "count": 5 }], "full": "full", "busy": "busy" } }
+        """;
+
+    private static (QuestDefinition? Definition, List<ContentFault> Faults) Read(string json, string file = "q_one.quest.json")
+    {
+        var report = new ContentReport();
+        return (QuestDefinitionReader.Read(file, Encoding.UTF8.GetBytes(json), report), [.. report.Faults]);
+    }
+
+    [Fact]
+    public void AGoodFile_IsReadWhole()
+    {
+        var (d, faults) = Read(Good);
+
+        faults.Should().BeEmpty();
+        d!.Id.Should().Be("q_one");
+        d.Steps.Single().Steps.Single().Monsters.Should().Equal(106u, 107u);
+        d.KillIds.Should().BeEquivalentTo([106u, 107u]);
+        d.Start.Pages.Select(p => p.Length).Should().Equal(2, 1);
+        d.Reward!.Items.Single().Should().BeEquivalentTo(new ItemDef(70038, 5, [], []));
+        d.TextKeys.Should().Contain(["a", "b", "c", "low", "w.step", "full", "busy"]);
+        d.Hash.Should().MatchRegex("^[0-9a-f]{12}$");
+    }
+
+    [Fact]
+    public void EveryFaultComesAtOnce_EachWithItsPointerAndCode()
+    {
+        var bad = Good
+            .Replace("\"yang\": 50", "\"yang\": 50, \"gold\": 1")
+            .Replace("\"count\": 20", "\"count\": 5000")
+            .Replace("\"id\": \"wolves\"", "\"id\": \"paid_wolves\"")
+            .Replace("\"npc\": \"boss\" }],", "\"npc\": \"nobody\" }],");
+
+        var (d, faults) = Read(bad);
+
+        d.Should().BeNull("nothing runs with an error");
+        faults.Select(f => (f.Code, f.Pointer)).Should().Contain([
+            ("unknown_field", "/reward/gold"),
+            ("over_limit", "/steps/0/steps/0/count"),
+            ("bad_value", "/steps/0/steps/0/id"),
+        ]);
+        faults.Should().OnlyContain(f => f.Severity == "error" && f.File == "q_one.quest.json" && f.Message.Length > 0);
+    }
+
+    [Theory]
+    [InlineData("{ not json", "invalid_json")]
+    [InlineData("[]", "bad_value")]
+    [InlineData("{}", "missing_field")]
+    public void ABrokenFile_SaysWhy(string json, string code)
+    {
+        var (d, faults) = Read(json);
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == code);
+    }
+
+    [Fact]
+    public void AnIdThatBeginsWithAnUnderscoreBelongsToTheServer_AFileNeverTakesIt()
+    {
+        var (d, faults) = Read(Good.Replace("\"id\": \"q_one\"", "\"id\": \"_duel_block\""), "_duel_block.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Pointer == "/id" && f.Code == "bad_value");
+        Read(Good.Replace("\"pages\"", "\"after\": [\"_duel_block\"], \"pages\"")).Faults.Should().Contain(f => f.Pointer == "/start/after");
+    }
+
+    [Fact]
+    public void TheIdMustBeTheNameOfTheFile_AndANameIsOneThingInTheFile()
+    {
+        Read(Good, "other.quest.json").Faults.Should().Contain(f => f.Pointer == "/id");
+        Read(Good.Replace("\"id\": \"wolves\"", "\"id\": \"boss\"")).Faults.Should().Contain(f => f.Code == "duplicate_id");
+    }
+
+    [Fact]
+    public void AFileOverTheSizeIsNotRead_AndAnEnabledFalseFileMustBeRightToo()
+    {
+        var (d, faults) = Read(new string(' ', QuestDefinitionReader.MaxBytes + 1));
+
+        d.Should().BeNull();
+        faults.Should().ContainSingle(f => f.Code == "too_big");
+        Read(Good.Replace("\"id\": \"q_one\",", "\"id\": \"q_one\", \"enabled\": false, \"nonsense\": 1,")).Faults.Should().Contain(f => f.Code == "unknown_field");
+    }
+
+    [Fact]
+    public void EveryDefinitionOfTheContentFolder_IsReadWithoutAFault()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
+        var files = Directory.GetFiles(folder, "*.quest.json");
+
+        files.Should().NotBeEmpty();
+        foreach (var path in files)
+        {
+            var report = new ContentReport();
+            QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), report).Should().NotBeNull(string.Join("; ", report.Faults.Select(f => f.Pointer + " " + f.Message)));
+        }
+    }
+
+    private const string Gather = """
+        { "format": 1, "id": "q_two", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 6 } },
+          "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" },
+            "drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }] }],
+          "reward": { "items": [{ "item": 1001, "classes": ["ninja"], "paths": ["a", "none"] }, { "item": 20, "classes": ["warrior", "sura"] }], "full": "f", "busy": "b" } }
+        """;
+
+    [Fact]
+    public void ADeliverStep_HasItsFlagItsDropsAndItsClassItems()
+    {
+        var (d, faults) = Read(Gather, "q_two.quest.json");
+
+        faults.Should().BeEmpty();
+        var step = d!.Steps.Single();
+        (step.Kind, step.Flag, step.Item, step.Count, step.Npc).Should().Be((StepKind.Deliver, "claws", 30028u, 5, "smith"));
+        step.Drops.Single().Should().BeEquivalentTo(new DropDef([103, 104], 30028, 20, 5));
+        d.Reward!.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should().Equal((1001u, "ninja", "a,none"), (20u, "warrior,sura", ""));
+    }
+
+    [Theory]
+    [InlineData("\"classes\": [\"ninja\"]", "\"classes\": [\"bard\"]")]
+    [InlineData("\"percent\": 20", "\"percent\": 200")]
+    [InlineData("\"npc\": \"smith\", \"item\"", "\"npc\": \"nobody\", \"item\"")]
+    public void ABadDeliverOrDropOrClass_IsAFault(string from, string to)
+    {
+        var (d, faults) = Read(Gather.Replace(from, to), "q_two.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().NotBeEmpty();
+    }
+}

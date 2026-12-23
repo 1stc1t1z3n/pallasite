@@ -87,6 +87,7 @@ public sealed class PvpRulesTests(TestServer server) : IClassFixture<TestServer>
         await red.ChatAsync("/pvp Pb7", ct);
 
         await WaitToldAsync(red, redPlayer, Texts.Duels.Blocked, "Pb7", ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(2200), ct); // the block changes once per pace
         await blue.ChatAsync("/pvp_block off", ct);
         await WaitToldAsync(blue, bluePlayer, Texts.Duels.BlockOff, "", ct);
     }

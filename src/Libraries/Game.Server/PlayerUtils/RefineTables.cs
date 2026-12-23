@@ -53,6 +53,9 @@ internal sealed class RefineTables(ILogger<RefineTables> logger, IFileProvider f
     internal static RefineTables Empty { get; } = new(Microsoft.Extensions.Logging.Abstractions.NullLogger<RefineTables>.Instance,
         new Microsoft.Extensions.FileProviders.NullFileProvider());
 
+    /// <summary>Every item that a refine recipe asks for</summary>
+    internal IEnumerable<uint> NamedItems => Rows.Values.SelectMany(r => r.Materials).Select(m => m.Vnum);
+
     public IReadOnlyDictionary<ushort, RefineRow> Rows { get; internal set; } = new Dictionary<ushort, RefineRow>();
     /// <summary>The NPCs that refine what is given to them: the blacksmiths of the reference server data: general, weapons, armour, accessories and the second general one</summary>
     public ISet<uint> Blacksmiths { get; } = new HashSet<uint> { 20016, 20044, 20045, 20046, 20091 };

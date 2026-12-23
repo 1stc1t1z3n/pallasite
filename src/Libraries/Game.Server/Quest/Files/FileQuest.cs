@@ -1,0 +1,225 @@
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.API.Game.World;
+
+namespace Pallasite.Game.Quest.Files;
+
+/// <summary>
+/// The one class that runs a quest definition (docs/design/quests/quests-from-files.md): the same state (a name that is a step id, and flags named by the
+/// steps), the same events and the same reward as the quests written in C#. It holds nothing of its own beyond the definition, which every player shares.
+/// </summary>
+internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDefinition definition) : Quest(state, player)
+{
+    public QuestDefinition Definition => definition;
+
+    public override void Init()
+    {
+        var npcs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in definition.Start.Npcs) npcs.Add(name);
+        foreach (var step in definition.Steps) if (step.TurnIn is not null) npcs.Add(step.TurnIn);
+        foreach (var name in npcs)
+        {
+            RegisterNpcClickEvent(name, definition.Npcs[name], (_, _) => TalkAsync(), _ => Answers(name));
+        }
+
+        if (definition.KillIds.Count > 0) RegisterEvent(QuestEventKind.Kill, KillAsync, e => definition.KillIds.Contains(e.Id));
+        if (definition.Steps.Any(s => s.Parts.Any(i => i.Kind == StepKind.Duel))) RegisterEvent(QuestEventKind.DuelEnd, DuelAsync, e => e.Other is not null);
+        foreach (var step in definition.Steps)
+        {
+            foreach (var part in step.Parts.Where(p => p.Kind == StepKind.Deliver))
+            {
+                RegisterNpcGiveEvent(part.Npc!, definition.Npcs[part.Npc!], (_, item, _) => HandOverAsync(step, part, item),
+                    (_, item, _) => State.Name == step.Id && item.ItemId == part.Item && State.GetFlag(part.Flag) < part.Count); // only the item the step still wants: the NPC's own work (refining) goes on for the others
+            }
+
+            foreach (var drop in step.Drops)
+            {
+                var stepName = step.Id;
+                foreach (var monster in drop.Monsters) RegisterDrop(monster, drop.Item, drop.Percent, drop.Max, () => State.Name == stepName && !Finished(step));
+            }
+        }
+    }
+
+    private StepDef? Active => definition.StepNamed(State.Name);
+
+    private bool BeginsHere => State.Name.Length == 0 && definition.Start.After.All(QuestDone);
+
+    /// <summary>Whether the NPC <paramref name="name"/> has something to say to this player now: it begins the quest, or takes the step he is in</summary>
+    private bool Answers(string name)
+    {
+        if (State.Name.Length != 0) return Active?.TurnIn == name;
+        var start = definition.Start;
+        // under the level the person says so (tooLow) or, with nothing to say, stays silent and lets the others answer
+        return BeginsHere && start.Npcs.Contains(name) && (start.MaxLevel == 0 || Player.Player.Level <= start.MaxLevel)
+            && (start.MinLevel == 0 || start.TooLow is not null || Player.Player.Level >= start.MinLevel);
+    }
+
+    protected override IReadOnlyList<QuestStep>? Steps
+    {
+        get
+        {
+            if (Active is not { } step) return null;
+            List<QuestStep>? shown = null;
+            foreach (var part in step.Parts)
+            {
+                if (part.Shows is not { } shows) continue;
+                shown ??= new List<QuestStep>(step.Parts.Length);
+                shown.Add(new QuestStep(shows.Kind, shows.Text, Done(part), shows.Total > 0 ? shows.Total : Total(part)));
+            }
+
+            return shown;
+        }
+    }
+
+    private static bool Counts(StepDef part) => part.Kind is StepKind.Kill or StepKind.Deliver;
+
+    private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
+
+    private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
+
+    private bool Finished(StepDef step)
+    {
+        foreach (var part in step.Parts) if (Done(part) < Total(part)) return false;
+        return true;
+    }
+
+    private Task KillAsync(QuestEventArgs e)
+    {
+        if (Active is not { } step) return Task.CompletedTask;
+        foreach (var part in step.Parts)
+        {
+            if (part.Kind != StepKind.Kill || e.Called && !part.Called || Array.IndexOf(part.Monsters, e.Id) < 0) continue;
+            if (State.GetFlag(part.Flag) < part.Count) State.AddFlag(part.Flag, 1);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task DuelAsync(QuestEventArgs e)
+    {
+        if (Active is not { } step) return Task.CompletedTask;
+        foreach (var part in step.Parts)
+        {
+            if (part.Kind != StepKind.Duel || State.GetFlag(part.Flag) != 0) continue;
+            if (e.Other!.Player.Level >= part.OpponentLevel && (!part.OtherAccount || e.Other.Player.AccountId != Player.Player.AccountId)) State.SetFlag(part.Flag, 1);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// An item dragged onto the NPC. The client drags a stack with a count of 1, so what is taken is what the step still lacks from that stack, whatever count the
+    /// packet carried. It is reserved in the counter before the first await, so two handovers at one instant cannot take more than the step asks, and given
+    /// back if the take is refused. What was not needed stays in the bag
+    /// </summary>
+    private async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
+    {
+        var take = Math.Min((int)item.Count, part.Count - State.GetFlag(part.Flag));
+        if (take <= 0)
+        {
+            Done();
+            return;
+        }
+
+        State.AddFlag(part.Flag, take);
+        var taken = false;
+        try
+        {
+            taken = await Player.TakeItemAsync(item, (byte)take);
+        }
+        finally
+        {
+            if (!taken) State.AddFlag(part.Flag, -take);
+        }
+
+        if (taken) await TurnInAsync(step);
+        Done();
+    }
+
+    private async Task TalkAsync()
+    {
+        if (State.Name.Length == 0) await BeginAsync();
+        else if (Active is { } step) await TurnInAsync(step);
+        Done();
+    }
+
+    private async Task BeginAsync()
+    {
+        var start = definition.Start;
+        if (start.MinLevel > 0 && Player.Player.Level < start.MinLevel) // answered only with a text for it (Answers)
+        {
+            if (start.TooLow is not null) Line(start.TooLow);
+            return;
+        }
+
+        if (!State.TryTransition("", definition.Steps[0].Id)) return;
+        await SayPagesAsync(start.Pages);
+    }
+
+    /// <summary>The pages one after the other, the player pressing Next between them</summary>
+    private async Task SayPagesAsync(string[][] pages)
+    {
+        for (var i = 0; i < pages.Length; i++)
+        {
+            if (i > 0) await NextAsync();
+            foreach (var key in pages[i]) Line(key);
+        }
+    }
+
+    private async Task TurnInAsync(StepDef step)
+    {
+        var undone = false;
+        foreach (var part in step.Parts)
+        {
+            if (Done(part) >= Total(part)) continue;
+            undone = true;
+            if (Counts(part)) { if (part.Left is not null) Line(part.Left, part.Count - State.GetFlag(part.Flag)); }
+            else if (part.Missing is not null) Line(part.Missing);
+        }
+
+        if (undone) return;
+        var index = Array.IndexOf(definition.Steps, step);
+        var next = index + 1 < definition.Steps.Length ? definition.Steps[index + 1].Id : "done";
+        var last = next == "done";
+        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null);
+        if (paid == QuestRewardResult.Granted)
+        {
+            if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
+        }
+        else if (paid != QuestRewardResult.WrongState && definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy); // a second click after the paid reward says nothing
+    }
+
+    /// <summary>The reward of this player: the items for his class, and for his path where an item names one</summary>
+    private QuestReward? RewardOf(RewardDef? reward)
+    {
+        if (reward is null) return null;
+        var job = Player.Player.PlayerClass.GetClass();
+        var path = Player.Player.SkillGroup;
+        var items = new List<QuestRewardItem>(reward.Items.Length);
+        foreach (var item in reward.Items)
+        {
+            if (item.Classes.Length > 0 && Array.IndexOf(item.Classes, ClassName(job)) < 0) continue;
+            if (item.Paths.Length > 0 && Array.IndexOf(item.Paths, PathName(path)) < 0) continue;
+            items.Add(new QuestRewardItem(item.Item, item.Count));
+        }
+
+        return new QuestReward(reward.Yang, reward.Experience, items);
+    }
+
+    private static string ClassName(EPlayerClass job) => job switch
+    {
+        EPlayerClass.NINJA => "ninja",
+        EPlayerClass.SURA => "sura",
+        EPlayerClass.SHAMAN => "shaman",
+        _ => "warrior",
+    };
+
+    private static string PathName(ESkillGroup path) => path switch
+    {
+        ESkillGroup.BRANCH_A => "a",
+        ESkillGroup.BRANCH_B => "b",
+        _ => "none",
+    };
+}

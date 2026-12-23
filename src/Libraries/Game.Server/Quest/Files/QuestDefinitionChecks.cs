@@ -1,0 +1,90 @@
+using Pallasite.Game.Content;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game.Quest.Files;
+
+/// <summary>What a definition needs from a realm: the same checks at the start of a server and in <c>--check-quests</c>. A null service is not checked</summary>
+internal static class QuestDefinitionChecks
+{
+    /// <summary>What the server sets on an item that a quest drops: not given, not sold, not stored, not put in a private shop or on the market, not dropped on the ground</summary>
+    /// <summary>The code of a drop that the realm's own tables name: a fault of the realm's tables, so a shipped quest with it is left out</summary>
+    public const string OrdinaryItemCode = "ordinary_item";
+
+    public const uint QuestPropertyMask = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP | EAntiFlags.DROP);
+
+    /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? ordinary = null)
+    {
+        void Fault(string pointer, string code, string message) => report.Error(d.Source, pointer, code, message);
+        var neverItems = limits.ItemsNeverGiven;
+        var never = new HashSet<uint>(neverNpcs);
+        never.UnionWith(limits.NpcsNeverUsed);
+        foreach (var (name, npc) in d.Npcs) if (never.Contains(npc)) Fault($"/npcs/{name}", "bad_value", $"NPC {npc} has a duty of the system (or the realm lists it in NpcsNeverUsed): no quest of a file uses it.");
+
+        void Reward(uint item, int count, string at)
+        {
+            if (count > limits.MaxItemCount) Fault($"{at}/count", "over_limit", $"{count} of an item; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
+            if (Array.IndexOf(neverItems, item) >= 0) Fault($"{at}/item", "bad_value", $"Item {item} is never given by a quest (Game:Quests:Limits:ItemsNeverGiven).");
+            if (items is null) return;
+            if (items.GetItem(item) is not { } proto)
+            {
+                Fault($"{at}/item", "unknown_item", $"Item {item} is not in the items' table.");
+                return;
+            }
+
+            if (proto.Type == 0) Fault($"{at}/item", "bad_value", $"Item {item} has no type: money is yang, not an item.");
+            var most = PlayerUtils.Inventory.MostInOnePlace(proto.Flags);
+            if (count > most) Fault($"{at}/count", "over_limit", $"{count} of item {item}, more than one place holds ({most}).");
+        }
+
+        if (texts is not null)
+        {
+            if (!texts.HasFile(d.Id)) Fault("", "file_unreadable", $"quests/{d.Id}.json (the texts) is missing.");
+            else foreach (var key in d.TextKeys.Order(StringComparer.Ordinal)) if (texts.Find(d.Id, key) is null) Fault("", "unknown_text_key", $"The text key '{key}' is not in the texts of {d.Id}.");
+        }
+
+        if (monsters is not null)
+        {
+            foreach (var (name, npc) in d.Npcs) if (monsters.GetMonster(npc) is not { Type: EEntityType.NPC }) Fault($"/npcs/{name}", "unknown_npc", $"NPC {npc} is not in the monsters' table, or is not an NPC.");
+            foreach (var monster in d.KillIds.Order()) if (monsters.GetMonster(monster) is null) Fault("/steps", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
+        }
+
+        foreach (var step in d.Steps)
+        {
+            var at = $"/steps/{Array.IndexOf(d.Steps, step)}";
+            foreach (var part in step.Parts)
+            {
+                if (part.Kind != StepKind.Deliver) continue;
+                if (part.Count > limits.MaxItemCount) Fault(at, "over_limit", $"{part.Count} of an item asked; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
+                if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
+            }
+
+            if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
+            for (var i = 0; i < step.Drops.Length; i++)
+            {
+                var drop = step.Drops[i];
+                if (drop.Percent > limits.MaxDropPercent) Fault($"{at}/drops/{i}/percent", "over_limit", $"A drop of {drop.Percent} %; Game:Quests:Limits:MaxDropPercent is {limits.MaxDropPercent}.");
+                if (drop.Max > limits.MaxItemCount) Fault($"{at}/drops/{i}/max", "over_limit", $"A drop up to {drop.Max} of an item; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
+                if (items is not null)
+                {
+                    if (items.GetItem(drop.Item) is not { } proto) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
+                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. A quest's drop is bound to its owner, so this would bind it for everybody.");
+                    else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, $"{at}/drops/{i}/item", ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
+                }
+                if (monsters is not null) foreach (var monster in drop.Monsters) if (monsters.GetMonster(monster) is null) Fault($"{at}/drops/{i}/monsters", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
+            }
+        }
+
+        if (d.Reward is { } reward)
+        {
+            if (reward.Yang > limits.MaxYang) Fault("/reward/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
+            if (reward.Items.Length > limits.MaxItemsPerReward) Fault("/reward/items", "over_limit", $"The reward gives {reward.Items.Length} items; Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}.");
+            if (reward.Experience > limits.MaxExperience) Fault("/reward/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
+            for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"/reward/items/{i}");
+        }
+
+    }
+}

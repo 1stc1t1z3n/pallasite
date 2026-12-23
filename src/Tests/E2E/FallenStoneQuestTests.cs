@@ -35,7 +35,7 @@ public sealed class FallenStoneQuestTests
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, FallenStoneQuest.MinimumLevel);
-            player.Quests.Values.OfType<CrackedClapperQuest>().Single().State.SetName("done");
+            player.QuestOf(CrackedClapper.Id).State.SetName("done");
         });
         return (bot, player);
     }
@@ -54,12 +54,13 @@ public sealed class FallenStoneQuestTests
         return new TestServer
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n",
-            Npcs = [FallenStoneQuest.Captain, CrackedClapperQuest.Smith],
+            Npcs = [FallenStoneQuest.Captain, CrackedClapper.Smith],
             Copies = [FallenStoneQuest.Stone],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_05.json"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.json")),
-                ["shipped/sino_04.json"] = "{}", // M4 must be on to be done
+                ["shipped/sino_04.json"] = "{}", // M4 must be on to be done: a quest of its own id, the smallest that is valid
+                ["shipped/sino_04.quest.json"] = $$"""{ "format": 1, "id": "sino_04", "npcs": { "smith": 20016 }, "start": { "npc": "smith" }, "steps": [{ "id": "gather", "kind": "kill", "monsters": [{{FallenStoneQuest.Stone}}], "count": 1, "turnIn": { "npc": "smith" } }] }""",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };

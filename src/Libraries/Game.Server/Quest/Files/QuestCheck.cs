@@ -1,0 +1,202 @@
+using System.Text;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Configuration;
+using Pallasite.API;
+using Pallasite.Game.Content;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game.Quest.Files;
+
+/// <summary>
+/// <c>Pallasite.Game --check-quests &lt;folder|file&gt; [--data &lt;folder&gt;]</c> (docs/design/quests/quests-from-files.md, section 3): the check of quest files without
+/// starting the server, with no database and no keys, writing nothing. It reads every <c>*.quest.json</c> of the folder with the texts beside it, reports
+/// <b>every fault at once</b> as a JSON array and exits 1 on an error. Given a file, it checks its whole folder and reports that file's faults.
+/// With <c>--data</c> (the server's data folder, with <c>item_proto</c> and <c>mob_proto</c>) it also checks that the items and monsters exist
+/// </summary>
+public static class QuestCheck
+{
+    public const string Option = "--check-quests";
+
+    private const int MaxBytes = 64 * 1024;
+
+    private sealed class Recorder : ILogger<QuestTexts>
+    {
+        public List<string> Problems { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning) Problems.Add(formatter(state, exception));
+        }
+    }
+
+    /// <param name="args">The command line: the exit code, or null when it does not hold <see cref="Option"/></param>
+    public static async Task<int?> RunAsync(string[] args, TextWriter output, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+        if (Array.IndexOf(args, "--help") >= 0 && Array.IndexOf(args, Option) >= 0)
+        {
+            await output.WriteLineAsync(Help.AsMemory(), token);
+            return 0;
+        }
+
+        var data = ValueOf(args, "--data");
+        var config = ValueOf(args, "--config");
+        var early = new ContentReport();
+        var (monsters, items, ordinary) = data is null ? (null, null, null) : await LoadDataAsync(data, early, token);
+        var limits = LimitsOf(config, early);
+        var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+        only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
+        return ContentCommand.Run(args, Option, ".json", MaxBytes, (files, report) =>
+        {
+            foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
+            var all = new ContentReport();
+            Check(files, monsters, items, limits, all, ordinary);
+            foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal)))
+            {
+                report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
+            }
+        }, output);
+    }
+
+    private const string Help = """
+        --check-quests <folder|file> [--data <folder>] [--config <file>]
+          Checks the quest files (*.quest.json) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
+          --data    the server's data folder (item_proto, mob_proto, the drop tables, chests and refine recipes): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
+          --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used; without it the built-in defaults are.
+          What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
+        """;
+
+    private static string? ValueOf(string[] args, string name)
+    {
+        var at = Array.IndexOf(args, name);
+        return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+    }
+
+    private static QuestLimits LimitsOf(string? config, ContentReport report)
+    {
+        var limits = new QuestLimits();
+        if (config is null) return limits;
+        try
+        {
+            new ConfigurationBuilder().AddJsonFile(Path.GetFullPath(config), optional: false).Build().GetSection("Game:Quests:Limits").Bind(limits);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or FormatException)
+        {
+            report.Error(Path.GetFileName(config), "", ContentCodes.FileUnreadable, $"The config file cannot be read: {e.Message}");
+        }
+
+        return limits;
+    }
+
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, IReadOnlySet<uint>? ordinary = null)
+    {
+        var definitions = new List<QuestDefinition>();
+        foreach (var (name, bytes) in files.Where(f => f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)))
+        {
+            if (QuestDefinitionReader.Read(name, bytes, report) is { } definition) definitions.Add(definition);
+        }
+
+        var texts = LoadTexts([.. files.Where(f => !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], report);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, ordinary);
+        FolderFaults(definitions, report);
+    }
+
+    private static QuestTexts LoadTexts(List<(string, string)> all, ContentReport report)
+    {
+        var recorder = new Recorder();
+        var valid = new List<(string, string)>();
+        foreach (var file in all.OrderBy(f => f.Item1, StringComparer.Ordinal))
+        {
+            try
+            {
+                new QuestTexts(NullLogger<QuestTexts>.Instance, new NullFileProvider(), Options.Create(new GameOptions())).Load([file]); // alone: a file that is not JSON names itself
+                valid.Add(file);
+            }
+            catch (FatalLoadException e)
+            {
+                report.Error(file.Item1, "", ContentCodes.InvalidJson, e.Message);
+            }
+        }
+
+        var texts = new QuestTexts(recorder, new NullFileProvider(), Options.Create(new GameOptions()));
+        texts.Load(valid);
+        foreach (var problem in recorder.Problems)
+        {
+            var text = problem.Replace("Quest texts: ", "", StringComparison.Ordinal);
+            var file = text.Split(':')[0].Replace("quests/shipped/", "", StringComparison.Ordinal).Replace("quests/", "", StringComparison.Ordinal);
+            report.Error(file, "", "bad_text", text);
+        }
+
+        return texts;
+    }
+
+    private static async Task<(IMonsterManager?, IItemManager?, IReadOnlySet<uint>?)> LoadDataAsync(string data, ContentReport report, CancellationToken token)
+    {
+        try
+        {
+            using var provider = new PhysicalFileProvider(Path.GetFullPath(data));
+            var monsters = new MonsterManager(NullLogger<MonsterManager>.Instance, provider);
+            await monsters.LoadAsync(token);
+            var items = new ItemManager(NullLogger<ItemManager>.Instance, provider, Options.Create(new GameOptions()));
+            await items.LoadAsync(token);
+            return (monsters, items, await OrdinaryItems.LoadAsync(provider, items, token));
+        }
+        catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException)
+        {
+            report.Error(data, "", ContentCodes.FileUnreadable, $"The data folder cannot be read: {e.Message}");
+            return (null, null, null);
+        }
+    }
+
+    /// <summary>What only the whole folder shows: an <c>after</c> that names a quest that is not there, a circle of <c>after</c>, two quests that begin on one person with the same levels</summary>
+    private static void FolderFaults(List<QuestDefinition> definitions, ContentReport report)
+    {
+        var byId = definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
+        foreach (var d in definitions)
+        {
+            foreach (var after in d.Start.After)
+            {
+                if (!byId.ContainsKey(after)) report.Warn(d.Source, "/start/after", "unknown_quest", $"'after' names the quest '{after}', which is not a file in this folder (fine when it is a quest of the server's own).");
+            }
+
+            if (Reaches(d, d, byId, [])) report.Error(d.Source, "/start/after", "circular_after", "The quests that come after each other make a circle.");
+        }
+
+        for (var i = 0; i < definitions.Count; i++)
+        {
+            for (var j = i + 1; j < definitions.Count; j++)
+            {
+                var a = definitions[i];
+                var b = definitions[j];
+                if (!a.Start.Npcs.Any(n => b.Start.Npcs.Any(m => a.Npcs[n] == b.Npcs[m]))) continue;
+                if (Reaches(a, b, byId, []) || Reaches(b, a, byId, [])) continue; // one comes after the other: the person answers the earlier one only until it is done
+                if (Overlap(a.Start, b.Start)) report.Warn(a.Source, "/start", "same_npc_overlap", $"'{a.Id}' and '{b.Id}' begin on the same person with overlapping levels; the person will list both.");
+            }
+        }
+    }
+
+    private static bool Overlap(StartDef a, StartDef b)
+    {
+        var aMax = a.MaxLevel == 0 ? int.MaxValue : a.MaxLevel;
+        var bMax = b.MaxLevel == 0 ? int.MaxValue : b.MaxLevel;
+        return a.MinLevel <= bMax && b.MinLevel <= aMax;
+    }
+
+    /// <summary>Whether <paramref name="from"/> comes (through any chain of <c>after</c>) after <paramref name="target"/> (or after itself, when they are the same quest)</summary>
+    private static bool Reaches(QuestDefinition from, QuestDefinition target, Dictionary<string, QuestDefinition> byId, HashSet<string> seen)
+    {
+        foreach (var after in from.Start.After)
+        {
+            if (!byId.TryGetValue(after, out var next)) continue;
+            if (ReferenceEquals(next, target)) return true;
+            if (seen.Add(after) && Reaches(next, target, byId, seen)) return true;
+        }
+
+        return false;
+    }
+}
