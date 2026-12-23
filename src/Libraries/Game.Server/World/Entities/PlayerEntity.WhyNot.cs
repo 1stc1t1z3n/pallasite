@@ -23,6 +23,9 @@ internal enum Activity
 
     /// <summary>Listing a party in the party finder, or asking to join one</summary>
     FindParty,
+
+    /// <summary>Being put in an arena match</summary>
+    Arena,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>
@@ -33,6 +36,9 @@ internal enum Reason
 
     /// <summary>Not on a map, leaving, warping, the session or the connection ends: nobody is there to read a text</summary>
     Gone,
+
+    /// <summary>In an arena match: nothing else is done there</summary>
+    Match,
 
     /// <summary>A market request is in flight</summary>
     MarketBusy,
@@ -57,6 +63,18 @@ internal enum Reason
 
     /// <summary>A write of a trade is in flight, or the reward of a quest is being given</summary>
     Pending,
+
+    /// <summary>Inside a copy of a map (a dungeon): asked by the arena and the dungeon only, by the code that sees the places</summary>
+    Copy,
+
+    /// <summary>In a duel: asked by the arena and the dungeon only</summary>
+    Duel,
+
+    /// <summary>A hit was given or taken a few seconds ago: asked by the arena and the dungeon only</summary>
+    Fight,
+
+    /// <summary>His guild fights a running war: asked by the arena and the dungeon only</summary>
+    War,
 }
 
 /// <summary>The answer of <see cref="PlayerEntity.WhyNot"/>: the reason, and the number its text may use (none today)</summary>
@@ -70,7 +88,12 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
     {
         Reason.Gone => null,
         Reason.Dead => Texts.Refusal.Dead,
+        Reason.Match => Texts.Refusal.Match,
         Reason.Trade => Texts.Refusal.Trade,
+        Reason.Copy => Texts.Refusal.Copy,
+        Reason.Duel => Texts.Refusal.Duel,
+        Reason.Fight => Texts.Refusal.Fight,
+        Reason.War => Texts.Refusal.War,
         Reason.Pending or Reason.MarketBusy or Reason.YangBusy => Texts.Refusal.Pending,
         _ => Texts.Refusal.Window,
     };
@@ -88,6 +111,7 @@ public partial class PlayerEntity
     {
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
+        if (InMatch) return new Refusal(Reason.Match);
         if (MarketBusy) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);
         if (Trade is not null) return new Refusal(Reason.Trade);
@@ -97,6 +121,14 @@ public partial class PlayerEntity
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
+        if (what is Activity.Arena)
+        {
+            // what a fight asks, and a trade or a shop does not (a place in a copy is asked by the arena service, which sees the places)
+            if (InDuel) return new Refusal(Reason.Duel);
+            if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
+            if (_pvp.InWar(this)) return new Refusal(Reason.War);
+        }
+
         return null;
     }
 }

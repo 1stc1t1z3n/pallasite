@@ -51,6 +51,7 @@ internal sealed class GameEvents
     public FactPoint<PlayerLeft> PlayerLeft { get; }
     public FactPoint<MonsterKilled> MonsterKilled { get; }
     public FactPoint<LevelUp> LevelUp { get; }
+    public FactPoint<MatchEnded> MatchEnded { get; }
     public QuestionPoint<TradeStart> TradeStart { get; }
     public ModifierPoint<ExperienceGain> Experience { get; }
     public ModifierPoint<ItemDropChance> ItemDrop { get; }
@@ -63,6 +64,7 @@ internal sealed class GameEvents
         PlayerLeft = new(this, 50);
         MonsterKilled = new(this, 20);
         LevelUp = new(this, 50);
+        MatchEnded = new(this, 50);
         TradeStart = new(this, 10);
         Experience = new(this, 1);
         ItemDrop = new(this, 1);
@@ -76,6 +78,7 @@ internal sealed class GameEvents
         PlayerLeft.Add(feature, listener);
         MonsterKilled.Add(feature, listener);
         LevelUp.Add(feature, listener);
+        MatchEnded.Add(feature, listener);
         TradeStart.Add(feature, listener);
         Experience.Add(feature, listener);
         ItemDrop.Add(feature, listener);
