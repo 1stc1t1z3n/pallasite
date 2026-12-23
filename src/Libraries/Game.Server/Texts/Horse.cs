@@ -27,6 +27,10 @@ public static partial class Texts
 
         public static readonly Text AfterPvp = new("horse.after-pvp", "Não podes montar logo depois de um combate contra jogadores.", "You cannot mount right after fighting players.");
 
+        public static readonly Text CallFirst = new("horse.call-first", "Chama primeiro o teu cavalo.", "Call your horse first.");
+
+        public static readonly Text TooFar = new("horse.too-far", "O teu cavalo está longe.", "Your horse is too far away.");
+
         public static readonly Text HorseOf = new("horse.of", "Cavalo de {0}", "{0}'s horse");
 
         public static readonly Text Came = new("horse.came", "O teu cavalo vem ter contigo.", "Your horse comes to you.");

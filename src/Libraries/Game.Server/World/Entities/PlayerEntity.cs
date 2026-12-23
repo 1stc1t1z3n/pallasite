@@ -822,12 +822,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow.UtcDateTime, MountVnum != 0, _horse));
 
     /// <summary>The client's command: gets on his horse. Why not: null if it did. The refusals of the place and the speed are the next pieces. Tick</summary>
-    internal Text? GetOnHorse()
+    internal Text? GetOnHorse(bool anywhere = false)
     {
         _simulation?.AssertTick();
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
+        // his own horse is mounted when it is out and within 3 m; the hired one comes with the ticket and the staff's /ride needs none
+        if (!hired && !anywhere)
+        {
+            if (CalledHorse is not { } near) return Texts.Horse.CallFirst;
+            if (DistanceTo(near) > HorseEntity.MountDistance) return Texts.Horse.TooFar;
+        }
+
         DismissHorse(); // mounted, the horse is under him: the one he called goes home
         var (_, stamina) = hired ? (3, 3) : HorseBars;
         _rideChangedAt = HitClock;

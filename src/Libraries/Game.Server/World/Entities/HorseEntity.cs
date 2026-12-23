@@ -19,6 +19,9 @@ public sealed class HorseEntity : Entity
     /// <summary>The horse walks to its owner when he is farther than this (3 m), and stops this far (1.5 m) behind him</summary>
     internal const int FollowDistance = 300, StopDistance = 150;
 
+    /// <summary>One mounts the horse within 3 m of it</summary>
+    internal const int MountDistance = 300;
+
     /// <summary>Farther than this (30 m: a push, a dash, a skill that carries him) it is put beside him instead of running through the map</summary>
     internal const int TeleportDistance = 3000;
 
