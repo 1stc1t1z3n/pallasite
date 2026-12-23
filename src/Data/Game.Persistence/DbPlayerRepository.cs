@@ -78,6 +78,15 @@ public class DbPlayerRepository : IDbPlayerRepository
             RandomSp = player.RandomSp,
             Alignment = player.Alignment,
             StatResetCount = player.StatResetCount,
+            HorseLevel = player.HorseLevel,
+            HorseName = player.HorseName,
+            HorseNameUntil = player.HorseNameUntil,
+            HorseTestDay = player.HorseTestDay,
+            HorseHealth = player.HorseHealth,
+            HorseStamina = player.HorseStamina,
+            HorseOutMs = player.HorseOutMs,
+            HorseOutSince = player.HorseOutSince,
+            HorseStaminaAt = player.HorseStaminaAt,
             BlockMode = player.BlockMode,
             Empire = player.Empire,
             Slot = player.Slot,
@@ -234,6 +243,15 @@ public class DbPlayerRepository : IDbPlayerRepository
         entity.RandomSp = data.RandomSp;
         entity.Alignment = data.Alignment;
         entity.StatResetCount = data.StatResetCount;
+        entity.HorseLevel = data.HorseLevel;
+        entity.HorseName = data.HorseName;
+        entity.HorseNameUntil = data.HorseNameUntil;
+        entity.HorseTestDay = data.HorseTestDay;
+        entity.HorseHealth = data.HorseHealth;
+        entity.HorseStamina = data.HorseStamina;
+        entity.HorseOutMs = data.HorseOutMs;
+        entity.HorseOutSince = data.HorseOutSince;
+        entity.HorseStaminaAt = data.HorseStaminaAt;
         entity.BlockMode = data.BlockMode;
     }
 

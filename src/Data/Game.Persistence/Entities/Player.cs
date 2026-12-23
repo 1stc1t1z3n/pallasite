@@ -44,6 +44,16 @@ public class Player
     [DefaultValue(0)] public int Alignment { get; set; }
     [DefaultValue(0)] public uint StatResetCount { get; set; }
 
+    [DefaultValue(0)] public byte HorseLevel { get; set; }
+    [StringLength(24)] public string? HorseName { get; set; }
+    public DateTime? HorseNameUntil { get; set; }
+    public DateTime? HorseTestDay { get; set; }
+    [DefaultValue(0)] public int HorseHealth { get; set; }
+    [DefaultValue(0)] public int HorseOutMs { get; set; }
+    [DefaultValue(0)] public int HorseStamina { get; set; }
+    public DateTime? HorseOutSince { get; set; }
+    public DateTime? HorseStaminaAt { get; set; }
+
     /// <summary>What the player refuses (a bit mask: exchange, party, guild, whisper, friend requests)</summary>
     [DefaultValue(0)] public byte BlockMode { get; set; }
 

@@ -46,7 +46,7 @@ Section: `Game:Skills`
 |---|---|---|---|---|---|
 |`GenericSkillBookId`|`uint`|`50300`|`false`|`50300`|Skill book id that is used when creating a specific skill book for a skill|
 |`SkillBookStartId`|`uint`|`50400`|`false`|`50400`|Identifier for iterating over skill book ids|
-|`SkillBookNeededExperience`|`int`|`50400`|`false`|`50400`|Consumed player experience when using a skill book|
+|`SkillBookNeededExperience`|`int`|`20000`|`false`|`20000`|Experience a skill book asks for and takes. At the last level it asks for none and takes none (the wait, the chance and the number of reads stay)|
 |`SkillBookDelayMin`|`int`|`64800`|`false`|`64800`|Minimum delay to wait after using a skill book|
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
 |`SoulStoneId`|`int`|`50513`|`false`|`50513`|Identifier for the soul stone item|
@@ -214,6 +214,18 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 |---|---|---|---|---|---|
 |`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff enters. **Staff is any player with a permission group, whichever it is**: do not give a group to ordinary players (a group for a title or a colour, say) or they walk into closed maps. The lowest level that keeps the others out (`Game:Portals:MinLevel` of 255, say) does not hold the staff. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. Every way in is refused (portal, NPC, quest, `Teleport` of a plugin), except the server's own: a copy of a map is entered, the exit of a copy that is on a closed map goes to the start of the kingdom, and the staff's `/tphere` brings a player to where the staff is. A name that no map has stops the start. Read at start: opening a map is a restart|
 
+### Horse
+
+The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.
+
+|Name|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
+|`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
+|`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|
+|`WarMinutes`, `WarStep`|`int`|`180`, `45`|`false`|`Game:Horse:WarMinutes=180`|the same from level 11|
+|`MilitaryMinutes`, `MilitaryStep`|`int`|`720`, `50`|`false`|`Game:Horse:MilitaryMinutes=720`|the same from level 21|
+
 ### Channels
 
 Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With
@@ -312,6 +324,16 @@ Section: `Game:Guild`
 |`RepeatKillMinutes`|`int`|`5`|`false`|`5`|minutes in which a victim killed again by the same guild gives half the points, then none|
 |`WarMaxAsked`|`int`|`3`|`false`|`3`|guilds that can ask one guild for a war at the same time|
 |`WarCommandSeconds`|`int`|`3`|`false`|`3`|seconds a player waits between two `/war` or `/nowar` commands|
+
+### Quests
+
+Section: `Game:Quests`
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`Game:Quests:StrictTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
+|`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
+|`Game:Quests:SameMonster`|`map of uint to uint`|`{}`|`false`|`{ "171": 101 }`|Monsters that look the same: the key is the second kind, the value the first. For every quest a kill of either counts as the first kind, and either drops what a quest drops. A quest names the first kind only. The eight pairs of the first quests (171 to 101, 172 to 102, 173 to 103, 174 to 104, 175 to 105, 176 to 106, 177 to 107, 179 to 109) ship in the appsettings of `Game` and `Single`; with nothing configured no id changes. The server does not start with a monster paired with itself, or with a chain (the first kind of one pair as the second kind of another)|
 
 ## Features
 

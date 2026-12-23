@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 [DbContext(typeof(MySqlGameDbContext))]
-[Migration("20261223111912_CharacterSlots")]
-partial class _20261223111912_CharacterSlots
+[Migration("20261223085400_AddPlayerHorse")]
+partial class _20261223085400_AddPlayerHorse
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -988,6 +988,34 @@ partial class _20261223111912_CharacterSlots
                 b.Property<long>("Health")
                     .HasColumnType("bigint");
 
+                b.Property<int>("HorseHealth")
+                    .HasColumnType("int");
+
+                b.Property<byte>("HorseLevel")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<string>("HorseName")
+                    .HasMaxLength(24)
+                    .HasColumnType("varchar(24)");
+
+                b.Property<DateTime?>("HorseNameUntil")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<int>("HorseOutMs")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HorseOutSince")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<int>("HorseStamina")
+                    .HasColumnType("int");
+
+                b.Property<DateTime?>("HorseStaminaAt")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<DateTime?>("HorseTestDay")
+                    .HasColumnType("datetime(6)");
+
                 b.Property<byte>("Ht")
                     .HasColumnType("tinyint unsigned");
 
@@ -1029,13 +1057,7 @@ partial class _20261223111912_CharacterSlots
                 b.Property<long>("SessionNumber")
                     .HasColumnType("bigint");
 
-                b.Property<byte>("Shape")
-                    .HasColumnType("tinyint unsigned");
-
                 b.Property<byte>("SkillGroup")
-                    .HasColumnType("tinyint unsigned");
-
-                b.Property<byte>("Slot")
                     .HasColumnType("tinyint unsigned");
 
                 b.Property<byte>("St")
@@ -1055,10 +1077,6 @@ partial class _20261223111912_CharacterSlots
                 b.HasKey("Id");
 
                 b.HasIndex("GuildId");
-
-                b.HasIndex("AccountId", "Slot")
-                    .IsUnique()
-                    .HasDatabaseName("IX_Players_AccountId_Slot");
 
                 b.HasIndex("Level", "Experience", "Id")
                     .IsDescending(true, true, false);
@@ -1084,6 +1102,10 @@ partial class _20261223111912_CharacterSlots
                         GrandMasterNextReadTime = 0,
                         HairPart = 0u,
                         Health = 99999L,
+                        HorseHealth = 0,
+                        HorseLevel = (byte)0,
+                        HorseOutMs = 0,
+                        HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
                         Level = (byte)99,
@@ -1097,9 +1119,7 @@ partial class _20261223111912_CharacterSlots
                         RandomSp = 1960u,
                         SashPart = 0u,
                         SessionNumber = 0L,
-                        Shape = (byte)0,
                         SkillGroup = (byte)1,
-                        Slot = (byte)0,
                         St = (byte)99,
                         Stamina = 0L,
                         StatResetCount = 0u,

@@ -261,7 +261,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // S2-10: on the tick only (since #160 the chat and whisper handlers run there, one packet after the other)
     private readonly ChatOptions _chat;
     private readonly RatesOptions _rates;
+    private readonly QuestOptions _questOptions;
     private readonly int _sashCap;
+    private readonly HorseOptions _horse;
     private readonly double _droppedChatScore;
     private double _chatWindowStartMs = double.NegativeInfinity;
     private int _chatInWindow;
@@ -392,6 +394,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Connection = connection;
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
+        _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
         SashWindow = new SashWindow(itemManager, _sashCap);
         Storage = new StorageWindow(itemManager, time, logger);
         _jobManager = jobManager;
@@ -424,6 +427,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
+        _questOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests ?? new QuestOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _protectSeconds = Math.Max(0, restart.ProtectSeconds);
@@ -761,6 +765,58 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
         _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
+    }
+
+    /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. Memory only: one logs in and arrives on foot</summary>
+    public uint MountVnum { get; private set; }
+
+
+    /// <summary>Health and stamina of his horse now, in thousandths of a bar</summary>
+    internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow.UtcDateTime, MountVnum != 0, _horse));
+
+    /// <summary>The client's command: gets on his horse. Why not: null if it did. The refusals of the place and the speed are the next pieces. Tick</summary>
+    internal Text? GetOnHorse()
+    {
+        _simulation?.AssertTick();
+        if (Player.HorseLevel == 0) return Texts.Horse.None;
+        if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
+        var (health, stamina) = HorseBars;
+        if (health == 0) return Texts.Horse.Dead;
+        if (stamina == 0) return Texts.Horse.Tired;
+        HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
+        MountVnum = HorseRules.MountVnum(Player.HorseLevel, Player.GuildId is null ? 0 : 1); // ponytail: the leader's coat (2) when the guild in memory says who leads
+        this.SendCharacterUpdate();
+        SendHorseState();
+        return null;
+    }
+
+    /// <summary>The client's own command (docs/design/horse.md): the kind and the two bars, 0 to 3, for the icon</summary>
+    internal void SendHorseState()
+    {
+        var (health, stamina) = HorseBars;
+        this.SendChatCommand($"horse_state {HorseRules.Kind(Player.HorseLevel)} {HorseRules.HealthBar(health, Player.HorseLevel)} {HorseRules.StaminaBar(stamina)}");
+    }
+
+    /// <summary>Gets off: the bars as they are now are kept and the horse goes home. Also at a map change and a logout. Tick</summary>
+    internal void GetOffHorse()
+    {
+        if (MountVnum == 0) return;
+        HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
+        MountVnum = 0;
+        if (!LeftTheGame)
+        {
+            this.SendCharacterUpdate();
+            this.SendChatCommand("hide_horse_state");
+        }
+    }
+
+    /// <summary>Staff: gives the horse of a level (0 takes it away) with full bars</summary>
+    internal void GiveHorse(byte level)
+    {
+        GetOffHorse();
+        Player.HorseLevel = level;
+        (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
+        (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
 
     /// <summary>In a duel right now (the market is not used)</summary>
@@ -2268,7 +2324,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>At the highest level of the experience table: no experience is taken, none is shown (the table still lists what the next level would cost)</summary>
-    private bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
+    internal bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
 
     private bool CheckLevelUp()
     {

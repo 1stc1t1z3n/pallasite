@@ -18,7 +18,7 @@ namespace Pallasite.Game.Quest;
 public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Quest(state, player)
 {
     public const string Id = "sino_01";
-    public const uint Captain = 20355, Guard = 20354, WildDog = 101, PackDog = 171, RedPotion = 27001;
+    public const uint Captain = 20355, Guard = 20354, WildDog = 101, RedPotion = 27001;
     public const int Dogs = 10;
     private const byte Potions = 5;
     private const uint ExperienceReward = 1_000, GoldReward = 1_000;
@@ -28,7 +28,7 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
         RegisterNpcClickEvent("Captain", Captain, (_, _) => CaptainAsync());
         RegisterNpcClickEvent("Guard", Guard, (_, _) => GuardAsync());
         // the event is a hint, not a count: the counter is the flag, raised before anything is awaited
-        RegisterEvent(QuestEventKind.Kill, _ => CountKillAsync(), e => e is { Id: WildDog or PackDog, Called: false });
+        RegisterEvent(QuestEventKind.Kill, _ => CountKillAsync(), e => e is { Id: WildDog, Called: false });
     }
 
     private Task CountKillAsync()
@@ -60,13 +60,24 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
         Done();
     }
 
+    /// <summary>The side of the village where the dogs are, for the map the player is on: <c>guard.where.&lt;map&gt;</c>, or a plain line where the map has none</summary>
+    private string WhereKey()
+    {
+        var key = $"guard.where.{Player.Map?.Name}";
+        return Files?.Find(State.QuestId, key) is not null ? key : "guard.where";
+    }
+
     private async Task GuardAsync()
     {
         switch (State.Name)
         {
             case "talk_guard":
                 var given = await CompleteAsync("talk_guard", "hunting", new QuestReward(Items: [new QuestRewardItem(RedPotion, Potions)]));
-                if (given == QuestRewardResult.Granted) for (var i = 1; i <= 6; i++) Line($"guard.{i}");
+                if (given == QuestRewardResult.Granted) for (var i = 1; i <= 6; i++)
+                    {
+                        Line($"guard.{i}");
+                        if (i == 3) Line(WhereKey()); // after "bring down ten of them": on which side
+                    }
                 else Line(given == QuestRewardResult.NoSpace ? "guard.full" : "guard.busy");
                 break;
             case "hunting":
@@ -74,6 +85,7 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
                 if (left > 0)
                 {
                     Line("guard.left", left);
+                    Line(WhereKey());
                     break;
                 }
 
