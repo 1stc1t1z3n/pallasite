@@ -102,6 +102,34 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
     }
 
     [Fact]
+    public async Task AnAccountWithACharacter_CannotChooseAnotherKingdomAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("vagas4");
+        uint id;
+        await using (var first = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "vagas4", TestServer.Password, cancellationToken: ct))
+        {
+            await first.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct);
+            id = (await CreateAsync(first, 0, "Vaga4x", ct)).Character.Id;
+        }
+
+        // a new login: the account has its character from the start
+        await server.WaitForTheSessionToEndAsync("vagas4", ct);
+        await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "vagas4", TestServer.Password, cancellationToken: ct);
+
+        await bot.SendAsync(new Empire { EmpireId = EEmpire.JINNO }, ct);
+        // answered after the choice, on the same connection: the choice was handled by then
+        await bot.SendAsync(new CreateCharacter { Slot = 0, Name = "Vaga4y", Class = EPlayerClassGendered.SURA_MALE }, ct);
+        await bot.WaitForAsync<CreateCharacterFailure>(null, HeadlessClient.DefaultTimeout, ct);
+
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Id == id, ct))
+            .Empire.Should().Be(EEmpire.SHINSOO);
+        (await server.Services.GetRequiredService<Game.Caching.ICachePlayerRepository>().GetPlayerAsync(id))!
+            .Empire.Should().Be(EEmpire.SHINSOO);
+    }
+
+    [Fact]
     public async Task AFreshAccount_IsAskedItsKingdom_AndACreateWithoutOneIsRefusedAsync()
     {
         var ct = TestContext.Current.CancellationToken;
