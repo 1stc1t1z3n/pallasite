@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
+using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
@@ -35,7 +36,7 @@ public sealed class DungeonEntryTests
     private static TestServer NewServer(string file = File) => new()
     {
         Dungeons = new Dictionary<string, string> { ["test_cave.json"] = file },
-        GameSettings = o => o.Dungeons.EntryEverySeconds = 0,
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds) = (0, 0), // the guard asks the travel wait too: a bot that has just come in may use it
     };
 
     [Fact]
@@ -50,7 +51,7 @@ public sealed class DungeonEntryTests
                 ["base.json"] = File.Replace("\"id\": \"test_cave\", \"map\": \"metin2_map_a1\"", $"\"id\": \"test_cave\", \"map\": \"{Base}\"").Replace("\"entry\": {", "\"entry\": { \"map\": \"metin2_map_a1\","),
             },
             MoreMaps = [$"{Base} 0 0 4 4"],
-            GameSettings = o => o.Dungeons.EntryEverySeconds = 0,
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Portals.WarpSeconds) = (0, 0), // the guard asks the travel wait too: a bot that has just come in may use it
         };
         await server.InitializeAsync();
         var (first, _) = await server.EnterGameAsync("base1", "Base1", ct);
@@ -97,6 +98,8 @@ public sealed class DungeonEntryTests
 
         // the first party: the leader talks to the guard and both go in together
         await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct); // the member is asked, and says yes
+        await b.SendAsync(new QuestAnswer { Answer = 0 }, ct);
         await Task.WhenAll(server.FollowWarpAsync("masmorra1", a, "Masmorra1", ct), server.FollowWarpAsync("masmorra2", b, "Masmorra2", ct));
         var (pa, pb) = ((PlayerEntity)server.Player("Masmorra1"), (PlayerEntity)server.Player("Masmorra2"));
         pa.SpawnedOn.Should().BeSameAs(pb.SpawnedOn);
@@ -110,6 +113,8 @@ public sealed class DungeonEntryTests
 
         // the second party: its own copy at the same coordinates, and neither sees the other
         await c.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await d.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await d.SendAsync(new QuestAnswer { Answer = 0 }, ct);
         await Task.WhenAll(server.FollowWarpAsync("masmorra3", c, "Masmorra3", ct), server.FollowWarpAsync("masmorra4", d, "Masmorra4", ct));
         var (pc, pd) = ((PlayerEntity)server.Player("Masmorra3"), (PlayerEntity)server.Player("Masmorra4"));
         pc.SpawnedOn.Should().BeSameAs(pd.SpawnedOn);
@@ -175,6 +180,7 @@ public sealed class DungeonEntryTests
         await using var server = new TestServer
         {
             Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File.Replace("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 10") },
+            GameSettings = o => o.Portals.WarpSeconds = 0,
         };
         await server.InitializeAsync();
         var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
@@ -249,6 +255,35 @@ public sealed class DungeonEntryTests
         await server.OnTheTickAsync(() => copies = world.Copies.Count);
         copies.Should().Be(0, "a monster is no guard, and the guard is too far");
         player.CopyPlace.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AMemberWhoRefuses_StopsTheEntry_NobodyGoesIn_AndTheLeaderWaitsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("recusa1", "Recusa1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("recusa2", "Recusa2", ct);
+        await using var _b = b;
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player("Recusa1").Map?.GetEntity(guard.Vid) is not null);
+            return seen;
+        }, "the guard on the map", ct);
+        await JoinAsync(a, server.Player("Recusa1"), b, server.Player("Recusa2"), ct);
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        await b.SendAsync(new QuestAnswer { Answer = 1 }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("Recusa2"), Timeout, ct);
+
+        var inCopy = true;
+        await server.OnTheTickAsync(() => inCopy = ((PlayerEntity)server.Player("Recusa1")).SpawnedOn is Map { IsCopy: true });
+        inCopy.Should().BeFalse("nobody went in");
     }
 
     private static async Task WaitForTheGuardAsync(TestServer server, string player, MonsterEntity guard, CancellationToken ct) =>

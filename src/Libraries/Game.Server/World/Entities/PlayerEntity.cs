@@ -852,6 +852,35 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         foreach (var member in near) member.AddAlignment(share);
     }
 
+    // S2-68: until when this player counts as taking part in the fights of its party, on HitClock; never saved, and the entity ends with the map and the game
+    private TimeSpan _takesPartUntil = TimeSpan.MinValue;
+    private bool _toldNotTakingPart;
+
+    /// <summary>
+    /// The player did something that takes part in a fight: it counts for <paramref name="seconds"/> (the setting by default), or the
+    /// time it already had if that is later. Tick only, no allocation
+    /// </summary>
+    internal void TookPart(int seconds = -1)
+    {
+        var until = HitClock + TimeSpan.FromSeconds(seconds < 0 ? _rates.PartyTakePartSeconds : seconds);
+        if (until > _takesPartUntil) _takesPartUntil = until;
+        _toldNotTakingPart = false;
+    }
+
+    /// <summary>Changing map and leaving the game forget it (dying does not)</summary>
+    internal void ForgetTakingPart()
+    {
+        _takesPartUntil = TimeSpan.MinValue;
+        _toldNotTakingPart = false;
+    }
+
+    /// <summary>A blessing on another member counts for its duration, at least the usual time and at most the longest one</summary>
+    internal void TookPartByBlessing(int durationSeconds) =>
+        TookPart(Math.Clamp(durationSeconds, _rates.PartyTakePartSeconds, Math.Max(_rates.PartyTakePartSeconds, _rates.PartyBlessingMaxSeconds)));
+
+    /// <summary>Takes part now (the one function that the party and the dungeons ask), with the rule on; with it off everybody does</summary>
+    internal bool IsTakingPart => _rates.PartyTakePartSeconds <= 0 || HitClock <= _takesPartUntil;
+
     /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
     internal int PartyBonusPercent(int sharing, PartyData? party) =>
         _rates.PartyBonusFor(sharing) + (party is not null && UtcNow - party.CreatedAt >= PartyExperience.TimeBonusAfter
@@ -872,6 +901,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY)
                 >= PartyExperience.Range) continue;
+            if (!other.IsTakingPart)
+            {
+                if (!other._toldNotTakingPart)
+                {
+                    other._toldNotTakingPart = true; // once, until it takes part again
+                    other.SendText(Texts.Party.NotTakingPart, _rates.PartyTakePartSeconds / 60);
+                }
+
+                continue;
+            }
+
             into[count++] = other;
         }
 
@@ -4257,6 +4297,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void Disconnect()
     {
+        ForgetTakingPart();
         Inventory.OnSlotChanged -= Inventory_OnSlotChanged;
         Connection.Close();
     }

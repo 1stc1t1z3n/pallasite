@@ -175,6 +175,12 @@ public class DungeonOptions
     /// <summary>Seconds after the last hit given or taken in which a character cannot leave a copy by its own will (0: no wait). The dead may</summary>
     public int FightSeconds { get; set; } = 10;
 
+    /// <summary>Seconds the members of a party have to answer "Enter" when the leader opens the entrance (5 to 60); 0: nobody is asked</summary>
+    public int ConsentSeconds { get; set; } = 20;
+
+    /// <summary>Seconds a leader waits to ask again after a member refused (0 to 600)</summary>
+    public int RefusalWaitSeconds { get; set; } = 30;
+
     public const int MaxCopiesLimit = 500;
     public const int MinIdleSeconds = 10;
     public const int MaxSeconds = 86_400;
@@ -182,9 +188,9 @@ public class DungeonOptions
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
-                           FightSeconds is >= 0 and <= 300;
+                           FightSeconds is >= 0 and <= 300 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600;
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300";
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -220,6 +226,16 @@ public class RatesOptions
     /// <see cref="DefaultPartyBonus"/>. The 30 minutes bonus (<see cref="PartyExperience.TimeBonusPercent"/>) is added to it.
     /// </summary>
     public IReadOnlyList<int> PartyBonus { get; set; } = [];
+
+    /// <summary>
+    /// Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another
+    /// member (S2-68, docs/design/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
+    /// 0 turns the rule off: every member alive and near shares, as in the original
+    /// </summary>
+    public int PartyTakePartSeconds { get; set; } = 120;
+
+    /// <summary>The most seconds a blessing on another member counts as taking part, however long the blessing lasts</summary>
+    public int PartyBlessingMaxSeconds { get; set; } = 300;
 
     /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
     public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
@@ -267,7 +283,8 @@ public class RatesOptions
     public bool IsValid => Item is >= 0 and <= MaxRate && GoldDrop is >= 0 and <= MaxRate && GoldAmount is >= 0 and <= MaxRate &&
                            Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
-                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
+                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus) &&
+                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600;
 
     /// <summary>The most a bonus of the list may be, in percent</summary>
     public const int MaxPartyBonus = 1000;
