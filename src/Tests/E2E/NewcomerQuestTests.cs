@@ -60,8 +60,11 @@ public sealed class NewcomerQuestTests
         {
             var dog = server.SpawnMonster(NewcomerQuest.WildDog, player.PositionX, player.PositionY + 80);
             dog.Called = called;
-            dog.Health = 1; // one hit: the test is about the quest, not the fight (the player is level 1)
-            await server.OnTheTickAsync(() => player.Health = player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP));
+            await server.OnTheTickAsync(() =>
+            {
+                dog.Health = 1; // one hit: the test is about the quest, not the fight (the player is level 1)
+                player.Health = player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
+            });
             await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
             await TestServer.KillAsync(bot, player, dog, ct, (int)dog.Proto.Hp - 1);
         }
