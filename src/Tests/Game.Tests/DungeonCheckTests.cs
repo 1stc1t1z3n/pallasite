@@ -102,15 +102,14 @@ public sealed class DungeonCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task TheLoader_SwitchesOffTheBrokenDungeon_AndKeepsTheOthers()
+    public async Task TheLoader_StopsTheStart_ForABrokenFile_WithItsFault()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_dir, "dungeons")).FullName;
         await File.WriteAllTextAsync(Path.Combine(folder, "a.json"), Dungeon("a", 9001), TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(folder, "b.json"), Dungeon("b", 9002, "\"colour\": 1,"), TestContext.Current.CancellationToken);
         using var files = new PhysicalFileProvider(_dir);
         var manager = new DungeonManager(NullLogger<DungeonManager>.Instance, files, null!, Options.Create(new GameOptions()), null!);
-        await manager.LoadAsync(TestContext.Current.CancellationToken);
-        manager.GetByNpc(9001).Should().NotBeNull();
-        manager.GetByNpc(9002).Should().BeNull();
+        var act = async () => await manager.LoadAsync(TestContext.Current.CancellationToken);
+        (await act.Should().ThrowAsync<Pallasite.Game.FatalLoadException>()).Which.Message.Should().Contain("b.json /colour").And.NotContain("a.json");
     }
 }

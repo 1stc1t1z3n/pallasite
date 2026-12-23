@@ -12,10 +12,7 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 
-if (Pallasite.Game.Dungeons.ContentCommands.TryRun(args) is { } checkCode)
-{
-    return checkCode; // --check-dungeons: the faults as JSON, no server
-}
+if (Pallasite.Game.Dungeons.ContentCommands.TryRun(args) is { } checkCode) return checkCode; // --check-dungeons
 
 var hostBuilder = PallasiteHost.CreateBuilder(args);
 hostBuilder.AddServiceDefaults();

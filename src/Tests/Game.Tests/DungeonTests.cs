@@ -237,7 +237,7 @@ public sealed class DungeonTests : IDisposable
         try
         {
             Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
-            var off = Good.Replace("\"id\": \"cave\",", "\"id\": \"cave\", \"enabled\": false, \"prize\": { \"perDay\": 1, \"yang\": 500 },");
+            var off = Good.Replace("\"id\": \"cave\",", "\"id\": \"cave\", \"enabled\": false, \"prize\": { \"perDay\": 1, \"yang\": 500 }, \"phases\": [ { \"at\": { \"x\": 500, \"y\": 500 }, \"spawn\": [ { \"monster\": 42, \"x\": 500, \"y\": 500 } ], \"until\": { \"killed\": \"all\" } } ],");
             await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), off, TestContext.Current.CancellationToken);
             using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
             var manager = ManagerOver(files);

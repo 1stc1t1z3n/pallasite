@@ -148,7 +148,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             foreach (var info in found)
             {
                 // a file on disk is read the way --check-dungeons reads it (no link, the size before the bytes); another provider is read up to the limit
-                if (info.PhysicalPath is { } path)
+                if (!string.IsNullOrEmpty(info.PhysicalPath) && info.PhysicalPath is { } path)
                 {
                     if (ContentFiles.Read(Path.GetDirectoryName(path)!, path, DungeonCheck.MaxBytes, report) is { } bytes) raw.Add((info.Name, bytes));
                     continue;

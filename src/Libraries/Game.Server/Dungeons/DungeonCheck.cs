@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pallasite.Game.Content;
 
 namespace Pallasite.Game.Dungeons;
@@ -49,6 +51,8 @@ internal static class DungeonCheck
 /// <summary><c>Pallasite.Game --check-dungeons &lt;file|folder&gt;</c>: the faults as JSON, exit code 1 on an error, without starting the server</summary>
 public static class ContentCommands
 {
+    private static readonly JsonSerializerOptions LimitOptions = new() { PropertyNameCaseInsensitive = true };
+
     /// <summary>Null when <paramref name="args"/> is not a check; else the exit code, with the JSON written to <paramref name="output"/></summary>
     public static int? TryRun(string[] args, TextWriter? output = null)
     {
@@ -60,8 +64,18 @@ public static class ContentCommands
         settings ??= new[] { "appsettings.json", Path.Combine(AppContext.BaseDirectory, "appsettings.json") }.FirstOrDefault(File.Exists);
         if (settings is not null && File.Exists(settings))
         {
-            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddJsonFile(Path.GetFullPath(settings), optional: false).Build()
-                .GetSection("Game:Dungeons:Limits").Bind(limits);
+            try
+            {
+                var node = JsonNode.Parse(File.ReadAllText(settings), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                if (node?["Game"]?["Dungeons"]?["Limits"] is { } section) limits = section.Deserialize<DungeonLimits>(LimitOptions) ?? limits;
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+                var report = new ContentReport();
+                report.Error(Path.GetFileName(settings), "", ContentCodes.FileUnreadable, "the settings file cannot be read");
+                (output ?? Console.Out).WriteLine(report.ToJson());
+                return report.ExitCode;
+            }
         }
 
         return ContentCommand.Run(args, "--check-dungeons", ".json", DungeonCheck.MaxBytes, (files, report) => DungeonCheck.Run(files, limits, report), output);
