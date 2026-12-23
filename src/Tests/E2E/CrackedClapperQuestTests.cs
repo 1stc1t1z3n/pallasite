@@ -32,7 +32,7 @@ public sealed class CrackedClapperQuestTests
                 ["shipped/sino_03.json"] = "{}", // M3 must be on to be done
                 ["shipped/sino_02.json"] = "{}",
             },
-            GameSettings = o => o.Quests.StrictTexts = true,
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
             ReplaceServices = services =>
             {
                 if (beforeItemRepository is not null) CloseSaveTests.Decorate<Pallasite.API.IItemRepository>(services, beforeItemRepository);

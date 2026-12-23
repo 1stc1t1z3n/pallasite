@@ -32,7 +32,7 @@ public sealed class TwoPathsQuestTests
                 ["shipped/sino_03.json"] = File.ReadAllText(Path.Combine(root, "sino_03.json")),
                 ["shipped/sino_02.json"] = "{}", // M2 must be on to be done
             },
-            GameSettings = o => o.Quests.StrictTexts = true,
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
             Copies = [TwoPathsQuest.Wolf, 172],
         };

@@ -61,7 +61,7 @@ public sealed class FallenStoneQuestTests
                 ["shipped/sino_05.json"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.json")),
                 ["shipped/sino_04.json"] = "{}", // M4 must be on to be done
             },
-            GameSettings = o => o.Quests.StrictTexts = true,
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
 #pragma warning restore CA1849, VSTHRD103

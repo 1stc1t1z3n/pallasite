@@ -95,6 +95,12 @@ public class Shop : IShop
         }
 
         var npc = p.Map?.GetEntity(npcVid);
+        if (p.MountVnum != 0)
+        {
+            p.SendText(Texts.Horse.NotInTheSaddle); // the shop of an NPC is not opened from the saddle
+            return;
+        }
+
         if (p.Trade is not null || p.Storage.IsActive || npc is null || p.DistanceTo(npc) >= SHOP_MAX_DISTANCE) // not in a trade (docs/design/trades.md)
         {
             return;

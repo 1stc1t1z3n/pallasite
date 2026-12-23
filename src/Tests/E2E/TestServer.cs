@@ -400,6 +400,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // Single's settings turn the PvP modes on; the tests of the modes turn them on again (PvpModeTests)
+            opts.Pvp.Modes = false;
             // what the appsettings that ship with the server say: the second kinds of the first quests
             foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
             // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
