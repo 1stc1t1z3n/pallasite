@@ -212,6 +212,57 @@ public class PolymorphFormTests
         player.AttackInterval().Should().BeLessThan(own, "the form's own faster pace is allowed, and one plain hit at a time is far above the combo's first step");
     }
 
+    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Shooter(EBattleType battle, int away)
+    {
+        var (world, player, mob) = Fighters();
+        mob.Proto.BattleType = battle;
+        mob.Proto.AttackRange = 1500;
+        player.Random = FixedRandom.Highest; // no dodge, no critical
+        player.StaffForm(mob.EntityClass);
+        mob.Health = 1_000_000_000;
+        mob.Stop();
+        mob.PositionX = player.PositionX + away;
+        mob.PositionY = player.PositionY;
+        return (world, player, mob);
+    }
+
+    private static long Shoot(TickWorld world, PlayerEntity player, MonsterEntity mob)
+    {
+        var before = mob.Health;
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.Shoot(0, world.Get<Pallasite.Game.PvpManager>());
+        return before - mob.Health;
+    }
+
+    [Fact]
+    public void ARangedForm_Shoots_WithNoBowAndNoArrows_FromTheMonstersRange_AtTheFormsPace()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_200);
+        using var _w = world;
+
+        Shoot(world, player, mob).Should().BePositive("the plain hit with the form's bonus");
+        Shoot(world, player, mob).Should().Be(0, "the second one at once is a blow too soon");
+    }
+
+    [Fact]
+    public void ARangedForm_DoesNotShootBeyondTheMonstersRange()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 3_000);
+        using var _w = world;
+
+        Shoot(world, player, mob).Should().Be(0);
+    }
+
+    [Fact]
+    public void AFormThatIsNotRanged_DoesNotShoot_EvenAsANinja()
+    {
+        var (world, player, mob) = Shooter(EBattleType.MELEE, away: 1_200);
+        using var _w = world;
+        player.Player.PlayerClass = Pallasite.API.Game.Types.Players.EPlayerClassGendered.NINJA_FEMALE;
+
+        Shoot(world, player, mob).Should().Be(0);
+    }
+
     [Fact]
     public void TheBallOfAMonster_HoldsThatMonster_AnyOtherItemDoesNot()
     {

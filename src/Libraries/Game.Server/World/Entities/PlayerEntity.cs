@@ -2139,6 +2139,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        if (type == 0 && Form is not null)
+        {
+            ShootAsForm(vid, pvp);
+            return;
+        }
+
         if (type != 0 || vid == 0 || CannotUseSkills || Job != EPlayerClass.NINJA) return;
 
         var victim = Map?.GetEntity(vid);

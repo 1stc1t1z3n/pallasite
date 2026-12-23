@@ -438,7 +438,8 @@ public abstract partial class Entity : IEntity
     /// </summary>
     internal virtual EPoint? WeaponResistPoint => null;
 
-    private void MeleeAttack(IEntity victim)
+    /// <summary>The plain hit; <paramref name="type"/> NORMAL_RANGE for the shot of a form whose monster is ranged (it rolls the block and the dodge as an arrow)</summary>
+    internal void MeleeAttack(IEntity victim, EDamageType type = EDamageType.NORMAL)
     {
         // todo verify victim is in range
 
@@ -458,7 +459,7 @@ public abstract partial class Entity : IEntity
             damage = Random.Next(1, 6);
         }
 
-        victim.Damage(this, EDamageType.NORMAL, damage);
+        victim.Damage(this, type, damage);
     }
 
     private void RangeAttack(IEntity victim)
