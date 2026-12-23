@@ -91,6 +91,24 @@ public static class GameEventManager
         await events[0].Callback(player, entityVid);
     }
 
+    /// <summary>
+    /// A quest of this player takes the item that is being given to this NPC (its give event holds its condition): an NPC that also refines
+    /// (the village blacksmith) hands the item to the quest, not to the refining window
+    /// </summary>
+    internal static bool AQuestTakes(uint npcId, IPlayerEntity player, ItemInstance item, byte count)
+    {
+        foreach (var quest in player.Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            foreach (var e in q.NpcGiveEvents)
+            {
+                if (e.NpcId == npcId && (e.Condition is null || e.Condition(player, item, count))) return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <param name="count">How many of the stack the player gave (CG 83; 1 up to the stack's count)</param>
     public static async Task OnNpcGiveAsync(uint npcId, IPlayerEntity player, ItemInstance item, byte count)
     {
