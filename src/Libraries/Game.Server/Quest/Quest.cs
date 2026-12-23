@@ -197,7 +197,7 @@ public abstract class Quest : IQuest
     protected void Text<T0, T1>(Pallasite.API.Text text, T0 arg0, T1 arg1)
     {
         ArgumentNullException.ThrowIfNull(text);
-        Text(text.Format(Player.Language, arg0, arg1));
+        Text(text.Format(Player.Language, QuestTexts.Arg(arg0, Player.Language), QuestTexts.Arg(arg1, Player.Language)));
     }
 
     /// <summary>A text in the player's language, for a page or a choice</summary>
@@ -210,7 +210,7 @@ public abstract class Quest : IQuest
     protected string Say<T0>(Pallasite.API.Text text, T0 arg0)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Format(Player.Language, arg0);
+        return text.Format(Player.Language, QuestTexts.Arg(arg0, Player.Language));
     }
 
     /// <summary>
@@ -255,8 +255,8 @@ public abstract class Quest : IQuest
         // not an assertion, and before anything is written: in Release too, an option with a mark would split the script into another option
         foreach (var option in options)
         {
-            if (option.Contains(';') || option.Contains('|'))
-                throw new ArgumentException("An option of a choice has ; or |, the marks of the script", nameof(options));
+            if (option.AsSpan().IndexOfAny(";|]") >= 0)
+                throw new ArgumentException("An option of a choice has ; | or ], the marks of the script", nameof(options));
         }
 
         _currentChoiceTask?.TrySetCanceled();

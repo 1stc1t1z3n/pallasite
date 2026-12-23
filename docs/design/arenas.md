@@ -157,6 +157,9 @@ Everything here is off until `Features:arena:Season:Open` is true: the matches r
 | Draw, forfeit | a draw is half a win; a forfeit (give-up, logout, the time runs out) is a defeat at the normal formula and a win for the other |
 | Left before the first round (or never came) | nothing moves and nothing counts; who left cannot queue for 5 minutes (`LeaveWaitMinutes`), 10 the second time on the same evening, and so on up to an hour; the others go back to the **head** of the queue |
 | The same opponents, per day | 1st match 100 %, 2nd 50 %, 3rd and after 0 (and they do not count towards the ten). Per pair of **accounts** across the teams, also in two against two, so changing the partner does not help. The day changes at 06:00 (arena time zone), as for the dungeons. Kept in memory: a restart forgets the day's counts |
+| A match that counts half | the **points** go by half, the win does not: it is a whole win (and a whole defeat, and a whole match for the ten) |
+| The points are written | in one write for the match, which a stopping server waits for (up to 15 s); a match that ends as the server stops is aborted and counts for nothing |
+| Stalling | a round that runs out of time goes to the team with more life, and to nobody if it is equal; one player cannot turn a lost series into a draw by waiting: a draw needs a round to each and then both to stand still in the third |
 | Counted once | by the number of the match; a match that was aborted (server stopping, a failure) counts for nothing; a match of the other ranking moves no points |
 | Listed | from 10 matches in that list (`MatchesToBeListed`); the list is read at most every 30 s |
 | Lists | `points`, `wins`, `losses` and `matches` (draws count as matches, so a fourth list), each `-50-1`, `-50-2`, `-75-1`, `-75-2` |

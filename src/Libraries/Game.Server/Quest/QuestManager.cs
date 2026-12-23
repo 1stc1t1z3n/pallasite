@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Microsoft.Extensions.Options;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
@@ -57,6 +58,7 @@ internal sealed class QuestManager : IQuestManager, ILoadable
     public void InitializePlayer(IPlayerEntity player, IReadOnlyCollection<QuestStateData>? saved)
     {
         ArgumentNullException.ThrowIfNull(player);
+        TurnOffWhatCannotRun();
 
         // One flag budget for all the quests of this player (QuestState.MaxFlagsPerPlayer). Saved states of ids no
         // quest has (a removed quest) are not loaded and not touched: the rows stay for the day it comes back.
@@ -139,6 +141,51 @@ internal sealed class QuestManager : IQuestManager, ILoadable
             if (off) _logger.LogError("Quest {Quest} is off: its drops are not quest property", quest.GetType().Name);
             _dropsChecked[key] = off;
             return off;
+        }
+    }
+
+    private readonly Lock _checkLock = new();
+    private bool _checked;
+
+    /// <summary>
+    /// Once, at the first player (the loadables start together, so the texts and the monsters are read by now): a quest that the realm lists in
+    /// <c>Game:Quests:Off</c>, whose texts file is missing, or whose NPC is not an NPC of this realm's table, is off, with one line in the log.
+    /// It is not registered for any player; the saved state of its players stays
+    /// </summary>
+    private void TurnOffWhatCannotRun()
+    {
+        if (Volatile.Read(ref _checked)) return;
+        lock (_checkLock)
+        {
+            if (_checked) return;
+            var off = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Off ?? [];
+            var texts = _serviceProvider.GetService<QuestTexts>();
+            var monsters = _serviceProvider.GetService<IMonsterManager>();
+            foreach (var (key, registered) in _quests.ToArray())
+            {
+                var attribute = registered.Type.GetCustomAttribute<QuestAttribute>();
+                var why = registered.Id is { } id && off.Contains(id, StringComparer.Ordinal) ? "the realm lists it in Game:Quests:Off"
+                    : attribute is { Texts: true } && registered.Id is { } file && texts is not null && !texts.HasFile(file) ? $"quests/{file}.json is missing"
+                    : null;
+                if (why is null && monsters is not null)
+                {
+                    foreach (var npc in attribute?.Npcs ?? [])
+                    {
+                        if (monsters.GetMonster(npc) is not { Type: EEntityType.NPC })
+                        {
+                            why = $"NPC {npc} is not in the monsters' table, or is not an NPC";
+                            break;
+                        }
+                    }
+                }
+
+                if (why is null) continue;
+                _logger.LogWarning("Quest {Id} is off: {Why}", registered.Id ?? key, why);
+                _quests.Remove(key);
+                foreach (var name in _ids.Where(x => x.Value == key).Select(x => x.Key).ToArray()) _ids.Remove(name);
+            }
+
+            Volatile.Write(ref _checked, true);
         }
     }
 

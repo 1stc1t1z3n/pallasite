@@ -137,7 +137,7 @@ dungeon files; comments and trailing commas allowed, the same strict start):
 }
 ```
 
-In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
+The texts of the quests that ship with the server are in `content/quests/` (the realm copies them to the `quests/` folder of its data). In the quest: `Line("greet", Player.Name)` adds a line to the page, `Say("ask.option1")` gives the text (for a choice). A text takes
 `{0}`, `{1}`... as every text of the game does. The files are read once, at the start: another text needs a restart, not a build. A key
 the files do not have shows as `<quest.key>` in the game and is logged; it never throws.
 
@@ -147,6 +147,17 @@ page 1252 and no control characters (the check every pair of languages has, dung
 arguments in both languages. With `Game:Quests:StrictTexts` on (the development executable has it on) one broken text stops the start
 with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
 that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
+
+A quest that cannot run in the realm is **off, with one line in the log**, and its NPCs do nothing from it, instead of showing
+`<quest.key>` to the players. `[Quest("id", Texts = true, Npcs = [...])]` says that its texts are in `quests/<id>.json` and which NPCs it
+talks through. At the first player (the texts and the monsters are read by then) a quest is turned off when its file is missing, when an NPC is
+not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
+something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
+
+The quests that ship are in `content/quests/`. The `Single` server's build output copies them to its `quests/` folder whenever they changed (development); its
+publish copies them too, but **a file that is already there with the same name is never overwritten**: it is the realm's, and that is how a realm
+changes a text (a release with new lines does not reach a realm that has the old file; take the new keys by hand, or delete the realm's file). A realm that runs its own host copies the folder by hand. A test
+loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
 
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
 and one day something a player typed, cannot end a line, open a tag or add an option); the text itself is not touched. A choice whose
