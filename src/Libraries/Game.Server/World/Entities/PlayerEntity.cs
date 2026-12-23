@@ -2882,8 +2882,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
 
-    /// <summary>The player does not want to be asked into a party, and no party of the finder takes him; for the session, until the options window (F2-25) keeps it</summary>
-    internal bool RefusesParty { get; set; }
+    /// <summary>The player blocks requests to join a party (the box of the options window, sent as <c>/setblockmode</c> and saved with the character): no party of the finder takes him</summary>
+    internal bool RefusesParty => ((Friends.BlockMode)Player.BlockMode & Friends.BlockMode.PartyRequest) != 0;
 
     /// <summary>The flag of a guild war fight is on</summary>
     internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);

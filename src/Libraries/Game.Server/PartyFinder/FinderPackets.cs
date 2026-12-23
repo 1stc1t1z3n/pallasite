@@ -71,9 +71,27 @@ internal static class FinderPackets
         return entry;
     }
 
-    /// <summary>The drops of a target: the rows come with PF-05, so there are none yet, at the level of who asks</summary>
-    public static void SendDrops(PlayerEntity player, uint request, ushort target, FinderPlayer me) =>
-        Send(player, new PartyFinderDrops { Request = request, Target = target, Version = 0, Level = me.Level, Part = 0, Parts = 1, Rows = [] });
+    /// <summary>The drops of a target at the level of who asks: one packet for each part of at most 200 rows (one empty part if there are none), or the code if there are none to give</summary>
+    public static void SendDrops(PlayerEntity player, PartyFinder finder, uint request, ushort target, FinderPlayer me)
+    {
+        var (code, drops) = finder.DropsOf(me, target);
+        if (code != FinderCode.Ok || drops is null)
+        {
+            Send(player, new PartyFinderReply { Request = request, Code = (ushort)code, Ok = 0, Number = 0 });
+            return;
+        }
+
+        var parts = Math.Max(1, drops.Parts.Count);
+        for (var part = 0; part < parts; part++)
+        {
+            var rows = part < drops.Parts.Count ? drops.Parts[part] : [];
+            Send(player, new PartyFinderDrops
+            {
+                Request = request, Target = target, Version = 0, Level = drops.Level, Part = (byte)part, Parts = (byte)parts,
+                Rows = [.. rows.Select(r => new FinderDropEntry { Monster = r.Monster, Item = r.Item, Count = r.Count, Chance = r.Chance, Rule = r.Rule, FromLevel = r.FromLevel })],
+            });
+        }
+    }
 
     public static void SendMine(PlayerEntity player, PartyFinder finder, FinderPlayer me, uint request)
     {
