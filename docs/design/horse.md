@@ -29,13 +29,17 @@ At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki
 - **On foot skills are refused in the saddle, riding skills on foot.**
 - The horse has its own STR, DEX, VIT and INT by level; each counts only where it is above the rider's. `AttackGrade` already adds 1/30 of the attack a horse level (1/60 for a weapon sura), so a level 30 horse **doubles** it: to be checked before piece 5.
 
-**Refused in the saddle:** opening a private shop, trade, storage, NPC shops, the blacksmith, the sash, mining, fishing, polymorph. **No horse at all:** arena matches and copies of a map (dungeons). Who is moved into one while riding is set on foot before the move, and the horse, called or ridden, goes home unharmed; a test under way fails; after it one calls again. Guild wars, duels and caves: allowed, as in the classic game.
+**Refused in the saddle:** opening a private shop, trade, storage, NPC shops, the blacksmith, the sash, mining, fishing, polymorph. **No horse at all:** arena matches and copies of a map (dungeons). Who is put into one while riding gets off first and the horse goes home, in the one place that puts a player into a copy. Guild wars, duels and caves: allowed, as in the classic game.
+
+**Change of map** (warp, teleporter, portal; same core or another): the horse, called or ridden, goes home unharmed, one arrives on foot and calls it again. A test under way fails (the wiki says so of the teleporter). For the horse itself the English, Portuguese and German wikis say nothing: the rule is **ours**.
+
+**Mounting after a PvP hit** is allowed: none of those pages has a refusal. An option, `Game:Horse:MountAfterPvpHitSeconds`, is 0 by default; above 0, mounting is refused for so many seconds after a hit given to or taken from a player. Same line in `pvp-modes.md`.
 
 **What others see.** A called horse is a creature with "Name's horse", or the name given for a sugar bought with yang; it cannot be attacked. Mounted, it disappears and the rider carries its number: 20101–20103 beginner, 20104–20106 war, 20107–20109 military; the three coats say no guild, member or leader.
 
 **What the server checks:** level, kind and place at every mount, hit and skill; speed and reach of the riding motion; two seconds between mounting and dismounting **(ours)**; food and medals taken in one unit with what they give.
 
-**Saved, one row for each character:** horse level, health, stamina, dead or not, name and until when, day of the last test. The test is a quest state. One logs in on foot.
+**Saved, as columns of the player's row, in the player's snapshot** (ADR-004: same queue, session number and transaction as the food, medals and yang): horse level, name and until when, day of the last test, health, stamina, and **since when it is out**. Health is the saved value less the time out, worked out when read; stamina the same, from when he got on or off. Nothing is counted down on the tick: one event waits for the next change of a bar. A login finds the horse at home, its health counted up to the last save. The test is a quest state. One logs in on foot.
 
 ## 2. What the client needs
 
@@ -49,11 +53,13 @@ CG: `ChatIncoming` 0x03 (`/user_horse_ride`, `/user_horse_back`, `/user_horse_fe
 | # | Piece | Size | Needs | Accepted when |
 |---:|---|---|---|---|
 | 1 | The client has models and riding motions | M | — | each character is seen riding each kind |
-| 2 | **Ride**: state and its migration, `/horse <level>` for staff, mount and dismount, `MountVnum`, speed, the refusals of section 1 | M | — | two bots: B sees A's number come and go; A runs at horse speed and is not corrected, on foot at that speed he is; a trade in the saddle is refused; put into a copy while riding, A stands on foot in it; back from login on foot |
-| 3 | Client: rider, keys, the state icon | M | 1, 2 | **the owner rides across a map** |
-| 4 | The ticket at the Stable Boy, from 10 | S | 2 | at 9 refused; at 10 rides, off after 10 minutes; two clicks charge one ticket |
+| 2a | **Ride, state** (`persistence-engineer`, `gameplay-engineer`): the columns and their migration on the three databases, `/horse <level>` for staff, mount and dismount, `MountVnum` | M | — | byte test of `CharacterInfo` and `CharacterUpdate` with a number that is not 0; two bots: B sees A's number come and go; on foot after a login, a warp, a teleporter and a portal, on the same core and on another; an old session writes nothing |
+| 2b | **Ride, speed** (`security-engineer` reviews): the movement check takes the riding speed, and the two seconds | S to M | 2a | riding at horse speed is not corrected; one step above it is; on foot again from the tick he gets off; a second mount within 2 s is refused |
+| 2c | **Ride, refusals** (`gameplay-engineer`; `security-engineer` reviews): each in its own handler; off the horse where `World.Places` puts a player into a copy (`PutAtEntry`, `PlaceAt`), not in each caller; the PvP option | M | 2a | a test for each refusal of section 1; put into a dungeon and into a match while riding, A stands on foot; the option at 0 mounts right after a hit, at 5 refuses at 4 s and mounts at 5 |
+| 3 | Client: rider, keys, the state icon | M | 1, 2a, 2b | **the owner rides across a map** |
+| 4 | The ticket at the Stable Boy, from 10 | S | 2c | at 9 refused; at 10 rides, off after 10 minutes; two clicks charge one ticket |
 | 5 | **Fight**: riding attack motions in server and client, hits by kind, stats and attack | M | 3 | level 10: hit refused; level 11: hits, at the pace of its motion; attack equals the table of `AttackGradeTests` |
-| 6 | The called horse: seal, chance, follower, send away | M | 2 | fixed dice at 10 %: refused, then comes, SP gone both times; follows; gone at logout, map change and death |
+| 6 | The called horse: seal, chance, follower, send away | M | 2c | fixed dice at 10 %: refused, then comes, SP gone both times; follows; gone at logout, map change and death |
 | 7 | Hunger, food, death, revival | S | 6 | false clock: hungry, dead, not called; the wrong food is refused; the right herb revives once |
 | 8 | First horse at 25 | M | 6, QM-04, QM-08 | 19 kills nothing, 20 in 30 minutes pass; a friend's kill does not count; the seal a day later; a full bag loses nothing |
 | 9 | Levels 2–10 and 11–20, medals in the caves | M | 5, 8, QM-06, QM-07 | a test a day; getting off fails it; the medal is taken once |
@@ -61,7 +67,7 @@ CG: `ChatIncoming` 0x03 (`/user_horse_ride`, `/user_horse_back`, `/user_horse_fe
 
 After 3 there is something to show; after 5, a mounted fight. F2-06 (mount costume) and F2-14 (pet) reuse the follower.
 
-**From the `balance-designer`:** (1) seconds of riding and of life for each bar and level, and what one food gives back; (2) attack and the four stats by horse level, with mounted against on foot at 35, 50 and 75, against monsters **and players**; (3) chance of a medal and of a herb, for about one medal a day of cave; (4) whether 100,000, 500,000 and 1,000,000 yang are right for our income at 25, 35 and 50; price of ticket, food and sugar; (5) monsters and counts for 12–30, on open maps; (6) what 2.6 times the speed does to experience an hour.
+**From the `balance-designer`:** (1) seconds of riding and of life for each bar and level, and what one food gives back; (2) attack and the four stats by horse level, with mounted against on foot at 35, 50 and 75, against monsters **and players** (before piece 5); (3) chance of a medal and of a herb, for about one medal a day of cave; (4) whether 100,000, 500,000 and 1,000,000 yang are right for our income at 25, 35 and 50; price of ticket, food and sugar; (5) monsters and counts for 12–30, on open maps; (6) what 2.6 times the speed does to experience an hour.
 
 ## 4. Decided for now (may change on the owner's word)
 
