@@ -102,7 +102,8 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
                     if (pair is null || string.IsNullOrWhiteSpace(pair.Pt) || string.IsNullOrWhiteSpace(pair.En)) continue;
                 }
 
-                var text = new Text($"quest.{quest}.{key}", pair!.Pt, pair.En);
+                var id = $"quest.{quest}.{key}";
+                var text = new Text(id, pair!.Pt, pair.En);
                 if (text.Problem is { } problem) problems.Add($"quests/{name}: {key}: {problem}");
                 texts[(quest, key)] = text;
             }
