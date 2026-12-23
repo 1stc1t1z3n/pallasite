@@ -26,14 +26,11 @@ public sealed class NewcomerQuestTests
 
     private static TestServer NewServer()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
-        var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests", "sino_01.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
             Copies = [171], // the dog of every second pack: the same to the eye, it counts too
         };
     }
@@ -41,15 +38,18 @@ public sealed class NewcomerQuestTests
     private static async Task<QuestPage> TalkAsync(HeadlessClient bot, MonsterEntity npc, CancellationToken ct)
     {
         await bot.SendAsync(new ClickNpc { Vid = npc.Vid }, ct);
-        return await bot.ReadQuestAsync(Timeout, ct);
+        QuestPage page;
+        do page = await bot.ReadQuestAsync(Timeout, ct); // the empty page that closed the accepted offer may come first
+        while (page.Text.Length == 0);
+        return page;
     }
 
     private static async Task<(HeadlessClient Bot, MonsterEntity Captain, MonsterEntity Guard)> EnterAsync(TestServer server, CancellationToken ct)
     {
         var (bot, _) = await server.EnterGameAsync("recemchegado", "Recem", ct);
         var player = server.Player("Recem");
-        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, NewcomerQuest.Captain);
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Newcomer.Captain);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
         return (bot, captain, guard);
@@ -60,7 +60,7 @@ public sealed class NewcomerQuestTests
         var player = server.Player("Recem");
         for (var i = 0; i < count; i++)
         {
-            var dog = server.SpawnMonster(i % 2 == 0 ? NewcomerQuest.WildDog : 171, player.PositionX, player.PositionY + 80);
+            var dog = server.SpawnMonster(i % 2 == 0 ? Newcomer.WildDog : 171, player.PositionX, player.PositionY + 80);
             dog.Called = called;
             await server.OnTheTickAsync(() =>
             {
@@ -75,7 +75,7 @@ public sealed class NewcomerQuestTests
     private static async Task<int> SavedDogsAsync(TestServer server, uint characterId)
     {
         using var scope = server.Services.CreateScope();
-        var saved = (await scope.ServiceProvider.GetRequiredService<IQuestStateRepository>().GetAsync(characterId)).SingleOrDefault(x => x.QuestId == NewcomerQuest.Id);
+        var saved = (await scope.ServiceProvider.GetRequiredService<IQuestStateRepository>().GetAsync(characterId)).SingleOrDefault(x => x.QuestId == Newcomer.Id);
         return saved?.Flags.FirstOrDefault(f => f.Key == "dogs").Value ?? -1;
     }
 
@@ -88,33 +88,25 @@ public sealed class NewcomerQuestTests
         var (bot, captain, guard) = await EnterAsync(server, ct);
         var characterId = server.Player("Recem").Player.Id;
 
-        // the Guard does not talk before the Captain
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Capitão");
-        await bot.ContinueQuestAsync(ct);
+        // the Guard says nothing before the Captain
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await Task.Delay(300, ct);
+        bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out _).Should().BeFalse();
 
-        // the Captain: two pages, then the answer
+        // the Captain: two pages, and the quest begins
         var page = await TalkAsync(bot, captain, ct);
         page.HasNext.Should().BeTrue();
         page.Lines.Should().HaveCount(5);
         await bot.ContinueQuestAsync(ct);
-        page = await bot.ReadQuestAsync(Timeout, ct);
-        page.Choices.Should().Equal("Vou já.", "Agora não.");
-        await bot.AnswerQuestAsync(1, ct); // not now: nothing changes
-        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("O sino espera");
-        await bot.ContinueQuestAsync(ct);
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Capitão", "still the Captain first");
-        await bot.ContinueQuestAsync(ct);
-
-        await TalkAsync(bot, captain, ct);
-        await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
-        await bot.AnswerQuestAsync(0, ct); // I am on my way
-        await bot.ReadQuestAsync(Timeout, ct);
-        await bot.ContinueQuestAsync(ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
 
         // the Guard: five potions, once
         page = await TalkAsync(bot, guard, ct);
-        page.Text.Should().Contain("Poções Vermelhas").And.Contain("antes de cair", "one line says when to drink");
+        page.Text.Should().Contain("Procura-os", "the Guard says on which side the dogs are");
+        await bot.ContinueQuestAsync(ct);
+        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poções Vermelhas").And.Contain("antes de cair", "one line says when to drink");
         await bot.ContinueQuestAsync(ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
@@ -143,11 +135,10 @@ public sealed class NewcomerQuestTests
 
             player.Player.Gold.Should().Be(goldBefore + 1_000);
             (Total(player) - totalBefore).Should().Be(1_000);
-            (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Boa caça");
-            await bot.ContinueQuestAsync(ct);
+            await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            await Task.Delay(300, ct);
+            bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out _).Should().BeFalse("a quest that is done says nothing");
             player.Player.Gold.Should().Be(goldBefore + 1_000, "the reward is given once");
-            (await TalkAsync(bot, captain, ct)).Text.Should().Contain("sino");
-            await bot.ContinueQuestAsync(ct);
         }
     }
 
@@ -163,8 +154,7 @@ public sealed class NewcomerQuestTests
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
         await bot.AnswerQuestAsync(0, ct);
-        await bot.ReadQuestAsync(Timeout, ct);
-        await bot.ContinueQuestAsync(ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
 
         var player = server.Player("Recem");
         await server.OnTheTickAsync(async () =>
@@ -181,5 +171,80 @@ public sealed class NewcomerQuestTests
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Arranja espaço", "the step did not move");
         await bot.ContinueQuestAsync(ct);
         player.Inventory.Items.Any(i => i.ItemId == TestServer.NewcomerPotion).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AClientThatAsked_GetsTheQuestWindowPage_OfferedThenRunning_BeforeTheLinesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, captain, guard) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        await bot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await server.OnTheTickAsync(() => { }); // the ask is answered before the click
+
+        await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        var offered = await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 0 && p.Page == 1, Timeout, ct);
+        (offered.Pages, offered.Title, offered.Yang, offered.Experience).Should().Be((2, "Recém-Chegado", 1_000u, 1_000u));
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.ContinueQuestAsync(ct);
+        await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 0 && p.Page == 2, Timeout, ct);
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
+
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        var running = await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 1, Timeout, ct);
+        running.Pages.Should().Be(2, "the Guard's two pages, with the next step on the panel");
+        await bot.ReadQuestAsync(Timeout, ct);
+    }
+
+    /// <summary>Every state the class saved (a name and the flag <c>dogs</c>) is read by the file and played on from</summary>
+    [Theory]
+    [InlineData("talk_guard", 0, "Procura-os")]
+    [InlineData("hunting", 0, "Ainda faltam 10")]
+    [InlineData("hunting", 5, "Ainda faltam 5")]
+    [InlineData("hunting", 10, "10 a menos")]
+    [InlineData("done", 10, null)]
+    public async Task ASavedRun_PlaysOnFromItsFlagsAsync(string name, int dogs, string? expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _, guard) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Recem");
+        await server.OnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.TryTransition("", name, ("dogs", dogs)));
+
+        if (expected is null)
+        {
+            await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            await Task.Delay(300, ct);
+            bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out var extra).Should().BeFalse("a quest that is done says nothing");
+            return;
+        }
+
+        var gold = player.Player.Gold;
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain(expected);
+        await bot.ContinueQuestAsync(ct);
+        var after = player.QuestOf(Newcomer.Id).State;
+        switch (name)
+        {
+            case "talk_guard":
+                await bot.ReadQuestAsync(Timeout, ct);
+                await bot.ContinueQuestAsync(ct);
+                await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "hunting"), "the potions are given and the hunt begins", ct);
+                player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5);
+                break;
+            case "hunting" when dogs < Newcomer.Dogs:
+                after.Name.Should().Be("hunting");
+                after.GetFlag("dogs").Should().Be(dogs, "what he had stays");
+                break;
+            default:
+                await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "done"), "the saved hunt is paid", ct);
+                player.Player.Gold.Should().Be(gold + 1_000);
+                break;
+        }
     }
 }

@@ -35,8 +35,8 @@ public sealed class WellEquippedQuestTests
         var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_02.json"), "content", "quests", "sino_02.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_01.json"] = "{}" },
-            Npcs = [WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, NewcomerQuest.Captain, NewcomerQuest.Guard], // M1 must be on to be done
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            Npcs = [WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
@@ -48,7 +48,7 @@ public sealed class WellEquippedQuestTests
         var (bot, _) = await server.EnterGameAsync(name.ToLowerInvariant(), name, ct);
         var player = (PlayerEntity)server.Player(name);
         var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<WellEquippedQuestTests>>());
-        shop.AddItem(NewcomerQuest.RedPotion, 1, 50);
+        shop.AddItem(Newcomer.RedPotion, 1, 50);
         GameEventManager.RegisterNpcClickEvent("E2E store", WellEquippedQuest.Store, (p, vid) =>
         {
             shop.Open(p, vid);
@@ -62,7 +62,7 @@ public sealed class WellEquippedQuestTests
         {
             player.Player.Level = 2;
             player.Player.Experience = 0;
-            if (finishedM1) player.Quests.Values.OfType<NewcomerQuest>().Single().State.SetName("done");
+            if (finishedM1) player.QuestOf(Newcomer.Id).State.SetName("done");
         });
         return new Scene(bot, player, store, armor, player.Quests.Values.OfType<WellEquippedQuest>().Single());
     }
@@ -100,14 +100,14 @@ public sealed class WellEquippedQuestTests
         await TalkAsync(s, s.Store, "", ct);
         await s.Bot.AnswerQuestAsync(0, ct); // the shop
         var open = await s.Bot.WaitForAsync<ShopOpen>(o => o.Vid == s.Store.Vid, Timeout, ct);
-        var offer = open.Items.Single(i => i.ItemId == NewcomerQuest.RedPotion);
+        var offer = open.Items.Single(i => i.ItemId == Newcomer.RedPotion);
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
         await s.Bot.WaitForAsync<ShopNotEnoughMoney>(null, Timeout, ct);
         s.Quest.State.Name.Should().Be("buy");
 
         await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.GOLD, 500));
         await s.Bot.SendAsync(new ShopBuy { Position = offer.Position, Count = 1 }, ct);
-        await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == NewcomerQuest.RedPotion, Timeout, ct);
+        await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == Newcomer.RedPotion, Timeout, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "helmet"), "the potion moved the step", ct);
         await s.Bot.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("Vendedor de Armaduras", StringComparison.Ordinal), Timeout, ct); // where to go next
 

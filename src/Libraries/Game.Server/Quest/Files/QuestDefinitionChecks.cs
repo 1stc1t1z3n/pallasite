@@ -15,14 +15,20 @@ internal static class QuestDefinitionChecks
 
     public const uint QuestPropertyMask = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP | EAntiFlags.DROP);
 
+    /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? ordinary = null)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null, IReadOnlySet<uint>? ordinary = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, pointer, code, message);
         var neverItems = limits.ItemsNeverGiven;
         var never = new HashSet<uint>(neverNpcs);
         never.UnionWith(limits.NpcsNeverUsed);
         foreach (var (name, npc) in d.Npcs) if (never.Contains(npc)) Fault($"/npcs/{name}", "bad_value", $"NPC {npc} has a duty of the system (or the realm lists it in NpcsNeverUsed): no quest of a file uses it.");
+
+        if (dutyNpcs is not null)
+        {
+            foreach (var (name, npc) in d.Npcs) if (dutyNpcs.Contains(npc)) report.Warn(d.Source, $"/npcs/{name}", ContentCodes.BadValue, $"NPC {npc} has a shop: the quest shares the person with it (his own work goes on for what the quest does not ask for).");
+        }
 
         void Reward(uint item, int count, string at)
         {
@@ -62,6 +68,7 @@ internal static class QuestDefinitionChecks
                 if (items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
             }
 
+            for (var i = 0; i < step.Gives.Length; i++) Reward(step.Gives[i].Item, step.Gives[i].Count, $"{at}/gives/{i}");
             if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
             for (var i = 0; i < step.Drops.Length; i++)
             {

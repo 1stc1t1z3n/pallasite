@@ -20,7 +20,7 @@ namespace Pallasite.Game.Quest;
 public sealed class WellEquippedQuest(QuestState state, IPlayerEntity player, IItemManager items) : Quest(state, player)
 {
     public const string Id = "sino_02";
-    public const uint Store = 9003, ArmorSeller = 9002, Potion = NewcomerQuest.RedPotion;
+    public const uint Store = 9003, ArmorSeller = 9002, Potion = 27001;
     private const uint ExperienceReward = 1_800, GoldReward = 1_500;
     private const byte LevelOfTheOldWoman = 5;
 
@@ -36,7 +36,7 @@ public sealed class WellEquippedQuest(QuestState state, IPlayerEntity player, II
     private uint Helmet => HelmetOf(Player.Player.PlayerClass.GetClass());
 
     /// <summary>M1 is done and he has the level: only then does the store offer the errand</summary>
-    private bool CanStart => Player.Player.Level >= 2 && Player.Quests.Values.OfType<NewcomerQuest>().Any(q => q.State.Name == "done");
+    private bool CanStart => Player.Player.Level >= 2 && QuestDone("sino_01");
 
     protected override uint? ArrowNpc => State.Name switch
     {

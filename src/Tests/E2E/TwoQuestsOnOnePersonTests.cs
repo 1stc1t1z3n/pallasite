@@ -12,12 +12,12 @@ public sealed class TwoQuestsOnOnePersonTests
     private const uint Person = 20355, Wolf = 106;
 
     private static string Definition(string id) => $$"""
-        { "format": 1, "id": "{{id}}", "npcs": { "boss": {{Person}} }, "start": { "npc": "boss", "pages": [["start"]] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
-            "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{Wolf}}], "count": 3 }] }] }
+        { "format": 1, "id": "{{id}}", "npcs": { "boss": {{Person}} }, "start": { "npc": "boss", "ask": false, "pages": [["start"]] },
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
+            "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{Wolf}}], "count": 3, "shows": { "text": "w.step", "kind": "monster" } }] }] }
         """;
 
-    private static string Texts(string pt, string en) => $$"""{ "title": { "pt": "{{pt}}", "en": "{{en}}" }, "start": { "pt": "Vai.", "en": "Go." } }""";
+    private static string Texts(string pt, string en) => $$"""{ "title": { "pt": "{{pt}}", "en": "{{en}}" }, "start": { "pt": "Vai.", "en": "Go." }, "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""";
 
     [Fact]
     public async Task EachButtonCarriesTheTitleOfItsQuestAsync()
@@ -60,7 +60,7 @@ public sealed class TwoQuestsOnOnePersonTests
             Copies = [Wolf],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/pair_a.quest.json"] = Definition("pair_a").Replace("\"npc\": \"boss\", \"pages\"", "\"npc\": \"boss\", \"level\": { \"max\": 5 }, \"pages\""),
+                ["shipped/pair_a.quest.json"] = Definition("pair_a").Replace("\"npc\": \"boss\", \"ask\": false, \"pages\"", "\"npc\": \"boss\", \"ask\": false, \"level\": { \"max\": 5 }, \"pages\""),
                 ["shipped/pair_a.json"] = Texts("A primeira", "The first"),
                 ["shipped/pair_b.quest.json"] = Definition("pair_b"),
                 ["shipped/pair_b.json"] = Texts("A segunda", "The second"),

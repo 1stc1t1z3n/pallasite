@@ -15,7 +15,7 @@
     {
       "id": "run",
       "kind": "all",
-      "turnIn": { "npc": "captain" },
+      "turnIn": { "npc": "captain", "text": "trial.back" },
       "steps": [
         { "id": "duel", "kind": "duel", "opponentLevel": 10, "otherAccount": true,
           "missing": "trial.noduel", "shows": { "text": "duel.step", "kind": "duel" } },

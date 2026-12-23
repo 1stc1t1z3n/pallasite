@@ -22,5 +22,6 @@
   "title": { "pt": "O Sino Volta a Tocar", "en": "The Bell Rings Again" },
   "counter": { "pt": "Lobos Alfa", "en": "Alpha Wolves" },
   "letter.hunt": { "pt": "Abate Lobos Alfa Cinza e fala com o Capitão.", "en": "Slay Alpha Grey Wolves and talk to the Captain." },
-  "wolves.step": { "pt": "Lobos Alfa", "en": "Alpha Wolves" }
+  "wolves.step": { "pt": "Lobos Alfa", "en": "Alpha Wolves" },
+  "captain.back": { "pt": "Voltar ao Capitão", "en": "Return to the Captain" }
 }

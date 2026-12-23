@@ -7,6 +7,18 @@ public static partial class Texts
     /// <summary>The fixed pages of the server's own quests (the soul stone, the sash NPC); quest files bring their own</summary>
     public static class Quests
     {
+        public static readonly Text Accept = new("quests.accept",
+            "Aceitar",
+            "Accept");
+
+        public static readonly Text NotNow = new("quests.not-now",
+            "Agora não",
+            "Not now");
+
+        public static readonly Text Declined = new("quests.declined",
+            "Volta quando quiseres.",
+            "Come back whenever you like.");
+
         public static readonly Text Close = new("quests.close",
             "Fechar",
             "Close");

@@ -3,7 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pallasite.Game;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Quest;
+using Pallasite.Game.Quest.Files;
 
 namespace Game.Tests;
 
@@ -18,7 +20,7 @@ public sealed class QuestFilesStartTests : IDisposable
 
     private const string Good = """
         { "format": 1, "id": "q_one", "npcs": { "boss": 20355 }, "start": { "npc": "boss", "pages": [["a"]] },
-          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "turnIn": { "npc": "boss" } }] }
+          "steps": [{ "id": "run", "kind": "kill", "monsters": [106], "count": 5, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" } }] }
         """;
 
     private async Task LoadAsync(string shipped, string? realm = null)
@@ -101,13 +103,26 @@ public sealed class QuestFilesStartTests : IDisposable
     }
 
     [Fact]
-    public async Task ADropThatAShopSells_IsAnError_AndBindsNothing()
+    public async Task ADropThatAShopSells_LeavesAShippedQuestOut_AndStopsARealmsOwn_BindingNothing()
     {
         var claw = Item(30028);
 
-        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartAsync(new Items(claw), new Shops(30028)));
+        var manager = await StartAsync(new Items(claw), new Shops(30028));
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartAsync(new Items(claw), new Shops(30028), shipped: false));
 
+        manager.FileQuestCount.Should().Be(0);
+        claw.AntiFlags.Should().Be(0);
         stop.Message.Should().Contain("sold by a shop");
+    }
+
+    [Fact]
+    public void EveryWayAnItemLeavesItsOwner_AsksOnlyFlagsThatTheServerBindsToAQuestsDrop()
+    {
+        var mask = QuestDefinitionChecks.QuestPropertyMask;
+        foreach (var way in new[] { WayOut.Trade, WayOut.Sale, WayOut.Storage, WayOut.PrivateShop, WayOut.Market, WayOut.Ground })
+        {
+            (way & mask).Should().NotBe(0u, "a way out that asks a flag the server does not bind leaves a bound drop open");
+        }
     }
 
     private sealed class NoMonsters : Pallasite.API.IMonsterManager

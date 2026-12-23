@@ -8,6 +8,7 @@ using Pallasite.API.Packets.Shop;
 using Pallasite.Core.Utils;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Packets.General;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Pallasite.Game.Quest;
@@ -296,7 +297,7 @@ public class Shop : IShop
         }
 
         var proto = _itemManager.GetItem(item.ItemId);
-        if (proto is null || (proto.AntiFlags & (uint)EAntiFlags.SELL) != 0)
+        if (proto is null || (proto.AntiFlags & WayOut.Sale) != 0)
         {
             return;
         }

@@ -11,7 +11,7 @@ public class QuestDefinitionReaderTests
     private const string Good = """
         { "format": 1, "id": "q_one", "npcs": { "boss": 20355 },
           "start": { "npc": "boss", "level": { "min": 5, "tooLow": "low" }, "pages": [["a", "b"], "c"] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
             "steps": [{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }] }],
           "reward": { "xp": { "amount": 100 }, "yang": 50, "items": [{ "item": 70038, "count": 5 }], "full": "full", "busy": "busy" } }
         """;
@@ -114,7 +114,7 @@ public class QuestDefinitionReaderTests
 
     private const string Gather = """
         { "format": 1, "id": "q_two", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 6 } },
-          "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" },
+          "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" }, "shows": { "text": "c.step", "kind": "item" },
             "drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }] }],
           "reward": { "items": [{ "item": 1001, "classes": ["ninja"], "paths": ["a", "none"] }, { "item": 20, "classes": ["warrior", "sura"] }], "full": "f", "busy": "b" } }
         """;
@@ -141,5 +141,86 @@ public class QuestDefinitionReaderTests
 
         d.Should().BeNull();
         faults.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void TheStartFlagsTheServerFlagAndTheNotice_AreReadAndTheirKeysAreChecked()
+    {
+        var json = Good.Replace("\"start\": {", "\"start\": { \"flags\": { \"given\": 1 },", StringComparison.Ordinal)
+            .Replace("\"yang\": 50,", "\"yang\": 50, \"serverFlag\": \"bell_{empire}\", \"notice\": { \"text\": \"note\", \"with\": [\"where.{empire}\"] },", StringComparison.Ordinal);
+
+        var (d, faults) = Read(json);
+
+        faults.Should().BeEmpty();
+        d!.Start.Flags.Should().Equal(("given", 1));
+        d.Reward!.ServerFlag.Should().Be("bell_{empire}");
+        d.TextKeys.Should().Contain(["note", "where.1", "where.2", "where.3"]);
+    }
+
+    [Theory]
+    [InlineData("\"flags\": { \"done\": 1 },", "bad_value")]
+    [InlineData("\"flags\": { \"wolves\": 1 },", "duplicate_id")]
+    [InlineData("\"flags\": { \"a\": 1, \"b\": 1, \"c\": 1, \"d\": 1, \"e\": 1 },", "over_limit")]
+    public void ABadStartFlag_IsAFault(string flags, string code)
+    {
+        var (_, faults) = Read(Good.Replace("\"start\": {", "\"start\": { " + flags, StringComparison.Ordinal));
+
+        faults.Should().Contain(f => f.Code == code);
+    }
+
+    [Theory]
+    [InlineData(", \"shows\": { \"text\": \"w.step\", \"kind\": \"monster\" } }]", " }]")] // a step that shows nothing
+    [InlineData("\"turnIn\": { \"npc\": \"boss\", \"text\": \"back\" }", "\"turnIn\": { \"npc\": \"boss\" }")] // no way back to the person
+    public void ARunningQuestAlwaysHasAStepToShowAndAWayBack_OtherwiseItIsAFault(string from, string to)
+    {
+        var (d, faults) = Read(Good.Replace(from, to, StringComparison.Ordinal));
+
+        d.Should().BeNull();
+        faults.Should().Contain(x => x.Code == "missing_field");
+    }
+
+    private const string Talk = """
+        { "format": 1, "id": "q_talk", "npcs": { "boss": 20355, "guard": 20354 }, "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "meet", "kind": "talk", "turnIn": { "npc": "guard" }, "shows": { "text": "g.step", "kind": "person" }, "gives": [{ "item": 27001, "count": 5 }],
+              "pages": [["g.1", "where.{map}"]], "full": "full", "busy": "busy" },
+            { "id": "hunt", "kind": "kill", "monsters": [101], "count": 3, "turnIn": { "npc": "guard", "text": "g.step" }, "left": "left", "where": "where.{map}",
+              "shows": { "text": "w.step", "kind": "monster" } }],
+          "reward": { "yang": 5, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void ATalkStep_GivesAndSaysWhenTheNpcTakesItIn_AndAMapKeyNeedsOnlyItsPlainText()
+    {
+        var (d, faults) = Read(Talk, "q_talk.quest.json");
+
+        faults.Should().BeEmpty();
+        var meet = d!.Steps[0];
+        (meet.Kind, meet.Gives.Single().Item, meet.Gives.Single().Count, meet.Pages.Single().Length).Should().Be((StepKind.Talk, 27001u, (byte)5, 2));
+        d.Steps[1].Where.Should().Be("where.{map}");
+        d.TextKeys.Should().Contain(["where", "g.1"]).And.NotContain("where.{map}");
+    }
+
+    [Theory]
+    [InlineData("\"left\": \"left\", ", "\"left\": \"left\", \"gives\": [{ \"item\": 27001 }], \"full\": \"full\", \"busy\": \"busy\", ")] // the last step gives: the reward does
+    [InlineData("[\"g.1\", \"where.{map}\"]], \"full\": \"full\", \"busy\": \"busy\" }", "[\"g.1\", \"where.{map}\"]] }")] // gives without full and busy
+    public void ABadTalkOrGives_IsAFault(string from, string to)
+    {
+        var (d, faults) = Read(Talk.Replace(from, to, StringComparison.Ordinal), "q_talk.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void AQuestAsksByDefault_AskFalseTurnsItOff_AndItsAnswerTextsNeedAQuestThatAsks()
+    {
+        Read(Good).Definition!.Start.Ask.Should().BeEquivalentTo(new AskDef(null, null, null));
+        Read(Good.Replace("\"start\": {", "\"start\": { \"ask\": false,", StringComparison.Ordinal)).Definition!.Start.Ask.Should().BeNull();
+
+        var (d, faults) = Read(Good.Replace("\"start\": {", "\"start\": { \"ask\": false, \"accept\": \"a\",", StringComparison.Ordinal));
+
+        d.Should().BeNull();
+        faults.Should().Contain(x => x.Code == "unknown_field");
     }
 }

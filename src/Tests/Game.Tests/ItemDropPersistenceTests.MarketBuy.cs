@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Pallasite.API.Game.Types.Monsters;
+using Pallasite.Game.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Market;
@@ -310,5 +311,40 @@ public partial class ItemDropPersistenceTests
             NullLogger<MarketEndJob>.Instance);
         (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(1);
         (await ListingsAsync()).Should().ContainSingle().Which.State.Should().Be(MarketState.Box, "it goes back to its seller as any end does");
+    }
+
+    [Fact]
+    public async Task TheLookAtTheBoundPieces_IsDoneOnlyOnceItSucceeded_AFirstRunThatThrewLooksAgain()
+    {
+        await MarketSceneAsync();
+        await ListedAsync(1_000_000);
+        var bound = new ItemData { Id = MARKET_OK, Size = 1, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP) };
+        _itemManager.GetItem(MARKET_OK).Returns(_ => throw new InvalidOperationException("the first look fails"), _ => bound);
+        using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
+            NullLogger<MarketEndJob>.Instance);
+
+        await job.Invoking(j => j.RunOnceAsync(TestContext.Current.CancellationToken)).Should().ThrowAsync<InvalidOperationException>();
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the second run looked again and ended the bound piece");
+        (await ListingsAsync()).Should().ContainSingle().Which.State.Should().Be(MarketState.Box);
+    }
+
+    [Fact]
+    public async Task TheLookAtTheBoundPieces_WaitsForTheQuestsToBindTheirItems()
+    {
+        await MarketSceneAsync();
+        await ListedAsync(1_000_000);
+        _itemManager.GetItem(MARKET_OK).Returns(new ItemData { Id = MARKET_OK, Size = 1, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP) });
+        var binding = new QuestBinding();
+        using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
+            NullLogger<MarketEndJob>.Instance, binding: binding);
+
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(0, "the quests have not bound yet: no look");
+        (await ListingsAsync()).Should().ContainSingle().Which.State.Should().Be(MarketState.Open);
+
+        binding.Set();
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        (await ListingsAsync()).Should().ContainSingle().Which.State.Should().Be(MarketState.Box);
     }
 }

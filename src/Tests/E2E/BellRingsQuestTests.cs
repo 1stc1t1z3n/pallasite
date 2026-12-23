@@ -30,13 +30,14 @@ public sealed class BellRingsQuestTests
         return new TestServer
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n12000\n13000\n14000\n15000\n16000\n17000\n18000\n19000\n20000\n",
-            Npcs = [BellRingsQuest.Smith, BellRingsQuest.Captain],
-            Copies = [BellRingsQuest.AlphaGreyWolf, SecondKind],
+            Npcs = [BellRings.Smith, BellRings.Captain],
+            Copies = [BellRings.AlphaGreyWolf, SecondKind],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_07.json"] = File.ReadAllText(Path.Combine(root, "sino_07.json")),
-                ["shipped/sino_06.json"] = "{}", // M6 must be on to be done: a quest of its own id, the smallest that is valid
-                ["shipped/sino_06.quest.json"] = $$"""{ "format": 1, "id": "sino_06", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{BellRingsQuest.AlphaGreyWolf}}], "count": 1 }] }] }""",
+                ["shipped/sino_07.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_07.quest.json")),
+                ["shipped/sino_06.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""", // M6 must be on to be done: a quest of its own id, the smallest that is valid
+                ["shipped/sino_06.quest.json"] = $$"""{ "format": 1, "id": "sino_06", "npcs": { "captain": 20355 }, "start": { "npc": "captain", "ask": false }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{BellRings.AlphaGreyWolf}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
                 ["shipped/sino_05.json"] = "{}",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
@@ -44,21 +45,21 @@ public sealed class BellRingsQuestTests
     }
 #pragma warning restore CA1849, VSTHRD103
 
-    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, MonsterEntity Captain, BellRingsQuest Quest);
+    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, MonsterEntity Captain, Quest Quest);
 
     private static async Task<Scene> EnterAsync(TestServer server, string login, string name, uint level, CancellationToken ct)
     {
         var (bot, _) = await server.EnterGameAsync(login, name, ct);
         var player = (PlayerEntity)server.Player(name);
-        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, BellRingsQuest.Smith);
-        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX, player.PositionY + 100, BellRingsQuest.Captain);
+        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, BellRings.Smith);
+        var captain = server.SpawnGuard(TestServer.WildDog, player.PositionX, player.PositionY + 100, BellRings.Captain);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, level);
             player.QuestOf(CaptainsTrial.Id).State.SetName("done");
         });
-        return new Scene(bot, player, smith, captain, player.Quests.Values.OfType<BellRingsQuest>().Single());
+        return new Scene(bot, player, smith, captain, player.QuestOf(BellRings.Id));
     }
 
     private static async Task<QuestPage> TalkAsync(Scene s, MonsterEntity npc, string expected, CancellationToken ct)
@@ -88,27 +89,27 @@ public sealed class BellRingsQuestTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var s = await EnterAsync(server, "alfa", "Alfa", BellRingsQuest.MinimumLevel, ct);
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
         await using var a = s.Bot;
         var (watcher, _) = await server.EnterGameAsync("beta", "Beta", ct);
         await using var b = watcher;
         var flags = server.Services.GetRequiredService<ServerFlags>();
-        var flag = BellRingsQuest.BellFlag(s.Player.Empire);
+        var flag = BellRings.BellFlag(s.Player.Empire);
 
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("hunt");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
         s.Quest.State.GetFlag("new_clapper").Should().Be(1);
 
         await server.OnTheTickAsync(() => s.Quest.State.SetFlag("wolves", 12));
-        await KillAsync(server, s, BellRingsQuest.AlphaGreyWolf, ct);
+        await KillAsync(server, s, BellRings.AlphaGreyWolf, ct);
         await KillAsync(server, s, SecondKind, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 14), "fourteen wolves", ct);
         (await TalkAsync(s, s.Captain, "Faltam 1", ct)).Should().NotBeNull();
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("hunt");
 
-        await KillAsync(server, s, BellRingsQuest.AlphaGreyWolf, ct);
+        await KillAsync(server, s, BellRings.AlphaGreyWolf, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 15), "fifteen wolves", ct);
         var heard = watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
         (await TalkAsync(s, s.Captain, "É este", ct)).HasNext.Should().BeTrue();
@@ -119,8 +120,8 @@ public sealed class BellRingsQuestTests
 
         s.Quest.State.Name.Should().Be("done");
         await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(1));
-        s.Player.Inventory.Items.Where(i => i.ItemId == BellRingsQuest.RedPotion).Sum(i => (int)i.Count).Should().Be(20);
-        s.Player.Inventory.Items.Where(i => i.ItemId == BellRingsQuest.BluePotion).Sum(i => (int)i.Count).Should().Be(10);
+        s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Sum(i => (int)i.Count).Should().Be(20);
+        s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.BluePotion).Sum(i => (int)i.Count).Should().Be(10);
 
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct); // done: neither the Smith nor the Captain has more to say to him
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
@@ -134,17 +135,17 @@ public sealed class BellRingsQuestTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var s = await EnterAsync(server, "alfa", "Alfa", BellRingsQuest.MinimumLevel - 1, ct);
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel - 1, ct);
         await using var a = s.Bot;
 
         (await TalkAsync(s, s.Smith, "nível 16", ct)).Should().NotBeNull();
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().BeEmpty();
 
-        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRingsQuest.MinimumLevel));
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRings.MinimumLevel));
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("hunt");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
     }
 
     [Fact]
@@ -153,14 +154,14 @@ public sealed class BellRingsQuestTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var one = await EnterAsync(server, "alfa", "Alfa", BellRingsQuest.MinimumLevel, ct);
+        var one = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
         await using var a = one.Bot;
-        var two = await EnterAsync(server, "beta", "Beta", BellRingsQuest.MinimumLevel, ct);
+        var two = await EnterAsync(server, "beta", "Beta", BellRings.MinimumLevel, ct);
         await using var b = two.Bot;
         var flags = server.Services.GetRequiredService<ServerFlags>();
         foreach (var s in new[] { one, two })
         {
-            await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRingsQuest.Wolves); });
+            await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRings.Wolves); });
             (await TalkAsync(s, s.Captain, "É este", ct)).Should().NotBeNull();
             await s.Bot.ContinueQuestAsync(ct);
             (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Ouviste");
@@ -171,7 +172,7 @@ public sealed class BellRingsQuestTests
         var notices = 0;
         while (one.Bot.TryTake<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), out var _)) notices++;
         notices.Should().Be(1);
-        await server.OnTheTickAsync(() => flags.Get(BellRingsQuest.BellFlag(one.Player.Empire)).Should().Be(2));
+        await server.OnTheTickAsync(() => flags.Get(BellRings.BellFlag(one.Player.Empire)).Should().Be(2));
     }
 
     [Fact]
@@ -180,13 +181,13 @@ public sealed class BellRingsQuestTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = NewServer();
         await server.InitializeAsync();
-        var s = await EnterAsync(server, "alfa", "Alfa", BellRingsQuest.MinimumLevel, ct);
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
         await using var a = s.Bot;
         var (watcher, _) = await server.EnterGameAsync("beta", "Beta", ct);
         await using var b = watcher;
         var flags = server.Services.GetRequiredService<ServerFlags>();
-        var flag = BellRingsQuest.BellFlag(s.Player.Empire);
-        await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRingsQuest.Wolves); });
+        var flag = BellRings.BellFlag(s.Player.Empire);
+        await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRings.Wolves); });
         var filler = new List<Pallasite.API.Core.Models.ItemInstance>();
         foreach (var kind in new[] { TestServer.Sword, TestServer.RedPotion }) // the big ones first, then single cells until none is left
         {
@@ -214,5 +215,60 @@ public sealed class BellRingsQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         await watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
         await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(1));
+    }
+
+    /// <summary>Every state the class saved (a name and its flag) is read by the file and played on from</summary>
+    [Theory]
+    [InlineData("hunt", 0, "Faltam 15")]
+    [InlineData("hunt", 7, "Faltam 8")]
+    [InlineData("hunt", 15, "É este")]
+    [InlineData("done", 15, null)]
+    public async Task ASavedRun_PlaysOnFromItsFlagsAsync(string name, int wolves, string? expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
+        await using var a = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.TryTransition("", name, ("wolves", wolves), ("new_clapper", 1)));
+
+        if (expected is null)
+        {
+            await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
+            var silent = async () => await s.Bot.ReadQuestAsync(TimeSpan.FromSeconds(1), ct);
+            await silent.Should().ThrowAsync<TimeoutException>();
+            s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Should().BeEmpty("a done quest pays nothing again");
+            return;
+        }
+
+        await TalkAsync(s, s.Captain, expected, ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        if (wolves < BellRings.Wolves)
+        {
+            s.Quest.State.Name.Should().Be("hunt");
+            s.Quest.State.GetFlag("wolves").Should().Be(wolves, "what he had stays");
+            return;
+        }
+
+        await s.Bot.ReadQuestAsync(Timeout, ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the saved run is paid", ct);
+    }
+
+    [Fact]
+    public async Task AnAnswerOfAccept_AsksAgainTheLevel_WhichFellWhileHeRead()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
+        await using var a = s.Bot;
+
+        (await TalkAsync(s, s.Smith, "Aqui está", ct)).Choices.Should().NotBeEmpty();
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRings.MinimumLevel - 1)); // while he read
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await Task.Delay(500, ct);
+
+        s.Quest.State.Name.Should().BeEmpty("the level the offer asked is asked again");
     }
 }

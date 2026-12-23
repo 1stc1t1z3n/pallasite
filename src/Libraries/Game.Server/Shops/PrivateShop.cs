@@ -194,7 +194,7 @@ internal sealed class PrivateShop
             }
 
             var proto = items.GetItem(item.ItemId);
-            if (proto is null || (proto.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0)
+            if (proto is null || (proto.AntiFlags & WayOut.PrivateShop) != 0)
             {
                 owner.SendText(Texts.PrivateShops.ItemNotAllowed);
                 return null;
@@ -347,7 +347,7 @@ internal sealed class PrivateShop
             return;
         }
 
-        if (_items.GetItem(slot.Vnum) is { } bound && (bound.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0)
+        if (_items.GetItem(slot.Vnum) is { } bound && (bound.AntiFlags & WayOut.PrivateShop) != 0)
         {
             buyer.Connection.Send(new ShopSoldOut()); // bound to its owner after it was put here: it is not sold
             return;

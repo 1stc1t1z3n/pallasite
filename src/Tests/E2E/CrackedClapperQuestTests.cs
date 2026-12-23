@@ -3,6 +3,7 @@ using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
+using Pallasite.Game;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -99,8 +100,8 @@ public sealed class CrackedClapperQuestTests
         (await TalkAsync(s, "badalo", ct)).HasNext.Should().BeTrue();
         await s.Bot.ContinueQuestAsync(ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("todas de uma vez");
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("gather");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "gather"), "the quest is accepted", ct);
 
         // the second kind drops too: at 20 % it shows up inside sixty kills (miss chance 1 in 600,000)
         var dropped = false;
@@ -117,7 +118,10 @@ public sealed class CrackedClapperQuestTests
 
         // three, then a stack of four of which one is left over
         await HandOverAsync(server, s, 3, 3, ct);
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 2");
+        QuestPage left;
+        do left = await s.Bot.ReadQuestAsync(Timeout, ct); // the empty page of the accepted offer may come first
+        while (left.Text.Length == 0);
+        left.Text.Should().Contain("Faltam 2");
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.GetFlag("claws").Should().Be(3);
 
@@ -231,6 +235,57 @@ public sealed class CrackedClapperQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be(after);
         s.Quest.State.GetFlag("claws").Should().Be(claws, "what he had stays");
+    }
+
+    [Fact]
+    public async Task OnlyTheItemTheStepStillWants_IsTakenByTheQuest_AnyOtherGoesOnToTheSmithsRefiningAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+        var claw = s.Player.Inventory.Items.Single(i => i.ItemId == TestServer.QuestClaw);
+        var other = new Pallasite.API.Core.Models.ItemInstance { ItemId = CrackedClapper.Arrows, Count = 1 };
+
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+        GameEventManager.AQuestTakes(CrackedClapper.Smith, s.Player, claw, 1).Should().BeTrue("he still lacks claws");
+        GameEventManager.AQuestTakes(CrackedClapper.Smith, s.Player, other, 1).Should().BeFalse("another item is not the quest's: the refining takes it");
+
+        await server.OnTheTickAsync(() => s.Quest.State.SetFlag("claws", 5));
+        GameEventManager.AQuestTakes(CrackedClapper.Smith, s.Player, claw, 1).Should().BeFalse("he has all five: the claw is not asked for any more");
+    }
+
+    [Fact]
+    public async Task ASecondClickWhileTheRewardIsBeingPaid_SaysNothing_AndPaysOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => { s.Quest.State.SetName("gather"); s.Quest.State.SetFlag("claws", 5); });
+
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct);
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct);
+        var seen = new List<string>();
+        try
+        {
+            while (true)
+            {
+                seen.Add((await s.Bot.ReadQuestAsync(TimeSpan.FromSeconds(2), ct)).Text);
+                await s.Bot.ContinueQuestAsync(ct);
+            }
+        }
+        catch (TimeoutException)
+        {
+            // nothing more to read
+        }
+
+        s.Quest.State.Name.Should().Be("done");
+        s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
+        seen.Should().NotContain(t => t.Contains("ocupado", StringComparison.Ordinal), "the second click says nothing");
     }
 
     [Fact]

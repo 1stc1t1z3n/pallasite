@@ -46,6 +46,7 @@ public static class QuestCheck
 
         var data = ValueOf(args, "--data");
         var config = ValueOf(args, "--config");
+        var shipped = ValueOf(args, "--shipped");
         var early = new ContentReport();
         var (monsters, items, ordinary) = data is null ? (null, null, null) : await LoadDataAsync(data, early, token);
         var limits = LimitsOf(config, early);
@@ -55,7 +56,7 @@ public static class QuestCheck
         {
             foreach (var fault in early.Faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
             var all = new ContentReport();
-            Check(files, monsters, items, limits, all, ordinary);
+            Check(files, monsters, items, limits, all, shipped, ordinary);
             foreach (var fault in all.Faults.Where(f => only is null || f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal)))
             {
                 report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
@@ -67,6 +68,7 @@ public static class QuestCheck
         --check-quests <folder|file> [--data <folder>] [--config <file>]
           Checks the quest files (*.quest.json) and their texts (*.json) of a folder: every fault at once, as a JSON array; exit 1 on an error.
           --data    the server's data folder (item_proto, mob_proto, the drop tables, chests and refine recipes): also checks that the items and monsters exist, the stacks, and that no drop of a quest is an ordinary item.
+          --shipped the folder of the shipped quests: warns when a file drops a step id the shipped file of its id has.
           --config  a JSON file (the realm's appsettings) whose Game:Quests:Limits are the limits used; without it the built-in defaults are.
           What the server checks at its start and this does not (it has no running server): the teleporters and the guards of the dungeons.
         """;
@@ -93,7 +95,7 @@ public static class QuestCheck
         return limits;
     }
 
-    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, IReadOnlySet<uint>? ordinary = null)
+    internal static void Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, ContentReport report, string? shippedFolder = null, IReadOnlySet<uint>? ordinary = null)
     {
         var definitions = new List<QuestDefinition>();
         foreach (var (name, bytes) in files.Where(f => f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)))
@@ -102,8 +104,27 @@ public static class QuestCheck
         }
 
         var texts = LoadTexts([.. files.Where(f => !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], report);
-        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, ordinary);
+        foreach (var d in definitions) QuestDefinitionChecks.Check(d, texts, monsters, items, limits, new HashSet<uint>(), report, null, ordinary);
         FolderFaults(definitions, report);
+        if (shippedFolder is not null) DroppedSteps(definitions, shippedFolder, report);
+    }
+
+    /// <summary>A realm's file replaces the shipped one of its id whole: a step id the shipped file has and this one drops leaves the players who saved it stuck, so it is a warning</summary>
+    private static void DroppedSteps(List<QuestDefinition> definitions, string shippedFolder, ContentReport report)
+    {
+        var shipped = new ContentReport();
+        foreach (var path in ContentFiles.List(shippedFolder, QuestManager.DefinitionSuffix, shipped))
+        {
+            if (ContentFiles.Read(shippedFolder, path, QuestDefinitionReader.MaxBytes, shipped) is not { } bytes) continue;
+            if (QuestDefinitionReader.Read(Path.GetFileName(path), bytes, shipped) is not { } ours) continue;
+            if (definitions.FirstOrDefault(d => d.Id == ours.Id) is not { } own) continue;
+            foreach (var step in ours.Steps.Where(s => own.StepNamed(s.Id) is null))
+            {
+                report.Warn(own.Source, "/steps", "step_dropped", $"The shipped file has the step '{step.Id}' and this one does not: a player saved on it has no step to play on.");
+            }
+        }
+
+        foreach (var fault in shipped.Faults) report.Warn(fault.File, fault.Pointer, fault.Code, "the shipped file: " + fault.Message);
     }
 
     private static QuestTexts LoadTexts(List<(string, string)> all, ContentReport report)
@@ -156,6 +177,7 @@ public static class QuestCheck
     /// <summary>What only the whole folder shows: an <c>after</c> that names a quest that is not there, a circle of <c>after</c>, two quests that begin on one person with the same levels</summary>
     private static void FolderFaults(List<QuestDefinition> definitions, ContentReport report)
     {
+        ServerFlagClashes(definitions, report);
         var byId = definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
         foreach (var d in definitions)
         {
@@ -176,6 +198,22 @@ public static class QuestCheck
                 if (!a.Start.Npcs.Any(n => b.Start.Npcs.Any(m => a.Npcs[n] == b.Npcs[m]))) continue;
                 if (Reaches(a, b, byId, []) || Reaches(b, a, byId, [])) continue; // one comes after the other: the person answers the earlier one only until it is done
                 if (Overlap(a.Start, b.Start)) report.Warn(a.Source, "/start", "same_npc_overlap", $"'{a.Id}' and '{b.Id}' begin on the same person with overlapping levels; the person will list both.");
+            }
+        }
+    }
+
+    /// <summary>Two quests that set the same server flag (a name with <c>{empire}</c> is each of the three kingdoms') are one flag to everything that reads it: a warning for each pair</summary>
+    internal static void ServerFlagClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
+    {
+        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var d in definitions)
+        {
+            if (d.Reward?.ServerFlag is not { } flag) continue;
+            for (var empire = 1; empire <= 3; empire++)
+            {
+                var name = flag.Replace("{empire}", empire.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                if (owner.TryGetValue(name, out var other) && other != d.Id) report.Warn(d.Source, "/reward/serverFlag", ContentCodes.BadValue, $"'{d.Id}' and '{other}' set the same server flag '{name}'.");
+                else owner[name] = d.Id;
             }
         }
     }

@@ -16,13 +16,13 @@ public sealed class QuestCheckTests : IDisposable
     private static string Definition(string id, string after = "", int yang = 100, string extra = "") => $$"""
         { "format": 1, "id": "{{id}}", "npcs": { "boss": 20355 },
           "start": { "npc": "boss", "level": { "min": 5, "tooLow": "low" }{{after}}, "pages": [["hello"]] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
             "steps": [{ "id": "wolves", "kind": "kill", "monsters": [106], "count": 3, "left": "left", "shows": { "text": "w.step", "kind": "monster" } }] }],
           "reward": { "yang": {{yang}}, "full": "full", "busy": "busy"{{extra}} } }
         """;
 
     private const string Texts = """
-        { "low": { "pt": "Volta com nível 5.", "en": "Come back at level 5." }, "hello": { "pt": "Olá.", "en": "Hello." },
+        { "low": { "pt": "Volta com nível 5.", "en": "Come back at level 5." }, "hello": { "pt": "Olá.", "en": "Hello." }, "back": { "pt": "Volta.", "en": "Back." },
           "left": { "pt": "Faltam {0}.", "en": "{0} to go." }, "w.step": { "pt": "Lobos", "en": "Wolves" },
           "full": { "pt": "Sem espaço.", "en": "No room." }, "busy": { "pt": "Tenta já.", "en": "Try now." } }
         """;
@@ -93,6 +93,23 @@ public sealed class QuestCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileThatDropsAStepOfTheShippedOne_IsAWarning()
+    {
+        var shipped = Path.Combine(_folder, "shipped");
+        Directory.CreateDirectory(shipped);
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_one.quest.json"), Definition("q_one").Replace("\"id\": \"wolves\"", "\"id\": \"wolves\"").Replace("\"id\": \"run\"", "\"id\": \"first\""), TestContext.Current.CancellationToken);
+        Write("q_one.quest.json", Definition("q_one"));
+        Write("q_one.json", Texts);
+        using var output = new StringWriter();
+
+        var code = await QuestCheck.RunAsync(["--check-quests", _folder, "--shipped", shipped], output, TestContext.Current.CancellationToken);
+
+        var faults = JsonDocument.Parse(output.ToString()).RootElement.EnumerateArray().Select(f => f.GetProperty("code").GetString()).ToArray();
+        faults.Should().Contain("step_dropped");
+        code.Should().Be(0, "it is a warning");
+    }
+
+    [Fact]
     public async Task TheShippedQuests_PassTheCheck()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -110,5 +127,18 @@ public sealed class QuestCheckTests : IDisposable
         using var output = new StringWriter();
         (await QuestCheck.RunAsync(["--other"], output, TestContext.Current.CancellationToken)).Should().BeNull();
         (await QuestCheck.RunAsync(["--check-quests"], output, TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task TwoQuestsThatSetTheSameServerFlag_AreAWarning_ForTheKingdomsToo()
+    {
+        Write("q_one.quest.json", Definition("q_one", extra: ", \"serverFlag\": \"bell_{empire}\"").Replace("\"npc\": \"boss\", \"level\"", "\"npc\": \"boss\", \"ask\": false, \"level\""));
+        Write("q_one.json", Texts);
+        Write("q_two.quest.json", Definition("q_two", after: ", \"after\": [\"q_one\"]", extra: ", \"serverFlag\": \"bell_2\""));
+        Write("q_two.json", Texts);
+
+        var (_, faults) = await RunAsync(_folder);
+
+        faults.EnumerateArray().Select(f => (f.GetProperty("code").GetString(), f.GetProperty("pointer").GetString())).Should().Contain(("bad_value", "/reward/serverFlag"));
     }
 }

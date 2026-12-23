@@ -126,7 +126,7 @@ A reward is one write unit with the step and the server flag: all or nothing, as
    `error`. With `--data` it also checks that the items, monsters, NPCs and places exist. The checks read files with the shared safe reader (strict UTF-8, no control character, depth, a name twice in one object, size, path inside the folder). The server logs the hash of each file it runs. `--config <file>` takes the limits from a realm's settings; `--help` lists the options.
 2. **A fault stops the start**, as for the dungeons: a faulty, unreadable or doubled file, a limit passed, a text key that is not in the texts, or an `after` that names neither a file nor a quest of the server, stop the server with **every fault at once** (the first twenty in the message, all in the log). Nothing runs in the place of a quest that is wrong: no fallback to the shipped file. Only `"enabled": false` switches a quest off, and that file must be right too. The checks that need the realm's data run once, at the end of loading, when the items, monsters, texts, teleporters and dungeons are read.
    **One exception, for the shipped files only:** a shipped file whose people, monsters or items the realm's tables do not have is not for this realm: that quest is left out, one line in the log names the quests left out and why, and the start goes on. A quest that comes `after` one left out is left out too, in the same line. What a quest left out would drop is not bound. A realm's own file gets no such leave: it was written for these tables, so any fault stops the start.
-   **What a quest drops is bound by the server**, not by the table: after the checks, the server sets the flags against giving, selling, storing, a private shop, the market and dropping on the ground on the item in its own table in memory (one line in the log lists the items). Destroying such an item stays allowed. A quest that is switched off binds its drops too: taking its file away frees them. The prizes of a quest are not bound. The danger is a typo that binds an ordinary item for everybody, so a drop that a shop sells, or that a dungeon's prize or another quest's prize or delivery names, is an error. Drop tables, chests and refine recipes are not compared yet. A table that lacks the flags is only a note of the check.
+   **What a quest drops is bound by the server**, not by the table: after the checks, the server sets the flags against giving, selling, storing, a private shop, the market and dropping on the ground on the item in its own table in memory (one line in the log lists the items). Destroying such an item stays allowed. A quest that is switched off binds its drops too: taking its file away frees them. The prizes of a quest are not bound. The danger is a typo that binds an ordinary item for everybody, so a drop that a shop sells, that the prize of any dungeon (one that is off too) or another quest's prize or delivery names, or that a drop table, a chest or a refine recipe names, is an ordinary item of the realm: a fault of the realm's tables for a shipped file (the quest is left out, with those after it, and nothing is bound), a fault of the file for a realm's own (the start stops). What is NOT compared: crafting other than refining, events and rewards of plugins, which this server does not list: whoever adds such a source adds it to the comparison. A table that lacks the flags is only a note of the check. A listed piece that the market or a private shop holds when the flags arrive is not sold, and the market's end job returns the listings of such items to the box of their sellers once after the start. Every way out asks its flags from one place (`WayOut`), and a test holds each against what the server binds.
 3. A realm's file wins over the shipped one with the same id; both are checked, and the log says which one is in use.
 4. **Loaded at the start only.** A change needs a restart (no hot reload: players in the middle of a quest would see steps change under them).
 5. No scripting, no expressions beyond section 2.2, and a file may have at most 12 steps, 6 inner steps and 64 KB.
@@ -225,3 +225,30 @@ tested as one.
 
 First PR: `talk` (with choices), `kill`, `deliver` (with `drops`), `duel` and `all`, the `daily` repeat, `monstersByLevel` and `percentOfMissing`, for M1, M4, M6, M7 and D1. Second PR: `arrive`, `level`, `use`, `equip`, `buy`, `skill`, `wait`, the time limit and `choose`; M2, M3 and M5 move with it. They move
 one by one, with their E2E tests unchanged (that is the proof), after a saved state of today is loaded by the file version. The C# class of each is deleted when its test passes.
+
+## Rule: a running quest always has a step to show and a person to go to
+
+- Every step that is not `all` has `shows` (the line of the quest panel while it runs); a missing one is a `missing_field` fault at start and in `--check-quests`.
+- Every top-level step (except `deliver`, whose hand-over is the turn-in) has `turnIn.text`: the last line of the panel once all of the step is done ("go back to ..."). The engine adds it on its own.
+- The arrow needs no word in the file: the giver while the quest is offered, the `turnIn` person while it runs.
+- A `deliver` step counts handed over plus carried (at most its total); it is done only when handed over.
+- Other fields: `start.flags` (flags set at the start), `reward.serverFlag` (`{empire}` allowed), `reward.notice` (`text`, `with`; once a minute per map).
+
+## M1 as a file: the `talk` step, items given in the middle, a text for each map
+
+- `talk` (top-level): done by the click that takes it in, on the `turnIn` person. It needs `shows` (kind `person`). It has no `turnIn.text`.
+- A top-level step that is not the last may have `gives` (items, with class and path as in a reward), `pages` (said after the hand-in) and `full`/`busy` (said when the bag has no room or the player is busy; needed with `gives`). The last step has none of these: the reward gives and says them.
+- `where` (any top-level step): a text key said after the `left` line. A key ending in `.{map}` (`guard.where.{map}`) is read as `guard.where.<map name>`, and as `guard.where` where the map has no text of its own; only the plain key must exist in the texts. The same key can sit in a page.
+- Not in a file: the "not now" answer of the class quest's first page (the Captain's pages begin the quest), and the lines of a finished quest (a done quest is silent).
+
+## The offer asks, the window shows the page, the arrow waits for the step
+
+- `start.ask` (default true): the first pages end with "Accept" / "Not now" and the quest begins only on Accept. `"ask": false` begins it at once. `accept`, `notNow` and `declined` name the texts of the two answers and of the refusal; without them the server's own (`Texts.Quests`) are used.
+- A client that asked for the quest window gets a page before the lines of each page: Offered (with the prizes) for the start pages, Running for a step's pages, Ready (with what was paid) for the reward pages.
+- The arrow: over the giver while the quest is offered and the level allows; nothing while a step still counts; over the `turnIn` person when the step is done.
+
+## Review round on the start and the market
+
+- Accept asks again what the offer asked (the level, the quests before, and for a daily quest that the day is still open) before the quest begins.
+- The market's look at the bound pieces waits until the quests bound their items (`QuestBinding`), and is marked done only after it succeeded.
+- Two files that set the same `reward.serverFlag` (a name with `{empire}` counts for each kingdom) are a warning at the start and in `--check-quests`. No class quest uses a server flag today, so there is nothing to compare with.

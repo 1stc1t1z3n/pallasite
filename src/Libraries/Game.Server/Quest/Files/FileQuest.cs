@@ -3,6 +3,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest.Files;
 
@@ -24,15 +25,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             RegisterNpcClickEvent(name, definition.Npcs[name], (_, _) => TalkAsync(), _ => Answers(name));
         }
 
-        if (definition.KillIds.Count > 0) RegisterEvent(QuestEventKind.Kill, KillAsync, e => definition.KillIds.Contains(e.Id));
-        if (definition.Steps.Any(s => s.Parts.Any(i => i.Kind == StepKind.Duel))) RegisterEvent(QuestEventKind.DuelEnd, DuelAsync, e => e.Other is not null);
         foreach (var step in definition.Steps)
         {
-            foreach (var part in step.Parts.Where(p => p.Kind == StepKind.Deliver))
-            {
-                RegisterNpcGiveEvent(part.Npc!, definition.Npcs[part.Npc!], (_, item, _) => HandOverAsync(step, part, item),
-                    (_, item, _) => State.Name == step.Id && item.ItemId == part.Item && State.GetFlag(part.Flag) < part.Count); // only the item the step still wants: the NPC's own work (refining) goes on for the others
-            }
+            foreach (var part in step.Parts) StepKinds.Of(part.Kind).Register(this, step, part);
 
             foreach (var drop in step.Drops)
             {
@@ -42,13 +37,40 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         }
     }
 
+    internal QuestState Progress => State;
+
+    internal IPlayerEntity Who => Player;
+
+    internal void OnEvent(QuestEventKind kind, Func<QuestEventArgs, Task> callback, Func<QuestEventArgs, bool> condition) => RegisterEvent(kind, callback, condition);
+
+    internal void OnGive(string npc, Func<IPlayerEntity, ItemInstance, byte, Task> callback, Func<IPlayerEntity, ItemInstance, byte, bool> condition) =>
+        RegisterNpcGiveEvent(npc, definition.Npcs[npc], callback, condition);
+
+    /// <summary>
+    /// The arrow, with no word in the file: over the giver while the quest is offered to this player, over the person who takes the step in once all of it is done
+    /// (the way back is then the last line of the panel); nothing while the step still counts
+    /// </summary>
+    protected override uint? ArrowNpc
+    {
+        get
+        {
+            // offered: the giver (when the level allows); counting: nobody, so that he does not walk home too early; all done: the person who takes the step in
+            if (State.Name.Length == 0) return definition.Start.Npcs.FirstOrDefault(Answers) is { } giver && Player.Player.Level >= definition.Start.MinLevel ? definition.Npcs[giver] : null;
+            return Active is { TurnIn: { } name } step && Finished(step) ? definition.Npcs[name] : null;
+        }
+    }
+
     private StepDef? Active => definition.StepNamed(State.Name);
 
     private bool BeginsHere => State.Name.Length == 0 && definition.Start.After.All(QuestDone);
 
+    /// <summary>A daily quest between its rounds. A player saved as <c>done</c> by a version where it was not daily is read the same way (see <see cref="TalkAsync"/>)</summary>
+    private bool Resting => definition.Start.Daily && State.Name is "rest" or "done";
+
     /// <summary>Whether the NPC <paramref name="name"/> has something to say to this player now: it begins the quest, or takes the step he is in</summary>
     private bool Answers(string name)
     {
+        if (Resting) return definition.Start.Npcs.Contains(name);
         if (State.Name.Length != 0) return Active?.TurnIn == name;
         var start = definition.Start;
         // under the level the person says so (tooLow) or, with nothing to say, stays silent and lets the others answer
@@ -66,47 +88,38 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             {
                 if (part.Shows is not { } shows) continue;
                 shown ??= new List<QuestStep>(step.Parts.Length);
-                shown.Add(new QuestStep(shows.Kind, shows.Text, Done(part), shows.Total > 0 ? shows.Total : Total(part)));
+                shown.Add(new QuestStep(shows.Kind, shows.Text, Shown(part), shows.Total > 0 ? shows.Total : Total(part)));
+            }
+
+            // all of it done: the last line is the way back to the person who takes the step in
+            if (step.Back is { } back && Finished(step))
+            {
+                shown ??= new List<QuestStep>(1);
+                shown.Add(new QuestStep(QuestStepKind.Person, back, 0, 1));
             }
 
             return shown;
         }
     }
 
-    private static bool Counts(StepDef part) => part.Kind is StepKind.Kill or StepKind.Deliver;
+    private static bool Counts(StepDef part) => StepKinds.Of(part.Kind).Counts;
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
+
+    /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
+    private int Shown(StepDef part) => part.Kind == StepKind.Deliver
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count))
+        : Done(part);
+
+    /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
+    private bool Open(StepDef part) => part.Kind != StepKind.Talk && Done(part) < Total(part);
 
     private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
 
     private bool Finished(StepDef step)
     {
-        foreach (var part in step.Parts) if (Done(part) < Total(part)) return false;
+        foreach (var part in step.Parts) if (Open(part)) return false;
         return true;
-    }
-
-    private Task KillAsync(QuestEventArgs e)
-    {
-        if (Active is not { } step) return Task.CompletedTask;
-        foreach (var part in step.Parts)
-        {
-            if (part.Kind != StepKind.Kill || e.Called && !part.Called || Array.IndexOf(part.Monsters, e.Id) < 0) continue;
-            if (State.GetFlag(part.Flag) < part.Count) State.AddFlag(part.Flag, 1);
-        }
-
-        return Task.CompletedTask;
-    }
-
-    private Task DuelAsync(QuestEventArgs e)
-    {
-        if (Active is not { } step) return Task.CompletedTask;
-        foreach (var part in step.Parts)
-        {
-            if (part.Kind != StepKind.Duel || State.GetFlag(part.Flag) != 0) continue;
-            if (e.Other!.Player.Level >= part.OpponentLevel && (!part.OtherAccount || e.Other.Player.AccountId != Player.Player.AccountId)) State.SetFlag(part.Flag, 1);
-        }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -114,7 +127,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     /// packet carried. It is reserved in the counter before the first await, so two handovers at one instant cannot take more than the step asks, and given
     /// back if the take is refused. What was not needed stays in the bag
     /// </summary>
-    private async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
+    internal async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
     {
         var take = Math.Min((int)item.Count, part.Count - State.GetFlag(part.Flag));
         if (take <= 0)
@@ -140,9 +153,25 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private async Task TalkAsync()
     {
-        if (State.Name.Length == 0) await BeginAsync();
+        if (Resting)
+        {
+            // a player saved as done before the quest was daily is open again tomorrow: his day is today, saved at once
+            if (State.Name == "done") State.TryTransition("done", "rest", ("day", (Player as PlayerEntity)?.QuestDay ?? 0));
+            if (OpenAgain("day")) await BeginAsync();
+            else Line(definition.Start.Rest!);
+        }
+        else if (State.Name.Length == 0) await BeginAsync();
         else if (Active is { } step) await TurnInAsync(step);
         Done();
+    }
+
+    /// <summary>The conditions of the offer, as the NPC asked them when he began to speak: for a daily quest that the day is still open, for the others the level and the quests before</summary>
+    private bool StillOffered()
+    {
+        var start = definition.Start;
+        if (Resting ? !OpenAgain("day") : !BeginsHere) return false;
+        var level = Player.Player.Level;
+        return (start.MinLevel == 0 || level >= start.MinLevel) && (start.MaxLevel == 0 || level <= start.MaxLevel);
     }
 
     private async Task BeginAsync()
@@ -154,17 +183,44 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
-        if (!State.TryTransition("", definition.Steps[0].Id)) return;
-        await SayPagesAsync(start.Pages);
+        var first = definition.Steps[0];
+        var chosen = first.Parts.Select(p => p.Levels).FirstOrDefault(l => l.Length > 0);
+        var level = chosen?.FirstOrDefault(l => l.Max == 0 || Player.Player.Level <= l.Max);
+        // a repeat starts from nothing: the counters of the first step are put to 0 in the same change (what the last round left stays out)
+        var flags = first.Parts.Where(Counts).Select(p => (p.Flag, 0)).Concat(level is null ? [] : [("kind", (int)level.Monsters[0])]).Concat(start.Flags ?? []).ToArray();
+        object[] words = level is null ? [] : [Say(level.Text)];
+        if (start.Ask is not { } ask)
+        {
+            if (State.TryTransition(State.Name, first.Id, flags)) await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
+            return;
+        }
+
+        // asked: the quest begins when he accepts, not when he reads
+        await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
+        var answer = await ChoiceAsync(false, ask.Accept is null ? Say(Texts.Quests.Accept) : Say(ask.Accept), ask.NotNow is null ? Say(Texts.Quests.NotNow) : Say(ask.NotNow));
+        if (answer != 0) Text(ask.Declined is null ? Say(Texts.Quests.Declined) : Say(ask.Declined));
+        else if (StillOffered()) State.TryTransition(State.Name, first.Id, flags); // what the offer asked is asked again: the reading took time
+    }
+
+    /// <summary>A key ending in <c>.{map}</c> is the text of the map the player is on, or the key without it where the map has none</summary>
+    private string Mapped(string key)
+    {
+        if (!key.EndsWith(MapKey.Suffix, StringComparison.Ordinal)) return key;
+        var plain = key[..^MapKey.Suffix.Length];
+        var onMap = $"{plain}.{Player.Map?.Name}";
+        return Files?.Find(State.QuestId, onMap) is not null ? onMap : plain;
     }
 
     /// <summary>The pages one after the other, the player pressing Next between them</summary>
-    private async Task SayPagesAsync(string[][] pages)
+    private async Task SayPagesAsync(string[][] pages, QuestPageState state, params object[] args)
     {
+        var reward = state != QuestPageState.Running ? RewardOf(definition.Reward) : null; // the offer shows what it pays, the paid page what was paid
         for (var i = 0; i < pages.Length; i++)
         {
             if (i > 0) await NextAsync();
-            foreach (var key in pages[i]) Line(key);
+            var keys = pages[i].Select(Mapped).ToArray();
+            ShowPage(state, i + 1, pages.Length, keys, reward, definition.Start.MinLevel);
+            foreach (var key in keys) Line(key, args);
         }
     }
 
@@ -173,39 +229,76 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var undone = false;
         foreach (var part in step.Parts)
         {
-            if (Done(part) >= Total(part)) continue;
+            if (!Open(part)) continue;
             undone = true;
             if (Counts(part)) { if (part.Left is not null) Line(part.Left, part.Count - State.GetFlag(part.Flag)); }
             else if (part.Missing is not null) Line(part.Missing);
         }
 
-        if (undone) return;
+        if (undone)
+        {
+            if (step.Where is { } where) Line(Mapped(where));
+            return;
+        }
+
         var index = Array.IndexOf(definition.Steps, step);
-        var next = index + 1 < definition.Steps.Length ? definition.Steps[index + 1].Id : "done";
-        var last = next == "done";
-        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null);
+        var last = index + 1 >= definition.Steps.Length;
+        var daily = definition.Start.Daily;
+        var next = !last ? definition.Steps[index + 1].Id : daily ? "rest" : "done";
+        Action? alongside = last && daily ? () => MarkToday("day") : null;
+        if (last && definition.Reward?.ServerFlag is { } serverFlag)
+        {
+            var name = serverFlag.Replace("{empire}", ((byte)Player.Player.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            alongside += () => (Player as PlayerEntity)?.ServerFlags?.Add(name); // in the unit of the reward: both are written, or neither
+        }
+
+        var gives = !last && step.Gives.Length > 0 ? new QuestReward(Items: GivenOf(step.Gives)) : null;
+        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : gives, alongside);
         if (paid == QuestRewardResult.Granted)
         {
-            if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
+            if (last && definition.Reward?.Notice is { } notice) Ring(notice);
+            if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages, QuestPageState.Ready);
+            else if (!last) await SayPagesAsync(step.Pages, QuestPageState.Running);
         }
-        else if (paid != QuestRewardResult.WrongState && definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy); // a second click after the paid reward says nothing
+        else if (paid != QuestRewardResult.WrongState && (last ? definition.Reward?.Full : step.Full) is { } full && (last ? definition.Reward?.Busy : step.Busy) is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy); // a second click after the paid reward says nothing
+    }
+
+    /// <summary>The players of the map read it, each in his language; the ones of the same minute after the first are counted, not announced</summary>
+    private void Ring(NoticeDef notice)
+    {
+        if (Player is not PlayerEntity p || p.ServerFlags is not { } flags || Files is not { } files) return;
+        if (p.Map is not { } map || !flags.Allow($"notice:{definition.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
+        var empire = ((byte)p.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var entity in map.Entities)
+        {
+            if (entity is not PlayerEntity reader) continue;
+            var words = notice.With.Select(w => (object)files.Say(definition.Id, w.Replace("{empire}", empire, StringComparison.Ordinal), reader.Language, [])).ToArray();
+            reader.SendChatNotice(files.Say(definition.Id, notice.Text, reader.Language, words));
+        }
     }
 
     /// <summary>The reward of this player: the items for his class, and for his path where an item names one</summary>
     private QuestReward? RewardOf(RewardDef? reward)
     {
         if (reward is null) return null;
+        var items = GivenOf(reward.Items);
+        var experience = reward.PercentOfMissing > 0 && Player is PlayerEntity p ? (uint)(p.ExperienceMissing() * (ulong)reward.PercentOfMissing / 100) : reward.Experience;
+        return new QuestReward(reward.Yang, experience, items);
+    }
+
+    private List<QuestRewardItem> GivenOf(ItemDef[] defs)
+    {
         var job = Player.Player.PlayerClass.GetClass();
         var path = Player.Player.SkillGroup;
-        var items = new List<QuestRewardItem>(reward.Items.Length);
-        foreach (var item in reward.Items)
+        var items = new List<QuestRewardItem>(defs.Length);
+        foreach (var item in defs)
         {
             if (item.Classes.Length > 0 && Array.IndexOf(item.Classes, ClassName(job)) < 0) continue;
             if (item.Paths.Length > 0 && Array.IndexOf(item.Paths, PathName(path)) < 0) continue;
             items.Add(new QuestRewardItem(item.Item, item.Count));
         }
 
-        return new QuestReward(reward.Yang, reward.Experience, items);
+        return items;
     }
 
     private static string ClassName(EPlayerClass job) => job switch

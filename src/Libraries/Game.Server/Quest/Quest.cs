@@ -218,7 +218,7 @@ public abstract class Quest : IQuest
     {
         ArgumentNullException.ThrowIfNull(keys);
         if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is not { } files) return;
-        if (!HasLetter || files.Find(State.QuestId, "title") is null) return;
+        if ((state == QuestPageState.Running && !HasLetter) || files.Find(State.QuestId, "title") is null) return; // an offer and a paid reward have their page too
         var names = new QuestNames(this, files.Names);
         var steps = (Steps ?? []).Select(s => new QuestPageStep((byte)s.Kind, (ushort)Math.Clamp(s.Done, 0, ushort.MaxValue), (ushort)Math.Clamp(s.Total, 1, ushort.MaxValue), s.Arg is null ? Say(s.Key) : Say(s.Key, s.Arg), ""));
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);

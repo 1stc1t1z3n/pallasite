@@ -65,23 +65,41 @@ internal sealed partial class QuestManager
         var result = new Dictionary<string, QuestDefinition>(StringComparer.Ordinal);
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return result;
-        foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
+        var found = folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+        if (found.Count > ContentFiles.MaxFiles)
+        {
+            report.Error(path, "", ContentCodes.TooManyFiles, $"{found.Count} files: at most {ContentFiles.MaxFiles} are read");
+            found.RemoveRange(ContentFiles.MaxFiles, found.Count - ContentFiles.MaxFiles);
+        }
+
+        foreach (var info in found)
         {
             var label = $"{path}/{info.Name}";
-            byte[] bytes;
-            try
+            byte[]? bytes;
+            if (info.PhysicalPath is { } physical)
             {
-                await using var stream = info.CreateReadStream();
-                using var memory = new MemoryStream();
-                await stream.CopyToAsync(memory, token);
-                bytes = memory.ToArray();
+                // the shared safe reading: inside its folder, no link out, the size before the bytes
+                var own = new ContentReport();
+                bytes = ContentFiles.Read(Path.GetDirectoryName(physical)!, physical, QuestDefinitionReader.MaxBytes, own);
+                foreach (var fault in own.Faults) report.Error(label, fault.Pointer, fault.Code, fault.Message);
             }
-            catch (IOException e)
+            else
             {
-                report.Error(label, "", ContentCodes.FileUnreadable, e.Message);
-                continue;
+                try
+                {
+                    await using var stream = info.CreateReadStream();
+                    using var memory = new MemoryStream();
+                    await stream.CopyToAsync(memory, token);
+                    bytes = memory.ToArray();
+                }
+                catch (IOException)
+                {
+                    report.Error(label, "", ContentCodes.FileUnreadable, "the file cannot be read");
+                    bytes = null;
+                }
             }
 
+            if (bytes is null) continue;
             if (QuestDefinitionReader.Read(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
             {
                 report.Error(label, "", ContentCodes.DuplicateId, $"The id '{definition.Id}' is in another file of the same folder.");
@@ -103,7 +121,11 @@ internal sealed partial class QuestManager
         var never = new HashSet<uint>();
         if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
         if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
+        var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
+        var shopNpcs = shops.Select(x => x.Monster).ToHashSet();
         var ordinary = OrdinaryItems.Of(_serviceProvider);
+        var sold = shops.SelectMany(x => x.Items).Select(i => i.Item).ToHashSet();
+        var dungeonPrizes = _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.PrizeItems.ToHashSet() ?? [];
         var left = new Dictionary<string, string>(StringComparer.Ordinal);
         var texts = _serviceProvider.GetService<QuestTexts>();
         var monsters = _serviceProvider.GetService<IMonsterManager>();
@@ -112,7 +134,8 @@ internal sealed partial class QuestManager
         {
             var d = registered.Definition!;
             var own = new ContentReport();
-            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, ordinary);
+            QuestDefinitionChecks.Check(d, texts, monsters, items, limits, never, own, shopNpcs, ordinary);
+            PlainDrops(d, own, sold, dungeonPrizes);
             var errors = own.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
             // a shipped file whose people, monsters or items this realm's tables do not have is not for this realm: the quest is left out, the start goes on
             if (errors.Length > 0 && d.Source.StartsWith("quests/shipped/", StringComparison.Ordinal) && errors.All(f => f.Code is "unknown_npc" or QuestDefinitionChecks.OrdinaryItemCode or ContentCodes.UnknownMonster or ContentCodes.UnknownItem))
@@ -155,47 +178,53 @@ internal sealed partial class QuestManager
         _loaded.RemoveAll(d => left.ContainsKey(d.Id)); // what a quest left out would drop is not bound
         if (left.Count > 0) _logger.LogWarning("Quests left out (the data of this realm does not have what they need): {Quests}", string.Join("; ", left.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}: {x.Value}")));
 
-        var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops ?? [];
-        BindDrops(report, shops.SelectMany(x => x.Items).Select(i => i.Item).ToHashSet(), _serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>()?.PrizeItems.ToHashSet() ?? []);
+        Files.QuestCheck.ServerFlagClashes(_loaded, report);
+        if (!report.HasErrors) BindDrops();
         foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning)) _logger.LogWarning("quests: {Fault}", Describe(warning));
         if (report.HasErrors) throw Stop(report);
     }
 
     /// <summary>
-    /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
-    /// every path that asks these flags (trade, sale, storage, private shop, market, the ground) holds, for a quest of today and for one of tomorrow. The
-    /// danger is a typo that binds an ordinary item for everybody: a drop that a shop sells, that a dungeon's prize or another quest's prize or delivery
-    /// names, is plainly not a quest's item, and is an error. Drop tables, chests and refine recipes are not compared yet
+    /// The danger of binding what a quest drops is a typo that binds an ordinary item for everybody. A drop that a shop sells, or that a dungeon's prize, another
+    /// quest's prize or another quest's delivery names, is plainly not a quest's item: a fault of the realm's tables for a shipped file (the quest is left out),
+    /// of the file for a realm's own. What is not compared: crafting, events, and the other plugins' own rewards, which this server does not list
     /// </summary>
-    private void BindDrops(ContentReport report, HashSet<uint> sold, HashSet<uint> dungeonPrizes)
+    private void PlainDrops(QuestDefinition d, ContentReport own, HashSet<uint> sold, HashSet<uint> dungeonPrizes)
+    {
+        var others = _loaded.Where(o => o != d).SelectMany(OwnItems).ToHashSet();
+        for (var s = 0; s < d.Steps.Length; s++)
+        {
+            for (var i = 0; i < d.Steps[s].Drops.Length; i++)
+            {
+                var item = d.Steps[s].Drops[i].Item;
+                var why = sold.Contains(item) ? "is sold by a shop"
+                    : dungeonPrizes.Contains(item) ? "is the prize of a dungeon"
+                    : others.Contains(item) ? "is the prize or the delivery of another quest" : null;
+                if (why is not null) own.Error(d.Source, $"/steps/{s}/drops/{i}/item", QuestDefinitionChecks.OrdinaryItemCode, $"Item {item} {why}: an ordinary item of this realm. A quest's drop is bound to its owner, so this would bind it for everybody.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// What a quest drops is quest property: the server sets <see cref="QuestDefinitionChecks.QuestPropertyMask"/> on the item in its own table, in memory, so
+    /// every way out (<see cref="PlayerUtils.WayOut"/>) holds, for a quest of today and for one of tomorrow. One line in the log lists what it bound
+    /// </summary>
+    private void BindDrops()
     {
         var items = _serviceProvider.GetService<IItemManager>();
         var bound = new List<uint>();
-        foreach (var d in _loaded)
+        foreach (var item in _loaded.SelectMany(d => d.Steps).SelectMany(s => s.Drops).Select(x => x.Item).Distinct())
         {
-            var others = _loaded.Where(o => o != d).SelectMany(OwnItems).ToHashSet();
-            for (var s = 0; s < d.Steps.Length; s++)
-            {
-                for (var i = 0; i < d.Steps[s].Drops.Length; i++)
-                {
-                    var item = d.Steps[s].Drops[i].Item;
-                    var at = $"/steps/{s}/drops/{i}/item";
-                    if (sold.Contains(item)) report.Error(d.Source, at, ContentCodes.BadValue, $"Item {item} is sold by a shop: a quest's drop is bound to its owner, so this would bind an ordinary item for everybody.");
-                    else if (dungeonPrizes.Contains(item) || others.Contains(item)) report.Error(d.Source, at, ContentCodes.BadValue, $"Item {item} is the prize or the delivery of another quest or a dungeon: a quest's drop is bound to its owner, so this would bind an ordinary item for everybody.");
-                    else if (items?.GetItem(item) is { } proto && !bound.Contains(item))
-                    {
-                        proto.AntiFlags |= QuestDefinitionChecks.QuestPropertyMask;
-                        bound.Add(item);
-                    }
-                }
-            }
+            if (items?.GetItem(item) is not { } proto) continue;
+            proto.AntiFlags |= QuestDefinitionChecks.QuestPropertyMask;
+            bound.Add(item);
         }
 
-        if (bound.Count > 0 && !report.HasErrors) _logger.LogInformation("Quests: {Count} items bound to their owner (not given, sold, stored, put in a shop or on the ground): {Items}", bound.Count, string.Join(", ", bound));
+        if (bound.Count > 0) _logger.LogInformation("Quests: {Count} items bound to their owner (not given, sold, stored, put in a shop or on the ground): {Items}", bound.Count, string.Join(", ", bound));
     }
 
     private static IEnumerable<uint> OwnItems(QuestDefinition d) =>
-        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
+        (d.Reward?.Items.Select(i => i.Item) ?? []).Concat(d.Steps.SelectMany(s => s.Gives).Select(i => i.Item)).Concat(d.Steps.SelectMany(s => s.Parts).Where(p => p.Kind == StepKind.Deliver).Select(p => p.Item));
 
     private void RegisterDefinition(QuestDefinition definition)
     {

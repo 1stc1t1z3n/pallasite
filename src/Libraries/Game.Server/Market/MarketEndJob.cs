@@ -8,6 +8,7 @@ using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.PlayerUtils;
 
 namespace Pallasite.Game.Market;
 
@@ -17,9 +18,11 @@ namespace Pallasite.Game.Market;
 /// this process has him (the other characters learn it from the box).
 /// </summary>
 internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOptions> options, IWorld world, IItemManager items,
-    TimeProvider time, ILogger<MarketEndJob> logger, SimulationThread? simulation = null) : BackgroundService
+    TimeProvider time, ILogger<MarketEndJob> logger, SimulationThread? simulation = null, Quest.QuestBinding? binding = null) : BackgroundService
 {
     internal const int Batch = 50;
+    private bool _boundDone;
+
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
 
     /// <summary>
@@ -85,11 +88,13 @@ internal sealed class MarketEndJob(IServiceScopeFactory scopes, IOptions<GameOpt
     {
         var total = 0;
         // what the server bound to its owners (a quest's drops) cannot lie on the market: it ends now, and goes back to the box of its seller as any end
-        await using (var bound = scopes.CreateAsyncScope())
+        if (!_boundDone && (binding?.Done ?? true)) // not before the quests bound their items: a slow start would miss the look for good
         {
+            await using var bound = scopes.CreateAsyncScope();
             var repo = bound.ServiceProvider.GetRequiredService<IMarketRepository>();
-            var refused = (await repo.OpenVnumsAsync()).Where(v => items.GetItem(v) is { } p && (p.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0).ToArray();
+            var refused = (await repo.OpenVnumsAsync()).Where(v => items.GetItem(v) is { } p && (p.AntiFlags & WayOut.Market) != 0).ToArray();
             if (refused.Length > 0) await repo.EndNowAsync(refused);
+            _boundDone = true; // the flags are set at the start and not again: one look is enough, but only once it was made (a run that threw looks again)
         }
 
         for (var i = 0; i < 5 && !token.IsCancellationRequested; i++)

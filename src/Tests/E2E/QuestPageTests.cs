@@ -17,18 +17,15 @@ public sealed class QuestPageTests
 #pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
     private static TestServer NewServer(Action<GameOptions>? more = null)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
-        var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_01.json"), "content", "quests", "sino_01.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
             GameSettings = o =>
             {
                 o.Quests.RefuseBadTexts = true;
                 more?.Invoke(o);
             },
-            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
+            Npcs = [Newcomer.Captain, Newcomer.Guard],
         };
     }
 #pragma warning restore CA1849, VSTHRD103
@@ -42,7 +39,7 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("pagina", "Pagina", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Pagina");
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        var quest = player.QuestOf(Newcomer.Id);
 
         await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
         var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
@@ -68,9 +65,9 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("seta", "Seta", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Seta");
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        var quest = player.QuestOf(Newcomer.Id);
 
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
 
         await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
@@ -80,7 +77,7 @@ public sealed class QuestPageTests
         (at.X, at.Y).Should().Be((guard.PositionX, guard.PositionY), "the marks of the maps keep his point");
 
         await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
-        (await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct)).Id.Should().Be(create.Id, "the field has no arrow here");
+        (await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct)).Id.Should().Be(create.Id, "the field has no arrow here: he must not walk home too early");
 
         await server.OnTheTickAsync(() => quest.State.AddFlag("dogs", 10));
         await bot.WaitForAsync<TargetUpdate>(t => t.Id == create.Id, Timeout, ct); // all ten: back to the Guard
@@ -99,7 +96,7 @@ public sealed class QuestPageTests
         var player = (PlayerEntity)server.Player("Volta");
         await server.OnTheTickAsync(() =>
         {
-            var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+            var quest = player.QuestOf(Newcomer.Id);
             quest.State.SetName("hunting");
             quest.State.AddFlag("dogs", 4);
         });
@@ -122,7 +119,7 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("clique", "Clique", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Clique");
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        var quest = player.QuestOf(Newcomer.Id);
         await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
         var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
 
@@ -145,7 +142,7 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("ritmo", "Ritmo", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Ritmo");
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        var quest = player.QuestOf(Newcomer.Id);
         await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
         var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
 
@@ -185,8 +182,8 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("vista", "Vista", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Vista");
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX + 9800, player.PositionY, NewcomerQuest.Guard); // a little inside the view, not inside the arrow's own limit
+        var quest = player.QuestOf(Newcomer.Id);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX + 9800, player.PositionY, Newcomer.Guard); // a little inside the view, not inside the arrow's own limit
         await TestServer.WaitUntilAsync(() => Task.FromResult(guard.Map is not null), "the guard is on the map", ct);
 
         await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
@@ -207,9 +204,9 @@ public sealed class QuestPageTests
         await server.InitializeAsync();
         var (first, _) = await server.EnterGameAsync("seta2", "Seta2", ct);
         var player = (PlayerEntity)server.Player("Seta2");
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await first.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
-        await server.OnTheTickAsync(() => player.Quests.Values.OfType<NewcomerQuest>().Single().State.SetName("talk_guard"));
+        await server.OnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.SetName("talk_guard"));
         await first.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
         await first.DisposeAsync();
         await TestServer.WaitUntilAsync(() => Task.FromResult(server.World.GetPlayer("Seta2") is null), "the player left", ct);
@@ -229,9 +226,9 @@ public sealed class QuestPageTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}"),
+            QuestTexts = new Dictionary<string, string>(Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}")) { ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, TwoPathsQuest.OldWoman],
+            Npcs = [Newcomer.Captain, Newcomer.Guard, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, TwoPathsQuest.OldWoman],
             Copies = [TwoPathsQuest.Wolf, 172],
         };
         await server.InitializeAsync();
@@ -260,9 +257,9 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("seta4", "Seta4", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Seta4");
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        var quest = player.QuestOf(Newcomer.Id);
         await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
         var first = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
 
