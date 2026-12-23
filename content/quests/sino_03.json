@@ -31,5 +31,7 @@
   "path.shaman.option1": { "pt": "Dragão", "en": "Dragon" },
   "path.shaman.option2": { "pt": "Cura", "en": "Healing" },
   "title": { "pt": "Os Dois Caminhos", "en": "The Two Paths" },
-  "counter": { "pt": "Lobos", "en": "Wolves" }
+  "counter": { "pt": "Lobos", "en": "Wolves" },
+  "letter.skill": { "pt": "Põe um ponto numa habilidade.", "en": "Put a point in a skill." },
+  "letter.hunt": { "pt": "Abate Lobos e volta à Idosa.", "en": "Slay Wolves and go back to the Old Woman." }
 }
