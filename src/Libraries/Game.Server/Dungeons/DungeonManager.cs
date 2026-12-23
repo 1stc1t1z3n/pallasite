@@ -542,7 +542,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         asked.Quest = quest;
         var language = asked.Player.Language;
-        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.Id)],
+        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.NameIn(language))],
             Texts.Dungeons.AskEnter.Format(language), Texts.Dungeons.AskRefuse.Format(language));
         if (answer is not { } chosen) return; // cancelled: the entry ended already
         asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;

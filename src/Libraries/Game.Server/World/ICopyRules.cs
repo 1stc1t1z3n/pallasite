@@ -26,4 +26,10 @@ internal interface ICopyRules
     /// <summary>A character of the copy dealt damage to a monster, healed or blessed a member</summary>
     void Acted();
 
+    /// <summary>A metin stone of the copy asks to call <paramref name="count"/> monsters: false when the copy has too many already (the limit of a boss's call)</summary>
+    bool MayCall(int count);
+
+    /// <summary>A monster that a stone called: counted with the others, it carries nothing and gives the experience of a call</summary>
+    void Called(Entities.MonsterEntity monster);
+
 }

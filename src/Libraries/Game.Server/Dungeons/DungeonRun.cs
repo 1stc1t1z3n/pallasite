@@ -22,6 +22,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private readonly Dictionary<uint, int> _deaths = new();
     private readonly HashSet<(MonsterEntity, int)> _called = [];
     private readonly List<(MonsterEntity, PhaseThreshold)> _calls = [];
+    private readonly HashSet<MonsterEntity> _summoned = []; // what a boss or a metin stone called: it is alive and counted, but it is no kill of the phase
     private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
     private readonly Dictionary<uint, int> _byVnum = new(); // the monsters alive of each vnum: a phase that ends with a boss asks it every tick
     private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
@@ -75,7 +76,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (!_alive.Remove(monster)) return;
         _first.Remove(monster);
         Untrack(monster);
-        _kills++;
+        if (!_summoned.Remove(monster)) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
     }
 
     /// <summary>
@@ -92,6 +93,15 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     internal bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
+    public bool MayCall(int count) => _alive.Count + count <= DungeonFile.MaxMonstersAtOnce;
+
+    public void Called(MonsterEntity monster)
+    {
+        Track(monster);
+        _summoned.Add(monster);
+        (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent);
+    }
+
     public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
 
     /// <summary>
@@ -106,7 +116,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (Broken is not null) return End();
         if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
         var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
-        if (left <= TimeSpan.Zero) return End(); // the world sends everybody to the exit, then empties it
+        if (left <= TimeSpan.Zero)
+        {
+            if (File.PhaseList.Count > 0) Announce(File.SayLost); // a dungeon of phases that the clock ends was lost: one of an open room only ends
+            return End();
+        }
+
+        // the world sends everybody to the exit, then empties it
         if (!Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, File.TimeLimitSeconds / 2)))
         {
             Warned = true;
@@ -220,6 +236,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             Now = Stage.Won;
             Tell(Texts.Dungeons.Won, (int)wonTime.TotalSeconds);
+            Announce(File.SayWon);
             OnWon?.Invoke(this);
         }
         else
@@ -238,6 +255,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _kills = 0;
         _called.Clear();
         _calls.Clear();
+        _summoned.Clear();
         _first.Clear();
         _alive.Clear();
         _byVnum.Clear();
@@ -248,6 +266,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 #pragma warning restore CA5394
         if (floor != _floor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
         (_lastAct, _acted, _noActWarned) = (ctx.Timestamp, false, false);
+        Announce(phase.Say);
         Put(phase.Spawn ?? [], first: true);
         if ((phase.Spawn?.Count ?? 0) > 0 && _alive.Count == 0)
         {
@@ -273,6 +292,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         foreach (var (boss, t) in _calls)
         {
+            Announce(t.Say);
             var x = (boss.PositionX - (int)Copy.Position.X) / 100;
             var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
             var put = t.Group != 0
@@ -281,6 +301,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             foreach (var monster in put)
             {
                 Track(monster);
+                _summoned.Add(monster);
                 (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
             }
         }
@@ -334,6 +355,16 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             }
 
             if (announce) player.SendText(Texts.Dungeons.NextFloor);
+        }
+    }
+
+    /// <summary>A line of the file, to everybody in the copy as an announcement, each in his language</summary>
+    private void Announce(DungeonText? line)
+    {
+        if (line is null) return;
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity player) player.SendChatNotice(line.For(player.Language));
         }
     }
 
