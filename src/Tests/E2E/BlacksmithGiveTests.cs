@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Refine;
 using Pallasite.Game.PlayerUtils;
@@ -23,11 +24,15 @@ public sealed class BlacksmithGiveTests
     [Quest("e2e_blacksmith_give")]
     public sealed class WantsTheClaw(QuestState state, IPlayerEntity player) : Quest(state, player)
     {
-        public static int Taken;
+        private static int _taken;
+
+        public static int Taken => Volatile.Read(ref _taken);
+
+        public static void Reset() => Volatile.Write(ref _taken, 0);
 
         public override void Init() => RegisterNpcGiveEvent("Claw", TestServer.WildDog, (_, _, _) =>
         {
-            Interlocked.Increment(ref Taken);
+            Interlocked.Increment(ref _taken);
             Done();
             return Task.CompletedTask;
         }, (_, item, _) => item.ItemId == TestServer.QuestClaw);
@@ -53,7 +58,7 @@ public sealed class BlacksmithGiveTests
         var (server, bot, player, smith) = await SceneAsync(ct);
         await using var _s = server;
         await using var _b = bot;
-        WantsTheClaw.Taken = 0;
+        WantsTheClaw.Reset();
         var claw = await server.GiveItemAsync(player, TestServer.QuestClaw);
 
         await bot.SendAsync(new ItemGive { TargetVid = smith.Vid, Window = claw.Window, Position = (ushort)claw.Position, Count = 1 }, ct);
@@ -70,7 +75,7 @@ public sealed class BlacksmithGiveTests
         var (server, bot, player, smith) = await SceneAsync(ct);
         await using var _s = server;
         await using var _b = bot;
-        WantsTheClaw.Taken = 0;
+        WantsTheClaw.Reset();
         var sword = await server.GiveItemAsync(player, TestServer.RefineSword);
         await server.GiveItemAsync(player, TestServer.RefineMaterial, s => s.Count = 5);
 
