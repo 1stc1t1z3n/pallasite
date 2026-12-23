@@ -39,7 +39,7 @@ public static class HorseRules
     {
         ArgumentNullException.ThrowIfNull(p);
         ArgumentNullException.ThrowIfNull(o);
-        return Math.Clamp(p.HorseHealth - (int)(Outside(p, now) / Period(o)), 0, MaxHealth(p.HorseLevel));
+        return Math.Clamp(p.HorseHealth - (int)(OutsideMs(p, now) / PeriodMs(o)), 0, MaxHealth(p.HorseLevel));
     }
 
     /// <summary>Riding takes it down, standing gives it back (at half the pace by default); the time counts from <see cref="PlayerData.HorseStaminaAt"/></summary>
@@ -69,10 +69,30 @@ public static class HorseRules
         ArgumentNullException.ThrowIfNull(p);
         p.HorseStamina = Stamina(p, now, riding: true, o);
         p.HorseStaminaAt = now; // resting from here
-        var outside = Outside(p, now);
+        var outside = OutsideMs(p, now);
         p.HorseHealth = Health(p, now, o);
-        p.HorseOutSeconds = p.HorseHealth == 0 ? 0 : (int)(outside % Period(o));
+        p.HorseOutSeconds = p.HorseHealth == 0 ? 0 : (int)(outside % PeriodMs(o)); // milliseconds: no fraction is lost at each getting off
         p.HorseOutSince = null;
+    }
+
+    /// <summary>
+    /// What a save of a mounted player writes: the bars as they are now and the clock started again from now, so a crash is counted
+    /// only up to this save (<see cref="AtLogin"/>)
+    /// </summary>
+    public static void Checkpoint(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (p.HorseOutSince is null) return;
+        Dismount(p, now, o);
+        p.HorseOutSince = now;
+        p.HorseStaminaAt = now;
+    }
+
+    /// <summary>A row that was left out (a crash, a save while he rode): the horse is at home, and counted to the time of the last save and not a moment more</summary>
+    public static void AtLogin(PlayerData p, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (p.HorseOutSince is { } at) Dismount(p, at, o);
     }
 
     /// <summary>The bar the client shows, 0 to 3: health 0 is dead, 1 up to 30 %, 2 up to 70 %, 3 above</summary>
@@ -83,8 +103,8 @@ public static class HorseRules
 
     private static int Bar(double percent) => percent <= 30 ? 1 : percent <= 70 ? 2 : 3;
 
-    private static long Period(HorseOptions o) => o.HealthHours * 3600L;
+    private static long PeriodMs(HorseOptions o) => o.HealthHours * 3_600_000L;
 
-    private static long Outside(PlayerData p, DateTime now) =>
-        p.HorseOutSeconds + (p.HorseOutSince is { } since ? (long)Math.Max(0, (now - since).TotalSeconds) : 0);
+    private static long OutsideMs(PlayerData p, DateTime now) =>
+        p.HorseOutSeconds + (p.HorseOutSince is { } since ? (long)Math.Max(0, (now - since).TotalMilliseconds) : 0);
 }

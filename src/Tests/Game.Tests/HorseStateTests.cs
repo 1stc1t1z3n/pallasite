@@ -161,4 +161,35 @@ public sealed class HorseStateTests : IDisposable
         player.Player.HorseLevel.Should().Be(0);
         Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message.Contains('0', StringComparison.Ordinal) && m.Message.Contains("30", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void WhoDiesInTheSaddle_IsOffItAtTheDeath_AndTheOthersAreTold()
+    {
+        var rider = Rider(5);
+        rider.GetOnHorse();
+        Conn(rider).Packets!.Clear();
+
+        rider.Die();
+
+        rider.MountVnum.Should().Be(0u);
+        Conn(rider).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.MountVnum == 0u);
+    }
+
+    [Fact]
+    public void AtNoStamina_TheHorseThrowsTheRiderOff_OnTheTick_AndHeCannotMountAtOnce()
+    {
+        var rider = Rider(1); // 24 minutes of riding
+        rider.GetOnHorse();
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromMinutes(23));
+        _tick.Tick();
+        rider.MountVnum.Should().NotBe(0u);
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        _tick.Tick();
+
+        rider.MountVnum.Should().Be(0u);
+        rider.Player.HorseStamina.Should().Be(0);
+        rider.GetOnHorse().Should().Be(Texts.Horse.Tired);
+    }
 }

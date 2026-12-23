@@ -434,6 +434,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             InventoryConstants.DEFAULT_INVENTORY_HEIGHT, InventoryConstants.DEFAULT_INVENTORY_PAGES);
         Inventory.OnSlotChanged += Inventory_OnSlotChanged;
         Player = player;
+        HorseRules.AtLogin(Player, _horse); // a horse left outside by a crash is at home, counted to the last save
         if (_writeBehind is not null)
         {
             _writeBehind.PlayerDeadLettered += OnDeadLettered;
@@ -777,12 +778,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _simulation?.AssertTick();
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
-        if (TooSoonToChange()) return Texts.Horse.TooSoon;
         var (health, stamina) = HorseBars;
         if (health == 0) return Texts.Horse.Dead;
         if (stamina == 0) return Texts.Horse.Tired;
+        if (TooSoonToChange()) return Texts.Horse.TooSoon;
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse);
         _rideChangedAt = HitClock;
+        _throwAt = HitClock + TimeSpan.FromSeconds((double)stamina / HorseRules.Full * HorseRules.RideSeconds(Player.HorseLevel, _horse)); // one event for the empty bar, no count on the tick
         MountVnum = HorseRules.MountVnum(Player.HorseLevel, Player.GuildId is null ? 0 : 1); // ponytail: the leader's coat (2) when the guild in memory says who leads
         this.SendCharacterUpdate();
         SendHorseState();
@@ -798,6 +800,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private TimeSpan _rideChangedAt = TimeSpan.FromHours(-1); // not MinValue: the clock minus it would overflow
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
+    private TimeSpan _throwAt = TimeSpan.MaxValue;
 
     private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
 
@@ -819,6 +822,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (MountVnum == 0) return;
         HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse);
         MountVnum = 0;
+        _throwAt = TimeSpan.MaxValue;
         _rideChangedAt = HitClock;
         _rideSpeedUntil = HitClock + TimeSpan.FromMilliseconds(_horse.StepGraceMs);
         if (!LeftTheGame)
@@ -1976,6 +1980,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        GetOffHorse(); // the dead do not ride: the horse is gone for the others too
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
@@ -2328,6 +2333,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         base.Update(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
+
+        if (MountVnum != 0 && HitClock >= _throwAt)
+        {
+            GetOffHorse(); // no stamina: it throws him off and rests
+            this.SendText(Texts.Horse.Threw);
+        }
 
         _lastSnapshot ??= ctx.Timestamp;
         if (ctx.ElapsedSince(_lastSnapshot.Value) >= _snapshotInterval)
@@ -3056,6 +3067,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // (the exit of a copy, first) and the life of a restart
     private void SyncRow()
     {
+        if (MountVnum != 0) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse);
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
         (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead
