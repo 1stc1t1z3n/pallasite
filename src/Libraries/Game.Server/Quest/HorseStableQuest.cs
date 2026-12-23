@@ -89,9 +89,10 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         var o = p.HorseOptions;
         if (State.Name == "testing")
         {
-            if (Now > State.GetFlag("until")) Fail(p);
-            else if (State.GetFlag("kills") < o.FirstTestKills) p.SendText(Texts.Horse.TestProgress, State.GetFlag("kills"), o.FirstTestKills);
-            else Order(p);
+            // the moment of the last kill counts, not the one of this talk: a test passed in time stays passed
+            if (State.GetFlag("kills") >= o.FirstTestKills) Order(p);
+            else if (Now > State.GetFlag("until")) Fail(p);
+            else p.SendText(Texts.Horse.TestProgress, State.GetFlag("kills"), o.FirstTestKills);
             return Task.CompletedTask;
         }
 
@@ -139,6 +140,21 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         if (left > 0)
         {
             p.SendText(Texts.Horse.SealWait, (left + 3599) / 3600);
+            return;
+        }
+
+        // a day went by: he may have a horse by another way meanwhile, and the first one would reset its level and bars; the price goes back
+        if (p.Player.HorseLevel > 0)
+        {
+            using (p.BeginWriteUnit())
+            using (MoveScope.Begin(MoveReason.Quest))
+            {
+                if (p.HorseOptions.FirstPrice > 0) p.ChangeYang(p.HorseOptions.FirstPrice);
+                State.SetName("done");
+                p.SavePlayerSnapshot();
+            }
+
+            p.SendText(Texts.Horse.SealHasHorse, p.HorseOptions.FirstPrice);
             return;
         }
 

@@ -63,7 +63,7 @@ public static partial class Texts
 
         public static readonly Text StableTestOpen = new("horse.stable.test-open", "O meu teste", "My test");
 
-        public static readonly Text StableSeal = new("horse.stable.seal", "A minha sela", "My seal");
+        public static readonly Text StableSeal = new("horse.stable.seal", "A minha miniatura", "My picture");
 
         public static readonly Text TestNeedLevel = new("horse.test.need-level", "Só a partir do nível {0} podes fazer o teste.", "You can take the test from level {0}.");
 
@@ -79,13 +79,15 @@ public static partial class Texts
 
         public static readonly Text TestPassed = new("horse.test.passed", "Fizeste o teste! Fala com o Rapaz do Estábulo.", "You passed the test! Speak to the Stable Boy.");
 
-        public static readonly Text TestPaid = new("horse.test.paid", "Paguei! O Rapaz do Estábulo faz a sela em {0} hora(s).", "Paid! The Stable Boy makes the seal in {0} hour(s).");
+        public static readonly Text TestPaid = new("horse.test.paid", "Pagamento recebido. O Rapaz do Estábulo faz a Miniatura do Cavalo em {0} hora(s).", "Payment received. The Stable Boy makes the Horse Picture in {0} hour(s).");
 
-        public static readonly Text SealWait = new("horse.seal.wait", "A sela ainda não está pronta: faltam {0} hora(s).", "The seal is not ready: {0} hour(s) left.");
+        public static readonly Text SealWait = new("horse.seal.wait", "A Miniatura do Cavalo ainda não está pronta: faltam {0} hora(s).", "The Horse Picture is not ready: {0} hour(s) left.");
 
-        public static readonly Text SealNoRoom = new("horse.seal.no-room", "Faz espaço na mochila: a sela espera por ti.", "Make room in your bag: the seal waits for you.");
+        public static readonly Text SealHasHorse = new("horse.seal.has-horse", "Já tens um cavalo, por isso não precisas da Miniatura do Cavalo. Devolvi-te os {0} yang.", "You already have a horse, so you do not need the Horse Picture. Your {0} yang are back.");
 
-        public static readonly Text SealGiven = new("horse.seal.given", "A sela do teu cavalo está pronta!", "The seal of your horse is ready!");
+        public static readonly Text SealNoRoom = new("horse.seal.no-room", "Faz espaço na mochila: a Miniatura do Cavalo espera por ti.", "Make room in your bag: the Horse Picture waits for you.");
+
+        public static readonly Text SealGiven = new("horse.seal.given", "A Miniatura do teu Cavalo está pronta!", "The Horse Picture of your horse is ready!");
 
         public static readonly Text HiredHorse = new("horse.hired", "É um cavalo alugado.", "It is a hired horse.");
 

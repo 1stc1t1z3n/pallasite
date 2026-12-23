@@ -116,6 +116,52 @@ public sealed class HorseFirstTests
     }
 
     [Fact]
+    public async Task ATestPassedInTime_StaysPassed_WhoeverSpeaksAfterTheClockAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("First5", ct);
+        await using var _s = server;
+        await using var _b = s;
+        var started = s.SaidAsync(Texts.Horse.TestStarted, 3, 30);
+        await s.ClickAsync(1);
+        await started;
+        for (var i = 0; i < 3; i++) await s.KillOneAsync();
+
+        await s.SetFlagAsync("until", 1); // the 30 minutes ended after the last kill
+        var paid = s.SaidAsync(Texts.Horse.TestPaid, 24);
+        await s.ClickAsync(1);
+        await paid;
+        s.P.Player.Gold.Should().Be(4_000u);
+    }
+
+    [Fact]
+    public async Task AHorseGotAnotherWayInTheDay_KeepsItsLevel_AndTheSealTheYangGoBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("First6", ct);
+        await using var _s = server;
+        await using var _b = s;
+        var p = s.P;
+        var started = s.SaidAsync(Texts.Horse.TestStarted, 3, 30);
+        await s.ClickAsync(1);
+        await started;
+        for (var i = 0; i < 3; i++) await s.KillOneAsync();
+        var paid = s.SaidAsync(Texts.Horse.TestPaid, 24);
+        await s.ClickAsync(1);
+        await paid;
+        await s.SetFlagAsync("ready", 1);
+        await server.OnTheTickAsync(() => p.GiveHorse(25));
+
+        var told = s.SaidAsync(Texts.Horse.SealHasHorse, 1_000);
+        await s.ClickAsync(0); // with a horse there is no hire: the seal is the first answer
+        await told;
+
+        p.Player.HorseLevel.Should().Be(25, "the better horse is not reset to 1");
+        p.Player.Gold.Should().Be(5_000u, "the price is back");
+        p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1));
+    }
+
+    [Fact]
     public async Task OneKillShort_TheOrderTakesNothing_Async()
     {
         var ct = TestContext.Current.CancellationToken;
