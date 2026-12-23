@@ -28,12 +28,14 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
     private readonly ILogger<Arena> _logger;
     private readonly ArenaLedger _ledger;
     private readonly Dictionary<int, (ArenaMatchInfo Info, long At)> _matchInfo = []; // by match number, from the start to the result (when it started, for the watch)
-    private readonly Dictionary<uint, (long At, IReadOnlyDictionary<string, int> Points)> _me = []; // what /arena me read, for 30 seconds
-    private readonly Dictionary<string, Task<IReadOnlyList<ScoreLine>>> _topReading = []; // one read at a time for a list
+    // what /arena me read, for 30 seconds. Read and written off the tick too (the read awaits the database)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, (long At, IReadOnlyDictionary<string, int> Points)> _me = [];
+    private int _writing; // points on their way to the database: what is read now is not remembered, and the memory goes when they are in
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<IReadOnlyList<ScoreLine>>> _topReading = []; // one read at a time for a list
     private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(30), NeverEnded = TimeSpan.FromMinutes(10);
     private bool _halted;
     private readonly HashSet<uint> _resultKnown = []; // fighters of a match whose result stands: leaving then is no defeat. Cleared when one starts another
-    private readonly Dictionary<string, (long At, IReadOnlyList<ScoreLine> Lines)> _top = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long At, IReadOnlyList<ScoreLine> Lines)> _top = [];
 
     public Arena(IOptions<ArenaOptions> options, IGameTimers timers, IWorld world, IPartyManager parties,
         IArenaMatches matches, IScores scores, TimeProvider time, ILogger<Arena> logger)
@@ -138,7 +140,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
     public void On(in PlayerLeft e)
     {
         _resultKnown.Remove(e.PlayerId);
-        _me.Remove(e.PlayerId);
+        _me.TryRemove(e.PlayerId, out _);
         Queue.Gone(e.PlayerId);
     }
 
@@ -181,10 +183,19 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
         var plan = _ledger.Plan(ended, started.Info, _time.GetUtcNow());
         foreach (var (account, id, minutes) in plan.Waits) Queue.WaitFor(account, id, minutes);
         foreach (var side in plan.Requeue) Queue.Requeue(side);
-        if (plan.Changes.Count > 0) _ = WriteAsync(e.Number, plan.Changes);
+        foreach (var team in e.Teams)
+        {
+            foreach (var id in team) _me.TryRemove(id, out _);
+        }
+
+        if (plan.Changes.Count > 0)
+        {
+            Interlocked.Increment(ref _writing);
+            _ = WriteAsync(e.Number, e.Teams, plan.Changes);
+        }
     }
 
-    private async Task WriteAsync(int number, IReadOnlyList<ScoreChange> changes)
+    private async Task WriteAsync(int number, IReadOnlyList<IReadOnlyList<uint>> teams, IReadOnlyList<ScoreChange> changes)
     {
         try
         {
@@ -196,6 +207,14 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
             _logger.LogError(ex, "Arena match {Number}: the points could not be written", number);
         }
 #pragma warning restore CA1031
+        finally
+        {
+            Interlocked.Decrement(ref _writing);
+            foreach (var team in teams)
+            {
+                foreach (var id in team) _me.TryRemove(id, out _);
+            }
+        }
     }
 
     private int RangeOf(uint id) => (Find(id)?.Level ?? 0) >= _options.UpperFrom ? 1 : 0;
@@ -229,7 +248,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
             }
             finally
             {
-                _topReading.Remove(list); // a failed read is tried again by the next one
+                _topReading.TryRemove(list, out _); // a failed read is tried again by the next one
             }
         }
 
@@ -253,7 +272,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
         if (!_me.TryGetValue(id, out var mine) || _time.GetElapsedTime(mine.At) >= Remembered)
         {
             mine = (_time.GetTimestamp(), await _scores.GetAsync(id));
-            if (_world.GetPlayerByPid(id) is not null) _me[id] = mine; // not for a character who left meanwhile
+            if (_world.GetPlayerByPid(id) is not null && Volatile.Read(ref _writing) == 0) _me[id] = mine; // not for a character who left meanwhile, nor while the points of a match are being written
         }
 
         var all = mine.Points;

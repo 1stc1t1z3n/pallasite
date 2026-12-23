@@ -77,6 +77,26 @@ public class ArenaFeatureTests
     }
 
     [Fact]
+    public async Task AfterAMatchTheRememberedPointsGo_AndTheNextReadSeesTheNewOnesAsync()
+    {
+        Online(1, 2);
+        var write = new TaskCompletionSource<bool>();
+        _scores.AddAsync(Arg.Any<IReadOnlyList<ScoreChange>>(), Arg.Any<CancellationToken>()).Returns(write.Task);
+        await _arena.MeAsync(1);
+        _arena.MatchStarted(1, Info());
+        _arena.On(Ended(1));
+
+        await _arena.MeAsync(1); // while the points are written: read, not remembered
+        await _arena.MeAsync(1);
+        await _scores.Received(3).GetAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>());
+
+        write.SetResult(true);
+        await _arena.MeAsync(1);
+        await _arena.MeAsync(1);
+        await _scores.Received(4).GetAsync(Arg.Any<uint>(), Arg.Any<CancellationToken>()); // one read after the write, then remembered
+    }
+
+    [Fact]
     public async Task OneReadAtATime_ForAListThatExpired_AndTheOthersWaitForItAsync()
     {
         Online(1, 2, 3);
