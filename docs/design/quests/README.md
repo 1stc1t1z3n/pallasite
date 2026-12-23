@@ -92,6 +92,14 @@ the tick. A `Logout` callback does not wait at all: it runs before the save, and
 - `Use`, `Equip`, `ShopBuy` and `SkillUp` can be repeated at little cost: once, by a mark, or with a limit per day.
 - `DuelEnd`: with a limit per pair of accounts and day and a least time of real fight; nothing for the loser.
 
+### Quest drops (QM-05)
+
+`RegisterDrop(monster, item, percent, max, when)` in `Init`: the monster (a proto id) drops the item with that probability for the player whose
+quest has the step active (`when`, for example `() => State.Name == "gathering"`). One roll per drop, for the owner of the kill only (not for
+his party), and the item is his on the ground like his other drops. It stops dropping when he holds `max` of the item. **The count is what
+the bag holds**: items of his still on the ground do not count, so two kills before the first pickup can pass `max` by one; a handover that
+takes only what is missing (M4) is not affected. Nothing drops from a monster that was called (a stone, a boss, a wave) or that gives no loot.
+
 ### How the original does it (for reference only)
 
 The original (its quest manager and Lua bindings, and the `.quest` files) compiles each quest to Lua, as
