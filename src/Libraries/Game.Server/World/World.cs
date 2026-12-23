@@ -156,6 +156,10 @@ public partial class World : IWorld
                 _logger.LogWarning("Game:Portals:MinLevel has {Map}, and this server has no map with that name", name);
         }
 
+        // the session key lives as long as the connection answers its pings: with the pong check off a silent client keeps a connection with no key
+        if (_serviceProvider.GetService<IOptionsMonitor<HostingOptions>>()?.Get(HostingOptions.MODE_GAME).PongTimeout <= TimeSpan.Zero)
+            throw new FatalLoadException("Hosting:game:PongTimeout must be above 0: the session of a connection lasts as long as it answers its pings");
+
         foreach (var name in _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps.Closed ?? [])
         {
             if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))

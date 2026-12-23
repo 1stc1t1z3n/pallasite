@@ -236,21 +236,29 @@ public class InMemoryRedisStore : IRedisStore
         }
     }
 
-    public ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry)
+    public ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry, string dependentKey, object dependentValue)
     {
         var expected = JsonSerializer.SerializeToUtf8Bytes(value);
+        var dependent = JsonSerializer.SerializeToUtf8Bytes(dependentValue);
         lock (_lock)
         {
-            if (!TryGetLive(key, out var entry))
-            {
-                _dict[key] = (expected, DateTime.UtcNow + expiry);
-                return ValueTask.FromResult(2L);
-            }
-
-            if (entry.Value is not byte[] json || !json.AsSpan().SequenceEqual(expected)) return ValueTask.FromResult(0L);
-            _dict[key] = (entry.Value, DateTime.UtcNow + expiry);
-            return ValueTask.FromResult(1L);
+            var result = RenewOrRestore(key, expected, expiry);
+            if (result != 0) RenewOrRestore(dependentKey, dependent, expiry);
+            return ValueTask.FromResult(result);
         }
+    }
+
+    private long RenewOrRestore(string key, byte[] expected, TimeSpan expiry)
+    {
+        if (!TryGetLive(key, out var entry))
+        {
+            _dict[key] = (expected, DateTime.UtcNow + expiry);
+            return 2;
+        }
+
+        if (entry.Value is not byte[] json || !json.AsSpan().SequenceEqual(expected)) return 0;
+        _dict[key] = (entry.Value, DateTime.UtcNow + expiry);
+        return 1;
     }
 
     public ValueTask<long> DelIfEqualsAsync(string key, object value)
