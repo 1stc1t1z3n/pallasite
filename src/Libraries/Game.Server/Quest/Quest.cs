@@ -337,14 +337,14 @@ public abstract class Quest : IQuest
     private byte _arrowMode; // what the client has: 0 nothing, 1 the place, 2 the person (his vid)
     private (int Changes, int Level, IMap? Map) _arrowStamp = (-1, -1, null); // what ArrowNpc was last worked out for
 
-    /// <summary>How far inside the view the person must come before the arrow changes over from the place to him: a player at the edge does not flip it every half second</summary>
+    /// <summary>How far inside the view the person must come before the arrow changes over from the place to him: a player at the edge does not flip it every second</summary>
     private const int ViewSlack = 500;
 
     /// <summary>
     /// The arrow of this quest (its target number is the quest's place in the player's list) on the NPC of <see cref="ArrowNpc"/>: put, moved or taken away.
     /// The person is named by his vid while he is in the player's view (the client draws the arrow over him and follows him), and by his place while he is not
     /// (the minimap and the big map keep the point); the two change over as he comes into view or goes. Tick only. <see cref="ArrowNpc"/> is worked out
-    /// again only when a quest of his changed state or flags, his level or his map changed; the person is one lookup in the map's index; the half-second
+    /// again only when a quest of his changed state or flags, his level or his map changed; the person is one lookup in the map's index; the once-a-second
     /// pass (<see cref="TickArrow"/>) is then a compare and one distance, and sends the arrow once the player is on a map
     /// ponytail: what a quest reads from outside those (the bag) is seen at the next change of state, level or map
     /// </summary>
@@ -380,7 +380,7 @@ public abstract class Quest : IQuest
         ShowTarget(target, e.Proto.TranslatedName, e.PositionX, e.PositionY, inView ? e.Vid : null);
     }
 
-    /// <summary>Runs about every half second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
+    /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
     internal void TickArrow() => SendArrow();
 
     private void SendLetterLine()

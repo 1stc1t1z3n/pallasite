@@ -2873,7 +2873,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         base.Update(ctx);
         if (QuestStepsDirty) FlushQuestSteps();
-        TickQuestArrows(ctx);
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
@@ -2922,6 +2921,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             _lastExpiryCheck = ctx.Timestamp;
             CheckExpiry();
+            TickQuestArrows();
         }
 
         var (hpBefore, spBefore) = (Health, Mana);
