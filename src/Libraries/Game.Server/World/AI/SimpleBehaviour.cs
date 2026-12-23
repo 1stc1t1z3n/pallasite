@@ -52,7 +52,7 @@ public class SimpleBehaviour : IBehaviour
             if (_target is { } old && !ReferenceEquals(old, value) && _weights.TryGetValue(old.Vid, out var had) &&
                 had == 0)
             {
-                _weights.Remove(old.Vid);
+                Forget(old.Vid);
             }
 
             if (value is not null)
@@ -79,6 +79,7 @@ public class SimpleBehaviour : IBehaviour
     private ServerTimestamp? _heldUntil;
     // the highest weight anyone of this fight reached: another takes the target only by going over it
     private double _peak;
+    private uint _peakVid; // who reached it, 0 when nobody
     private TimeSpan _stepIn;
 
     public bool IsAggressive { get; set; }
@@ -112,7 +113,7 @@ public class SimpleBehaviour : IBehaviour
     {
         _monsterManager = monsterManager;
         _random = random ?? SecureRandom.Instance;
-        _aggro = aggro ?? DefaultAggro;
+        _aggro = aggro?.Snapshot() ?? DefaultAggro;
         _stepIn = TimeSpan.FromMilliseconds(_aggro.StepMs);
         CalculateNextMovement();
     }
@@ -299,9 +300,9 @@ public class SimpleBehaviour : IBehaviour
             {
                 // TODO: (but not here) restore aggro if mob is from metin stone and stone is attacked again
                 // Switch to next target if available
-                _weights.Remove(Target.Vid);
+                Forget(Target.Vid);
                 Target = NextTarget();
-                _peak = Target is null ? 0 : _weights.GetValueOrDefault(Target.Vid);
+                if (Target is null) EndTheFight();
 
                 if (Target is null)
                 {
@@ -313,9 +314,11 @@ public class SimpleBehaviour : IBehaviour
                 }
             }
 
-            // the target's weight falls only while the monster goes after it, at steps on the clock whatever the tick
-            // rate: the steps of the time that passed at once, then one look for the heaviest
-            if (Target is not null && _entity.State == EEntityState.MOVING)
+            // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it), at
+            // steps on the clock whatever the tick rate: the steps of the time that passed at once, then one look for
+            // the heaviest
+            if (Target is not null &&
+                (_entity.State == EEntityState.MOVING || _proto.AttackRange < _entity.DistanceTo(Target)))
             {
                 _stepIn -= ctx.Delta;
                 if (_stepIn <= TimeSpan.Zero)
@@ -572,11 +575,14 @@ public class SimpleBehaviour : IBehaviour
             if (damage > maxDamage)
             {
                 var attacker = _entity.Map?.GetEntity(vid);
-                if (attacker is not null)
+                if (attacker is null)
                 {
-                    target = attacker;
-                    maxDamage = damage;
+                    Forget(vid); // gone from the map
+                    continue;
                 }
+
+                target = attacker;
+                maxDamage = damage;
             }
         }
 
@@ -606,6 +612,24 @@ public class SimpleBehaviour : IBehaviour
         _ => 1,
     };
 
+    /// <summary>Removes the line of <paramref name="vid"/>; when it held the highest, the highest is of those left</summary>
+    private void Forget(uint vid)
+    {
+        if (!_weights.Remove(vid) || vid != _peakVid) return;
+        (_peak, _peakVid) = (0, 0);
+        foreach (var (other, weight) in _weights)
+        {
+            if (weight > _peak) (_peak, _peakVid) = (weight, other);
+        }
+    }
+
+    /// <summary>No target and nobody to follow: the fight is over, nothing of it stays (the monster can sleep again)</summary>
+    private void EndTheFight()
+    {
+        _weights.Clear();
+        (_peak, _peakVid) = (0, 0);
+    }
+
     /// <summary>The weight of <paramref name="vid"/> in this fight, for the tests</summary>
     internal double WeightOf(uint vid) => _weights.GetValueOrDefault(vid);
 
@@ -630,10 +654,12 @@ public class SimpleBehaviour : IBehaviour
 
         var isTarget = ReferenceEquals(attacker, _target);
         if (isTarget) weight *= _aggro.TargetFactor;
+        // the one who reached the highest left the map: the highest is of those who are left (before this hit)
+        if (_peakVid != 0 && _peakVid != attacker.Vid && _entity.Map?.GetEntity(_peakVid) is null) Forget(_peakVid);
         var now = _weights.GetValueOrDefault(attacker.Vid) + weight;
         _weights[attacker.Vid] = now;
         var over = now > _peak;
-        if (over) _peak = now;
+        if (over) (_peak, _peakVid) = (now, attacker.Vid);
 
         if (_target?.Map != _entity.Map)
         {
@@ -662,7 +688,14 @@ public class SimpleBehaviour : IBehaviour
         foreach (var (vid, other) in _weights)
         {
             if (other <= weight || vid == target.Vid) continue;
-            if (map.GetEntity(vid) is not { Dead: false } entity ||
+            var found = map.GetEntity(vid);
+            if (found is null)
+            {
+                Forget(vid); // gone from the map
+                continue;
+            }
+
+            if (found is not { Dead: false } entity ||
                 MathUtils.Distance(_entity.PositionX, _entity.PositionY, entity.PositionX, entity.PositionY) > _aggro.SwitchRange)
             {
                 continue;

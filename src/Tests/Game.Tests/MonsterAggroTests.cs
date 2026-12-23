@@ -1,6 +1,9 @@
 using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.World;
 using Pallasite.Game.World.AI;
 using Pallasite.Game.World.Entities;
@@ -22,9 +25,9 @@ public class MonsterAggroTests
     }
 
     /// <summary>The monsters stand by the two players, inside their reach: they fight without moving</summary>
-    private static TickWorld World(int mobs = 1)
+    private static TickWorld World(int mobs = 1, int players = 2, Func<Coordinates, EMapAttributes>? ground = null)
     {
-        var world = new TickWorld(mobs: mobs, players: 2, spreadMobs: true, dice: new Random(1));
+        var world = new TickWorld(mobs: mobs, players: players, spreadMobs: true, dice: new Random(1), ground: ground);
         var first = world.Monsters[0];
         foreach (var p in world.Players)
         {
@@ -239,6 +242,85 @@ public class MonsterAggroTests
         third.Target.Should().Be(b);
         hit.Target.Should().Be(a);
         leader.Target.Should().Be(b);
+    }
+
+    /// <summary>Both leave the map: nothing of the fight stays, and the monster falls asleep again</summary>
+    [Fact]
+    public void AfterTheFight_ItSleepsAgain()
+    {
+        using var world = World();
+        var (mob, a, b) = (world.Monsters[0], world.Players[0], world.Players[1]);
+        mob.Damage(a, EDamageType.NORMAL, 100);
+        mob.Damage(b, EDamageType.NORMAL, 50);
+
+        a.Map!.World.DespawnEntity(a);
+        b.Map!.World.DespawnEntity(b);
+        Run(world, 40_000);
+
+        mob.Target.Should().BeNull();
+        WeightOf(mob, b).Should().Be(0);
+        mob.Asleep.Should().BeTrue();
+    }
+
+    /// <summary>C reached 1000 and left: B takes the monster by going over the highest of those left (A's 100)</summary>
+    [Fact]
+    public void TheHolderOfTheHighestLeaves_AnotherTakesItAtHisOwnWeight()
+    {
+        using var world = World(players: 3);
+        var (mob, a, b, c) = (world.Monsters[0], world.Players[0], world.Players[1], world.Players[2]);
+        mob.Damage(a, EDamageType.NORMAL, 100);
+        mob.Damage(c, EDamageType.NORMAL, 1000);
+        c.Map!.World.DespawnEntity(c);
+        Run(world, 3500);
+
+        mob.Damage(b, EDamageType.NORMAL, 150);
+
+        mob.Target.Should().Be(b);
+    }
+
+    /// <summary>A stands where the monster cannot go (a wall): his weight falls as in a chase, and B, near, takes it</summary>
+    [Fact]
+    public void ATargetOutOfReach_LosesIt()
+    {
+        var wall = int.MaxValue;
+        using var world = World(ground: at => at.X >= (uint)wall ? EMapAttributes.BLOCK : EMapAttributes.NONE);
+        var (mob, a, b) = (world.Monsters[0], world.Players[0], world.Players[1]);
+        a.Move(mob.PositionX + 1000, mob.PositionY);
+        wall = mob.PositionX + 300; // after: a move onto a wall is refused
+        mob.Damage(a, EDamageType.NORMAL, 100);
+        mob.Damage(b, EDamageType.NORMAL, 90);
+
+        Run(world, 2900);
+        mob.State.Should().NotBe(EEntityState.MOVING, "it has no way to him");
+        mob.Target.Should().Be(a, "held for 3 s");
+        Run(world, 200);
+
+        mob.Target.Should().Be(b);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void AFactor_IsFiniteAndAboveZero(double factor)
+    {
+        new AggroOptions { MagicFactor = factor }.IsValid.Should().BeFalse();
+        new AggroOptions { TargetFactor = factor }.IsValid.Should().BeFalse();
+        new AggroOptions().IsValid.Should().BeTrue();
+    }
+
+    /// <summary>A monster takes a copy at its start: a later change of the object, or numbers that are not valid, do not reach the tick</summary>
+    [Fact]
+    public void TheMonster_KeepsACopyOfTheNumbers()
+    {
+        var options = new AggroOptions { StepMs = 80 };
+        var copy = options.Snapshot();
+        options.StepMs = 0;
+
+        copy.Should().NotBeSameAs(options);
+        copy.StepMs.Should().Be(80);
+        options.Snapshot().StepMs.Should().Be(new AggroOptions().StepMs, "not valid: the defaults");
     }
 
     [Fact]

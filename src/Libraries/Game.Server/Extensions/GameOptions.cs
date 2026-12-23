@@ -452,9 +452,14 @@ public class AggroOptions
     /// <summary>Of a hit on another of a group, the others get the weight divided by this</summary>
     public int MemberShareDivisor { get; set; } = 3;
 
-    internal bool IsValid => RangedHitFactor >= 0 && MagicFactor >= 0 && RangedSkillFactor >= 0 && TargetFactor >= 0 &&
-                             HoldMs >= 0 && StepMs > 0 && DecayLevelDivisor > 0 && DecayFlat >= 0 && SwitchRange >= 0 &&
+    internal bool IsValid => Positive(RangedHitFactor) && Positive(MagicFactor) && Positive(RangedSkillFactor) &&
+                             Positive(TargetFactor) && HoldMs >= 0 && StepMs > 0 && DecayLevelDivisor > 0 && DecayFlat >= 0 && SwitchRange >= 0 &&
                              LeaderShareDivisor > 0 && MemberShareDivisor > 0;
+
+    private static bool Positive(double factor) => double.IsFinite(factor) && factor > 0;
+
+    /// <summary>A copy of the numbers for a monster, so that a later change of this object cannot reach the tick; the defaults if they are not valid</summary>
+    internal AggroOptions Snapshot() => IsValid ? (AggroOptions)MemberwiseClone() : new AggroOptions();
 }
 
 public class ChatOptions
