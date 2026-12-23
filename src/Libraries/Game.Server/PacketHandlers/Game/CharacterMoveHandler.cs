@@ -6,6 +6,7 @@ using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.PluginTypes;
+using Pallasite.Game.Skills;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.PacketHandlers.Game;
@@ -65,6 +66,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             logger.LogDebug("Received movement packet with type {MovementType}", ctx.Packet.MovementType);
         }
 
+        var loops = ctx.Packet.Argument;
         if (ctx.Packet.MovementType == CharacterMovementType.MOVE)
         {
             ctx.Connection.Player.Rotation = ctx.Packet.Rotation * 5;
@@ -80,13 +82,16 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
             else if (ctx.Packet.MovementType.HasAnyFlags(CharacterMovementType.SKILL_FLAG))
             {
                 var rawMotion = (byte)ctx.Packet.MovementType & MASK_SKILL_MOTION;
-                var motion = (ESkill)rawMotion;
-
-                if (!ctx.Connection.Player.IsUsableSkillMotion(motion))
+                if (ctx.Connection.Player is PlayerEntity caster)
                 {
-                    logger.LogError("Player is not allowed to use skill motion {SkillMotion}", motion);
-                    TickPacketHandlers.Close(ctx.Connection);
-                    return;
+                    var verdict = caster.CheckSkillMotion(rawMotion, ctx.Packet.Argument, out loops);
+                    if (verdict == MotionVerdict.Drop) return;
+                    if (verdict == MotionVerdict.Refuse)
+                    {
+                        logger.LogError("Player is not allowed to use skill motion {SkillMotion}", rawMotion);
+                        TickPacketHandlers.Close(ctx.Connection);
+                        return;
+                    }
                 }
 
                 // todo: cancel mining if actually mining

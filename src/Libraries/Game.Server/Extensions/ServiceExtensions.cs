@@ -190,6 +190,7 @@ public static class ServiceExtensions
         services.AddLoadable<ItemAttributeTables, ItemAttributeTables>();
         services.AddLoadable<RefineTables, RefineTables>();
         services.AddLoadable<ComboSpeeds, ComboSpeeds>();
+        services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
         services.AddSingleton<QuestTexts>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());

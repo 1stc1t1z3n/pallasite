@@ -56,7 +56,6 @@ public partial class PlayerSkills
 
     private readonly Dictionary<ESkill, SkillCast> _casts = new();
     private readonly List<Entity> _victims = new(16);
-    private double _lastSkillMs = double.NegativeInfinity;
 
     /// <summary>The last use of an attack skill: what its hits may still do</summary>
     internal sealed class SkillCast
@@ -69,6 +68,11 @@ public partial class PlayerSkills
 
         /// <summary>The server clock (ms) after which the cast's hits do not count; 0: they never end</summary>
         public double ExpiresMs { get; private set; }
+
+        /// <summary>When the cast began on the server clock (ms), and how long its hits count after that (0: they always do)</summary>
+        public double StartedMs { get; private set; }
+
+        public int WindowMs { get; private set; }
 
         /// <summary>Hits it may still land, over every victim</summary>
         public int HitsLeft { get; set; }
@@ -100,8 +104,9 @@ public partial class PlayerSkills
         private int _maxTargets = int.MaxValue;
 
         public void Start(SkillData proto, double k, bool grandMaster, double expiresMs, uint mainVid, int hits,
-            int maxTargets)
+            int maxTargets, double startedMs = 0, int windowMs = 0)
         {
+            (StartedMs, WindowMs) = (startedMs, windowMs);
             _maxTargets = maxTargets;
             Proto = proto;
             K = k;
@@ -145,7 +150,7 @@ public partial class PlayerSkills
         or ESkill.SPIRIT_STRIKE or ESkill.FLYING_TALISMAN or ESkill.LIGHTNING_THROW or ESkill.SWORD_STRIKE
         or ESkill.POISONOUS_CLOUD or ESkill.DARK_ORB or ESkill.DISPEL or ESkill.LIGHTNING_CLAW;
 
-    private static bool UsesArrow(ESkill skill) => skill is ESkill.REPETITIVE_SHOT or ESkill.ARROW_SHOWER
+    internal static bool UsesArrow(ESkill skill) => skill is ESkill.REPETITIVE_SHOT or ESkill.ARROW_SHOWER
         or ESkill.FIRE_ARROW or ESkill.POISON_ARROW or ESkill.HORSE_WILD_ATTACK_RANGE;
 
     /// <summary>The skills that hit around the one who uses them, with no packet of their own: they never use an attack packet</summary>
@@ -162,10 +167,11 @@ public partial class PlayerSkills
 
         if (!_casts.TryGetValue(skillId, out var cast)) _casts[skillId] = cast = new SkillCast();
         var now = _player.ClockMs;
-        _lastSkillMs = now;
+        var grade = _skills.TryGetValue(skillId, out var owned) ? (int)owned.MasterType : 0;
         cast.Start(proto, SkillFormula.ClassSkillK(level, proto.MaxLevel), grandMaster,
             cooldownMs > 0 ? now + cooldownMs : 0, (proto.Flags & ESkillFlags.SELF_ONLY) != 0 ? _player.Vid : target,
-            Math.Max(1, _skillsOptions.DefaultMaxHit), Math.Max(1, _skillsOptions.MaxTargetsPerCast));
+            Math.Max(1, _skillsOptions.DefaultMaxHit), Math.Max(1, _skillsOptions.MaxTargetsPerCast),
+            now, _motions?.WindowMs(skillId, grade) ?? _skillsOptions.CastWindowMs);
         if (skillId == ESkill.LIGHTNING_CLAW) cast.ChainMax = ChainCount(level);
 
         if (HitsAtOnce(proto)) HitAround(cast, _player, _player);
@@ -230,9 +236,7 @@ public partial class PlayerSkills
         if (victim is null) return;
 
         // each strike has the budget of a new cast: it is the skill's own, not the user's attack
-        var lastSkill = _lastSkillMs;
         OpenCast(ESkill.FLAME_SPIRIT, proto, level, grandMaster, 0, victim.Vid);
-        _lastSkillMs = lastSkill; // nobody pressed a key: the time for the packets of another skill does not start again
         HitAround(_casts[ESkill.FLAME_SPIRIT], victim, victim);
     }
 
@@ -262,7 +266,7 @@ public partial class PlayerSkills
         }
 
         var now = _player.ClockMs;
-        if (_skillsOptions.CastWindowMs > 0 && now - _lastSkillMs > _skillsOptions.CastWindowMs) return false;
+        if (cast.WindowMs > 0 && now - cast.StartedMs > cast.WindowMs) return false;
         if (cast.ExpiresMs > 0 && now > cast.ExpiresMs) return false;
 
         // each target of a shot is the one the skill was used on, for the share of the victims around it

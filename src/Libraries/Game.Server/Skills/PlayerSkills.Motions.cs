@@ -1,0 +1,76 @@
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.API.Game.World;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Skills;
+
+/// <summary>What the server does with the move packet of a cast</summary>
+internal enum MotionVerdict
+{
+    /// <summary>Repeat it to the others</summary>
+    Ok,
+
+    /// <summary>Not repeated, and nothing else: the client may be a moment ahead of the server (a cooldown that is about to end)</summary>
+    Drop,
+
+    /// <summary>A motion the player cannot have: the connection is closed</summary>
+    Refuse
+}
+
+public partial class PlayerSkills
+{
+    private readonly SkillMotions? _motions;
+
+    /// <summary>
+    /// Whether the move packet of a cast is a motion this player may announce, and the loops it may carry (<paramref name="argument"/>: the low
+    /// four bits are the loops, bit 4 says the skill moves). Without the realm's <c>skill_motions.csv</c> the server cannot tell which skill a
+    /// number belongs to: only the places of the guild, horse and class motions are checked (<see cref="PlayerEntity.CheckSkillMotion"/>).
+    /// A motion is allowed when the player has a skill with that number, at a grade he has reached, and the skill may be used now.
+    /// </summary>
+    internal MotionVerdict CheckMotion(int motion, ref byte argument)
+    {
+        if (_motions is not { Loaded: true } || motion >= SkillMotions.FirstSharedMotion) return MotionVerdict.Ok;
+        var number = (motion - 1) % SkillMotions.GradeStep + 1;
+        var grade = (motion - 1) / SkillMotions.GradeStep;
+        var skills = _motions.SkillsOf(number);
+        if (skills.Count == 0) return MotionVerdict.Drop; // a number no skill of the realm has: the others would see a motion that does not exist
+
+        var owned = false;
+        var verdict = MotionVerdict.Refuse;
+        for (var i = 0; i < skills.Count; i++)
+        {
+            var id = skills[i];
+            if (!_skills.TryGetValue(id, out var skill) || skill.Level == ESkillLevel.UNLEARNED || (int)skill.MasterType < grade) continue;
+            owned = true;
+            // the use that follows has its own checks; here only that it is not one the cooldown would refuse (a charge or a toggle has no wait)
+            if (_cooldownExpiry.TryGetValue(id, out var expiry) && DateTimeOffset.UtcNow < expiry && !IsChargeSkill(id) &&
+                (_skillManager.GetSkill(id)?.Flags & ESkillFlags.TOGGLE) == 0)
+            {
+                verdict = MotionVerdict.Drop;
+                continue;
+            }
+
+            verdict = MotionVerdict.Ok;
+            var loops = argument & 0x0F;
+            if (_skillsOptions.MotionRepeats.TryGetValue((byte)id, out var formula) && _skillManager.GetSkill(id) is { } proto &&
+                SkillFormula.TryEvaluate(formula, BuildVariables(SkillFormula.ClassSkillK((int)skill.Level, proto.MaxLevel)), out var most, _player.Random))
+            {
+                var cap = (int)Math.Clamp(Math.Floor(most), 0, 15);
+                if (loops > cap) argument = (byte)((argument & ~0x0F) | cap); // the honest client never sends more: the others see the most the skill gives
+            }
+
+            break;
+        }
+
+        return owned ? verdict : MotionVerdict.Refuse;
+    }
+
+    /// <summary>The extra targets one shot of <paramref name="skill"/> may take: what its formula gives, none when the skill has no formula</summary>
+    internal int ExtraTargetsAllowed(ESkill skill)
+    {
+        if (!_skillsOptions.ExtraTargets.TryGetValue((byte)skill, out var formula) || !_casts.TryGetValue(skill, out var cast)) return 0;
+        return SkillFormula.TryEvaluate(formula, BuildVariables(cast.K), out var most, _player.Random)
+            ? (int)Math.Clamp(Math.Floor(most), 0, 32)
+            : 0;
+    }
+}

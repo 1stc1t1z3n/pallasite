@@ -764,9 +764,32 @@ public class SkillsOptions
 
     /// <summary>
     /// How long after a skill is used its hits still count, in ms: a hit that comes later is refused (the original's
-    /// check of too long a skill term). 0 turns it off.
+    /// check of too long a skill term). This is the window of a skill the realm's <c>skill_motions.csv</c> does not list, or of every
+    /// skill when it has no such file, so it is generous: the longest motion is 2.8 s. 0 turns the window off.
     /// </summary>
-    public int CastWindowMs { get; set; } = 1500;
+    public int CastWindowMs { get; set; } = 3500;
+
+    /// <summary>The window of a skill the file lists is the time of its last hit plus <see cref="CastWindowMarginMs"/>, and never less than this</summary>
+    public int CastWindowMinMs { get; set; } = 1500;
+
+    /// <summary>What the network may add to the time of the last hit of a skill before its hits are refused</summary>
+    public int CastWindowMarginMs { get; set; } = 500;
+
+    /// <summary>
+    /// The extra targets one shot of a skill may add with AddFlyTargeting: a formula of the skill's power <c>k</c> (a skill number and its
+    /// formula). A skill with none takes no extra target: only the arrow shower (47) and the horse's bow skill (140) have them.
+    /// </summary>
+    public Dictionary<byte, string> ExtraTargets { get; set; } = new()
+    {
+        [47] = "2 + floor(6 * k)", // arrow shower
+        [140] = "5" // horse wild attack (bow)
+    };
+
+    /// <summary>The most loops the move packet of a skill may carry: a formula of <c>k</c> (a skill number and its formula), the packet's own 15 at most. A skill with none: no check</summary>
+    public Dictionary<byte, string> MotionRepeats { get; set; } = new()
+    {
+        [46] = "2 + floor(6 * k)" // repetitive shot
+    };
 
     /// <summary>
     /// The hits one cast may land on the same target with attack packets (a skill number and its count); every other

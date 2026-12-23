@@ -127,7 +127,7 @@ public partial class PlayerSkills : IPlayerSkills
     #endregion
 
     public PlayerSkills(ILogger<PlayerSkills> logger, PlayerEntity player, IDbPlayerSkillsRepository repository,
-        ISkillManager skillManager, IOptions<SkillsOptions> skillsOptions)
+        ISkillManager skillManager, IOptions<SkillsOptions> skillsOptions, SkillMotions? motions = null)
     {
         ArgumentNullException.ThrowIfNull(skillsOptions);
         _logger = logger;
@@ -135,6 +135,7 @@ public partial class PlayerSkills : IPlayerSkills
         _repository = repository;
         _skillManager = skillManager;
         _skillsOptions = skillsOptions.Value;
+        _motions = motions;
     }
 
     public async Task LoadAsync()
