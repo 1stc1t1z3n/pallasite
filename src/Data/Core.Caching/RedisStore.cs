@@ -118,6 +118,16 @@ public sealed class RedisStore : IRedisStore
     private const string EXPIRE_IF_EQUALS =
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end return 0";
 
+    private const string RENEW_OR_RESTORE =
+        "local v = redis.call('GET', KEYS[1]) " +
+        "if v == ARGV[1] then redis.call('PEXPIRE', KEYS[1], ARGV[2]) return 1 end " +
+        "if not v then redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) return 2 end " +
+        "return 0";
+
+    public async ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry) =>
+        (long)await _db.ScriptEvaluateAsync(RENEW_OR_RESTORE, [key],
+            [Serialize(value), (long)expiry.TotalMilliseconds]);
+
     private const string DEL_IF_EQUALS =
         "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
 
