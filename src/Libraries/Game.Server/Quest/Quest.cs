@@ -63,6 +63,25 @@ public abstract class Quest : IQuest
     public abstract void Init();
 
     /// <summary>
+    /// QM-08: runs <paramref name="work"/> once on the tick after <paramref name="delay"/>, for this quest's player. It stops when he leaves the game and does
+    /// not survive a restart: what has to (a seal a day later) is a saved day or time. Dispose the result to cancel it
+    /// </summary>
+    protected IDisposable After(TimeSpan delay, Action work) =>
+        Player is PlayerEntity p ? p.StartTimer(delay, work) : throw new InvalidOperationException("Timers need a player of the game");
+
+    /// <summary>
+    /// QM-08: the daily thing saved under <paramref name="flag"/> is open again: nothing is saved, or the day saved is before today (the day changes at
+    /// <c>Game:Quests:DailyResetTime</c>, 06:00 in Lisbon). A clock put back does not open it twice
+    /// </summary>
+    protected bool OpenAgain(string flag) => Player is not PlayerEntity p || p.QuestDayIsOpen(State.GetFlag(flag));
+
+    /// <summary>QM-08: saves today under <paramref name="flag"/>, for <see cref="OpenAgain"/>; in the step's own unit when called from <c>alongside</c> of <see cref="CompleteAsync"/></summary>
+    protected void MarkToday(string flag)
+    {
+        if (Player is PlayerEntity p) State.SetFlag(flag, p.QuestDay);
+    }
+
+    /// <summary>
     /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
     /// <paramref name="condition"/> (if any) holds. The condition is a plain function of the event: it decides on
     /// the tick and allocates nothing; the callback may wait, and fails alone (logged, the others still run).
