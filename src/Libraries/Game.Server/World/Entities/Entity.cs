@@ -63,6 +63,12 @@ public abstract partial class Entity : IEntity
         set => _positionChanged = value;
     }
 
+    /// <summary>Where the view of this player was last worked out (<see cref="Map"/>): a walker's is again 100 units on</summary>
+    internal int ViewX, ViewY;
+
+    /// <summary>The map's mark of the last view work that met this entity (found, or found and already in view)</summary>
+    internal long ViewMark;
+
     private long _health;
 
     public long Health
@@ -181,6 +187,7 @@ public abstract partial class Entity : IEntity
         if (rate >= 1)
         {
             State = EEntityState.IDLE;
+            _positionChanged = true; // a walker who stops has his view worked out exactly (Map.UpdateView)
         }
     }
 
@@ -280,6 +287,7 @@ public abstract partial class Entity : IEntity
     public void Stop()
     {
         AssertTheTick();
+        if (State == EEntityState.MOVING) _positionChanged = true; // as an arrival: the view is worked out exactly
         State = EEntityState.IDLE;
         MovementDuration = 0;
     }
@@ -669,8 +677,19 @@ public abstract partial class Entity : IEntity
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
-            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i], this));
-            members[i]!.SendPoints();
+            var member = members[i]!;
+            var (level, before) = (member.GetPoint(EPoint.LEVEL), member.GetPoint(EPoint.EXPERIENCE));
+            member.AddPoint(EPoint.EXPERIENCE, member.ScaleAndCapExperience(shares[i], this));
+            var after = member.GetPoint(EPoint.EXPERIENCE);
+            // a level: its CheckLevelUp sent all the points. A quarter of one moved the life, the SP and the status
+            // points: all of them. Otherwise only the experience moved: its own packet, not 1 KB of points
+            if (member.GetPoint(EPoint.LEVEL) == level)
+            {
+                if (PlayerEntity.CalcPartialLevelUps(before, after, member.GetPoint(EPoint.NEEDED_EXPERIENCE)) > 0)
+                    member.SendPoints();
+                else if (after != before) member.SendPointChange(EPoint.EXPERIENCE, (long)after - before);
+            }
+
             members[i] = null; // the buffer keeps no player
         }
     }
@@ -738,7 +757,10 @@ public abstract partial class Entity : IEntity
         (attacker as PlayerEntity)?.NoteFight();
         (this as PlayerEntity)?.NoteFight();
         // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
-        if (attacker is PlayerEntity hitter && this is MonsterEntity) hitter.TookPart();
+        if (attacker is PlayerEntity hitter && this is MonsterEntity)
+        {
+            hitter.TookPart();
+        }
         else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
@@ -836,6 +858,7 @@ public abstract partial class Entity : IEntity
         if (attackerPlayer is not null)
         {
             RecordHit(attackerPlayer);
+            if (damage > 0 && this is MonsterEntity) attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
             OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
         }
 

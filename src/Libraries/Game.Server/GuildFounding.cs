@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Guild;
 using Pallasite.API.Packets.Guild;
 using Pallasite.API.Game.Types.Entities;
@@ -105,6 +106,7 @@ internal static class GuildFounding
                 return;
             }
 
+            using var move = MoveScope.Begin(MoveReason.GuildFounded); // the fee, and the refund below, have their reason in the ledger
             using (var unit = player.BeginWriteUnit())
             {
                 player.AddPoint(EPoint.GOLD, -(int)options.CreateFee);

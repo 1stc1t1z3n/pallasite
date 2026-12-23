@@ -15,7 +15,7 @@ public class ItemRepository : IItemRepository
 {
     private readonly GameDbContext _db;
     private readonly WriteBehindQueue _writeBehind;
-    private readonly PlayerSession? _session; // the character of this scope; none: the queue finds the owner's
+    private readonly PlayerSession? _session; // the character of this scope; unbound: the staff's write, the owner's latest session in this core
 
     public ItemRepository(GameDbContext db, WriteBehindQueue writeBehind, PlayerSession? session = null)
     {
@@ -52,19 +52,26 @@ public class ItemRepository : IItemRepository
     /// Completes when the row is deleted (throws if the database refused it): callers then show the item to
     /// others, on the ground (ADR-003). Inside a write-behind unit it joins the unit instead.
     /// </summary>
+    private PlayerSession? Writer(uint playerId) => _session is { IsBound: true } ? _session : _writeBehind.LatestHere(playerId);
+
     public Task DeleteItemAsync(ItemInstance item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return _writeBehind.DeleteItemCommittedAsync(item.Id, item.PlayerId, _session);
+        return _writeBehind.DeleteItemCommittedAsync(item.Id, item.PlayerId, Writer(item.PlayerId));
     }
 
     /// <summary>Gives the item its <see cref="ItemInstance.Id"/> now if it has none; the row is written later</summary>
     public Task SaveItemAsync(ItemInstance item)
     {
-        _writeBehind.SaveItem(item, _session);
+        ArgumentNullException.ThrowIfNull(item);
+        _writeBehind.SaveItem(item, Writer(item.PlayerId));
         return Task.CompletedTask;
     }
 
     /// <summary>Completes when the row is committed (throws if the database refused it), like <see cref="DeleteItemAsync"/></summary>
-    public Task SaveItemToDatabaseAsync(ItemInstance item) => _writeBehind.SaveItemCommittedAsync(item, _session);
+    public Task SaveItemToDatabaseAsync(ItemInstance item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return _writeBehind.SaveItemCommittedAsync(item, Writer(item.PlayerId));
+    }
 }

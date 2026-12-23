@@ -1,3 +1,6 @@
+using Pallasite.API;
+using Pallasite.API.Packets;
+using Pallasite.Networking;
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -9,7 +12,8 @@ namespace Pallasite.Game.Dungeons;
 /// longest life of the copy; the phases come with DG-05. Coordinates are those of <c>/goto</c>: units of 100 from the corner of the map.
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
-    int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null)
+    int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
+    DungeonText? Name = null, DungeonText? SayWon = null, DungeonText? SayLost = null)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60;
@@ -20,6 +24,12 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 
     /// <summary>The map where the guard stands and the party gathers: <c>entry.map</c>, else the map that is copied</summary>
     public string GuardMap => Entry.Map ?? Map;
+
+    /// <summary>The name the party reads when it is asked to go in, in the language of each; the id when the file has none</summary>
+    public string NameIn(Language language) => Name?.For(language) ?? Id;
+
+    /// <summary>The name stands in the question to the party: a short one</summary>
+    public const int NameMaxLength = 40;
 
     public const int MaxTimeLimitSeconds = 6 * 3600;
 
@@ -75,6 +85,11 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
         if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
         if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
+        if (Name?.Why(NameMaxLength) is { } nameWhy) Fail($"name: {nameWhy}");
+        if (SayWon?.Why() is { } wonWhy) Fail($"sayWon: {wonWhy}");
+        if (SayLost?.Why() is { } lostWhy) Fail($"sayLost: {lostWhy}");
+        if (Prize?.Why() is { } prizeWhy) Fail(prizeWhy);
+        if (Prize is not null && PhaseList.Count == 0) Fail("a dungeon with a prize has phases: with none nothing ever wins it");
         if (PhaseList.Count > MaxPhases) Fail($"at most {MaxPhases} phases");
         for (var i = 0; i < PhaseList.Count; i++)
         {
@@ -83,6 +98,30 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         }
 
         return this;
+    }
+}
+
+/// <summary>
+/// A line the players read, in both languages of the game (both are required). It is sent as an announcement: at most <see cref="MaxLength"/>
+/// characters, which a chat packet of the client takes whole, and no braces or control characters (the text is not a template)
+/// </summary>
+internal sealed record DungeonText(string Pt, string En)
+{
+    public const int MaxLength = ChatOutcoming.MaxMessageLength;
+
+    public string For(Language language) => language == Language.En ? En : Pt;
+
+    public string? Why(int maxLength = MaxLength)
+    {
+        foreach (var (name, text) in new[] { ("pt", Pt), ("en", En) })
+        {
+            if (string.IsNullOrWhiteSpace(text)) return $"{name} is missing: every line is in both languages";
+            if (text.Length > maxLength) return $"{name} has {text.Length} characters, at most {maxLength}";
+            if (text.Any(c => char.IsControl(c) || c is '{' or '}')) return $"{name} has a control character or a brace";
+            if (SerializerExtensions.FirstUnwritable(text) is var bad and >= 0) return $"{name} has '{text[bad]}' at {bad}, which the chat of the client (Windows-1252) cannot write";
+        }
+
+        return null;
     }
 }
 

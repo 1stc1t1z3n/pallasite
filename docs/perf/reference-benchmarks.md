@@ -124,6 +124,17 @@ on demand with 5 rounds: the direction, not a judgement of 5 %). The CPU time of
 - What is left of a move in the crowd (about 1 ms) is the query of the quad tree over 2,040 entities and the work for each one in view; to be measured on a runner.
 - Both cases are among the default cases of the benchmark on demand.
 
+`Crowd_AllWalk`: one tick while all 240 walk at once (a goal 150 units ahead every 300 ms each, 8 goals a tick). Before and after the view of a walker worked out
+every 100 units instead of every tick, with a mark on the entity in place of the set and `LookAt` only for the monsters that could take somebody
+(`perf/walking-view`, 2026-12-23, this machine with other work on it, BenchmarkDotNet's short job: the direction):
+
+| Case | Before | After |
+|---|--:|--:|
+| `Crowd.Crowd_AllWalk` | 31.5 ms | 4.8 ms |
+
+- Before, each of the ~232 walkers had his view worked out among 2,040 on every tick (about 140 µs each).
+- What is left is mostly the 960 monsters that chase the walkers: each new path of one is a move sent to the 240.
+
 ### On a runner of GitHub: the party finder and the copies of dungeons
 
 These come from the benchmark on demand ([guide](../docs/Guides/benchmarks.md)), 2026-12-23, with the same commit on both sides: what a case costs, not a comparison. They are the CPU time

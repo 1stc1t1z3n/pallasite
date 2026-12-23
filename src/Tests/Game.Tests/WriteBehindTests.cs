@@ -173,7 +173,7 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         const int WRITES = 2_000;
         for (var i = 1; i <= WRITES; i++)
         {
-            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[i % 3], Count = 1 });
+            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[i % 3], Count = 1 }, null);
             var waited = System.Diagnostics.Stopwatch.StartNew();
             while (_queue.Committed < i) // the next write is queued the moment this one is seen committed
             {
@@ -191,7 +191,7 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
     {
         for (var i = 0; i < 2_000; i++)
         {
-            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[i % 3], Count = 1 });
+            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[i % 3], Count = 1 }, null);
         }
 
         await _queue.StopAsync(TestContext.Current.CancellationToken);
@@ -205,7 +205,7 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
     {
         _queue.RetryBaseDelay = TimeSpan.FromHours(1);
         _writeFailures.When(WriteFailures.Matches("INSERT", "Items"));
-        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 });
+        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 }, null);
 
         var dispose = () => _services.DisposeDrainedAsync(TimeSpan.FromMilliseconds(200)).AsTask();
 
@@ -229,7 +229,7 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
             release.Wait(TimeSpan.FromSeconds(30)); // the write blocks, so the loop is still running
             return false;
         });
-        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 });
+        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 }, null);
         writing.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken).Should().BeTrue("the write started");
         _queue.Dispose();
         _queue.StopLimit = TimeSpan.Zero; // the stop has a time of its own, it does not look at the host's token
@@ -265,7 +265,7 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         {
             var queue = new WriteBehindQueue(scopeFactory, logger);
             var item = new ItemInstance { Id = Guid.NewGuid(), ItemId = VNUM, PlayerId = _players[0], Count = 1 };
-            var save = queue.SaveItemCommittedAsync(item);
+            var save = queue.SaveItemCommittedAsync(item, null);
             queue.Dispose();
 
             await queue.Loop.WaitAsync(TimeSpan.FromSeconds(10), ct);
@@ -303,22 +303,22 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         var buyer = await _db.Players.AsNoTracking().SelectPlayerData().FirstAsync(x => x.Id == _players[1], ct);
         var goldBefore = buyer.Gold;
         var owned = new ItemInstance { ItemId = VNUM, PlayerId = _players[1], Count = 3 };
-        await _queue.SaveItemCommittedAsync(owned);
+        await _queue.SaveItemCommittedAsync(owned, null);
 
-        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 });
+        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[0], Count = 1 }, null);
         using (_queue.BeginUnit())
         {
-            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[1], Count = 13 });
+            _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[1], Count = 13 }, null);
             buyer.Gold = goldBefore + 500;
-            _queue.SavePlayer(buyer);
+            _queue.SavePlayer(buyer, null);
         }
 
         // queued by the same session before the dead letter happens: discarded by the consumer, or the gold of a
         // refused sale comes in on top of the item that stayed (review of #39)
         buyer.Gold = goldBefore + 999;
-        _queue.SavePlayer(buyer);
-        var drop = _queue.DeleteItemCommittedAsync(owned.Id, _players[1]); // a drop: fails, nothing on the ground
-        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[2], Count = 2 });
+        _queue.SavePlayer(buyer, null);
+        var drop = _queue.DeleteItemCommittedAsync(owned.Id, _players[1], null); // a drop: fails, nothing on the ground
+        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = _players[2], Count = 2 }, null);
         await _queue.FlushAsync();
         await drop.Awaiting(x => x).Should().ThrowAsync<InvalidOperationException>();
 
@@ -329,12 +329,12 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         reported.Should().Equal(_players[1]);
 
         buyer.Gold = 7; // the rest of that session is not saved...
-        _queue.SavePlayer(buyer);
+        _queue.SavePlayer(buyer, null);
         await _queue.FlushAsync();
         (await GoldAsync(_players[1])).Should().Be(goldBefore);
 
         _queue.ForgetDeadLetter(_players[1]); // ...until it is loaded again
-        _queue.SavePlayer(buyer);
+        _queue.SavePlayer(buyer, null);
         await _queue.FlushAsync();
         (await GoldAsync(_players[1])).Should().Be(7);
     }
@@ -349,11 +349,11 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
             PlayerId = _players[0], SkillId = ESkill.LEADERSHIP, MasterType = ESkillMasterType.GRAND_MASTER,
             Level = ESkillLevel.GRAND_MASTER_G1, NextReadTime = 77, ReadsRequired = 4, GrandMasterReads = 9,
         };
-        _queue.SaveSkill(skill);
+        _queue.SaveSkill(skill, null);
         skill.GrandMasterReads = 10; // after the call: the queue holds a copy
         await _queue.FlushAsync();
         skill.GrandMasterReads = 11;
-        _queue.SaveSkill(skill); // the row exists now: the update path
+        _queue.SaveSkill(skill, null); // the row exists now: the update path
 
         await _queue.FlushAsync();
 
@@ -374,10 +374,10 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         for (var i = 1; i <= 20; i++)
         {
             skill.Level = (ESkillLevel)i;
-            _queue.SaveSkill(skill);
+            _queue.SaveSkill(skill, null);
             slots[0] = new QuickSlotData { Type = 1, Position = (byte)i };
             slots[7] = i == 20 ? null : new QuickSlotData { Type = 2, Position = (byte)i };
-            last = _queue.SaveQuickSlotsCommittedAsync(_players[0], slots);
+            last = _queue.SaveQuickSlotsCommittedAsync(_players[0], slots, null);
         }
 
         await last;
@@ -398,10 +398,10 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         // the update of the character row, not the one that locks it for the session check
         var updatesPlayer = WriteFailures.Matches("UPDATE", "Players");
         _writeFailures.When(command => updatesPlayer(command) && !command.CommandText.Contains("SessionNumber"));
-        _queue.SaveSkill(new Skill { PlayerId = _players[0], SkillId = ESkill.LEADERSHIP, Level = (ESkillLevel)5 });
-        var bar = _queue.SaveQuickSlotsCommittedAsync(_players[0], [new QuickSlotData { Type = 1, Position = 3 }]);
+        _queue.SaveSkill(new Skill { PlayerId = _players[0], SkillId = ESkill.LEADERSHIP, Level = (ESkillLevel)5 }, null);
+        var bar = _queue.SaveQuickSlotsCommittedAsync(_players[0], [new QuickSlotData { Type = 1, Position = 3 }], null);
         player.Gold = 1234;
-        var character = _queue.SavePlayerCommittedAsync(player);
+        var character = _queue.SavePlayerCommittedAsync(player, null);
 
         await bar;
         await character.Awaiting(x => x).Should().ThrowAsync<DeadLetterException>();
@@ -414,8 +414,8 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
         _queue.ForgetDeadLetter(_players[0]);
         _writeFailures.On("INSERT", "PlayerQuickSlots");
         player.Gold = 4321;
-        var saved = _queue.SavePlayerCommittedAsync(player);
-        var refused = _queue.SaveQuickSlotsCommittedAsync(_players[0], [new QuickSlotData { Type = 1, Position = 9 }]);
+        var saved = _queue.SavePlayerCommittedAsync(player, null);
+        var refused = _queue.SaveQuickSlotsCommittedAsync(_players[0], [new QuickSlotData { Type = 1, Position = 9 }], null);
         await saved;
         await refused.Awaiting(x => x).Should().ThrowAsync<DeadLetterException>();
 
@@ -453,9 +453,9 @@ public class WriteBehindTests(TestDatabases databases) : IAsyncLifetime
 
     private static void Apply(Op op, WriteBehindQueue queue)
     {
-        if (op.Player is not null) queue.SavePlayer(op.Player);
-        else if (op.Delete) queue.DeleteItem(op.Item!.Id, op.Item!.PlayerId);
-        else queue.SaveItem(op.Item!);
+        if (op.Player is not null) queue.SavePlayer(op.Player, null);
+        else if (op.Delete) queue.DeleteItem(op.Item!.Id, op.Item!.PlayerId, null);
+        else queue.SaveItem(op.Item!, null);
     }
 
     private List<Op> RandomOps(Dictionary<Guid, ItemInstance> items, Dictionary<uint, PlayerData> players, int count)

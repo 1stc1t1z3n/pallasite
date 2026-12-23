@@ -5,6 +5,7 @@ using Bogus;
 using Core.Tests.Extensions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Guild;
 using Pallasite.API.Game.Types.Items;
@@ -103,6 +104,25 @@ public class OutgoingPacketTests
                 .Concat(BitConverter.GetBytes(obj.Duration))
                 .Append((byte)0x00)
         );
+    }
+
+    [Fact]
+    public void ChatOutcoming_OfTheLongestAnnouncement_IsTheLengthTheClientTakes()
+    {
+        var obj = new Pallasite.API.Packets.ChatOutcoming { MessageType = ChatMessageType.NOTICE, Vid = 0, Empire = 0, Message = new string('a', Pallasite.API.Packets.ChatOutcoming.MaxMessageLength) };
+
+        var bytes = _serializer.Serialize(obj);
+
+        bytes.Should().HaveCount(1 + 2 + 1 + 4 + 1 + Pallasite.API.Packets.ChatOutcoming.MaxMessageLength + 1, "the header, the text and its zero");
+        bytes[1..3].Should().Equal(BitConverter.GetBytes((short)obj.GetSize()));
+        bytes[^1].Should().Be(0);
+    }
+
+    [Fact]
+    public void TheCodePageOfTheChat_WritesPortugueseAndNothingOfAnotherAlphabet()
+    {
+        SerializerExtensions.FirstUnwritable("Não há ação – 100 €?").Should().Be(-1);
+        SerializerExtensions.FirstUnwritable("ok ж").Should().Be(3);
     }
 
     [Fact]

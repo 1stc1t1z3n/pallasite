@@ -2,11 +2,13 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.API.Core.Models;
 using Pallasite.API.Core.Timekeeping;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
 using Pallasite.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -18,7 +20,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null) : ILoadable, IDungeonGuards, IOnlyCopied
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -32,6 +34,20 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
     private readonly List<Waiting> _waiting = [];
     private readonly Dictionary<uint, ServerTimestamp> _refusedUntil = new();
+    private readonly List<Owed> _owed = [];
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    /// <summary>A win whose prize is not counted yet: the character took part, and is not here or cannot receive now</summary>
+    private sealed class Owed(DungeonRun run, uint character, ServerTimestamp until)
+    {
+        public DungeonRun Run { get; } = run;
+        public uint Character { get; } = character;
+        public ServerTimestamp Until { get; } = until;
+        public ServerTimestamp Next { get; set; }
+        public bool Busy { get; set; }
+        public bool Done { get; set; }
+        public bool Told { get; set; }
+    }
 
     private enum Answer { Pending, Yes, No }
 
@@ -138,11 +154,24 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// </summary>
     internal void Validate(IWorld loaded)
     {
+        // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
+        var withPrize = _byId.Values.Count(d => d.Prize is not null);
+        if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
+            throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
         foreach (var dungeon in _byId.Values)
         {
             Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
+            foreach (var item in dungeon.Prize?.ItemList ?? [])
+            {
+                if (items is null) continue;
+                var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
+                var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
+                if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
+            }
+
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
             var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
@@ -255,6 +284,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         TryEnter(player, dungeon);
+        if (player.GetQuestInstance<Quest.DungeonQuest>() is { } own && PrizeBook.Due(own.State) is not null) _ = RunOnTheTickAsync(() => ClaimAsync(player));
     }
 
     /// <summary>The whole entry, in one step of the tick with no await: check everybody, make the copy, give the places, warp. Nothing is half done</summary>
@@ -361,7 +391,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         _lastMade[account] = now;
-        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds));
+        var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds)) { OnWon = Won };
         copy.Rules = run;
         _running.Add(run);
         foreach (var member in made)
@@ -416,7 +446,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         return members;
     }
 
-    private static bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon)
+    private bool Ready(World.World real, PlayerEntity member, PlayerEntity leader, Map map, DungeonFile dungeon)
     {
         var entry = dungeon.Entry;
         var level = member.GetPoint(EPoint.LEVEL);
@@ -432,6 +462,11 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         else if (member.Dead)
         {
             leader.SendText(Texts.Dungeons.Dead, member.Name);
+        }
+        else if (member.GetQuestInstance<Quest.DungeonQuest>() is { } due && PrizeBook.Due(due.State) == dungeon.Id)
+        {
+            leader.SendText(Texts.Dungeons.PrizeWaiting, member.Name); // the prize of this dungeon waits: one at a time, so a second is never counted over it
+            _ = RunOnTheTickAsync(() => ClaimAsync(member)); // and the try is made now, so the next talk to the guard finds it given if the bag has room
         }
         else if (member.CopyPlace is not null || real.PlaceOf(member.Player.Id) is not null)
         {
@@ -449,6 +484,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
         else
         {
+            if (member.GetQuestInstance<Quest.DungeonQuest>() is { } other && PrizeBook.Due(other.State) is not null)
+            {
+                member.SendText(Texts.Dungeons.PrizeReminder); // the prize of another dungeon waits: this one is open, and the try to give it is made now
+                _ = RunOnTheTickAsync(() => ClaimAsync(member));
+            }
+
             return true;
         }
 
@@ -499,7 +540,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         asked.Quest = quest;
         var language = asked.Player.Language;
-        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.Id)],
+        var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.NameIn(language))],
             Texts.Dungeons.AskEnter.Format(language), Texts.Dungeons.AskRefuse.Format(language));
         if (answer is not { } chosen) return; // cancelled: the entry ended already
         asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;
@@ -569,10 +610,136 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private void Wait(PlayerEntity leader, ServerTimestamp now) =>
         _refusedUntil[leader.Player.Id] = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.RefusalWaitSeconds));
 
+
+    // The prize (docs/design/instances.md section 4). The win notes who took part and has a place; each of them is counted once, as soon as
+    // he is online and can receive, until PrizeWaitSeconds after the win. Counting is one write unit (the experience, the day, the count,
+    // the draw and the state "due"); giving is another (the items, the yang and the state "free"), and it is tried again at the guard
+    // as long as it does not fit. A stop between the two leaves "due" saved, and nothing is counted twice because the count is in the first.
+
+    /// <summary>For tests: who is owed a prize now</summary>
+    internal IReadOnlyList<uint> OwedCharacters => [.. _owed.Where(o => !o.Done).Select(o => o.Character)];
+
+    internal void Won(DungeonRun run)
+    {
+        if (run.File.Prize is null) return;
+        var now = clock.Now;
+        var until = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.PrizeWaitSeconds));
+        foreach (var place in run.Places())
+        {
+            var id = place.CharacterId; // a place is the right to be in the copy: who left it before the win has none
+            // acted (damage, a heal, a blessing given) in the share of the phases that ran with him inside: else no experience, no prize, and the day is not used
+            if (place.PhasesActed < 1 || place.PhasesActed * 100 < place.PhasesRan * options.Value.Dungeons.PrizeActPercent) continue;
+            if (run.OutOfDeaths(id))
+            {
+                if (run.PlayerOf(id) is { LeftTheGame: false } out1) out1.SendText(Texts.Dungeons.PrizeOutOfDeaths);
+                continue;
+            }
+
+            _owed.Add(new Owed(run, id, until) { Next = now });
+        }
+    }
+
+    /// <summary>Once a tick while a prize is owed: who is online and free is counted now, the others are asked again every second until the wait ends</summary>
+    private void PayOwed(TickContext ctx)
+    {
+        for (var i = _owed.Count - 1; i >= 0; i--)
+        {
+            var owed = _owed[i];
+            // past the wait: dropped, unless he is connected (a dead one who has not restarted, a reward that waits for the database) and not counted yet
+            var connected = owed.Run.PlayerOf(owed.Character) is { LeftTheGame: false };
+            if (owed.Done || (ctx.ElapsedSince(owed.Until) > TimeSpan.Zero && !connected))
+            {
+                if (owed.Busy) continue;
+                if (!owed.Done) logger.LogInformation("Dungeon {Id}: the win of character {Character} was not counted: he was away for {Seconds} s", owed.Run.File.Id, owed.Character, options.Value.Dungeons.PrizeWaitSeconds);
+                _owed.RemoveAt(i);
+                continue;
+            }
+
+            if (owed.Busy || ctx.ElapsedSince(owed.Next) < TimeSpan.Zero) continue;
+            owed.Next = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(1));
+            if (owed.Run.PlayerOf(owed.Character) is not { LeftTheGame: false } player) continue; // away: it is asked again when he is back
+            owed.Busy = true;
+            _ = RunOnTheTickAsync(() => PayAsync(owed, player));
+        }
+    }
+
+    private async Task PayAsync(Owed owed, PlayerEntity player)
+    {
+        try
+        {
+            var settings = options.Value.Dungeons;
+            if (!DungeonDay.TryParseStart(settings.DayStart, out var start)) start = new TimeOnly(6, 0); // the options were validated at the start
+            var today = DungeonDay.Of(_time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(settings.TimeZone), start);
+            if (player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || owed.Run.File.Prize is not { } prize)
+            {
+                owed.Done = true;
+                return;
+            }
+
+#pragma warning disable CA5394 // the draw of a prize is a game draw, saved with the count so that it is the same later
+            if (PrizeBook.Due(quest.State) is not null)
+            {
+                await ClaimAsync(player, !owed.Told); // "make room" once for each owed win, not every second
+                owed.Told = true;
+            }
+
+            // a prize of another dungeon waits: it is given first, if it fits
+            owed.Done = true; // before the grant: whatever goes wrong after the commit must not give it twice
+            var (result, counted) = await quest.WinAsync(owed.Run.File.Id, prize, today, Dice.Next(1, int.MaxValue));
+#pragma warning restore CA5394
+            if (result is Quest.QuestRewardResult.Busy or Quest.QuestRewardResult.Unavailable)
+            {
+                owed.Done = false; // not now: asked again in a second, for as long as he is connected
+                return;
+            }
+
+            if (result != Quest.QuestRewardResult.Granted) return;
+            if (counted) await ClaimAsync(player);
+            else player.SendText(Texts.Dungeons.PrizeCapped);
+        }
+        catch (DeadLetterException e)
+        {
+            // the session ended: the write was refused, nothing was counted, and he is asked again if he is back in the wait
+            owed.Done = false;
+            logger.LogWarning(e, "Dungeon {Id}: the prize of the character {Character} was not written", owed.Run.File.Id, owed.Character);
+        }
+#pragma warning disable CA1031 // anything else may have happened after the commit: it is not asked again (it could be given twice), and the log says it was not clear
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            // before the count was begun (the claim of an earlier prize) nothing of this win moved: it is asked again. After, it may have been written
+            if (owed.Done) logger.LogWarning(e, "Dungeon {Id}: the win of the character {Character} failed in a way that does not say if it was written: it is not asked again", owed.Run.File.Id, owed.Character);
+            else logger.LogWarning(e, "Dungeon {Id}: the prize that waited for the character {Character} failed before his win was counted: the win is asked again", owed.Run.File.Id, owed.Character);
+        }
+        finally
+        {
+            owed.Busy = false;
+        }
+    }
+
+    /// <summary>Gives the prize that waits, drawn from the saved seed, so a full bag that comes back gets what it was drawn the first time</summary>
+    private async Task ClaimAsync(PlayerEntity player, bool tell = true)
+    {
+        if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return;
+        var prize = Get(id)?.Prize; // a dungeon that is no longer in the files gives nothing, and the state is freed
+        var drawn = prize?.Draw(PrizeBook.SeedOf(quest.State)) ?? [];
+        try
+        {
+            var result = await quest.ClaimAsync(prize?.Yang ?? 0, drawn);
+            if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven);
+            else if (tell && result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
+        }
+        catch (DeadLetterException e)
+        {
+            logger.LogWarning(e, "Dungeon {Id}: the prize of {Name} was not written", id, player.Name);
+        }
+    }
+
     /// <summary>Every tick: the copies that were made for a dungeon are told that the end is near, and closed at the end of their longest life</summary>
     internal void Update(TickContext ctx)
     {
         if (_waiting.Count > 0) UpdateWaiting(ctx);
+        if (_owed.Count > 0) PayOwed(ctx);
         for (var i = _running.Count - 1; i >= 0; i--)
         {
             var running = _running[i];

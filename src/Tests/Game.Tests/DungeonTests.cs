@@ -295,6 +295,40 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void ARestartRuleWhoseTownIsOnAnotherMap_IsAWarp_NeverAPlacementOutsideTheMap()
+    {
+        ((FakeServer)_tick.Get<IServerBase>()).Port = 1;
+        _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Portals.WarpSeconds = 0;
+        var (player, _) = NewPlayer();
+        player.Die(); // it sets the rule of the death: the town is set after
+        player.Restart = player.Restart with { Town = (-1_000, -1_000) };
+
+        player.Dead.Should().BeTrue("set-up");
+        player.Restart.Town.Should().Be((-1_000, -1_000));
+        player.Revive(true);
+        player.Dead.Should().BeFalse();
+        _tick.Tick(100);
+
+        // Move turns a point outside this map into a warp (here refused: no core serves a map there); it never places the player outside the map
+        (player.PositionX, player.PositionY).Should().NotBe((-1_000, -1_000));
+    }
+
+    [Fact]
+    public void AMapThatIsNotOpen_HasItsLevelForNobodyButStaff_AndTheTextIsTheMapsNotTheLevel()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value;
+        options.Maps.Closed = ["metin2_map_beta"];
+        options.Portals.MinLevel["metin2_map_beta"] = 255; // how a realm keeps a map shut: nobody has the level
+        var (player, _) = NewPlayer();
+        var (staff, _) = NewPlayer(staff: true);
+
+        var why = player.WhyNotEnter("metin2_map_beta");
+        why.Should().NotBeNull();
+        why!.Value.Text.Should().Be(Texts.Travel.MapClosed, "the text of a closed map, not a level of 255");
+        staff.WhyNotEnter("metin2_map_beta").Should().BeNull("staff may enter it: the level that keeps the others out does not hold them");
+    }
+
+    [Fact]
     public void ALoginOnTheBaseMapOfADungeon_GoesToItsExit_AndStaffStays()
     {
         Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"entry\": {", "\"entry\": { \"map\": \"town\","))]);
@@ -502,6 +536,25 @@ public sealed class DungeonTests : IDisposable
         Mine.TryEnter(leader, file).Should().BeFalse("a silence costs the same wait as a no: no window for every member again at once");
         Mine.Update(_tick.NextContext(31_000));
         Mine.TryEnter(leader, file).Should().BeTrue("after the wait");
+    }
+
+    [Fact]
+    public void ADuelThatBeginsWhileTheQuestionIsOpen_StopsTheEntryAtTheSecondCheck()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        var (other, _) = NewPlayer();
+        (other.PositionX, other.PositionY) = (leader.PositionX, leader.PositionY);
+        Mine.TryEnter(leader, file).Should().BeTrue("the first check passes: the question is asked");
+        ask.Answer(0);
+
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(member, other); // a duel begins while the question was open
+        pvp.Request(other, member);
+        pvp.IsDueling(member).Should().BeTrue("the set-up is a duel");
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty("the second check, with the answers in, found the duel");
     }
 
     [Fact]

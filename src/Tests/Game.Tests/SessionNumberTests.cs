@@ -139,7 +139,7 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
 
             return false;
         });
-        queue.SavePlayer(filler); // the first batch: the consumer waits inside it
+        queue.SavePlayer(filler, null); // the first batch: the consumer waits inside it
         var held = await Task.Run(() => entered.Wait(TimeSpan.FromSeconds(30)), TestContext.Current.CancellationToken);
         held.Should().BeTrue("the consumer reached the gate");
         return () =>
@@ -232,6 +232,54 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         (await _db.Items.AsNoTracking().CountAsync(x => x.Id == item.Id, ct)).Should().Be(0, "the item exists once: in the storage");
     }
 
+    // What an older session writes on its way out, after another core selected the character: the yang of a sale, the founding of
+    // a guild and the delete of a dropped item are refused with the unit they are in. The current session then writes its own, once
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheOldSessionOfAnotherCore_CreditsNoSale_FoundsNoGuild_DropsNothing_AndTheCurrentOneDoesAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var p = _players[0];
+        var account = await _db.Players.AsNoTracking().Where(x => x.Id == p).Select(x => x.AccountId).SingleAsync(ct);
+        var old = await SelectAsync(_queue, p);
+        var item = new ItemInstance { Id = Guid.NewGuid(), ItemId = VNUM, PlayerId = p, Count = 1 };
+        await _queue.SaveItemCommittedAsync(item, old);
+        var current = await SelectAsync(_other, p);
+
+        var release = await HoldTheConsumerAsync(_queue);
+        using (_queue.BeginUnit()) // a sale: the yang of the account and the player's row
+        {
+            _queue.AddMarketBalance(p, account, 500, old);
+            _queue.SavePlayer(await PlayerAsync(p, 777), old);
+        }
+
+        using (_queue.BeginUnit()) // a drop: the row of the item goes
+        {
+            _queue.DeleteItem(item.Id, p, old);
+        }
+
+        _queue.SaveGuildFounding(1, p, old);
+        release();
+        await _queue.FlushAsync();
+
+        (await _db.MarketBalances.AsNoTracking().Where(x => x.AccountId == account).SumAsync(x => x.Yang, ct)).Should().Be(0, "no yang of the sale");
+        (await GoldAsync(p)).Should().Be(0);
+        (await _db.Items.AsNoTracking().CountAsync(x => x.Id == item.Id, ct)).Should().Be(1, "the dropped item was not taken from the bag");
+        (await _db.GuildMembers.AsNoTracking().CountAsync(x => x.PlayerId == p, ct)).Should().Be(0, "no guild got its leader from the old session");
+
+        using (_other.BeginUnit())
+        {
+            _other.AddMarketBalance(p, account, 500, current);
+            _other.SavePlayer(await PlayerAsync(p, 777), current);
+            _other.DeleteItem(item.Id, p, current);
+        }
+
+        await _other.FlushAsync();
+        (await _db.MarketBalances.AsNoTracking().Where(x => x.AccountId == account).SumAsync(x => x.Yang, ct)).Should().Be(500, "the yang came once");
+        (await GoldAsync(p)).Should().Be(777);
+        (await _db.Items.AsNoTracking().CountAsync(x => x.Id == item.Id, ct)).Should().Be(0);
+    }
+
     // A mixed batch: the others write; a unit of two players with an old one is all or nothing
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
@@ -285,7 +333,7 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
 
         // a change without a session of its own (a GM command) goes with the latest session of the core
         var item = new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 2 };
-        await _queue.SaveItemCommittedAsync(item);
+        await _queue.SaveItemCommittedAsync(item, _queue.LatestHere(p));
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == p, TestContext.Current.CancellationToken))
             .Should().Be(1);
     }
@@ -382,7 +430,7 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         var release = await HoldTheConsumerAsync(_queue);
         var first = _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 1 }, session);
         var second = _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = p, Count = 2 }, session);
-        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = other, Count = 1 });
+        _queue.SaveItem(new ItemInstance { ItemId = VNUM, PlayerId = other, Count = 1 }, null);
         release();
 
         await first.Awaiting(x => x).Should().ThrowExactlyAsync<WriteOutcomeUnknownException>();
@@ -449,9 +497,9 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         var left = await SelectAsync(_queue, offline);
         left.Dispose(); // the player left this core
 
-        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = online, Count = 1 });
-        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = never, Count = 1 });
-        var toOffline = () => _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = offline, Count = 1 });
+        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = online, Count = 1 }, _queue.LatestHere(online));
+        await _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = never, Count = 1 }, null);
+        var toOffline = () => _queue.SaveItemCommittedAsync(new ItemInstance { ItemId = VNUM, PlayerId = offline, Count = 1 }, null);
         await toOffline.Should().ThrowExactlyAsync<DeadLetterException>("it names no session that holds the character");
 
         (await _db.Items.AsNoTracking().CountAsync(x => x.PlayerId == online, ct)).Should().Be(1);

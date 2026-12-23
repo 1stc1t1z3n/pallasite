@@ -422,8 +422,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 }
                 else
                 {
-                    p.WriteBehind.SealMarketListing(p.Player.Id, listing, holder, WriteBehindQueue.MarketSeal.Box, account,
-                        MarketBoxReason.Withdrawn, p.Session);
+                    p.WriteBehind.SealMarketListing(p.Player.Id, listing, holder, WriteBehindQueue.MarketSeal.Box, p.Session, account,
+                        MarketBoxReason.Withdrawn);
                 }
 
                 if (refund > 0) given = ReserveYang(p, account, refund);
@@ -854,8 +854,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 }
                 else
                 {
-                    p.WriteBehind.SealMarketListing(p.Player.Id, listing, holder, WriteBehindQueue.MarketSeal.Box, account,
-                        MarketBoxReason.Bought, p.Session);
+                    p.WriteBehind.SealMarketListing(p.Player.Id, listing, holder, WriteBehindQueue.MarketSeal.Box, p.Session, account,
+                        MarketBoxReason.Bought);
                 }
 
                 using (p.AssemblingYang()) p.AddPoint(EPoint.GOLD, -(int)price); // the unit's own snapshot

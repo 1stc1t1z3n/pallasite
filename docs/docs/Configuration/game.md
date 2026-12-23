@@ -225,6 +225,10 @@ Section: `Game:Dungeons`
 |`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`WonSeconds`|`int`|`60`|`false`|`60`|seconds between the win of a dungeon and the moment everybody still inside is sent to the exit. 1 to 600|
+|`PrizeWaitSeconds`|`int`|`120`|`false`|`120`|seconds after a win during which a character that was logged out (its place still open) gets its dungeon prize when it comes back. 0 to 600|
+|`PrizeActPercent`|`int`|`50`|`false`|`50`|percent of the phases that ran while a character was inside in which he must have acted (damage dealt, a heal or a blessing given), at least one, to have the prize and the experience of the win. 0 to 100|
+|`DayStart`|`string`|`06:00`|`false`|`06:00`|`HH:mm` on the clock of `TimeZone`: the day of the prizes of the dungeons changes then (a prize counts for each character and day)|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|the time zone of the system for the day of the prizes; also on the days the clock changes the day changes at `DayStart` of the wall clock|
 |`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|
 |`ConsentSeconds`|`int`|`20`|`false`|`20`|seconds the members of a party have to answer "Enter" when the leader opens a dungeon entrance (5 to 60). `0`: nobody is asked, the party goes in at once|
 |`RefusalWaitSeconds`|`int`|`30`|`false`|`30`|seconds a leader waits to ask again after a member refused. 0 to 600|
@@ -313,13 +317,15 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 
 Section: `Features:arena`
 
-The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. **Until the copy of the map exists in the core, a call that passes every check says that the arena is not available and the players stay in the queue.**
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`MinLevel`|`byte`|`50`|`false`|`50`|Lowest level that may enter|
 |`UpperFrom`|`byte`|`75`|`false`|`75`|The second ranking starts here (50 to 74, 75 to 99); a pair counts by its highest level|
 |`MaxMatches`|`int`|`10`|`false`|`10`|Matches at the same time; more wait in the queue|
+|`Map`|`string`|empty|`false`|`metin2_map_a1`|The map of the matches (a map of this process that the client has: small, flat, outside a safe zone). A copy of it is made for each match. Empty: the arena is not available|
+|`Points:TeamA`, `Points:TeamB`|list of `{X, Y}`|empty|`true` with a `Map`|`[{"X":800,"Y":800},{"X":802,"Y":800}]`|One to eight start points for each team (a match of n a side uses the first n, and only those are checked at the start; a pair needs two), in cells from the corner of the map (as the dungeons' entries). Each has to be inside the map, on walkable ground and outside a safe zone, or the start stops and the error is logged|
 |`AnswerSeconds`|`int`|`20`|`false`|`20`|Time to answer `/arena yes`, `5` to `120`|
 |`RefuseMinutes`|`int`|`2`|`false`|`2`|Wait of one who says no or does not answer, `0` to `60`|
 |`OtherRankingAfterSeconds`|`int`|`90`|`false`|`90`|After this wait an opponent of the other ranking is accepted; that match moves no points|

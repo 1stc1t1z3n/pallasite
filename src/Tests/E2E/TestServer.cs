@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -16,6 +16,7 @@ using Pallasite.Core.Networking;
 using Pallasite.Networking;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
@@ -351,6 +352,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.MaxConnectionsPerIp = 0;
             opts.MaxLoginFailuresPerIp = 10_000;
             opts.PacketLimits = Unlimited();
+            // the tests that prove the way of a take-over wait for the old session to save, however slow the machine is; those that prove the wait set their own
+            opts.LoginTakeOverWait = TimeSpan.FromSeconds(10);
             Hosting(HostingOptions.MODE_AUTH, opts);
         });
         builder.Services.Configure<GameOptions>(opts =>
@@ -620,6 +623,17 @@ public sealed class TestServer : IAsyncLifetime
     }
 
     /// <summary>
+    /// The experience on the bot's bar after a kill: a kill sends it alone (CharacterPointChange), not all the points,
+    /// unless it passes a quarter of a level
+    /// </summary>
+    public static async Task<uint> WaitForExperienceAsync(HeadlessClient bot, TimeSpan timeout, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(bot);
+        return (uint)(await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.EXPERIENCE && p.Value > 0,
+            timeout, ct)).Value;
+    }
+
+    /// <summary>
     /// The kill of the E2E: hits <paramref name="monster"/> (at the bot's <see cref="HeadlessClient.AttackInterval"/>,
     /// timed from the server's reply) until the damage adds up to its HP, then waits for its death. A hit the server
     /// refuses gets no DamageInfo: the timeout then says where both were, to tell a hit out of reach (300) from the
@@ -737,12 +751,16 @@ public sealed class TestServer : IAsyncLifetime
     /// Waits for a server-side condition that no packet announces (a logout being saved, a tick being applied),
     /// checking it every 20 ms.
     /// </summary>
-    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string what,
+    public static Task WaitUntilAsync(Func<Task<bool>> condition, string what, CancellationToken cancellationToken) =>
+        WaitUntilAsync(condition, what, ConditionTimeout, cancellationToken);
+
+    /// <summary>The same, for a condition that takes longer by design (a countdown of the server's clock)</summary>
+    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string what, TimeSpan timeout,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(condition);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(ConditionTimeout);
+        cts.CancelAfter(timeout);
         try
         {
             while (!await condition())
@@ -752,7 +770,7 @@ public sealed class TestServer : IAsyncLifetime
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"Not true within {ConditionTimeout.TotalSeconds:0} s: {what}");
+            throw new TimeoutException($"Not true within {timeout.TotalSeconds:0} s: {what}");
         }
     }
 
