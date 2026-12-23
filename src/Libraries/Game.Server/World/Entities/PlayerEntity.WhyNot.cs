@@ -24,6 +24,9 @@ internal enum Activity
     /// <summary>Listing a party in the party finder, or asking to join one</summary>
     FindParty,
 
+    /// <summary>Going into a dungeon, or answering the question of its entry: the list of the trade, nothing of a duel, a hit or a war (the portals and the consent have their own rules for those)</summary>
+    Dungeon,
+
     /// <summary>Being put in an arena match</summary>
     Arena,
 }
@@ -64,16 +67,16 @@ internal enum Reason
     /// <summary>A write of a trade is in flight, or the reward of a quest is being given</summary>
     Pending,
 
-    /// <summary>Inside a copy of a map (a dungeon): asked by the arena and the dungeon only, by the code that sees the places</summary>
+    /// <summary>Inside a copy of a map (a dungeon): asked by the arena only, by the code that sees the places</summary>
     Copy,
 
-    /// <summary>In a duel: asked by the arena and the dungeon only</summary>
+    /// <summary>In a duel: asked by the arena only</summary>
     Duel,
 
-    /// <summary>A hit was given or taken a few seconds ago: asked by the arena and the dungeon only</summary>
+    /// <summary>A hit was given or taken a few seconds ago: asked by the arena only</summary>
     Fight,
 
-    /// <summary>His guild fights a running war: asked by the arena and the dungeon only</summary>
+    /// <summary>His guild fights a running war: asked by the arena only</summary>
     War,
 }
 

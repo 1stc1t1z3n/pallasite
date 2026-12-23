@@ -225,6 +225,8 @@ Section: `Game:Dungeons`
 |`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|
+|`ConsentSeconds`|`int`|`20`|`false`|`20`|seconds the members of a party have to answer "Enter" when the leader opens a dungeon entrance (5 to 60). `0`: nobody is asked, the party goes in at once|
+|`RefusalWaitSeconds`|`int`|`30`|`false`|`30`|seconds a leader waits to ask again after a member refused. 0 to 600|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 

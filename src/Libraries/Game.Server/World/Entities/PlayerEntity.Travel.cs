@@ -58,6 +58,9 @@ public partial class PlayerEntity
     /// <summary>A hit given or taken, of a player or a monster, also one that was blocked</summary>
     internal void NoteFight() => _lastFight = HitClock;
 
+    /// <summary>When the last hit was given or taken (<see cref="HitClock"/>), or null: a change of it is a fight since (the consent of a dungeon entry)</summary>
+    internal TimeSpan? LastFightAt => _lastFight;
+
     /// <summary>A hit was given or taken in the last <paramref name="seconds"/> seconds (0 turns it off): the one clock of the portals and of the way out of a copy</summary>
     internal bool InFight(int seconds) => seconds > 0 && _lastFight is { } at && HitClock - at < TimeSpan.FromSeconds(seconds);
 
