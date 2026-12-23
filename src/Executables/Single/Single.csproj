@@ -15,16 +15,13 @@
         </None>
     </ItemGroup>
 
-    <!-- The quests that ship with the server (content/quests/*.json) go to its quests/ folder, in the build and in the publish. A file the realm
-         already has there with the same name wins: it is never overwritten -->
+    <!-- The quests that ship with the server (content/quests/*.json) go to its quests/ folder. In the build output (development) they are copied
+         whenever they changed; in the publish (a realm) a file that is there already is never overwritten: it is the realm's -->
     <ItemGroup>
         <ShippedQuest Include="..\..\..\content\quests\*.json"/>
     </ItemGroup>
     <Target Name="ShipQuestsOnBuild" AfterTargets="Build">
-        <ItemGroup>
-            <NewQuest Include="@(ShippedQuest)" Condition="!Exists('$(OutDir)quests\%(Filename)%(Extension)')"/>
-        </ItemGroup>
-        <Copy SourceFiles="@(NewQuest)" DestinationFolder="$(OutDir)quests"/>
+        <Copy SourceFiles="@(ShippedQuest)" DestinationFolder="$(OutDir)quests" SkipUnchangedFiles="true"/>
     </Target>
     <Target Name="ShipQuestsOnPublish" AfterTargets="Publish">
         <ItemGroup>

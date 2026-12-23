@@ -136,8 +136,9 @@ talks through. At the first player (the texts and the monsters are read by then)
 not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
 something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
 
-The quests that ship are in `content/quests/`. The `Single` server's build and publish copy them to its `quests/` folder; **a file of the realm
-with the same name is never overwritten**, so that is how a realm changes a text. A realm that runs its own host copies the folder by hand. A test
+The quests that ship are in `content/quests/`. The `Single` server's build output copies them to its `quests/` folder whenever they changed (development); its
+publish copies them too, but **a file that is already there with the same name is never overwritten**: it is the realm's, and that is how a realm
+changes a text (a release with new lines does not reach a realm that has the old file; take the new keys by hand, or delete the realm's file). A realm that runs its own host copies the folder by hand. A test
 loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
 
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
