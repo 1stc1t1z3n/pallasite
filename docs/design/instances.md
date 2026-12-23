@@ -88,7 +88,7 @@ The next floor is another place of the same map. The players inside are put ther
 |---|---|
 | Talking to the guard inside (he stands at the start of each floor) | place removed, warp to the exit |
 | Dead, "restart in town" | the same |
-| Dead, "restart here" | start of the floor, one death more. Out of deaths: refused, he lies there and can still leave |
+| Dead, "restart here" | start of the floor, one death more. Out of deaths: refused, he lies there and can still leave. A guild war kill changes none of this: inside a copy, the copy's rule wins over the war's |
 | Any other warp (a GM's, for example) | place removed |
 | **Leaving the party, or being put out of it** | **stays.** The place is the character's, not the party's: nobody is thrown out right before the prize |
 | Quit, character select, lost connection | place kept for 3 minutes |
