@@ -125,8 +125,24 @@ public sealed class ReleaseUpdater
 
     private static bool IsDiskFull(IOException e) => (e.HResult & 0xFFFF) is 112 or 39 or 28;
 
+    /// <summary>
+    /// What the folder holds, without the network: null if nothing is installed. A player may start the game while offline when <c>Error</c> is None
+    /// (the stored manifest is signed by a trusted key and has not expired); with another error the installed files may still be there, but the release is
+    /// no longer vouched for
+    /// </summary>
+    public InstalledRelease? ReadInstalled()
+    {
+        var manifestFile = Path.Combine(_state, "manifest.json");
+        var signatureFile = Path.Combine(_state, "manifest.json.sig");
+        if (!File.Exists(manifestFile) || !File.Exists(signatureFile) || File.Exists(Path.Combine(_state, "pending.txt"))) return null;
+        var error = ManifestSigning.TryOpen(File.ReadAllBytes(manifestFile), File.ReadAllBytes(signatureFile), _keys, _options.Clock.GetUtcNow(), 0, null, out var verified);
+        var version = ReadState().Version;
+        return new InstalledRelease(verified?.Manifest.Version ?? version, verified?.Manifest.ExpiresAt, error);
+    }
+
     private async Task<UpdateResult> RunAsync(bool repair, CancellationToken ct)
     {
+        _options.Progress?.Report(new UpdateProgress("check", 0, 0));
         if (File.Exists(Path.Combine(_state, "pending.txt"))) ApplyPending(); // a commit that was cut short: finish it first
 
         byte[] manifestBytes, signature;
@@ -193,8 +209,10 @@ public sealed class ReleaseUpdater
 
         // which files must be built: missing, another size, another hash (repair), or another content than the installed release had
         var todo = new List<ManifestFile>();
+        var looked = 0;
         foreach (var f in wanted)
         {
+            _options.Progress?.Report(new UpdateProgress("check", looked++, wanted.Count));
             var path = Dest(f.Path);
             var info = new FileInfo(path);
             var same = info.Exists && info.Length == f.Size &&
@@ -505,6 +523,7 @@ public sealed class ReleaseUpdater
         string version = "0", hash = "", seen = "";
         var moved = 0;
         var steps = 0;
+        var toMove = records.Count(r => r[0] == "M");
         foreach (var f in records)
         {
             if (f[0] == "M")
@@ -526,7 +545,9 @@ public sealed class ReleaseUpdater
                     throw new UpdateException(UpdateFailure.DataMismatch, "The journal names a file that is nowhere: " + f[2]);
                 }
 
-                _options.AfterMove?.Invoke(++moved);
+                moved++;
+                _options.AfterMove?.Invoke(moved);
+                _options.Progress?.Report(new UpdateProgress("replace", moved, toMove));
                 _options.AfterStep?.Invoke(++steps);
             }
             else if (f[0] == "D")

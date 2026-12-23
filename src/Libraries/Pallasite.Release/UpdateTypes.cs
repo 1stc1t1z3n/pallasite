@@ -51,7 +51,14 @@ public sealed class UpdateException : Exception
     }
 }
 
+/// <summary>
+/// Where an update is. <c>Phase</c> is "check" (the manifest, the index and the files on disk: Done of Total files, Total 0 while it is not known),
+/// "download" (bytes of packs) or "replace" (files moved into place: Done of Total)
+/// </summary>
 public sealed record UpdateProgress(string Phase, long Done, long Total);
+
+/// <summary>What a folder holds now, read from the record the updater keeps (no network). <c>Error</c> is None when the signed manifest still holds (signature and expiry)</summary>
+public sealed record InstalledRelease(long Version, DateTimeOffset? ExpiresAt, Pallasite.Networking.Manifest.ManifestError Error);
 
 public sealed record UpdateResult(long Version, bool UpToDate, long BytesDownloaded, int Requests, int FilesWritten, int FilesDeleted, int ChunksDownloaded, long BytesReusedFromDisk);
 
