@@ -105,6 +105,12 @@ public sealed class MonsterEntity : Entity
 
     internal int? HelpPercent { get; set; }
 
+    /// <summary>A metin stone called it (a boss's call in a copy is a stone's too); a wave of a dungeon is <see cref="NoLoot"/></summary>
+    internal bool Called { get; set; }
+
+    /// <summary>Called by a stone, a boss or a wave, or gives no loot: a kill of it is not one that a quest counts for a reward (anyone can make it happen at will)</summary>
+    internal bool CalledOrEmpty => Called || NoLoot || (_map is Map { Rules: { } rules } && rules.NoDrops(this));
+
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
