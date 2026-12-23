@@ -104,4 +104,14 @@ public sealed class HorseStateTests : IDisposable
         await ride.ExecuteAsync(new CommandContext(player));
         player.MountVnum.Should().Be(0u);
     }
+
+    [Fact]
+    public async Task TheStaffCommand_AboveThirty_AnswersWithAText_AndGivesNothingAsync()
+    {
+        var player = Rider(0);
+        await new HorseCommand().ExecuteAsync(new CommandContext<HorseCommandOptions>(player, new HorseCommandOptions { Level = 31 }));
+
+        player.Player.HorseLevel.Should().Be(0);
+        Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message.Contains('0', StringComparison.Ordinal) && m.Message.Contains("30", StringComparison.Ordinal));
+    }
 }
