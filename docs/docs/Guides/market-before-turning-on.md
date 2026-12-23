@@ -73,3 +73,27 @@ account number of the staff member, not a name: an erased staff account leaves i
   honest bargains exist; a price far above or below warns again at the purchase.
 * The warnings (a price far from the usual, the same two accounts trading often) stop nothing: one line per pair and kind in an hour, in
   the log and on the screen of staff who are playing, with the account ids. A person looks.
+
+## The garbage collector on a small machine
+
+The server ships with the runtime's defaults (workstation, concurrent) and nothing sets them for you; the realm chooses on its own machine. Measured on a
+machine of 4 cores and 6 GB for the process, MySQL, 20,000 listings, 240 accounts, 100 ticks a second for a minute, with `gcprobe market`
+(`docs/docs/Guides/benchmarks.md`). One run each on a shared machine: read the p99 as plus or minus 30 %, and the longest pause as a single event that varies a lot.
+
+**A full evening** (5 searches, 2 quotes and 1 purchase a second, the shipped collector): tick p99 0.5 to 1.2 ms in five runs (the market off: 0.7 ms),
+14 collections a minute, 1.7 MB allocated a second; the longest pause of a run was 3 to 60 ms. No promise is made that it stays under 10 ms: one
+collection a minute can be long.
+
+**The ceiling** (`Full`: 64 searches, 25 quotes, 25 opens and 12 purchases a second, far above any realm):
+
+| Setting | Tick p99 | Longest pause | Pauses | Peak working set |
+|---|---|---|---|---|
+| default (workstation, concurrent) | 4.4 ms | 30 ms | 231, 1.2 s | 382 MB |
+| workstation, not concurrent | 1.9 ms | 37 ms | 194, 0.7 s | 391 MB |
+| server, DATAS on | 4.3 ms (p99.9 33 ms) | 26 ms | 34, 0.3 s | 481 MB |
+| server, DATAS off | 1.8 ms | 15.6 ms | 10, 84 ms | 672 MB |
+
+For a machine of 4 cores and 8 GB that also runs the database: `DOTNET_gcServer=1`, `DOTNET_GCDynamicAdaptationMode=0` (DATAS off) and
+`DOTNET_GCHeapCount=2` (hexadecimal; two heaps leave cores to the database; the table above ran with one heap per core, 4, so this value is a recommendation that was not measured). It costs memory (the process holds more) and gains a tick that does not
+stall on the collector. Without a busy market the choice makes no difference: a world of players and monsters allocates almost nothing and the collector
+runs once a minute. Do not raise the size of the youngest generation (`GCgen0size`) or the memory pressure setting: both were worse.

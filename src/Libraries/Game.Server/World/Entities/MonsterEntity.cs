@@ -105,7 +105,11 @@ public sealed class MonsterEntity : Entity
 
     internal int? HelpPercent { get; set; }
 
-    /// <summary>A metin stone called it (a boss's call in a copy is a stone's too); a wave of a dungeon is <see cref="NoLoot"/></summary>
+    /// <summary>
+    /// A metin stone called it, or a dungeon put it by a clock or a call (a wave, the help of a boss): anyone could make it happen at will. What a
+    /// phase puts when it begins (<c>spawn</c>), the boss that ends it included, is not called: a phase with waves ends by kills only, so no boss
+    /// ends a phase by coming in a wave, and the kill of the boss of a phase stays one a quest counts
+    /// </summary>
     internal bool Called { get; set; }
 
     /// <summary>Called by a stone, a boss or a wave, or gives no loot: a kill of it is not one that a quest counts for a reward (anyone can make it happen at will)</summary>
@@ -567,9 +571,11 @@ public sealed class MonsterEntity : Entity
             drops.AddRange(_dropProvider.CalculateMetinDropItems(this, delta, range));
         }
 
+        // the quests of the owner (QM-05)
+        if (owner.RollQuestDrops(this) is { } questDrops) drops.AddRange(questDrops);
+
         // todo:
         // - horse riding skill drops
-        // - quest item drops
         // - event item drops
 
         // Finally, drop the items

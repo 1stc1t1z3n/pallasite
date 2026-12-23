@@ -20,6 +20,33 @@ namespace E2E;
 
 public sealed class ItemTests(TestServer server) : IClassFixture<TestServer>
 {
+    /// <summary>The flags of an item count when it is dropped: what is marked not to be dropped, or not to be given away, stays in the bag, and the player is told; an ordinary item still falls</summary>
+    [Theory]
+    [InlineData(TestServer.NoDropItem)]
+    [InlineData(TestServer.NoGiveItem)]
+    public async Task AFlaggedItem_IsNotDropped_AndAnOrdinaryOneIsAsync(uint flagged)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("largador" + flagged, "Largador" + flagged, ct);
+        await using var _b = bot;
+        var player = server.Player("Largador" + flagged);
+        await server.GiveItemAsync(player, flagged);
+        var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == flagged, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.SendAsync(new ItemDrop { Window = slot.Window, Position = slot.Position, Count = 1 }, ct);
+
+        await bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Este item não pode ser largado", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        player.GetItem(slot.Window, slot.Position).Should().NotBeNull("it stays where it was");
+        bot.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().NotContain(g => g.ItemId == flagged);
+
+        // an ordinary item next to it still falls
+        // (a potion, not a sword: other tests of this class wait for the sword on the ground)
+        await server.GiveItemAsync(player, TestServer.RedPotion);
+        var potion = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.RedPotion, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ItemDrop { Window = potion.Window, Position = potion.Position, Count = potion.Count }, ct);
+        await bot.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.RedPotion, HeadlessClient.DefaultTimeout, ct);
+    }
+
     /// <summary>
     /// Drop the whole stack and pick it up again: the item is back in the inventory and its row is in the
     /// database with the right owner (SEC-52, fixed by S1-12).
