@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -726,12 +726,16 @@ public sealed class TestServer : IAsyncLifetime
     /// Waits for a server-side condition that no packet announces (a logout being saved, a tick being applied),
     /// checking it every 20 ms.
     /// </summary>
-    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string what,
+    public static Task WaitUntilAsync(Func<Task<bool>> condition, string what, CancellationToken cancellationToken) =>
+        WaitUntilAsync(condition, what, ConditionTimeout, cancellationToken);
+
+    /// <summary>The same, for a condition that takes longer by design (a countdown of the server's clock)</summary>
+    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string what, TimeSpan timeout,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(condition);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(ConditionTimeout);
+        cts.CancelAfter(timeout);
         try
         {
             while (!await condition())
@@ -741,7 +745,7 @@ public sealed class TestServer : IAsyncLifetime
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"Not true within {ConditionTimeout.TotalSeconds:0} s: {what}");
+            throw new TimeoutException($"Not true within {timeout.TotalSeconds:0} s: {what}");
         }
     }
 

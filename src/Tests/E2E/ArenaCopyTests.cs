@@ -51,7 +51,7 @@ public sealed class ArenaCopyTests
         {
             await server.OnTheTickAsync(() => match = registry.Of(idA)!);
             return match.State == MatchState.Round;
-        }, "the first round", ct);
+        }, "the first round", TimeSpan.FromSeconds(30), ct);
 
         // one dies: the round ends, and the next one finds him up, with all his life, at his start point
         await server.OnTheTickAsync(() => pb.Damage(pa, EDamageType.NORMAL, int.MaxValue));
@@ -60,7 +60,7 @@ public sealed class ArenaCopyTests
             var ready = false;
             await server.OnTheTickAsync(() => ready = match.Round == 2 && match.State == MatchState.Countdown && !pb.Dead);
             return ready;
-        }, "the second round, with the dead one up", ct);
+        }, "the second round, with the dead one up", TimeSpan.FromSeconds(40), ct);
         pb.Health.Should().Be(pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP));
         (pb.PositionX, pb.PositionY).Should().Be((409600 + 81_000, 896000 + 80_000));
 
