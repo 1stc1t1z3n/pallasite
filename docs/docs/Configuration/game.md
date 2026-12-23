@@ -238,6 +238,7 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`HealthHours`|`int`|`6`|`false`|`Game:Horse:HealthHours=6`|hours with the horse outside for each point of health lost (3 + level points at the most)|
 |`SpeedPercent`|`int`|`260`|`false`|`Game:Horse:SpeedPercent=260`|the speed in the saddle as a percent of the speed on foot; the movement check allows exactly that while he rides|
 |`ToggleSeconds`|`int`|`2`|`false`|`Game:Horse:ToggleSeconds=2`|seconds between getting on and getting off, in either order|
+|`CallPauseSeconds`|`int`|`3`|`false`|`Game:Horse:CallPauseSeconds=3`|seconds after a call that succeeded before the seal calls again|
 |`MountAfterPvpHitSeconds`|`int`|`0`|`false`|`Game:Horse:MountAfterPvpHitSeconds=0`|seconds after a hit given to or taken from a player in which mounting is refused; 0 allows it at once|
 |`StableBoyVnum`|`uint`|`20349`|`false`|`Game:Horse:StableBoyVnum=20349`|the NPC that hires a horse for a ticket|
 |`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|

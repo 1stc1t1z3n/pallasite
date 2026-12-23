@@ -46,7 +46,7 @@ public partial class PlayerEntity
     /// </summary>
     internal bool CanHurt(IEntity victim)
     {
-        if (victim.Dead || victim == this) return false;
+        if (victim.Dead || victim == this || victim is HorseEntity) return false; // nobody hits a called horse
         if (victim is MonsterEntity { Proto.Type: Pallasite.API.Game.Types.Entities.EEntityType.NPC }) return false;
         if (InSafeZone(this, victim)) return false;
         return victim is not IPlayerEntity other || _pvp.CanAttack(this, other);

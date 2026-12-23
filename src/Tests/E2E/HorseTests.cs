@@ -1,4 +1,7 @@
 using AwesomeAssertions;
+using Pallasite.API;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.Game;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
 using Pallasite.API.Game.Types.Players;
@@ -26,7 +29,7 @@ public class HorseTests
 
         var comes = b.WaitForAsync<CharacterUpdate>(p => p.Vid == vid && p.MountVnum == 20107u, TimeSpan.FromSeconds(15), ct);
         var state = a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state 25", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
-        await a.ChatAsync("/user_horse_ride", ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Horse1")).GetOnHorse(anywhere: true)); // the staff way: no call
         await comes;
         await state;
 
@@ -68,7 +71,7 @@ public class HorseTests
         var (walker, _) = await server.EnterGameAsync("speed2", "Speed2", ct);
         await using var _w = walker;
         await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Speed1")).GiveHorse(25));
-        await rider.ChatAsync("/user_horse_ride", ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Speed1")).GetOnHorse(anywhere: true)); // the staff way: no call
         await rider.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
 
         var riding = (PlayerEntity)server.Player("Speed1");
@@ -88,7 +91,7 @@ public class HorseTests
 
         // after getting off and the grace: the same steps are refused too
         await Task.Delay(2200, ct);
-        await rider.ChatAsync("/user_horse_ride", ct);
+        await rider.ChatAsync("/user_horse_ride", ct); // in the saddle the key gets him off
         await Task.Delay(2500, ct); // the grace of the step under way is over, and the budget is full again
         riding.MountVnum.Should().Be(0u);
         var (ox, oy) = (riding.PositionX, riding.PositionY);
@@ -112,7 +115,7 @@ public class HorseTests
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
 
         await server.OnTheTickAsync(() => player.GiveHorse(10));
-        await bot.ChatAsync("/user_horse_ride", ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Horse5")).GetOnHorse(anywhere: true)); // the staff way: no call
         for (var i = 0; i < 40 && player.MountVnum == 0; i++) await Task.Delay(100, ct);
         player.MountVnum.Should().NotBe(0u);
 
@@ -125,10 +128,155 @@ public class HorseTests
         for (var i = 0; i < 40 && player.MountVnum != 0; i++) await Task.Delay(100, ct);
         await server.OnTheTickAsync(() => player.GiveHorse(11));
         await Task.Delay(2200, ct);
-        await bot.ChatAsync("/user_horse_ride", ct);
+        await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Horse5")).GetOnHorse(anywhere: true)); // the staff way: no call
         for (var i = 0; i < 40 && player.MountVnum == 0; i++) await Task.Delay(100, ct);
         player.MountVnum.Should().NotBe(0u);
 
         (await bot.AttackAsync(dog.Vid, ct)).Damage.Should().BePositive("a war horse");
+    }
+
+    /// <summary>
+    /// Horse piece 6, with a second bot watching: the call refused by the dice, the call that succeeds, the horse seen, following,
+    /// mounted within 3 m and not from afar, and gone at logout
+    /// </summary>
+    [Fact]
+    public async Task TheCalledHorse_IsSeen_Follows_IsMountedNear_AndGoesHomeAtLogoutAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (owner, _) = await server.EnterGameAsync("caller1", "Caller1", ct);
+        var (watcher, _) = await server.EnterGameAsync("watcher2", "Watcher2", ct);
+        await using var _w = watcher;
+        var p = (PlayerEntity)server.Player("Caller1");
+        var seal = await server.GiveItemAsync(p, TestServer.HorseSeal);
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(5);
+            p.Mana = 500;
+            p.RollInclusive = (_, _) => 50; // the dice say no
+        });
+
+        await owner.SendAsync(new ItemUse { Window = seal.Window, Position = (ushort)seal.Position }, ct);
+        await owner.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.DidNotCome.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        p.CalledHorse.Should().BeNull();
+        p.Mana.Should().Be(400, "the SP is gone though it did not come");
+
+        var seen = watcher.WaitForAsync<SpawnCharacter>(s => s.CharacterType == EEntityType.HORSE, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => p.RollInclusive = (_, _) => 1);
+        await owner.SendAsync(new ItemUse { Window = seal.Window, Position = (ushort)seal.Position }, ct);
+        var horse = await seen;
+        p.Mana.Should().Be(300);
+        p.CalledHorse!.Vid.Should().Be(horse.Vid);
+
+        // from afar the key does not mount it (asked on the same tick that carries him off)
+        Text? answer = null;
+        await server.OnTheTickAsync(() =>
+        {
+            p.PositionX += 1000;
+            answer = p.GetOnHorse();
+        });
+        answer.Should().Be(Texts.Horse.TooFar);
+
+        // it follows: a step toward him is seen
+        await watcher.WaitForAsync<CharacterMoveOut>(m => m.Vid == horse.Vid, TimeSpan.FromSeconds(15), ct);
+        for (var i = 0; i < 80 && Math.Abs(p.CalledHorse!.PositionX - p.PositionX) > 250; i++) await Task.Delay(100, ct);
+        Math.Abs(p.CalledHorse!.PositionX - p.PositionX).Should().BeLessThan(300);
+
+        // within 3 m the key mounts: the others see the number come and the horse itself go
+        var rides = watcher.WaitForAsync<CharacterUpdate>(u => u.Vid == p.Vid && u.MountVnum == 20101u, HeadlessClient.DefaultTimeout, ct);
+        var gone = watcher.WaitForAsync<RemoveCharacter>(r => r.Vid == horse.Vid, HeadlessClient.DefaultTimeout, ct);
+        await owner.ChatAsync("/user_horse_ride", ct);
+        await rides;
+        await gone;
+
+        // on foot, called again, and gone when he leaves the game
+        await Task.Delay(2200, ct);
+        await owner.ChatAsync("/user_horse_ride", ct);
+        for (var i = 0; i < 40 && p.MountVnum != 0; i++) await Task.Delay(100, ct);
+        await server.OnTheTickAsync(() => p.Mana = 500);
+        var again = watcher.WaitForAsync<SpawnCharacter>(s => s.CharacterType == EEntityType.HORSE, HeadlessClient.DefaultTimeout, ct);
+        await owner.SendAsync(new ItemUse { Window = seal.Window, Position = (ushort)seal.Position }, ct);
+        var second = await again;
+        var leaves = watcher.WaitForAsync<RemoveCharacter>(r => r.Vid == second.Vid, HeadlessClient.DefaultTimeout, ct);
+        await owner.DisposeAsync();
+        await leaves;
+    }
+
+    /// <summary>
+    /// A horse put beside its owner far away (30 m or more) leaves the view of those who saw the old place, comes into the view of those who
+    /// see the new one, and is removed and shown again to one who sees both
+    /// </summary>
+    [Fact]
+    public async Task AHorsePutBesideItsOwnerFarAway_IsHiddenAtTheOldPlace_ShownAtTheNew_AndRefreshedForBothAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (owner, _) = await server.EnterGameAsync("jumper1", "Jumper1", ct);
+        await using var _o = owner;
+        var (old, _) = await server.EnterGameAsync("viewold", "ViewOld", ct);
+        await using var _a = old;
+        var (both, _) = await server.EnterGameAsync("viewboth", "ViewBoth", ct);
+        await using var _b = both;
+        var (fresh, _) = await server.EnterGameAsync("viewnew", "ViewNew", ct);
+        await using var _c = fresh;
+        var p = (PlayerEntity)server.Player("Jumper1");
+        var (wBoth, wNew) = ((PlayerEntity)server.Player("ViewBoth"), (PlayerEntity)server.Player("ViewNew"));
+        var (sx, sy) = (p.PositionX, p.PositionY);
+        var map = p.Map!;
+        var d = map.IsPositionInside(sx + 20000, sy) ? 1 : -1;
+
+        var called = old.WaitForAsync<SpawnCharacter>(s => s.CharacterType == EEntityType.HORSE, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(5);
+            p.Mana = 500;
+            p.RollInclusive = (_, _) => 1;
+            p.CallHorse(out _).Should().BeNull();
+        });
+        var horse = await called;
+        await both.WaitForAsync<SpawnCharacter>(s => s.Vid == horse.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        // the two other watchers go where they see: both places, or only the new one
+        await server.OnTheTickAsync(() =>
+        {
+            wBoth.Move(sx + d * 7000, sy);
+            wNew.Move(sx + d * 18000, sy);
+        });
+        await Task.Delay(500, ct);
+
+        var gone = old.WaitForAsync<RemoveCharacter>(r => r.Vid == horse.Vid, HeadlessClient.DefaultTimeout, ct);
+        var again = both.WaitForAsync<SpawnCharacter>(s => s.Vid == horse.Vid && Math.Abs(s.PositionX - (sx + d * 15000)) < 400, HeadlessClient.DefaultTimeout, ct);
+        var arrives = fresh.WaitForAsync<SpawnCharacter>(s => s.Vid == horse.Vid && Math.Abs(s.PositionX - (sx + d * 15000)) < 400, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() => p.Move(sx + d * 15000, sy));
+        await gone;
+        (await again).Vid.Should().Be(horse.Vid);
+        var shown = await arrives;
+        Math.Abs(shown.PositionX - (sx + d * 15000)).Should().BeLessThan(400, $"beside its owner at the new place (start {sx},{sy} direction {d}, owner {p.PositionX},{p.PositionY}, horse {p.CalledHorse?.PositionX}, new bot {wNew.PositionX}, both {wBoth.PositionX}, shown {shown.PositionX},{shown.PositionY})");
+    }
+
+    /// <summary>A horse called and sent away before the map's next update never stays on the map without an owner</summary>
+    [Fact]
+    public async Task AHorseCalledAndSentAwayInOneTick_NeverEntersTheMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("flick1", "Flick1", ct);
+        await using var _b = bot;
+        var p = (PlayerEntity)server.Player("Flick1");
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(5);
+            p.Mana = 500;
+            p.RollInclusive = (_, _) => 1;
+            p.CallHorse(out _).Should().BeNull();
+            p.DismissHorse();
+        });
+        await Task.Delay(500, ct);
+        var left = false;
+        await server.OnTheTickAsync(() => left = p.Map!.Entities.OfType<HorseEntity>().Any());
+        left.Should().BeFalse();
     }
 }

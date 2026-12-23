@@ -118,7 +118,7 @@ public abstract partial class Entity : IEntity
     public int StartPositionX { get; private set; }
     public int TargetPositionY { get; private set; }
     public int StartPositionY { get; private set; }
-    public uint MovementDuration { get; private set; }
+    public uint MovementDuration { get; protected set; }
     /// <summary>Limited as the original limits the points (<see cref="LimitPoint"/>): what the packets, the movement and
     /// the attack interval read</summary>
     public byte MovementSpeed { get; set; }
