@@ -177,6 +177,21 @@ public class PvpManagerTests
     }
 
     [Fact]
+    public void ANewFightOverARevenge_LeavesNothingOfTheOldRecord()
+    {
+        var (first, second) = AFinishedDuel();
+        _pvp.Request(first, second);
+        _pvp.Request(second, first); // accepted: they fight again
+        _pvp.Died(first, second);
+        _pvp.Refuse(first, second); // the new revenge is turned down
+        Wait(PvpManager.AskerWait);
+
+        _pvp.Request(second, first);
+
+        _pvp.CanAttack(second, first).Should().BeFalse("a challenge waits for its answer, whatever was fought before");
+    }
+
+    [Fact]
     public void TheWinner_CannotTakeBackTheRevengeThatWaitsForTheLoser()
     {
         var (winner, loser) = AFinishedDuel();

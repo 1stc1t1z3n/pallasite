@@ -52,7 +52,7 @@ public sealed class PvpManager
         public bool LowAgrees;
         public bool Revenge;
 
-        /// <summary>The record of a fight that waits for revenge, which this challenge of the winner replaced: it comes back if the challenge ends unanswered</summary>
+        /// <summary>The record of a fight that waits for revenge, which this challenge of the winner replaced: it comes back if the challenge ends without a fight</summary>
         public Duel? Replaced;
         public long LastFight;
 
@@ -68,6 +68,7 @@ public sealed class PvpManager
         {
             if (pid == High) HighAgrees = true;
             else LowAgrees = true;
+            if (IsFight) Replaced = null; // a new fight: the older record is over for good
         }
     }
 
@@ -621,7 +622,6 @@ public sealed class PvpManager
         lock (_lock) return _duels.TryGetValue(Key(pidA, pidB), out var duel) && duel.IsFight;
     }
 
-    /// <summary>A challenge nobody answered lapses; a duel being fought, or waiting for revenge, is the other expiry's</summary>
     /// <summary>
     /// A waiting challenge ends (lapsed, refused or taken back), under the lock. When it was the winner's new challenge over a revenge that still has time,
     /// that revenge comes back (the winner cannot take it away by asking and letting it lapse); the record it returns, or null
@@ -647,6 +647,7 @@ public sealed class PvpManager
         _events.EnqueueEvent(() => Expire(restored), Expiry - _time.GetElapsedTime(restored.LastFight));
     }
 
+    /// <summary>A challenge nobody answered lapses; a duel being fought, or waiting for revenge, is the other expiry's</summary>
     private TimeSpan ExpireChallenge(Duel duel)
     {
         Duel? restored;
