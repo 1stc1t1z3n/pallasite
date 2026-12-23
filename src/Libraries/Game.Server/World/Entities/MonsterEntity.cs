@@ -157,7 +157,8 @@ public sealed class MonsterEntity : Entity
         if (Proto.Type == (byte)EEntityType.MONSTER)
         {
             // it's a monster
-            _behaviour = new SimpleBehaviour(monsterManager, Random);
+            _behaviour = new SimpleBehaviour(monsterManager, Random,
+                serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.Battle.Aggro);
         }
         else if (Proto.Type == EEntityType.NPC)
         {
@@ -419,16 +420,18 @@ public sealed class MonsterEntity : Entity
 
         if (damage >= 0)
         {
-            Behaviour?.TookDamage(attacker, (uint)damage);
-            Group?.TriggerAll(attacker, this);
+            Behaviour?.TookDamage(attacker, damageType, (uint)damage);
+            Group?.TriggerAll(attacker, this, damageType, (uint)damage);
         }
 
         return damage;
     }
 
-    public void Trigger(IEntity attacker)
+    /// <summary>Another of its group was hit: its share of the weight, which it does not pass on</summary>
+    public void Trigger(IEntity attacker, EDamageType damageType, uint damage, bool leaderHit)
     {
-        Behaviour?.TookDamage(attacker, 0);
+        if (Behaviour is SimpleBehaviour simple) simple.TookShare(attacker, damageType, damage, leaderHit);
+        else Behaviour?.TookDamage(attacker, 0);
     }
 
     public override void AddPoint(EPoint point, int value)

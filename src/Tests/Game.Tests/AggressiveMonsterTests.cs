@@ -142,7 +142,8 @@ public class AggressiveMonsterTests
 
     /// <summary>
     /// It saw the first player (no hit from him yet) and the second hits it: the hit threw (no damage of its target to
-    /// compare with), which skipped its group and the change of target. The one who hurt it is its target now
+    /// compare with), which skipped its group and the change of target. The one who hurt it takes it once the 3 s
+    /// after it saw the first are over
     /// </summary>
     [Fact]
     public void ItSawOne_AndAnotherHitsIt_TheHitterIsTheTarget()
@@ -158,6 +159,8 @@ public class AggressiveMonsterTests
         var hit = () => mob.Damage(hitter, EDamageType.NORMAL, 100);
 
         hit.Should().NotThrow();
+        mob.Target.Should().Be(seen, "held for 3 s after it saw him");
+        Run(world, 4100);
         mob.Target.Should().Be(hitter);
     }
 
@@ -179,6 +182,8 @@ public class AggressiveMonsterTests
         var hit = () => mob.Damage(hitter, EDamageType.NORMAL, 100);
 
         hit.Should().NotThrow();
+        mob.Target.Should().Be(given, "held for 3 s after it was given");
+        Run(world, 4100);
         mob.Target.Should().Be(hitter);
     }
 
