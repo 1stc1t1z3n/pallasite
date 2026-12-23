@@ -246,10 +246,32 @@ public class ArenaQueueTests
         _people.Add(4);
         q.Enter(4, 1, 1000).Should().BeNull();
         q.Tick();
+        var two = _people.Online[2];
+        _people.Online.Remove(2); // as the world does: the player is gone before PlayerLeft is raised
         q.Gone(2); // logout with the call open
+        _people.Online[2] = two; // he logs in again: the same account
         q.Enter(2, 1, 1000)!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
         q.Waiting.Should().Be(1, "the call went with the entry: he is not in the queue and in a call at once");
         q.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public void ACallThatExpiresOnSomebodyOffline_StillMakesTheAccountWait()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+        _queue.Answer(1, true);
+        var two = _people.Online[2];
+        _people.Online.Remove(2); // his connection dropped without PlayerLeft reaching the queue
+        _time.Advance(TimeSpan.FromSeconds(20));
+        _queue.Tick();
+        _people.Online[2] = two;
+
+        _queue.Waiting.Should().Be(1);
+        EnterAt(2, 1, 1000, _time.GetUtcNow())!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
     }
 
     [Fact]
