@@ -357,9 +357,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The warp, from leaving the world until the Warp is sent or given up. Never fails</summary>
     internal Task? Warping { get; private set; }
 
-    /// <summary>The last packet handler of this player run on the tick (GameConnection.OnReceiveAsync)</summary>
-    internal Task? Handling { get; set; }
-
     /// <summary>
     /// The logout save committed the player. The quick slots are apart: when only they fail, the way out goes on
     /// </summary>
@@ -1220,9 +1217,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         await Task.Yield(); // lets the caller end: it can be the handler waited for below
         // What a handler of this player began is saved with it. No other starts: GameConnection drops the packets.
         // A packet handler; a quest it started is not waited for
-#pragma warning disable VSTHRD003 // never throws here; its connection logs it
-        if (Handling is { } handling) await Task.WhenAny(handling);
-#pragma warning restore VSTHRD003
+        await WaitForHandlersAsync();
         Warping = LeaveAndWarpAsync(packet);
     }
 
@@ -3114,37 +3109,114 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    // The handlers that run, by packet name, under the lock; the TaskCompletionSource is made only when somebody waits (no allocation for each packet)
+    private readonly object _handlersLock = new();
+    private readonly List<string> _running = [];
+    private TaskCompletionSource? _handlersIdle;
+
+    /// <summary>How long a handler may run after its player left before one warning names its packet (a test shortens it)</summary>
+    internal TimeSpan HandlerWarnAfter { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>How long a warp waits for the handlers that still run before one line in the log names them (it goes on waiting; a test shortens it)</summary>
+    internal TimeSpan HandlerWarpWait { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Lines the warp wrote about handlers that kept it waiting (read by tests)</summary>
+    internal int SlowHandlerWarnings { get; private set; }
+
+    private string RunningNames()
+    {
+        lock (_handlersLock) return string.Join(", ", _running);
+    }
+
+    /// <summary>
+    /// Counts a packet handler of this player that was just started (<paramref name="packet"/> names it in the logs) and ends the count when
+    /// <paramref name="handling"/> ends. Call it on the same turn that started the handler. The scope of the player is not disposed while one runs:
+    /// the last one to end disposes it if the player was disposed meanwhile (as the save does), so a handler in the middle of founding a guild or
+    /// reading the storage never meets a disposed context. Work that a handler starts without awaiting it is not counted: it must be awaited or take a
+    /// scope of its own (the guild and storage handlers were looked through once: none starts such work on the services of the player).
+    /// </summary>
+    internal async Task RunHandlerAsync(string packet, Task handling)
+    {
+        lock (_handlersLock) _running.Add(packet);
+        try
+        {
+#pragma warning disable VSTHRD003 // a handler started by the caller on this turn
+            await handling;
+#pragma warning restore VSTHRD003
+        }
+        finally
+        {
+            TaskCompletionSource? idle = null;
+            lock (_handlersLock)
+            {
+                _running.Remove(packet);
+                if (_running.Count == 0)
+                {
+                    idle = _handlersIdle;
+                    _handlersIdle = null;
+                }
+            }
+
+            idle?.TrySetResult();
+            Thread.MemoryBarrier(); // store-load, as in Dispose: the count is visible before the flag is read
+            if (_disposeRequested) TryDisposeScope();
+        }
+    }
+
+    /// <summary>
+    /// Ends when no handler of this player runs (all of them, not only the last one). After <see cref="HandlerWarpWait"/> one line in the log names
+    /// the packets, and it goes on waiting: nothing of the old side may be written after the hand-over. Never blocks a thread: the warp is in the tick.
+    /// </summary>
+    internal async Task WaitForHandlersAsync()
+    {
+        Task idle;
+        lock (_handlersLock)
+        {
+            if (_running.Count == 0) return;
+            idle = (_handlersIdle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+        }
+
+#pragma warning disable VSTHRD003 // completed by the handlers of this player, never by a task that waits for this one
+        try
+        {
+            await idle.WaitAsync(HandlerWarpWait);
+        }
+        catch (TimeoutException)
+        {
+            SlowHandlerWarnings++;
+            _logger.LogWarning("The warp of {Name} still waits for handlers: {Packets}", Name, RunningNames());
+            await idle;
+        }
+#pragma warning restore VSTHRD003
+    }
+
+    /// <summary>One warning, a while after the player left, naming the packets whose handlers still run (they keep the scope of the player open)</summary>
+    internal async Task<bool> WarnOfLateHandlersAsync()
+    {
+        await Task.Delay(HandlerWarnAfter);
+        var names = RunningNames();
+        if (names.Length == 0) return false;
+        _logger.LogWarning("{Name} left {Seconds:F0} s ago and these handlers still run: {Packets}", Name, HandlerWarnAfter.TotalSeconds, names);
+        return true;
+    }
+
+    private bool HandlersRun
+    {
+        get
+        {
+            lock (_handlersLock) return _running.Count > 0;
+        }
+    }
+
     /// <summary>
     /// Disposes _scope (its DbContext) unless a save holds it; then the save does it when it ends. Never waits:
     /// Dispose runs in the tick (Map.Update), and a second OnCloseAsync can still be saving this player on its
     /// connection thread. Disposing under it closed the SQLite connection with an active statement ("Tick failed",
     /// SQLite Error 5) or failed the save with ObjectDisposedException.
     /// </summary>
-    /// <summary>Packet handlers of this player that are still running (they may read through <see cref="Services"/>)</summary>
-    private int _handlers;
-
-    /// <summary>
-    /// Runs a packet handler of this player. The scope of the player is not disposed while one runs: the last one to end disposes it if the player
-    /// was disposed meanwhile (as the save does), so a handler in the middle of founding a guild or reading the storage never meets a disposed context.
-    /// </summary>
-    internal async Task RunHandlerAsync(Func<Task> handler)
-    {
-        Interlocked.Increment(ref _handlers);
-        try
-        {
-            await handler();
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _handlers);
-            Thread.MemoryBarrier(); // store-load, as in Dispose: the count is visible before the flag is read
-            if (_disposeRequested) TryDisposeScope();
-        }
-    }
-
     private void TryDisposeScope()
     {
-        if (Volatile.Read(ref _handlers) > 0 || !_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
+        if (HandlersRun || !_dbLock.Wait(0)) return; // try-acquire, never blocks: the holder sees _disposeRequested on release
         try
         {
             if (Interlocked.Exchange(ref _scopeDisposed, 1) == 0) _scope.Dispose();
@@ -4708,6 +4780,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
             _disposeRequested = true; // before the try, so a save releasing the lock now sees it
             Thread.MemoryBarrier(); // store-load: the flag must be visible before Wait(0) reads the count
+            bool anyRunning;
+            lock (_handlersLock) anyRunning = _running.Count > 0;
+            if (anyRunning) _ = WarnOfLateHandlersAsync();
             TryDisposeScope();
         }
 
