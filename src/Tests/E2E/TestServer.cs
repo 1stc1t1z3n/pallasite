@@ -84,6 +84,8 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Leather shoes, not in the seed either: the movement speed tests give them a bonus</summary>
     public const uint Boots = 15000;
+    /// <summary>A quest item (QM-05): not tradable, sellable, storable or fit for a private shop</summary>
+    public const uint QuestClaw = 30028;
 
     /// <summary>The sash cleaning scroll (USE_DETACHMENT, VALUE0 7), not in the seed either (F2-24)</summary>
     public const uint SashClean = 85009;
@@ -524,6 +526,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData QuestClawProto = new()
+        {
+            Id = QuestClaw, Name = "Wolf Claw", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            AntiFlags = (uint)(Pallasite.API.Game.Types.Monsters.EAntiFlags.GIVE | Pallasite.API.Game.Types.Monsters.EAntiFlags.SELL | Pallasite.API.Game.Types.Monsters.EAntiFlags.SAFEBOX | Pallasite.API.Game.Types.Monsters.EAntiFlags.MYSHOP), Values = [0, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData NewcomerPotionProto = new()
         {
             Id = NewcomerPotion, Name = "Red Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
@@ -573,7 +581,7 @@ public sealed class TestServer : IAsyncLifetime
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
-            NewcomerPotion => NewcomerPotionProto,
+            QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             _ => items.GetItem(id),
         };
 
