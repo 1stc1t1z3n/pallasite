@@ -83,6 +83,7 @@ internal sealed class QuestManager : IQuestManager, ILoadable
                 continue;
             }
 
+            quest.Files = _serviceProvider.GetService<QuestTexts>();
             quest.Init();
             player.Quests[key] = quest;
             if (player is PlayerEntity listener) listener.QuestListens |= quest.Listens;
