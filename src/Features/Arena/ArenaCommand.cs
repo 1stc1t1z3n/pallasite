@@ -5,7 +5,7 @@ using Pallasite.Game.Commands;
 
 namespace Pallasite.Features.Arena;
 
-[Command("arena", "The arena: /arena 1 | 2 | leave | yes | no")]
+[Command("arena", "The arena: /arena 1 | 2 | leave | yes | no | top | me")]
 [CommandNoPermission]
 internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOptions>
 {
@@ -22,7 +22,14 @@ internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOp
                 break;
             case "leave":
                 // in a match: gives it up (it counts as lost); else out of the queue
-                player.SendText(arena.GiveUp(id) ? ArenaTexts.GaveUp : arena.Queue.Leave(id) ? ArenaTexts.Left : ArenaTexts.NotQueued);
+                // in a match: gives it up (it counts as lost, unless the result stands already: then he only leaves); else out of the queue
+                player.SendText(arena.GiveUp(id, out var over) ? (over ? ArenaTexts.GaveUpAfterResult : ArenaTexts.GaveUp) : arena.Queue.Leave(id) ? ArenaTexts.Left : ArenaTexts.NotQueued);
+                break;
+            case "top":
+                await arena.TopAsync(id, context.Arguments.Argument == "2" ? 2 : 1);
+                break;
+            case "me":
+                await arena.MeAsync(id);
                 break;
             case "yes" or "no":
                 if (!arena.Queue.Answer(id, string.Equals(context.Arguments.Action, "yes", StringComparison.OrdinalIgnoreCase))) player.SendText(ArenaTexts.Nobody);
@@ -37,4 +44,6 @@ internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOp
 internal sealed class ArenaCommandOptions
 {
     [Value(0)] public string? Action { get; set; }
+
+    [Value(1)] public string? Argument { get; set; }
 }

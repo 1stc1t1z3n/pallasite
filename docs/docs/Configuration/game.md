@@ -317,7 +317,7 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 
 Section: `Features:arena`
 
-The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`, `/arena top [2]`, `/arena me`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
@@ -334,6 +334,11 @@ The queue for matches of one against one and two against two (see `docs/design/a
 |`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
 |`Windows:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days of the window. Empty: every day|
 |`Windows:N:Start`, `End`|`string`|none|`false`|`"21:00"`, `"23:30"`|The window; it does not cross midnight (write two). No window given: every day 21:00 to 23:30 and Saturday and Sunday 14:00 to 19:00|
+|`Season:Open`|`bool`|`false`|`false`|`true`|The points and rankings. While it is `false` the matches run and nothing is counted (no points, no wins, no waits), and `/arena top` and `/arena me` say so. Open it when the season begins|
+|`Season:MatchesToBeListed`|`int`|`10`|`false`|`10`|Matches in a list before a character is shown in it and has a rank (`0` to `1000`)|
+|`Season:LeaveWaitMinutes`|`int`|`5`|`false`|`5`|Who leaves a match before the first round cannot queue for this long, and as much more for each time on the same evening, up to an hour (`0` to `60`; `0` is no wait)|
+|`Season:DayChangesAtHour`|`int`|`6`|`false`|`6`|The day of the same-opponent limit (100 %, 50 %, then nothing) changes at this hour of `TimeZone`|
+|`Season:Ranks:N:From`, `Pt`, `En`|list|the seven of the design|`false`|`{"From":1000,"Pt":"Soldado","En":"Soldier"}`|The ranks, from the lowest: the first has `From` 0, then going up; 1 to 20. Under `MatchesToBeListed` a character is "Por provar" / "Unproven". Giving the list replaces the default (it does not add to it)|
 
 ## Jobs
 

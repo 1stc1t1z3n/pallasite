@@ -19,6 +19,8 @@ public class ArenaQueueTests
         public Dictionary<uint, Text> Busy { get; } = [];
         public List<(uint Id, Text Text)> Told { get; } = [];
         public List<(uint Id, object[] Args)> Args { get; } = [];
+        public List<(int Number, ArenaMatchInfo Info)> Made { get; } = [];
+        public void MatchStarted(int number, ArenaMatchInfo info) => Made.Add((number, info));
 
         public ArenaPerson? Find(uint id) => Online.TryGetValue(id, out var p) ? p : null;
         public Text? WhyNot(uint id) => Busy.GetValueOrDefault(id);
@@ -508,5 +510,42 @@ public class ArenaQueueTests
         At(later); _queue.Tick();
 
         _people.Told.Count(t => t.Id == 3 && ReferenceEquals(t.Text, ArenaTexts.Called)).Should().Be(1, "2 is closer in points, but 1 and 2 had just met");
+    }
+
+    [Fact]
+    public void AMatchThatStarts_IsToldToTheOneWhoCountsItsResult_WithItsNumberAndWhoWasPaired()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        _matches.Result = new MatchStartResult(true, Number: 7);
+        Enter(1, 1010);
+        Enter(2, 990);
+        _queue.Tick();
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
+
+        var (number, info) = _people.Made.Should().ContainSingle().Subject;
+        number.Should().Be(7);
+        (info.Size, info.NoPoints, info.A.Points, info.B.Points).Should().Be((1, false, 1010, 990));
+        info.A.Ids.Concat(info.B.Ids).Should().BeEquivalentTo(new uint[] { 1, 2 });
+    }
+
+    [Fact]
+    public void WhoLeftBeforeTheFirstRound_CannotQueueForTheWait_AndTheTextSaysWhy_AndTheOtherIsAtTheHead()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        _people.Add(3);
+        Enter(3);
+        var account = _people.Online[1].Account;
+        _queue.WaitFor(account, 1, 5);
+        _queue.Requeue(new ArenaSide([2], [_people.Online[2].Account], 1020, 0));
+
+        _queue.Enter(1, 1, 1000).Should().BeEquivalentTo(new ArenaRefusal(ArenaTexts.LeftEarlyWait, 5));
+        _queue.Waiting.Should().Be(2);
+        _people.Heard(1, ArenaTexts.LeftEarly).Should().BeTrue();
+        _people.Heard(2, ArenaTexts.OpponentLeft).Should().BeTrue();
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _queue.Enter(1, 1, 1000).Should().BeNull("the wait is over");
     }
 }

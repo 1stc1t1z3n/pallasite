@@ -85,7 +85,7 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
             if (player.WarpTo is null) real.RemovePlace(id); // the warp was refused: his place goes, and Leave is for the match to hear
         }
 
-        return new MatchStartResult(true);
+        return new MatchStartResult(true, Number: match.Number);
     }
 
     private int _number;

@@ -46,6 +46,9 @@ public sealed class Match
     // who has come to the copy, and who is out for good (tick thread only)
     internal HashSet<uint> Arrived { get; } = [];
     internal HashSet<uint> Left { get; } = [];
+
+    /// <summary>A round began (the fighters could hit): a match that ends before it moves no points</summary>
+    internal bool Fought { get; set; }
     internal HashSet<uint> Released { get; } = []; // the host freed him (a failing Release is tried again at the close)
     internal long[] RoundMax { get; } = new long[4]; // the maximum life of each member when the round began, [team * 2 + index]: who leaves keeps his
     internal TimeSpan Created, StateSince;

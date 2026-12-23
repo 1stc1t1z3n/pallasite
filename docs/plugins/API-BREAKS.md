@@ -560,3 +560,7 @@ Not breaking: `IGuildSync` has a new member `AnnounceExpelledAsync(guildId, play
 ## The skills of the monsters
 
 Not breaking: `ISkillManager.GetMonsterSkill(int number)` and `IAnimationManager.GetSpecialBlow(uint monsterId, int slot)` are new members with a default body (null), so a class that implements the interfaces keeps compiling. `SkillData` gained `Number` (the row's number: the same as `Id` for the players' skills, above 255 for the monsters', whose `Id` stays `ESkill.UNKNOWN`). A row of `skilltable.txt` with a number above 255 was refused with a warning before; it now loads and `GetSkill` does not return it.
+
+## Points of the arena (AR-07)
+
+Breaking only for a plugin compiled against the old contract (the constructors have one more optional parameter; the source compiles as it is): `MatchEnded` has a new last parameter `Fought` (default `true`: false when the match ended before the first round began), and `MatchStartResult` has a new last parameter `Number` (default 0: the number of the match that started, the one `MatchEnded` carries). A plugin that only reads them is not affected: recompile it.
