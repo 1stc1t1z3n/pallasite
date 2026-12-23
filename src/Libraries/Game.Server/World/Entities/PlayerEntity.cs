@@ -2157,9 +2157,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    /// <summary>A new cast starts with no fly target</summary>
+    /// <summary>
+    /// A new cast starts with no fly target left by the last one. A target named since (the client names it just before the use of the skill, and the
+    /// extra ones with it) is the new cast's and stays
+    /// </summary>
     internal void ForgetFlyTarget()
     {
+        if (!_flyTargetKept && _flyTarget != 0) return;
         _flyTarget = 0;
         _flyTargetKept = false;
         _addedFlyTargets.Clear();
