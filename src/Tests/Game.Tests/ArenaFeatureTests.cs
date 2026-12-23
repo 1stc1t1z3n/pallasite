@@ -99,6 +99,7 @@ public class ArenaFeatureTests
     [Fact]
     public async Task OneReadAtATime_ForAListThatExpired_AndTheOthersWaitForItAsync()
     {
+        SynchronizationContext.SetSynchronizationContext(null); // the arena runs on the tick alone: here the two that wait go on one after the other, not at once
         Online(1, 2, 3);
         var read = new TaskCompletionSource<IReadOnlyList<ScoreLine>>();
         _scores.TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>()).Returns(read.Task);
