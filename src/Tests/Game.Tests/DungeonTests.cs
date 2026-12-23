@@ -102,7 +102,7 @@ public sealed class DungeonTests : IDisposable
     [InlineData("\"minPlayers\": 1, \"maxPlayers\": 4", "\"minPlayers\": 1, \"maxPlayers\": 9", "minPlayers")]
     [InlineData("\"npc\": 9000", "\"npc\": 0", "guard")]
     [InlineData("\"x\": 500, \"y\": 500", "\"x\": -1, \"y\": 500", "coordinate")]
-    [InlineData("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 600, \"phases\": []", "phases")]
+    [InlineData("\"timeLimitSeconds\": 600", "\"timeLimitSeconds\": 600, \"phases\": [{ \"at\": { \"x\": 1, \"y\": 1 } }]", "phases")]
     [InlineData("\"exit\": { \"map\": \"test_map\", \"x\": 600, \"y\": 600 },", "", "exit")]
     [InlineData("{ \"id\"", "{ \"id\" ?", "line")]
     public void AFileThatIsWrong_StopsTheStart_WithTheFileAndTheReason(string find, string replace, string why)

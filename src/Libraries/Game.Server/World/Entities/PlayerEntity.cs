@@ -336,6 +336,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal IMap? SpawnedOn { get; set; }
 
     private readonly RestartRule _standardRestart;
+    internal RestartRule StandardRestart => _standardRestart;
     private TimeSpan _diedAt; // on HitClock
 
     /// <summary>How this player may restart from its last death: set at the death, by its copy or the war that killed it. On the tick</summary>
@@ -1847,6 +1848,29 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AttackSpeed = LimitPoint(_attackSpeedPoint, PLAYER_ATTACK_SPEED_LIMIT);
     }
 
+    /// <summary>What a player must not keep open when something moves or ends him: the dialog, the sash, the storage, the trade, the shops</summary>
+    private void CloseWindows(TradeEnd trade, Shops.ShopEndReason shop)
+    {
+        CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
+        Shop?.Close(this); // the window of an NPC's shop
+        SashWindow.Close(this);
+        Storage.Close(this);
+        CancelTrade(trade);
+        OwnShop?.Close(shop);
+        Visiting?.Leave(this);
+    }
+
+    /// <summary>
+    /// The server puts the player on another floor of the same copy: what is open closes, as a death closes it, and the player is shown again,
+    /// to itself and to the others, or the client keeps the old place and counts its first step from there
+    /// </summary>
+    internal void PutOnFloor(int x, int y)
+    {
+        CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
+        Move(x, y);
+        ShowAgain();
+    }
+
     public override void Die()
     {
         if (Dead)
@@ -1855,12 +1879,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
-        CurrentQuest?.Cancel(); // a dead player does not go on with a dialog
-        SashWindow.Close(this);
-        Storage.Close(this);
-        CancelTrade(TradeEnd.Died);
-        OwnShop?.Close(Shops.ShopEndReason.Died);
-        Visiting?.Leave(this);
+        if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
+        if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
+        CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
@@ -1954,6 +1975,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
+        if (!town && Restart.Here is { } stand) Move(stand.X, stand.Y); // where its place says (the start of a floor), else where it died
+        Revive(town);
+    }
+
+    /// <summary>
+    /// Stands the dead player up with the life of a restart, with no check: the callers decide (<see cref="Respawn"/> after the rules and the
+    /// waits, the server's own code, as a dungeon's new floor, without them). Closes the shops and the restart window and shows the entity
+    /// again. Moves nobody when <paramref name="town"/> is false; affects and skill waits are left as they are.
+    /// </summary>
+    internal void Revive(bool town)
+    {
+        if (!Dead) return;
+        if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
         Dead = false;
@@ -1964,7 +1998,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             LeaveCopy(); // the town of a copy is its exit
         }
-        else if ((town ? Restart.Town ?? TownPoint() : Restart.Here) is { } point)
+        else if (town && (Restart.Town ?? TownPoint()) is { } point)
         {
             Move(point.X, point.Y);
         }
@@ -2966,8 +3000,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// of what the level needs (BAL-04): the cut is last, so no feature goes over it
     /// </summary>
     internal int ScaleAndCapExperience(int exp, IEntity monster) =>
-        PartyExperience.Cap((int)Math.Min(int.MaxValue, FeatureEvents.Experience.Apply(ScaleExperience(exp), new(this, monster))),
+        PartyExperience.Cap((int)Math.Min(int.MaxValue, FeatureEvents.Experience.Apply(ScaleExperience(CopyPercent(exp, monster)), new(this, monster))),
             _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)));
+
+    /// <summary>A copy of a dungeon gives a percent of the experience (the cap of the level comes after it)</summary>
+    private static int CopyPercent(int exp, IEntity monster) =>
+        monster is MonsterEntity mob && monster.Map is Map { Rules: { } rules } && rules.ExperiencePercentOf(mob) is var percent && percent != 100 ? (int)Math.Min(int.MaxValue, (long)exp * percent / 100) : exp;
 
     internal ILogger PlayerLogger => _logger;
 

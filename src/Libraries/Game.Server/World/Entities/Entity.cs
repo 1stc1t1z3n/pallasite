@@ -847,6 +847,7 @@ public abstract partial class Entity : IEntity
         var before = Health;
         Health = Math.Max(0, before - damage);
         (attacker as MonsterEntity)?.NoteFight();
+        if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
         if (damage > 0) OnHurt();
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);

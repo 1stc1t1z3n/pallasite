@@ -1,0 +1,278 @@
+using Pallasite.API;
+using Pallasite.API.Core.Timekeeping;
+using Pallasite.Game.World;
+using Pallasite.Game.World.Entities;
+
+namespace Pallasite.Game.Dungeons;
+
+/// <summary>
+/// One copy of a dungeon while it lives: its phases, its deaths, the percent of experience and the monsters that give no drops. The map only
+/// <b>notes</b> what happens (<see cref="ICopyRules"/>: a kill, a death); <see cref="Step"/> acts on it once at the end of the tick, and looks at the
+/// phases <b>before</b> the clock, so the last kill and the end of time in one tick are a win. Everything runs on the tick.
+/// </summary>
+internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp start, Guid account, World.World world, Random dice, TimeSpan wonTime) : ICopyRules, IHealthWatch
+{
+    /// <summary>The copy waits this long for everybody to come in before the first phase begins</summary>
+    internal static readonly TimeSpan GatherTime = TimeSpan.FromSeconds(60);
+
+    public enum Stage { Gathering, Fighting, Resting, Won }
+
+    private readonly HashSet<MonsterEntity> _alive = [];
+    private readonly HashSet<MonsterEntity> _first = [];
+    private readonly Dictionary<uint, int> _deaths = new();
+    private readonly HashSet<(MonsterEntity, int)> _called = [];
+    private readonly List<(MonsterEntity, PhaseThreshold)> _calls = [];
+    private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
+    private readonly Dictionary<uint, int> _byVnum = new(); // the monsters alive of each vnum: a phase that ends with a boss asks it every tick
+    private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
+    private int _waveSize; // what a wave puts, groups counted: worked out when the phase begins
+    private ServerTimestamp _since = start;
+    private ServerTimestamp _lastWave = start;
+    private int _kills;
+    private int _target;
+    private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
+
+    public Guid Account { get; } = account;
+    public Map Copy { get; } = copy;
+    public DungeonFile File { get; } = file;
+    public ServerTimestamp Start { get; } = start;
+    public bool Warned { get; set; }
+    public Stage Now { get; private set; } = Stage.Gathering;
+
+    /// <summary>The phase that is on, or the last one that was; -1 before the first</summary>
+    public int Phase { get; private set; } = -1;
+
+    public int Alive => _alive.Count;
+
+    internal IEnumerable<MonsterEntity> AliveMonsters => _alive;
+
+    public int Kills => _kills;
+
+    public int DeathsOf(uint character) => _deaths.GetValueOrDefault(character);
+
+    public int ExperiencePercentOf(MonsterEntity monster) => monster.HelpPercent ?? File.ExperiencePercent; // a mark on the monster: Die takes it out of the run's sets before the experience is given
+
+    public bool NoDrops(MonsterEntity monster) => _noDrops.Contains(monster.Proto.Id) || monster.NoLoot;
+
+    public void MonsterDied(MonsterEntity monster)
+    {
+        if (!_alive.Remove(monster)) return;
+        _first.Remove(monster);
+        Untrack(monster);
+        _kills++;
+    }
+
+    /// <summary>
+    /// A death is counted and the place decides how the dead restart (<see cref="Place.Restart"/>, read right after by <c>Die</c>): the
+    /// server's waits, on the start of the floor, and "here" refused when no death is left
+    /// </summary>
+    public void PlayerDied(PlayerEntity player)
+    {
+        _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
+        var outOfDeaths = OutOfDeaths(player.Player.Id);
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = _floor };
+        if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
+    }
+
+    private bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
+
+    public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
+
+    /// <summary>
+    /// Once a tick, after the maps. Returns true when the clock ended the copy. The phases go first: a win and the end of time in the
+    /// same tick is a win.
+    /// </summary>
+    public bool Step(TickContext ctx)
+    {
+        Call();
+        StepPhases(ctx);
+        if (Now == Stage.Won) return ctx.ElapsedSince(_since) >= wonTime && End();
+        var left = TimeSpan.FromSeconds(File.TimeLimitSeconds) - ctx.ElapsedSince(Start);
+        if (left <= TimeSpan.Zero) return End(); // the world sends everybody to the exit, then empties it
+        if (!Warned && left <= TimeSpan.FromSeconds(Math.Min(DungeonFile.WarnSeconds, File.TimeLimitSeconds / 2)))
+        {
+            Warned = true;
+            Tell(Texts.Dungeons.ClosesIn, (int)Math.Ceiling(left.TotalSeconds));
+        }
+
+        return false;
+    }
+
+    private bool End()
+    {
+        Copy.Closing = true;
+        return true;
+    }
+
+    private void StepPhases(TickContext ctx)
+    {
+        var phases = File.PhaseList;
+        if (phases.Count == 0 || Now == Stage.Won) return;
+        switch (Now)
+        {
+            case Stage.Gathering:
+                // everybody who has a place is in, or the time to wait is over
+                if ((Copy.PlaceCount > 0 && Copy.PlayerCount >= Copy.PlaceCount) || ctx.ElapsedSince(Start) >= GatherTime) Begin(0, ctx);
+                break;
+            case Stage.Resting:
+                if (ctx.ElapsedSince(_since) >= TimeSpan.FromSeconds(phases[Phase].RestSeconds)) Begin(Phase + 1, ctx);
+                break;
+            case Stage.Fighting:
+                var phase = phases[Phase];
+                if (Finished(phase.Until))
+                {
+                    Finish(ctx);
+                }
+                else if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
+                {
+                    if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
+                    {
+                        _lastWave = ctx.Timestamp;
+                        Put(waves.Spawn!, first: false);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>The monsters a spawn puts: its count, times the leader and the members when it is a group</summary>
+    internal static int SizeOf(World.World world, PhaseSpawn s) =>
+        s.Count * (s.Group == 0 ? 1 : 1 + (world.GetGroup(s.Group) is { } group ? group.Members.Length : 0));
+
+    private bool Finished(PhaseEnd until) => until.Kind switch
+    {
+        PhaseEnd.EndKind.All => _first.Count == 0,
+        PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
+        PhaseEnd.EndKind.Kills => _kills >= _target,
+        _ => false,
+    };
+
+    private void Finish(TickContext ctx)
+    {
+        _since = ctx.Timestamp;
+        foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
+        _alive.Clear();
+        _first.Clear();
+        _byVnum.Clear();
+        if (Phase + 1 >= File.PhaseList.Count)
+        {
+            Now = Stage.Won;
+            Tell(Texts.Dungeons.Won, (int)wonTime.TotalSeconds);
+        }
+        else
+        {
+            Now = Stage.Resting;
+        }
+    }
+
+    private void Begin(int index, TickContext ctx)
+    {
+        var phase = File.PhaseList[index];
+        var floor = DungeonManager.Corner(Copy, phase.At.X, phase.At.Y);
+        Phase = index;
+        Now = Stage.Fighting;
+        _since = _lastWave = ctx.Timestamp;
+        _kills = 0;
+        _called.Clear();
+        _calls.Clear();
+        _first.Clear();
+        _alive.Clear();
+        _byVnum.Clear();
+        _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
+        _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
+#pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
+        _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
+#pragma warning restore CA5394
+        if (floor != _floor) GoTo(floor, announce: index > 0); // the same floor: nobody is moved, nobody stands up
+        Put(phase.Spawn ?? [], first: true);
+    }
+
+    /// <summary>The boss is hurt and lives: every threshold it is below and has not called yet calls its help, once</summary>
+    public void Hurt(MonsterEntity boss)
+    {
+        if (Phase < 0 || File.PhaseList[Phase].Thresholds is not { } thresholds) return;
+        var life = boss.HealthPercentage;
+        for (var i = 0; i < thresholds.Count; i++)
+        {
+            var t = thresholds[i];
+            if (life < t.BelowPercent && _called.Add((boss, i))) _calls.Add((boss, t)); // only noted: the help comes at the end of the tick
+        }
+    }
+
+    private void Call()
+    {
+        foreach (var (boss, t) in _calls)
+        {
+            var x = (boss.PositionX - (int)Copy.Position.X) / 100;
+            var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
+            var put = t.Group != 0
+                ? Enumerable.Range(0, t.Count).SelectMany(_ => Copy.SpawnGroupMonsters(t.Group, x, y)).ToList()
+                : Enumerable.Range(0, t.Count).Select(_ => Copy.SpawnMonster(t.Monster, x, y)).OfType<MonsterEntity>().ToList();
+            foreach (var monster in put)
+            {
+                Track(monster);
+                (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
+            }
+        }
+
+        _calls.Clear();
+    }
+
+    private void Put(IReadOnlyList<PhaseSpawn> list, bool first)
+    {
+        foreach (var s in list)
+        {
+            for (var i = 0; i < s.Count; i++)
+            {
+                // no free ground: one less
+                var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
+                foreach (var monster in put)
+                {
+                    Track(monster);
+                    if (first) _first.Add(monster);
+                    else if (Phase >= 0) (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
+                    if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
+                }
+            }
+        }
+    }
+
+    private void Track(MonsterEntity monster)
+    {
+        if (_alive.Add(monster)) _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
+    }
+
+    private void Untrack(MonsterEntity monster)
+    {
+        if (!_byVnum.TryGetValue(monster.Proto.Id, out var n)) return;
+        if (n <= 1) _byVnum.Remove(monster.Proto.Id);
+        else _byVnum[monster.Proto.Id] = n - 1;
+    }
+
+    /// <summary>The start of a floor: the places remember it, and who is in the copy is put there; the dead stand up unless they are out of deaths</summary>
+    private void GoTo((int X, int Y) floor, bool announce)
+    {
+        _floor = floor;
+        foreach (var place in world.PlacesOn(Copy))
+        {
+            place.Entry = floor;
+            if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
+            player.PutOnFloor(floor.X, floor.Y);
+            if (player.Dead && !OutOfDeaths(place.CharacterId))
+            {
+                player.Revive(false); // the server's own: no wait, no rule
+            }
+
+            if (announce) player.SendText(Texts.Dungeons.NextFloor);
+        }
+    }
+
+    private void Tell(Text text, params object[] args)
+    {
+        foreach (var entity in Copy.Entities)
+        {
+            if (entity is PlayerEntity player) player.SendText(text, args);
+        }
+    }
+}

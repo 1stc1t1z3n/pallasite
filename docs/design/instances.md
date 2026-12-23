@@ -169,6 +169,18 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 }
 ```
 
+- **As built in DG-05:** `phases[].spawn` and `waves.spawn` are lists of `{monster, x, y, count}` (monster groups come later); `until` is `{"killed":"all"}` (what the phase put at the start),
+  `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
+  `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
+  death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
+- **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls give `waves.experiencePercent` of their experience (25 by default; the start warns above 100) and carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
+  `experiencePercent` above 100); a floor change closes the dialog, the storage, the trade and the shops as a death does, and shows the player again; a character saved dead who has no deaths left
+  does not come back to the copy: his place ends and he logs in at the exit, and one with deaths left stands at the entry alive (the death was counted when he died). What a boss calls, with the
+  phase, stays inside 60 monsters (the groups counted), and a threshold never calls the boss's own kind, alone or inside a group.
+- **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
+  `belowPercent` is compared with the life in whole percent, rounded down: at 50 % a threshold of 50 is not called, at 49 it is.
+  percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
+  the help comes at the end of the tick. A hit that kills calls nothing.
 - Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
 - **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
