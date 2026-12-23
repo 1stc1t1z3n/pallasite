@@ -53,7 +53,8 @@ public class QuestDefinitionReaderTests
 
         faults.Should().BeEmpty();
         var stone = d!.Steps[0];
-        (stone.Kind, stone.Members, stone.Auto, stone.Monsters).Should().Be((StepKind.PartyKill, 3, true, new[] { 8002u }));
+        (stone.Kind, stone.Members, stone.Auto).Should().Be((StepKind.PartyKill, 3, true));
+        stone.Monsters.Should().Equal(8002u);
         stone.Reminder.Should().Equal("r1", "r2");
         d.Steps[1].Kind.Should().Be(StepKind.Talk);
         d.KillIds.Should().BeEquivalentTo([8002u]);
