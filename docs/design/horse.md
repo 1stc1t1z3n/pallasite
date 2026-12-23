@@ -37,6 +37,8 @@ At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki
 
 **What others see.** A called horse is a creature with "Name's horse", or the name given for a sugar bought with yang; it cannot be attacked. Mounted, it disappears and the rider carries its number: 20101–20103 beginner, 20104–20106 war, 20107–20109 military; the three coats say no guild, member or leader.
 
+**Speed rule:** in the saddle the movement check allows 2.6 times the speed on foot without any bonus; the bonus of speed from potions and skills does not count while riding (nor for the step under way when he gets off), so the most is 2.6 and never 5.2 times **(ours; the classic rule could not be found out)**.
+
 **What the server checks:** level, kind and place at every mount, hit and skill; speed and reach of the riding motion; two seconds between mounting and dismounting **(ours)**; food and medals taken in one unit with what they give.
 
 **Saved, as columns of the player's row, in the player's snapshot** (ADR-004: same queue, session number and transaction as the food, medals and yang): horse level, name and until when, day of the last test, health, stamina, and **since when it is out**. Health is the saved value less the time out, worked out when read; stamina the same, from when he got on or off. Nothing is counted down on the tick: one event waits for the next change of a bar. A login finds the horse at home, its health counted up to the last save. The test is a quest state. One logs in on foot.

@@ -75,6 +75,33 @@ public static class HorseRules
         p.HorseOutSince = null;
     }
 
+    /// <summary>
+    /// What a save of a mounted player writes: the bars as they are now and the clock started again from now, so a crash is counted
+    /// only up to this save (<see cref="AtLogin"/>)
+    /// </summary>
+    public static void Checkpoint(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (p.HorseOutSince is null) return;
+        Dismount(p, now, o);
+        p.HorseOutSince = now;
+        p.HorseStaminaAt = now;
+    }
+
+    /// <summary>A row that was left out (a crash, a save while he rode): the horse is at home, and counted to the time of the last save and not a moment more</summary>
+    public static void AtLogin(PlayerData p, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        if (p.HorseOutSince is { } at) Dismount(p, at, o);
+    }
+
+    /// <summary>Milliseconds from now until the health is 0 while the horse stays outside</summary>
+    public static long LifeMs(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return Math.Max(0, Health(p, now, o) * PeriodMs(o) - OutsideMs(p, now) % PeriodMs(o));
+    }
+
     /// <summary>The bar the client shows, 0 to 3: health 0 is dead, 1 up to 30 %, 2 up to 70 %, 3 above</summary>
     public static int HealthBar(int points, byte level) => points <= 0 ? 0 : Bar(points * 100.0 / MaxHealth(level));
 
