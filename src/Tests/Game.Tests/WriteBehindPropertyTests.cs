@@ -482,6 +482,30 @@ public sealed partial class WriteBehindPropertyTests : IAsyncLifetime
         player.Dispose();
     }
 
+    // At the last level the book takes no experience, and the database refusing it still leaves the book and the wait as they were
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task SkillBookRefused_AtTheLastLevel_TheBookStays_NothingIsRead(DatabaseProvider provider)
+    {
+        var world = _world!;
+        await world.ResetAsync();
+        var player = await world.LoginAsync();
+        world.Services.GetRequiredService<IExperienceManager>().MaxLevel.Returns(player.Player.Level);
+        await world.Shop.BuyAsync(player, 5, 1);
+        await world.Queue.FlushAsync();
+        var book = player.Inventory.Items.Single(x => x.ItemId == BOOK);
+        var skill = player.Skills[ESkill.LEADERSHIP]!;
+        player.Player.Experience = 0;
+        var before = (player.GetPoint(EPoint.EXPERIENCE), skill.Level, skill.NextReadTime);
+        await world.FailItemsAsync(true);
+
+        await FluentActions.Awaiting(() => world.UseAsync(player, book)).Should().ThrowAsync<DeadLetterException>();
+
+        book.Count.Should().Be(5);
+        (player.GetPoint(EPoint.EXPERIENCE), skill.Level, skill.NextReadTime).Should().Be(before);
+        player.Dispose();
+    }
+
     // USE_AFFECT (71001): used, it is gone (written) and the affect is on; refused by the database, the item stays and
     // no affect is added
     [Theory]
