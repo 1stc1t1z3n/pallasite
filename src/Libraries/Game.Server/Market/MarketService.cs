@@ -105,12 +105,11 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     }
 
     /// <summary>Whether the seller is under a ban or a suspension; null when the sanctions service failed or did not answer in time (logged)</summary>
-    private async Task<bool?> SellerBlockedAsync(IServiceScope scope, Guid seller)
+    private async Task<bool?> SellerBlockedAsync(Func<IServiceScope> scopes, Guid seller)
     {
         try
         {
-            var service = scope.ServiceProvider.GetRequiredService<ISanctionService>();
-            var blocked = await Task.Run(() => service.BlockedAmongAsync([seller])).WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)));
+            var blocked = await AskSanctionsAsync(scopes, [seller]).WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)));
             return blocked.Count > 0;
         }
         catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException)
@@ -120,6 +119,20 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
     }
 
+    /// <summary>Test hook: the thread that starts each sanctions call</summary>
+    internal static Action? SanctionsProbe { get; set; }
+
+    /// <summary>
+    /// The call runs on the pool with a scope of its own that lives until the call ends, also when the caller gave up waiting
+    /// (the caller's scope may be disposed by then).
+    /// </summary>
+    private static Task<IReadOnlyList<Guid>> AskSanctionsAsync(Func<IServiceScope> scopes, IReadOnlyCollection<Guid> ask) => Task.Run(async () =>
+    {
+        SanctionsProbe?.Invoke();
+        using var own = scopes();
+        return await own.ServiceProvider.GetRequiredService<ISanctionService>().BlockedAmongAsync(ask);
+    });
+
     private readonly ConcurrentDictionary<Guid, (bool Blocked, long At)> _sanctioned = new();
     private static readonly TimeSpan SanctionKept = TimeSpan.FromSeconds(45);
     private const int MaxSanctionsKept = 20_000;
@@ -128,7 +141,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// Which of these accounts are under a ban or a suspension, from the answers kept for 45 seconds (the search and the quote use the same ones, so the
     /// listing of a banned seller is gone for both). Null when the service did not answer: nothing is shown then.
     /// </summary>
-    private async Task<HashSet<Guid>?> BlockedAmongAsync(IServiceScope scope, IReadOnlyCollection<Guid> sellers)
+    private async Task<HashSet<Guid>?> BlockedAmongAsync(Func<IServiceScope> scopes, IReadOnlyCollection<Guid> sellers)
     {
         if (StaleSellers(sellers).Count > 0)
         {
@@ -142,8 +155,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                     var ask = StaleSellers(sellers);
                     if (ask.Count > 0)
                     {
-                        var sanctions = scope.ServiceProvider.GetRequiredService<ISanctionService>(); // the call runs on the pool: its request is built and sent before its first wait
-                        var blocked = (await Task.Run(() => sanctions.BlockedAmongAsync(ask)).WaitAsync(wait)).ToHashSet();
+                        var blocked = (await AskSanctionsAsync(scopes, ask).WaitAsync(wait)).ToHashSet();
                         if (_sanctioned.Count > MaxSanctionsKept) _sanctioned.Clear();
                         var now = time.GetTimestamp();
                         foreach (var x in ask) _sanctioned[x] = (blocked.Contains(x), now);
@@ -798,7 +810,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
             // a seller under a ban or a suspension does not sell while it runs
             // the answer is the one of a plain lost race: nobody can find out who is banned by trying
-            if (await SellerBlockedAsync(scope!, listing.SellerAccountId) is not { } blocked)
+            if (await SellerBlockedAsync(p.CreateMarketScope, listing.SellerAccountId) is not { } blocked)
             {
                 Say(p, Texts.Market.Later); // the auth server did not answer: the hold goes, nothing was changed
                 return;
@@ -1113,7 +1125,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         if (row is not null)
         {
             // the same work for every listing that exists (open, ended, in a box, the asker's own, banned): the answer is thrown away when it is not open
-            var blockedSellers = await BlockedAmongAsync(scope, [row!.SellerAccountId]);
+            var blockedSellers = await BlockedAmongAsync(p.CreateMarketScope, [row.SellerAccountId]);
             if (blockedSellers is null)
             {
                 Say(p, Texts.Market.Later);
@@ -1123,7 +1135,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
             banned = blockedSellers.Count > 0;
             toBox = !((Inventory)p.Inventory).HasFreeSlotFor(row.ToItem());
-            usual = (uint)Math.Min(uint.MaxValue, await repo!.UsualPriceAsync(row.Vnum, 10) ?? 0);
+            usual = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0);
         }
 
         if (!open || banned) (open, toBox, usual) = (false, false, 0); // answered as a listing that is gone
@@ -1248,7 +1260,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         HashSet<Guid>? hidden = null;
         if (copy.Sellers.Length > 0)
         {
-            hidden = await BlockedAmongAsync(scope, copy.Sellers);
+            hidden = await BlockedAmongAsync(p.CreateMarketScope, copy.Sellers);
             if (hidden is null)
             {
                 Say(p, Texts.Market.Later); // showing the listings of a banned seller is worse than showing nothing

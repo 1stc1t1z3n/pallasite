@@ -228,6 +228,55 @@ public partial class ItemDropPersistenceTests
     }
 
     [Fact]
+    public async Task TheSanctionsCall_NeverRunsOnTheCallersThread()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        await ListedAsync(1_000_000);
+        var caller = 0;
+        Task search = Task.CompletedTask;
+        var ranOn = new List<int>();
+        using var called = new ManualResetEventSlim();
+        using var over = new ManualResetEventSlim();
+        using var inSearch = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        MarketService.SanctionsProbe = () =>
+        {
+            ranOn.Add(Environment.CurrentManagedThreadId);
+            inSearch.Set();
+            go.Wait(TimeSpan.FromSeconds(10));
+        };
+        try
+        {
+            // the caller is a thread of its own that stays held until the end, as the tick is: a thread that the pool could take back after an await would
+            // prove nothing
+            var now = _time.GetUtcNow().UtcDateTime;
+            var thread = new Thread(() =>
+            {
+                caller = Environment.CurrentManagedThreadId;
+                search = _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, now);
+                called.Set();
+                over.Wait(TimeSpan.FromSeconds(30));
+            }) { IsBackground = true };
+            thread.Start();
+            called.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            await Task.Run(() => inSearch.Wait(TimeSpan.FromSeconds(10)), TestContext.Current.CancellationToken);
+            go.Set();
+            await search; // nothing breaks
+            over.Set();
+            thread.Join();
+
+            ranOn.Should().ContainSingle().Which.Should().NotBe(caller);
+        }
+        finally
+        {
+            MarketService.SanctionsProbe = null;
+            go.Set();
+            over.Set();
+        }
+    }
+
+    [Fact]
     public async Task OnlyNumberZero_AnUnknownKind_AndASubtypeWithoutAType_AreCounted_AnHonestSellerIsNot()
     {
         await MarketSceneAsync();
