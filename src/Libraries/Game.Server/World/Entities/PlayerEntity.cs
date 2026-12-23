@@ -862,13 +862,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         // every hit on a player ends here (melee, range, and later skills and area), so the duel check lives here
         // the zone first: a refused hit must not keep a duel alive
-        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this)))
+        // one look at the match, the war and the modes gives the answer and whether the hit marks the attacker
+        var marks = false;
+        if (attacker is IPlayerEntity hitter && (InSafeZone(attacker, this) || !_pvp.CanAttack(hitter, this, out marks)))
         {
             return -1;
         }
 
         // the one place an accepted hit marks its attacker (CanAttack only answers)
-        if (attacker is PlayerEntity marker && _pvp.Marks(marker, this)) marker.Mark();
+        if (marks && attacker is PlayerEntity marker) marker.Mark();
         _lastDamagedTick = Environment.TickCount64;
         var wasDead = Dead;
         var wasMarked = Marked; // the death clears the mark

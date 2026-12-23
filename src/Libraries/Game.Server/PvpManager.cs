@@ -317,14 +317,30 @@ public sealed class PvpManager
     /// who joined one party after it began. Each hit of a duel keeps it alive. It marks nobody (<see cref="Marks"/>).
     /// No allocation; the duel lock only when the answer depends on a duel
     /// </summary>
-    public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim)
+    public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim) => CanAttack(attacker, victim, out _);
+
+    /// <summary>
+    /// <see cref="CanAttack(IPlayerEntity, IPlayerEntity)"/> with the verdict of <see cref="Marks"/> from the same look: <paramref name="marks"/> is true
+    /// when the hit is allowed by the attacker's mode (not by a match, a war, another kingdom, a marked victim or a duel) and so marks the attacker
+    /// </summary>
+    public bool CanAttack(IPlayerEntity attacker, IPlayerEntity victim, out bool marks)
     {
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(victim);
+        marks = false;
         if (attacker == victim) return false;
         if (Matches.MatchRules.MayHit(_matches, attacker, victim) is { } inMatch) return inMatch; // a match decides first, and its answer is final
         if (_wars?.AreEnemies(attacker, victim) == true) return true; // a running war between their guilds: any empire, party or duel state
-        if (_modes is { } modes ? Judge(attacker, victim, modes) != Verdict.No : attacker.Empire != victim.Empire) return true;
+        if (_modes is { } modes)
+        {
+            var verdict = Judge(attacker, victim, modes);
+            if (verdict != Verdict.No)
+            {
+                marks = verdict == Verdict.Marks && attacker.Empire == victim.Empire;
+                return true;
+            }
+        }
+        else if (attacker.Empire != victim.Empire) return true;
 
         if (_duels.Count == 0) return false; // no duel at all, the usual answer, without the lock: one that begins meanwhile counts from the next hit
 
