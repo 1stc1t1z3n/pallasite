@@ -227,6 +227,16 @@ public static class PlayerExtensions
             player.Connection.Send(chat);
         }
 
+        /// <summary>A line on the notice strip of the client (the announcement of an event), where <see cref="SendChatInfo"/> is a line of the chat</summary>
+        public void SendChatNotice(string message)
+        {
+            var chat = new ChatOutcoming
+            {
+                MessageType = ChatMessageType.NOTICE, Vid = 0, Empire = player.Empire, Message = message
+            };
+            player.Connection.Send(chat);
+        }
+
         public void SendChatInfo(string message)
         {
             var chat = new ChatOutcoming

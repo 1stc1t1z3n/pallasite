@@ -39,6 +39,27 @@ public class AggressiveMonsterTests
         return (world, mob, world.Players[0]);
     }
 
+    /// <summary>
+    /// Walked past at full speed 50 units inside the edge of its sight (888 units of the way in it), with the view worked
+    /// out every 100 units of a walk: the asleep monster notices him
+    /// </summary>
+    [Fact]
+    public void WalkedPastInsideTheEdgeOfItsSight_ItNotices()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        mob.Asleep.Should().BeTrue();
+        var y = mob.PositionY + SIGHT - 50;
+        player.Move(mob.PositionX - 5000, y);
+        Run(world, 20);
+        mob.Target.Should().BeNull("out of its sight");
+
+        player.Goto(mob.PositionX + 5000, y, world.Now);
+        for (var i = 0; i < 3000 && mob.Target is null && player.State == EEntityState.MOVING; i++) world.Tick(10);
+
+        mob.Target.Should().Be(player);
+    }
+
     /// <summary>The bug: it walks from the edge of the view to the monster, and the monster never noticed</summary>
     [Fact]
     public void APlayerWalksUpToIt_ItIsAttacked()

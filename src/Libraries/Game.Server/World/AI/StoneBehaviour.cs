@@ -124,6 +124,22 @@ public class StoneBehaviour : IBehaviour
         if (_groups.IsEmpty) return;
 
         var chosen = _groups[_random.Next(0, _groups.Length)];
+        if (_entity.Map is Map { Rules: { } rules } copy)
+        {
+            // in a copy the call is a boss's call: on free ground, and not past the limit of monsters the copy allows
+            for (var n = SpawnsForStage(stage); n > 0 && rules.MayCall(chosen.Members.Length + 1); n--)
+            {
+                foreach (var monster in copy.SpawnGroupMonsters(chosen.Id, (_entity.PositionX - (int)copy.Position.X) / 100, (_entity.PositionY - (int)copy.Position.Y) / 100))
+                {
+                    rules.Called(monster);
+                    _spawnedEntities.Add(monster);
+                    if (monster.Behaviour is SimpleBehaviour simple) simple.Target = attacker;
+                }
+            }
+
+            return;
+        }
+
         for (var n = SpawnsForStage(stage); n > 0; n--)
         {
             var group = chosen;

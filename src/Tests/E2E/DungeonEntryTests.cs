@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.Quest;
@@ -69,6 +70,37 @@ public sealed class DungeonEntryTests
         var player = (PlayerEntity)server.Player("Base1");
         (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y), "the exit of the dungeon, not the base map where he was saved");
         player.SpawnedOn!.Name.Should().Be("metin2_map_a1");
+    }
+
+    [Fact]
+    public async Task TheQuestionAndTheAnnouncements_AreRead_OneInPortugueseAndOneInEnglishAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var file = File.Replace("\"timeLimitSeconds\": 600", """
+            "name": { "pt": "A Gruta", "en": "The Grotto" },
+            "phases": [ { "at": { "x": 800, "y": 800 }, "say": { "pt": "Avancem!", "en": "Move on!" }, "spawn": [ { "monster": 101, "x": 800, "y": 800 } ], "until": { "killed": "all" } } ],
+            "timeLimitSeconds": 600
+            """);
+        await using var server = NewServer(file);
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("nome1", "Nome1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("nome2", "Nome2", ct);
+        await using var _b = b;
+        await b.ChatAsync("/language en", ct);
+        await b.WaitForAsync<ChatOutcoming>(m => m.Message == "Language: English.", Timeout, ct);
+        await WaitForTheGuardAsync(server, "Nome1", guard, ct);
+        await JoinAsync(a, server.Player("Nome1"), b, server.Player("Nome2"), ct);
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        var question = await b.WaitForAsync<QuestScript>(_ => true, Timeout, ct);
+        question.Source.Should().Contain("The Grotto").And.NotContain("test_cave", "the name of the dungeon in his language, not its id");
+        await b.SendAsync(new QuestAnswer { Answer = 0 }, ct);
+        await Task.WhenAll(server.FollowWarpAsync("nome1", a, "Nome1", ct), server.FollowWarpAsync("nome2", b, "Nome2", ct));
+
+        await a.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message == "Avancem!", Timeout, ct);
+        await b.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message == "Move on!", Timeout, ct);
     }
 
     [Fact]
