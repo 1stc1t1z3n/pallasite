@@ -26,6 +26,8 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public PvpOptions Pvp { get; set; } = new();
+
     public RestartOptions Restart { get; set; } = new();
 
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
@@ -755,6 +757,31 @@ public class SkillsOptions
 
     /// <summary>What a dagger multiplies the fast attack's damage by</summary>
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
+}
+
+/// <summary>The PvP modes of the classic game (docs/design/pvp-modes.md)</summary>
+public class PvpOptions
+{
+    /// <summary>The modes are used. Off: in one kingdom only a duel or a war allows a hit, and every player is peaceful</summary>
+    public bool Modes { get; set; }
+
+    /// <summary>Below this level a player is protected and cannot choose a mode</summary>
+    public int ProtectBelowLevel { get; set; } = 30;
+
+    /// <summary>How long the mark of an attacker lasts from the hit that set it</summary>
+    public int MarkSeconds { get; set; } = 30;
+
+    /// <summary>The kingdom each map belongs to, where its protected players are safe; a map not listed is neutral</summary>
+    public Dictionary<string, EEmpire> HomeMaps { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["metin2_map_a1"] = EEmpire.SHINSOO, ["metin2_map_a3"] = EEmpire.SHINSOO,
+        ["metin2_map_b1"] = EEmpire.CHUNJO, ["metin2_map_b3"] = EEmpire.CHUNJO,
+        ["metin2_map_c1"] = EEmpire.JINNO, ["metin2_map_c3"] = EEmpire.JINNO,
+    };
+
+    internal bool IsValid => ProtectBelowLevel is >= 0 and <= 255 && MarkSeconds is > 0 and <= 3600;
+
+    internal const string Error = "Game:Pvp:ProtectBelowLevel goes from 0 to 255 and Game:Pvp:MarkSeconds from 1 to 3600";
 }
 
 /// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>

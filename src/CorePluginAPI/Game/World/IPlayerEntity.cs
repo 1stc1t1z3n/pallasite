@@ -42,6 +42,12 @@ public interface IPlayerEntity : IEntity
     /// <summary>Alignment (rank) in internal units, −200000 to 200000; the client shows a tenth of it</summary>
     int Alignment { get; }
 
+    /// <summary>The PvP mode the player is in (docs/design/pvp-modes.md); peaceful when the modes are off</summary>
+    EPvpMode PvpMode => EPvpMode.PEACEFUL;
+
+    /// <summary>Marked for hitting a player its mode let it hit: anyone of its kingdom may hit it, and its death costs nothing</summary>
+    bool Marked => false;
+
     /// <summary>
     /// Adds to the alignment (internal units), within −200000 and 200000, like the original: the
     /// player and those near him get a character update when the shown tenth changes.

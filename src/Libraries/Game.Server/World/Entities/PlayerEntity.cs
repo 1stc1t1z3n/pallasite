@@ -423,6 +423,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _maps = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Maps ?? new MapsOptions();
         _chat = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Chat ?? new ChatOptions();
         _rates = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Rates ?? new RatesOptions();
+        _pvpOptions = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp ?? new PvpOptions();
         var restart = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Restart ?? new RestartOptions();
         _standardRestart = new RestartRule(TimeSpan.FromSeconds(restart.HereSeconds), TimeSpan.FromSeconds(restart.TownSeconds));
         _droppedChatScore = MovementValidator.DisconnectScore / Math.Max(1, _chat.DroppedMessagesToKick);
@@ -802,6 +803,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _lastDamagedTick = Environment.TickCount64;
         var wasDead = Dead;
+        var wasMarked = Marked; // the death clears the mark
         var dealt = base.Damage(attacker, damageType, damage);
         if (!wasDead && Dead && attacker is IPlayerEntity killer)
         {
@@ -810,7 +812,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             // a duel death scores nothing for a war; a war kill is no murder
             var duel = _pvp.Died(this, killer);
             var war = !duel && _pvp.WarKill(killer, this);
-            PunishMurder(killer, duel: duel || war);
+            // a marked victim's death costs nothing, as a duel's
+            PunishMurder(killer, duel: duel || war || wasMarked);
             // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
             if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
@@ -823,7 +826,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// duel, who has no negative alignment, costs 20000, unless the roll spares it (32 %, or 19 % for a killer
     /// with a negative alignment). In a party, the members near the killer (him included) share it.
     /// </summary>
-    // ponytail: no guild war, arena, three-way war nor killer mode yet; each of them makes a death no murder
+    // ponytail: no three-way war yet; it would make a death no murder too
     internal void PunishMurder(IPlayerEntity killer, bool duel)
     {
         if (!AlignmentRules.IsMurder(killer.Empire == Empire, duel, Alignment)) return;
@@ -1890,6 +1893,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
+        Unmark();
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
@@ -2234,6 +2238,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         base.Update(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
+        UpdateMark(ctx.Timestamp);
 
         _lastSnapshot ??= ctx.Timestamp;
         if (ctx.ElapsedSince(_lastSnapshot.Value) >= _snapshotInterval)

@@ -1,7 +1,8 @@
 # PvP modes
 
-The classic rule of who may hit whom outside a duel. Behind `Game:Pvp:Modes`. When it is off, the game stays as it is
-today: within one kingdom only a duel or a war allows a hit, and every player is sent `PEACEFUL`.
+The classic rule of who may hit whom outside a duel. Behind `Game:Pvp:Modes`, on in the shipped game configuration.
+When it is off, the game stays as it was: within one kingdom only a duel or a war allows a hit, and every player is
+sent `PEACEFUL`.
 
 ## The five modes (`EPvpMode`)
 
@@ -10,17 +11,19 @@ today: within one kingdom only a duel or a war allows a hit, and every player is
 | `PEACEFUL` (0) | `/pkmode 0`; the mode at every login | only a duel partner or a marked player |
 | `HOSTILE` (1, revenge) | `/pkmode 1` | outside its own guild: a player with alignment 0 or more may hit a player below 0. A player below 0 may hit one at 0 or more, and is marked for it |
 | `FREE` (2) | `/pkmode 2` | anyone outside its party; marked for it unless it is at 0 or more and the victim is below 0 |
-| `PROTECTED` (3) | the server only (below the level, GMs) | only a duel partner or a marked player |
+| `PROTECTED` (3) | the server only (below the level) | only a duel partner or a marked player |
 | `GUILD` (4) | `/pkmode 4` | like `FREE`, but not its own guild. A player without a guild who asks for it gets `FREE` |
 
-The mode is not saved: each login starts in `PEACEFUL`, or in `PROTECTED` below the level.
+The mode is not saved: each login (and each warp, which loads the character again) starts in `PEACEFUL`, or in
+`PROTECTED` below the level.
 
 ## Who may hit whom, in this order
 
 1. Either player stands in a safe zone (`NON_PVP`): no. This holds for wars too.
 2. A match decides alone (as now).
 3. Their guilds are at war: yes, whatever the modes, party or protection.
-4. Either player is `PROTECTED` and stands in a map of its own kingdom: no. This holds for a duel too.
+4. Either player is `PROTECTED` and stands in a map of its own kingdom: no, unless the two fight a duel. A duel is
+   wanted by both and hurts nobody else.
 5. They are of different kingdoms: yes.
 6. They are in one party: no. A duel already being fought stays fightable, as our duels already have it.
 7. The victim is marked: yes.
@@ -28,11 +31,15 @@ The mode is not saved: each login starts in `PEACEFUL`, or in `PROTECTED` below 
 9. Otherwise, only a duel being fought.
 
 **The mark** is our murderer state bit, `ESpawnStateFlags.HOSTILE_PV_P`, which the client shows as the purple name.
-- It goes on with the first hit that earns it and lasts 30 s from then. Further hits do not renew it; once it lapses, the next such hit sets it again.
-- Death clears it.
+- It goes on with the first hit that earns it and lasts 30 s (option) from then. Further hits do not renew it; once it
+  lapses, the next such hit sets it again.
+- Its end is seen at the player's tick, with no timer of its own: one `CharacterUpdate` to the player and to all who
+  see it. Death clears it the same way.
+- A new viewer gets it in the state of `SpawnCharacter`, and the mode in `CharacterInfo.PvpMode`.
 - A marked player may be hit by anyone of the kingdom, and killing one costs nothing.
 
-**Home maps:** each kingdom's own maps (the village maps and the maps beside them) are listed per map in the options. Every other map is neutral.
+**Home maps:** `Game:Pvp:HomeMaps`, a kingdom per map; the defaults are the village maps and the maps beside them of
+the three kingdoms. A map not listed is neutral. An entry for a map this server does not load is a warning at start.
 
 ## Changing the mode
 
@@ -47,8 +54,8 @@ The mode is not saved: each login starts in `PEACEFUL`, or in `PROTECTED` below 
 
 ## Protection of the low levels
 
-Below level 30 (option), and always for GMs, a player is `PROTECTED`.
-- On its own kingdom's maps nobody can hit it, and it can hit nobody, not even in a duel.
+Below level 30 (`Game:Pvp:ProtectBelowLevel`) a player is `PROTECTED`.
+- On its own kingdom's maps nobody can hit it and it can hit nobody, a duel apart.
 - On neutral or foreign maps a foreign kingdom may hit it. So may a `FREE`/`GUILD`/`HOSTILE` player of its own kingdom, as the modes allow.
 - At level 30 it becomes `PEACEFUL` by itself.
 
@@ -57,9 +64,9 @@ Below level 30 (option), and always for GMs, a player is `PROTECTED`.
 - **Alignment (exists in `AlignmentRules`):**
   - killing a player of one's own kingdom with alignment 0 or more, outside a duel, war or match, costs 20000 (2000 on screen);
   - one roll in three (one in five for a killer below 0) spares it;
-  - a party near the killer shares the cost.
-  - **Missing:** a marked victim must cost nothing.
-- **Items at death (missing entirely today).** This applies to a player of level 50 or more, killed by a player outside a duel, war or match, any kingdom, with no private shop open. It depends on the victim's alignment:
+  - a party near the killer shares the cost;
+  - a marked victim costs nothing.
+- **Items at death: not built, waits for a decision.** The classic rule, for when the owner decides. It applies to a player of level 50 or more, killed by a player outside a duel, war or match, any kingdom, with no private shop open. It depends on the victim's alignment:
 
   | Alignment on screen | Bag: chance, up to n items | Worn: chance, 1 piece |
   |---|---|---|
@@ -74,8 +81,6 @@ Below level 30 (option), and always for GMs, a player is `PROTECTED`.
   - A worn charm item that guards against this saves everything and is itself lost.
   - What falls lies on the ground for anyone, for the usual ground time.
 
-  I propose this as a separate item after the modes: it moves items and needs its own security review.
-
 ## What the places change
 
 | Place | Effect |
@@ -84,11 +89,29 @@ Below level 30 (option), and always for GMs, a player is `PROTECTED`.
 | Match | its own rule only; modes, alignment and drops do not apply |
 | Dungeon copy | the same rules as the open world (the original has nothing special); a party cannot hit itself anyway |
 | Guild war | enemies hit each other always (outside safe zones); no alignment, no drops |
-| Duel | always allowed between the two, except under the protection in step 4; no alignment, no drops |
+| Duel | always allowed between the two, the protection included; no alignment, no drops |
+
+## One place decides
+
+`PvpManager.CanAttack` answers for every way one player hurts another:
+- a hit (`AttackHandler`, and `PlayerEntity.Damage` for every hit that lands);
+- the targets of a skill and of an area (`PlayerEntity.CanHurt`), and the arrows of a bow;
+- the knockback the client claims (`SyncPositionHandler`);
+- damage over time already running: each of its ticks goes through `Damage`, so a mode changed to one that no longer
+  allows the hit stops it.
+
+Heals and blessings on another player are not hits: the classic game lets them land on a marked player too, and so do
+we (`CanSupport` is unchanged). Monsters do not ask: their targets are not players' choices.
+
+Joining a party in the middle of a fight is no escape, in the classic game as here: a party is joined only by an
+invitation that the other side accepts, so the one hitting (or his own party's leader) would have to let the victim in.
+
+A hit between players does not by itself stop anybody from mounting (the classic rule). A wait in seconds, 0 by
+default, comes with the horse (`docs/design/horse.md`).
 
 ## Cost on the hot path
 
-The check runs on every hit and every target of an area skill.
-- It reads fields of the two players: mode, mark time, alignment, empire, party, guild. There is no allocation.
-- It takes the duel lock only when the modes have said no and the attacker has a duel being fought. A per-player count is kept for that.
-- A fight benchmark is measured before and after.
+- It reads fields of the two players: mode, mark, alignment, empire, party, guild. There is no allocation.
+- The duel lock is taken only when the answer depends on a duel: two of one kingdom whose modes do not allow the hit.
+  Another kingdom and an allowed mode answer before it.
+- `PvpCheckBenchmark` (ten players of two kingdoms, each checking each other, modes off and on), before and after.
