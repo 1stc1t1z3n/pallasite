@@ -59,14 +59,7 @@ public sealed class QuestTimersTests : IDisposable
     public void WhenAPlayerLeaves_HisTimersStop_AndTheServersGoOn()
     {
         var timers = _tick.Get<QuestTimers>();
-        var data = new Pallasite.API.Core.Models.PlayerData { Id = 801, Name = "Timed801", PositionX = 40_000, PositionY = 40_000 };
-        var connection = new FakeConnection(_tick.Get<Pallasite.API.IServerBase>()) { Packets = [] };
-#pragma warning disable CA2000 // the world owns it
-        var player = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
-#pragma warning restore CA2000
-        connection.Player = player;
-        _tick.World.SpawnEntity(player);
-        _tick.Tick();
+        var player = APlayer(801);
         var clock = (FakeTimeProvider)_tick.Get<TimeProvider>();
         var (his, server) = (0, 0);
         timers.Start(TimeSpan.FromSeconds(5), () => his++, player);
@@ -77,6 +70,102 @@ public sealed class QuestTimersTests : IDisposable
         timers.Update();
 
         (his, server).Should().Be((0, 1));
+    }
+
+    private PlayerEntity APlayer(uint id)
+    {
+        var data = new Pallasite.API.Core.Models.PlayerData { Id = id, Name = "Timed" + id, PositionX = 40_000, PositionY = 40_000 };
+        var connection = new FakeConnection(_tick.Get<Pallasite.API.IServerBase>()) { Packets = [] };
+#pragma warning disable CA2000 // the world owns it
+        var player = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
+#pragma warning restore CA2000
+        connection.Player = player;
+        _tick.World.SpawnEntity(player);
+        _tick.Tick();
+        return player;
+    }
+
+    [Fact]
+    public void ATimerWhoseOwnerLeft_NeverRuns_AndACancelledOneLeavesHisList()
+    {
+        var timers = _tick.Get<QuestTimers>();
+        var clock = (FakeTimeProvider)_tick.Get<TimeProvider>();
+        var gone = APlayer(802);
+        var stays = APlayer(803);
+        var ran = new List<string>();
+        timers.Start(TimeSpan.FromSeconds(1), () => ran.Add("gone"), gone);
+        timers.Start(TimeSpan.FromSeconds(1), () => ran.Add("stays"), stays);
+        var cancelled = timers.Start(TimeSpan.FromSeconds(1), () => ran.Add("cancelled"), stays);
+        cancelled.Dispose();
+        stays.Timers.Should().HaveCount(1, "the cancelled timer left his list at once");
+
+        gone.LeftTheGame = true; // the connection ended, the tick has not taken him out yet
+        clock.Advance(TimeSpan.FromSeconds(2));
+        timers.Update();
+
+        ran.Should().Equal("stays");
+        (gone.Timers.Count, stays.Timers.Count).Should().Be((0, 0));
+    }
+
+    [Fact]
+    public void APlayer_HasAtMost32Timers_AndANegativeDelayIsZero()
+    {
+        var timers = _tick.Get<QuestTimers>();
+        var p = APlayer(804);
+        for (var i = 0; i < QuestTimers.MaxPerPlayer + 5; i++) timers.Start(TimeSpan.FromHours(1), () => { }, p);
+        p.Timers.Count.Should().Be(QuestTimers.MaxPerPlayer);
+
+        var fired = false;
+        timers.Start(TimeSpan.FromSeconds(-5), () => fired = true);
+        timers.Update();
+        fired.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ATimerThatStartsItselfAgain_RunsOncePerTick_EvenWithTheClockStanding()
+    {
+        var timers = Timers();
+        var runs = 0;
+        void Again()
+        {
+            runs++;
+            timers.Start(TimeSpan.Zero, Again);
+        }
+
+        timers.Start(TimeSpan.Zero, Again);
+        timers.Update();
+        runs.Should().Be(1);
+        timers.Update();
+        runs.Should().Be(2);
+    }
+
+    [Fact]
+    public void AListenerThatThrows_DoesNotStopTheOthers_OnTheDayChange()
+    {
+        var timers = Timers();
+        var heard = 0;
+        timers.DayChanged += _ => throw new InvalidOperationException("a listener's mistake");
+        timers.DayChanged += _ => heard++;
+        _time.Advance(TimeSpan.FromDays(1));
+        timers.Update();
+        heard.Should().Be(1);
+    }
+
+    [Fact]
+    public void ADailyThingDone_StaysClosedWhenTheClockIsPutBackOverTheReset()
+    {
+        var clock = new SetClock(DateTimeOffset.Parse("2030-03-02T07:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var reset = new DailyReset(clock, Options);
+        reset.IsOpen(0).Should().BeTrue("nothing saved");
+        var saved = reset.Today; // done after the reset of the 2nd
+        reset.IsOpen(saved).Should().BeFalse();
+
+        clock.Now = DateTimeOffset.Parse("2030-03-02T05:00:00Z", System.Globalization.CultureInfo.InvariantCulture); // put back over 06:00
+        reset.IsOpen(saved).Should().BeFalse("the saved day is above today: not open");
+        clock.Now = DateTimeOffset.Parse("2030-03-02T06:30:00Z", System.Globalization.CultureInfo.InvariantCulture); // and forward again: still the same day
+        reset.IsOpen(saved).Should().BeFalse();
+        clock.Now = DateTimeOffset.Parse("2030-03-03T06:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        reset.IsOpen(saved).Should().BeTrue();
     }
 
     [Theory]

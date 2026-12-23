@@ -30,6 +30,12 @@ public sealed class DailyReset
 
     public int Today => DayOf(_time.GetUtcNow());
 
+    /// <summary>
+    /// A daily thing is open again when the day it was saved on is before today, not when it differs: a clock put back over a reset must not
+    /// open what was done today a second time. 0 (nothing saved) is open
+    /// </summary>
+    public bool IsOpen(int savedDay) => savedDay < Today;
+
     /// <summary>The first reset after <paramref name="now"/></summary>
     public DateTimeOffset NextReset(DateTimeOffset now)
     {

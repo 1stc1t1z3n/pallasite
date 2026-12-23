@@ -986,6 +986,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
     internal int QuestDay => _dailyReset?.Today ?? 0;
 
+    /// <summary>A daily thing saved on <paramref name="savedDay"/> is open again (see <see cref="Quest.DailyReset.IsOpen"/>)</summary>
+    internal bool QuestDayIsOpen(int savedDay) => _dailyReset?.IsOpen(savedDay) ?? true;
+
     private sealed class NoTimer : IDisposable
     {
         public static readonly NoTimer Instance = new();
