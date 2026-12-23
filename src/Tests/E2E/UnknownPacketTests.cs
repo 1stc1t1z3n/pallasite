@@ -49,15 +49,15 @@ public sealed class UnknownPacketTests(TestServer server) : IClassFixture<TestSe
         var slot = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, HeadlessClient.DefaultTimeout,
             ct);
         var to = (ushort)(slot.Position + 10);
-        OriginalClientPackets.Sizes.Should().NotContainKey(0xEE);
+        OriginalClientPackets.Sizes.Should().NotContainKey(0xF0);
 
-        await bot.SendRawAsync(Then([0xEE], Move(slot, to)), ct);
+        await bot.SendRawAsync(Then([0xF0], Move(slot, to)), ct);
 
         var wait = () => bot.WaitForAsync<ChatOutcoming>(_ => false, HeadlessClient.DefaultTimeout, ct);
         await wait.Should().ThrowAsync<IOException>();
         // without a size the ItemMove behind it cannot be found
         player.GetItem(slot.Window, to).Should().BeNull();
-        server.Logs.Should().Contain(l => l.Contains("unknown header 0xEE"));
+        server.Logs.Should().Contain(l => l.Contains("unknown header 0xF0"));
     }
 
     private static byte[] Original(byte header)

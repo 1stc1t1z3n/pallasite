@@ -192,14 +192,14 @@ public class NetworkingTests
         // Without a size there is no next header to find, so the connection ends (SEC-03 / as the original does)
         var attack = new Attack { Unknown = [0, 0], Vid = 1_000_000, SkillMotion = (ESkill)53 };
         var bytes = new byte[1 + attack.GetSize()]; // the valid packet after it is not read
-        bytes[0] = 0xEE;
+        bytes[0] = 0xF0;
         attack.Serialize(bytes, 1);
 
         using var stream = new MemoryStream(bytes);
         var results = await GetReader().EnumerateAsync(stream, TestContext.Current.CancellationToken)
             .ToArrayAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-        OriginalClientPackets.Sizes.Should().NotContainKey(0xEE);
+        OriginalClientPackets.Sizes.Should().NotContainKey(0xF0);
         results.Should().BeEmpty();
     }
 
@@ -214,7 +214,7 @@ public class NetworkingTests
         var attack = new Attack { Unknown = [0, 0], Vid = 1_000_000, SkillMotion = (ESkill)53 };
         var size = OriginalClientPackets.Sizes[header];
         var bytes = new byte[size + attack.GetSize()];
-        bytes.AsSpan(0, size).Fill(0xEE);
+        bytes.AsSpan(0, size).Fill(0xF0);
         bytes[0] = header;
         attack.Serialize(bytes, size);
 
