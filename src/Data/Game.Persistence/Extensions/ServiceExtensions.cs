@@ -65,6 +65,7 @@ public static class ServiceExtensions
         services.AddScoped<ICommandPermissionRepository, CommandPermissionRepository>();
         services.AddScoped<IItemRepository, ItemRepository>();
         services.AddScoped<IQuestStateRepository, QuestStateRepository>();
+        services.AddScoped<IGameFlagRepository, GameFlagRepository>();
         services.AddScoped<IFriendRepository, FriendRepository>();
         services.AddScoped<IStorageRepository, StorageRepository>();
         services.AddScoped<MarketRepository>();

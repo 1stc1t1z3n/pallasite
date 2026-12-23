@@ -3751,6 +3751,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
     internal WriteBehindQueue? WriteBehind => _writeBehind;
 
+    /// <summary>The flags of the server (QM-09), null in a test without them</summary>
+    internal ServerFlags? ServerFlags => _scope.ServiceProvider.GetService<ServerFlags>();
+
     /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
     internal IRedisStore? SharedCache => _cacheManager.Shared;
 

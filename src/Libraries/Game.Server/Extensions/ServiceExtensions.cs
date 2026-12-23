@@ -195,6 +195,8 @@ public static class ServiceExtensions
             Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
         services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
+        services.AddSingleton<ServerFlags>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());
         services.AddSingleton<QuestTexts>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());
         services.AddLoadable<IDropProvider, DropProvider>();

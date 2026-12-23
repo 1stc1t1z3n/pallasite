@@ -113,6 +113,12 @@ public abstract class Quest : IQuest
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
+    /// <summary>The value of a flag of the whole server or of a kingdom (QM-09, <c>/eventflag</c>): 0 if it was never set</summary>
+    protected long ServerFlag(string name) => (Player as PlayerEntity)?.ServerFlags?.Get(name) ?? 0;
+
+    /// <summary>Adds to a flag of the server (the value is read on the tick and saved by the write-behind queue) and returns the new value</summary>
+    protected long AddServerFlag(string name, long delta = 1) => (Player as PlayerEntity)?.ServerFlags?.Add(name, delta) ?? 0;
+
     protected void SendScript()
     {
         // a page that only ends the dialogue (a silent Done) has nothing to show: the client would open an empty window with an
