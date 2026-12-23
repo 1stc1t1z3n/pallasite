@@ -38,6 +38,11 @@ internal class ItemUseToItemHandler(IItemManager itemManager, ItemAttributeTable
         }
 
         if (player.OwnShop is not null) return; // a shop is open: no items are used
+        if (player.InRound)
+        {
+            player.SendText(Texts.Match.NoUse); // nothing from the bag in a match (docs/design/arenas.md, section 3)
+            return;
+        }
 
         var packet = ctx.Packet;
         if (packet.SourceWindow != WindowType.INVENTORY || packet.TargetWindow != WindowType.INVENTORY ||

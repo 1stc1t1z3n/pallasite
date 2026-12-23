@@ -141,10 +141,18 @@ public static class ServiceExtensions
         services.AddSingleton<ILoadable>(p => p.GetRequiredService<GuildWars.GuildWarManager>());
         services.AddSingleton<Pallasite.Game.Matches.MatchRegistry>();
         services.AddSingleton<Pallasite.Game.Matches.IMatches>(p => p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>());
+        services.AddSingleton<Pallasite.Game.Matches.IMatchHost, Pallasite.Game.Matches.WorldMatchHost>();
+        services.AddSingleton<Pallasite.Game.Matches.MatchManager>(p => new Pallasite.Game.Matches.MatchManager(
+            p.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>(), p.GetRequiredService<Pallasite.Game.Matches.IMatchHost>(), null,
+            p.GetService<Microsoft.Extensions.Logging.ILogger<Pallasite.Game.Matches.MatchManager>>()));
         services.AddSingleton<PvpManager>();
         services.AddSingleton<GuildSync>();
         services.AddSingleton<IGuildSync>(provider => provider.GetRequiredService<GuildSync>());
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<GuildSync>());
+        services.AddSingleton<Pallasite.Game.Dungeons.DungeonManager>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Pallasite.Game.World.IOnlyCopied>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
+        services.AddSingleton<Pallasite.Game.Dungeons.IDungeonGuards>(provider => provider.GetRequiredService<Pallasite.Game.Dungeons.DungeonManager>());
         services.AddSingleton<Teleporters.TeleporterManager>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Teleporters.TeleporterManager>());
         services.AddSingleton<Friends.FriendsManager>();

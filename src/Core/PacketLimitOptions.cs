@@ -49,6 +49,8 @@ public class PacketLimitOptions
         ["0xE3"] = 3, // MarketOwn
         ["0xE4"] = 2, // MarketOpen
         ["0x50"] = 10, // Guild
+        ["0xE8"] = 5, // PartyFinderGet
+        ["0xE9"] = 3, // PartyFinderAct
         ["0x6D"] = 10, // TokenLogin
         ["0x6F"] = 10, // LoginRequest
     };

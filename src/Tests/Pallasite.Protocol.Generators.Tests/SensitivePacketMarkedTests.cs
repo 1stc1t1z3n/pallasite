@@ -17,6 +17,7 @@ public class SensitivePacketMarkedTests
     private static readonly HashSet<string> NotSecret =
     [
         "MarketReply.Code", // the result code of a market request (Listed, Bought, TooFast...), not a code of the account
+        "PartyFinderReply.Code", // the result code of an answer (ok, full, gone...), not a code anyone types or keeps
     ];
 
     [Fact]

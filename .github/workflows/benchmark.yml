@@ -1,0 +1,54 @@
+name: Benchmark
+
+# By hand, for a branch or a pull request of this repository: docs/docs/Guides/benchmarks.md
+# It runs the code of a branch, so it never gets a secret, a token that writes, a cache or another trigger
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Branch or pull request number'
+        required: true
+      cases:
+        description: 'Parts of the names of the cases, with a space between them'
+        default: 'Walk Player_Move(playerAmount=50) WorldUpdate.World_Tick(mobAmount=1000,playerAmount=10) MobCrowd Player_Attack_Tick(playerAmount=50) Kill'
+      base:
+        description: 'Compare with this branch or commit (empty: where the branch left main)'
+        default: ''
+      minutes:
+        description: 'How long to measure, 1 to 45'
+        default: '40'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ inputs.target }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90 # 45 to measure, the round that is running then, and two builds
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: '0'
+          persist-credentials: false # the code of the branch runs here: no token on the disk
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/global.json
+
+      # this machine is thrown away after the job: lets a process count its own instructions, if the processor can
+      - name: Allow the count of instructions
+        run: sudo sysctl kernel.perf_event_paranoid=-1 || true
+
+      # what was typed goes in variables, never in the text of the command
+      - name: Build and measure
+        env:
+          TARGET: ${{ inputs.target }}
+          CASES: ${{ inputs.cases }}
+          BASE: ${{ inputs.base }}
+          MINUTES: ${{ inputs.minutes }}
+        run: bash .github/bench/run.sh

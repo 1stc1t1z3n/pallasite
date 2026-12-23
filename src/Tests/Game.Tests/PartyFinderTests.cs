@@ -52,6 +52,7 @@ public sealed class PartyFinderTests
             AskEnded = (pid, code) => _asksEnded.Add((pid, code)),
         };
         _finder = new PartyFinder(_time, _parties, host, _options, numbers: () => _next++);
+        _finder.Load();
     }
 
     private FinderPlayer Add(uint pid, byte level = 40, EEmpire empire = EEmpire.CHUNJO, uint? guild = null, bool visible = true)
@@ -333,10 +334,10 @@ public sealed class PartyFinderTests
         var other = _finder.AskToJoin(Me(3), number);
 
         _players[2] = null; // he is changing map
-        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.NotHere);
+        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.NotNow);
         Add(2);
         Change(2, p => p with { Level = 100 });
-        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.LevelGap);
+        _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.NotNow); // one answer, whatever keeps him out
         Change(2, p => p with { Level = 40, Busy = Reason.Dialog }); // WhyNot is not asked again: joining moves no items
         _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.Ok);
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
@@ -634,6 +635,89 @@ public sealed class PartyFinderTests
     // ---- the limits and the tables ----------------------------------------------------------------------------
 
     [Fact]
+    public void ALoadMakesTheCatalogue_OnlyWhenOn_AndNothingIsAskedBefore()
+    {
+        var asked = 0;
+        var host = new FinderHost
+        {
+            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; },
+        };
+        var off = new PartyFinder(_time, _parties, host, new PartyFinderOptions(), numbers: () => 1);
+        off.Load();
+        asked.Should().Be(0);
+        var on = new PartyFinder(_time, _parties, host, _options, numbers: () => 1);
+        on.List(Add(1), 0).Code.Should().Be(FinderCode.NoTarget); // not loaded: no target
+        on.Load();
+        asked.Should().Be(1);
+        on.List(Me(1), 0).Code.Should().Be(FinderCode.Ok);
+        on.List(Me(1), 0);
+        asked.Should().Be(1);
+    }
+
+    [Fact]
+    public void TheCatalogueIsKept_AskingForTheTargetsOrThePartiesNeverBuildsItAgain()
+    {
+        var asked = 0;
+        var host = new FinderHost
+        {
+            Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Tell = (_, _) => { }, Targets = () => { asked++; return [Boss]; },
+        };
+        var finder = new PartyFinder(_time, _parties, host, _options, numbers: () => 1);
+        finder.Load();
+
+        for (var i = 0; i < 10; i++)
+        {
+            finder.Targets.Should().ContainSingle();
+            finder.Parties(Add(1), 0);
+        }
+
+        asked.Should().Be(1, "the window asks every few seconds: the catalogue is the one Load kept");
+    }
+
+    /// <summary>A clock whose wall time can jump without the monotonic one moving (a person sets the date, a time sync steps it)</summary>
+    private sealed class JumpingClock : TimeProvider
+    {
+        private long _ticks;
+        private TimeSpan _wall;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero) + TimeSpan.FromTicks(_ticks) + _wall;
+        public void Advance(TimeSpan span) => _ticks += span.Ticks;
+        public void Jump(TimeSpan span) => _wall += span;
+    }
+
+    [Fact]
+    public void AChangeOfTheWallClock_MovesNoLifetimeAndNoLimit()
+    {
+        var clock = new JumpingClock();
+        var host = new FinderHost
+        {
+            Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss], Tell = (_, _) => { },
+        };
+        var finder = new PartyFinder(clock, _parties, host, _options, numbers: () => _next++);
+        finder.Load();
+        Add(1);
+        Add(2);
+        var number = finder.List(Me(1), 0).Number;
+        var ask = finder.AskToJoin(Me(2), number);
+        clock.Jump(TimeSpan.FromHours(5)); // the wall clock jumps forward
+        finder.Update();
+        finder.ListingOf(1).Should().Be(number);
+        finder.AsksOf(1).Should().ContainSingle(a => a.Number == ask.Number);
+        clock.Jump(TimeSpan.FromDays(-3)); // and back
+        finder.Update();
+        finder.ListingOf(1).Should().Be(number);
+        finder.Stop(1);
+        clock.Jump(TimeSpan.FromHours(1));
+        finder.List(Me(1), 0).Code.Should().Be(FinderCode.ListWait); // the 30 seconds are not over
+        clock.Advance(TimeSpan.FromSeconds(31));
+        finder.List(Me(1), 0).Code.Should().Be(FinderCode.Ok);
+        clock.Advance(TimeSpan.FromSeconds(61)); // the monotonic time ends the ask of 60 seconds
+        finder.Update();
+        finder.AsksOf(1).Should().BeEmpty();
+    }
+
+    [Fact]
     public void TheWindowMayAskSixtyTimesAMinute_ForEachAccount()
     {
         Add(1);
@@ -651,6 +735,7 @@ public sealed class PartyFinderTests
         {
             Find = pid => _players.GetValueOrDefault(pid), EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss], Tell = (_, _) => { },
         }, _options, numbers: () => numbers.Dequeue());
+        finder.Load();
         Add(1);
         Add(2);
         finder.List(Me(1), 0).Number.Should().Be(5u); // 0 is no number
@@ -689,5 +774,60 @@ public sealed class PartyFinderTests
         Seconds(301);
         Seconds(61);
         _finder.Sizes.Should().Be((0, 0, 0, 0, 0, 0, 0)); // what ended is removed once a minute
+    }
+
+    [Fact]
+    public void OneLiveListingForEachAccount_WhateverTheCharacterOrTheParty()
+    {
+        Add(1);
+        _players[2] = new FinderPlayer(2, Me(1).Account, "Other character", 1, 40, EEmpire.CHUNJO, null, true, false, false, false, null); // the same account
+        Add(3);
+        var number = List(1);
+        _finder.List(Me(2), 0).Code.Should().Be(FinderCode.AlreadyListed);
+        _finder.List(Me(2), 1).Code.Should().Be(FinderCode.AlreadyListed);
+        _finder.List(Me(3), 0).Code.Should().Be(FinderCode.Ok); // another account
+        _finder.Stop(1);
+        Seconds(31);
+        _finder.List(Me(2), 0).Code.Should().Be(FinderCode.Ok);
+        _finder.ListingOf(2).Should().NotBe(number);
+    }
+
+    [Fact]
+    public void AFullTablePurgesAtMostOnceASecond()
+    {
+        for (uint i = 0; i < PartyFinder.MaxAccounts; i++) _finder.AllowGet(new Guid((int)i + 1, 0, 0, new byte[8])).Should().BeTrue();
+        _finder.Sizes.Accounts.Should().Be(PartyFinder.MaxAccounts);
+        for (uint i = 0; i < 1_000; i++) _finder.AllowGet(new Guid(100_000 + (int)i, 0, 0, new byte[8])).Should().BeFalse(); // full, and every entry is live
+        _finder.FullPurges.Should().Be(1);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _finder.AllowGet(new Guid(200_000, 0, 0, new byte[8])).Should().BeFalse();
+        _finder.FullPurges.Should().Be(2);
+        _time.Advance(TimeSpan.FromSeconds(61)); // now they are idle and the next purge makes room
+        _finder.AllowGet(new Guid(200_001, 0, 0, new byte[8])).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ATargetWithNoListing_HasNoPage_AndAMemberWhoLeavesLosesHisHiddenNameAndHisLine()
+    {
+        Add(1);
+        Add(2);
+        Add(3);
+        Add(4);
+        _finder.Parties(Me(2), 0).Should().BeEmpty();
+        _finder.Sizes.Pages.Should().Be(0);
+        _parties.Join(1, "P1", 3, "P3", out _);
+        _parties.Join(1, "P1", 4, "P4", out _);
+        List(1);
+        _finder.HideName(3, hide: true);
+        _parties.RemoveMember(_parties.GetPartyByMemberId(1)!, 3);
+        Seconds(1);
+        _parties.Join(1, "P1", 3, "P3", out _); // back in the party: a new member
+        Seconds(1);
+        _finder.Parties(Me(2), 0).Single().Members.Select(m => m.Name).Should().Equal("P1", "P4", null); // a new member: no name until his line is told (once a minute)
+        Seconds(61);
+        _finder.Parties(Me(2), 0).Single().Members.Select(m => m.Name).Should().Equal("P1", "P4", "P3"); // told, and not hidden any more
+        _finder.Stop(1);
+        _finder.Parties(Me(2), 0).Should().BeEmpty();
+        _finder.Sizes.Pages.Should().Be(0);
     }
 }

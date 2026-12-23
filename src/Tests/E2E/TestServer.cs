@@ -176,6 +176,8 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
     internal string[] MoreMaps { get; init; } = [];
+    /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
+    internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Starts without <c>refine_proto.txt</c>: item refining is off (F2-03)</summary>
     internal bool WithoutRefineData { get; init; }
@@ -216,6 +218,11 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "special_item_group.txt"), SpecialItemGroup);
         if (!WithoutRefineData) await File.WriteAllTextAsync(Path.Combine(_dataDir, "refine_proto.txt"), RefineProto);
+        if (Dungeons.Count > 0)
+        {
+            Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
+            foreach (var (name, content) in Dungeons) await File.WriteAllTextAsync(Path.Combine(_dataDir, "dungeons", name), content);
+        }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
@@ -683,10 +690,28 @@ public sealed class TestServer : IAsyncLifetime
     /// on the next tick; nearby players then get its <see cref="SpawnCharacter"/>. Handed to the tick (S1-60), as
     /// the command does now: off it, the spawn fails the debug check.
     /// </summary>
-    public MonsterEntity SpawnMonster(uint monsterId, int x, int y)
+    /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only</summary>
+    public MonsterEntity SpawnGuard(uint monsterId, int x, int y)
+    {
+        var real = Services.GetRequiredService<IMonsterManager>();
+        var proto = new Pallasite.API.Core.Models.MonsterData();
+        foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
+            property.SetValue(proto, property.GetValue(real.GetMonster(monsterId)));
+        proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
+        return SpawnMonster(monsterId, x, y, new GuardProto(real, proto));
+    }
+
+    private sealed class GuardProto(IMonsterManager real, Pallasite.API.Core.Models.MonsterData npc) : IMonsterManager
+    {
+        public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
+        public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id) => id == npc.Id ? npc : real.GetMonster(id);
+        public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => real.GetMonsters();
+    }
+
+    public MonsterEntity SpawnMonster(uint monsterId, int x, int y, IMonsterManager? monsters = null)
     {
         var map = World.GetMapAt((uint)x, (uint)y) ?? throw new InvalidOperationException("No map there");
-        var monster = new MonsterEntity(Services.GetRequiredService<IMonsterManager>(),
+        var monster = new MonsterEntity(monsters ?? Services.GetRequiredService<IMonsterManager>(),
             Services.GetRequiredService<IDropProvider>(), Services.GetRequiredService<IAnimationManager>(),
             Services, map, Services.GetRequiredService<ILogger<TestServer>>(), monsterId, x, y);
         _ = Services.GetRequiredService<SimulationThread>().RunAsync(() =>
