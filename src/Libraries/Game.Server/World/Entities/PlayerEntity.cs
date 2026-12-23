@@ -1143,13 +1143,30 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (attackers[i] == Player.Id) index = i;
         }
 
-        if (index < 0 || FindOnline(party.LeaderId) is not { Dead: false } leader || !ReferenceEquals(leader.Map, Map)) return 0;
+        if (index < 0 || LeaderOf(party) is not { Dead: false, LeftTheGame: false } leader || !ReferenceEquals(leader.Map, Map)) return 0;
         long dx = leader.PositionX - PositionX, dy = leader.PositionY - PositionY;
         if (dx * dx + dy * dy >= PartyRoles.RangeSquared) return 0;
         var leadership = leader.Skills[ESkill.LEADERSHIP]?.Level ?? ESkillLevel.UNLEARNED;
         // roles are given in order: when the leader's leadership falls below P (or another leads) a third attacker keeps the role
         // but not the bonus, which goes to the first two only
         return index < PartyRoles.MaxAttackers(leadership) ? PartyRoles.AttackBonus(leadership) : 0;
+    }
+
+    /// <summary>
+    /// The party's leader as an online entity: from the members' entities kept on this player (no lock of the world for each hit); off the tick,
+    /// which must not fill them, from the world as before
+    /// </summary>
+    private PlayerEntity? LeaderOf(PartyData party)
+    {
+        if (_simulation is { IsRunning: true, IsCurrent: false }) return FindOnline(party.LeaderId);
+        var members = party.Members;
+        var mates = MatesOf(members);
+        for (var i = 0; i < mates.Length; i++)
+        {
+            if (members[i].Id == party.LeaderId) return mates[i];
+        }
+
+        return null;
     }
 
     /// <summary>A player of this world by its character id (null: not online)</summary>
