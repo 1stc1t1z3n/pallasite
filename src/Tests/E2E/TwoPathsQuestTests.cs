@@ -147,7 +147,7 @@ public sealed class TwoPathsQuestTests
         var s = await EnterAsync(server, ct, ESkillGroup.BRANCH_A);
         await using var _ = s.Bot;
 
-        var page = await TalkAsync(s, "tecla V", ct);
+        var page = await TalkAsync(s, "janela das habilidades", ct);
 
         page.Choices.Should().BeEmpty();
         s.Quest.State.Name.Should().Be("skill");
