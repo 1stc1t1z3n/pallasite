@@ -23,7 +23,7 @@ public static partial class Texts
             "Não podes fazer isso logo depois de um combate.", "You cannot do that right after a fight.");
 
         public static readonly Text War = new("refusal.war",
-            "Não podes fazer isso durante uma guerra de guildas.", "You cannot do that during a guild war.");
+            "Não podes fazer isso durante uma guerra de Guilds.", "You cannot do that during a guild war.");
 
         public static readonly Text Trade = new("refusal.trade",
             "Acaba primeiro a troca.", "Finish the trade first.");
