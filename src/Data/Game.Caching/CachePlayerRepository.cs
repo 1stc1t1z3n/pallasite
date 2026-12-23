@@ -68,11 +68,12 @@ public class CachePlayerRepository : ICachePlayerRepository
         }
     }
 
-    public async Task<EEmpire?> GetTempEmpireAsync(Guid accountId)
-    {
-        var empireRedisKey = $"temp:empire-selection:{accountId}";
-        return await _cacheManager.GetAsync<EEmpire?>(empireRedisKey);
-    }
+    public async Task<EEmpire?> GetTempEmpireAsync(Guid accountId) =>
+        await GetKeptEmpireAsync(accountId) ?? await _cacheManager.GetAsync<EEmpire?>($"temp:empire-selection:{accountId}") switch
+        {
+            (EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO) and var chosen => chosen,
+            _ => null,
+        };
 
     public async Task SetTempEmpireAsync(Guid accountId, EEmpire empire)
     {
@@ -81,10 +82,11 @@ public class CachePlayerRepository : ICachePlayerRepository
 
     public async Task KeepTempEmpireAsync(Guid accountId, EEmpire empire)
     {
-        await SetTempEmpireAsync(accountId, empire);
-        await _cacheManager.SetAsync($"temp:empire-kept:{accountId}", true);
+        await _cacheManager.SetAsync($"temp:empire-kept:{accountId}", empire);
     }
 
-    public async Task<bool> IsTempEmpireKeptAsync(Guid accountId) =>
-        await _cacheManager.GetAsync<bool?>($"temp:empire-kept:{accountId}") == true;
+    public async Task<EEmpire?> GetKeptEmpireAsync(Guid accountId) =>
+        await _cacheManager.GetAsync<EEmpire?>($"temp:empire-kept:{accountId}") is (EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO) and var kept
+            ? kept
+            : null;
 }

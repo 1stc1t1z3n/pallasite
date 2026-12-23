@@ -12,7 +12,8 @@ public interface ICachePlayerRepository : IPlayerRepository
     Task DeletePlayerAsync(PlayerData player);
 
     /// <summary>
-    /// Gets the selected empire by the user for creating and persisting the player character.
+    /// The kingdom an account with no character creates in: the one kept from its last character (<see cref="KeepTempEmpireAsync"/>),
+    /// else the one chosen on the select screen; null for none of the three.
     /// </summary>
     Task<EEmpire?> GetTempEmpireAsync(Guid accountId);
 
@@ -23,10 +24,10 @@ public interface ICachePlayerRepository : IPlayerRepository
 
     /// <summary>
     /// The kingdom of the account's last character, kept when it was deleted: unlike a choice on the select screen, which may change until
-    /// the first character is made, it stays (<see cref="IsTempEmpireKeptAsync"/>)
+    /// the first character is made, it stays. A key of its own, written once: it cannot be half lost
     /// </summary>
     Task KeepTempEmpireAsync(Guid accountId, EEmpire empire);
 
-    /// <summary>The kingdom in <see cref="GetTempEmpireAsync"/> came from a character (<see cref="KeepTempEmpireAsync"/>)</summary>
-    Task<bool> IsTempEmpireKeptAsync(Guid accountId);
+    /// <summary>The kingdom kept from the account's last character (<see cref="KeepTempEmpireAsync"/>), when it is one of the three</summary>
+    Task<EEmpire?> GetKeptEmpireAsync(Guid accountId);
 }

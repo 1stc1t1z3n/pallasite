@@ -349,6 +349,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         await _playerManager.DeletePlayerAsync(player);
 
         (await _cacheManager.Server.KeysAsync("*")).Should().BeEquivalentTo([$"temp:empire-selection:{accountId}", $"temp:empire-kept:{accountId}"]);
+        (await _cachePlayer.GetKeptEmpireAsync(accountId)).Should().Be(EEmpire.CHUNJO);
         (await _dbPlayerRepository.GetPlayersAsync(accountId)).Should().BeEmpty();
     }
 

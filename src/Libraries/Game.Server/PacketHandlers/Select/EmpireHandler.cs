@@ -39,7 +39,7 @@ internal class EmpireHandler : IGamePacketHandler<Empire>
 
         // before the first character the choice may change as often as he likes; the kingdom kept from the last character deleted stays (in
         // the cache only: a restart of the cache forgets it, and the account chooses again)
-        if (await _playerCache.IsTempEmpireKeptAsync(accountId))
+        if (await _playerCache.GetKeptEmpireAsync(accountId) is not null)
         {
             _logger.LogWarning("Account {AccountId} chose a kingdom after its last character was deleted: ignored", accountId);
             return;

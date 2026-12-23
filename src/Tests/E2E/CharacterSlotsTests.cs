@@ -230,6 +230,8 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
         await bot.SendAsync(new DeleteCharacter { Slot = 0, Code = Code }, ct);
         await bot.WaitForAsync<DeleteCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
 
+        // the chosen kingdom's key lost: the kept one still counts
+        await server.Services.GetRequiredService<Pallasite.API.ICacheManager>().Server.DelAsync($"temp:empire-selection:{account}");
         await bot.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct); // the kept kingdom is not chosen again
         var again = await CreateAsync(bot, 2, "Ultimo1b", ct);
         again.Slot.Should().Be(2);
@@ -269,6 +271,26 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
         await bot.EnterGameAsync(ct);
         await bot.ChatAsync("/phase_select", ct);
         (await bot.WaitForAsync<Characters>(null, TestServer.ConditionTimeout, ct)).CharacterList[0].Name.Should().Be("Muitos1");
+    }
+
+    [Fact]
+    public async Task TheKeptKingdomLost_TheAccountChoosesAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("perdido1");
+        await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "perdido1", TestServer.Password, cancellationToken: ct);
+        await bot.SendAsync(new Empire { EmpireId = EEmpire.JINNO }, ct);
+        await CreateAsync(bot, 0, "Perdido1", ct);
+        var account = await AccountIdAsync("Perdido1");
+        await bot.SendAsync(new DeleteCharacter { Slot = 0, Code = Code }, ct);
+        await bot.WaitForAsync<DeleteCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
+
+        await server.Services.GetRequiredService<Pallasite.API.ICacheManager>().Server.DelAsync($"temp:empire-kept:{account}");
+        await bot.SendAsync(new Empire { EmpireId = EEmpire.CHUNJO }, ct);
+        await CreateAsync(bot, 1, "Perdido1b", ct);
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Name == "Perdido1b", ct))
+            .Empire.Should().Be(EEmpire.CHUNJO, "nothing kept: the new choice counts");
     }
 
     private async Task<Guid> AccountIdAsync(string name)
