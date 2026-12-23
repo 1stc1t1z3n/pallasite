@@ -150,15 +150,69 @@ public sealed class HorseFirstTests
         await s.ClickAsync(1);
         await paid;
         await s.SetFlagAsync("ready", 1);
+        await s.SetFlagAsync("paid", 700); // what was paid, not what the option says now
         await server.OnTheTickAsync(() => p.GiveHorse(25));
 
-        var told = s.SaidAsync(Texts.Horse.SealHasHorse, 1_000);
+        var told = s.SaidAsync(Texts.Horse.SealHasHorse, 700);
         await s.ClickAsync(0); // with a horse there is no hire: the seal is the first answer
         await told;
 
         p.Player.HorseLevel.Should().Be(25, "the better horse is not reset to 1");
-        p.Player.Gold.Should().Be(5_000u, "the price is back");
+        p.Player.Gold.Should().Be(4_700u, "the amount paid is back");
         p.Inventory.Items.Should().NotContain(i => i.ItemId == HorseRules.SealOf(1));
+    }
+
+    [Fact]
+    public async Task AKillAfterTheTimeWasPassed_TakesNothingBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("First7", ct);
+        await using var _s = server;
+        await using var _b = s;
+        var started = s.SaidAsync(Texts.Horse.TestStarted, 3, 30);
+        await s.ClickAsync(1);
+        await started;
+        for (var i = 0; i < 3; i++) await s.KillOneAsync();
+
+        await s.SetFlagAsync("until", 1);
+        await s.KillOneAsync(); // one more, after the clock: the test is still passed
+        var paid = s.SaidAsync(Texts.Horse.TestPaid, 24);
+        await s.ClickAsync(1);
+        await paid;
+    }
+
+    [Fact]
+    public async Task AtTheYangLimit_TheRefundWaits_NothingIsLostAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, s) = await StartAsync("First8", ct);
+        await using var _s = server;
+        await using var _b = s;
+        var p = s.P;
+        var started = s.SaidAsync(Texts.Horse.TestStarted, 3, 30);
+        await s.ClickAsync(1);
+        await started;
+        for (var i = 0; i < 3; i++) await s.KillOneAsync();
+        var paid = s.SaidAsync(Texts.Horse.TestPaid, 24);
+        await s.ClickAsync(1);
+        await paid;
+        await s.SetFlagAsync("ready", 1);
+        await server.OnTheTickAsync(() =>
+        {
+            p.GiveHorse(25);
+            p.SetPoint(EPoint.GOLD, 1_999_999_500);
+        });
+
+        var full = s.SaidAsync(Texts.Horse.SealYangFull, 1_000);
+        await s.ClickAsync(0);
+        await full;
+
+        p.Player.Gold.Should().Be(1_999_999_500u, "nothing was added over the limit");
+        await server.OnTheTickAsync(() => p.SetPoint(EPoint.GOLD, 4_000));
+        var back = s.SaidAsync(Texts.Horse.SealHasHorse, 1_000);
+        await s.ClickAsync(0);
+        await back;
+        p.Player.Gold.Should().Be(5_000u, "and it comes when he holds less");
     }
 
     [Fact]

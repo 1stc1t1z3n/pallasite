@@ -34,11 +34,15 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
     {
         var p = (PlayerEntity)Player;
         var o = p.HorseOptions;
-        if (Now > State.GetFlag("until"))
+        if (State.GetFlag("kills") >= o.FirstTestKills)
+        {
+            // passed already: a later kill, in time or not, takes nothing back
+        }
+        else if (Now > State.GetFlag("until"))
         {
             Fail(p);
         }
-        else if (State.GetFlag("kills") < o.FirstTestKills)
+        else
         {
             var kills = State.AddFlag("kills", 1);
             p.SendText(kills >= o.FirstTestKills ? Texts.Horse.TestPassed : Texts.Horse.TestProgress, kills, o.FirstTestKills);
@@ -125,6 +129,7 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         {
             if (o.FirstPrice > 0) p.ChangeYang(-o.FirstPrice);
             State.SetFlag("ready", Now + o.SealHours * 3600);
+            State.SetFlag("paid", o.FirstPrice); // what comes back, whatever the option says by then
             State.SetFlag("kills", 0);
             State.SetFlag("until", 0);
             State.SetName("making");
@@ -146,15 +151,22 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         // a day went by: he may have a horse by another way meanwhile, and the first one would reset its level and bars; the price goes back
         if (p.Player.HorseLevel > 0)
         {
+            var paid = State.GetFlag("paid");
+            if (YangLimit.RefusesAdding(p.Player.Gold, paid))
+            {
+                p.SendText(Texts.Horse.SealYangFull, paid); // nothing is lost: it waits until he holds less
+                return;
+            }
+
             using (p.BeginWriteUnit())
             using (MoveScope.Begin(MoveReason.Quest))
             {
-                if (p.HorseOptions.FirstPrice > 0) p.ChangeYang(p.HorseOptions.FirstPrice);
+                if (paid > 0) p.ChangeYang(paid);
                 State.SetName("done");
                 p.SavePlayerSnapshot();
             }
 
-            p.SendText(Texts.Horse.SealHasHorse, p.HorseOptions.FirstPrice);
+            p.SendText(Texts.Horse.SealHasHorse, paid);
             return;
         }
 

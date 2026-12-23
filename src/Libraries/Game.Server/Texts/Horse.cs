@@ -85,6 +85,8 @@ public static partial class Texts
 
         public static readonly Text SealHasHorse = new("horse.seal.has-horse", "Já tens um cavalo, por isso não precisas da Miniatura do Cavalo. Devolvi-te os {0} yang.", "You already have a horse, so you do not need the Horse Picture. Your {0} yang are back.");
 
+        public static readonly Text SealYangFull = new("horse.seal.yang-full", "Tens yang a mais para receber de volta os {0} yang. Gasta algum e volta cá.", "You hold too much yang to get your {0} yang back. Spend some and come back.");
+
         public static readonly Text SealNoRoom = new("horse.seal.no-room", "Faz espaço na mochila: a Miniatura do Cavalo espera por ti.", "Make room in your bag: the Horse Picture waits for you.");
 
         public static readonly Text SealGiven = new("horse.seal.given", "A Miniatura do teu Cavalo está pronta!", "The Horse Picture of your horse is ready!");
