@@ -29,6 +29,45 @@ public sealed class QuestTextsTests
         }
     }
 
+    [Quest("e2e_marks")]
+    public sealed class Marked(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() => RegisterNpcClickEvent("Marked", TestServer.WildDog, (_, _) => AskAsync());
+
+        private async Task AskAsync()
+        {
+            try
+            {
+                await ChoiceAsync(false, "ok", "a;b");
+            }
+            catch (ArgumentException)
+            {
+                Text("refused");
+                Done();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AnOptionWithTheMarksOfTheScript_IsRefused_AndNeverReachesTheClient()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Marked));
+        var (bot, _) = await server.EnterGameAsync("marcado", "Marcado", ct);
+        await using var _ = bot;
+        var player = server.Player("Marcado");
+        var npc = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == npc.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.SendAsync(new ClickNpc { Vid = npc.Vid }, ct);
+
+        var script = await bot.WaitForAsync<QuestScript>(_ => true, HeadlessClient.DefaultTimeout, ct);
+        Assert.Contains("refused", script.Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("a;b", script.Source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task TheNpcSaysWhatTheFilesSay()
     {
@@ -37,8 +76,16 @@ public sealed class QuestTextsTests
         {
             QuestTexts = new Dictionary<string, string>
             {
-                ["e2e_texts.pt.json"] = """{"greet": "Bom dia, {0}.", "next": "Vamos.", "yes.option": "Sim", "no.option": "Não", "said.yes": "Disseste sim.", "said.no": "Disseste não."}""",
-                ["e2e_texts.en.json"] = """{"greet": "Good morning, {0}.", "next": "Come.", "yes.option": "Yes", "no.option": "No", "said.yes": "You said yes.", "said.no": "You said no."}""",
+                ["e2e_texts.json"] = """
+                {
+                  "greet": {"pt": "Bom dia, {0}.", "en": "Good morning, {0}."},
+                  "next": {"pt": "Vamos.", "en": "Come."},
+                  "yes.option": {"pt": "Sim", "en": "Yes"},
+                  "no.option": {"pt": "Não", "en": "No"},
+                  "said.yes": {"pt": "Disseste sim.", "en": "You said yes."},
+                  "said.no": {"pt": "Disseste não.", "en": "You said no."}
+                }
+                """,
             },
         };
         await server.InitializeAsync();
@@ -65,8 +112,7 @@ public sealed class QuestTextsTests
         {
             QuestTexts = new Dictionary<string, string>
             {
-                ["e2e_texts.pt.json"] = $$"""{"greet": "{{new string('a', 51)}}"}""",
-                ["e2e_texts.en.json"] = $$"""{"greet": "{{new string('a', 51)}}"}""",
+                ["e2e_texts.json"] = $$$"""{"greet": {"pt": "{{{new string('a', 51)}}}", "en": "{{{new string('a', 51)}}}"}}""",
             },
             GameSettings = o => o.Quests.StrictTexts = true,
         };

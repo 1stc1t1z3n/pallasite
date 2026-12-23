@@ -359,7 +359,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     }
 
     /// <summary>A line of the file, to everybody in the copy as an announcement, each in his language</summary>
-    private void Announce(DungeonText? line)
+    private void Announce(TextPair? line)
     {
         if (line is null) return;
         foreach (var entity in Copy.Entities)
