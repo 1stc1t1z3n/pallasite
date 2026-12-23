@@ -769,9 +769,6 @@ public class SkillsOptions
     /// </summary>
     public int CastWindowMs { get; set; } = 3500;
 
-    /// <summary>The window of a skill the file lists is the time of its last hit plus <see cref="CastWindowMarginMs"/>, and never less than this</summary>
-    public int CastWindowMinMs { get; set; } = 1500;
-
     /// <summary>What the network may add to the time of the last hit of a skill before its hits are refused</summary>
     public int CastWindowMarginMs { get; set; } = 500;
 

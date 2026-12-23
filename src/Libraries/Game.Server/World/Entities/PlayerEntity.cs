@@ -3979,6 +3979,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return 0; // todo: implement premium system
     }
 
+    /// <summary>The move packets of a cast dropped because the motion is not one this player can announce</summary>
+    internal int MotionsRefused { get; set; }
+
     public bool IsUsableSkillMotion(ESkill motion) => CheckSkillMotion((int)motion, 0, out _) == MotionVerdict.Ok;
 
     /// <summary>
@@ -3989,7 +3992,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal MotionVerdict CheckSkillMotion(int motion, byte argument, out byte checkedArgument)
     {
         checkedArgument = argument;
-        if (motion is < 1 or > 127) return MotionVerdict.Refuse;
+        if (motion is < 1 or > 127) return MotionVerdict.Close;
         var horse = motion is >= 121 and <= 123;
         if (MountVnum != 0 ? motion < SkillMotions.FirstSharedMotion : horse) return MotionVerdict.Refuse; // no foot skill in the saddle, no riding motion on foot
         return Skills is PlayerSkills skills ? skills.CheckMotion(motion, ref checkedArgument) : MotionVerdict.Ok;

@@ -14,10 +14,13 @@ namespace Pallasite.Game.Skills;
 /// own data (see docs/docs/Configuration/skill-motions.md for the format). Without it the server knows no lengths: every cast has the
 /// generous window of <see cref="SkillsOptions.CastWindowMs"/> and a motion number is not checked against the skills of the player.
 /// </summary>
-public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logger, IOptions<SkillsOptions> options) : ILoadable
+public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logger, IOptions<SkillsOptions> options, ISkillManager? skillManager = null) : ILoadable
 {
     /// <summary>The motion numbers the guild's skills (101 to 106) and the horse's (121 to 123) use; below it, the ones of the class skills</summary>
     internal const int FirstSharedMotion = 101;
+
+    /// <summary>The window of a listed skill is never shorter than this (ms)</summary>
+    internal const int CastWindowMinMs = 1500;
 
     /// <summary>What a grade adds to the motion number</summary>
     internal const int GradeStep = 25;
@@ -25,6 +28,7 @@ public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logg
     private readonly SkillsOptions _options = options.Value;
     private Dictionary<(ESkill Skill, int Grade), int> _lastHit = new();
     private Dictionary<int, List<ESkill>> _bySkillNumber = new();
+    private HashSet<ESkill> _listed = [];
 
     /// <summary>The file was read and has rows</summary>
     public bool Loaded => _lastHit.Count > 0;
@@ -42,6 +46,23 @@ public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logg
         using var reader = new StreamReader(stream);
         var text = await reader.ReadToEndAsync(token).ConfigureAwait(false);
         Parse(text.Split('\n'), file.PhysicalPath ?? "skill_motions.csv");
+        await NameUnlistedAsync(token).ConfigureAwait(false);
+    }
+
+    /// <summary>One log line with the class skills of the skill table that the file has no row for: they keep the default window and their motion number is not checked</summary>
+    private async Task NameUnlistedAsync(CancellationToken token)
+    {
+        if (skillManager is null || !Loaded) return;
+        if (skillManager is ILoadable loadable) await loadable.LoadAsync(token).ConfigureAwait(false); // the table first, whatever the order of the loadables
+        var missing = new List<string>();
+        for (var id = 1; id <= byte.MaxValue; id++)
+        {
+            if (skillManager.GetSkill((ESkill)id) is { Type: >= ESkillCategoryType.WARRIOR_SKILLS and <= ESkillCategoryType.SHAMAN_SKILLS } skill && !IsListed(skill.Id))
+                missing.Add($"{id} {skill.Name}");
+        }
+
+        if (missing.Count > 0)
+            logger.LogWarning("skill_motions.csv has no row for {Count} skills of the table: {Skills}. They keep the window of {Ms} ms and their motion is not checked", missing.Count, string.Join(", ", missing), _options.CastWindowMs);
     }
 
     /// <summary>Reads the rows <c>skill,grade,motion,last_hit_ms</c>; a line that starts with # or has letters in its first field is a comment or the header</summary>
@@ -72,6 +93,7 @@ public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logg
         }
 
         (_lastHit, _bySkillNumber) = (lastHit, numbers);
+        _listed = [.. lastHit.Keys.Select(k => k.Item1)];
         logger.LogInformation("Skill motions: {Rows} rows from {Name}{Bad}", lastHit.Count, name, bad == 0 ? "" : $", {bad} lines skipped");
     }
 
@@ -84,11 +106,14 @@ public sealed class SkillMotions(IFileProvider files, ILogger<SkillMotions> logg
         if (_options.CastWindowMs <= 0) return 0;
         for (var g = Math.Min(grade, 3); g >= 0; g--) // a grade the file lacks takes the nearest lower one
         {
-            if (_lastHit.TryGetValue((skill, g), out var ms)) return Math.Max(_options.CastWindowMinMs, ms + _options.CastWindowMarginMs);
+            if (_lastHit.TryGetValue((skill, g), out var ms)) return Math.Max(CastWindowMinMs, ms + _options.CastWindowMarginMs);
         }
 
         return _options.CastWindowMs;
     }
+
+    /// <summary>The file has at least one row for the skill</summary>
+    internal bool IsListed(ESkill skill) => _listed.Contains(skill);
 
     /// <summary>The skills whose motion at grade 0 is <paramref name="motion"/> (a number of the skill's class: two classes can share it), empty if the file has none</summary>
     internal IReadOnlyList<ESkill> SkillsOf(int motion) => _bySkillNumber.TryGetValue(motion, out var list) ? list : [];

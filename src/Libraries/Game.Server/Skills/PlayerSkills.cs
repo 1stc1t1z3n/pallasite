@@ -29,7 +29,7 @@ public partial class PlayerSkills : IPlayerSkills
     private readonly ConcurrentDictionary<ESkill, Skill>
         _skills = new(); //todo: probably no need for concurrent variant
 
-    private readonly Dictionary<ESkill, DateTimeOffset> _cooldownExpiry = new();
+    private readonly Dictionary<ESkill, double> _cooldownExpiry = new();
 
     private readonly ILogger<PlayerSkills> _logger;
     private readonly PlayerEntity _player;
@@ -580,7 +580,7 @@ public partial class PlayerSkills : IPlayerSkills
             return true;
         }
 
-        if (_cooldownExpiry.TryGetValue(skillId, out var expiry) && DateTimeOffset.UtcNow < expiry)
+        if (_cooldownExpiry.TryGetValue(skillId, out var expiry) && _player.ClockMs < expiry)
         {
             // used again before the cooldown ended: the hits of the last use stop too
             if (_casts.TryGetValue(skillId, out var running)) running.Stop();
@@ -731,7 +731,7 @@ public partial class PlayerSkills : IPlayerSkills
         {
             var castSpeed = 100 + _player.GetBonus(EApplyType.CAST_SPEED);
             cooldownMs = CooldownForCastSpeed(cooldown * 1000, castSpeed);
-            _cooldownExpiry[skillId] = DateTimeOffset.UtcNow.AddMilliseconds(cooldownMs);
+            _cooldownExpiry[skillId] = _player.ClockMs + cooldownMs;
         }
 
         if (cost > 0) _player.SendPoints();

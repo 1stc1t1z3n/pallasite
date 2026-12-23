@@ -88,7 +88,15 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
                     if (verdict == MotionVerdict.Drop) return;
                     if (verdict == MotionVerdict.Refuse)
                     {
-                        logger.LogError("Player is not allowed to use skill motion {SkillMotion}", rawMotion);
+                        var count = ++caster.MotionsRefused;
+                        if (count == 1 || count % 50 == 0) // a hostile client sends many: the line is the first and every 50th
+                            logger.LogWarning("Skill motion {SkillMotion} dropped for {Player} ({Count} so far): not one this player can announce", rawMotion, caster.Name, count);
+                        return;
+                    }
+
+                    if (verdict == MotionVerdict.Close)
+                    {
+                        logger.LogError("Skill motion {SkillMotion} is outside what a client sends", rawMotion);
                         TickPacketHandlers.Close(ctx.Connection);
                         return;
                     }
@@ -106,7 +114,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
         var movement = new CharacterMoveOut
         {
             MovementType = ctx.Packet.MovementType,
-            Argument = ctx.Packet.Argument,
+            Argument = loops,
             Rotation = ctx.Packet.Rotation,
             Vid = ctx.Connection.Player.Vid,
             PositionX = ctx.Packet.PositionX,

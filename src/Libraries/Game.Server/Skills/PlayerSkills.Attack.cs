@@ -39,10 +39,10 @@ public partial class PlayerSkills
     /// <summary>Adds a row for each wait still over <see cref="SkillsOptions.CooldownSaveSeconds"/> seconds</summary>
     internal void AppendCooldowns(List<AffectData> rows)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _player.ClockMs;
         foreach (var (skill, expiry) in _cooldownExpiry)
         {
-            var left = (int)Math.Ceiling((expiry - now).TotalSeconds);
+            var left = (int)Math.Ceiling((expiry - now) / 1000);
             if (left > _skillsOptions.CooldownSaveSeconds) rows.Add(new AffectData(CooldownRowBase + (uint)skill, 0, 0, 0, left, 0));
         }
     }
@@ -51,7 +51,7 @@ public partial class PlayerSkills
     internal void RestoreCooldown(uint skill, int seconds)
     {
         if (skill is 0 or > byte.MaxValue || seconds <= 0) return;
-        _cooldownExpiry[(ESkill)skill] = DateTimeOffset.UtcNow.AddSeconds(Math.Min(seconds, 3600));
+        _cooldownExpiry[(ESkill)skill] = _player.ClockMs + Math.Min(seconds, 3600) * 1000.0;
     }
 
     private readonly Dictionary<ESkill, SkillCast> _casts = new();

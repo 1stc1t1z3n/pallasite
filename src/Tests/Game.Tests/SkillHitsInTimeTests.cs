@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -269,6 +270,42 @@ public sealed class SkillHitsInTimeTests : IDisposable
         player.Skills.SetLevel(ESkill.REPETITIVE_SHOT, ESkillLevel.MASTER_M1);
         Check(player, 16 + 25).Should().Be(MotionVerdict.Ok);
         Check(player, 16 + 50).Should().Be(MotionVerdict.Refuse);
+    }
+
+    [Fact]
+    public void ASkillTheFileForgot_WorksAsWithoutTheFile()
+    {
+        var world = World(Rows);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT, ESkill.FIRE_ARROW); // 48 is in the table and has no row
+
+        Check(player, 60).Should().Be(MotionVerdict.Ok, "the number may be the forgotten skill's");
+        Check(player, 17).Should().Be(MotionVerdict.Ok, "the arrow shower is not his, but the forgotten skill could share its number");
+        Check(player, 121).Should().Be(MotionVerdict.Refuse, "the saddle rules do not depend on the file");
+        world.Get<SkillMotions>().WindowMs(ESkill.FIRE_ARROW, 0).Should().Be(3500, "the default window");
+        var archer = Archer(World(Rows), ESkill.REPETITIVE_SHOT);
+        Check(archer, 60).Should().Be(MotionVerdict.Drop, "with every skill listed an unknown number is dropped");
+    }
+
+    [Fact]
+    public async Task TheStartupLog_NamesTheSkillsOfTheTableWithoutARowAsync()
+    {
+        var world = World(Rows);
+        var logger = new LineLogger();
+        var manager = world.Get<ISkillManager>();
+        using var files = new PhysicalFileProvider(_data);
+        var motions = new SkillMotions(files, logger, Options.Create(new SkillsOptions()), manager);
+        await motions.LoadAsync(TestContext.Current.CancellationToken);
+
+        logger.Lines.Should().ContainSingle(l => l.Contains("no row for 1 skills", StringComparison.Ordinal) && l.Contains("48 ", StringComparison.Ordinal));
+    }
+
+    private sealed class LineLogger : ILogger<SkillMotions>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
     }
 
     [Fact]

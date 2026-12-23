@@ -51,7 +51,6 @@ Section: `Game:Skills`
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
 |`SoulStoneId`|`int`|`50513`|`false`|`50513`|Identifier for the soul stone item|
 |`CastWindowMs`|`int`|`3500`|`false`|`3500`, `0`|How long after an attack skill is used its hits still count, in ms, for a skill that [`skill_motions.csv`](skill-motions.md) does not list (every skill when the realm has no such file). Generous on purpose: the longest motion is 2.8 s. `0` turns the check off|
-|`CastWindowMinMs`|`int`|`1500`|`false`|`1500`|The window of a skill the file lists is the time of its last hit plus `CastWindowMarginMs`, and never less than this|
 |`CastWindowMarginMs`|`int`|`500`|`false`|`500`|What the network may add to the time of the last hit of a skill before its hits are refused|
 |`ExtraTargets`|`map byte to text`|`{47: "2 + floor(6 * k)", 140: "5"}`|`false`|`{"47": "2 + floor(6 * k)"}`|The extra targets (`AddFlyTargeting`) one shot of the skill may add: a formula of the skill's power `k`. A skill not listed takes none|
 |`MotionRepeats`|`map byte to text`|`{46: "2 + floor(6 * k)"}`|`false`|`{"46": "2 + floor(6 * k)"}`|The most loops the move packet of the skill may carry (at most 15; more are cut to this). A skill not listed: no check|
