@@ -14,6 +14,35 @@
 * **The shared cache** (Valkey) in production: the counters of searches, the rest after holds without a purchase and the warnings live
   there. They guard time, not money; the money limits are counted from `MarketSales` and survive a lost cache.
 
+## Production checklist
+
+Do these in order; each one is a thing that has gone wrong, or would, if left out.
+
+1. **Sanctions service.** In the game host it is the typed client of the auth server: check that `Auth:BaseUrl` is the auth server's real address and
+   that the credential is the one the auth server accepts. With the market on and no service registered the server refuses to start; with a wrong
+   address it starts, and every purchase answers "try later" with a warning ("The sanctions service did not answer...") in the log.
+2. **Settings** (`Game:Market:*`). Set `Enabled`, `MinLevel`, `MinPrice` and `MaxPrice` (not above 4,294,967,295: the packets carry 32 bits), the daily limits
+   (`PurchasesPerDay`, `MaxYangPerDay`, `MaxListingsPerDay`), the waits (`AttemptWaitMilliseconds`, `PurchaseWaitSeconds`, `CollectWaitSeconds`,
+   `SearchWaitSeconds`), `SanctionWaitSeconds` and `HoldSeconds` (10 to 300). A value outside what `GuardsAreValid` accepts stops the start with a message that names it.
+   The shipped configuration keeps `Enabled` false, and a test checks that.
+3. **The migration `AddMarketLimits`** (MySQL and PostgreSQL). The game host applies it at start (`MigrateAsync`), so make a backup of the database first and let one instance
+   start before the others. To go back, from `src/Data/Game.Persistence`:
+   `dotnet ef database update AddMarketSales --context MysqlGameDbContext --startup-project ../../Executables/Game -- --Database:Provider mysql --Database:ConnectionString "<connection>"`
+   (the context is `PostgresqlGameDbContext` and the provider `postgresql` for PostgreSQL). Going back drops the staff's holds (see above) and keeps the balances.
+4. **Who may use `/market_review`.** Give the permission to the group of the staff who watch the market, no more, and check that the command log shows who typed it.
+5. **The shared cache (Valkey) is up.** Without it the server works with an in-memory floor: the search and hour counts, the rest after holds and the warnings
+   are then per process and lost on a restart. Money limits do not depend on it (they come from `MarketSales`).
+6. **What to watch in the logs.** Warnings: "The market has 20000 listings or more" (the search copy keeps the newest 20,000: the rest cannot be found), "The
+   sanctions service did not answer..." (slow or down: purchases are refused), "The market copy could not be loaded", "A market listing of ... was not written",
+   and the staff warnings `Market warning {Kind}`. A request that fails sends the player one "not possible now" reply and logs the cause.
+
+## Opening in steps
+
+1. Turn it on for the staff only (the permission group of the review) or for one day, with the limits as shipped.
+2. Watch `MarketSales` (prices against the usual ones, the same two accounts trading often), the holds that are left open, and the warnings above.
+3. Look at the tick: the benchmark `MarketTick` (modes Off, Idle, Search, Full) has the market off beside the market busy; the busy one must stay under 5 % of a tick.
+4. Only then open it to everyone. If something looks wrong, hold the account (`/market_review <account> hold "reason"`) before turning the market off: a pause does not freeze a suspect.
+
 ## Who may use the review
 
 `/market_review <account> [days]` shows the balance, whether the staff holds it, and the ten accounts it traded most with in the last
