@@ -1181,7 +1181,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             return;
         }
 
-        Place(x, y);
+        PlaceAt(x, y);
     }
 
     /// <summary>
@@ -1266,7 +1266,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal TimeSpan HitClock => _time.GetElapsedTime(0);
 
-    private void Place(int x, int y)
+    /// <summary>
+    /// The server puts the character at a point (spawn, entry of a copy, restart, floor, exit, login relocation): the movement check starts again
+    /// from there. <b>The one way</b>: a position written by hand leaves the check at the old place, and the first step the client walks from the
+    /// new one is refused as too far and puts the character back. Tick only; it does not tell the client
+    /// </summary>
+    internal void PlaceAt(int x, int y)
     {
         _simulation?.AssertTick();
         PositionX = x;
@@ -1301,7 +1306,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 }
                 else
                 {
-                    Place(item.X, item.Y);
+                    PlaceAt(item.X, item.Y);
                     ShowAgain();
                 }
             }
