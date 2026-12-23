@@ -61,9 +61,26 @@ Leave as they are: armour, no yang, no points, five potions. A helmet or a secon
 | **In all, every class** | **about 10** |
 
 - Levels 1 to 4 ask 3,475 experience; the first two rewards are 2,800 of it (**81 %**). If 171 counts, ten dogs are fewer kills, and some ten more are needed: one or two minutes more.
-- **The third quest does not help to reach 5: it begins there.** Its 3,000 is exactly one level (5 to 6), not the 70 % the chain's page says: that page was written with the older curve. The numbers are fine for a start; the percentages there should be corrected.
+- **The third quest does not help to reach 5: it begins there.** Its 3,000 is exactly one level (5 to 6).
 
-## 5. A limit for each account (QC-10)
+## 5. The rewards of the whole chain
+
+The percentages in `quests/chain-01-the-village-bell.md` are now those of our curve; M4 and M7 were already right.
+
+| Quest | Experience | Part of the level | Yang | The yang in hunting at that level |
+|---|---:|---|---:|---:|
+| M1, M2, M3 | 1,000, 1,800, 3,000 | 187 % of 2, 107 % of 4, 100 % of 5 | 5,500 | 10 min |
+| M4 | 8,000 | 47 % of 8 | 5,000 | 9 min |
+| M5 | 15,000 | 30 % of 11 | 8,000 | 14 min |
+| M6 | 30,000 | 29 % of 14 | 12,000 | 25 min |
+| M7 | 70,000 | 32 % of 17 | 25,000 | 1 h |
+| Daily | 5 % of the level | | 2,000 and five potions | 4 min |
+
+- **They make sense: keep them.** A level each while one learns, then a third of a level. From 10 on the experience is a thank-you (hunting gives it in a few minutes, and quest experience is not multiplied by the rate); what one feels is the yang and the piece.
+- **Two items to change, both in M4:** the ninja of the Lâmina gets a sword worse than his own dagger (give 1001, dagger +1), and the one of the Arco gets a bow and no arrows (add 200 of 8000).
+- Helmets of M2 and armours of M5 are of the right class, and can be worn at the level they are given.
+
+## 6. A limit for each account (QC-10)
 
 | What one character takes out | Yang | In about | An hour |
 |---|---:|---:|---:|
@@ -76,6 +93,6 @@ Leave as they are: armour, no yang, no points, five potions. A helmet or a secon
 - **If it is wanted as a guard against making and deleting characters:** yang of each quest to the first **4 characters** of an account, for ever, counting deleted ones; experience, potions and helmet always. Four is what an account holds, so an honest player who fills it loses nothing, and one who starts again loses at most 55,500. Setting: `Game:Quests:YangCharactersPerAccount`, 4, with 0 for no limit.
 - **Priority: from P1 to after the chain is whole.** The movement log already counts the yang by reason; look there first.
 
-## 6. Only a trial can tell
+## 7. Only a trial can tell
 
 How many dogs a swing really touches, whether newcomers rest or run on, and whether they see the difference between the two dogs by the name alone.
