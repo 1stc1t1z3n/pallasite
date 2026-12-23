@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
+
+- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
+
 ## A quest names the button of its NPC event in the player's language
 
 `Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
