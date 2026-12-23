@@ -93,7 +93,8 @@ public sealed class DailyPatrolQuestTests
         (await ClickAsync("trinta")).Choices.Should().HaveCount(2);
         await bot.AnswerQuestAsync(0, ct);
         // the answer is not a page the server sends after the step: the state moves first and the flags a moment later, so wait for the last of them
-        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run" && quest.State.GetFlag("kind") == 107), "the round runs", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the round runs", ct);
+        quest.State.GetFlag("kind").Should().Be(107, "the state and its flags moved in one step");
 
         await server.OnTheTickAsync(() => quest.State.SetFlag("kills", 29));
         var wolf = server.SpawnMonster(DailyPatrolQuest.GreyAlpha, player.PositionX, player.PositionY + 80);

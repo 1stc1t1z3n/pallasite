@@ -63,11 +63,8 @@ public sealed class DailyPatrolQuest(QuestState state, IPlayerEntity player) : Q
             var kind = MonsterOf(Player.Player.Level);
             Line("patrol.1", Say($"mob.{kind}"));
             Line("patrol.2");
-            if (await ChoiceAsync(false, Say("opt.yes"), Say("opt.no")) == 0 && State.TryTransition(State.Name, "run"))
-            {
-                State.SetFlag("kills", 0);
-                State.SetFlag("kind", (int)kind);
-            }
+            // state and flags move in one step: nobody sees the round without its monster
+            if (await ChoiceAsync(false, Say("opt.yes"), Say("opt.no")) == 0) State.TryTransition(State.Name, "run", ("kills", 0), ("kind", (int)kind));
         }
 
         Done();
