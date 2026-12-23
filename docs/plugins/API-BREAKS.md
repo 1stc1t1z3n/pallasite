@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Giving up a match: `IArenaMatches`
+
+- `IArenaMatches.Leave` returns `bool` instead of `void`: true when the player was in a match and has given it up, which
+  counts as a defeat; false when he was in none. A plugin that calls it is recompiled; one that implements it returns the
+  answer.
+
 ## The session lasts as long as its connection: `IRedisStore`
 
 - `IRedisStore` (and so `ICacheManager`) gained `RenewOrRestoreAsync(string key, object value, TimeSpan expiry, string dependentKey, object dependentValue)`: in one step, 1 if the key held the

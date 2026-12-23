@@ -6,6 +6,7 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Commands;
 
 [Command("leave_copy", "Leaves the copy of a map (dungeon) you are in, to its exit")]
+[CommandNoPermission]
 public class LeaveCopyCommand(IOptions<GameOptions> options) : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)

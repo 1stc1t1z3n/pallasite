@@ -66,6 +66,7 @@ public sealed class FrenchKissCommand() : EmoteCommand("french_kiss", true);
 [Command("slap", "Emote: Slap")]
 public sealed class SlapCommand() : EmoteCommand("slap", true);
 
+[CommandNoPermission] // every emote is for players: the subclasses inherit it
 public abstract class EmoteCommand(string command, bool requiresTarget = false) : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)

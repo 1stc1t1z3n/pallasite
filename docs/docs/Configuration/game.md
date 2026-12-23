@@ -317,13 +317,15 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
 
 Section: `Features:arena`
 
-The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. **Until the copy of the map exists in the core, a call that passes every check says that the arena is not available and the players stay in the queue.**
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. Without a `Map` and its `Points`, a call that passes every check says that the arena is not available and the players stay in the queue.
 
 |Key|Type|Default|Required|Examples|Notes|
 |---|---|---|---|---|---|
 |`MinLevel`|`byte`|`50`|`false`|`50`|Lowest level that may enter|
 |`UpperFrom`|`byte`|`75`|`false`|`75`|The second ranking starts here (50 to 74, 75 to 99); a pair counts by its highest level|
 |`MaxMatches`|`int`|`10`|`false`|`10`|Matches at the same time; more wait in the queue|
+|`Map`|`string`|empty|`false`|`metin2_map_a1`|The map of the matches (a map of this process that the client has: small, flat, outside a safe zone). A copy of it is made for each match. Empty: the arena is not available|
+|`Points:TeamA`, `Points:TeamB`|list of `{X, Y}`|empty|`true` with a `Map`|`[{"X":800,"Y":800},{"X":802,"Y":800}]`|One to eight start points for each team (a match of n a side uses the first n, and only those are checked at the start; a pair needs two), in cells from the corner of the map (as the dungeons' entries). Each has to be inside the map, on walkable ground and outside a safe zone, or the start stops and the error is logged|
 |`AnswerSeconds`|`int`|`20`|`false`|`20`|Time to answer `/arena yes`, `5` to `120`|
 |`RefuseMinutes`|`int`|`2`|`false`|`2`|Wait of one who says no or does not answer, `0` to `60`|
 |`OtherRankingAfterSeconds`|`int`|`90`|`false`|`90`|After this wait an opponent of the other ranking is accepted; that match moves no points|

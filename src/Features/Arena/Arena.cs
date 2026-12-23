@@ -46,6 +46,9 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>
         return new ArenaPerson(id, p.Player.AccountId, p.Name, p.Player.PlayerClass.GetClass(), p.Player.Level, party?.LeaderId ?? 0, party is null ? [id] : [.. party.Members.Select(m => m.Id)]);
     }
 
+    /// <summary>Gives up the match he is in (it counts as lost for him): false if he is in none</summary>
+    internal bool GiveUp(uint id) => _matches.Leave(id);
+
     public Text? WhyNot(uint id) => _world.GetPlayerByPid(id) is { } p ? _matches.WhyNot(p) : Text.None;
 
     public void Tell(uint id, Text text, params object[] args)

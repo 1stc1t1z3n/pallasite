@@ -1891,7 +1891,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
-        ClearAffectsOnDeath();
+        // a death in a match clears nothing: what he brought stays, the round's start takes the bad ones and the exit what came inside
+        if (CopyPlace?.Brought is null) ClearAffectsOnDeath();
 
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
@@ -2012,7 +2013,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
         else if (town && (Restart.Town ?? TownPoint()) is { } point)
         {
-            Move(point.X, point.Y);
+            Move(point.X, point.Y); // Move ends in PlaceAt on the tick, and keeps its guards: a point on another map is a warp, blocked ground is refused
         }
 
         // todo spawn with invisible affect
@@ -2061,6 +2062,51 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Before a round of a match: up if dead, full life and SP, no poison, fire, stun or slow, and at the start point of his team (a
+    /// move inside the copy). The waits of the skills go on. On the tick
+    /// </summary>
+    internal void StandForRound(int x, int y)
+    {
+        if (Dead) Revive(false);
+        OnBadStatusRemoved();
+        Health = GetPoint(EPoint.MAX_HP);
+        Mana = GetPoint(EPoint.MAX_SP);
+        this.SendPoints();
+        PlaceAt(x, y); // the movement check starts from the start point: the first step of the round is not refused
+        PositionChanged = true;
+    }
+
+    /// <summary>The match is over for him: up if dead, with what he had at the entry (the place writes it), and out to the exit</summary>
+    internal void LeaveMatch()
+    {
+        if (CopyPlace is { } place) place.Over = true; // a warp that is pending now is tried again by the world each second
+        if (Dead) Revive(false);
+        RemoveCameInTheMatch(); // what came upon him inside goes, good or bad; what he brought stays
+        if (CopyPlace?.Restore is not null) (Health, Mana) = RestoredLife(CopyPlace); // Revive gives the life of a restart
+        LeaveToExit();
+    }
+
+    /// <summary>The affects he has now: the ones a match leaves alone at the exit and at a death</summary>
+    internal HashSet<(uint Type, EApplyType ApplyOn)> NoteBrought() => [.. _activeAffects.Select(a => (a.Type, a.ApplyOn))];
+
+    private void RemoveCameInTheMatch()
+    {
+        var brought = CopyPlace?.Brought;
+        for (var i = _activeAffects.Count - 1; i >= 0; i--)
+        {
+            var a = _activeAffects[i];
+            if (brought is null || !brought.Contains((a.Type, a.ApplyOn))) RemoveAffect(a);
+        }
+    }
+
+    /// <summary>The life and SP of the entry of a match, never above his maximum now (a match can take an item's bonus away, a level goes up)</summary>
+    private (long Health, long Mana) RestoredLife(Place place)
+    {
+        var (health, mana) = place.Restore!.Value;
+        return (Math.Min(health, GetPoint(EPoint.MAX_HP)), Math.Min(mana, GetPoint(EPoint.MAX_SP)));
     }
 
     public void RecalculateStatusPoints()
@@ -2916,9 +2962,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
-        (Player.Health, Player.Mana) = Dead
+        (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead
             ? (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
-            : (Health, Mana);
+            : (Health, Mana));
     }
 
     /// <summary>The town of this player's empire on its map, if the map has one</summary>
@@ -2947,7 +2993,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal bool LeaveByWill(int fightSeconds)
     {
         if (CopyPlace is null) return false;
-        if (!Dead && InFight(fightSeconds)) this.SendText(Texts.Dungeons.Fighting, fightSeconds);
+        if (InMatch) this.SendText(Texts.Match.UseArena); // the exit of a match is /arena leave: it puts back what he had and takes what came inside
+        else if (!Dead && InFight(fightSeconds)) this.SendText(Texts.Dungeons.Fighting, fightSeconds);
         else LeaveCopy();
         return true;
     }
@@ -3141,9 +3188,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         entity.HideEntity(Connection);
     }
 
+    /// <summary>In an arena match nothing changes hands (a drop, gold, a pick up): fighters bring their own equipment and take nothing out</summary>
+    private bool RefuseInMatch()
+    {
+        if (!InMatch) return false;
+        this.SendText(Texts.Match.NoTransfer);
+        return true;
+    }
+
     public async Task DropItemAsync(ItemInstance item, byte count)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (RefuseInMatch()) return;
         using var move = MoveScope.Begin(MoveReason.Dropped);
         if (count > item.Count)
         {
@@ -3296,6 +3352,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groundItem);
         if (Map is null) return;
+        if (RefuseInMatch()) return;
 
         if (this.DistanceTo(groundItem) > PICKUP_MAX_DISTANCE)
         {
@@ -3415,6 +3472,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task DropGoldAsync(uint amount)
     {
+        if (RefuseInMatch()) return;
         if (YangBusy)
         {
             this.SendText(Texts.Market.Busy);
@@ -4123,6 +4181,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var rows = new List<AffectData>();
         foreach (var a in _activeAffects)
         {
+            // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
+            if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
             if (a.IsPassive || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {

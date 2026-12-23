@@ -36,6 +36,18 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     public RestartRule? Restart { get; set; }
 
     /// <summary>
+    /// A match: the life and the SP the character had when he came in. The saves write these while he has this place, whatever happened in it
+    /// (a death, a logout), so a match heals nobody and kills nobody
+    /// </summary>
+    public (long Health, long Mana)? Restore { get; set; }
+
+    /// <summary>A match: the affects (type and apply) he had on him at the entry; a warp puts them back as new objects, so they are not kept by reference. They stay (a death takes none, the exit takes none); the others go at the exit</summary>
+    public HashSet<(uint Type, Pallasite.API.Game.Types.Items.EApplyType ApplyOn)>? Brought { get; set; }
+
+    /// <summary>The match of this place is over for him: whatever keeps him in the copy (a warp that was pending) is tried again each second</summary>
+    public bool Over { get; set; }
+
+    /// <summary>
     /// What the character <b>did</b> in this copy, for the prize of a dungeon: phases that ran while it was in the copy, and in how many of them it
     /// acted (<c>PlayerEntity.Acted</c>: damage dealt, a heal or a blessing given). Being hit or blessed alone is no act. In memory, on the tick
     /// </summary>
