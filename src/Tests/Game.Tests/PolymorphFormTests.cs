@@ -24,9 +24,9 @@ public class PolymorphFormTests
     [InlineData(95, 95)]
     public void TheLimit_FallsWithHisLevel(int level, int allowed) => new PolymorphOptions().MaxMonsterLevel(level).Should().Be(allowed);
 
-    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Fighters()
+    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Fighters(int players = 1)
     {
-        var world = new TickWorld(mobs: 1, players: 1, dice: new Random(1), firstPlayerId: 1);
+        var world = new TickWorld(mobs: 1, players: players, dice: new Random(1), firstPlayerId: 1);
         var (player, mob) = (world.Players[0], world.Monsters[0]);
         mob.Proto.Type = EEntityType.MONSTER;
         mob.Proto.Level = 5;
@@ -223,6 +223,114 @@ public class PolymorphFormTests
         player.StaffForm(mob.EntityClass); // attack speed 130 in the table
 
         player.AttackInterval().Should().BeLessThan(own, "the form's own faster pace is allowed, and one plain hit at a time is far above the combo's first step");
+    }
+
+    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Shooter(EBattleType battle, int away)
+    {
+        var (world, player, mob) = Fighters(players: 2);
+        mob.Proto.BattleType = battle;
+        mob.Proto.AttackRange = 1500;
+        player.Random = FixedRandom.Highest; // no dodge, no critical
+        player.StaffForm(mob.EntityClass);
+        mob.Health = 1_000_000_000;
+        mob.Stop();
+        mob.PositionX = player.PositionX + away;
+        mob.PositionY = player.PositionY;
+        return (world, player, mob);
+    }
+
+    private static long Shoot(TickWorld world, PlayerEntity player, MonsterEntity mob)
+    {
+        var before = mob.Health;
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.Shoot(0, world.Get<Pallasite.Game.PvpManager>());
+        return before - mob.Health;
+    }
+
+    [Fact]
+    public void ARangedForm_Shoots_WithNoBowAndNoArrows_FromTheMonstersRange_AtTheFormsPace()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_200);
+        using var _w = world;
+
+        Shoot(world, player, mob).Should().BePositive("the plain hit with the form's bonus");
+        Shoot(world, player, mob).Should().Be(0, "the second one at once is a blow too soon");
+    }
+
+    [Fact]
+    public void AHitAndAShotByTurns_InsideOneInterval_GiveOneHit()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 200);
+        using var _w = world;
+        var pvp = world.Get<Pallasite.Game.PvpManager>();
+        var before = mob.Health;
+
+        Pallasite.Game.PacketHandlers.Game.AttackHandler.Apply(world.Connections[0], new Pallasite.API.Packets.Attack { Vid = mob.Vid }, Microsoft.Extensions.Logging.Abstractions.NullLogger<Pallasite.Game.PacketHandlers.Game.AttackHandler>.Instance, pvp);
+        var afterHit = mob.Health;
+        Shoot(world, player, mob).Should().Be(0, "the shot straight after the hit is too soon");
+
+        (before - afterHit).Should().BePositive();
+        mob.Health.Should().Be(afterHit);
+    }
+
+    [Fact]
+    public void ARangedForm_DoesNotShootAPlayerWhoIsNotInADuel()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_000);
+        using var _w = world;
+        var other = world.Players[1];
+        other.PositionX = player.PositionX + 1_000;
+        other.PositionY = player.PositionY;
+        var before = other.Health;
+
+        player.FlyTarget(other.Vid, 0, 0, add: false);
+        player.Shoot(0, world.Get<Pallasite.Game.PvpManager>());
+
+        other.Health.Should().Be(before);
+    }
+
+    [Fact]
+    public void ARangedForm_ShootsAtExactlyTheRange_AndNotOneStepPast()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_500);
+        using var _w = world;
+        Shoot(world, player, mob).Should().BePositive("exactly at the range");
+
+        var (world2, player2, mob2) = Shooter(EBattleType.RANGE, away: 1_501);
+        using var _w2 = world2;
+        Shoot(world2, player2, mob2).Should().Be(0, "one step past it");
+    }
+
+    [Fact]
+    public void AFormsShot_AtATargetForgottenWithTheSkillWindow_DoesNothing()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_000);
+        using var _w = world;
+        var before = mob.Health;
+
+        player.Shoot(0, world.Get<Pallasite.Game.PvpManager>()); // no FlyTargeting since: nothing is named
+
+        mob.Health.Should().Be(before);
+    }
+
+    [Fact]
+    public void InAForm_TheWeaponInHandIsNoResistanceOfTheTarget()
+    {
+        var (world, player, mob) = Fighters();
+        using var _w = world;
+        player.StaffForm(mob.EntityClass);
+
+        player.WeaponResistPoint.Should().BeNull();
+    }
+
+    [Fact]
+    public void AFormThatIsNotRanged_DoesNotShoot_EvenAsANinja()
+    {
+        var (world, player, mob) = Shooter(EBattleType.MELEE, away: 1_200);
+        using var _w = world;
+        player.Player.PlayerClass = Pallasite.API.Game.Types.Players.EPlayerClassGendered.NINJA_FEMALE;
+
+        Shoot(world, player, mob).Should().Be(0);
     }
 
     [Fact]
