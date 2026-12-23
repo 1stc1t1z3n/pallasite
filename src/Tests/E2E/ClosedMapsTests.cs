@@ -7,6 +7,7 @@ using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Party;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
@@ -163,6 +164,60 @@ public sealed class ClosedMapsTests
         var player = server.Player("Closed3");
         player.Map!.Name.Should().Be(TestServer.MapName);
         (player.PositionX, player.PositionY).Should().Be((475_000, 966_100));
+    }
+
+    [Fact]
+    public async Task ADungeonGuideWhoseBaseMapIsClosed_RefusesTheLeaderAndTheMember_AndTheStaffLeaderWithAMemberToo_Async()
+    {
+        const string Base = "metin2_map_base";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string>
+            {
+                ["base.json"] = """
+                    { "id": "test_cave", "map": "metin2_map_base",
+                      "entry": { "map": "metin2_map_a1", "npc": 101, "minLevel": 1, "maxLevel": 100, "minPlayers": 1, "maxPlayers": 8, "x": 800, "y": 800 },
+                      "exit": { "map": "metin2_map_a1", "x": 654, "y": 701 }, "timeLimitSeconds": 600 }
+                    """,
+            },
+            MoreMaps = [$"{Base} 0 0 4 4"],
+            GameSettings = o =>
+            {
+                o.Dungeons.EntryEverySeconds = 0;
+                o.Maps.Closed = [Base];
+            },
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (lead, _) = await server.EnterGameAsync("closedg1", "ClosedG1", ct);
+        await using var _a = lead;
+        var (guest, _) = await server.EnterGameAsync("closedg2", "ClosedG2", ct);
+        await using var _b = guest;
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var seen = false;
+            await server.OnTheTickAsync(() => seen = server.Player("ClosedG1").Map?.GetEntity(guard.Vid) is not null);
+            return seen;
+        }, "the guard on the map", ct);
+        var closed = Texts.Travel.MapClosed.Format(Language.Pt);
+
+        // alone, not staff
+        await lead.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await TextAsync(lead, closed, ct);
+
+        // staff, with a member who is not
+        await server.OnTheTickAsync(() => server.Player("ClosedG1").Groups.Add(Guid.NewGuid()));
+        await lead.SendAsync(new PartyInviteRequest { Vid = server.Player("ClosedG2").Vid }, ct);
+        await guest.WaitForAsync<PartyInvite>(p => p.LeaderVid == server.Player("ClosedG1").Vid, HeadlessClient.DefaultTimeout, ct);
+        await guest.SendAsync(new PartyInviteAnswer { LeaderVid = server.Player("ClosedG1").Vid, Accept = 1 }, ct);
+        await lead.WaitForAsync<PartyLink>(p => p.Pid == server.Player("ClosedG2").Player.Id, HeadlessClient.DefaultTimeout, ct);
+        await lead.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await lead.WaitForAsync<ChatOutcoming>(m => m.Message == closed && lead.PacketLog.Count(x => x.Packet is ChatOutcoming c && c.Message == closed) >= 2,
+            HeadlessClient.DefaultTimeout, ct);
+
+        lead.PacketLog.Should().NotContain(x => x.Packet is Warp);
+        server.Player("ClosedG1").Map!.Name.Should().Be(TestServer.MapName);
     }
 
     [Fact]
