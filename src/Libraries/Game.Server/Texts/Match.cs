@@ -19,7 +19,7 @@ public static partial class Texts
             "Não podes usar itens durante um combate de arena.", "You cannot use items during an arena match.");
 
         public static readonly Text UseArena = new("match.use-arena",
-            "Estás num combate de arena: usa /arena leave para desistir.", "You are in an arena match: use /arena leave to give up.");
+            "Estás num combate de arena.", "You are in an arena match.");
 
         public static readonly Text RoundWon = new("match.round-won", "Ronda {0} para {1} ({2})", "Round {0} to {1} ({2})");
 
