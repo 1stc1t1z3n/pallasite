@@ -54,6 +54,8 @@ public sealed class ArenaCopyTests
         }, "the first round", TimeSpan.FromSeconds(30), ct);
 
         // one dies: the round ends, and the next one finds him up, with all his life, at his start point
+        // a rule of the place that restarts "here" at another point (a dungeon's, a war's): the round still puts him at his start point
+        await server.OnTheTickAsync(() => pb.Restart = pb.Restart with { Here = (409600 + 90_000, 896000 + 90_000) });
         await server.OnTheTickAsync(() => pb.Damage(pa, EDamageType.NORMAL, int.MaxValue));
         await TestServer.WaitUntilAsync(async () =>
         {
@@ -151,5 +153,39 @@ public sealed class ArenaCopyTests
         (pb.PositionX, pb.PositionY).Should().Be((EXIT_X, EXIT_Y));
         pb.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "not in the running round");
         match.Left.Should().Contain(idB);
+    }
+
+    [Fact]
+    public async Task AClosedMap_CanBeCopiedAndEntered_AndLeftByAMatchAsync()
+    {
+        const string Arena = "metin2_map_arena";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { MoreMaps = [$"{Arena} 0 0 4 4"], GameSettings = o => o.Maps.Closed = [Arena] };
+        await server.InitializeAsync();
+        var (a, _) = await server.EnterGameAsync("arena7", "Arena7", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("arena8", "Arena8", ct);
+        await using var _b = b;
+        var service = server.Services.GetRequiredService<ArenaService>();
+        var site = new ArenaSite(Arena, [(100, 100), (102, 100)], [(110, 100), (112, 100)]);
+        var result = default(MatchStartResult);
+        await server.OnTheTickAsync(() => result = service.TryStart([server.Player("Arena7").Player.Id], [server.Player("Arena8").Player.Id], 20, site));
+        result.Started.Should().BeTrue($"{result.Why}");
+
+        await Task.WhenAll(server.FollowWarpAsync("arena7", a, "Arena7", ct), server.FollowWarpAsync("arena8", b, "Arena8", ct));
+        var (pa, pb) = ((PlayerEntity)server.Player("Arena7"), (PlayerEntity)server.Player("Arena8"));
+        var copy = (Pallasite.Game.World.Map)pa.SpawnedOn!;
+        copy.IsCopy.Should().BeTrue();
+        copy.Name.Should().Be(Arena);
+        pb.SpawnedOn.Should().BeSameAs(copy);
+
+        await server.OnTheTickAsync(() => server.Services.GetRequiredService<MatchManager>().Stop());
+        await Task.WhenAll(server.FollowWarpAsync("arena7", a, "Arena7", ct), server.FollowWarpAsync("arena8", b, "Arena8", ct));
+        foreach (var name in new[] { "Arena7", "Arena8" })
+        {
+            var p = (PlayerEntity)server.Player(name);
+            (p.PositionX, p.PositionY).Should().Be((EXIT_X, EXIT_Y), name);
+            p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
+        }
     }
 }
