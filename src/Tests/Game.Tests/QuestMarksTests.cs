@@ -158,11 +158,11 @@ public sealed class QuestMarksTests
         body.Length.Should().BeLessThanOrEqualTo(QuestMarks.MaxBody);
         body.Count(b => b == QuestMarks.TokenStrong).Should().BeInRange(0, 2).And.Match(n => n % 2 == 0, "a strong that opens closes");
         // the text before a strong that did not fit is whole
-        var plain = QuestMarks.RenderBody(Pieces(new string('a', 1198) + "*bc*"), Known, []);
+        var plain = QuestMarks.RenderBody(Pieces(new string('a', 1199) + "*bc*"), Known, []);
         plain.Length.Should().BeLessThanOrEqualTo(QuestMarks.MaxBody);
-        plain.Count(b => b == QuestMarks.TokenStrong).Should().Be(0, "at 1198 bytes there is no room for both ends");
-        var exact = QuestMarks.RenderBody(Pieces(new string('a', 1197) + "*b*"), Known, []);
-        exact.Length.Should().Be(1200);
+        plain.Count(b => b == QuestMarks.TokenStrong).Should().Be(0, "at 1199 bytes there is no room for both ends");
+        var exact = QuestMarks.RenderBody(Pieces(new string('a', 1198) + "*b*"), Known, []);
+        exact.Length.Should().Be(1200, "both ends fit and nothing inside");
         exact.Count(b => b == QuestMarks.TokenStrong).Should().Be(2);
     }
 }
