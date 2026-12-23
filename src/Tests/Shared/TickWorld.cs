@@ -83,10 +83,13 @@ internal sealed class TickWorld : IDisposable
     /// <param name="mobAttack">The monsters' attack motion, with the run of <paramref name="spreadMobs"/> (none: they hit every 2 s)</param>
     /// <param name="mobAttackSpeed">The monsters' mob_proto attack speed</param>
     /// <param name="ground">The map attributes of every cell (walls, zones without PvP); none: all of it free</param>
+    /// <param name="firstPlayerId">The id of the first player (the next ones follow); 0 leaves every player with id 0, as before. What writes a row for a player needs the id before the entity is made, since the inventory takes it then</param>
+    /// <param name="configure">Changes to the services before they are built (a substitute for what needs a server that is not here)</param>
     public TickWorld(int mobs, int players, int affectsPerPlayer = 0, IItemManager? items = null,
         bool unpacedAttacks = false, IReadOnlyDictionary<string, string?>? settings = null, IFileProvider? data = null,
         bool spreadMobs = false, Random? dice = null, Animation? mobAttack = null, short mobAttackSpeed = 100,
-        Func<Coordinates, EMapAttributes>? ground = null, ISpawnGroupProvider? groups = null, IGuildManager? guilds = null)
+        Func<Coordinates, EMapAttributes>? ground = null, ISpawnGroupProvider? groups = null, IGuildManager? guilds = null,
+        Action<IServiceCollection>? configure = null, uint firstPlayerId = 0)
     {
         _db.Open();
         // spawn units (x100) from the centre: 0 = all at the same point; 4000 monsters = 6 map units (1536) across
@@ -190,6 +193,7 @@ internal sealed class TickWorld : IDisposable
             collection.Replace(ServiceDescriptor.Singleton<IMapAttributeProvider>(new FakeOpenGround(ground)));
         }
 
+        configure?.Invoke(collection);
         var services = collection.BuildServiceProvider();
         _services = services;
         using (var scope = services.CreateScope())
@@ -213,7 +217,7 @@ internal sealed class TickWorld : IDisposable
             var player = new PlayerData
             {
                 // among the mobs (49500..50500), so their moves reach the players' connections (the broadcast)
-                Name = i.ToString(), PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = centre * 100,
+                Id = firstPlayerId == 0 ? 0 : firstPlayerId + (uint)i, Name = i.ToString(), PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = centre * 100,
                 PositionY = centre * 100
             };
             var conn = new FakeConnection(services.GetRequiredService<IServerBase>());
