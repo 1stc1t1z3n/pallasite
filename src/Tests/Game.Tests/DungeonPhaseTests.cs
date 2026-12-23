@@ -450,6 +450,35 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void WhoCameInAndWasAwayAtTheEndOfEveryPhaseButTheLast_StillHasRunPhases_NotOneOfOne()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" }, "restSeconds": 5 },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        Player(copy);
+        var sneaky = Player(copy); // appears in the copy at once
+        sneaky.LeftTheGame = true; // and is away when the first phase ends
+        Step(run);
+        Kill(run, 1);
+        Step(run);
+        sneaky.LeftTheGame = false;
+        Step(run, 5_100);
+        sneaky.Acted();
+        Kill(run, 1);
+        Step(run);
+
+        var place = _tick.World.PlaceOf(sneaky.Player.Id)!;
+        (place.PhasesRan, place.PhasesActed).Should().Be((2, 1));
+    }
+
+    [Fact]
     public void ALoggedOutMember_BackInTheWaitIsCounted_AfterItNothingIsOwed()
     {
         var (manager, _, _, away) = WonWithAnAbsent();
