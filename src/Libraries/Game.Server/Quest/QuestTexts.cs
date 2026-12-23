@@ -102,7 +102,8 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
                     if (pair is null || string.IsNullOrWhiteSpace(pair.Pt) || string.IsNullOrWhiteSpace(pair.En)) continue;
                 }
 
-                var text = new Text($"quest.{quest}.{key}", pair!.Pt, pair.En);
+                var id = $"quest.{quest}.{key}";
+                var text = new Text(id, pair!.Pt, pair.En);
                 if (text.Problem is { } problem) problems.Add($"quests/{name}: {key}: {problem}");
                 texts[(quest, key)] = text;
             }
@@ -154,6 +155,22 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
         return string.Concat(argument.Where(c => !char.IsControl(c) && Array.IndexOf(ScriptMarks, c) < 0));
     }
 
+    /// <summary>
+    /// One argument as it may go into a line: a <see cref="Text"/> in the player's language (not its id), a number, a date or a flag as it is
+    /// (they keep their format and cannot hold a mark), anything else (a string, a <c>char</c>, an object with free text) as a string without
+    /// the marks of the script
+    /// </summary>
+    internal static object? Arg(object? argument, Language language) => argument switch
+    {
+        null => "",
+        Text text => Clean(text.Format(language)),
+        string s => Clean(s),
+        char c => Clean(c.ToString()),
+        sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal or bool or DateTime or DateTimeOffset => argument,
+        Enum e => e.ToString(),
+        _ => Clean(Convert.ToString(argument, System.Globalization.CultureInfo.InvariantCulture) ?? ""),
+    };
+
     /// <summary>The text of a quest in a language; null when the quest has no such key</summary>
     internal Text? Find(string quest, string key) => _texts.GetValueOrDefault((quest, key));
 
@@ -171,7 +188,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
 
         if (args.Length == 0) return text.Format(language);
         var clean = new object?[args.Length];
-        for (var i = 0; i < args.Length; i++) clean[i] = args[i] is string s ? Clean(s) : args[i];
+        for (var i = 0; i < args.Length; i++) clean[i] = Arg(args[i], language);
         var line = text.Format(language, clean);
         if (line.Length > LimitOf(key) && Interlocked.Increment(ref _longLogged) <= 20)
             logger.LogWarning("Quest {Quest}: the text {Key} is {Length} characters with its arguments, at most {Max}: write it so that a 23-character name fits", quest, key, line.Length, LimitOf(key));

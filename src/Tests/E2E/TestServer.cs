@@ -723,15 +723,17 @@ public sealed class TestServer : IAsyncLifetime
     /// on the next tick; nearby players then get its <see cref="SpawnCharacter"/>. Handed to the tick (S1-60), as
     /// the command does now: off it, the spawn fails the debug check.
     /// </summary>
-    /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only</summary>
-    public MonsterEntity SpawnGuard(uint monsterId, int x, int y)
+    /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only;
+    /// <paramref name="asId"/> gives it the id of an NPC of the realm (a quest listens to that id)</summary>
+    public MonsterEntity SpawnGuard(uint monsterId, int x, int y, uint? asId = null)
     {
         var real = Services.GetRequiredService<IMonsterManager>();
         var proto = new Pallasite.API.Core.Models.MonsterData();
         foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
             property.SetValue(proto, property.GetValue(real.GetMonster(monsterId)));
         proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
-        return SpawnMonster(monsterId, x, y, new GuardProto(real, proto));
+        proto.Id = asId ?? monsterId;
+        return SpawnMonster(proto.Id, x, y, new GuardProto(real, proto));
     }
 
     private sealed class GuardProto(IMonsterManager real, Pallasite.API.Core.Models.MonsterData npc) : IMonsterManager

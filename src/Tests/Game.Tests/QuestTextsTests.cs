@@ -109,6 +109,23 @@ public class QuestTextsTests
     }
 
     [Fact]
+    public void EveryArgument_IsMadeAStringFirst_ATextInThePlayersLanguage_AndCleaned()
+    {
+        var texts = Texts(strict: true);
+        texts.Load(File(("line", "{0} {1} {2} {3}", "{0} {1} {2} {3}")));
+        var other = new Pallasite.API.Text("t.other", "Ola", "Hello");
+
+        var line = texts.Say("sino_01", "line", Language.En, ['[', other, new FreeText(), 7]);
+
+        line.Should().Be(" Hello abc 7");
+    }
+
+    private sealed class FreeText
+    {
+        public override string ToString() => "a;b]c";
+    }
+
+    [Fact]
     public void InProduction_ABrokenText_IsLoggedAndStillUsed()
     {
         var logger = new Recorder();
