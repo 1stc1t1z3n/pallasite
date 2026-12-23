@@ -1,0 +1,74 @@
+using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>
+/// QM-05: a quest drop falls only for the player whose quest has the step active, owned by him, and stops when he holds as many as he
+/// needs. The quest is a test one on the wild dog (the seed has no NPC and no quest monster): the NPC is the dog made 20016.
+/// </summary>
+public sealed class QuestDropTests
+{
+    private const uint Smith = 20016;
+
+    [Quest("e2e_drops")]
+    public sealed class Gatherer(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init()
+        {
+            RegisterNpcClickEvent("Smith", Smith, (_, _) =>
+            {
+                State.SetName("gathering");
+                Done();
+                return Task.CompletedTask;
+            });
+            RegisterDrop(TestServer.WildDog, TestServer.Sword, 100, 2, () => State.Name == "gathering");
+        }
+    }
+
+    private static async Task<bool> DropsAsync(TestServer server, HeadlessClient bot, CancellationToken ct)
+    {
+        var player = server.Player("Coletor");
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX, player.PositionY + 80);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Health = 1;
+            player.Health = player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
+        });
+        await TestServer.KillAsync(bot, player, dog, ct, (int)dog.Proto.Hp - 1);
+        await Task.Delay(300, ct); // the drop goes out in the tick of the death
+        return bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.Sword, out _);
+    }
+
+    [Fact]
+    public async Task ItDropsOnlyForTheStepAndStopsWhenThePlayerHoldsEnoughAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Gatherer));
+        var (bot, _) = await server.EnterGameAsync("coletor", "Coletor", ct);
+        await using var _ = bot;
+        var player = server.Player("Coletor");
+        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Smith);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, HeadlessClient.DefaultTimeout, ct);
+
+        Assert.False(await DropsAsync(server, bot, ct), "without the step it never drops");
+
+        await bot.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
+        Assert.True(await DropsAsync(server, bot, ct), "with the step, at 100 %, it always drops");
+
+        await server.GiveItemAsync(player, TestServer.Sword);
+        await server.GiveItemAsync(player, TestServer.Sword);
+        Assert.False(await DropsAsync(server, bot, ct), "holding the 2 it needs, it stops");
+    }
+}
