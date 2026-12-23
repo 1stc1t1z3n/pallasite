@@ -4,6 +4,7 @@ using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.Caching;
 using Pallasite.Core.Networking;
+using Pallasite.Game;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -97,5 +98,47 @@ public sealed class SessionKeyTests
 
         await closing.WaitAsync(TestServer.ConditionTimeout, ct); // the first one ended, and saved, before the second read the character
         second.Characters.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task AConnectionWhoseWarpIsPending_DoesNotPutTheKeyBack_WhenItAnswersAPingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("keywarp", "KeyWarp", ct);
+        await using var _a = bot;
+        var connection = server.Player("KeyWarp").Connection;
+        var key = KeyOf(connection.AccountId!.Value);
+        var cache = server.Services.GetRequiredService<ICacheManager>().Shared;
+        await Task.Run(() => server.Player("KeyWarp").Teleport(OtherX, OtherY), ct);
+        await bot.WaitForAsync<Warp>(null, HeadlessClient.DefaultTimeout, ct);
+        await cache.DelAsync(key); // the next core's session was not made yet, and the old connection is still open and answers its pings
+
+        await Task.Delay(TimeSpan.FromSeconds(7), ct);
+
+        (await cache.ExistsAsync(key)).Should().Be(0, "a connection that handed its session over puts nothing back");
+    }
+
+    [Fact]
+    public async Task APongTimeoutOfZero_StopsTheStart_ForTheGameAsync()
+    {
+        var server = new TestServer { Hosting = (mode, o) => { if (mode == "game") o.PongTimeout = TimeSpan.Zero; } };
+        try
+        {
+            var start = async () => await server.InitializeAsync();
+            (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("PongTimeout");
+        }
+        finally
+        {
+            try
+            {
+                await server.DisposeAsync();
+            }
+            catch (FatalLoadException)
+            {
+                // the host that stopped says it again
+            }
+        }
     }
 }
