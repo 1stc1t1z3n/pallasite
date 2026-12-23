@@ -34,7 +34,10 @@ public class DungeonQuest : Quest
         {
             // the experience alone: no state moves, so nothing can be counted twice
             // a refused write throws (DeadLetterException) and the caller asks again; any other exception is the caller's to judge
-            var done = await player.GrantAsync(new PlayerEntity.Grant([], 0, prize.Experience));
+            // after the limit of the day: the share the file says of the experience (100 by default), none of the rest
+            var share = prize.OverLimitExperience;
+            if (share == 0) return (QuestRewardResult.Granted, false);
+            var done = await player.GrantAsync(new PlayerEntity.Grant([], 0, share));
             return (done.Outcome == PlayerEntity.GrantOutcome.Granted ? QuestRewardResult.Granted : QuestRewardResult.Unavailable, false);
         }
 

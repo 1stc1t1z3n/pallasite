@@ -116,6 +116,16 @@ public static partial class Texts
         public static readonly Text PrizeCapped = new("dungeon.prize-capped",
             "Já recebeste o prémio de hoje: só ganhas a experiência.", "You already got today's prize: you only get the experience.");
 
+        public static readonly Text IdleCloses = new("dungeon.idle-closes",
+            "Ninguém ataca nem ajuda há muito tempo: a cópia fecha em {0} segundos se ninguém combater.",
+            "Nobody has fought or helped for a long time: the copy closes in {0} seconds unless somebody does.");
+
+        public static readonly Text IdleClosed = new("dungeon.idle-closed",
+            "A cópia fechou: ninguém combateu durante muito tempo.", "The copy closed: nobody fought for a long time.");
+
+        public static readonly Text Broken = new("dungeon.broken",
+            "O calabouço não pôde ser montado e fecha. Nada foi perdido.", "The dungeon could not be built and closes. Nothing was lost.");
+
         public static readonly Text PrizeOutOfDeaths = new("dungeon.prize-out-of-deaths",
             "Sem mortes restantes: sem prémio nem experiência da vitória.", "No deaths left: no prize and no experience from the win.");
 

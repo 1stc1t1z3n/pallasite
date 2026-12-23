@@ -183,13 +183,13 @@ public sealed class DungeonTests : IDisposable
         try
         {
             using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
-            var none = ManagerOver(files);
+            using var none = ManagerOver(files);
             await none.LoadAsync(TestContext.Current.CancellationToken);
             none.Count.Should().Be(0, "nothing of this exists for a player");
 
             Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
             await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), Good, TestContext.Current.CancellationToken);
-            var one = ManagerOver(files);
+            using var one = ManagerOver(files);
             await one.LoadAsync(TestContext.Current.CancellationToken);
 
             one.Count.Should().Be(1);

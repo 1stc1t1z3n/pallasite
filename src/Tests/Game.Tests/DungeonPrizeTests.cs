@@ -101,6 +101,49 @@ public sealed class DungeonPrizeTests
         DungeonFile.Parse("cave.json", Head + "\"timeLimitSeconds\": 600 }").Prize.Should().BeNull("a dungeon with no prize");
     }
 
+    [Theory]
+    [InlineData(1000u, 100, 1000u)]
+    [InlineData(1000u, 50, 500u)]
+    [InlineData(1000u, 0, 0u)]
+    [InlineData(1u, 50, 0u)]
+    public void AWinAfterTheLimitOfTheDay_GivesTheShareOfTheExperienceTheFileSays(uint experience, int percent, uint expected) =>
+        new DungeonPrize(1, experience, null, 10, percent).OverLimitExperience.Should().Be(expected);
+
+    [Fact]
+    public void AShareOfMoreThanAllTheExperience_StopsTheStart()
+    {
+        var parse = () => DungeonFile.Parse("cave.json", Head + Phase + "\"prize\": { \"perDay\": 1, \"experience\": 10, \"experienceOverLimitPercent\": 101 } }");
+        parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("experienceOverLimitPercent");
+    }
+
+    [Fact]
+    public async Task AClaimThatKeepsFailing_IsTriedThreeTimes_ThenTheServerStopsTryingAsync()
+    {
+        var budget = new ClaimBudget(3);
+        var (tries, thrown, last) = (0, 0, 0);
+        for (var i = 0; i < 10; i++)
+        {
+            if (await budget.RunAsync(() =>
+                {
+                    tries++;
+                    throw new InvalidOperationException("the database is not there");
+                }, _ => thrown++)) last = i;
+        }
+
+        (tries, thrown, last).Should().Be((3, 3, 2), "three tries, the third one is the last");
+        budget.Exhausted.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task AClaimThatSucceeds_UsesNoTriesAsync()
+    {
+        var budget = new ClaimBudget(1);
+
+        (await budget.RunAsync(() => Task.FromResult(false), _ => { })).Should().BeFalse();
+
+        budget.Failures.Should().Be(0);
+    }
+
     [Fact]
     public void APrizeWithNoPhases_StopsTheStart()
     {
