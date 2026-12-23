@@ -230,7 +230,16 @@ counter), when its counter changes (an update with the counter only), when it en
 quests that are running).
 
 The value of the counter is **what is left**, as the classic's hunts do: "Lobos Cinza : 20" when it begins, "Lobos Cinza : 0" when the wolves are done.
-A quest gives it by overriding `Quest.Left` (null for no counter); `Quest.HasLetter` is true from the first step to the end and can be overridden.
+A quest gives what it asks for by overriding `Quest.Steps`, a list of at most 6 `QuestStep(kind, key, done, total)` for the step it is in (kind: monster,
+item, person, duel, place; `total` 1 means no numbers). `Left`, the number of the line above, comes from the first step with a total above 1 (it is
+`total - done`); a quest overrides `Left` only when it has no such step. `Quest.HasLetter` is true from the first step to the end and can be overridden.
+
+**The quest panel of our client (QM-12).** `QuestInfo` stays as it is for the original client. Our client sends `QuestStepsAsk` (0xED, once after
+entering the game) and from then on gets `QuestSteps` (0xED, server to client): the index of the quest (as in `QuestInfo`), the count (0 to 6) and for each
+step kind (1), done (2), total (2) and its text (33 bytes, 32 letters). It is sent for every running quest when the client asks, again at login and
+after a warp, and when a step or a count changes (the changes of one tick make one packet). What is done stays in the list until the step ends; the
+end of the quest is the end of its `QuestInfo`. The text of a step is the key `<name>.step` of the quest's file, in both languages, 32 characters at most
+(checked at the start like the others). A client that never asked gets nothing. Example, `sino_06`: `duel 0/1 "Acabar um duelo"`, `monster 13/20 "Lobos Cinza"`.
 
 A click on a line in the quest page (CG 66) opens a page with what to do now: the text `letter.<state>` of the quest's file (a quest
 with no such text for the state does nothing). The client asks for the info of a line with bit 31 of the index on and gets the title and the counter again.

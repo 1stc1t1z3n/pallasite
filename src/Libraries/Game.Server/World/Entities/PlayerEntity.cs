@@ -2674,6 +2674,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        if (QuestStepsDirty) FlushQuestSteps();
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
@@ -3640,6 +3641,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
+            if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again
             if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
         }
     }

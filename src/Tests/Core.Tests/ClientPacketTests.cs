@@ -143,6 +143,13 @@ public class ClientPacketTests
         ["QuestInfo (counter only)"] = new(new QuestInfo { Index = 5, CounterValue = 3 }, "51 0A 00 05 00 20 03 00 00 00", false),
         ["QuestInfo (clock)"] = new(new QuestInfo { Index = 5, ClockName = "T", ClockValue = 90 },
             "51 1B 00 05 00 0C 54 z16 5A 00 00 00", false),
+        ["QuestSteps"] = new(new QuestSteps
+        {
+            Index = 0x0102,
+            Steps = [new QuestStepEntry(QuestSteps.Monster, 13, 20, "Lobos"), new QuestStepEntry(QuestSteps.Duel, 0, 1, "A")],
+        }, "ED 52 00 02 01 02 01 0D 00 14 00 4C 6F 62 6F 73 z28 04 00 00 01 00 41 z32", false),
+        ["QuestSteps (none)"] = new(new QuestSteps { Index = 5 }, "ED 06 00 05 00 00", false),
+        ["QuestStepsAsk"] = new(new QuestStepsAsk(), "ED 00"),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
         // ---- private shops (S2-62)

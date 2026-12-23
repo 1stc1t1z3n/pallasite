@@ -46,6 +46,20 @@ public enum QuestEventKind
 /// <param name="Called">for a kill: a stone, a boss or a wave called the monster, or it gives no loot. A condition refuses these before it counts anything for a reward</param>
 public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, uint Count = 0, IPlayerEntity? Other = null, bool Won = false, bool Called = false, IEntity? Victim = null);
 
+/// <summary>What a step of a quest asks for: the kinds are those of <see cref="Pallasite.API.Packets.Quest.QuestSteps"/> (the panel shows an icon for each)</summary>
+public enum QuestStepKind : byte
+{
+    None = 0,
+    Monster = 1,
+    Item = 2,
+    Person = 3,
+    Duel = 4,
+    Place = 5,
+}
+
+/// <summary>One thing a quest asks for in its step (QM-12): <paramref name="Key"/> is the quest's text (it ends in <c>.step</c>), <paramref name="Done"/> of <paramref name="Total"/> (1: no numbers)</summary>
+public readonly record struct QuestStep(QuestStepKind Kind, string Key, int Done, int Total);
+
 /// <summary>One thing a quest does for an event of its player: the callback runs when the condition (if any) holds</summary>
 internal sealed record QuestEventHandler(QuestEventKind Kind, Func<QuestEventArgs, Task> Callback, Func<QuestEventArgs, bool>? Condition);
 

@@ -21,5 +21,6 @@
   "village.3": { "pt": "Pyungmoo", "en": "Pyungmoo" },
   "title": { "pt": "O Sino Volta a Tocar", "en": "The Bell Rings Again" },
   "counter": { "pt": "Lobos Alfa", "en": "Alpha Wolves" },
-  "letter.hunt": { "pt": "Abate Lobos Alfa Cinza e fala com o Capitão.", "en": "Slay Alpha Grey Wolves and talk to the Captain." }
+  "letter.hunt": { "pt": "Abate Lobos Alfa Cinza e fala com o Capitão.", "en": "Slay Alpha Grey Wolves and talk to the Captain." },
+  "wolves.step": { "pt": "Lobos Alfa", "en": "Alpha Wolves" }
 }

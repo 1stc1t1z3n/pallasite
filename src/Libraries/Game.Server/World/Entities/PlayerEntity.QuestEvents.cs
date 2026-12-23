@@ -43,6 +43,24 @@ public partial class PlayerEntity
         return found;
     }
 
+    /// <summary>QM-12: our client asked for <see cref="Pallasite.API.Packets.Quest.QuestSteps"/> (and so knows them)</summary>
+    internal bool QuestStepsAsked { get; set; }
+
+    /// <summary>Some quest changed what it asks for in this tick: the tick sends what changed, once</summary>
+    internal bool QuestStepsDirty { get; set; }
+
+    /// <summary>The panel is sent everything again (<paramref name="all"/>) or only what changed since the last packet</summary>
+    internal void FlushQuestSteps(bool all = false)
+    {
+        QuestStepsDirty = false;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest q) continue;
+            if (all) q.ForgetSteps();
+            q.FlushSteps();
+        }
+    }
+
     internal void RaiseQuestEvent(in QuestEventArgs e)
     {
         var bit = 1 << (int)e.Kind;
