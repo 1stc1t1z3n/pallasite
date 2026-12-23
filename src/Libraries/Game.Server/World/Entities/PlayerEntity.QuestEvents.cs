@@ -43,6 +43,34 @@ public partial class PlayerEntity
         return found;
     }
 
+    /// <summary>
+    /// QM-07: the validated movement came to (<paramref name="x"/>, <paramref name="y"/>): raises <see cref="QuestEventKind.Arrive"/> for each place
+    /// of his quests he has just come into. Costs one test while no quest waits for a place
+    /// </summary>
+    internal void CheckQuestAreas(int x, int y)
+    {
+        if ((QuestListens & (1 << (int)QuestEventKind.Arrive)) == 0 || Map is not { } map) return;
+        foreach (var quest in Quests.Values)
+        {
+            if (quest is not Quest.Quest { Areas.Count: > 0 } q) continue;
+            foreach (var area in q.Areas)
+            {
+                long dx = x - area.X, dy = y - area.Y;
+                var inside = string.Equals(map.Name, area.Map, StringComparison.Ordinal) && dx * dx + dy * dy <= area.RadiusSquared;
+                if (inside == area.Inside) continue;
+                area.Inside = inside;
+                if (inside) (_arrived ??= []).Add(area.Id);
+            }
+        }
+
+        // raised after the walk over the quests: a callback may change them
+        if (_arrived is not { Count: > 0 }) return;
+        for (var i = 0; i < _arrived.Count; i++) RaiseQuestEvent(new(QuestEventKind.Arrive, _arrived[i]));
+        _arrived.Clear();
+    }
+
+    private List<uint>? _arrived;
+
     internal void RaiseQuestEvent(in QuestEventArgs e)
     {
         var bit = 1 << (int)e.Kind;

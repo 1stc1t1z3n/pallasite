@@ -1698,6 +1698,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         switch (verdict)
         {
             case MovementVerdict.Accepted:
+                CheckQuestAreas(x, y);
                 return true;
             case MovementVerdict.Ignored:
                 if (_logger.IsEnabled(LogLevel.Debug))
@@ -3638,6 +3639,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
+            if (questId is null) quest.ForgetArrows(); // the whole list is sent at login and after a warp
             if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
         }
     }

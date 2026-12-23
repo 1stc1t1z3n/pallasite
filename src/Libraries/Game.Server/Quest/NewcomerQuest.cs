@@ -12,7 +12,7 @@ namespace Pallasite.Game.Quest;
 /// The states: none, <c>talk_guard</c> (the Captain was agreed with), <c>hunting</c> (the potions were given; flag <c>dogs</c> counts),
 /// <c>done</c>. Every move is a step of the state (<see cref="Quest.CompleteAsync"/>), so the potions and the reward are given once, whatever
 /// is clicked twice. Only the kills of the wild dog count that nobody called (<see cref="QuestEventArgs.Called"/>); the counter stops at the
-/// total, and a player who leaves keeps it. The letter and the arrival at the field (QM-06, QM-07) are not here yet.
+/// total, and a player who leaves keeps it. The arrow follows the NPC of the step (QM-07); the arrival at the field is not here: it needs a point for each map, from the quest designer.
 /// </remarks>
 [Quest(Id, Texts = true, Npcs = [Captain, Guard])]
 public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Quest(state, player)
@@ -22,6 +22,14 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
     public const int Dogs = 10;
     private const byte Potions = 5;
     private const uint ExperienceReward = 1_000, GoldReward = 1_000;
+
+    protected override uint? ArrowNpc => State.Name switch
+    {
+        "" => Captain,
+        "talk_guard" => Guard,
+        "hunting" when State.GetFlag("dogs") >= Dogs => Guard,
+        _ => null,
+    };
 
     protected override int? Left => State.Name == "hunting" ? Math.Max(0, Dogs - State.GetFlag("dogs")) : null;
 

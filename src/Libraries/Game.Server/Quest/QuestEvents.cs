@@ -34,6 +34,9 @@ public enum QuestEventKind
 
     /// <summary>The player joined a party, or made one</summary>
     PartyJoin,
+
+    /// <summary>The player's validated movement came into a place a quest asked for (<see cref="Quest.RegisterArrival"/>). <see cref="QuestEventArgs.Id"/>: the place's number</summary>
+    Arrive,
 }
 
 /// <summary>What a quest event carries; a struct, so raising an event allocates nothing</summary>
@@ -48,6 +51,17 @@ public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, u
 
 /// <summary>One thing a quest does for an event of its player: the callback runs when the condition (if any) holds</summary>
 internal sealed record QuestEventHandler(QuestEventKind Kind, Func<QuestEventArgs, Task> Callback, Func<QuestEventArgs, bool>? Condition);
+
+/// <summary>QM-07: a round place on a map that a quest waits for the player to come into. <see cref="Inside"/> makes it fire once for each entering</summary>
+internal sealed class QuestArea(uint id, string map, int x, int y, int radius)
+{
+    public uint Id { get; } = id;
+    public string Map { get; } = map;
+    public int X { get; } = x;
+    public int Y { get; } = y;
+    public long RadiusSquared { get; } = (long)radius * radius;
+    public bool Inside { get; set; }
+}
 
 /// <summary>QM-05: an item that a monster drops only for a player whose quest asks for it (<see cref="Quest.RegisterDrop"/>)</summary>
 internal sealed record QuestDrop(uint Monster, uint Item, double Percent, int Max, Func<bool>? Condition);
