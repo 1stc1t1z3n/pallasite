@@ -112,6 +112,8 @@ public sealed class PvpManager
     public bool WarKill(IPlayerEntity killer, IPlayerEntity victim) => _wars?.Killed(killer, victim) == true;
 
     /// <summary>Their guilds fight a running war with each other</summary>
+    public bool InWar(IPlayerEntity player) => _wars?.InWar(player) == true;
+
     public bool AtWar(IPlayerEntity a, IPlayerEntity b) => _wars?.AreEnemies(a, b) == true;
 
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));

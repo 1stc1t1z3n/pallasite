@@ -23,7 +23,7 @@ internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOp
                 player.SendText(arena.Queue.Leave(id) ? ArenaTexts.Left : ArenaTexts.NotQueued);
                 break;
             case "yes" or "no":
-                if (!arena.Queue.Answer(id, string.Equals(context.Arguments.Action, "yes", StringComparison.OrdinalIgnoreCase), arena.Now)) player.SendText(ArenaTexts.Nobody);
+                if (!arena.Queue.Answer(id, string.Equals(context.Arguments.Action, "yes", StringComparison.OrdinalIgnoreCase))) player.SendText(ArenaTexts.Nobody);
                 break;
             default:
                 player.SendText(ArenaTexts.Usage);

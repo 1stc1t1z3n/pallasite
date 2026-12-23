@@ -1,4 +1,4 @@
-using Pallasite.API;
+﻿using Pallasite.API;
 
 namespace Pallasite.Features.Arena;
 
@@ -39,8 +39,17 @@ internal static class ArenaTexts
         "Não estás na fila da arena.", "You are not in the arena queue.");
 
     public static readonly Text Called = new("arena.called",
-        "Arena: {0}. Tens {1} segundos: /arena yes ou /arena no.",
-        "Arena: {0}. You have {1} seconds: /arena yes or /arena no.");
+        "Arena: adversário {0}. Tens {1} segundos: /arena yes ou /arena no. O nome aparece quando o combate começar.",
+        "Arena: opponent {0}. You have {1} seconds: /arena yes or /arena no. The name shows when the match begins.");
+
+    public static readonly Text Full = new("arena.full",
+        "A fila da arena está cheia. Tenta daqui a pouco.", "The arena queue is full. Try again in a moment.");
+
+    public static readonly Text Warrior = new("arena.class.warrior", "Guerreiro", "Warrior");
+    public static readonly Text Ninja = new("arena.class.ninja", "Ninja", "Ninja");
+    public static readonly Text Sura = new("arena.class.sura", "Sura", "Sura");
+    public static readonly Text Shaman = new("arena.class.shaman", "Xamã", "Shaman");
+    public static readonly Text Fighter = new("arena.fighter", "{0} nível {1}", "level {1} {0}");
 
     public static readonly Text NoPoints = new("arena.no-points",
         "Este combate não conta pontos (o adversário é de outro escalão).",

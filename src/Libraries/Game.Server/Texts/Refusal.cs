@@ -13,6 +13,18 @@ public static partial class Texts
         public static readonly Text Match = new("refusal.match",
             "Não podes fazer isso durante um combate de arena.", "You cannot do that during an arena match.");
 
+        public static readonly Text Copy = new("refusal.copy",
+            "Não podes fazer isso dentro de uma masmorra ou a caminho de uma.", "You cannot do that inside a dungeon or on the way to one.");
+
+        public static readonly Text Duel = new("refusal.duel",
+            "Não podes fazer isso durante um duelo.", "You cannot do that during a duel.");
+
+        public static readonly Text Fight = new("refusal.fight",
+            "Não podes fazer isso logo depois de um combate.", "You cannot do that right after a fight.");
+
+        public static readonly Text War = new("refusal.war",
+            "Não podes fazer isso durante uma guerra de guildas.", "You cannot do that during a guild war.");
+
         public static readonly Text Trade = new("refusal.trade",
             "Acaba primeiro a troca.", "Finish the trade first.");
 

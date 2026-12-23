@@ -63,6 +63,18 @@ internal enum Reason
 
     /// <summary>A write of a trade is in flight, or the reward of a quest is being given</summary>
     Pending,
+
+    /// <summary>Inside a copy of a map (a dungeon): asked by the arena and the dungeon only, by the code that sees the places</summary>
+    Copy,
+
+    /// <summary>In a duel: asked by the arena and the dungeon only</summary>
+    Duel,
+
+    /// <summary>A hit was given or taken a few seconds ago: asked by the arena and the dungeon only</summary>
+    Fight,
+
+    /// <summary>His guild fights a running war: asked by the arena and the dungeon only</summary>
+    War,
 }
 
 /// <summary>The answer of <see cref="PlayerEntity.WhyNot"/>: the reason, and the number its text may use (none today)</summary>
@@ -105,6 +117,14 @@ public partial class PlayerEntity
         if (SashWindow.IsOpen) return new Refusal(Reason.Sash);
         if (what != Activity.Storage && CurrentQuest is not null) return new Refusal(Reason.Dialog);
         if (PendingTrades != 0 || RewardPending) return new Refusal(Reason.Pending);
+        if (what is Activity.Arena)
+        {
+            // what a fight asks, and a trade or a shop does not (a place in a copy is asked by the arena service, which sees the places)
+            if (InDuel) return new Refusal(Reason.Duel);
+            if (SecondsLeft(_lastFight, _travel.FightSeconds) > 0) return new Refusal(Reason.Fight, _travel.FightSeconds);
+            if (_pvp.InWar(this)) return new Refusal(Reason.War);
+        }
+
         return null;
     }
 }

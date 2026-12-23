@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using NSubstitute;
 using Pallasite.API;
@@ -124,5 +124,32 @@ public class WhyNotTests
         p.Dead.Should().BeTrue();
         var dead = p.WhyNot(Activity.Trade)!.Value;
         (dead.Reason, dead.Silent, dead.Text).Should().Be((Reason.Dead, false, Texts.Refusal.Dead));
+    }
+
+    [Fact]
+    public void ForTheArena_AHitAFewSecondsAgo_IsRefused_AndATradeIsNotAskedThat()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var p = world.Players[0];
+        world.Tick(0);
+
+        p.WhyNot(Activity.Arena).Should().BeNull();
+        p.NoteFight();
+        p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Fight);
+        p.WhyNot(Activity.Trade).Should().BeNull("only the arena asks for a quiet minute");
+    }
+
+    [Fact]
+    public void ForTheArena_ARunningGuildWar_IsRefused()
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        var p = world.Players[0];
+        world.Tick(0);
+        var wars = Substitute.For<Pallasite.Game.GuildWars.IGuildWarRules>();
+        wars.InWar(p).Returns(true);
+        typeof(PvpManager).GetField("_wars", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(world.Get<PvpManager>(), wars);
+
+        p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.War);
+        p.WhyNot(Activity.Market).Should().BeNull();
     }
 }

@@ -1,4 +1,4 @@
-# Arenas: one against one and two against two (AR-01 to AR-08)
+﻿# Arenas: one against one and two against two (AR-01 to AR-08)
 
 Author: `tech-lead`, 22 Dec 2026. State: **approved** (22 Dec 2026). It stands on the copies of maps of [instances.md](instances.md) and on the split of
 the study `docs/plan/features-study.md`: the fight is in the core, the queue and the rankings are a feature ([ADR-008](../plan/ADR-008-features-as-modules.md)).
@@ -129,7 +129,10 @@ One queue. The size (one or two) is what the player asked for; the two sizes nev
 
 ### Hours, busy players and the limit (decided with the queue)
 - **Hours** (the owner's): the arena is open **21:00 to 23:30 every day, and Saturday and Sunday 14:00 to 19:00** (`Features:arena:Windows`, in the zone of the players). Outside them, entering is refused with the next opening. When a window closes, those waiting leave the queue with a text; calls and matches already running finish.
-- **One who is in the queue and walks into a dungeon, a war, a trade or a shop** is *skipped* while the core's check (`IPlayerCheck`, the same list as `WhyNot`) refuses him, and **leaves the queue after 30 seconds** of it, told why (`BusySeconds`). One who goes offline leaves at once, with no wait. A call is checked again by the core when the match starts, in one step.
+- **One who is in the queue and walks into a dungeon, a war, a trade or a shop** is *skipped* while the core's check (`IArenaMatches.WhyNot`: dead, in a match, a trade, shop or dialog open, in a duel, a hit in the last 10 seconds, in a place in another copy, in a running guild war) refuses him, and **leaves the queue after 30 seconds** of it, told why (`BusySeconds`). One who goes offline leaves at once, with no wait. A call is checked again by the core when the match starts, in one step.
+- **Lengths of time use the monotonic clock**; the wall clock is read only for the hour of the day, so a clock that jumps changes no wait and no call.
+- **Who meets whom:** two characters of one account, or of one party who queue alone, are never opponents. The queue holds at most 200 players. An opponent is shown only as class and level; the name appears when the match begins.
+- **A "no", `/arena leave`, a logout or the character screen while a call is open** are all a refusal: the call goes with the entry, and the wait of `RefuseMinutes` is the account's, not the character's.
 - **A start that cannot happen now** (no free copy, or the core's answer is "not available") keeps everybody in the queue and tries again 10 seconds later.
 
 ## 5. Points and rankings

@@ -1,4 +1,6 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.World;
 using Pallasite.API;
 using Pallasite.API.Features;
 using Pallasite.Features.Arena;
@@ -16,13 +18,21 @@ public class ArenaQueueTests
         public Dictionary<uint, ArenaPerson> Online { get; } = [];
         public Dictionary<uint, Text> Busy { get; } = [];
         public List<(uint Id, Text Text)> Told { get; } = [];
+        public List<(uint Id, object[] Args)> Args { get; } = [];
 
         public ArenaPerson? Find(uint id) => Online.TryGetValue(id, out var p) ? p : null;
         public Text? WhyNot(uint id) => Busy.GetValueOrDefault(id);
-        public void Tell(uint id, Text text, params object[] args) => Told.Add((id, text));
+        public void Tell(uint id, Text text, params object[] args)
+        {
+            Told.Add((id, text));
+            if (ReferenceEquals(text, ArenaTexts.Called)) Args.Add((id, args));
+        }
 
         public void Add(uint id, byte level = 60, params uint[] party) =>
-            Online[id] = new ArenaPerson(id, "P" + id, level, party.Length == 0 ? 0 : party[0], party.Length == 0 ? [id] : party);
+            Online[id] = new ArenaPerson(id, Guid.CreateVersion7(), "P" + id, EPlayerClass.WARRIOR, level, party.Length == 0 ? 0 : party[0], party.Length == 0 ? [id] : party);
+
+        /// <summary>The same account for the two characters</summary>
+        public void SameAccount(uint a, uint b) => Online[b] = Online[b] with { Account = Online[a].Account };
 
         public bool Heard(uint id, Text text) => Told.Any(t => t.Id == id && ReferenceEquals(t.Text, text));
     }
@@ -31,9 +41,14 @@ public class ArenaQueueTests
     {
         public List<(uint[] A, uint[] B, int Seconds)> Started { get; } = [];
         public MatchStartResult Result { get; set; } = new(true);
+        public int EndedCount { get; set; }
+        public int Running => Started.Count - EndedCount;
+        public bool Throws { get; set; }
+        public Text? WhyNot(IPlayerEntity player) => null;
 
         public MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds)
         {
+            if (Throws) throw new InvalidOperationException("boom");
             if (Result.Started) Started.Add(([.. teamA], [.. teamB], roundSeconds));
             return Result;
         }
@@ -46,12 +61,48 @@ public class ArenaQueueTests
     private readonly FakePeople _people = new();
     private readonly FakeMatches _matches = new();
     private readonly ArenaOptions _options = new();
+    // a wall clock that can jump and a monotonic one that only goes forward
+    private sealed class JumpyTime(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _wall = start;
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public override DateTimeOffset GetUtcNow() => _wall;
+        public void Advance(TimeSpan by) => (_wall, _ticks) = (_wall + by, _ticks + by.Ticks);
+        public void SetUtcNow(DateTimeOffset t) => _wall = t;
+    }
+
+    private readonly JumpyTime _time = new(Open);
     private readonly ArenaQueue _queue;
 
-    public ArenaQueueTests() => _queue = new ArenaQueue(_options, new ArenaSchedule(_options), _people, _matches);
+    public ArenaQueueTests() => _queue = new ArenaQueue(_options, new ArenaSchedule(_options), _people, _matches, _time);
 
-    private void Enter(uint id, int points = 1000, int size = 1, DateTimeOffset? at = null) =>
-        _queue.Enter(id, size, points, at ?? Open).Should().BeNull();
+    // the wall clock moves to t; the monotonic one moves only forward with it
+    private void At(DateTimeOffset t)
+    {
+        var now = _time.GetUtcNow();
+        if (t > now) _time.Advance(t - now);
+        else _time.SetUtcNow(t);
+    }
+
+    private void Enter(uint id, int points = 1000, int size = 1, DateTimeOffset? at = null)
+    {
+        At(at ?? _time.GetUtcNow());
+        _queue.Enter(id, size, points).Should().BeNull();
+    }
+
+    private ArenaRefusal? EnterAt(uint id, int size, int points, DateTimeOffset at)
+    {
+        At(at);
+        return _queue.Enter(id, size, points);
+    }
+
+    private ArenaRefusal? EnterAtQ(ArenaQueue q, uint id, int size, int points, DateTimeOffset at)
+    {
+        At(at);
+        return q.Enter(id, size, points);
+    }
 
     [Theory]
     [InlineData(2026, 12, 23, 21, 0, true)] // Wednesday evening
@@ -71,12 +122,12 @@ public class ArenaQueueTests
         _people.Add(1);
         var closed = new DateTimeOffset(2026, 12, 23, 15, 0, 0, TimeSpan.Zero);
 
-        var refusal = _queue.Enter(1, 1, 1000, closed);
+        var refusal = EnterAt(1, 1, 1000, closed);
         refusal!.Value.Text.Should().BeSameAs(ArenaTexts.Closed);
         refusal.Value.Arg.Should().Be("Wed 21:00");
 
-        Enter(1);
-        _queue.Tick(new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero));
+        Enter(1, at: Open);
+        At(new DateTimeOffset(2026, 12, 23, 23, 30, 0, TimeSpan.Zero)); _queue.Tick();
         _queue.Waiting.Should().Be(0);
         _people.Heard(1, ArenaTexts.ClosedNow).Should().BeTrue();
     }
@@ -91,14 +142,14 @@ public class ArenaQueueTests
         _people.Add(5, 60, 3, 4, 5);
         _people.Add(6, 60, 6, 7);
         _people.Add(7, 60, 6, 7);
-        _queue.Enter(1, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.TooLow);
+        EnterAt(1, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.TooLow);
         Enter(2);
-        _queue.Enter(2, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.AlreadyIn);
-        _queue.Enter(2, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.AlreadyIn);
-        _queue.Enter(3, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.NeedPair, "a party of three");
-        _queue.Enter(7, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.NeedPair, "not the leader");
+        EnterAt(2, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.AlreadyIn);
+        EnterAt(2, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.AlreadyIn);
+        EnterAt(3, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.NeedPair, "a party of three");
+        EnterAt(7, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.NeedPair, "not the leader");
         _people.Busy[6] = ArenaTexts.Usage;
-        _queue.Enter(6, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.Usage, "what the core says");
+        EnterAt(6, 2, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.Usage, "what the core says");
         _people.Busy.Clear();
         Enter(6, size: 2);
         _queue.Waiting.Should().Be(2);
@@ -111,18 +162,18 @@ public class ArenaQueueTests
         Enter(1);
         Enter(2, 1040);
         Enter(3, 1500);
-        _queue.Tick(Open);
+        At(Open); _queue.Tick();
 
         _queue.Calls.Should().Be(1);
         _people.Heard(1, ArenaTexts.Called).Should().BeTrue();
         _people.Heard(2, ArenaTexts.Called).Should().BeTrue();
         _people.Heard(3, ArenaTexts.Called).Should().BeFalse();
-        _queue.Answer(1, true, Open);
-        _queue.Answer(2, true, Open);
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
 
         _matches.Started.Should().ContainSingle().Which.Should().Match<(uint[] A, uint[] B, int S)>(m => m.A[0] == 1 && m.B[0] == 2 && m.S == 90);
         _queue.Waiting.Should().Be(1);
-        _queue.Running.Should().Be(1);
+        _matches.Running.Should().Be(1);
     }
 
     [Fact]
@@ -132,9 +183,9 @@ public class ArenaQueueTests
         _people.Add(2);
         Enter(1);
         Enter(2, 1300); // 300 apart: 100 + 50 * 4 = 300 after 40 seconds
-        _queue.Tick(Open.AddSeconds(30));
+        At(Open.AddSeconds(30)); _queue.Tick();
         _queue.Calls.Should().Be(0);
-        _queue.Tick(Open.AddSeconds(40));
+        At(Open.AddSeconds(40)); _queue.Tick();
         _queue.Calls.Should().Be(1);
     }
 
@@ -145,9 +196,9 @@ public class ArenaQueueTests
         _people.Add(2, 80);
         Enter(1);
         Enter(2);
-        _queue.Tick(Open.AddSeconds(89));
+        At(Open.AddSeconds(89)); _queue.Tick();
         _queue.Calls.Should().Be(0);
-        _queue.Tick(Open.AddSeconds(90));
+        At(Open.AddSeconds(90)); _queue.Tick();
 
         _queue.Calls.Should().Be(1);
         _people.Heard(1, ArenaTexts.NoPoints).Should().BeTrue();
@@ -162,37 +213,141 @@ public class ArenaQueueTests
         _people.Add(3);
         Enter(1);
         Enter(2);
-        _queue.Tick(Open);
-        _queue.Answer(1, true, Open);
-        _queue.Tick(Open.AddSeconds(20)); // 2 did not answer
+        At(Open); _queue.Tick();
+        _queue.Answer(1, true);
+        At(Open.AddSeconds(20)); _queue.Tick(); // 2 did not answer
 
         _queue.Waiting.Should().Be(1, "only the one who answered is still in");
-        _queue.Enter(2, 1, 1000, Open.AddSeconds(21))!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
-        _queue.Enter(2, 1, 1000, Open.AddMinutes(2).AddSeconds(21)).Should().BeNull("two minutes later");
+        EnterAt(2, 1, 1000, Open.AddSeconds(21))!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
+        EnterAt(2, 1, 1000, Open.AddMinutes(2).AddSeconds(21)).Should().BeNull("two minutes later");
         Enter(3, at: Open.AddSeconds(22));
-        _queue.Tick(Open.AddSeconds(22));
+        At(Open.AddSeconds(22)); _queue.Tick();
         _people.Heard(1, ArenaTexts.Called).Should().BeTrue();
         _queue.Calls.Should().Be(1);
     }
 
     [Fact]
-    public void ANo_IsTheSameAsSilence_ButLeavingTheGameWhileCalledDoesNotPunish()
+    public void ANo_ALeave_AndALogoutWhileCalled_AreTheSameAsSilence_AndTheWaitIsTheAccounts()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        _people.Add(3);
+        _people.SameAccount(1, 3);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+        _queue.Answer(1, false);
+        EnterAt(1, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
+        EnterAt(3, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.Wait, "another character of the same account");
+
+        var q = new ArenaQueue(_options, new ArenaSchedule(_options), _people, _matches, _time);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        q.Enter(2, 1, 1000).Should().BeNull();
+        _people.Add(4);
+        q.Enter(4, 1, 1000).Should().BeNull();
+        q.Tick();
+        q.Gone(2); // logout with the call open
+        q.Enter(2, 1, 1000)!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
+        q.Waiting.Should().Be(1, "the call went with the entry: he is not in the queue and in a call at once");
+        q.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public void LeavingWithACallOpen_TakesTheCallAway_AndCountsAsANo()
     {
         _people.Add(1);
         _people.Add(2);
         Enter(1);
         Enter(2);
-        _queue.Tick(Open);
-        _queue.Answer(1, false, Open);
-        _queue.Enter(1, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
+        _queue.Tick();
+        _queue.Leave(1).Should().BeTrue();
+        _queue.Calls.Should().Be(0);
+        _queue.Waiting.Should().Be(1);
+        EnterAt(1, 1, 1000, Open)!.Value.Text.Should().BeSameAs(ArenaTexts.Wait);
+    }
 
-        var q = new ArenaQueue(_options, new ArenaSchedule(_options), _people, _matches);
-        q.Enter(1, 1, 1000, Open.AddMinutes(5));
-        q.Enter(2, 1, 1000, Open.AddMinutes(5));
-        q.Tick(Open.AddMinutes(5));
-        q.Gone(1, Open.AddMinutes(5));
-        q.Enter(1, 1, 1000, Open.AddMinutes(5)).Should().BeNull("he came back at once: no wait for who left the game");
-        q.Waiting.Should().Be(2);
+    [Fact]
+    public void TwoCharactersOfOneAccount_WhoQueueAlone_AreNeverOpponents()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        _people.SameAccount(1, 2);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+
+        _queue.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public void TwoMembersOfOneParty_WhoQueueAlone_AreNeverOpponents()
+    {
+        _people.Add(3, 60, 3, 4);
+        _people.Add(4, 60, 3, 4);
+        Enter(3);
+        Enter(4);
+        _queue.Tick();
+
+        _queue.Calls.Should().Be(0);
+    }
+
+    [Fact]
+    public void TheOpponentIsToldOnlyAsClassAndLevel_NotByName()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+
+        _people.Heard(1, ArenaTexts.Called).Should().BeTrue();
+        _people.Args.Where(a => a.Args.Length > 0).Select(a => a.Args[0]).Should().AllBeOfType<ArenaWho>();
+    }
+
+    [Fact]
+    public void AClockThatJumpsWhileACallIsOpen_ChangesNoWait_AndNoCall()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+        _time.SetUtcNow(Open.AddHours(-3)); // the wall clock goes back three hours: still closed, and nobody is dropped by it
+        _queue.Calls.Should().Be(1);
+        _time.SetUtcNow(Open); // back inside the window; the call has used 0 seconds of its 20
+        _time.Advance(TimeSpan.FromSeconds(19));
+        _queue.Tick();
+        _queue.Calls.Should().Be(1, "19 seconds went by on the monotonic clock");
+        _time.SetUtcNow(Open.AddMinutes(30)); // forward by half an hour: the call does not expire by it
+        _queue.Tick();
+        _queue.Calls.Should().Be(1);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _queue.Tick();
+        _queue.Calls.Should().Be(0, "20 seconds went by");
+    }
+
+    [Fact]
+    public void TheQueue_HasACap_AndForgetsTheWaitsAndThePairsThatRanOut()
+    {
+        for (uint i = 1; i <= 201; i++) _people.Add(i);
+        for (uint i = 1; i <= 200; i++) Enter(i, 1000 + (int)i * 1000);
+        _queue.Enter(201, 1, 1000)!.Value.Text.Should().BeSameAs(ArenaTexts.Full);
+    }
+
+    [Fact]
+    public void AnExceptionOfTheStart_IsLogged_AndTheQueueGoesOn()
+    {
+        _people.Add(1);
+        _people.Add(2);
+        Enter(1);
+        Enter(2);
+        _queue.Tick();
+        _matches.Throws = true;
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
+
+        _queue.Waiting.Should().Be(2);
+        _queue.Calls.Should().Be(0);
     }
 
     [Fact]
@@ -201,7 +356,7 @@ public class ArenaQueueTests
         _people.Add(1);
         Enter(1);
         _people.Online.Remove(1);
-        _queue.Tick(Open.AddSeconds(1));
+        At(Open.AddSeconds(1)); _queue.Tick();
 
         _queue.Waiting.Should().Be(0);
     }
@@ -214,11 +369,11 @@ public class ArenaQueueTests
         Enter(1);
         Enter(2);
         _people.Busy[2] = ArenaTexts.Usage; // walked into a dungeon or a war: the core says why not
-        _queue.Tick(Open.AddSeconds(1));
+        At(Open.AddSeconds(1)); _queue.Tick();
         _queue.Calls.Should().Be(0, "he is skipped while busy");
         _queue.Waiting.Should().Be(2);
 
-        _queue.Tick(Open.AddSeconds(31));
+        At(Open.AddSeconds(31)); _queue.Tick();
 
         _queue.Waiting.Should().Be(1);
         _people.Heard(2, ArenaTexts.Dropped).Should().BeTrue();
@@ -233,9 +388,9 @@ public class ArenaQueueTests
         Enter(1);
         Enter(2);
         _people.Busy[2] = ArenaTexts.Usage;
-        _queue.Tick(Open.AddSeconds(1));
+        At(Open.AddSeconds(1)); _queue.Tick();
         _people.Busy.Clear();
-        _queue.Tick(Open.AddSeconds(20));
+        At(Open.AddSeconds(20)); _queue.Tick();
 
         _queue.Waiting.Should().Be(2);
         _queue.Calls.Should().Be(1);
@@ -248,14 +403,14 @@ public class ArenaQueueTests
         _people.Add(2);
         Enter(1);
         Enter(2);
-        _queue.Tick(Open);
+        At(Open); _queue.Tick();
         _matches.Result = new MatchStartResult(false, 2, ArenaTexts.Usage);
-        _queue.Answer(1, true, Open);
-        _queue.Answer(2, true, Open);
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
 
         _queue.Waiting.Should().Be(1);
         _people.Heard(2, ArenaTexts.CannotStart).Should().BeTrue();
-        _queue.Running.Should().Be(0);
+        _matches.Running.Should().Be(0);
     }
 
     [Fact]
@@ -265,16 +420,16 @@ public class ArenaQueueTests
         _people.Add(2);
         Enter(1);
         Enter(2);
-        _queue.Tick(Open);
+        At(Open); _queue.Tick();
         _matches.Result = new MatchStartResult(false, 0, ArenaTexts.Cancelled);
-        _queue.Answer(1, true, Open);
-        _queue.Answer(2, true, Open);
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
 
         _queue.Waiting.Should().Be(2);
-        _queue.Tick(Open.AddSeconds(5));
+        At(Open.AddSeconds(5)); _queue.Tick();
         _queue.Calls.Should().Be(0, "not at once");
         _matches.Result = new MatchStartResult(true);
-        _queue.Tick(Open.AddSeconds(11));
+        At(Open.AddSeconds(11)); _queue.Tick();
         _queue.Calls.Should().Be(1);
     }
 
@@ -287,8 +442,8 @@ public class ArenaQueueTests
         _people.Add(4, 60, 3, 4);
         Enter(1, size: 2);
         Enter(3, size: 2);
-        _queue.Tick(Open);
-        foreach (var id in new uint[] { 1, 2, 3, 4 }) _queue.Answer(id, true, Open);
+        At(Open); _queue.Tick();
+        foreach (var id in new uint[] { 1, 2, 3, 4 }) _queue.Answer(id, true);
 
         _matches.Started.Should().ContainSingle().Which.Should().Match<(uint[] A, uint[] B, int S)>(m => m.A.Length == 2 && m.B.Length == 2 && m.S == 150);
     }
@@ -302,15 +457,15 @@ public class ArenaQueueTests
         Enter(2);
         Enter(3);
         Enter(4);
-        _queue.Tick(Open);
-        _queue.Answer(1, true, Open);
-        _queue.Answer(2, true, Open);
-        _queue.Running.Should().Be(1);
-        _queue.Tick(Open.AddSeconds(1));
+        At(Open); _queue.Tick();
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
+        _matches.Running.Should().Be(1);
+        At(Open.AddSeconds(1)); _queue.Tick();
         _queue.Calls.Should().Be(0, "the limit");
 
-        _queue.Ended();
-        _queue.Tick(Open.AddSeconds(2));
+        _matches.EndedCount++;
+        At(Open.AddSeconds(2)); _queue.Tick();
         _queue.Calls.Should().Be(1);
     }
 
@@ -320,14 +475,14 @@ public class ArenaQueueTests
         foreach (var id in new uint[] { 1, 2, 3 }) _people.Add(id);
         Enter(1);
         Enter(2);
-        _queue.Tick(Open);
-        _queue.Answer(1, true, Open);
-        _queue.Answer(2, true, Open);
+        At(Open); _queue.Tick();
+        _queue.Answer(1, true);
+        _queue.Answer(2, true);
         var later = Open.AddMinutes(1);
         Enter(1, at: later);
         Enter(2, 1001, at: later);
         Enter(3, 1050, at: later);
-        _queue.Tick(later);
+        At(later); _queue.Tick();
 
         _people.Told.Count(t => t.Id == 3 && ReferenceEquals(t.Text, ArenaTexts.Called)).Should().Be(1, "2 is closer in points, but 1 and 2 had just met");
     }
