@@ -198,6 +198,8 @@ public sealed class TestServer : IAsyncLifetime
     internal bool WithoutRefineData { get; init; }
 
     /// <summary>Applied to the game options, e.g. the chat limits back on</summary>
+    internal static readonly (uint Second, uint First)[] ShippedKinds = [(171, 101), (172, 102), (173, 103), (174, 104), (175, 105), (176, 106), (177, 107), (179, 109)];
+
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
@@ -389,6 +391,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // what the appsettings that ship with the server say: the second kinds of the first quests
+            foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
