@@ -77,11 +77,39 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public IQuest? CurrentQuest { get; set; }
     public Dictionary<string, IQuest> Quests { get; } = new();
 
+    /// <summary>The life in whole percent of the maximum: 0 only when dead, 1 at least while alive (the party's list and the target window show it)</summary>
     public override byte HealthPercentage
     {
         get
         {
-            return 100; // todo
+            if (Health <= 0) return 0;
+            var max = Math.Max(1L, GetPoint(EPoint.MAX_HP));
+            return (byte)Math.Clamp(Health * 100 / max, 1, 100);
+        }
+    }
+
+    // what the target windows and the party's list were told last, and when: the tick sends a change at most twice a second (the last value wins)
+    private byte _percentSent = 100;
+    private ServerTimestamp? _percentSentAt;
+    private static readonly TimeSpan VitalsInterval = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// Regeneration, potions and the party's skills move the life without a hit: once the percentage differs from what was sent, the ones who have this
+    /// player as target and his party are told (not more than twice a second; what is not sent now is sent by the next tick that is allowed)
+    /// </summary>
+    private void SendVitalsIfChanged(TickContext ctx)
+    {
+        var percent = HealthPercentage;
+        if (percent == _percentSent) return;
+        if (_percentSentAt is { } at && ctx.ElapsedSince(at) < VitalsInterval) return;
+        _percentSent = percent;
+        _percentSentAt = ctx.Timestamp;
+        foreach (var viewer in TargetedBy) viewer.SendTarget();
+        if (Party is not { } party || Map?.World is not { } world) return;
+        foreach (var member in party.Members)
+        {
+            if (member.Id == Player.Id || world.GetPlayerByPid(member.Id) is not { } mate) continue;
+            mate.Connection.Send(PartyRules.Update(party, Player.Id, percent));
         }
     }
 
@@ -2447,6 +2475,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // the regeneration and the potions move the life and the SP only: a packet for each that moved
         if (hpChanged) this.SendPointChange(EPoint.HP, Health - hpBefore);
         if (spChanged) this.SendPointChange(EPoint.SP, Mana - spBefore);
+        SendVitalsIfChanged(ctx);
     }
 
     /// <summary>Each second the pools give back 7 % of the maximum at most; full, they empty</summary>
@@ -3286,7 +3315,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal bool RefusesTrades { get; set; }
 
     /// <summary>The player blocks requests to join a party (the box of the options window, sent as <c>/setblockmode</c> and saved with the character): no party of the finder takes him</summary>
-    internal bool RefusesParty => ((Friends.BlockMode)Player.BlockMode & Friends.BlockMode.PartyRequest) != 0;
+    internal bool RefusesParty => Blocks(Friends.BlockMode.PartyRequest);
+
+    /// <summary>The player has this box of the options window on (<see cref="Friends.BlockMode"/>)</summary>
+    internal bool Blocks(Friends.BlockMode what) => ((Friends.BlockMode)Player.BlockMode & what) != 0;
+
+    /// <summary>Staff have a permission group (a player has none)</summary>
+    internal bool IsStaff => Groups.Count > 0;
+
+    /// <summary>This player refuses <paramref name="what"/> from <paramref name="asker"/>: the box is on, and the one who asks is not staff</summary>
+    internal bool RefusesFrom(PlayerEntity asker, Friends.BlockMode what) => Blocks(what) && !asker.IsStaff;
 
     /// <summary>The flag of a guild war fight is on</summary>
     internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);

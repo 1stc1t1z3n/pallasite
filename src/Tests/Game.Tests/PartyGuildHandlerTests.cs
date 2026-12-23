@@ -225,7 +225,7 @@ public class PartyGuildHandlerTests
     public async Task Invite_UnansweredFor10Seconds_LeaderIsToldItWasDeclinedAsync()
     {
         // The original's invite timer: a refusal after 10 s
-        var declined = Texts.Party.Declined.Format(Language.Pt, "p2");
+        var declined = Texts.Party.NoAnswer.Format(Language.Pt, "p2");
         var leader = Player(pid: 1, vid: 11);
         var invitee = Player(pid: 2, vid: 12);
         await InviteAsync(leader, invitee);
@@ -251,7 +251,7 @@ public class PartyGuildHandlerTests
 
         Wait(PartyManager.InviteTimeout);
 
-        Told(leader, Texts.Party.Declined.Format(Language.Pt, "p2"), times: 0);
+        Told(leader, Texts.Party.NoAnswer.Format(Language.Pt, "p2"), times: 0);
         Told(leader, Texts.Party.Joined.Format(Language.Pt, "p2"), times: 0); // the party was created: no "joined" line, as the original
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
     }
@@ -269,7 +269,7 @@ public class PartyGuildHandlerTests
         _time.Advance(TimeSpan.FromSeconds(1));
         _events.Update(new TickContext(_clock, PartyManager.InviteTimeout, _clock.Now)); // both timers run
 
-        Told(leader, Texts.Party.Declined.Format(Language.Pt, "p2"), times: 0);
+        Told(leader, Texts.Party.NoAnswer.Format(Language.Pt, "p2"), times: 0);
         await AnswerAsync(invitee, leader);
         _parties.GetPartyByMemberId(2).Should().NotBeNull();
     }
