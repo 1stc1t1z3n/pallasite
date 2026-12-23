@@ -172,7 +172,9 @@ public partial class PlayerEntity
         {
             if (Skills is not PlayerSkills skills) return;
             if (first != 0 && Map?.GetEntity(first) is { } main) skills.HitWithSkill(skill, main, byShot: true);
-            for (var i = 0; i < _addedFlyTargets.Count; i++)
+            // the extra targets only for a skill whose data has a formula for them, as many as it gives
+            var extra = _addedFlyTargets.Count == 0 ? 0 : Math.Min(_addedFlyTargets.Count, skills.ExtraTargetsAllowed(skill));
+            for (var i = 0; i < extra; i++)
             {
                 if (Map?.GetEntity(_addedFlyTargets[i]) is { } victim) skills.HitWithSkill(skill, victim, byShot: true);
             }
