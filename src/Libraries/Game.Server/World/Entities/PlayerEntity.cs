@@ -1290,7 +1290,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // Reset movement info
         Stop();
         _movement.Reset(x, y);
-        if (SpawnedOn is not null && !LeftTheGame) ShowAgain();
+        if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
     }
 
     /// <summary>
@@ -2006,10 +2006,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
-        Dead = false;
-        HpRecovery = SpRecovery = 0;
-        PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
-
+        // placed while still dead: the placement does not show him, the end of this does, once, after he is up
         if (town && Restart.Town is null && CopyPlace is not null)
         {
             LeaveCopy(); // the town of a copy is its exit
@@ -2018,6 +2015,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             Move(point.X, point.Y); // Move ends in PlaceAt on the tick, and keeps its guards: a point on another map is a warp, blocked ground is refused
         }
+
+        Dead = false;
+        HpRecovery = SpRecovery = 0;
+        PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
 
         // todo spawn with invisible affect
 
@@ -2073,12 +2074,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
-        if (Dead) Revive(false);
+        var wasDead = Dead;
+        if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
+        if (wasDead) Revive(false);
         OnBadStatusRemoved();
         Health = GetPoint(EPoint.MAX_HP);
         Mana = GetPoint(EPoint.MAX_SP);
         this.SendPoints();
-        PlaceAt(x, y); // the movement check starts from the start point, and he and the others see him there
+        if (!wasDead) PlaceAt(x, y); // the movement check starts from the start point, and he and the others see him there
         PositionChanged = true;
     }
 
