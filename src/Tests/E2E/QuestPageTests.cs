@@ -1,5 +1,4 @@
 using AwesomeAssertions;
-using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
@@ -76,5 +75,28 @@ public sealed class QuestPageTests
         await using var _ = second;
         var line = await second.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
         line.CounterValue.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task AClickOnTheLine_SaysWhatToDoNow_TheInfoRequestGetsTheTitleAgain_AndAnotherIndexDoesNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("clique", "Clique", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Clique");
+        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
+        var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+
+        await bot.SendAsync(new ScriptButton { Index = 0x80000000u | begin.Index }, ct);
+        var again = await bot.WaitForAsync<QuestInfo>(q => q.Begin is null && q.Title != null, Timeout, ct);
+        (again.Index, again.Title, again.CounterValue).Should().Be((begin.Index, "Recém-Chegado", 10));
+
+        await bot.SendAsync(new ScriptButton { Index = 99 }, ct); // not a quest of his: nothing, and the connection stays
+        await bot.SendAsync(new ScriptButton { Index = begin.Index }, ct);
+        (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Cães Selvagens");
+        await bot.ContinueQuestAsync(ct);
     }
 }

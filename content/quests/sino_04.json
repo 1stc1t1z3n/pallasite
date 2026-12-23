@@ -16,7 +16,7 @@
   "smith.rewarded.5": { "pt": "isto já não é trabalho para um só.", "en": "this is no longer work for one." },
   "smith.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
   "smith.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
-  "smith.done": { "pt": "O sino há de tocar outra vez.", "en": "The bell will ring again." },
   "title": { "pt": "O Badalo Rachado", "en": "The Cracked Clapper" },
-  "counter": { "pt": "Garras de Lobo", "en": "Wolf Claws" }
+  "counter": { "pt": "Garras de Lobo", "en": "Wolf Claws" },
+  "letter.gather": { "pt": "Leva Garras de Lobo ao Ferreiro.", "en": "Bring Wolf Claws to the Smith." }
 }

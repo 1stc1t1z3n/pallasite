@@ -22,5 +22,9 @@
   "armor.rewarded.3": { "pt": "sabe coisas de combate que eu não sei.", "en": "she knows combat things that I do not." },
   "armor.later": { "pt": "Procura-a quando chegares ao nível 5.", "en": "Look for her when you reach level 5." },
   "armor.done": { "pt": "Anda bem agasalhado. Os lobos mordem.", "en": "Keep warm and covered. The wolves bite." },
-  "title": { "pt": "Bem Equipado", "en": "Well Equipped" }
+  "title": { "pt": "Bem Equipado", "en": "Well Equipped" },
+  "letter.buy": { "pt": "Compra uma Poção Vermelha na Loja Geral.", "en": "Buy a Red Potion at the General Store." },
+  "letter.helmet": { "pt": "Fala com o Vendedor de Armaduras.", "en": "Talk to the Armor Seller." },
+  "letter.equip": { "pt": "Veste o elmo que recebeste.", "en": "Put on the helmet you were given." },
+  "letter.report": { "pt": "Volta ao Vendedor de Armaduras.", "en": "Go back to the Armor Seller." }
 }

@@ -12,5 +12,7 @@
   "captain.rewarded.4": { "pt": "do que és capaz frente a outra pessoa.", "en": "what you can do against another person." },
   "captain.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
   "captain.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
-  "title": { "pt": "A Pedra Caída", "en": "The Fallen Stone" }
+  "title": { "pt": "A Pedra Caída", "en": "The Fallen Stone" },
+  "letter.stone": { "pt": "Destrói a Metin com um grupo.", "en": "Destroy the Metin with a group." },
+  "letter.fell": { "pt": "Volta ao Capitão.", "en": "Go back to the Captain." }
 }
