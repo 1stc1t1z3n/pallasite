@@ -207,9 +207,11 @@ public abstract class Quest : IQuest
     /// <summary>
     /// The quest window's page (0xEE), to a client that asked for it (0xED): the lines <paramref name="keys"/> of this quest's texts with their marks, the steps
     /// as they stand, and the prizes of <paramref name="reward"/>, which must be the one that <see cref="CompleteAsync"/> pays. Nothing is sent to a client
-    /// that did not ask (it gets the plain lines through <see cref="Line"/>). Call it before the lines of the page. Tick only
+    /// that did not ask (it gets the plain lines through <see cref="Line"/>). Call it before the lines of the page. <paramref name="reward"/> is the list that
+    /// <see cref="CompleteAsync"/> is given (at most 6 prizes are shown; the reader keeps a file's reward within 6); <paramref name="fits"/> is the question the
+    /// payment asks of each item (his class and path), so that the window and the payment agree; none: every prize is his. Tick only
     /// </summary>
-    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false)
+    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
         if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is not { } files) return;
@@ -218,7 +220,7 @@ public abstract class Quest : IQuest
         var steps = (Steps ?? []).Select(s => new QuestPageStep((byte)s.Kind, (ushort)Math.Clamp(s.Done, 0, ushort.MaxValue), (ushort)Math.Clamp(s.Total, 1, ushort.MaxValue), Say(s.Key), ""));
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
         connection.Send(QuestWindow.Build(index, state, page, pages, State.QuestId, level, Say("title"), speaker,
-            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names), steps, reward, choose));
+            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names), steps, reward, choose, fits));
     }
 
     /// <summary>The names of a quest's marks: the game's for items and monsters, and a count by the step it names (<c>{count:wolves}</c> is the step <c>wolves.step</c>)</summary>

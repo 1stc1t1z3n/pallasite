@@ -124,4 +124,45 @@ public sealed class QuestMarksTests
         QuestMarks.ShownLength(Pieces("Slay {count:wolves} {monster:106}"), longest).Should().Be(5 + 3 + 1 + 20);
         QuestMarks.ShownLength(Pieces("{monster:106|Lobos}"), longest).Should().Be(5);
     }
+
+    [Theory]
+    [InlineData("{0:N0}", true)]
+    [InlineData("{0:#,##0.00}", true)]
+    [InlineData("{0:{x}}", false)]
+    [InlineData("{0:a b}", false)]
+    [InlineData("{0:a|b}", false)]
+    public void TheFormatOfAnArgument_IsFromAClosedSetOfCharacters(string template, bool fine)
+    {
+        var errors = new List<string>();
+        (QuestMarks.Parse(template, errors) is not null).Should().Be(fine);
+    }
+
+    [Fact]
+    public void AText_HasAtMostTwelveMarks()
+    {
+        var errors = new List<string>();
+        QuestMarks.Parse(string.Concat(Enumerable.Repeat("{item:70038}", QuestMarks.MaxMarks)), errors).Should().NotBeNull();
+        QuestMarks.Parse(string.Concat(Enumerable.Repeat("{item:70038}", QuestMarks.MaxMarks + 1)), errors).Should().BeNull();
+        errors.Should().Contain(e => e.Contains("13 marks", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1197)]
+    [InlineData(1198)]
+    [InlineData(1199)]
+    [InlineData(1200)]
+    [InlineData(1201)]
+    public void AStrong_OpensOnlyWithRoomForItsEnd_SoTheBodyNeverPassesTheLimit(int letters)
+    {
+        var body = QuestMarks.RenderBody(Pieces("*" + new string('a', letters) + "*"), Known, []);
+        body.Length.Should().BeLessThanOrEqualTo(QuestMarks.MaxBody);
+        body.Count(b => b == QuestMarks.TokenStrong).Should().BeInRange(0, 2).And.Match(n => n % 2 == 0, "a strong that opens closes");
+        // the text before a strong that did not fit is whole
+        var plain = QuestMarks.RenderBody(Pieces(new string('a', 1198) + "*bc*"), Known, []);
+        plain.Length.Should().BeLessThanOrEqualTo(QuestMarks.MaxBody);
+        plain.Count(b => b == QuestMarks.TokenStrong).Should().Be(0, "at 1198 bytes there is no room for both ends");
+        var exact = QuestMarks.RenderBody(Pieces(new string('a', 1197) + "*b*"), Known, []);
+        exact.Length.Should().Be(1200);
+        exact.Count(b => b == QuestMarks.TokenStrong).Should().Be(2);
+    }
 }

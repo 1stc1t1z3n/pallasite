@@ -47,10 +47,13 @@ internal static partial class QuestMarks
 
     public const int MaxWords = 32;
 
+    /// <summary>The marks one text may hold (an argument and a strong are not marks): a page reads, and the client draws, a few</summary>
+    public const int MaxMarks = 12;
+
     [GeneratedRegex(@"^[a-z0-9_.]{1,32}$", RegexOptions.CultureInvariant)]
     private static partial Regex Name();
 
-    [GeneratedRegex(@"^(\d{1,3})(:[^{}]{1,16})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\d{1,3})(:[0-9A-Za-z#.,]{1,16})?$", RegexOptions.CultureInvariant)]
     private static partial Regex Argument();
 
     /// <summary>The keys of the client's settings a text may name (<c>{key:skills}</c>): the number is the one the window gets</summary>
@@ -187,6 +190,8 @@ internal static partial class QuestMarks
         }
 
         if (strong) errors.Add("a '*' is never closed (write {*} for the sign)");
+        var marks = pieces.Count(p => p.Kind == PieceKind.Mark);
+        if (marks > MaxMarks) errors.Add($"the text has {marks} marks, at most {MaxMarks}");
         Flush();
         return errors.Count > before ? null : pieces;
     }
@@ -295,7 +300,8 @@ internal static partial class QuestMarks
                     body.Add(TokenEnd);
                     break;
                 case PieceKind.Strong:
-                    if (room < 1) { full = true; break; }
+                    // opening needs room for its end too (the byte kept back counts only for closing it)
+                    if (strong ? max - body.Count < 1 : room < 2) { full = true; break; }
                     body.Add(TokenStrong);
                     strong = !strong;
                     break;

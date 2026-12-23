@@ -47,17 +47,18 @@ internal static class QuestWindow
     /// The prizes of the page: the same <see cref="QuestReward"/> that <see cref="Quest.CompleteAsync"/> pays, item for item, so what the window shows is what is given.
     /// An item shown is one this player may take (the reward was already made for his class and path)
     /// </summary>
-    public static (uint Experience, uint Yang, QuestPageItem[] Items) PrizesOf(QuestReward? reward)
+    public static (uint Experience, uint Yang, QuestPageItem[] Items) PrizesOf(QuestReward? reward, Func<QuestRewardItem, bool>? fits = null)
     {
         if (reward is null) return (0, 0, []);
-        var items = (reward.Items ?? []).Take(QuestPage.MaxItems).Select(i => new QuestPageItem(i.Vnum, i.Count, true, 0x0F, 0x07)).ToArray();
+        // at most 6 (the page's limit, which the reader keeps a file's reward within); the masks are 0: "all", as the record says, the client uses Fits
+        var items = (reward.Items ?? []).Take(QuestPage.MaxItems).Select(i => new QuestPageItem(i.Vnum, i.Count, fits?.Invoke(i) ?? true, 0, 0)).ToArray();
         return (reward.Experience, reward.Gold, items);
     }
 
     public static QuestPage Build(ushort index, QuestPageState state, int page, int pages, string id, int level, string title, string speaker,
-        byte[] body, IEnumerable<QuestPageStep> steps, QuestReward? reward, bool choose)
+        byte[] body, IEnumerable<QuestPageStep> steps, QuestReward? reward, bool choose, Func<QuestRewardItem, bool>? fits = null)
     {
-        var (experience, yang, items) = PrizesOf(reward);
+        var (experience, yang, items) = PrizesOf(reward, fits);
         return new QuestPage
         {
             Index = index,
