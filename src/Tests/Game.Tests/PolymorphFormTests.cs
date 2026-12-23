@@ -214,15 +214,15 @@ public class PolymorphFormTests
     }
 
     [Fact]
-    public void TheHitPaceCheck_FitsTheFormsAttackSpeed_AFasterMonsterIsNeverFlaggedForAHitItsMotionAllows()
+    public void TheHonestBlow_FitsTheFormsAttackSpeed_AFasterMonsterIsNeverRefusedForAHitItsMotionAllows()
     {
         var (world, player, mob) = Fighters();
         using var _w = world;
-        var own = player.AttackInterval();
+        var own = player.HonestBlowMs();
 
         player.StaffForm(mob.EntityClass); // attack speed 130 in the table
 
-        player.AttackInterval().Should().BeLessThan(own, "the form's own faster pace is allowed, and one plain hit at a time is far above the combo's first step");
+        player.HonestBlowMs().Should().BeLessThan(own, "the form's own faster pace fills the budget faster");
     }
 
     private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Shooter(EBattleType battle, int away)
@@ -254,23 +254,31 @@ public class PolymorphFormTests
         using var _w = world;
 
         Shoot(world, player, mob).Should().BePositive("the plain hit with the form's bonus");
-        Shoot(world, player, mob).Should().Be(0, "the second one at once is a blow too soon");
+        for (var i = 0; i < 4; i++) Shoot(world, player, mob).Should().BePositive($"shot {i + 2}: the budget's five");
+        Shoot(world, player, mob).Should().Be(0, "the sixth at once has no swing left");
     }
 
     [Fact]
-    public void AHitAndAShotByTurns_InsideOneInterval_GiveOneHit()
+    public void AHitAndAShotByTurns_ArePaidFromTheSameBudget()
     {
         var (world, player, mob) = Shooter(EBattleType.RANGE, away: 200);
         using var _w = world;
-        var pvp = world.Get<Pallasite.Game.PvpManager>();
-        var before = mob.Health;
 
-        Pallasite.Game.PacketHandlers.Game.AttackHandler.Apply(world.Connections[0], new Pallasite.API.Packets.Attack { Vid = mob.Vid }, Microsoft.Extensions.Logging.Abstractions.NullLogger<Pallasite.Game.PacketHandlers.Game.AttackHandler>.Instance, pvp);
-        var afterHit = mob.Health;
-        Shoot(world, player, mob).Should().Be(0, "the shot straight after the hit is too soon");
+        for (var i = 0; i < 5; i++)
+        {
+            if (i % 2 == 0)
+            {
+                var before = mob.Health;
+                Pallasite.Game.PacketHandlers.Game.AttackHandler.Apply(world.Connections[0], new Pallasite.API.Packets.Attack { Vid = mob.Vid }, Microsoft.Extensions.Logging.Abstractions.NullLogger<Pallasite.Game.PacketHandlers.Game.AttackHandler>.Instance, world.Get<Pallasite.Game.PvpManager>());
+                (before - mob.Health).Should().BePositive($"hit {i}");
+            }
+            else
+            {
+                Shoot(world, player, mob).Should().BePositive($"shot {i}");
+            }
+        }
 
-        (before - afterHit).Should().BePositive();
-        mob.Health.Should().Be(afterHit);
+        Shoot(world, player, mob).Should().Be(0, "the sixth, by hit or by shot, has no swing left");
     }
 
     [Fact]

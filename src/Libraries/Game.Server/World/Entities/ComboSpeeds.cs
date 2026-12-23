@@ -7,16 +7,13 @@ using Pallasite.API.Game.Types.Players;
 namespace Pallasite.Game.World.Entities;
 
 /// <summary>
-/// S2-04: the fastest combo step of each race and weapon, in ms, read at the start from the players' motions in the
-/// game data, as the original's animation table: the lowest DirectInputTime of the combo_01 to combo_08 motions of the
-/// race and weapon (bow: attack), × 1000 and truncated; a motion that is missing, or has none or 0, counts 1000.
+/// The honest pace of a blow of each race and weapon, in ms, read at the start from the players' motions in the game data: the average of the
+/// DirectInputTime of the first three combo blows (combo_01 to combo_03; the bow's one attack), × 1000 and truncated, a motion that is missing, or has none or 0, counting 1000;
+/// and the same in the saddle (the folders named horse_ and the weapon's). The budget of swings (<see cref="PlayerEntity.HitBudgetSize"/>) is filled by it
 /// </summary>
 internal sealed class ComboSpeeds : ILoadable
 {
-    /// <summary>
-    /// Every entry when the data has no combo motions at all: the fastest step known (a ninja's dagger), so the
-    /// pace check refuses no legit combo without its data (1000, the original's default, would)
-    /// </summary>
+    /// <summary>What every race and weapon has when the data has no combo motions at all: the fastest step known (a ninja's dagger), so no honest player is refused for the lack of it</summary>
     internal const int Unloaded = 400;
 
     private const int Races = 8; // EPlayerClassGendered, in the original's race order
@@ -33,9 +30,7 @@ internal sealed class ComboSpeeds : ILoadable
     private readonly IFileProvider _files;
     private readonly IStructuredFileProvider _structuredFiles;
     private readonly ILogger<ComboSpeeds> _logger;
-    /// <summary>The same motions in the saddle (horse piece 5): <c>horse_</c> and the weapon's folder; 0 where the data has none</summary>
-    private readonly int[] _riding = new int[Races * Weapons];
-    private readonly int[] _table = Enumerable.Repeat(Unloaded, Races * Weapons).ToArray();
+    private readonly int[] _honest = new int[Races * Weapons], _honestRiding = new int[Races * Weapons]; // 0: the data has none
 
     public ComboSpeeds(IFileProvider files, IStructuredFileProvider structuredFiles, ILogger<ComboSpeeds> logger)
     {
@@ -46,72 +41,61 @@ internal sealed class ComboSpeeds : ILoadable
 
     public async Task LoadAsync(CancellationToken token = default)
     {
-        var table = new int[Races * Weapons];
-        var riding = new int[Races * Weapons];
+        var honest = new int[Races * Weapons];
+        var honestRiding = new int[Races * Weapons];
         var found = 0;
         for (var race = 0; race < Races; race++)
         {
             for (var weapon = 0; weapon < Weapons; weapon++)
             {
-                var fastest = 1000;
-                for (var combo = 1; combo <= 8; combo++)
-                {
-                    var path = weapon == (int)EWeaponType.BOW
-                        ? $"{RaceFolders[race]}/bow/attack.msa"
-                        : $"{RaceFolders[race]}/{WeaponFolders[weapon]}/combo_{combo:00}.msa";
-                    if (!_files.GetFileInfo(path).Exists) continue;
-
-                    found++;
-                    var seconds = (await _structuredFiles.GetAsync(path)).GetFloatValue("DirectInputTime");
-                    // the original's (int)(strtof(value) * 1000.0): a float, truncated
-                    var ms = seconds is null ? 0 : (int)(seconds.Value * 1000.0);
-                    fastest = Math.Min(fastest, ms <= 0 ? 1000 : ms);
-                }
-
-                table[race * Weapons + weapon] = fastest;
-
-                // ponytail: the folders of the riding motions are named after the foot ones with horse_ in front, as the client's mode names; where the data has none (the bow in ours) the foot step stands, the faster check
-                var fastestRiding = 0;
-                for (var combo = 1; combo <= 8; combo++)
-                {
-                    var path = weapon == (int)EWeaponType.BOW
-                        ? $"{RaceFolders[race]}/horse_bow/attack.msa"
-                        : $"{RaceFolders[race]}/horse_{WeaponFolders[weapon]}/combo_{combo:00}.msa";
-                    if (!_files.GetFileInfo(path).Exists) continue;
-
-                    var seconds = (await _structuredFiles.GetAsync(path)).GetFloatValue("DirectInputTime");
-                    var ms = seconds is null ? 0 : (int)(seconds.Value * 1000.0);
-                    ms = ms <= 0 ? 1000 : ms;
-                    fastestRiding = fastestRiding == 0 ? ms : Math.Min(fastestRiding, ms);
-                }
-
-                riding[race * Weapons + weapon] = fastestRiding;
+                var (foot, footFound) = await FirstThreeAsync(RaceFolders[race], WeaponFolders[weapon], weapon == (int)EWeaponType.BOW, "");
+                var (saddle, _) = await FirstThreeAsync(RaceFolders[race], WeaponFolders[weapon], weapon == (int)EWeaponType.BOW, "horse_");
+                honest[race * Weapons + weapon] = foot;
+                honestRiding[race * Weapons + weapon] = saddle;
+                found += footFound;
             }
         }
 
         if (found == 0)
         {
-            _logger.LogWarning("No combo motions (pc/<race>/<weapon>/combo_XX.msa) in the game data: the attack " +
-                               "speed check uses {Unloaded} ms for every race and weapon", Unloaded);
+            _logger.LogWarning("No combo motions (pc/<race>/<weapon>/combo_XX.msa) in the game data: the budget of swings counts {Unloaded} ms a blow for every race and weapon", Unloaded);
             return;
         }
 
-        table.CopyTo(_table, 0);
-        riding.CopyTo(_riding, 0);
+        honest.CopyTo(_honest, 0);
+        honestRiding.CopyTo(_honestRiding, 0);
         _logger.LogInformation("Loaded the combo speeds from {Count} motions", found);
     }
 
-    /// <summary>
-    /// As the original's attack speed by motion: a two-handed sword counts as a sword (the original's own rule), and a race
-    /// or weapon without motions (arrow, mount spear) is 1000
-    /// </summary>
-    public int Fastest(EPlayerClassGendered race, EWeaponType weapon, bool riding = false)
+    /// <summary>The average of the first three blows of a folder (0 when it has none) and how many motions it has</summary>
+    private async Task<(int Average, int Found)> FirstThreeAsync(string race, string weapon, bool bow, string prefix)
     {
-        if (weapon == EWeaponType.TWO_HANDED) weapon = EWeaponType.SWORD;
+        var times = new List<int>(3);
+        for (var combo = 1; combo <= 3; combo++)
+        {
+            var path = bow ? $"{race}/{prefix}bow/attack.msa" : $"{race}/{prefix}{weapon}/combo_{combo:00}.msa";
+            if (!_files.GetFileInfo(path).Exists) continue;
+
+            var seconds = (await _structuredFiles.GetAsync(path)).GetFloatValue("DirectInputTime");
+            // the original's (int)(strtof(value) * 1000.0): a float, truncated
+            var ms = seconds is null ? 0 : (int)(seconds.Value * 1000.0);
+            times.Add(ms <= 0 ? 1000 : ms);
+        }
+
+        return (times.Count == 0 ? 0 : (int)times.Average(), times.Count);
+    }
+
+    /// <summary>
+    /// The honest time of one blow at attack speed 100, in ms: the average of the first three blows of the race and weapon (the saddle's
+    /// own where the data has them); <see cref="Unloaded"/> without data. A bow's one shot counts as it is. A two-handed sword has its own motions
+    /// </summary>
+    public int HonestStep(EPlayerClassGendered race, EWeaponType weapon, bool riding = false)
+    {
         var row = (int)race;
         var column = (int)weapon;
         if ((uint)row >= Races || (uint)column >= Weapons) return 1000;
-        var step = riding ? _riding[row * Weapons + column] : 0;
-        return step > 0 ? step : _table[row * Weapons + column];
+        var step = riding ? _honestRiding[row * Weapons + column] : 0;
+        if (step <= 0) step = _honest[row * Weapons + column];
+        return step > 0 ? step : Unloaded; // no data: the fastest known, so no honest player is refused for the lack of it
     }
 }
