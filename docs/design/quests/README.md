@@ -47,7 +47,7 @@ To choose the skill path there is `PlayerSkills.SetSkillGroup` (the player also 
 | Flags per player | **yes** (QM-03) | `State.GetFlag`, `SetFlag`, `AddFlag`: up to 64 per quest and 256 per player |
 | Server flags (event flags) and per kingdom | **no** | No table, no GM command |
 | Kill X of Y | **yes** (QM-04) | `RegisterEvent(QuestEventKind.Kill, callback, condition)`: the killer and the party members alive, on the map, within 5,000 units of the monster, whether they took part or not. The count and the step are the quest's (flags) |
-| Quest-only drop | **no** | The same `todo` |
+| Quest-only drop | **yes** (QM-05) | `RegisterDrop(monster, item, percent, max, when)`; see "Quest drops" below |
 | Go to a place | **no** | There is no area event or arrow on the map (`TargetCreate`) |
 | Quest letter and quest window (title, counter, clock) | **no** | `QuestInfo` (GC 81) and `ScriptButton` (CG 66) are missing. **Without the CG 66 handler, a click on a letter closes the connection** (unknown header, as in the original) |
 | Login, logout and level-up events | **yes** (QM-04) | `QuestEventKind.Login` and `Logout` also fire for a warp to another map (the entity is made again); `LevelUp` carries the new level. A `Logout` callback runs before the save and must not wait |
