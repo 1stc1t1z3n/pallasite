@@ -12,6 +12,22 @@ namespace Game.Tests;
 /// <summary>QM-03: the state of a quest (name and flags), its limits, and how the quest manager loads it</summary>
 public class QuestStateTests
 {
+    [Quest("_duel_block")]
+    internal sealed class Owned(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() { }
+    }
+
+    [Fact]
+    public void AQuestIdWithALeadingUnderscore_IsTheServersOwn_AndCannotBeRegistered()
+    {
+        var quests = new QuestManager(new ServiceCollection().BuildServiceProvider(), NullLogger<QuestManager>.Instance);
+
+        var register = () => quests.RegisterQuest(typeof(Owned));
+
+        register.Should().Throw<InvalidOperationException>().WithMessage("*server's own rows*");
+    }
+
     [Fact]
     public void NewState_IsEmpty()
     {

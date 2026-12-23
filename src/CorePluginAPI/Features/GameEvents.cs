@@ -38,6 +38,13 @@ public readonly record struct PlayerEntered(IPlayerEntity Player);
 public readonly record struct PlayerLeft(uint PlayerId, string Name);
 
 /// <summary>
+/// Fact: the player's client asked for our notices (the ask of the quest panel, once after a login or a warp): from now on
+/// <see cref="Pallasite.Game.PlayerExtensions.SendNotice"/> reaches it. A feature sends the state of what it owns here (the arena's, the
+/// dungeon's...), so that the client has it after entering
+/// </summary>
+public readonly record struct PlayerAskedNotices(IPlayerEntity Player);
+
+/// <summary>
 /// Fact: a player's hit killed a monster or a metin stone, after the drops and the experience. <paramref name="Killer"/>
 /// gave the last hit; the experience and the drops may be of others, by the damage they did
 /// </summary>
