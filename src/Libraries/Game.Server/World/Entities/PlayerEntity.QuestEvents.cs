@@ -49,6 +49,22 @@ public partial class PlayerEntity
     /// <inheritdoc />
     public bool NoticesAsked => QuestStepsAsked && Connection is GameConnection { KnowsNewerPackets: true };
 
+    private (bool In, string Id, int Floor) _dungeonTold;
+
+    /// <summary>
+    /// The dungeon notice (0xEF kind 4) to a client that asked: in or out, which dungeon and which floor. Sent when it differs from what he
+    /// was told last (entering, a floor, leaving), or always with <paramref name="force"/> (the ask)
+    /// </summary>
+    internal void TellDungeon(bool force = false)
+    {
+        if (!NoticesAsked) return;
+        var run = SpawnedOn is Map map ? Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<Dungeons.DungeonManager>(_scope.ServiceProvider)?.RunOf(map) : null;
+        var now = run is null ? (In: false, Id: "", Floor: 0) : (In: true, run.File.Id, run.Floor);
+        if (!force && now == _dungeonTold) return;
+        _dungeonTold = now;
+        this.SendNotice(Pallasite.API.Packets.Notice.Dungeon(now.In, now.Id, now.Floor));
+    }
+
     /// <summary>The ask was answered: a second one does nothing until a login or a warp begins anew (<see cref="SendQuestLetters"/>)</summary>
     internal bool QuestStepsAnswered { get; set; }
 

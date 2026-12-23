@@ -35,6 +35,9 @@ public class Notice : IPacketSerializable
     /// <summary>The duel kind: <c>event</c> (1), the other player's vid (4), his name (25), his level (2), his race (1), the seconds left (1) and the reason (1)</summary>
     public const int DuelPayloadSize = 35, NameSize = 25;
 
+    /// <summary>The dungeon kind: in (1), id (33), floor (1)</summary>
+    public const int DungeonPayloadSize = 35, DungeonIdSize = 33;
+
     public const byte AskedYou = 1, YouAsked = 2, Ended = 3, Denied = 4, BlockState = 5;
 
     public byte Kind { get; set; }
@@ -61,6 +64,35 @@ public class Notice : IPacketSerializable
         payload[33] = seconds;
         payload[34] = reason;
         return Create(KindDuel, payload);
+    }
+
+    /// <summary>The arena kind (B2-38): state 0 out, 1 queued, 2 called, 3 in the match, 4 result known; mode 1 or 2; seconds (waited, or left to answer); two opponents (race 1, level 2; 0 when none); the round, rounds won by us and by them, and how many there are</summary>
+    public const int ArenaPayloadSize = 14;
+
+    public static Notice Arena(byte state, byte mode, ushort seconds, (byte Race, ushort Level) first, (byte Race, ushort Level) second,
+        byte round, byte wonByUs, byte wonByThem, byte rounds)
+    {
+        var payload = new byte[ArenaPayloadSize];
+        payload[0] = state;
+        payload[1] = mode;
+        BitConverter.TryWriteBytes(payload.AsSpan(2, 2), seconds);
+        payload[4] = first.Race;
+        BitConverter.TryWriteBytes(payload.AsSpan(5, 2), first.Level);
+        payload[7] = second.Race;
+        BitConverter.TryWriteBytes(payload.AsSpan(8, 2), second.Level);
+        (payload[10], payload[11], payload[12], payload[13]) = (round, wonByUs, wonByThem, rounds);
+        return Create(KindArenaState, payload);
+    }
+
+    /// <summary>The dungeon kind (B2-38): <c>in</c> (1, 0 or 1), the id of the dungeon (33, empty when out) and the floor (1, from 1; 0 when out)</summary>
+    public static Notice Dungeon(bool inside, string id, int floor)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        var payload = new byte[DungeonPayloadSize];
+        payload[0] = inside ? (byte)1 : (byte)0;
+        payload.WriteString(id, 1, DungeonIdSize);
+        payload[34] = (byte)Math.Clamp(floor, 0, byte.MaxValue);
+        return Create(KindDungeonState, payload);
     }
 
     public void Serialize(byte[] bytes, in int offset = 0)

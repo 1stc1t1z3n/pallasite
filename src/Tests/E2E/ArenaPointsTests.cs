@@ -34,8 +34,8 @@ public sealed class ArenaPointsTests
     // both queue, are called and say yes: the match starts and both follow the warp
     private static async Task StartAsync(TestServer server, HeadlessClient a, string nameA, HeadlessClient b, string nameB, bool followB, CancellationToken ct)
     {
-        var calledA = a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("/arena yes", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
-        var calledB = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("/arena yes", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var calledA = a.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("nome aparece", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
+        var calledB = b.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("nome aparece", StringComparison.Ordinal), TimeSpan.FromSeconds(30), ct);
         var seen = new List<string>();
         _ = a.WaitForAsync<ChatOutcoming>(m => { lock (seen) seen.Add(m.Message); return false; }, TimeSpan.FromSeconds(60), ct).ContinueWith(_ => { }, TaskScheduler.Default);
         await a.ChatAsync("/arena 1", ct);
@@ -49,6 +49,61 @@ public sealed class ArenaPointsTests
         await b.ChatAsync("/arena yes", ct);
         await server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct);
         if (followB) await server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct);
+    }
+
+    private static Task<Notice> StateAsync(HeadlessClient bot, byte state, CancellationToken ct) =>
+        bot.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaState && n.Payload[0] == state, TimeSpan.FromSeconds(40), ct);
+
+    [Fact]
+    public async Task TheStates_OfTheQueueTheCallAndTheMatch_AreToldToAClientThatAskedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { Configuration = Config(seasonOpen: true) };
+        await server.InitializeAsync();
+        var (a, nameA) = await JoinAsync(server, "estado1", ct);
+        await using var _a = a;
+        var (b, nameB) = await JoinAsync(server, "estado2", ct);
+        await using var _b = b;
+        await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await b.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await StateAsync(a, 0, ct); // told once after the ask: out
+
+        var queued = StateAsync(a, 1, ct);
+        var calledA = StateAsync(a, 2, ct);
+        await a.ChatAsync("/arena 1", ct);
+        (await queued).Payload[1].Should().Be(1, "the mode of the queue");
+        await b.ChatAsync("/arena 1", ct);
+        var called = await calledA;
+        called.Payload[1].Should().Be(1);
+        BitConverter.ToUInt16(called.Payload.ToArray(), 2).Should().BeGreaterThan(0, "the seconds left to answer");
+        BitConverter.ToUInt16(called.Payload.ToArray(), 5).Should().BeGreaterThan(0, "the level of the opponent");
+        await StateAsync(b, 2, ct);
+
+        await a.ChatAsync("/arena yes", ct);
+        await b.ChatAsync("/arena yes", ct);
+        await server.FollowWarpAsync(nameA.ToLowerInvariant(), a, nameA, ct);
+        await server.FollowWarpAsync(nameB.ToLowerInvariant(), b, nameB, ct);
+        await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct); // a warp is a new stay: the client asks again
+        await b.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        var inMatch = await StateAsync(a, 3, ct);
+        inMatch.Payload[13].Should().Be(3, "the rounds of a match");
+        var registry = server.Services.GetRequiredService<Pallasite.Game.Matches.MatchRegistry>();
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            var round = false;
+            await server.OnTheTickAsync(() => round = registry.Of(server.Player(nameA).Player.Id)?.State == Pallasite.Game.Matches.MatchState.Round);
+            return round;
+        }, "the first round", TimeSpan.FromSeconds(30), ct);
+
+        await a.ChatAsync("/arena leave", ct); // from the first round on: it counts as lost, and nobody goes back to the queue
+        try
+        {
+            await StateAsync(b, 4, ct); // the result is known
+        }
+        catch (TimeoutException)
+        {
+            throw new InvalidOperationException("b was told: " + string.Join(",", b.PacketLog.Select(p => p.Packet).OfType<Notice>().Where(n => n.Kind == Notice.KindArenaState).Select(n => n.Payload[0])));
+        }
     }
 
     [Fact]

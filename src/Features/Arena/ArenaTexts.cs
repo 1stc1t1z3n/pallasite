@@ -80,8 +80,8 @@ internal static class ArenaTexts
         "Não estás na fila da arena.", "You are not in the arena queue.");
 
     public static readonly Text Called = new("arena.called",
-        "Arena: adversário {0}. Tens {1} segundos: /arena yes ou /arena no. O nome aparece quando o combate começar.",
-        "Arena: opponent {0}. You have {1} seconds: /arena yes or /arena no. The name shows when the match begins.");
+        "Arena: adversário {0}. Tens {1} segundos para aceitar ou recusar. O nome aparece quando o combate começar.",
+        "Arena: opponent {0}. You have {1} seconds to accept or refuse. The name shows when the match begins.");
 
     public static readonly Text Full = new("arena.full",
         "A fila da arena está cheia. Tenta daqui a pouco.", "The arena queue is full. Try again in a moment.");

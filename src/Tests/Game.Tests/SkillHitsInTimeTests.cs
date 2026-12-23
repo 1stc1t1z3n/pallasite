@@ -531,6 +531,36 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Fired(world, player, mob, 3).Should().Be(0, "the new cast has not named a target");
     }
 
+    /// <summary>The client names the target (and the extras) just before the use of the skill: the use starts the cast, and the names stay for its shots</summary>
+    [Fact]
+    public void TheTargetNamedJustBeforeTheUse_IsTheCastsTarget()
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        Use(player, ESkill.REPETITIVE_SHOT, 1);
+
+        Fired(world, player, mob, 3).Should().Be(2, "the two projectiles of the level, at the target named before the use");
+    }
+
+    [Fact]
+    public void TheExtraTargetsNamedJustBeforeTheUse_AreTheShots()
+    {
+        var world = World(Rows, mobs: 4);
+        var player = Archer(world, ESkill.ARROW_SHOWER);
+        for (var i = 0; i < 4; i++) Mob(world, player, i);
+        var before = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
+
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false);
+        for (var i = 1; i < 4; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true);
+        Use(player, ESkill.ARROW_SHOWER);
+        player.Shoot((byte)ESkill.ARROW_SHOWER, world.Get<PvpManager>());
+
+        world.Monsters.Count(m => m.Health < before[m.Vid]).Should().Be(4);
+    }
+
     // ---- the extra targets of a shot ----
 
     [Theory]
