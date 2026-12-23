@@ -15,9 +15,9 @@ internal static class GcProbe
     /// `gcprobe sync`: how long a call that leaves the process runs on the caller's thread before it returns its task, for the sanctions' HTTP call with 1 to 20,000
     /// accounts, against a server of this process that answers after 30 ms.
     /// </summary>
-    private static int Sync()
+    private static async Task<int> SyncAsync()
     {
-#pragma warning disable CA2000, VSTHRD002 // a probe: the listener lives as long as the process, and the held thread waits on purpose
+#pragma warning disable CA2000 // a probe: the listener lives as long as the process
         var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
@@ -62,33 +62,30 @@ internal static class GcProbe
             var ids = Enumerable.Range(0, count).Select(_ => Guid.NewGuid()).ToArray();
             var sync = new List<double>();
             var total = new List<double>();
-            var thread = new Thread(() =>
+            for (var i = 0; i < 40; i++)
             {
-                for (var i = 0; i < 40; i++)
-                {
-                    var t0 = Stopwatch.GetTimestamp();
-                    var task = service.BlockedAmongAsync(ids);
-                    var spent = Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
-                    task.GetAwaiter().GetResult();
-                    if (i < 10) continue; // the first calls open the connection and compile
-                    sync.Add(spent);
-                    total.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
-                }
-            });
-            thread.Start();
-            thread.Join();
+                var t0 = Stopwatch.GetTimestamp();
+                var task = service.BlockedAmongAsync(ids);
+                var spent = Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
+                await task;
+                if (i < 10) continue; // the first calls open the connection and compile
+                sync.Add(spent);
+                total.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+            }
+
             sync.Sort();
             Console.WriteLine($"SYNCPROBE sanctions http, {count,6} accounts: before the task is returned p50 {sync[sync.Count / 2]:F0} us, max {sync[^1]:F0} us; whole call {total.Average():F0} ms");
         }
 
         listener.Stop();
-#pragma warning restore CA2000, VSTHRD002
+#pragma warning restore CA2000
         return 0;
     }
 
-    public static int Run(string[] args)
+    public static Task<int> RunAsync(string[] args) => args is ["sync", ..] ? SyncAsync() : Task.FromResult(Run(args));
+
+    private static int Run(string[] args)
     {
-        if (args is ["sync", ..]) return Sync();
         var seconds = args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : 60;
         Action step;
         IDisposable world;

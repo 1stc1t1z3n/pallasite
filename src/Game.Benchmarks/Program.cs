@@ -3,7 +3,7 @@ using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Toolchains.InProcess.Emit;
 
-if (args is ["gcprobe", ..]) return Game.Benchmarks.GcProbe.Run(args[1..]); // the collector's settings, a minute at 100 Hz: docs/docs/Guides/benchmarks.md
+if (args is ["gcprobe", ..]) return await Game.Benchmarks.GcProbe.RunAsync(args[1..]); // the collector's settings, a minute at 100 Hz: docs/docs/Guides/benchmarks.md
 if (args is ["probe", .. var rest]) return await Game.Benchmarks.Probe.RunAsync(rest); // to compare two builds: docs/docs/Guides/benchmarks.md
 
 // BenchmarkDotNet 0.15 does not recognise .NET 11 (its out-of-process toolchain throws on the SDK check), so every
