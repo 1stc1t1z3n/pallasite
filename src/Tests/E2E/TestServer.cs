@@ -84,6 +84,8 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>Leather shoes, not in the seed either: the movement speed tests give them a bonus</summary>
     public const uint Boots = 15000;
+    /// <summary>A quest item (QM-05): not tradable, sellable, storable or fit for a private shop</summary>
+    public const uint QuestClaw = 30028;
 
     /// <summary>The sash cleaning scroll (USE_DETACHMENT, VALUE0 7), not in the seed either (F2-24)</summary>
     public const uint SashClean = 85009;
@@ -204,7 +206,7 @@ public sealed class TestServer : IAsyncLifetime
     internal IReadOnlyList<uint> Npcs { get; init; } = [];
 
     /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
-    internal IReadOnlyList<uint> Wolves { get; init; } = [];
+    internal IReadOnlyList<uint> Copies { get; init; } = [];
 
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
@@ -399,13 +401,13 @@ public sealed class TestServer : IAsyncLifetime
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
             new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
-        if (Npcs.Count > 0 || Wolves.Count > 0)
+        if (Npcs.Count > 0 || Copies.Count > 0)
         {
             var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
             builder.Services.Remove(monsters);
-            var (npcs, wolves) = (Npcs, Wolves);
+            var (npcs, copies) = (Npcs, Copies);
             builder.Services.AddSingleton<IMonsterManager>(provider =>
-                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, wolves));
+                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, copies));
         }
 
         ReplaceServices(builder.Services);
@@ -413,13 +415,13 @@ public sealed class TestServer : IAsyncLifetime
     }
 
     /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
-    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> wolves) : IMonsterManager, ILoadable
+    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> copies) : IMonsterManager, ILoadable
     {
         public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
 
         public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id)
         {
-            if (!npcs.Contains(id) && !wolves.Contains(id)) return real.GetMonster(id);
+            if (!npcs.Contains(id) && !copies.Contains(id)) return real.GetMonster(id);
             var proto = new Pallasite.API.Core.Models.MonsterData();
             foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
                 property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
@@ -528,6 +530,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData QuestClawProto = new()
+        {
+            Id = QuestClaw, Name = "Wolf Claw", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            AntiFlags = (uint)(Pallasite.API.Game.Types.Monsters.EAntiFlags.GIVE | Pallasite.API.Game.Types.Monsters.EAntiFlags.SELL | Pallasite.API.Game.Types.Monsters.EAntiFlags.SAFEBOX | Pallasite.API.Game.Types.Monsters.EAntiFlags.MYSHOP), Values = [0, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData NewcomerPotionProto = new()
         {
             Id = NewcomerPotion, Name = "Red Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
@@ -577,7 +585,7 @@ public sealed class TestServer : IAsyncLifetime
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
-            NewcomerPotion => NewcomerPotionProto,
+            QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
             _ => items.GetItem(id),
         };
 
