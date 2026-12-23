@@ -25,6 +25,7 @@ namespace Game.Tests;
 public class ScoresTests(TestDatabases databases) : IAsyncLifetime
 {
     private readonly WriteFailures _writeFailures = new();
+    private readonly CommitFailures _commits = new();
     private readonly ISanctionService _sanctions = Substitute.For<ISanctionService>();
     private string _connectionString = "";
     private ServiceProvider _services = null!;
@@ -59,6 +60,7 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
             opts.Provider = TestDatabases.CurrentProvider;
         })
         .AddSingleton<IInterceptor>(_writeFailures)
+        .AddSingleton<IInterceptor>(_commits)
         .AddSingleton(_sanctions)
         .AddFeature<Arena>().AddFeature<Other>()
         .BuildServiceProvider();
@@ -146,6 +148,32 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
         _writeFailures.Stop();
         (await Mine.AddAsync([.. _players.Select(x => Points(x, 10))], ct)).Should().BeTrue();
         (await OfAsync(3))["points"].Should().Be(1010);
+    }
+
+    [Fact]
+    public async Task ACommitRefusedAsBusy_IsTriedAgain_AndTheNumbersCountOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([Points(_players[0], 0)], ct);
+        _commits.Refusals = 1;
+
+        (await Mine.AddAsync([Points(_players[0], 10)], ct)).Should().BeTrue();
+
+        _commits.Refused.Should().Be(1);
+        (await OfAsync(0))["points"].Should().Be(1010, "the refused try wrote nothing and the second counted once");
+    }
+
+    [Fact]
+    public async Task ACommitAlwaysRefusedAsBusy_LeavesNothingHalfDone_AndIsToldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([Points(_players[0], 0), Points(_players[1], 0)], ct);
+        _commits.Refusals = 100;
+
+        (await Mine.AddAsync([Points(_players[0], 10), Points(_players[1], 10)], ct)).Should().BeFalse("it is told, not thrown");
+
+        _commits.Refusals = 0;
+        ((await OfAsync(0))["points"], (await OfAsync(1))["points"]).Should().Be((1000, 1000));
     }
 
     [Theory]
