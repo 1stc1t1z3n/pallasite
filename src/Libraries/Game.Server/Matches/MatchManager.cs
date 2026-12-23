@@ -21,7 +21,7 @@ public readonly record struct MatchFighter(bool Present, bool Standing, long Hea
 
 /// <summary>The result of a match, sent once (the event MatchEnded of the design). <see cref="Winner"/> is the team (0 or 1), or -1 for nobody</summary>
 public sealed record MatchResult(int Number, IReadOnlyList<IReadOnlyList<uint>> Teams, int Winner, int Rounds, IReadOnlyList<int> Wins,
-    IReadOnlyList<uint> Left, bool Aborted, bool Fought = true);
+    IReadOnlyList<uint> Left, bool Aborted, bool Fought = true, IReadOnlyDictionary<uint, string>? Names = null);
 
 /// <summary>What a match asks of the world. The copy and the warps join it later; the manager does not know them</summary>
 public interface IMatchHost
@@ -33,6 +33,11 @@ public interface IMatchHost
 
     /// <summary>The opponents are announced with the duel packet (<paramref name="on"/>) or taken back</summary>
     void Announce(Match match, bool on);
+
+    /// <summary>A round ended: <paramref name="winner"/> is the team (0 or 1) or -1 for nobody, and <see cref="Match.Wins"/> has the standing already</summary>
+    void RoundEnded(Match match, int winner)
+    {
+    }
 
     /// <summary>Seconds left of the wait before a round, once for each second (the chat)</summary>
     void Countdown(Match match, int seconds);
@@ -221,6 +226,7 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
         else return;
 
         if (winner >= 0) m.AddWin(winner);
+        host.RoundEnded(m, winner);
         if (Math.Max(m.Wins[0], m.Wins[1]) >= _s.RoundsToWin || m.Round >= _s.MaxRounds) Finish(m, now); // takes the opponents back
         else
         {
@@ -316,7 +322,7 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
     {
         if (m.ResultSent) return;
         m.ResultSent = true;
-        host.Ended(new MatchResult(m.Number, m.Teams, aborted ? -1 : m.Winner, m.Round, [.. m.Wins], [.. m.Left], aborted, m.Fought));
+        host.Ended(new MatchResult(m.Number, m.Teams, aborted ? -1 : m.Winner, m.Round, [.. m.Wins], [.. m.Left], aborted, m.Fought, m.Names));
     }
 
     /// <summary>The one end: whatever the way out, the result goes out if it did not, everybody is freed and the match is gone</summary>

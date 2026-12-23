@@ -43,6 +43,9 @@ public sealed class Match
 
     internal Dictionary<uint, (int X, int Y)> Starts { get; } = [];
 
+    /// <summary>The names of the fighters when the match began (one who left the game cannot be asked), for the texts of the rounds</summary>
+    internal Dictionary<uint, string> Names { get; } = [];
+
     // who has come to the copy, and who is out for good (tick thread only)
     internal HashSet<uint> Arrived { get; } = [];
     internal HashSet<uint> Left { get; } = [];
@@ -113,9 +116,10 @@ internal static class MatchRules
 
     /// <summary>
     /// The client only lets a player hit one of his kingdom in a duel: each opponent is announced with the packet of the duel when a round
-    /// begins (<paramref name="on"/>), and taken back at its end. Only to the players inside
+    /// begins (<paramref name="on"/>), and taken back at its end (or put back as the duel of their own that they had: <paramref name="duelOf"/>).
+    /// Only to the players inside. Not through the duels of the manager: no revenge and no expiry come of a match
     /// </summary>
-    public static void AnnounceOpponents(Match match, IWorld world, bool on)
+    public static void AnnounceOpponents(Match match, IWorld world, bool on, Func<uint, uint, bool>? duelOf = null)
     {
         ArgumentNullException.ThrowIfNull(match);
         ArgumentNullException.ThrowIfNull(world);
@@ -124,7 +128,7 @@ internal static class MatchRules
             foreach (var idB in match.Teams[1])
             {
                 if (world.GetPlayerByPid(idA) is not { } a || world.GetPlayerByPid(idB) is not { } b) continue;
-                var packet = new Pallasite.API.Packets.Pvp { VidSrc = a.Vid, VidDst = b.Vid, Mode = on ? PvpManager.MODE_FIGHT : PvpManager.MODE_NONE };
+                var packet = new Pallasite.API.Packets.Pvp { VidSrc = a.Vid, VidDst = b.Vid, Mode = on || duelOf?.Invoke(idA, idB) == true ? PvpManager.MODE_FIGHT : PvpManager.MODE_NONE }; // a duel of their own from before comes out right
                 a.Connection.Send(packet);
                 b.Connection.Send(packet);
             }
