@@ -7,13 +7,13 @@ namespace Pallasite.API.Packets.Quest;
 /// Matches TPacketGCQuestInfo (GC 81): the line of a quest in the client's quest page. After the header (1), the size of the whole
 /// packet (2), the index of the quest (2) and a flag byte saying which blocks follow, in this order and only the ones whose bit is on:
 /// begin or end (1: 1 creates the line, 0 deletes it), title (31), clock name (17), clock value (4, seconds), counter name (17),
-/// counter value (4) and icon file (25). The bits are those blocks in that order (1, 2, 4, 8, 16, 32, 64). Without the begin or end
+/// counter value (4). The bits are those blocks in that order (1, 2, 4, 8, 16, 32); the icon's name has no bit here and is not sent. Without the begin or end
 /// block it updates the line that is there. The strings are zero filled in the client's code page.
 /// </summary>
 [Packet(0x51, EDirection.OUTGOING)]
 public class QuestInfo : IPacketSerializable
 {
-    public const int TitleSize = 31, ClockNameSize = 17, CounterNameSize = 17, IconSize = 25;
+    public const int TitleSize = 31, ClockNameSize = 17, CounterNameSize = 17;
     private const int Fixed = 6; // header, size, index, flags
 
     /// <summary>The quest's number for the client: the line is found by it (the client keeps 2 bytes)</summary>
@@ -27,7 +27,6 @@ public class QuestInfo : IPacketSerializable
     public int? ClockValue { get; set; }
     public string? CounterName { get; set; }
     public int? CounterValue { get; set; }
-    public string? Icon { get; set; }
 
     public static byte Header => 0x51;
     public static byte? SubHeader => null;
@@ -36,13 +35,11 @@ public class QuestInfo : IPacketSerializable
     public static bool HasSequence => false;
 
     private byte Flags => (byte)((Begin is null ? 0 : 1) | (Title is null ? 0 : 2) | (ClockName is null ? 0 : 4) |
-                                 (ClockValue is null ? 0 : 8) | (CounterName is null ? 0 : 16) | (CounterValue is null ? 0 : 32) |
-                                 (Icon is null ? 0 : 64));
+                                 (ClockValue is null ? 0 : 8) | (CounterName is null ? 0 : 16) | (CounterValue is null ? 0 : 32));
 
     public ushort GetSize() => (ushort)(Fixed + (Begin is null ? 0 : 1) + (Title is null ? 0 : TitleSize) +
                                          (ClockName is null ? 0 : ClockNameSize) + (ClockValue is null ? 0 : 4) +
-                                         (CounterName is null ? 0 : CounterNameSize) + (CounterValue is null ? 0 : 4) +
-                                         (Icon is null ? 0 : IconSize));
+                                         (CounterName is null ? 0 : CounterNameSize) + (CounterValue is null ? 0 : 4));
 
     public void Serialize(byte[] bytes, in int offset = 0)
     {
@@ -58,8 +55,7 @@ public class QuestInfo : IPacketSerializable
         position = Text(bytes, position, ClockName, ClockNameSize);
         position = Number(bytes, position, ClockValue);
         position = Text(bytes, position, CounterName, CounterNameSize);
-        position = Number(bytes, position, CounterValue);
-        Text(bytes, position, Icon, IconSize);
+        Number(bytes, position, CounterValue);
     }
 
     private static int Text(byte[] bytes, int position, string? text, int size)
@@ -89,7 +85,6 @@ public class QuestInfo : IPacketSerializable
         if ((flags & 8) != 0) info.ClockValue = BitConverter.ToInt32(Take(body, ref position, 4));
         if ((flags & 16) != 0) info.CounterName = Take(body, ref position, CounterNameSize).ReadNullTerminatedString();
         if ((flags & 32) != 0) info.CounterValue = BitConverter.ToInt32(Take(body, ref position, 4));
-        if ((flags & 64) != 0) info.Icon = Take(body, ref position, IconSize).ReadNullTerminatedString();
         return info;
     }
 
