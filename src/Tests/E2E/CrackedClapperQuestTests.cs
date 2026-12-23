@@ -1,0 +1,167 @@
+using AwesomeAssertions;
+using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Packets;
+using Pallasite.Game.Quest;
+using Pallasite.Game.World.Entities;
+using Pallasite.HeadlessClient;
+using Xunit;
+
+namespace E2E;
+
+/// <summary>
+/// QC-04, M4 "The Cracked Clapper" (sino_04) played by a bot with the real text file: the claws drop from the Alpha and Blue Wolves and their
+/// second kinds, the handover takes only what is missing from the server's own stack, and the reward is the weapon of the class and path.
+/// </summary>
+public sealed class CrackedClapperQuestTests
+{
+    private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
+
+    private static TestServer NewServer()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_04.json"))) dir = dir.Parent;
+        var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_04.json"), "content", "quests");
+        return new TestServer
+        {
+            ExtraExperience = "6000\n8000\n",
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
+                ["shipped/sino_03.json"] = "{}", // M3 must be on to be done
+                ["shipped/sino_02.json"] = "{}",
+            },
+            GameSettings = o => o.Quests.StrictTexts = true,
+            Npcs = [CrackedClapperQuest.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
+            Wolves = [CrackedClapperQuest.AlphaWolf, CrackedClapperQuest.BlueWolf, 173, 174],
+        };
+    }
+
+    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Smith, CrackedClapperQuest Quest);
+
+    private static async Task<Scene> EnterAsync(TestServer server, CancellationToken ct, Pallasite.API.Game.Types.Skills.ESkillGroup path = Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A,
+        EPlayerClassGendered job = EPlayerClassGendered.SURA_MALE)
+    {
+        var (bot, _) = await server.EnterGameAsync("badalo", "Badalo", ct, job);
+        var player = (PlayerEntity)server.Player("Badalo");
+        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, CrackedClapperQuest.Smith);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, Timeout, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, CrackedClapperQuest.MinimumLevel);
+            player.Player.SkillGroup = path;
+            player.Quests.Values.OfType<TwoPathsQuest>().Single().State.SetName("done");
+        });
+        player.Player.Level.Should().Be(CrackedClapperQuest.MinimumLevel);
+        return new Scene(bot, player, smith, player.Quests.Values.OfType<CrackedClapperQuest>().Single());
+    }
+
+    private static async Task<QuestPage> TalkAsync(Scene s, string expected, CancellationToken ct)
+    {
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct);
+        var seen = new List<string>();
+        while (true)
+        {
+            QuestPage page;
+            try { page = await s.Bot.ReadQuestAsync(Timeout, ct); }
+            catch (TimeoutException) { throw new TimeoutException("pages seen: " + string.Join(" || ", seen)); }
+            if (page.Text.Contains(expected, StringComparison.Ordinal)) return page;
+            seen.Add(page.Text + " / " + string.Join(",", page.Choices));
+        }
+    }
+
+    /// <summary>The bot drags a stack of <paramref name="have"/> claws onto the Blacksmith, asking for <paramref name="give"/> of them</summary>
+    private static async Task HandOverAsync(TestServer server, Scene s, int have, byte give, CancellationToken ct)
+    {
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = (byte)have);
+        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == have, Timeout, ct);
+        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = give }, ct);
+    }
+
+    private static int Claws(PlayerEntity p) => p.Inventory.Items.Where(i => i.ItemId == TestServer.QuestClaw).Sum(i => (int)i.Count);
+
+    [Fact]
+    public async Task TheClawsDropFromBothKinds_AreHandedOverInTwoGoes_AndThePlayerGetsTheWeaponAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+
+        (await TalkAsync(s, "badalo", ct)).HasNext.Should().BeTrue();
+        await s.Bot.ContinueQuestAsync(ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("todas de uma vez");
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be("gather");
+
+        // the second kind drops too: at 20 % it shows up inside sixty kills (miss chance 1 in 600,000)
+        var dropped = false;
+        for (var n = 0; n < 60 && !dropped; n++)
+        {
+            var wolf = server.SpawnMonster(173, s.Player.PositionX, s.Player.PositionY + 80);
+            await s.Bot.WaitForAsync<SpawnCharacter>(c => c.Vid == wolf.Vid, Timeout, ct);
+            await server.OnTheTickAsync(() => wolf.Damage(s.Player, EDamageType.NORMAL, int.MaxValue));
+            await Task.Delay(100, ct);
+            dropped = s.Bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out _);
+        }
+
+        dropped.Should().BeTrue("the claw falls from the second kind of the Alpha Wolf");
+
+        // three, then a stack of four of which one is left over
+        await HandOverAsync(server, s, 3, 3, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 2");
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.GetFlag("claws").Should().Be(3);
+
+        await HandOverAsync(server, s, 4, 4, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be("done");
+        Claws(s.Player).Should().Be(2, "of the four given, two were needed and the stack keeps what was not");
+        s.Player.Inventory.Items.Should().Contain(i => i.ItemId == CrackedClapperQuest.LongSword);
+    }
+
+    [Theory]
+    [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapperQuest.Dagger, false)]
+    [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapperQuest.LongBow, true)]
+    public async Task TheNinja_GetsTheDaggerOnTheBladePath_AndTheBowWithTwoHundredArrowsOnTheBowPathAsync(
+        Pallasite.API.Game.Types.Skills.ESkillGroup path, uint weapon, bool arrows)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct, path, EPlayerClassGendered.NINJA_MALE);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+
+        await HandOverAsync(server, s, 5, 5, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Chegam");
+        await s.Bot.ContinueQuestAsync(ct);
+
+        s.Player.Inventory.Items.Should().Contain(i => i.ItemId == weapon);
+        s.Player.Inventory.Items.Where(i => i.ItemId == CrackedClapperQuest.Arrows).Sum(i => (int)i.Count).Should().Be(arrows ? 200 : 0);
+    }
+
+    [Fact]
+    public async Task TwoHandoversAtTheSameInstant_TakeNoMoreThanTheFiveAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 5);
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 5);
+        var sets = new List<SetItem>();
+        while (sets.Count < 2) sets.Add(await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && !sets.Any(x => x.Position == i.Position), Timeout, ct));
+        foreach (var set in sets) await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 5 }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the reward", ct);
+
+        Claws(s.Player).Should().Be(5, "ten were given to hold, five were taken and five stay");
+        s.Quest.State.GetFlag("claws").Should().Be(5);
+    }
+}
