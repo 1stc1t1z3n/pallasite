@@ -43,7 +43,7 @@ nothing new is stored, only a new manifest and, if the index changed, the index.
 
 ## Progress and the offline start
 
-`UpdaterOptions.Progress` gets `UpdateProgress` in three phases: `check` (files looked at, of the total; the total is 0 until the manifest is read), `download` (bytes of packs, of the total) and `replace` (files moved into place, of the total). `ReleaseUpdater.ReadInstalled()` says what the folder holds without the network: the version, and whether the stored manifest still holds (trusted signature, not expired). A launcher lets the player start the installed game while offline only when it does.
+`UpdaterOptions.Progress` gets `UpdateProgress` in three phases: `check` (files looked at, of the total; the total is 0 until the manifest is read), `download` (bytes of packs, of the total) and `replace` (files moved into place, of the total). `ReleaseUpdater.ReadInstalled()` says what the folder holds without the network: the version, and whether the stored manifest still holds (trusted signature, not expired). A launcher lets the player start the installed game while offline only when `Holds` is true. It vouches for the record of the release (a signed manifest that is not expired, not older than the one stored, read with a clock that is not behind the last run, no update running), not for the files on the disk: a file that the player deleted or changed is found only by an update with repair.
 
 ## Where the game goes
 
