@@ -150,6 +150,16 @@ public class ClientPacketTests
         }, "ED 52 00 02 01 02 01 0D 00 14 00 4C 6F 62 6F 73 z28 04 00 00 01 00 41 z32", false),
         ["QuestSteps (none)"] = new(new QuestSteps { Index = 5 }, "ED 06 00 05 00 00", false),
         ["QuestStepsAsk"] = new(new QuestStepsAsk(), "ED 00"),
+
+        // ---- the page of the quest window (0xEE, UTF-8): head, body with the tokens of the marks, a step, the prizes
+        ["QuestPage"] = new(new QuestPage
+        {
+            Index = 5, State = QuestPage.Running, Page = 1, Pages = 2, QuestId = "ab", Level = 20, Title = "Cão", Speaker = "S",
+            Body = [0x41, 0x03, 0x42, 0x03], Steps = [new QuestPageStep(1, 3, 20, "Wolves", "")], Experience = 100, Yang = 200, Choose = true,
+            Items = [new QuestPageItem(70038, 1, true, 1, 0)],
+        }, "EE CE 00 05 00 01 01 02 61 62 z31 14 00 43 C3 A3 6F z29 53 z32 04 00 41 03 42 03 01 01 03 00 14 00 57 6F 6C 76 65 73 z27 z33 64 00 00 00 C8 00 00 00 01 01 96 11 01 00 01 00 01 01 00", false),
+        ["QuestPage (nothing asked, no prize)"] = new(new QuestPage { Index = 1, State = QuestPage.Offered, Page = 1, Pages = 1, QuestId = "q" },
+            "EE 7A 00 01 00 00 01 01 71 z32 00 00 z33 z33 z13", false),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
         // ---- the arrow and the places of a quest (QM-07; TargetUpdate is 14 bytes, the last one reserved)
