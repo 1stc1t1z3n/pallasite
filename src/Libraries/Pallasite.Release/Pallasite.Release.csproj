@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+    Release packs (ADR-008): the folder of a release cut into chunks by content, compressed with the platform's zstd and
+    stored in a few pack files, plus an index that the signed manifest covers. The writer makes them; the reader side
+    (index parsing, chunk decoding) is what a patcher uses. net11.0 only: the zstd comes with the platform.
+    -->
+    <PropertyGroup>
+        <RootNamespace>Pallasite.Release</RootNamespace>
+        <AssemblyName>Pallasite.Release</AssemblyName>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Pallasite.Protocol\Pallasite.Protocol.csproj"/>
+    </ItemGroup>
+
+</Project>
