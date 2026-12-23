@@ -66,7 +66,7 @@ public partial class PlayerEntity
     internal double ClockMs => Connection.Server.Clock.Elapsed.TotalMilliseconds;
 
     /// <summary>The resistance of the victim that counts against the weapon worn: one per melee weapon type, none bare-handed or with a bow (arrows have their own)</summary>
-    internal override EPoint? WeaponResistPoint => WornWeapon() is { } weapon && weapon.IsType(EItemType.WEAPON)
+    internal override EPoint? WeaponResistPoint => Form is null && WornWeapon() is { } weapon && weapon.IsType(EItemType.WEAPON)
         ? (EWeaponType)weapon.Subtype switch
         {
             EWeaponType.SWORD => EPoint.RESIST_SWORD,
