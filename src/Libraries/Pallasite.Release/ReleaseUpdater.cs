@@ -53,15 +53,48 @@ public sealed class ReleaseUpdater
     /// <exception cref="UpdateException">The release was refused, or the update cannot be completed</exception>
     public async Task<UpdateResult> UpdateAsync(bool repair = false, CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(_state);
+        // it needs no rights, so it does not run with them: a junction swapped in between two steps could only matter to a process that can write anywhere
+        if ((_options.IsPrivileged ?? (() => Environment.IsPrivilegedProcess))())
+            throw new UpdateException(UpdateFailure.ElevatedRights,
+                "This updater needs no administrator rights and will not run with them. Close it and start it again in the usual way (not \"Run as administrator\", not with sudo).");
+        try
+        {
+            Directory.CreateDirectory(_state);
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            throw new UpdateException(UpdateFailure.CannotWrite, "The folder cannot be written (permission): " + e.Message);
+        }
+        catch (IOException e) when (IsDiskFull(e))
+        {
+            throw new UpdateException(UpdateFailure.NotEnoughSpace, "The disk is full; free some space and run the update again");
+        }
+        catch (IOException e)
+        {
+            throw new UpdateException(UpdateFailure.CannotWrite, $"The updater's folder {StateFolder} cannot be made (is there a file of that name?): " + e.Message);
+        }
+
         FileStream gate;
         try
         {
             gate = new FileStream(Path.Combine(_state, "lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException)
+        catch (UnauthorizedAccessException e)
+        {
+            throw new UpdateException(UpdateFailure.CannotWrite, "The folder cannot be written (permission): " + e.Message);
+        }
+        catch (IOException e) when (IsDiskFull(e))
+        {
+            throw new UpdateException(UpdateFailure.NotEnoughSpace, "The disk is full; free some space and run the update again");
+        }
+        catch (IOException e) when (IsSharingViolation(e))
         {
             throw new UpdateException(UpdateFailure.Busy, "Another update of this folder is running");
+        }
+        catch (IOException e)
+        {
+            // not the same as busy: the lock file could not be opened for another reason (a name, a disk, a read-only folder)
+            throw new UpdateException(UpdateFailure.CannotWrite, "The folder's lock file cannot be opened: " + e.Message);
         }
 
         await using (gate.ConfigureAwait(false))
@@ -85,14 +118,28 @@ public sealed class ReleaseUpdater
         }
     }
 
+    // Windows: 32 sharing violation, 33 lock violation. Elsewhere the lock is an advisory lock that .NET reports as an IOException with its own text and no
+    // dedicated code, so any other IOException on the lock file there is taken as "in use" unless it says it is something else
+    private static bool IsSharingViolation(IOException e) =>
+        OperatingSystem.IsWindows() ? (e.HResult & 0xFFFF) is 32 or 33 : e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException);
+
     private static bool IsDiskFull(IOException e) => (e.HResult & 0xFFFF) is 112 or 39 or 28;
 
     private async Task<UpdateResult> RunAsync(bool repair, CancellationToken ct)
     {
         if (File.Exists(Path.Combine(_state, "pending.txt"))) ApplyPending(); // a commit that was cut short: finish it first
 
-        var manifestBytes = await _source.GetAsync("manifest.json", ManifestSigning.MaxManifestBytes, ct).ConfigureAwait(false);
-        var signature = await _source.GetAsync("manifest.json.sig", ManifestSigning.SignatureSize, ct).ConfigureAwait(false);
+        byte[] manifestBytes, signature;
+        try
+        {
+            manifestBytes = await _source.GetAsync("manifest.json", ManifestSigning.MaxManifestBytes, ct).ConfigureAwait(false);
+            signature = await _source.GetAsync("manifest.json.sig", ManifestSigning.SignatureSize, ct).ConfigureAwait(false);
+        }
+        catch (ReleaseFormatException e)
+        {
+            throw new UpdateException(UpdateFailure.ManifestRefused, "The server's answer is not a manifest: " + e.Message);
+        }
+
         _requests += 2;
         _bytes += manifestBytes.Length + signature.Length;
 
@@ -107,14 +154,25 @@ public sealed class ReleaseUpdater
         var indexEntry = manifest.Files.SingleOrDefault(f => f.Path == ReleaseIndex.ManifestFilePath)
                          ?? throw new UpdateException(UpdateFailure.IndexRefused, "The manifest has no index");
         // the updater's own folder is not for a manifest to write in
-        if (manifest.Files.Any(f => f.Path != ReleaseIndex.ManifestFilePath && f.Path.StartsWith(StateFolder + "/", StringComparison.Ordinal)))
+        // on Windows "_Release/x" is the same folder: the comparison ignores case
+        if (manifest.Files.Any(f => f.Path != ReleaseIndex.ManifestFilePath && (f.Path.StartsWith(StateFolder + "/", StringComparison.OrdinalIgnoreCase) ||
+                                                                              f.Path.Equals(StateFolder, StringComparison.OrdinalIgnoreCase))))
             throw new UpdateException(UpdateFailure.UnsafePath, "The manifest names a file in " + StateFolder);
         if (!repair && state.Hash == verified.ContentHash && state.Version == manifest.Version)
             return new UpdateResult(manifest.Version, true, _bytes, _requests, 0, 0, 0, 0);
 
         // the size the signed manifest declares is checked before anything is downloaded, and the download is cut at it
         if (indexEntry.Size is < 1 or > ReleaseIndex.MaxBytes) throw new UpdateException(UpdateFailure.IndexRefused, "The index declares a size the format does not allow");
-        var indexBytes = await _source.GetAsync("index/" + indexEntry.Sha256 + ".idx", indexEntry.Size, ct).ConfigureAwait(false);
+        byte[] indexBytes;
+        try
+        {
+            indexBytes = await _source.GetAsync("index/" + indexEntry.Sha256 + ".idx", indexEntry.Size, ct).ConfigureAwait(false);
+        }
+        catch (ReleaseFormatException e)
+        {
+            throw new UpdateException(UpdateFailure.IndexRefused, "The server's answer is not the index: " + e.Message);
+        }
+
         _requests++;
         _bytes += indexBytes.Length;
         if (!indexEntry.Matches(indexBytes)) throw new UpdateException(UpdateFailure.IndexRefused, "The index does not match the manifest");
@@ -204,17 +262,29 @@ public sealed class ReleaseUpdater
         }
 
         var newPaths = manifest.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var newIgnoringCase = manifest.Files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var deletes = oldFiles.Keys.Where(p => !newPaths.Contains(p)).ToList();
+        // a file that the new release only renames by case (Data/x -> data/x) is one file on Windows: its old name must go BEFORE the new one comes in,
+        // or the delete would take the new file away; on a case-sensitive disk it is a delete like any other, in the same place
+        var renamedByCase = deletes.Where(newIgnoringCase.Contains).ToList();
+        deletes = [.. deletes.Except(renamedByCase)];
         WriteStaged(Path.Combine(_staging, "manifest.json"), manifestBytes, true);
         WriteStaged(Path.Combine(_staging, "manifest.json.sig"), signature, true);
         var journal = new StringBuilder();
-        foreach (var (staged, path) in moves) journal.Append("M\t").Append(Relative(staged)).Append('\t').Append(path).Append('\n');
+        foreach (var path in renamedByCase) journal.Append("D\t\t").Append(path).Append('\n');
+        foreach (var (staged, path) in moves)
+        {
+            // the old name goes inside this move, and only while the staged file is still to be moved: finishing the journal again changes nothing
+            var old = renamedByCase.FirstOrDefault(o => string.Equals(o, path, StringComparison.OrdinalIgnoreCase));
+            journal.Append("M\t").Append(Relative(staged)).Append('\t').Append(path).Append('\t').Append(old).Append('\n');
+        }
+
         foreach (var path in deletes) journal.Append("D\t\t").Append(path).Append('\n');
         var lastSeen = new[] { now, manifest.IssuedAt, state.LastSeen ?? DateTimeOffset.MinValue }.Max();
         journal.Append(CultureInfo.InvariantCulture, $"V\t{manifest.Version}\t{verified.ContentHash}\t{lastSeen:O}\n");
         WriteAtomic(Path.Combine(_state, "pending.txt"), Encoding.UTF8.GetBytes(journal.ToString()));
         ApplyPending();
-        return new UpdateResult(manifest.Version, false, _bytes, _requests, moves.Count, deletes.Count, _chunksDownloaded, _reused);
+        return new UpdateResult(manifest.Version, false, _bytes, _requests, moves.Count, deletes.Count + renamedByCase.Count, _chunksDownloaded, _reused);
     }
 
     // ---- what is installed ----
@@ -421,52 +491,108 @@ public sealed class ReleaseUpdater
     private void ApplyPending()
     {
         var journal = Path.Combine(_state, "pending.txt");
+        var records = ReadJournal(journal);
+        if (records is null)
+        {
+            // a journal that cannot be read (a cut while it was written, a disk fault) would fail every run for ever: the files it speaks of are
+            // whole or not, and the installed record is unchanged, so beginning again from the record is always right
+            File.Delete(journal);
+            if (Directory.Exists(_staging)) Directory.Delete(_staging, true);
+            return;
+        }
+
         string version = "0", hash = "", seen = "";
         var moved = 0;
-        foreach (var line in File.ReadAllLines(journal))
+        var steps = 0;
+        foreach (var f in records)
         {
-            var f = line.Split('\t');
             if (f[0] == "M")
             {
                 var staged = Path.GetFullPath(Path.Combine(_state, f[1]));
-                if (!f[1].StartsWith("staging/", StringComparison.Ordinal) || !staged.StartsWith(_staging, StringComparison.OrdinalIgnoreCase))
-                    throw new UpdateException(UpdateFailure.UnsafePath, "The journal names a file outside the staging area");
-                var dest = Dest(f[2]);
                 if (File.Exists(staged))
                 {
                     Retry(() =>
                     {
+                        // the check for a link that leads out is made again right before the move, not only when the journal was written
+                        var dest = Dest(f[2]);
                         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        if (f.Length > 3 && f[3].Length > 0 && Dest(f[3]) is var renamed && File.Exists(renamed)) File.Delete(renamed); // Data/x before data/x
                         File.Move(staged, dest, true);
                     });
                 }
-                else if (!File.Exists(dest))
+                else if (!File.Exists(Dest(f[2])))
                 {
                     throw new UpdateException(UpdateFailure.DataMismatch, "The journal names a file that is nowhere: " + f[2]);
                 }
 
                 _options.AfterMove?.Invoke(++moved);
+                _options.AfterStep?.Invoke(++steps);
             }
             else if (f[0] == "D")
             {
-                var dest = Dest(f[2]);
                 Retry(() =>
                 {
+                    var dest = Dest(f[2]);
                     if (File.Exists(dest)) File.Delete(dest);
                 });
+                _options.AfterStep?.Invoke(++steps);
             }
-            else if (f[0] == "V")
+            else
             {
                 (version, hash, seen) = (f[1], f[2], f[3]);
             }
         }
 
-        // the record of what is installed is written last: until then, the next run finishes this commit again
-        Retry(() => File.Move(Path.Combine(_staging, "manifest.json"), Path.Combine(_state, "manifest.json"), true));
-        Retry(() => File.Move(Path.Combine(_staging, "manifest.json.sig"), Path.Combine(_state, "manifest.json.sig"), true));
+        // the record of what is installed is written last: until then, the next run finishes this commit again. Every step may already have been
+        // done by a run that was cut, so each is done only if it is still to do
+        foreach (var name in new[] { "manifest.json", "manifest.json.sig" })
+        {
+            var staged = Path.Combine(_staging, name);
+            if (File.Exists(staged)) Retry(() => File.Move(staged, Path.Combine(_state, name), true));
+            else if (!File.Exists(Path.Combine(_state, name))) throw new UpdateException(UpdateFailure.DataMismatch, "The journal's record of the release is nowhere: " + name);
+            _options.AfterStep?.Invoke(++steps);
+        }
+
         WriteAtomic(Path.Combine(_state, "state.txt"), Encoding.UTF8.GetBytes($"{version}\n{hash}\n{seen}\n"));
+        _options.AfterStep?.Invoke(++steps);
         File.Delete(journal);
-        Directory.Delete(_staging, true);
+        _options.AfterStep?.Invoke(++steps);
+        if (Directory.Exists(_staging)) Directory.Delete(_staging, true);
+        _options.AfterStep?.Invoke(++steps);
+    }
+
+    /// <summary>The records of a journal, or null if it is not exactly what this updater writes: M (staged file, path, optional old name), D, and one V at the end</summary>
+    private List<string[]>? ReadJournal(string journal)
+    {
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(journal, new UTF8Encoding(false, true));
+        }
+        catch (Exception e) when (e is ArgumentException or DecoderFallbackException)
+        {
+            return null;
+        }
+
+        var records = new List<string[]>();
+        foreach (var line in lines)
+        {
+            var f = line.Split('\t');
+            var ok = f[0] switch
+            {
+                "M" => f.Length is 3 or 4 && f[1].StartsWith("staging/", StringComparison.Ordinal) && ManifestPath.IsSafe(f[1]) && ManifestPath.IsSafe(f[2]) &&
+                       (f.Length == 3 || f[3].Length == 0 || ManifestPath.IsSafe(f[3])) &&
+                       Path.GetFullPath(Path.Combine(_state, f[1])).StartsWith(_staging + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase),
+                "D" => f.Length == 3 && f[1].Length == 0 && ManifestPath.IsSafe(f[2]),
+                "V" => f.Length == 4 && long.TryParse(f[1], NumberStyles.None, CultureInfo.InvariantCulture, out _) && f[2].Length > 0 &&
+                       DateTimeOffset.TryParse(f[3], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _),
+                _ => false,
+            };
+            if (!ok) return null;
+            records.Add(f);
+        }
+
+        return records.Count > 0 && records[^1][0] == "V" && records.Count(r => r[0] == "V") == 1 ? records : null;
     }
 
     /// <summary>An antivirus or the game may hold a file for a moment: try again for a few seconds before giving up</summary>

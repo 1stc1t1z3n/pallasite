@@ -53,11 +53,11 @@ public sealed class ReleaseUpdaterTests : IDisposable
     private ReleaseUpdater Updater(string folder, IReleaseSource source, UpdaterOptions? options = null) =>
         new(folder, source, [_key], options ?? Fast());
 
-    private UpdaterOptions Fast(int retries = 0, Action<int>? afterMove = null, Action<string, long>? beforeWrite = null, Func<string, long>? freeSpace = null,
+    private UpdaterOptions Fast(int retries = 0, Action<int>? afterMove = null, Action<int>? afterStep = null, Action<string, long>? beforeWrite = null, Func<string, long>? freeSpace = null,
         ManualClock? clock = null) => new()
     {
         Retries = retries, RetryDelay = TimeSpan.FromMilliseconds(5), ReplaceDelay = TimeSpan.FromMilliseconds(100), Clock = clock ?? _clock,
-        AfterMove = afterMove, BeforeWrite = beforeWrite, FreeSpace = freeSpace,
+        AfterMove = afterMove, AfterStep = afterStep, BeforeWrite = beforeWrite, FreeSpace = freeSpace, IsPrivileged = () => false,
     };
 
     /// <summary>Same files and bytes; the updater's own folder does not count</summary>
@@ -449,5 +449,126 @@ public sealed class ReleaseUpdaterTests : IDisposable
         using var source = new HttpReleaseSource(server.Address);
         await Assert.ThrowsAsync<HttpRequestException>(() => Updater(_data.At("a"), source).UpdateAsync());
         Untouched(_data.At("a")).Should().BeTrue();
+    }
+
+    private async Task CutAtEveryStepAsync(string? installedFirst, string target, string[] older, string expectedSource)
+    {
+        var counting = _data.At("count");
+        if (installedFirst is not null) await InstallAsync(counting, installedFirst);
+        var total = 0;
+        await Updater(counting, new DirectorySource([target, .. older]), Fast(afterStep: n => total = n)).UpdateAsync();
+        total.Should().BeGreaterThan(4, "a journal has moves, the record, the state, the journal and the staging area to finish");
+        for (var cut = 1; cut <= total; cut++)
+        {
+            var folder = _data.At("cut" + cut);
+            if (installedFirst is not null) await InstallAsync(folder, installedFirst);
+            var e = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                Updater(folder, new DirectorySource([target, .. older]), Fast(afterStep: n => { if (n == cut) throw new InvalidOperationException("cut"); })).UpdateAsync());
+            e.Message.Should().Be("cut");
+            await Updater(folder, new DirectorySource([target, .. older]), Fast()).UpdateAsync();
+            Same(folder, expectedSource).Should().BeTrue($"after a cut at step {cut} of {total}");
+            File.Exists(Path.Combine(folder, ReleaseUpdater.StateFolder, "pending.txt")).Should().BeFalse($"cut at step {cut}");
+            (await Updater(folder, new DirectorySource([target, .. older]), Fast()).UpdateAsync()).UpToDate.Should().BeTrue($"cut at step {cut}");
+        }
+    }
+
+    [Fact]
+    public Task AnUpdateCutAtAnySingleStepOfItsJournal_IsFinishedByTheNextRun() => CutAtEveryStepAsync(_rel1, _rel2, [_rel1], _src2);
+
+    [Fact]
+    public Task AFreshInstallCutAtAnySingleStepOfItsJournal_IsFinishedByTheNextRun() => CutAtEveryStepAsync(null, _rel1, [], _src1);
+
+    [Theory]
+    [InlineData("garbage without tabs\n")]
+    [InlineData("M\tstaging/../../evil\tx\t\nV\t1\th\t2026-12-23T12:00:00+00:00\n")]
+    [InlineData("M\tstaging/files/1_a\tdata.bin\t\n")]
+    public async Task ADamagedJournal_IsDropped_AndTheUpdateBeginsAgain(string journal)
+    {
+        var folder = _data.At("a");
+        await InstallAsync(folder, _rel1);
+        File.WriteAllText(Path.Combine(folder, ReleaseUpdater.StateFolder, "pending.txt"), journal);
+        await InstallAsync(folder, _rel2, _rel1);
+        Same(folder, _src2).Should().BeTrue();
+        File.Exists(Path.Combine(folder, ReleaseUpdater.StateFolder, "pending.txt")).Should().BeFalse();
+        File.Exists(Path.Combine(_data.Root, "evil")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AFileThatTheNewReleaseOnlyRenamesByCase_IsNotLost()
+    {
+        var before = _data.At("case-src1");
+        Directory.CreateDirectory(Path.Combine(before, "Docs"));
+        File.WriteAllText(Path.Combine(before, "Docs", "Readme.txt"), "one");
+        File.WriteAllText(Path.Combine(before, "keep.txt"), "keep");
+        var after = _data.At("case-src2");
+        Directory.CreateDirectory(Path.Combine(after, "Docs"));
+        File.WriteAllText(Path.Combine(after, "Docs", "README.txt"), "two");
+        File.WriteAllText(Path.Combine(after, "keep.txt"), "keep");
+        var relA = Release(before, "case-rel1", 10, null);
+        var relB = Release(after, "case-rel2", 11, relA);
+        var folder = _data.At("a");
+        await InstallAsync(folder, relA);
+        var result = await InstallAsync(folder, relB, relA);
+        Directory.GetFiles(Path.Combine(folder, "Docs")).Select(Path.GetFileName).Should().Equal("README.txt");
+        File.ReadAllText(Path.Combine(folder, "Docs", "README.txt")).Should().Be("two");
+        result.FilesDeleted.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("_Release/pending.txt")]
+    [InlineData("_RELEASE/staging/x")]
+    [InlineData("_release")]
+    public async Task TheReservedFolder_IsReservedWhateverTheCase(string path)
+    {
+        var crafted = CraftedManifest(m => m with { Files = [.. m.Files, new ManifestFile(path, new string('a', 64), 1)] });
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), new DirectorySource(crafted, _rel1)).UpdateAsync());
+        e.Failure.Should().BeOneOf(UpdateFailure.UnsafePath, UpdateFailure.ManifestRefused);
+        Untouched(_data.At("a")).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task WithRaisedRights_TheUpdaterDoesNotRun_AndWritesNothing()
+    {
+        var folder = _data.At("a");
+        var options = new UpdaterOptions { IsPrivileged = () => true };
+        var e = await Assert.ThrowsAsync<UpdateException>(() => new ReleaseUpdater(folder, new DirectorySource(_rel1), [_key], options).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.ElevatedRights);
+        e.Message.Should().Contain("administrator");
+        Directory.Exists(folder).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AStateFolderThatCannotBeMade_IsNotReportedAsAnotherUpdateRunning()
+    {
+        var folder = _data.At("a");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, ReleaseUpdater.StateFolder), "a file where the folder should be");
+        var e = await Assert.ThrowsAsync<UpdateException>(() => InstallAsync(folder, _rel1));
+        e.Failure.Should().Be(UpdateFailure.CannotWrite);
+    }
+
+    [Fact]
+    public async Task AnAnswerThatIsTooLarge_IsAnUpdateRefusal_NotAFormatException()
+    {
+        var source = new DirectorySource(_rel1) { ManifestOverride = new byte[ManifestSigning.MaxManifestBytes + 1] };
+        var e = await Assert.ThrowsAsync<UpdateException>(() => Updater(_data.At("a"), source).UpdateAsync());
+        e.Failure.Should().Be(UpdateFailure.ManifestRefused);
+    }
+
+    [Fact]
+    public async Task OverHttp_AServerThatDrips_IsGivenUpOnAfterTheReadTimeout()
+    {
+        foreach (var f in Directory.EnumerateFiles(_rel1, "*", SearchOption.AllDirectories))
+        {
+            var dest = Path.Combine(_data.At("bucket3"), Path.GetRelativePath(_rel1, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(f, dest, true);
+        }
+
+        using var server = new LoopbackServer(_data.At("bucket3")) { Drip = true };
+        using var source = new HttpReleaseSource(server.Address, readTimeout: TimeSpan.FromMilliseconds(300));
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAsync<IOException>(() => source.GetAsync("manifest.json", 10_000_000));
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(4));
     }
 }

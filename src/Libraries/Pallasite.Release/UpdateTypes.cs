@@ -20,6 +20,10 @@ public enum UpdateFailure
     ClockBehind,
     /// <summary>Another update of the same folder is running</summary>
     Busy,
+    /// <summary>The updater was started with raised rights (administrator, root): it needs none, and refuses to run with them</summary>
+    ElevatedRights,
+    /// <summary>The folder cannot be written (a permission, a read-only disk, a name the system refuses): not the same as another update running</summary>
+    CannotWrite,
 }
 
 /// <summary>An update that was refused or could not finish. Whatever it is, the installed files are the version they were, or the new one: never a mix that was not announced</summary>
@@ -73,4 +77,10 @@ public sealed class UpdaterOptions
     internal Action<string, long>? BeforeWrite { get; init; }
 
     internal Action<int>? AfterMove { get; init; }
+
+    /// <summary>For tests: called after each step of finishing a journal (each move, each delete, the record, the state, the journal, the staging area), with its number</summary>
+    internal Action<int>? AfterStep { get; init; }
+
+    /// <summary>Test seam: whether the process has raised rights. By default the platform's answer (an elevated token on Windows, root elsewhere)</summary>
+    internal Func<bool>? IsPrivileged { get; init; }
 }

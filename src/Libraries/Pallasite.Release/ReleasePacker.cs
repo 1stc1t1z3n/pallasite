@@ -80,7 +80,7 @@ public static class ReleasePacker
             foreach (var file in listed)
             {
                 if (!ManifestPath.IsSafe(file.Relative)) throw new ArgumentException("Path not allowed in a manifest: " + file.Relative);
-                if (file.Relative.StartsWith("_release/", StringComparison.Ordinal)) throw new ArgumentException("The folder _release is reserved: " + file.Relative);
+                if (file.Relative.StartsWith("_release/", StringComparison.OrdinalIgnoreCase) || file.Relative.Equals("_release", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("The folder _release is reserved: " + file.Relative);
                 // a link would make the release describe something that is not in the folder
                 if (HasReparsePoint(file.Full, source)) throw new ArgumentException("A link is not allowed in the folder: " + file.Relative);
                 var length = new FileInfo(file.Full).Length;

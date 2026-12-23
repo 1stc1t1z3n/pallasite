@@ -92,6 +92,9 @@ public sealed class LoopbackServer : IDisposable
     /// <summary>Answers every range with a Content-Range that is shifted by one byte</summary>
     public bool WrongContentRange { get; set; }
 
+    /// <summary>Answers with the headers and one byte of the body, then nothing for 5 s: a server that drips</summary>
+    public bool Drip { get; set; }
+
     public LoopbackServer(string folder)
     {
         _folder = folder;
@@ -154,6 +157,15 @@ public sealed class LoopbackServer : IDisposable
             }
 
             response.ContentLength64 = to - from + 1;
+            if (Drip)
+            {
+                response.OutputStream.Write(bytes, (int)from, 1);
+                response.OutputStream.Flush();
+                Thread.Sleep(5000);
+                response.Abort();
+                return;
+            }
+
             response.OutputStream.Write(bytes, (int)from, (int)(to - from + 1));
             response.Close();
         }
