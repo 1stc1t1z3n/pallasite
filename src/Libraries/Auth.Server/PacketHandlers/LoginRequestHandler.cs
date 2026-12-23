@@ -246,6 +246,36 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
         }
     }
 
+    /// <summary>
+    /// S2-87: the session of the account belongs to a core (the owner key, <c>account:core:{id}</c>, holds <c>{core id}/{session key}</c>, as
+    /// <c>SessionManager.Owner</c> writes it) and that core is gone: its <c>core:alive:{core id}</c> has expired, which takes at least 15 s of no
+    /// renewal, three missed. Then both keys are freed at once, in one step and only while they still are that session's, so the login does not
+    /// wait for their TTL. No owner key (a login on its way to the game has an account key and no owner yet), an owner that is alive, or a cache
+    /// that cannot be read: nothing is freed and the login waits as before. A core that only stalled and comes back finds another session holding the account
+    /// and ends its own connection; whatever it still writes is refused by the session number (ADR-004).
+    /// </summary>
+    private async Task<bool> FreeIfTheOwnerIsGoneAsync(Guid accountId)
+    {
+        try
+        {
+            var shared = _cacheManager.Shared;
+            var ownerKey = $"account:core:{accountId}";
+            var owner = await shared.GetAsync<string>(ownerKey);
+            if (owner is null) return false;
+            var slash = owner.LastIndexOf('/');
+            if (slash <= 0 || !uint.TryParse(owner.AsSpan(slash + 1), out var sessionKey)) return false;
+            if (await shared.ExistsAsync($"core:alive:{owner[..slash]}") != 0) return false;
+            if (await shared.DelIfEqualsAsync(ownerKey, owner, $"account:token:{accountId}", sessionKey) == 0) return false;
+            _logger.LogWarning("The core that owned the session of {AccountId} is gone: its session keys are freed", accountId);
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "The owner of the session of {AccountId} could not be checked: waiting as before", accountId);
+            return false;
+        }
+    }
+
     private async Task<bool> CheckExistingConnectionOfAsync(AccountData account)
     {
         var isLoggedIn = await _cacheManager.Shared.ExistsAsync($"account:token:{account.Id}");
@@ -282,6 +312,7 @@ public class LoginRequestHandler : IAuthPacketHandler<LoginRequest>
             while (await CheckExistingConnectionOfAsync(account))
             {
                 if (DateTime.UtcNow >= until) return false;
+                if (await FreeIfTheOwnerIsGoneAsync(account.Id)) continue;
                 await Task.Delay(50, token);
             }
 
