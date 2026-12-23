@@ -841,6 +841,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _simulation?.AssertTick();
         if (IsPolymorphed) return Texts.Polymorph.NotNow; // before every other word: the form is why
+        if (IsDisabled) return Texts.Horse.CannotMount;
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
@@ -1811,6 +1812,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal bool AcceptClientPosition(int x, int y)
     {
+        if (IsDisabled)
+        {
+            // a step that was on its way when the stun came: the place is the server's, as when a step is refused, and it is no abuse
+            PutBack(PositionX, PositionY);
+            return false;
+        }
+
         // in the saddle (and for the step under way after) the bonus of speed of potions and skills does not count: the horse's own pace, 2.6 times that on foot without bonus
         var factor = SpeedFactor;
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
@@ -2141,6 +2149,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void Shoot(byte type, PvpManager pvp)
     {
+        if (IsDisabled)
+        {
+            _flyTarget = 0;
+            return; // stunned: nothing is shot, and nothing is counted as abuse
+        }
+
         var vid = _flyTarget;
         if (type > 1)
         {
@@ -5120,8 +5134,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// checks too instead of trusting the client</summary>
     internal bool CannotUseSkills =>
         Dead || MountVnum != 0 || // in the saddle every active skill is refused, the buffs on oneself too (horse.md; the riding skills are an exception when they exist)
-        _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
-                                           ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
+        IsDisabled || _activeAffects.Exists(a => a.Type is PolymorphAffect);
+
+    /// <summary>
+    /// Stunned, by the timer of the status (<see cref="Entity.IsStunned"/>) or by the affect, which also comes back at a login (with its time left, at
+    /// least a second, so it ends by itself). The client does not send a step, a hit, a shot, a skill or an order to mount while it lasts, so the server
+    /// refuses them: the one question all those paths ask. Chat, whispers, closing windows and the use of items stay as they are
+    /// </summary>
+    internal bool IsDisabled =>
+        IsStunned || _activeAffects.Exists(a => a.Type == StunAffect || ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
 
     /// <summary>Queues the affects as they are now (no I/O: also from the tick, when one ends)</summary>
     // ponytail: the whole set on every change (a list and an array, 1 DELETE + N INSERT per player and batch, coalesced);
