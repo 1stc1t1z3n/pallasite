@@ -40,7 +40,7 @@ public partial class _20261223085400_AddPlayerHorse : Migration
             nullable: true);
 
         migrationBuilder.AddColumn<int>(
-            name: "HorseOutSeconds",
+            name: "HorseOutMs",
             table: "Players",
             type: "int",
             nullable: false,
@@ -75,7 +75,7 @@ public partial class _20261223085400_AddPlayerHorse : Migration
             table: "Players",
             keyColumn: "Id",
             keyValue: 1u,
-            columns: new[] { "HorseHealth", "HorseLevel", "HorseName", "HorseNameUntil", "HorseOutSeconds", "HorseOutSince", "HorseStamina", "HorseStaminaAt", "HorseTestDay" },
+            columns: new[] { "HorseHealth", "HorseLevel", "HorseName", "HorseNameUntil", "HorseOutMs", "HorseOutSince", "HorseStamina", "HorseStaminaAt", "HorseTestDay" },
             values: new object[] { 0, (byte)0, null, null, 0, null, 0, null, null });
     }
 
@@ -99,7 +99,7 @@ public partial class _20261223085400_AddPlayerHorse : Migration
             table: "Players");
 
         migrationBuilder.DropColumn(
-            name: "HorseOutSeconds",
+            name: "HorseOutMs",
             table: "Players");
 
         migrationBuilder.DropColumn(

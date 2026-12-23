@@ -49,7 +49,7 @@ public class Player
     public DateTime? HorseNameUntil { get; set; }
     public DateTime? HorseTestDay { get; set; }
     [DefaultValue(0)] public int HorseHealth { get; set; }
-    [DefaultValue(0)] public int HorseOutSeconds { get; set; }
+    [DefaultValue(0)] public int HorseOutMs { get; set; }
     [DefaultValue(0)] public int HorseStamina { get; set; }
     public DateTime? HorseOutSince { get; set; }
     public DateTime? HorseStaminaAt { get; set; }

@@ -838,7 +838,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         GetOffHorse();
         Player.HorseLevel = level;
         (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
-        (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutSeconds) = (null, null, 0);
+        (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
 
     /// <summary>In a duel right now (the market is not used)</summary>

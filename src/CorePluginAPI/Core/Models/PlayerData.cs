@@ -51,9 +51,9 @@ public sealed class PlayerData
     /// <summary>The UTC day of the last test of a level (one a day)</summary>
     public DateTime? HorseTestDay { get; set; }
 
-    /// <summary>Health in points (0 dead, up to 3 + level) as it was when <see cref="HorseOutSince"/> began or the horse went home, and the milliseconds already outside toward the next point lost (the name says seconds; the column was made first); read through <c>HorseRules</c></summary>
+    /// <summary>Health in points (0 dead, up to 3 + level) as it was when <see cref="HorseOutSince"/> began or the horse went home, and the milliseconds already outside toward the next point lost; read through <c>HorseRules</c></summary>
     public int HorseHealth { get; set; }
-    public int HorseOutSeconds { get; set; }
+    public int HorseOutMs { get; set; }
 
     /// <summary>Stamina in thousandths of a full bar (0 to 3000) as it was at <see cref="HorseStaminaAt"/>; read through <c>HorseRules</c></summary>
     public int HorseStamina { get; set; }

@@ -84,7 +84,7 @@ public class DbPlayerRepository : IDbPlayerRepository
             HorseTestDay = player.HorseTestDay,
             HorseHealth = player.HorseHealth,
             HorseStamina = player.HorseStamina,
-            HorseOutSeconds = player.HorseOutSeconds,
+            HorseOutMs = player.HorseOutMs,
             HorseOutSince = player.HorseOutSince,
             HorseStaminaAt = player.HorseStaminaAt,
             BlockMode = player.BlockMode,
@@ -229,7 +229,7 @@ public class DbPlayerRepository : IDbPlayerRepository
         entity.HorseTestDay = data.HorseTestDay;
         entity.HorseHealth = data.HorseHealth;
         entity.HorseStamina = data.HorseStamina;
-        entity.HorseOutSeconds = data.HorseOutSeconds;
+        entity.HorseOutMs = data.HorseOutMs;
         entity.HorseOutSince = data.HorseOutSince;
         entity.HorseStaminaAt = data.HorseStaminaAt;
         entity.BlockMode = data.BlockMode;
