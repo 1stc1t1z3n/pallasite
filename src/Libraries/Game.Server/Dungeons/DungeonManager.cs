@@ -537,7 +537,13 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         if (_lastMade.Count > 256) PruneLastMade(ctx);
-        if (_refusedUntil.Count > 256) foreach (var id in _refusedUntil.Where(r => ctx.ElapsedSince(r.Value) >= TimeSpan.Zero).Select(r => r.Key).ToList()) _refusedUntil.Remove(id);
+        if (_refusedUntil.Count > 256) PruneRefused(ctx);
+    }
+
+    // its own method, as PruneLastMade: a lambda that captures ctx makes the compiler allocate its closure when Update begins, on every tick, in any tier
+    private void PruneRefused(TickContext ctx)
+    {
+        foreach (var id in _refusedUntil.Where(r => ctx.ElapsedSince(r.Value) >= TimeSpan.Zero).Select(r => r.Key).ToList()) _refusedUntil.Remove(id);
     }
 
     private void PruneLastMade(TickContext ctx)
