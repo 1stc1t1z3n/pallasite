@@ -42,6 +42,18 @@ internal sealed class SimulationThread
 
     public void Enter() => Volatile.Write(ref _id, Environment.CurrentManagedThreadId);
 
+    /// <summary>
+    /// The server's tick thread, for its whole life: <see cref="Enter"/>, and the tick's synchronization context on the thread. Whatever the
+    /// tick starts and awaits (a listener's write, the fire and forget of a handler of the inbox, a kill's quest) goes on on the tick after
+    /// the await, as the work of <see cref="RunAsync"/> does (rule 1). Set once, so a packet costs nothing more; an await that completes at
+    /// once posts nothing. Not for a test's thread, which keeps its own context
+    /// </summary>
+    public void EnterAsTheTick()
+    {
+        Enter();
+        SynchronizationContext.SetSynchronizationContext(_context);
+    }
+
     /// <summary>The tick stopped: what was posted to it and not run yet runs here, or its awaiters would wait forever</summary>
     public void Exit()
     {

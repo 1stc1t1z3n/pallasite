@@ -74,7 +74,7 @@ public partial class PlayerEntity
     /// <summary>
     /// A kill of this player: the kill event for him and for each member of his party on this map, alive and within
     /// <see cref="PartyExperience.Range"/> of the victim, whether they took part or not. Nothing is allocated:
-    /// a player alone with no listening quest costs one bit test; in a party each member costs one lookup of the player before his own bit is read.
+    /// a player alone with no listening quest costs one bit test; in a party the members are read from the player's own list (no lookup, no lock).
     /// </summary>
     internal void RaiseKillToQuests(Entity victim)
     {
@@ -86,15 +86,16 @@ public partial class PlayerEntity
         }
 
         QuestEventArgs? args = null; // made when somebody listens: the monster's rules are not asked for nothing
-        for (var i = 0; i < members.Count; i++) // no foreach: its enumerator allocates
+        var mates = MatesOf(members);
+        for (var i = 0; i < mates.Length; i++) // no foreach: its enumerator allocates
         {
-            if (members[i].Id == Player.Id)
+            if (ReferenceEquals(mates[i], this))
             {
                 if ((QuestListens & (1 << (int)QuestEventKind.Kill)) != 0) RaiseQuestEvent((args ??= KillArgs(victim)));
                 continue;
             }
 
-            if (_world.GetPlayerByPid(members[i].Id) is not PlayerEntity other || other.Dead || other.Map != Map ||
+            if (mates[i] is not { LeftTheGame: false } other || other.Dead || other.Map != Map ||
                 (other.QuestListens & (1 << (int)QuestEventKind.Kill)) == 0) continue;
             if (MathUtils.DistanceApprox(other.PositionX - victim.PositionX, other.PositionY - victim.PositionY) >= PartyExperience.Range) continue;
             other.RaiseQuestEvent((args ??= KillArgs(victim)));

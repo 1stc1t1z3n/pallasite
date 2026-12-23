@@ -297,6 +297,25 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         await _player.OnDespawnAsync(); // after the dispose there is nothing left to save: returns, no exception
     }
 
+    [Fact]
+    public async Task Dispose_WhileAHandlerRuns_LeavesTheScopeToTheHandlerAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+#pragma warning disable VSTHRD003 // the test completes it below
+        var handler = _player.RunHandlerAsync(() => gate.Task);
+#pragma warning restore VSTHRD003
+        _player.Dispose(); // the player leaves while the handler still reads through its services
+
+        // before: ObjectDisposedException, in the middle of founding a guild or reading the storage
+        (await _player.Services.GetRequiredService<GameDbContext>().Players.CountAsync(ct)).Should().BeGreaterThanOrEqualTo(0);
+
+        gate.SetResult();
+        await handler;
+        var late = () => _player.Services.GetRequiredService<GameDbContext>();
+        late.Should().Throw<ObjectDisposedException>("the last handler to end disposes the scope");
+    }
+
     // The quick bar has no cache of its own any more: a refused write leaves the database bar, and login reads it
     [Fact]
     public async Task QuickBar_DatabaseRefusesTheSave_NextLoginHasTheDatabaseBar()

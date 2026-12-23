@@ -47,6 +47,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>What a character is given when it is made (docs/docs/Configuration/game.md)</summary>
+    public NewCharacterOptions NewCharacter { get; set; } = new();
+
     /// <summary>The quests (QM-10)</summary>
     public QuestOptions Quests { get; set; } = new();
 
@@ -371,6 +374,12 @@ public class RestartOptions
 
     /// <summary>Seconds after the death before "restart in town"</summary>
     public int TownSeconds { get; set; } = 7;
+
+    /// <summary>
+    /// Seconds after "restart here" during which no monster takes the player as its target, as the original: players may still hit him,
+    /// and his own hit or skill ends it. 0 turns it off. Never saved
+    /// </summary>
+    public int ProtectSeconds { get; set; } = 5;
 }
 
 /// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>

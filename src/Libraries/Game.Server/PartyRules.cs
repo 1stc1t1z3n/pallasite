@@ -137,6 +137,7 @@ internal static class PartyRules
 
             player.Connection.Send(new PartyLink { Pid = member.Id, Vid = other.Vid });
             player.Connection.Send(Update(party, member.Id, other.HealthPercentage));
+            (other as PlayerEntity)?.InvalidateMates(); // the one that joined or came back is a new entity for him
             other.Connection.Send(new PartyAdd { Pid = me.Id, Name = me.Name });
             other.Connection.Send(new PartyLink { Pid = me.Id, Vid = player.Vid });
             other.Connection.Send(Update(party, me.Id, player.HealthPercentage));
@@ -163,8 +164,9 @@ internal static class PartyRules
         foreach (var member in party.Members)
         {
             if (member.Id == player.Player.Id) continue;
-            world.GetPlayerByPid(member.Id)?.Connection
-                .Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
+            var other = world.GetPlayerByPid(member.Id);
+            (other as PlayerEntity)?.InvalidateMates(); // the one that left is not held
+            other?.Connection.Send(new PartyUnlink { Pid = player.Player.Id, Vid = player.Vid });
         }
     }
 
@@ -175,6 +177,7 @@ internal static class PartyRules
         {
             var player = world.GetPlayerByPid(member.Id);
             if (player is null) continue;
+            (player as PlayerEntity)?.InvalidateMates();
 
             if (disbanded)
             {

@@ -247,7 +247,8 @@ public sealed class TestServer : IAsyncLifetime
         }
         if (QuestTexts.Count > 0)
         {
-            Directory.CreateDirectory(Path.Combine(_dataDir, "quests"));
+            Directory.CreateDirectory(Path.Combine(_dataDir, "quests", "shipped"));
+            // a name that starts with shipped/ is in the folder the server ships (quests/shipped/), the others are the realm's
             foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
@@ -386,6 +387,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
+            opts.NewCharacter.Enabled = false;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
