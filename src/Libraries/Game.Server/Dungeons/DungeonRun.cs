@@ -111,7 +111,6 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     {
         foreach (var place in world.PlacesOn(Copy))
         {
-            if (world.GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } p && p.SpawnedOn == Copy) place.Entered = true;
             if (place.Entered)
             {
                 place.PhasesRan++;

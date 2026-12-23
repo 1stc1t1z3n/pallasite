@@ -707,7 +707,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            logger.LogWarning(e, "Dungeon {Id}: the win of the character {Character} failed in a way that does not say if it was written: it is not asked again", owed.Run.File.Id, owed.Character);
+            // before the count was begun (the claim of an earlier prize) nothing of this win moved: it is asked again. After, it may have been written
+            if (owed.Done) logger.LogWarning(e, "Dungeon {Id}: the win of the character {Character} failed in a way that does not say if it was written: it is not asked again", owed.Run.File.Id, owed.Character);
+            else logger.LogWarning(e, "Dungeon {Id}: the prize that waited for the character {Character} failed before his win was counted: the win is asked again", owed.Run.File.Id, owed.Character);
         }
         finally
         {

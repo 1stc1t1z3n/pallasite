@@ -660,6 +660,7 @@ public partial class World : IWorld
         }
 
         map.SpawnEntity(e);
+        if (place is not null && e is PlayerEntity) place.Entered = true; // from his first appearance every phase that ends counts for him, also while he is away
         if (e is PlayerEntity moved && (moved.PositionX, moved.PositionY) != told)
         {
             // moved between the selection and now (the map closed, the place ended): the client was told the old point. The same map: it is shown
