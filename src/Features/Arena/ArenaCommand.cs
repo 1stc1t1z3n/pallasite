@@ -6,6 +6,7 @@ using Pallasite.Game.Commands;
 namespace Pallasite.Features.Arena;
 
 [Command("arena", "The arena: /arena 1 | 2 | leave | yes | no")]
+[CommandNoPermission]
 internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOptions>
 {
     public async Task ExecuteAsync(CommandContext<ArenaCommandOptions> context)

@@ -71,15 +71,20 @@ public sealed class ArenaCopyTests
         var maxHp = pb.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.MAX_HP);
         await server.OnTheTickAsync(() =>
         {
+            pb.AddAffect(8, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 600, 0, evenIfZero: true);
+            pb.SaveAffects(); // the warp reads the affects back from the saves
+            pb.CopyPlace!.Brought = pb.NoteBrought(); // he brought a potion: it must stay
             pb.AddAffect(209, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 60, 0, evenIfZero: true);
             pb.AddAffect(7, Pallasite.API.Game.Types.Items.EApplyType.NONE, 0, 0, 60, 0, evenIfZero: true);
             pb.CopyPlace!.Restore = (maxHp + 1000, 0);
         });
         await server.OnTheTickAsync(() => matches.Leave(idB, matches.Now));
         await server.FollowWarpAsync("arena2", b, "Arena2", ct);
-        pb.HasAffect(209).Should().BeFalse("a match leaves nothing behind");
-        pb.HasAffect(7).Should().BeFalse("what a team-mate blessed him with goes too");
-        pb.Health.Should().Be(maxHp, "the life of the entry never goes above his maximum");
+        var after = (PlayerEntity)server.Player("Arena2"); // the warp made a new entity: the old one has no affects left
+        after.HasAffect(8).Should().BeTrue("what he brought stays");
+        after.HasAffect(209).Should().BeFalse("a match leaves nothing behind");
+        after.HasAffect(7).Should().BeFalse("what a team-mate blessed him with goes too");
+        after.Health.Should().Be(maxHp, "the life of the entry never goes above his maximum");
         await server.OnTheTickAsync(() => matches.Stop());
         await server.FollowWarpAsync("arena1", a, "Arena1", ct);
         foreach (var name in new[] { "Arena1", "Arena2" })

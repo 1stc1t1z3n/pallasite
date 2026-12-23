@@ -37,6 +37,9 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// </summary>
     public (long Health, long Mana)? Restore { get; set; }
 
+    /// <summary>A match: the affects (type and apply) he had on him at the entry; a warp puts them back as new objects, so they are not kept by reference. They stay (a death takes none, the exit takes none); the others go at the exit</summary>
+    public HashSet<(uint Type, Pallasite.API.Game.Types.Items.EApplyType ApplyOn)>? Brought { get; set; }
+
     /// <summary>The match of this place is over for him: whatever keeps him in the copy (a warp that was pending) is tried again each second</summary>
     public bool Over { get; set; }
 

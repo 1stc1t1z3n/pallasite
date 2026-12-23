@@ -67,6 +67,7 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
             }
 
             place.Restore = (player.Health, player.Mana); // what he has at the exit, whatever happens in the match
+            place.Brought = player.NoteBrought();
             entered.Add(id);
         }
 

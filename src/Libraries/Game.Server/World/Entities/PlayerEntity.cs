@@ -1859,7 +1859,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)
-        ClearAffectsOnDeath();
+        if (CopyPlace?.Brought is null) ClearAffectsOnDeath(); // a match costs nothing: what he brought stays
 
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
@@ -2037,10 +2037,22 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (CopyPlace is { } place) place.Over = true; // a warp that is pending now is tried again by the world each second
         if (Dead) Revive(false);
-        OnBadStatusRemoved();
-        ClearAffectsOnDeath(); // a match leaves nothing behind: the weakenings of the other side and what a team-mate blessed him with go
+        RemoveCameInTheMatch(); // what came upon him inside goes, good or bad; what he brought stays
         if (CopyPlace?.Restore is not null) (Health, Mana) = RestoredLife(CopyPlace); // Revive gives the life of a restart
         LeaveToExit();
+    }
+
+    /// <summary>The affects he has now: the ones a match leaves alone at the exit and at a death</summary>
+    internal HashSet<(uint Type, EApplyType ApplyOn)> NoteBrought() => [.. _activeAffects.Select(a => (a.Type, a.ApplyOn))];
+
+    private void RemoveCameInTheMatch()
+    {
+        var brought = CopyPlace?.Brought;
+        for (var i = _activeAffects.Count - 1; i >= 0; i--)
+        {
+            var a = _activeAffects[i];
+            if (brought is null || !brought.Contains((a.Type, a.ApplyOn))) RemoveAffect(a);
+        }
     }
 
     /// <summary>The life and SP of the entry of a match, never above his maximum now (a match can take an item's bonus away, a level goes up)</summary>
