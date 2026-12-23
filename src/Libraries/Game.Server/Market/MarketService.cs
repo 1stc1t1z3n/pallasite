@@ -110,7 +110,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         try
         {
             var service = scope.ServiceProvider.GetRequiredService<ISanctionService>();
-            var blocked = await service.BlockedAmongAsync([seller]).WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)));
+            var blocked = await Task.Run(() => service.BlockedAmongAsync([seller])).WaitAsync(TimeSpan.FromSeconds(Math.Max(1, Settings.SanctionWaitSeconds)));
             return blocked.Count > 0;
         }
         catch (Exception e) when (e is not OperationCanceledException || e is TaskCanceledException)
@@ -142,7 +142,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                     var ask = StaleSellers(sellers);
                     if (ask.Count > 0)
                     {
-                        var blocked = (await scope.ServiceProvider.GetRequiredService<ISanctionService>().BlockedAmongAsync(ask).WaitAsync(wait)).ToHashSet();
+                        var sanctions = scope.ServiceProvider.GetRequiredService<ISanctionService>(); // the call runs on the pool: its request is built and sent before its first wait
+                        var blocked = (await Task.Run(() => sanctions.BlockedAmongAsync(ask)).WaitAsync(wait)).ToHashSet();
                         if (_sanctioned.Count > MaxSanctionsKept) _sanctioned.Clear();
                         var now = time.GetTimestamp();
                         foreach (var x in ask) _sanctioned[x] = (blocked.Contains(x), now);
@@ -1122,7 +1123,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
             banned = blockedSellers.Count > 0;
             toBox = !((Inventory)p.Inventory).HasFreeSlotFor(row.ToItem());
-            usual = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0);
+            usual = (uint)Math.Min(uint.MaxValue, await repo!.UsualPriceAsync(row.Vnum, 10) ?? 0);
         }
 
         if (!open || banned) (open, toBox, usual) = (false, false, 0); // answered as a listing that is gone
@@ -1215,8 +1216,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
-        using var scope = p.CreateMarketScope();
-        var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
+        using var scope = p.CreateMarketScope(); // no repository here: the copy has the usual prices, and a search that made one would build a database context on the tick for nothing
 
         if (!await SearchAllowedAsync(p, account))
         {
@@ -1283,7 +1283,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         var entries = new List<MarketEntry>();
         foreach (var row in rows.Skip(page * MarketIndex.PageSize).Take(MarketIndex.PageSize))
         {
-            entries.Add(await EntryOfAsync(repo, row, (uint)Math.Max(0, (row.EndsAt - nowUtc).TotalSeconds), 0, copy.Usual, p.Empire));
+            entries.Add(await EntryOfAsync(null, row, (uint)Math.Max(0, (row.EndsAt - nowUtc).TotalSeconds), 0, copy.Usual, p.Empire));
         }
 
         p.Connection.Send(new MarketPage { Request = s.Request, Kind = 0, Page = (ushort)page, Pages = (ushort)pages, Entries = [.. entries] });
@@ -1300,14 +1300,14 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     private static string SellerShown(MarketListing row, EEmpire? viewer) =>
         viewer is null || row.SellerEmpire is null || row.SellerEmpire == viewer ? row.SellerName : row.SellerEmpire.ToString()!;
 
-    private static async Task<MarketEntry> EntryOfAsync(IMarketRepository repo, MarketListing row, uint seconds, byte flags,
+    private static async Task<MarketEntry> EntryOfAsync(IMarketRepository? repo, MarketListing row, uint seconds, byte flags,
         IReadOnlyDictionary<uint, uint>? usual = null, EEmpire? viewer = null)
     {
         var entry = new MarketEntry
         {
             Number = row.Number, ItemId = row.Vnum, Count = row.Count, Price = (uint)Math.Min(uint.MaxValue, row.Price),
             Unit = (uint)(row.Price / Math.Max(1, (int)row.Count)), Seconds = seconds, Flags = flags, Seller = SellerShown(row, viewer),
-            Usual = usual is not null ? usual.GetValueOrDefault(row.Vnum) : (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(row.Vnum, 10) ?? 0),
+            Usual = usual is not null ? usual.GetValueOrDefault(row.Vnum) : (uint)Math.Min(uint.MaxValue, await repo!.UsualPriceAsync(row.Vnum, 10) ?? 0),
         };
         var item = row.ToItem();
         for (var i = 0; i < 3; i++) entry.Sockets[i] = (int)item.Sockets[i];
