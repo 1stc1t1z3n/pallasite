@@ -55,7 +55,7 @@ public sealed class CaptainsTrialQuestTests
         {
             pa.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel);
             pb.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel);
-            pa.Quests.Values.OfType<FallenStoneQuest>().Single().State.SetName("done");
+            pa.QuestOf(FallenStone.Id).State.SetName("done");
         });
         return new Scene(a, pa, b, pb, captain, pa.QuestOf(CaptainsTrial.Id));
     }

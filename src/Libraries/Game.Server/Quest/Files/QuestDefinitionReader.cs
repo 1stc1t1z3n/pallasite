@@ -200,6 +200,7 @@ internal static partial class QuestDefinitionReader
             var reward = Reward(o.Object("reward"));
             o.End();
             if (id is null || start is null || (steps.Count == 0)) return null;
+            if (steps[^1].Auto) Error($"/steps/{steps.Count - 1}/auto", "bad_value", "The last step is turned in to its NPC for the reward: it cannot be 'auto'.");
 
             var kill = new HashSet<uint>();
             foreach (var step in steps) foreach (var part in step.Parts) foreach (var m in part.Monsters) kill.Add(m);
@@ -344,6 +345,9 @@ internal static partial class QuestDefinitionReader
             if (!top && turnIn is not null) Error($"{pointer}/turnIn", "unknown_field", "Only a top-level step has 'turnIn'.");
             var left = TextKey(o.Str("left"), $"{pointer}/left");
             var missing = TextKey(o.Str("missing"), $"{pointer}/missing");
+            var auto = o.Flag("auto", false);
+            var reminder = Pages(o, "reminder").SelectMany(p => p).ToArray();
+            if (auto && !top) Error($"{pointer}/auto", "bad_value", "'auto' is for a top-level step.");
 
             StepDef? result = null;
             var drops = Drops(o);
@@ -357,7 +361,7 @@ internal static partial class QuestDefinitionReader
                     var called = o.Flag("called", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -366,7 +370,7 @@ internal static partial class QuestDefinitionReader
                     var other = o.Flag("otherAccount", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -376,7 +380,23 @@ internal static partial class QuestDefinitionReader
                     var wanted = o.Int("count", 1, 1000, true) ?? 1;
                     if (usable && receiver is not null)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
+                    }
+
+                    break;
+                case "partyKill":
+                    var partyMonsters = Monsters(o, pointer);
+                    var members = o.Int("members", 2, 8) ?? 2;
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
+                    }
+
+                    break;
+                case "talk":
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Shows = shows, Drops = drops };
                     }
 
                     break;
@@ -396,14 +416,14 @@ internal static partial class QuestDefinitionReader
 
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Steps = [.. inner], Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Reminder = reminder, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Steps = [.. inner], Drops = drops };
                     }
 
                     break;
                 case null:
                     break;
                 default:
-                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, duel, deliver and all are).");
+                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, partyKill, duel, deliver, talk and all are).");
                     break;
             }
 

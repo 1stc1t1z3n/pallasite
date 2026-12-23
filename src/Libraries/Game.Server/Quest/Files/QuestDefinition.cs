@@ -1,6 +1,6 @@
 namespace Pallasite.Game.Quest.Files;
 
-internal enum StepKind { Kill, Duel, Deliver, All }
+internal enum StepKind { Kill, Duel, Deliver, All, PartyKill, Talk }
 
 /// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
 internal sealed class StepDef
@@ -19,6 +19,15 @@ internal sealed class StepDef
     public bool Called { get; init; }
     public int OpponentLevel { get; init; }
     public bool OtherAccount { get; init; }
+
+    /// <summary><c>partyKill</c>: the members of the group that must be near the victim, counting the player (at least 2)</summary>
+    public int Members { get; init; }
+
+    /// <summary>The step is left when its events are done, with no NPC to turn it in to: the quest moves on to the next step at once</summary>
+    public bool Auto { get; init; }
+
+    /// <summary>The lines said by the NPC of the step while it is not done, after what <see cref="Left"/> and <see cref="Missing"/> say</summary>
+    public string[] Reminder { get; init; } = [];
     public ShowDef? Shows { get; init; }
 
     /// <summary>The text said at the turn-in while a count is not done, with the number left as <c>{0}</c></summary>

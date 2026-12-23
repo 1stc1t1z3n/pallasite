@@ -39,6 +39,14 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     internal QuestState Progress => State;
 
+    /// <summary>The events of a step changed its flags: a step that is <c>auto</c> and done passes the quest to the next one, with no NPC to turn it in to</summary>
+    internal void Raised(StepDef step)
+    {
+        if (!step.Auto || State.Name != step.Id || !Finished(step)) return;
+        var index = Array.IndexOf(definition.Steps, step);
+        if (index + 1 < definition.Steps.Length) State.TryTransition(step.Id, definition.Steps[index + 1].Id);
+    }
+
     internal IPlayerEntity Who => Player;
 
     internal void OnEvent(QuestEventKind kind, Func<QuestEventArgs, Task> callback, Func<QuestEventArgs, bool> condition) => RegisterEvent(kind, callback, condition);
@@ -85,7 +93,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
 
-    private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
+    private int Done(StepDef part) => StepKinds.Of(part.Kind).Instant ? 1 : Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
 
     private bool Finished(StepDef step)
     {
@@ -175,7 +183,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             else if (part.Missing is not null) Line(part.Missing);
         }
 
-        if (undone) return;
+        if (undone)
+        {
+            foreach (var key in step.Reminder) Line(key);
+            return;
+        }
+
         var index = Array.IndexOf(definition.Steps, step);
         var last = index + 1 >= definition.Steps.Length;
         var daily = definition.Start.Daily;

@@ -37,6 +37,44 @@ public class QuestDefinitionReaderTests
         d.Hash.Should().MatchRegex("^[0-9a-f]{12}$");
     }
 
+    private const string Stone = """
+        { "format": 1, "id": "q_stone", "npcs": { "boss": 20355 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "stone", "kind": "partyKill", "monsters": [8002], "members": 3, "auto": true, "turnIn": { "npc": "boss" }, "reminder": ["r1", "r2"] },
+            { "id": "fell", "kind": "talk", "turnIn": { "npc": "boss" } }],
+          "reward": { "xp": { "amount": 100 }, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void APartyKillThenATalk_AreReadWithTheirMembersAutoAndReminder()
+    {
+        var (d, faults) = Read(Stone, "q_stone.quest.json");
+
+        faults.Should().BeEmpty();
+        var stone = d!.Steps[0];
+        (stone.Kind, stone.Members, stone.Auto, stone.Monsters).Should().Be((StepKind.PartyKill, 3, true, new[] { 8002u }));
+        stone.Reminder.Should().Equal("r1", "r2");
+        d.Steps[1].Kind.Should().Be(StepKind.Talk);
+        d.KillIds.Should().BeEquivalentTo([8002u]);
+        d.TextKeys.Should().Contain(["r1", "r2"]);
+    }
+
+    [Fact]
+    public void TheLastStepCannotBeAuto_ItIsTurnedInForTheReward()
+    {
+        var (d, faults) = Read(Stone.Replace("\"kind\": \"talk\"", "\"kind\": \"talk\", \"auto\": true"), "q_stone.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/1/auto");
+    }
+
+    [Fact]
+    public void AGroupOfOne_IsNotAGroup()
+    {
+        Read(Stone.Replace("\"members\": 3", "\"members\": 1"), "q_stone.quest.json").Faults.Should().Contain(f => f.Pointer == "/steps/0/members");
+    }
+
     [Fact]
     public void EveryFaultComesAtOnce_EachWithItsPointerAndCode()
     {

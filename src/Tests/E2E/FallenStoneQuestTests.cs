@@ -34,7 +34,7 @@ public sealed class FallenStoneQuestTests
         var player = (PlayerEntity)server.Player(name);
         await server.OnTheTickAsync(() =>
         {
-            player.SetPoint(EPoint.LEVEL, FallenStoneQuest.MinimumLevel);
+            player.SetPoint(EPoint.LEVEL, FallenStone.MinimumLevel);
             player.QuestOf(CrackedClapper.Id).State.SetName("done");
         });
         return (bot, player);
@@ -54,20 +54,21 @@ public sealed class FallenStoneQuestTests
         return new TestServer
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n",
-            Npcs = [FallenStoneQuest.Captain, CrackedClapper.Smith],
-            Copies = [FallenStoneQuest.Stone],
+            Npcs = [FallenStone.Captain, CrackedClapper.Smith],
+            Copies = [FallenStone.Stone],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_05.json"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.json")),
+                ["shipped/sino_05.quest.json"] = File.ReadAllText(Path.Combine(ContentRoot(), "sino_05.quest.json")),
                 ["shipped/sino_04.json"] = "{}", // M4 must be on to be done: a quest of its own id, the smallest that is valid
-                ["shipped/sino_04.quest.json"] = $$"""{ "format": 1, "id": "sino_04", "npcs": { "smith": 20016 }, "start": { "npc": "smith" }, "steps": [{ "id": "gather", "kind": "kill", "monsters": [{{FallenStoneQuest.Stone}}], "count": 1, "turnIn": { "npc": "smith" } }] }""",
+                ["shipped/sino_04.quest.json"] = $$"""{ "format": 1, "id": "sino_04", "npcs": { "smith": 20016 }, "start": { "npc": "smith" }, "steps": [{ "id": "gather", "kind": "kill", "monsters": [{{FallenStone.Stone}}], "count": 1, "turnIn": { "npc": "smith" } }] }""",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
 #pragma warning restore CA1849, VSTHRD103
 
-    private static string StateOf(PlayerEntity p) => p.Quests.Values.OfType<FallenStoneQuest>().Single().State.Name;
+    private static string StateOf(PlayerEntity p) => p.QuestOf(FallenStone.Id).State.Name;
 
     [Fact]
     public async Task OneStone_CountsForEveryGroupThatHitIt_NotForAPlayerAloneAsync()
@@ -89,10 +90,10 @@ public sealed class FallenStoneQuestTests
         await JoinAsync(cBot, c, dBot, d, ct);
         await server.OnTheTickAsync(() =>
         {
-            foreach (var p in new[] { a, b, c, d, e }) p.Quests.Values.OfType<FallenStoneQuest>().Single().State.SetName("stone");
+            foreach (var p in new[] { a, b, c, d, e }) p.QuestOf(FallenStone.Id).State.SetName("stone");
         });
 
-        var stone = server.SpawnMonster(FallenStoneQuest.Stone, a.PositionX + 100, a.PositionY);
+        var stone = server.SpawnMonster(FallenStone.Stone, a.PositionX + 100, a.PositionY);
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == stone.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
@@ -107,11 +108,33 @@ public sealed class FallenStoneQuestTests
         $"{StateOf(a)} {StateOf(b)} {StateOf(c)} {StateOf(d)} {StateOf(e)} dead={stone.Dead}".Should().Be("fell fell fell fell stone dead=True");
         StateOf(e).Should().Be("stone", "a player alone does not count");
 
-        var captain = server.SpawnGuard(TestServer.WildDog, a.PositionX + 100, a.PositionY + 100, FallenStoneQuest.Captain);
+        var captain = server.SpawnGuard(TestServer.WildDog, a.PositionX + 100, a.PositionY + 100, FallenStone.Captain);
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "done"), "the reward", ct);
-        a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStoneQuest.Storm);
+        a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm);
+    }
+
+    [Fact]
+    public async Task TheCaptain_BeginsTheQuest_AndRemindsOfTheGroupWhileTheStoneStandsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (aBot, a) = await EnterAsync(server, "Alfa", ct);
+        await using var _ = aBot;
+        var captain = server.SpawnGuard(TestServer.WildDog, a.PositionX + 100, a.PositionY + 100, FallenStone.Captain);
+        await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
+
+        await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Metin");
+        await aBot.ContinueQuestAsync(ct);
+        StateOf(a).Should().Be("stone");
+
+        await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("grupo de pelo menos 2", "the Captain repeats what is asked while the stone stands");
+        await aBot.ContinueQuestAsync(ct);
+        StateOf(a).Should().Be("stone");
     }
 
     public enum Mate { NearAndHitting, Offline, Far, Idle }
@@ -134,11 +157,11 @@ public sealed class FallenStoneQuestTests
         await JoinAsync(aBot, a, bBot, b, ct);
         await server.OnTheTickAsync(() =>
         {
-            foreach (var p in new[] { a, b }) p.Quests.Values.OfType<FallenStoneQuest>().Single().State.SetName("stone");
+            foreach (var p in new[] { a, b }) p.QuestOf(FallenStone.Id).State.SetName("stone");
         });
 
         var x = a.PositionX + (mate == Mate.Far ? 0 : 100);
-        var stone = server.SpawnMonster(FallenStoneQuest.Stone, x, a.PositionY + (mate == Mate.Far ? 6000 : 0));
+        var stone = server.SpawnMonster(FallenStone.Stone, x, a.PositionY + (mate == Mate.Far ? 6000 : 0));
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == stone.Vid, Timeout, ct);
         if (mate == Mate.Offline)
         {
@@ -178,10 +201,10 @@ public sealed class FallenStoneQuestTests
         await JoinAsync(cBot, c, dBot, d, ct);
         await server.OnTheTickAsync(() =>
         {
-            foreach (var p in new[] { a, b, c, d }) p.Quests.Values.OfType<FallenStoneQuest>().Single().State.SetName("stone");
+            foreach (var p in new[] { a, b, c, d }) p.QuestOf(FallenStone.Id).State.SetName("stone");
         });
 
-        var stone = server.SpawnMonster(FallenStoneQuest.Stone, a.PositionX + 100, a.PositionY);
+        var stone = server.SpawnMonster(FallenStone.Stone, a.PositionX + 100, a.PositionY);
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == stone.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
