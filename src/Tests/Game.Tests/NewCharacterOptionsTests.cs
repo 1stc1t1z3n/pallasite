@@ -8,23 +8,16 @@ namespace Game.Tests;
 
 public class NewCharacterOptionsTests
 {
-    [Theory]
-    [InlineData(EPlayerClassGendered.WARRIOR_FEMALE, 10u, EquipmentSlot.WEAPON)]
-    [InlineData(EPlayerClassGendered.NINJA_MALE, 1000u, EquipmentSlot.WEAPON)]
-    [InlineData(EPlayerClassGendered.SHAMAN_MALE, 5000u, EquipmentSlot.WEAPON)]
-    public void TheClassicKit_GivesEachClassItsFirstWeaponWorn(EPlayerClassGendered @class, uint weapon, EquipmentSlot slot)
-    {
-        new NewCharacterOptions().ItemsOf(@class).Should().Contain(i => i.Vnum == weapon && i.Slot == slot);
-    }
-
     [Fact]
-    public void AClassWithAnEmptyList_GetsNothing_AndAConfiguredOneReplacesTheKit()
+    public void ByDefault_ANewCharacterGetsNothing_AndAConfiguredClassGetsItsList()
     {
-        var options = new NewCharacterOptions { Items = { ["Sura"] = [], ["Warrior"] = [new StartItem(27001, 5)] } };
+        var options = new NewCharacterOptions { Items = { ["Warrior"] = [new StartItem(27001, 5)], ["Sura"] = [] } };
 
+        new NewCharacterOptions().Enabled.Should().BeFalse();
+        new NewCharacterOptions().ItemsOf(EPlayerClassGendered.WARRIOR_MALE).Should().BeEmpty();
+        options.ItemsOf(EPlayerClassGendered.WARRIOR_FEMALE).Should().ContainSingle(i => i.Vnum == 27001 && i.Count == 5 && i.Slot == null);
         options.ItemsOf(EPlayerClassGendered.SURA_MALE).Should().BeEmpty();
-        options.ItemsOf(EPlayerClassGendered.WARRIOR_MALE).Should().ContainSingle(i => i.Vnum == 27001 && i.Count == 5 && i.Slot == null);
-        options.ItemsOf(EPlayerClassGendered.SHAMAN_FEMALE).Should().NotBeEmpty("a class that is not listed keeps the kit");
+        options.ItemsOf(EPlayerClassGendered.SHAMAN_FEMALE).Should().BeEmpty("a class that is not listed gets nothing");
         options.IsValid.Should().BeTrue();
     }
 

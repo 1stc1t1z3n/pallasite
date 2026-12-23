@@ -160,7 +160,9 @@ public class PlayerManager : IPlayerManager
             player.Gold = start.Gold;
             player.AvailableStatusPoints = start.StatusPoints;
             player.AvailableSkillPoints = start.SkillPoints;
-            items.AddRange(StartingItems(start, @class));
+            items.AddRange(StartingItems(start, @class, job));
+            // the character list shows the armour that is worn from the start, as the first entry into the game would set it
+            if (items.FirstOrDefault(i => i.Position == WornBase + (byte)EquipmentSlot.BODY) is { } body) player.BodyPart = body.ItemId;
         }
 
         // the character and what it starts with are one write: no character without its kit, no kit without its character
@@ -170,11 +172,13 @@ public class PlayerManager : IPlayerManager
         return player;
     }
 
-    private List<StartingItem> StartingItems(NewCharacterOptions start, EPlayerClassGendered @class)
+    private const uint WornBase = (uint)(InventoryConstants.DEFAULT_INVENTORY_WIDTH * InventoryConstants.DEFAULT_INVENTORY_HEIGHT * InventoryConstants.DEFAULT_INVENTORY_PAGES);
+
+    private List<StartingItem> StartingItems(NewCharacterOptions start, EPlayerClassGendered @class, Job job)
     {
         var items = new List<StartingItem>();
         var taken = new bool[InventoryConstants.DEFAULT_INVENTORY_WIDTH * InventoryConstants.DEFAULT_INVENTORY_HEIGHT]; // the first page
-        var worn = (uint)(InventoryConstants.DEFAULT_INVENTORY_WIDTH * InventoryConstants.DEFAULT_INVENTORY_HEIGHT * InventoryConstants.DEFAULT_INVENTORY_PAGES);
+        var equipment = new Equipment(0, WornBase);
         foreach (var item in start.ItemsOf(@class))
         {
             var proto = _itemManager.GetItem(item.Vnum);
@@ -185,10 +189,34 @@ public class PlayerManager : IPlayerManager
             }
 
             // a worn item sits after the bag's pages, at its slot; the others take the first free cells of the first page (a tall item takes the cells below)
+            var count = item.Count;
+            if (count > 1 && (proto.Flags & Inventory.StackableFlag) == 0)
+            {
+                _logger.LogWarning("Game:NewCharacter: item {Vnum} does not stack, so a new {Class} gets 1 and not {Count}", item.Vnum, NewCharacterOptions.ClassName(@class), count);
+                count = 1;
+            }
+
             if (item.Slot is { } slot)
             {
-                items.Add(new StartingItem(item.Vnum, 1, (byte)WindowType.INVENTORY, worn + (byte)slot));
-                continue;
+                // the same rule as wearing it in the game: what does not fit its place goes to the bag
+                // and at level 1, with the stats of the class: a kit that the character cannot wear is a mistake of the realm
+                if (equipment.IsSuitable(_itemManager, new ItemInstance { ItemId = item.Vnum, Count = 1 }, (ushort)(WornBase + (byte)slot)) &&
+                    proto.Limits.All(l => ((ELimitType)l.Type switch
+                    {
+                        ELimitType.LEVEL => 1u,
+                        ELimitType.STR => job.St,
+                        ELimitType.DEX => job.Dx,
+                        ELimitType.INT => job.Iq,
+                        ELimitType.CON => job.Ht,
+                        _ => uint.MaxValue,
+                    }) >= l.Value))
+                {
+                    items.Add(new StartingItem(item.Vnum, 1, (byte)WindowType.INVENTORY, WornBase + (byte)slot));
+                    continue;
+                }
+
+                _logger.LogWarning("Game:NewCharacter: item {Vnum} does not fit the slot {Slot} (its place, its level or its stats), so a new {Class} gets it in the bag", item.Vnum, slot, NewCharacterOptions.ClassName(@class));
+                count = 1;
             }
 
             var width = InventoryConstants.DEFAULT_INVENTORY_WIDTH;
@@ -202,7 +230,7 @@ public class PlayerManager : IPlayerManager
             }
 
             for (var r = 0; r < height; r++) taken[place + r * width] = true;
-            items.Add(new StartingItem(item.Vnum, item.Count, (byte)WindowType.INVENTORY, (uint)place));
+            items.Add(new StartingItem(item.Vnum, count, (byte)WindowType.INVENTORY, (uint)place));
         }
 
         return items;

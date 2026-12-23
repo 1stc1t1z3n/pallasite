@@ -9,8 +9,8 @@ public class NewCharacterOptions
     public const int MaxItems = 20;
     public const uint MaxGold = 2_000_000_000;
 
-    /// <summary>False: a new character starts with nothing, as before</summary>
-    public bool Enabled { get; set; } = true;
+    /// <summary>False (the default): a new character starts with nothing. The shipped settings of the game server turn it on with the classic kit</summary>
+    public bool Enabled { get; set; }
 
     /// <summary>Yang the character starts with. Yang can be traded: what is given here is what an alternative account can hand to a main one</summary>
     public uint Gold { get; set; }
@@ -21,7 +21,7 @@ public class NewCharacterOptions
     public byte SkillPoints { get; set; }
 
     /// <summary>
-    /// The items of a class (Warrior, Assassin, Sura, Shaman). A class that is not here gets <see cref="ClassicKit"/>; an empty list gives it nothing.
+    /// The items of a class (Warrior, Assassin, Sura, Shaman). A class that is not here, or has an empty list, gets nothing.
     /// An item with a <c>Slot</c> starts worn, the others start in the bag
     /// </summary>
     public Dictionary<string, List<StartItem>> Items { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -29,7 +29,7 @@ public class NewCharacterOptions
     public IReadOnlyList<StartItem> ItemsOf(EPlayerClassGendered @class)
     {
         var name = ClassName(@class);
-        return Items.TryGetValue(name, out var configured) ? configured : ClassicKit(name);
+        return Items.TryGetValue(name, out var configured) ? configured : [];
     }
 
     public static string ClassName(EPlayerClassGendered @class) => @class switch
@@ -38,16 +38,6 @@ public class NewCharacterOptions
         EPlayerClassGendered.NINJA_MALE or EPlayerClassGendered.NINJA_FEMALE => "Assassin",
         EPlayerClassGendered.SURA_MALE or EPlayerClassGendered.SURA_FEMALE => "Sura",
         _ => "Shaman",
-    };
-
-    /// <summary>The first weapon and the first body armour of each class, worn. A vnum the server's item table does not have is skipped (and logged) when a character is made</summary>
-    public static IReadOnlyList<StartItem> ClassicKit(string className) => (className ?? "").ToUpperInvariant() switch
-    {
-        "WARRIOR" => [new(10, 1, EquipmentSlot.WEAPON), new(11200, 1, EquipmentSlot.BODY)],
-        "ASSASSIN" => [new(1000, 1, EquipmentSlot.WEAPON), new(11400, 1, EquipmentSlot.BODY)],
-        "SURA" => [new(10, 1, EquipmentSlot.WEAPON), new(11600, 1, EquipmentSlot.BODY)],
-        "SHAMAN" => [new(5000, 1, EquipmentSlot.WEAPON), new(11800, 1, EquipmentSlot.BODY)],
-        _ => [],
     };
 
     public bool IsValid => Gold <= MaxGold &&

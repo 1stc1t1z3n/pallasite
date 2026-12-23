@@ -377,7 +377,7 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
-            // the tests start with an empty-handed character, as they always did; NewCharacterTests turns the kit on
+            // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
             opts.NewCharacter.Enabled = false;
             GameSettings(opts);
         });

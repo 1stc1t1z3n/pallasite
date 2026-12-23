@@ -1,7 +1,9 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
 using Xunit;
@@ -15,7 +17,7 @@ public sealed class NewCharacterTests
     public async Task ANewWarrior_StartsWithItsWeaponWorn_AndItIsSavedWithTheCharacterAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { GameSettings = o => o.NewCharacter.Enabled = true };
+        await using var server = new TestServer { GameSettings = o => { o.NewCharacter.Enabled = true; o.NewCharacter.Items["Warrior"] = [new StartItem(TestServer.Sword, 1, EquipmentSlot.WEAPON)]; } };
         await server.InitializeAsync();
         var (bot, character) = await server.EnterGameAsync("novato", "Novato", ct, EPlayerClassGendered.WARRIOR_MALE);
         await using var _ = bot;

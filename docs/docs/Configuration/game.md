@@ -267,14 +267,14 @@ What a character is given when it is created. It is written in the same transact
 
 |Key|Type|Default|Notes|
 |---|---|---|---|
-|`Enabled`|`bool`|`true`|`false`: a new character starts with nothing|
+|`Enabled`|`bool`|`false`|`false`: a new character starts with nothing. The `appsettings.json` of the game server and of `Single` turn it on with the classic kit|
 |`Gold`|`uint`|`0`|yang at the start, up to 2000000000. Yang can be traded, so it is the one thing an alternative account can hand to a main one: keep it small|
 |`StatusPoints`, `SkillPoints`|`byte`|`0`|points to spend at level 1|
-|`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed keeps the kit; an empty list gives it nothing. At most 20 items a class|
+|`Items:<Class>:<n>`|list|the classic kit|`Class` is `Warrior`, `Assassin`, `Sura` or `Shaman`. An item has `Vnum`, `Count` (1 to 200) and, to start worn, a `Slot` (`WEAPON`, `BODY`, ...; a worn item has a count of 1, and two items cannot share a slot). A class that is not listed, or has an empty list, gets nothing. At most 20 items a class. The configuration merges lists by index across files, so a realm that overrides a class in a second file must write the whole list of that class|
 
-The classic kit is the first weapon and the first body armour of the class, worn. A vnum that the item table does not have is skipped and logged when the character is made. The level 1 stats are the class's own and do not change.
+The shipped kit is the first weapon and the first body armour of each class, worn (the shaman's is the fan). A vnum that the item table does not have is skipped and logged when the character is made. A worn item has to fit its place by the rules of the game (the place, level 1 and the stats of the class); if not it goes into the bag with a line in the log, and a count above 1 on an item that does not stack is written as 1, also with a line. The character list shows the worn armour from the start. The level 1 stats are the class's own and do not change.
 
-Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or leave `Enabled` off.
+Starting gear can be sold to a shop and given away unless its item flags say otherwise (the first sword and armours do not forbid either). A farm of accounts gains the sale price of one weapon and one armour per character, and four characters per account is the limit. To close that, give the items in the table the `GIVE` and `SELL` flags, or turn `Enabled` off.
 
 ### Respawn
 
