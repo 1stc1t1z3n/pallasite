@@ -49,6 +49,7 @@ internal sealed class GameEvents
 
     public FactPoint<PlayerEntered> PlayerEntered { get; }
     public FactPoint<PlayerLeft> PlayerLeft { get; }
+    public FactPoint<PlayerAskedNotices> PlayerAskedNotices { get; }
     public FactPoint<MonsterKilled> MonsterKilled { get; }
     public FactPoint<LevelUp> LevelUp { get; }
     public FactPoint<MatchEnded> MatchEnded { get; }
@@ -62,6 +63,7 @@ internal sealed class GameEvents
         _logger = logger ?? NullLogger<GameEvents>.Instance;
         PlayerEntered = new(this, 50);
         PlayerLeft = new(this, 50);
+        PlayerAskedNotices = new(this, 50);
         MonsterKilled = new(this, 20);
         LevelUp = new(this, 50);
         MatchEnded = new(this, 50);
@@ -76,6 +78,7 @@ internal sealed class GameEvents
         ArgumentNullException.ThrowIfNull(listener);
         PlayerEntered.Add(feature, listener);
         PlayerLeft.Add(feature, listener);
+        PlayerAskedNotices.Add(feature, listener);
         MonsterKilled.Add(feature, listener);
         LevelUp.Add(feature, listener);
         MatchEnded.Add(feature, listener);

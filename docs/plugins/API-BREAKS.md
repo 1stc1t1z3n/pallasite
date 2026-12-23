@@ -603,3 +603,7 @@ Breaking only for a plugin compiled against the old contract (the constructors h
 ## The horse (piece 2a)
 
 `IPlayerEntity` gained `uint MountVnum { get; }` (the horse the player rides, 0 on foot). A class that implements `IPlayerEntity` outside the server must add it; `PlayerData` gained the `Horse...` members (new, with defaults).
+
+## Notices to our client (the frame 0xEF)
+
+Not breaking: `IPlayerEntity.NoticesAsked` is a new member with a default body (false), `PlayerExtensions.SendNotice(player, notice)` is new (sends the `Notice` frame only to a client that asked for notices, returns whether it did), and `PlayerAskedNotices(Player)` is a new fact event (`IOn<PlayerAskedNotices>`, raised once after a login or a warp when the client asks): a feature sends the state of what it owns there. A quest id may no longer start with `_`: those ids are the server's own rows (breaking only for a plugin quest that used one).

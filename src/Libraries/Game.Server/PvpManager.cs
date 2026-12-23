@@ -275,10 +275,10 @@ public sealed class PvpManager
     /// </summary>
     private static void Tell(IPlayerEntity to, byte duelEvent, IPlayerEntity? other, byte seconds, byte reason, Text chat, params object?[] args)
     {
-        if (to is PlayerEntity { QuestStepsAsked: true, Connection: GameConnection { KnowsNewerPackets: true } connection })
+        if (to.NoticesAsked)
         {
             var level = duelEvent == Notice.AskedYou && other is not null ? (ushort)Math.Clamp(other.GetPoint(EPoint.LEVEL), 0, ushort.MaxValue) : (ushort)0;
-            connection.Send(Notice.Duel(duelEvent, other?.Vid ?? 0, other?.Name ?? "", level, other is null ? (byte)0 : (byte)other.Player.PlayerClass, seconds, reason));
+            to.SendNotice(Notice.Duel(duelEvent, other?.Vid ?? 0, other?.Name ?? "", level, other is null ? (byte)0 : (byte)other.Player.PlayerClass, seconds, reason));
             return;
         }
 
@@ -292,9 +292,9 @@ public sealed class PvpManager
     internal void TellBlock(IPlayerEntity player, bool line)
     {
         var blocked = IsBlocked(player.Player.Id);
-        if (player is PlayerEntity { QuestStepsAsked: true, Connection: GameConnection { KnowsNewerPackets: true } connection })
+        if (player.NoticesAsked)
         {
-            connection.Send(Notice.Duel(Notice.BlockState, 0, "", 0, 0, 0, (byte)(blocked ? 1 : 0)));
+            player.SendNotice(Notice.Duel(Notice.BlockState, 0, "", 0, 0, 0, (byte)(blocked ? 1 : 0)));
         }
         else if (line)
         {

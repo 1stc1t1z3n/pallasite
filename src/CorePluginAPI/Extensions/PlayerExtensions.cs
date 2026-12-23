@@ -14,6 +14,19 @@ namespace Pallasite.Game;
 
 public static class PlayerExtensions
 {
+    /// <summary>
+    /// Sends one notice (the frame 0xEF of our client) to a player whose client asked for them: false, and nothing sent, for any other.
+    /// The feature fills the payload of its kind (<see cref="Notice"/>); an old client never sees one
+    /// </summary>
+    public static bool SendNotice(this IPlayerEntity player, Notice notice)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(notice);
+        if (!player.NoticesAsked) return false;
+        player.Connection.Send(notice);
+        return true;
+    }
+
     private const uint SASH_PART_BASE = 85000; // the client adds it back
 
     /// <summary>The sash's look (F2-04): vnum − 85000, + 1000 from 19 % (the bigger effect); 0 without a sash</summary>
