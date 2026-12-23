@@ -1856,7 +1856,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>The player gets up where he is (or in the town): the part of the restart that a match round also uses</summary>
-    private void Revive(bool town)
+    internal void Revive(bool town)
     {
         Shop?.Close(this);
 
