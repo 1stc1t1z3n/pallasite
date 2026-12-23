@@ -649,8 +649,11 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
 
         var clock = GetClock();
         var nowTimestamp = clock.Now;
-        var uptime = clock.ElapsedAt(nowTimestamp);
-        var difference = uptime - (handshake.Time + handshake.Delta);
+        // in wire time: what the client sends back wraps with what it was sent, the uptime does not
+        var uptime = ServerClock.WireMilliseconds(clock.ElapsedAt(nowTimestamp));
+        var sent = ServerClock.WireMilliseconds(handshake.Time);
+        var difference = TimeSpan.FromMilliseconds(
+            ServerClock.WireDifference(uptime, unchecked(sent + ServerClock.WireMilliseconds(handshake.Delta))));
         if (difference >= TimeSpan.Zero && difference <= TimeSpan.FromMilliseconds(50))
         {
             // if we difference is less than or equal to 50ms the handshake is done and client time is synced enough
@@ -663,7 +666,7 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
         else
         {
             // calculate new delta
-            var delta = (uptime - handshake.Time) / 2;
+            var delta = TimeSpan.FromMilliseconds(ServerClock.WireDifference(uptime, sent)) / 2;
             if (delta < TimeSpan.Zero)
             {
                 delta = (clock.ElapsedAt(nowTimestamp) - clock.ElapsedAt(_lastHandshakeTime)) / 2;
@@ -680,6 +683,6 @@ public abstract class Connection : BackgroundService, IConnection, IThreadPoolWo
     {
         _lastHandshakeTime = time;
         var uptime = GetClock().ElapsedAt(time);
-        Send(new GcHandshake(Handshake, (uint) uptime.TotalMilliseconds, (uint) delta.TotalMilliseconds));
+        Send(new GcHandshake(Handshake, ServerClock.WireMilliseconds(uptime), (uint) delta.TotalMilliseconds));
     }
 }

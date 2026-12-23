@@ -550,7 +550,7 @@ public class SimpleBehaviour : IBehaviour
             Vid = monster.Vid,
             PositionX = monster.PositionX,
             PositionY = monster.PositionY,
-            Time = (uint)ctx.TotalElapsed.TotalMilliseconds
+            Time = ServerClock.WireMilliseconds(ctx.TotalElapsed)
         };
         foreach (var entity in monster.NearbyEntities)
         {
