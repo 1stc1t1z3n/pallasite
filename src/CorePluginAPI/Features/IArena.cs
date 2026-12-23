@@ -31,9 +31,15 @@ public interface IArenaMatches
     /// <summary>Makes the match of two teams (one or two characters each) in one step, or changes nothing and says who cannot and why. <paramref name="roundSeconds"/> is 10 to 600</summary>
     MatchStartResult TryStart(IReadOnlyList<uint> teamA, IReadOnlyList<uint> teamB, int roundSeconds, ArenaSite? site);
 
+    /// <summary>Where the match of this character is, for the notices of the arena (null: he is in none)</summary>
+    ArenaMatchView? ViewOf(uint playerId) => null;
+
     /// <summary>A character leaves his match for good (<c>/arena leave</c>): it counts as lost for him. False, and nothing happens, if he is in none</summary>
     bool Leave(uint playerId);
 }
+
+/// <summary>The match a character is in: the round now (1 to <paramref name="Rounds"/>), the rounds won by his team and by the other, how many rounds there are at most, and whether it is over</summary>
+public readonly record struct ArenaMatchView(int Round, int OwnWins, int OtherWins, int Rounds, bool Over);
 
 /// <summary>
 /// Fact: a match ended, once, on the tick where the result is known (it does not wait for the copy to close). <paramref name="Winner"/> is
