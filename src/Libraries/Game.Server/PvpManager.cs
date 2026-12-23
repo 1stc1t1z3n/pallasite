@@ -75,7 +75,9 @@ public sealed class PvpManager
     private readonly Dictionary<(uint High, uint Low), Duel> _duels = new();
     private readonly Dictionary<uint, long> _lastAsk = new(); // by asker pid, when it last sent a challenge
     private readonly Dictionary<(uint Asker, uint Target), long> _lastPair = new();
-    private readonly HashSet<uint> _blocked = []; // players who take no duels: kept while the process runs (ponytail: not saved, add it to the account if players ask)
+    private readonly Dictionary<uint, IPlayerEntity> _blocked = []; // pid -> the session that holds the block; Forget of an older session leaves a newer one
+    private readonly Dictionary<uint, long> _lastBlockChange = [];
+    public static readonly TimeSpan BlockPace = TimeSpan.FromSeconds(2);
 
     private readonly GuildWars.IGuildWarRules? _wars;
     private readonly Matches.IMatches? _matches;
@@ -129,17 +131,18 @@ public sealed class PvpManager
     private static (uint High, uint Low) Key(uint a, uint b) => (Math.Max(a, b), Math.Min(a, b));
 
     /// <summary>/pvp: asks for a duel, or accepts the one the other player asked for (or takes revenge)</summary>
-    public void Request(IPlayerEntity from, IPlayerEntity to)
+    public void Request(IPlayerEntity from, IPlayerEntity to, string? typed = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
+        typed ??= to.Name;
         uint fromPid = from.Player.Id, toPid = to.Player.Id;
         if (fromPid == toPid || from.Dead || to.Dead) return;
 
         // Asking and answering both need the other in view: the original lets anybody in the game be challenged
         if (!InReach(from, to))
         {
-            Tell(from, Notice.Denied, to, 0, 2, Texts.Duels.TooFar, to.Name);
+            Deny(from, typed, DuelReason.TooFar, Texts.Duels.TooFar, typed);
             return;
         }
 
@@ -156,7 +159,7 @@ public sealed class PvpManager
                 // Joining a party after asking does not get round it: the answer is checked like the challenge
                 if (!wasFight && from.Party is not null && from.Party == to.Party)
                 {
-                    Tell(from, Notice.Denied, to, 0, 3, Texts.Duels.SameParty, to.Name);
+                    Deny(from, typed, DuelReason.SameParty, Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
@@ -164,7 +167,7 @@ public sealed class PvpManager
                 if (wasFight) return;
                 if (!existing.IsFight)
                 {
-                    if (asked) Tell(from, Notice.Denied, to, 0, 9, Texts.Duels.AlreadyAsked, to.Name);
+                    if (asked) Deny(from, typed, DuelReason.AlreadyAsked, Texts.Duels.AlreadyAsked, to.Name);
                     return;
                 }
 
@@ -180,33 +183,33 @@ public sealed class PvpManager
                 // The original starts such a duel and then lets neither hit the other (a party never fights itself)
                 if (from.Party is not null && from.Party == to.Party)
                 {
-                    Tell(from, Notice.Denied, to, 0, 3, Texts.Duels.SameParty, to.Name);
+                    Deny(from, typed, DuelReason.SameParty, Texts.Duels.SameParty, to.Name);
                     return;
                 }
 
-                if (_blocked.Contains(toPid))
+                if (_blocked.ContainsKey(toPid))
                 {
-                    Tell(from, Notice.Denied, to, 0, 4, Texts.Duels.Blocked, to.Name);
+                    Deny(from, typed, DuelReason.TakesNoDuels, Texts.Duels.Blocked, to.Name);
                     return;
                 }
 
                 var now = _time.GetTimestamp();
                 if (Waiting(fromPid) >= MaxWaiting)
                 {
-                    Tell(from, Notice.Denied, to, 0, 6, Texts.Duels.TooMany, MaxWaiting);
+                    Deny(from, typed, DuelReason.TooMany, Texts.Duels.TooMany, MaxWaiting);
                     return;
                 }
 
                 if (_lastAsk.TryGetValue(fromPid, out var lastAsk) && _time.GetElapsedTime(lastAsk, now) < AskerWait)
                 {
-                    Tell(from, Notice.Denied, to, 0, 5, Texts.Duels.AskerBusy);
+                    Deny(from, typed, DuelReason.TooSoon, Texts.Duels.AskerBusy);
                     return;
                 }
 
                 if (_lastPair.TryGetValue((fromPid, toPid), out var lastPair) &&
                     _time.GetElapsedTime(lastPair, now) < PairWait)
                 {
-                    Tell(from, Notice.Denied, to, 0, 5, Texts.Duels.TargetBusy, to.Name);
+                    Deny(from, typed, DuelReason.TooSoon, Texts.Duels.TargetBusy, to.Name);
                     return;
                 }
 
@@ -230,8 +233,8 @@ public sealed class PvpManager
         Broadcast(duel, state);
         if (started)
         {
-            Tell(from, Notice.Ended, to, 0, 6, Texts.Duels.Started, to.Name);
-            Tell(to, Notice.Ended, from, 0, 6, Texts.Duels.Started, from.Name);
+            Tell(from, Notice.Ended, to, 0, DuelReason.Started, Texts.Duels.Started, to.Name);
+            Tell(to, Notice.Ended, from, 0, DuelReason.Started, Texts.Duels.Started, from.Name);
         }
         else
         {
@@ -265,8 +268,8 @@ public sealed class PvpManager
         }
 
         Broadcast(duel, Ended);
-        Tell(from, Notice.Ended, other, 0, (byte)(withdrawn ? 4 : 2), withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
-        Tell(other, Notice.Ended, from, 0, (byte)(withdrawn ? 3 : 1), withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
+        Tell(from, Notice.Ended, other, 0, withdrawn ? DuelReason.WithdrawnByYou : DuelReason.RefusedByYou, withdrawn ? Texts.Duels.WithdrawnYou : Texts.Duels.RefusedYou, other.Name);
+        Tell(other, Notice.Ended, from, 0, withdrawn ? DuelReason.WithdrawnByOther : DuelReason.RefusedByOther, withdrawn ? Texts.Duels.Withdrawn : Texts.Duels.Refused, from.Name);
     }
 
     /// <summary>
@@ -277,6 +280,13 @@ public sealed class PvpManager
     {
         if (to.NoticesAsked)
         {
+            // the player's vid, class and level go only while he is in reach; his name is already known to the one told (it came with the challenge)
+            if (other is not null && !InReach(to, other))
+            {
+                to.SendNotice(Notice.Duel(duelEvent, 0, other.Name, 0, 0, seconds, reason));
+                return;
+            }
+
             var level = duelEvent == Notice.AskedYou && other is not null ? (ushort)Math.Clamp(other.GetPoint(EPoint.LEVEL), 0, ushort.MaxValue) : (ushort)0;
             to.SendNotice(Notice.Duel(duelEvent, other?.Vid ?? 0, other?.Name ?? "", level, other is null ? (byte)0 : (byte)other.Player.PlayerClass, seconds, reason));
             return;
@@ -286,7 +296,14 @@ public sealed class PvpManager
     }
 
     /// <summary>The player named in a duel command is not in the game</summary>
-    internal static void NotFound(IPlayerEntity from) => Tell(from, Notice.Denied, null, 0, 1, Texts.Duels.NotFound);
+    internal static void NotFound(IPlayerEntity from, string typed) => Deny(from, typed, DuelReason.NotFound, Texts.Duels.NotFound);
+
+    /// <summary>A denial: the reason and the name as it was typed, nothing of the player it names (he may be out of reach, or not there)</summary>
+    private static void Deny(IPlayerEntity to, string? typed, byte reason, Text chat, params object?[] args)
+    {
+        if (to.NoticesAsked) to.SendNotice(Notice.Duel(Notice.Denied, 0, typed ?? "", 0, 0, 0, reason));
+        else to.SendText(chat, args);
+    }
 
     /// <summary>Tells a client that asked for notices whether it takes duels (<see cref="Notice.BlockState"/>); the chat line to the others when <paramref name="line"/> is true</summary>
     internal void TellBlock(IPlayerEntity player, bool line)
@@ -294,7 +311,7 @@ public sealed class PvpManager
         var blocked = IsBlocked(player.Player.Id);
         if (player.NoticesAsked)
         {
-            player.SendNotice(Notice.Duel(Notice.BlockState, 0, "", 0, 0, 0, (byte)(blocked ? 1 : 0)));
+            player.SendNotice(Notice.Duel(Notice.BlockState, 0, "", 0, 0, 0, blocked ? DuelReason.BlockOn : DuelReason.BlockOff));
         }
         else if (line)
         {
@@ -339,8 +356,13 @@ public sealed class PvpManager
         bool now;
         lock (_lock)
         {
-            now = blocked ?? !_blocked.Contains(player.Player.Id);
-            if (now) _blocked.Add(player.Player.Id);
+            var was = _blocked.ContainsKey(player.Player.Id);
+            now = blocked ?? !was;
+            if (now == was) return now; // nothing changes: nothing is written
+            var stamp = _time.GetTimestamp();
+            if (_lastBlockChange.TryGetValue(player.Player.Id, out var last) && _time.GetElapsedTime(last, stamp) < BlockPace) return was; // the pace of commands
+            _lastBlockChange[player.Player.Id] = stamp;
+            if (now) _blocked[player.Player.Id] = player;
             else _blocked.Remove(player.Player.Id);
         }
 
@@ -356,7 +378,7 @@ public sealed class PvpManager
     internal void LoadBlocked(IPlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        lock (_lock) _blocked.Add(player.Player.Id);
+        lock (_lock) _blocked[player.Player.Id] = player;
     }
 
     /// <summary>
@@ -539,12 +561,17 @@ public sealed class PvpManager
     public void Forget(IPlayerEntity player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        lock (_lock) _blocked.Remove(player.Player.Id);
+        lock (_lock)
+        {
+            // only the session that holds the block drops it: a login that came before this logout finished keeps its own
+            if (_blocked.TryGetValue(player.Player.Id, out var held) && ReferenceEquals(held, player)) _blocked.Remove(player.Player.Id);
+            _lastBlockChange.Remove(player.Player.Id);
+        }
     }
 
     internal bool IsBlocked(uint pid)
     {
-        lock (_lock) return _blocked.Contains(pid);
+        lock (_lock) return _blocked.ContainsKey(pid);
     }
 
     /// <summary>
@@ -587,8 +614,8 @@ public sealed class PvpManager
         Broadcast(duel, Ended);
         var (high, low) = (_world.GetPlayerByPid(duel.High), _world.GetPlayerByPid(duel.Low));
         if (high is null || low is null) return TimeSpan.Zero;
-        Tell(high, Notice.Ended, low, 0, 5, Texts.Duels.Expired, low.Name);
-        Tell(low, Notice.Ended, high, 0, 5, Texts.Duels.Expired, high.Name);
+        Tell(high, Notice.Ended, low, 0, DuelReason.Expired, Texts.Duels.Expired, low.Name);
+        Tell(low, Notice.Ended, high, 0, DuelReason.Expired, Texts.Duels.Expired, high.Name);
         return TimeSpan.Zero;
     }
 
