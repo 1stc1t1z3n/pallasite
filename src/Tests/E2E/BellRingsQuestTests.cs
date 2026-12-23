@@ -37,7 +37,7 @@ public sealed class BellRingsQuestTests
                 ["shipped/sino_07.json"] = File.ReadAllText(Path.Combine(root, "sino_07.json")),
                 ["shipped/sino_07.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_07.quest.json")),
                 ["shipped/sino_06.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""", // M6 must be on to be done: a quest of its own id, the smallest that is valid
-                ["shipped/sino_06.quest.json"] = $$"""{ "format": 1, "id": "sino_06", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{BellRings.AlphaGreyWolf}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
+                ["shipped/sino_06.quest.json"] = $$"""{ "format": 1, "id": "sino_06", "npcs": { "captain": 20355 }, "start": { "npc": "captain", "ask": false }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{BellRings.AlphaGreyWolf}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
                 ["shipped/sino_05.json"] = "{}",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
@@ -97,8 +97,8 @@ public sealed class BellRingsQuestTests
         var flag = BellRings.BellFlag(s.Player.Empire);
 
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("hunt");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
         s.Quest.State.GetFlag("new_clapper").Should().Be(1);
 
         await server.OnTheTickAsync(() => s.Quest.State.SetFlag("wolves", 12));
@@ -144,8 +144,8 @@ public sealed class BellRingsQuestTests
 
         await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRings.MinimumLevel));
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Should().NotBeNull();
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("hunt");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the quest is accepted", ct);
     }
 
     [Fact]

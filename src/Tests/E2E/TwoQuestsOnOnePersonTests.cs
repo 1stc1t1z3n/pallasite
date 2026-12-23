@@ -12,7 +12,7 @@ public sealed class TwoQuestsOnOnePersonTests
     private const uint Person = 20355, Wolf = 106;
 
     private static string Definition(string id) => $$"""
-        { "format": 1, "id": "{{id}}", "npcs": { "boss": {{Person}} }, "start": { "npc": "boss", "pages": [["start"]] },
+        { "format": 1, "id": "{{id}}", "npcs": { "boss": {{Person}} }, "start": { "npc": "boss", "ask": false, "pages": [["start"]] },
           "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
             "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{Wolf}}], "count": 3, "shows": { "text": "w.step", "kind": "monster" } }] }] }
         """;
@@ -60,7 +60,7 @@ public sealed class TwoQuestsOnOnePersonTests
             Copies = [Wolf],
             QuestTexts = new Dictionary<string, string>
             {
-                ["shipped/pair_a.quest.json"] = Definition("pair_a").Replace("\"npc\": \"boss\", \"pages\"", "\"npc\": \"boss\", \"level\": { \"max\": 5 }, \"pages\""),
+                ["shipped/pair_a.quest.json"] = Definition("pair_a").Replace("\"npc\": \"boss\", \"ask\": false, \"pages\"", "\"npc\": \"boss\", \"ask\": false, \"level\": { \"max\": 5 }, \"pages\""),
                 ["shipped/pair_a.json"] = Texts("A primeira", "The first"),
                 ["shipped/pair_b.quest.json"] = Definition("pair_b"),
                 ["shipped/pair_b.json"] = Texts("A segunda", "The second"),

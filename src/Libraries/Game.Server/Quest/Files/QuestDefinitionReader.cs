@@ -304,8 +304,15 @@ internal static partial class QuestDefinitionReader
                 if (started.Count > 4) Error(flags.Pointer, "over_limit", "A quest sets at most 4 flags at its start.");
             }
 
+            AskDef? ask = null;
+            if (o.Flag("ask", true))
+            {
+                ask = new AskDef(TextKey(o.Str("accept"), $"{o.Pointer}/accept"), TextKey(o.Str("notNow"), $"{o.Pointer}/notNow"), TextKey(o.Str("declined"), $"{o.Pointer}/declined"));
+            }
+            else if (o.Has("accept") || o.Has("notNow") || o.Has("declined")) Error(o.Pointer, "unknown_field", "'accept', 'notNow' and 'declined' are for a quest that asks (not 'ask': false).");
+
             o.End();
-            return new StartDef([.. npcs], min, max, tooLow, [.. after], pages, daily, rest, [.. started]);
+            return new StartDef([.. npcs], min, max, tooLow, [.. after], pages, daily, rest, [.. started], ask);
         }
 
         private StepDef? Step(JsonElement element, string pointer, bool top)

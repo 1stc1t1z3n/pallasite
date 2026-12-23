@@ -240,3 +240,9 @@ one by one, with their E2E tests unchanged (that is the proof), after a saved st
 - A top-level step that is not the last may have `gives` (items, with class and path as in a reward), `pages` (said after the hand-in) and `full`/`busy` (said when the bag has no room or the player is busy; needed with `gives`). The last step has none of these: the reward gives and says them.
 - `where` (any top-level step): a text key said after the `left` line. A key ending in `.{map}` (`guard.where.{map}`) is read as `guard.where.<map name>`, and as `guard.where` where the map has no text of its own; only the plain key must exist in the texts. The same key can sit in a page.
 - Not in a file: the "not now" answer of the class quest's first page (the Captain's pages begin the quest), and the lines of a finished quest (a done quest is silent).
+
+## The offer asks, the window shows the page, the arrow waits for the step
+
+- `start.ask` (default true): the first pages end with "Accept" / "Not now" and the quest begins only on Accept. `"ask": false` begins it at once. `accept`, `notNow` and `declined` name the texts of the two answers and of the refusal; without them the server's own (`Texts.Quests`) are used.
+- A client that asked for the quest window gets a page before the lines of each page: Offered (with the prizes) for the start pages, Running for a step's pages, Ready (with what was paid) for the reward pages.
+- The arrow: over the giver while the quest is offered and the level allows; nothing while a step still counts; over the `turnIn` person when the step is done.

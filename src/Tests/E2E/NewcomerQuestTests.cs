@@ -4,7 +4,6 @@ using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
-using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
@@ -39,7 +38,10 @@ public sealed class NewcomerQuestTests
     private static async Task<QuestPage> TalkAsync(HeadlessClient bot, MonsterEntity npc, CancellationToken ct)
     {
         await bot.SendAsync(new ClickNpc { Vid = npc.Vid }, ct);
-        return await bot.ReadQuestAsync(Timeout, ct);
+        QuestPage page;
+        do page = await bot.ReadQuestAsync(Timeout, ct); // the empty page that closed the accepted offer may come first
+        while (page.Text.Length == 0);
+        return page;
     }
 
     private static async Task<(HeadlessClient Bot, MonsterEntity Captain, MonsterEntity Guard)> EnterAsync(TestServer server, CancellationToken ct)
@@ -89,7 +91,7 @@ public sealed class NewcomerQuestTests
         // the Guard says nothing before the Captain
         await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
         await Task.Delay(300, ct);
-        bot.TryTake<QuestScript>(null, out _).Should().BeFalse();
+        bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out _).Should().BeFalse();
 
         // the Captain: two pages, and the quest begins
         var page = await TalkAsync(bot, captain, ct);
@@ -97,7 +99,8 @@ public sealed class NewcomerQuestTests
         page.Lines.Should().HaveCount(5);
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
-        await bot.ContinueQuestAsync(ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
 
         // the Guard: five potions, once
         page = await TalkAsync(bot, guard, ct);
@@ -134,7 +137,7 @@ public sealed class NewcomerQuestTests
             (Total(player) - totalBefore).Should().Be(1_000);
             await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
             await Task.Delay(300, ct);
-            bot.TryTake<QuestScript>(null, out _).Should().BeFalse("a quest that is done says nothing");
+            bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out _).Should().BeFalse("a quest that is done says nothing");
             player.Player.Gold.Should().Be(goldBefore + 1_000, "the reward is given once");
         }
     }
@@ -150,7 +153,8 @@ public sealed class NewcomerQuestTests
         await TalkAsync(bot, captain, ct);
         await bot.ContinueQuestAsync(ct);
         await bot.ReadQuestAsync(Timeout, ct);
-        await bot.ContinueQuestAsync(ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
 
         var player = server.Player("Recem");
         await server.OnTheTickAsync(async () =>
@@ -167,5 +171,32 @@ public sealed class NewcomerQuestTests
         (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Arranja espaço", "the step did not move");
         await bot.ContinueQuestAsync(ct);
         player.Inventory.Items.Any(i => i.ItemId == TestServer.NewcomerPotion).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AClientThatAsked_GetsTheQuestWindowPage_OfferedThenRunning_BeforeTheLinesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, captain, guard) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        await bot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await server.OnTheTickAsync(() => { }); // the ask is answered before the click
+
+        await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        var offered = await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 0 && p.Page == 1, Timeout, ct);
+        (offered.Pages, offered.Title, offered.Yang, offered.Experience).Should().Be((2, "Recém-Chegado", 1_000u, 1_000u));
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.ContinueQuestAsync(ct);
+        await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 0 && p.Page == 2, Timeout, ct);
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(((PlayerEntity)server.Player("Recem")).QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", ct);
+
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        var running = await bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestPage>(p => p.State == 1, Timeout, ct);
+        running.Pages.Should().Be(2, "the Guard's two pages, with the next step on the panel");
+        await bot.ReadQuestAsync(Timeout, ct);
     }
 }

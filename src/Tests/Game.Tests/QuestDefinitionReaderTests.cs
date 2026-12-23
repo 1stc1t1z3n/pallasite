@@ -211,4 +211,16 @@ public class QuestDefinitionReaderTests
         d.Should().BeNull();
         faults.Should().NotBeEmpty();
     }
+
+    [Fact]
+    public void AQuestAsksByDefault_AskFalseTurnsItOff_AndItsAnswerTextsNeedAQuestThatAsks()
+    {
+        Read(Good).Definition!.Start.Ask.Should().BeEquivalentTo(new AskDef(null, null, null));
+        Read(Good.Replace("\"start\": {", "\"start\": { \"ask\": false,", StringComparison.Ordinal)).Definition!.Start.Ask.Should().BeNull();
+
+        var (d, faults) = Read(Good.Replace("\"start\": {", "\"start\": { \"ask\": false, \"accept\": \"a\",", StringComparison.Ordinal));
+
+        d.Should().BeNull();
+        faults.Should().Contain(x => x.Code == "unknown_field");
+    }
 }
