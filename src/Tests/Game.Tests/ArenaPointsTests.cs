@@ -167,6 +167,29 @@ public class ArenaPointsTests
     }
 
     [Fact]
+    public void AMatchThatCountsHalf_GivesHalfThePoints_ButAWholeWin()
+    {
+        var ledger = Ledger();
+        ledger.Plan(Ended(1, 0), OneAgainstOne(), Evening);
+        var second = ledger.Plan(Ended(2, 0), OneAgainstOne(), Evening.AddMinutes(5)).Changes;
+
+        second.Should().Contain(new ScoreChange("points-50-1", 1, 8, 1000)).And.Contain(new ScoreChange("points-50-1", 2, -8, 1000));
+        second.Should().Contain(new ScoreChange("wins-50-1", 1, 1)).And.Contain(new ScoreChange("losses-50-1", 2, 1)).And.Contain(new ScoreChange("matches-50-1", 1, 1));
+    }
+
+    [Fact]
+    public void WhenTheDayChanges_TheCountsAndTheLeavesOfTheDaysBeforeAreForgotten()
+    {
+        var ledger = Ledger();
+        ledger.Plan(Ended(1, 0), OneAgainstOne(), Evening);
+        ledger.Plan(Ended(2, 1, fought: false, left: 1), OneAgainstOne(), Evening);
+        ledger.Remembered.Should().Be(2);
+
+        ledger.Plan(Ended(3, 0), OneAgainstOne(), Evening.AddDays(1));
+        ledger.Remembered.Should().Be(1, "only the new day's count is left");
+    }
+
+    [Fact]
     public void InAPair_TheLimitIsPerOpponentAccount_SoChangingThePartnerDoesNotHelp()
     {
         var ledger = Ledger();
