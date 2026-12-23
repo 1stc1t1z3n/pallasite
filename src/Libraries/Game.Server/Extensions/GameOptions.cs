@@ -1323,4 +1323,15 @@ public class QuestLimits
 
     /// <summary>Drops on one step</summary>
     public int MaxDropsPerStep { get; set; } = 4;
+
+    /// <summary>Experience points of one reward (an amount; a share of what is missing is held to 50 %)</summary>
+    public uint MaxExperience { get; set; } = 1_000_000;
+
+    /// <summary>Items no quest of a file gives, besides the built-in minimum (the money): the realm may add, never take away</summary>
+#pragma warning disable CA1819 // configuration binds an array
+    public uint[] ItemsNeverGiven { get; set; } = [];
+
+    /// <summary>NPCs no quest of a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons): the realm may add, never take away</summary>
+    public uint[] NpcsNeverUsed { get; set; } = [];
+#pragma warning restore CA1819
 }

@@ -374,6 +374,9 @@ Section: `Game:Quests`
 |`Game:Quests:Limits:MaxItemCount`|`int`|`200`|`false`|`200`|The most of one item in one reward (or one `drops` entry) of a quest from a file. 200 is one full stack of ammunition, so a reward of one stack is possible and never more|
 |`Game:Quests:Limits:MaxDropPercent`|`int`|`25`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
 |`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
+|`Game:Quests:Limits:MaxExperience`|`uint`|`1000000`|`false`|`1000000`|The most experience one reward of a quest from a file may give as an amount|
+|`Game:Quests:Limits:ItemsNeverGiven`|`uint[]`|`[]`|`false`|`[1234]`|Items no quest from a file gives, besides the built-in minimum (an item with no type: money is yang). The realm may add, never take away|
+|`Game:Quests:Limits:NpcsNeverUsed`|`uint[]`|`[]`|`false`|`[20001]`|NPCs no quest from a file uses, besides the built-in minimum (the teleporters and the guards of the dungeons). The realm may add, never take away|
 |`Game:Quests:Limits:MaxItemsPerReward`|`int`|`6`|`false`|`6`|The most items in one reward of a quest from a file|
 |`Game:Quests:DailyResetTime`|`string`|`06:00`|`false`|`06:00`|The time of day the daily quests open again, hours and minutes in `DailyResetZone`. A quest saves the number of the quest day (`Today`) and is open when it differs; a clock set forward or back, and the summer time, change the answer at once|
 |`Game:Quests:DailyResetZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|The time zone of `DailyResetTime`, a name of the system's list|

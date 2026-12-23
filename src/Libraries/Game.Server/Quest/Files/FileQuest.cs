@@ -32,7 +32,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             foreach (var part in step.Parts.Where(p => p.Kind == StepKind.Deliver))
             {
                 RegisterNpcGiveEvent(part.Npc!, definition.Npcs[part.Npc!], (_, item, _) => HandOverAsync(step, part, item),
-                    (_, item, _) => State.Name == step.Id && item.ItemId == part.Item);
+                    (_, item, _) => State.Name == step.Id && item.ItemId == part.Item && State.GetFlag(part.Flag) < part.Count); // only the item the step still wants: the NPC's own work (refining) goes on for the others
             }
 
             foreach (var drop in step.Drops)
@@ -57,7 +57,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         if (State.Name.Length != 0) return Active?.TurnIn == name;
         var start = definition.Start;
         // under the level the person says so (tooLow) or, with nothing to say, stays silent and lets the others answer
-        return BeginsHere && start.Npcs.Contains(name) && (start.MinLevel == 0 || start.TooLow is not null || Player.Player.Level >= start.MinLevel);
+        return BeginsHere && start.Npcs.Contains(name) && (start.MaxLevel == 0 || Player.Player.Level <= start.MaxLevel)
+            && (start.MinLevel == 0 || start.TooLow is not null || Player.Player.Level >= start.MinLevel);
     }
 
     protected override IReadOnlyList<QuestStep>? Steps
@@ -208,7 +209,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         {
             if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
         }
-        else if (definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy);
+        else if (paid != QuestRewardResult.WrongState && definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy); // a second click after the paid reward says nothing
     }
 
     /// <summary>The reward of this player: the items for his class, and for his path where an item names one</summary>

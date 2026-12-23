@@ -487,6 +487,9 @@ public class Inventory : IInventory
     /// <summary>The proto flag of an item that stacks</summary>
     internal const uint StackableFlag = 1 << 2;
 
+    /// <summary>The most of an item one place holds: a stack for what stacks, one for the rest. What a prize or a reward may give of it is never more</summary>
+    internal static int MostInOnePlace(uint protoFlags) => (protoFlags & StackableFlag) != 0 ? MaxStack : 1;
+
     /// <summary>
     /// Stackable by the proto and with nothing of its own: a socket or a bonus (also a timed item's clock, which sits in
     /// a socket) makes it a single item that never joins another

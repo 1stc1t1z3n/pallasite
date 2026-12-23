@@ -17,8 +17,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
 {
     /// <param name="Id">The stable id the state is saved under; null: the state is not saved</param>
     /// <param name="Definition">A quest from a file runs this (<see cref="FileQuest"/>) instead of a class</param>
-    /// <param name="Fallback">The shipped definition of the same id, which runs if the realm's turns out faulty</param>
-    private sealed record Registered(Type? Type, string? Id, string[] Aliases, QuestDefinition? Definition = null, QuestDefinition? Fallback = null);
+    private sealed record Registered(Type? Type, string? Id, string[] Aliases, QuestDefinition? Definition = null);
 
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<QuestManager> _logger;
@@ -149,6 +148,8 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
         }
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _unknown = new(StringComparer.Ordinal);
+
     private readonly Lock _checkLock = new();
     private bool _checked;
 
@@ -172,7 +173,6 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
                 var why = registered.Id is { } id && off.Contains(id, StringComparer.Ordinal) ? "the realm lists it in Game:Quests:Off"
                     : attribute is { Texts: true } && registered.Id is { } file && texts is not null && !texts.HasFile(file) ? $"quests/{file}.json is missing"
                     : null;
-                if (why is null && registered.Definition is not null) why = CheckDefinition(key, registered);
                 if (why is null && monsters is not null)
                 {
                     foreach (var npc in attribute?.Npcs ?? [])
@@ -223,6 +223,12 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             {
                 _logger.LogWarning("Quest {Id} of {Player}: {Left} saved values do not fit the limits and were dropped",
                     id, player, left);
+            }
+
+            // a state the definition does not know (a step the realm's file dropped): logged once per quest and name, the player is left as he is
+            if (registered.Definition is { } known && state.Name is not ("" or "done" or "rest") && known.StepNamed(state.Name) is null && _unknown.TryAdd($"{id}/{state.Name}", true))
+            {
+                _logger.LogWarning("Quest {Id} of {Player}: the saved state '{State}' is not a step of {Source}; the quest does nothing for him until the file knows it again", id, player, state.Name, known.Source);
             }
         }
 

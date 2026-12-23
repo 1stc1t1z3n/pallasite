@@ -18,63 +18,47 @@ internal sealed partial class QuestManager
 
     /// <summary>
     /// Reads <c>quests/shipped/*.quest.json</c> (what the server ships) and <c>quests/*.quest.json</c> (the realm's): a realm's definition replaces the
-    /// shipped one of the same id whole. A file with a fault switches off only its quest, and the shipped one runs in its place; the exception is
-    /// <c>"enabled": false</c> in the realm's file, which counts even if the rest of the file is faulty. Loaded here only: a change needs a restart
+    /// shipped one of the same id whole. Every fault of every file is gathered and a faulty, unreadable or doubled file stops the start with all of them
+    /// (<see cref="FatalLoadException"/>), as for the dungeons: nothing runs in the place of a quest that is wrong. Only <c>"enabled": false</c> switches a
+    /// quest off, and that file must be right too. Loaded here only: a change needs a restart
     /// </summary>
     private async Task LoadDefinitionsAsync(CancellationToken token)
     {
         if (_serviceProvider.GetService<IFileProvider>() is not { } files) return;
-        var shipped = await ReadDefinitionsAsync(files, "quests/shipped", token);
-        var realm = await ReadDefinitionsAsync(files, "quests", token);
-        var kinds = shipped.Keys.Concat(realm.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
-        foreach (var id in kinds)
+        var report = new ContentReport();
+        var shipped = await ReadDefinitionsAsync(files, "quests/shipped", report, token);
+        var realm = await ReadDefinitionsAsync(files, "quests", report, token);
+        if (report.HasErrors) throw Stop(report);
+        foreach (var id in shipped.Keys.Concat(realm.Keys).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            realm.TryGetValue(id, out var own);
-            shipped.TryGetValue(id, out var ours);
-            if (own is { Off: true })
-            {
-                _logger.LogInformation("Quest {Id} is off: the realm's file says \"enabled\": false", id);
-                continue;
-            }
-
-            var use = own?.Definition ?? ours?.Definition;
-            var fallback = own?.Definition is not null ? ours?.Definition : null;
-            if (use is null)
-            {
-                _logger.LogError("Quest {Id} is off: {Faults}", id, string.Join("; ", (own?.Faults ?? ours?.Faults ?? []).Where(f => f.Severity == ContentFault.Error).Take(3).Select(Describe)));
-                continue;
-            }
-
-            if (own is { Definition: null }) _logger.LogError("Quest {Id}: the realm's file has faults, the shipped one runs: {Faults}", id, string.Join("; ", own.Faults.Where(f => f.Severity == ContentFault.Error).Take(3).Select(Describe)));
+            var use = realm.GetValueOrDefault(id) ?? shipped.GetValueOrDefault(id)!;
             if (!use.Enabled)
             {
                 _logger.LogInformation("Quest {Id} is off: \"enabled\": false in {Source}", id, use.Source);
                 continue;
             }
 
-            try
-            {
-                RegisterDefinition(use, fallback);
-            }
-            catch (InvalidOperationException e)
-            {
-                _logger.LogError("{Problem}", e.Message);
-            }
+            RegisterDefinition(use);
         }
+    }
+
+    /// <summary>The start stops with every fault at once (the first twenty in the message, all of them in the log)</summary>
+    private FatalLoadException Stop(ContentReport report)
+    {
+        var faults = report.Faults.Where(f => f.Severity == ContentFault.Error).ToArray();
+        foreach (var fault in faults) _logger.LogError("quests: {Fault}", Describe(fault));
+        return new FatalLoadException($"quests: {faults.Length} faults; first: {string.Join(" | ", faults.Take(20).Select(Describe))}");
     }
 
     private static string Describe(ContentFault f) => $"{f.File}{f.Pointer}: {f.Code}: {f.Message}";
 
-    private sealed record Read(QuestDefinition? Definition, List<ContentFault> Faults, bool Off);
-
-    private static async Task<Dictionary<string, Read>> ReadDefinitionsAsync(IFileProvider files, string path, CancellationToken token)
+    private static async Task<Dictionary<string, QuestDefinition>> ReadDefinitionsAsync(IFileProvider files, string path, ContentReport report, CancellationToken token)
     {
-        var result = new Dictionary<string, Read>(StringComparer.Ordinal);
+        var result = new Dictionary<string, QuestDefinition>(StringComparer.Ordinal);
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return result;
         foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
-            var faults = new List<ContentFault>();
             var label = $"{path}/{info.Name}";
             byte[] bytes;
             try
@@ -86,46 +70,50 @@ internal sealed partial class QuestManager
             }
             catch (IOException e)
             {
-                throw new FatalLoadException($"{label}: the file cannot be read: {e.Message}");
+                report.Error(label, "", ContentCodes.FileUnreadable, e.Message);
+                continue;
             }
 
-            var definition = QuestDefinitionReader.Read(label, bytes, faults);
-            result[info.Name[..^DefinitionSuffix.Length]] = new Read(definition, faults, definition is null && QuestDefinitionReader.SaysDisabled(bytes));
+            if (QuestDefinitionReader.Read(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
+            {
+                report.Error(label, "", ContentCodes.DuplicateId, $"The id '{definition.Id}' is in another file of the same folder.");
+            }
         }
 
         return result;
     }
 
     /// <summary>
-    /// What a definition needs from this realm, checked once at the first player (the texts, the monsters and the items are read by then): its NPCs and
-    /// monsters exist, its items exist and are within the limits, and every text key is in its texts. A fault turns it into the shipped one of the same id if
-    /// there is one, otherwise off. Returns why it is off, or null
+    /// What a definition needs from this realm, checked once at the end of loading (the texts, the monsters, the items, the teleporters and the dungeons are
+    /// read by then): its NPCs and monsters exist, its items exist and are within the limits, every text key is in its texts, and every <c>after</c> names a
+    /// quest that exists. Any fault stops the start, with all of them
     /// </summary>
-    private string? CheckDefinition(string key, Registered registered)
+    internal void ValidateDefinitions()
     {
-        var faults = DefinitionFaults(registered.Definition!);
-        if (faults.Count == 0) return null;
-        _logger.LogError("Quest {Id}: {Source} has faults: {Faults}", registered.Id, registered.Definition!.Source, string.Join("; ", faults.Take(3).Select(Describe)));
-        if (registered.Fallback is { } shipped && DefinitionFaults(shipped).Count == 0)
+        var report = new ContentReport();
+        var limits = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Limits ?? new QuestLimits();
+        var never = new HashSet<uint>();
+        if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
+        if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
+        foreach (var registered in _quests.Values.Where(r => r.Definition is not null))
         {
-            _quests[key] = registered with { Definition = shipped, Fallback = null };
-            _logger.LogError("Quest {Id}: the shipped {Source} runs in its place", registered.Id, shipped.Source);
-            return null;
+            var d = registered.Definition!;
+            QuestDefinitionChecks.Check(d, _serviceProvider.GetService<QuestTexts>(), _serviceProvider.GetService<IMonsterManager>(), _serviceProvider.GetService<IItemManager>(), limits, never, report);
+            foreach (var after in d.Start.After)
+            {
+                if (!_ids.ContainsKey(after)) report.Error(d.Source, "/start/after", ContentCodes.BadValue, $"'after' names the quest '{after}', which is neither a file nor a quest of the server.");
+            }
         }
 
-        return $"{registered.Definition.Source} has faults (first: {Describe(faults[0])})";
+        if (report.HasErrors) throw Stop(report);
     }
 
-    private List<ContentFault> DefinitionFaults(QuestDefinition d) => QuestDefinitionChecks.Faults(d,
-        _serviceProvider.GetService<QuestTexts>(), _serviceProvider.GetService<IMonsterManager>(), _serviceProvider.GetService<IItemManager>(),
-        _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Limits ?? new QuestLimits());
-
-    private void RegisterDefinition(QuestDefinition definition, QuestDefinition? fallback)
+    private void RegisterDefinition(QuestDefinition definition)
     {
         var key = $"file:{definition.Id}";
-        if (_ids.ContainsKey(definition.Id)) throw new InvalidOperationException($"Can't register quest {definition.Source}: the id '{definition.Id}' belongs to another quest");
+        if (_ids.ContainsKey(definition.Id)) throw new FatalLoadException($"{definition.Source}: the id '{definition.Id}' belongs to another quest");
         _ids[definition.Id] = key;
-        _quests[key] = new Registered(null, definition.Id, [], definition, fallback);
+        _quests[key] = new Registered(null, definition.Id, [], definition);
         _logger.LogInformation("Registered quest {Id} from {Source} ({Hash})", definition.Id, definition.Source, definition.Hash);
     }
 }

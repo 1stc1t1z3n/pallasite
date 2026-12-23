@@ -27,52 +27,39 @@ internal static partial class QuestDefinitionReader
 
     /// <param name="file">The name shown in a fault: <c>quests/shipped/sino_06.quest.json</c></param>
     /// <param name="bytes">The file as it is</param>
-    public static QuestDefinition? Read(string file, ReadOnlySpan<byte> bytes, List<ContentFault> faults)
+    /// <param name="report">Where the faults go: the shared report of the content checks</param>
+    public static QuestDefinition? Read(string file, byte[] bytes, ContentReport report)
     {
-        ArgumentNullException.ThrowIfNull(faults);
-        var before = faults.Count(f => f.Severity == ContentFault.Error);
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(report);
+        var before = report.Faults.Count(f => f.Severity == ContentFault.Error);
         if (bytes.Length > MaxBytes)
         {
-            faults.Add(new(file, "", "over_limit", "error", $"The file has {bytes.Length} bytes; at most {MaxBytes} are read."));
+            report.Error(file, "", ContentCodes.TooBig, $"The file has {bytes.Length} bytes; at most {MaxBytes} are read.");
             return null;
         }
 
+        // the shared reading: strict UTF-8, no control characters, a depth limit, a name twice in one object is a fault; then the fields
+        if (ContentFiles.Decode(file, bytes, report) is not { } text || ContentFiles.Parse(file, text, report) is null) return null;
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(bytes.ToArray(), new JsonDocumentOptions { MaxDepth = MaxDepth, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        }
-        catch (JsonException e)
-        {
-            faults.Add(new(file, "", "invalid_json", "error", $"Not valid JSON (line {(e.LineNumber ?? 0) + 1}): {e.Message}"));
-            return null;
-        }
-
-        using (doc)
-        {
-            var read = new Run(file, faults);
-            var definition = read.Quest(doc.RootElement, Path.GetFileName(file));
-            definition = definition is null ? null : Seal(definition, bytes);
-            return faults.Count(f => f.Severity == ContentFault.Error) > before ? null : definition;
-        }
-    }
-
-    /// <summary>A file that cannot be read as a definition still says <c>"enabled": false</c>: the quest is then off, and nothing runs in its place</summary>
-    public static bool SaysDisabled(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length > MaxBytes) return false;
-        try
-        {
-            using var doc = JsonDocument.Parse(bytes.ToArray(), new JsonDocumentOptions { MaxDepth = MaxDepth, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-            return doc.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False;
+            doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = MaxDepth, AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         }
         catch (JsonException)
         {
-            return false;
+            report.Error(file, "", ContentCodes.TooDeep, $"The file goes deeper than {MaxDepth} levels.");
+            return null;
         }
+
+        using var _ = doc;
+        var read = new Run(file, report);
+        var definition = read.Quest(doc.RootElement, Path.GetFileName(file));
+        definition = definition is null ? null : Seal(definition, bytes);
+        return report.Faults.Count(f => f.Severity == ContentFault.Error) > before ? null : definition;
     }
 
-    private static QuestDefinition Seal(QuestDefinition d, ReadOnlySpan<byte> bytes)
+    private static QuestDefinition Seal(QuestDefinition d, byte[] bytes)
     {
         var hash = Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
         return d.Hash.Length == 0 ? d.With(hash) : d;
@@ -84,13 +71,13 @@ internal static partial class QuestDefinitionReader
         TextKeys = d.TextKeys, KillIds = d.KillIds,
     };
 
-    private sealed class Run(string file, List<ContentFault> faults)
+    private sealed class Run(string file, ContentReport report)
     {
         private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
         private readonly HashSet<string> _words = new(StringComparer.Ordinal); // one namespace: steps, flags and NPC names
         private Dictionary<string, uint> _npcs = [];
 
-        private void Error(string pointer, string code, string message) => faults.Add(new(file, pointer, code, "error", message));
+        private void Error(string pointer, string code, string message) => report.Error(file, pointer, code, message);
 
         /// <summary>The fields of an object, each read once; <see cref="End"/> turns the ones nobody read into faults</summary>
         private sealed class Obj(Run run, JsonElement element, string pointer)

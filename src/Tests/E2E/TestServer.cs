@@ -531,7 +531,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData ArrowsProto = new()
         {
             Id = Arrows, Name = "Arrow", Size = 1, Type = (byte)EItemType.WEAPON, Subtype = (byte)EWeaponType.ARROW,
-            WearFlags = (uint)EWearFlags.ARROW, Values = [0, 0, 0, 3, 0, 0],
+            Flags = 1 << 2, WearFlags = (uint)EWearFlags.ARROW, Values = [0, 0, 0, 3, 0, 0], // stacks, as the real arrows do
         };
 
         private static readonly ItemData CapeProto = new()

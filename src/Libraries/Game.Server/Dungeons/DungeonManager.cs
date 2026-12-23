@@ -30,6 +30,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
     private readonly Dictionary<string, DungeonFile> _byId = new();
     private Dictionary<uint, DungeonFile> _byNpc = new();
+
+    /// <summary>The NPCs that are guards of a dungeon: no quest of a file uses them</summary>
+    internal IEnumerable<uint> GuardNpcs => _byNpc.Keys;
     private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
     private readonly List<Waiting> _waiting = [];
@@ -172,9 +175,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             {
                 if (items is null) continue;
                 var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
-                var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
-                if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
-                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
+                var most = PlayerUtils.Inventory.MostInOnePlace(proto.Flags);
+                if (item.Count > most)
+                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({most})");
             }
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
