@@ -876,4 +876,21 @@ public sealed class HorseStateTests : IDisposable
         p.Player.HorseHealth.Should().Be(5);
         Said(p, Texts.Horse.Died).Should().BeFalse();
     }
+
+    /// <summary>A called horse's step carries the 32-bit wire time, which wraps after 2^32 ms of uptime; it stopped at uint.MaxValue</summary>
+    [Fact]
+    public void AHorsesStep_CarriesTheWrappedTime()
+    {
+        var p = Caller(5, 500, 731);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        var horse = p.CalledHorse!;
+        Conn(p).Packets!.Clear();
+        _tick.NextContext((1L << 32) + 1000 - _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>().Elapsed.TotalMilliseconds);
+
+        horse.Goto(horse.PositionX + 300, horse.PositionY, _tick.Now);
+
+        ((long)Conn(p).Packets!.OfType<CharacterMoveOut>().Last(m => m.Vid == horse.Vid).Time).Should().BeCloseTo(1000, 1);
+    }
 }

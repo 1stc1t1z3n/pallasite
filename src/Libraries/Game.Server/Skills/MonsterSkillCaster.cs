@@ -141,7 +141,7 @@ internal sealed class MonsterSkillCaster
         var packet = new CharacterMoveOut
         {
             MovementType = CharacterMovementType.MOB_SKILL, Argument = (byte)_slot, Rotation = (byte)(_boss.Rotation / 5), Vid = _boss.Vid,
-            PositionX = _boss.PositionX, PositionY = _boss.PositionY, Time = (uint)ctx.TotalElapsed.TotalMilliseconds,
+            PositionX = _boss.PositionX, PositionY = _boss.PositionY, Time = ServerClock.WireMilliseconds(ctx.TotalElapsed),
             Duration = (uint)_warning.TotalMilliseconds
         };
         foreach (var entity in _boss.NearbyEntities)
