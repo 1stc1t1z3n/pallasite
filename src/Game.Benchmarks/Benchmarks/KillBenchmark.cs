@@ -83,6 +83,10 @@ public class KillBenchmark : IDisposable
         _metin.Behaviour = null; // a metin calls its monsters while it is hit; here only the kill counts
         _drops.Tick();
 
+        // S2-68: only who took part shares a kill: each member hits once, the real way. The clock of the world stands still while the
+        // measurement goes on (nothing ticks it), so the two minutes of the rule never run out; the check below says so if that changes
+        for (var i = 0; i < PARTY; i++) _common.Damage(_drops.Players[i], EDamageType.NORMAL, 1);
+
         // a setup that drops nothing or shares with nobody still runs and reports a fast, meaningless kill
         var shares = new int[PartyData.MaxMembers];
         if (_boss.KillShares(_drops.Players[0], shares) != PARTY) throw new InvalidOperationException("the party does not share the kill");
@@ -92,6 +96,11 @@ public class KillBenchmark : IDisposable
             KillCommon();
             KillBoss();
             KillMetin();
+        }
+
+        for (var i = 0; i < PARTY; i++)
+        {
+            if (!_drops.Players[i].IsTakingPart) throw new InvalidOperationException("a member stopped taking part during the setup");
         }
 
         foreach (var vnum in new uint[] { 1, 10, 40, 50, 80, SPIRIT_STONE })

@@ -88,6 +88,8 @@ Section: `Game:Rates`
 |`GoldDrop`|`int`|`100`|`false`|`150`|Rate in percent of the chance that a kill drops yang (100 is x1), applied to the final chance, after the level difference. It is not capped at 100: the roll is 1 to 100. `0` to `100000` or the start fails|
 |`GoldAmount`|`int`|`100`|`false`|`150`|Rate in percent of each pile of yang a kill drops, and of the amount of a yang entry (item number 1) of an item table (100 is x1; the chance of that entry does not follow `Item`, and a rate of 0 makes none). Yang that players drop, quest rewards and the shop are not changed. `0` to `100000` or the start fails. The three rates are in `GET /status`, under `rates`|
 |`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/party-experience.md`|
+|`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
+|`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
 
 ### Sash
 
@@ -223,6 +225,8 @@ Section: `Game:Dungeons`
 |`EmptySeconds`|`int`|`15`|`false`|`15`|seconds a copy made for a dungeon lives with no player and no place (everybody left, or never arrived), instead of `IdleSeconds`. 1 to 3600|
 |`MaxLivePerAccount`|`int`|`2`|`false`|`2`|dungeon copies one account may have open at once, whoever came in (a party or alone). 1 to 10|
 |`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|
+|`ConsentSeconds`|`int`|`20`|`false`|`20`|seconds the members of a party have to answer "Enter" when the leader opens a dungeon entrance (5 to 60). `0`: nobody is asked, the party goes in at once|
+|`RefusalWaitSeconds`|`int`|`30`|`false`|`30`|seconds a leader waits to ask again after a member refused. 0 to 600|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 

@@ -33,5 +33,8 @@ Each module moves to it in its own PR: the portals (`WhyNotTravel`, which keeps 
 (`DungeonManager`, the `Busy` line), the market (`Gate`, `WhyNot`, the copy of the list in the box), then the rest of main. The market's `YangBusy` (ME3) is a reason of
 its own and goes after `MarketBusy` when ME3 is in main. The arenas add `InMatch` and `Queued`.
 
+The market has moved: `MarketService.WhyNot` asks `WhyNot(Activity.Market)` and adds the duel and the fight (its own); after the hold, its own request is in flight, so it asks with
+`ownMarketRequest` (the busy flag alone is not a reason). The search keeps its shorter question (`WhyNotLooking`: leaving and the duel), because looking is allowed in more places than acting.
+
 Not moved on purpose: the push's guard (`Entity.Push`: trade, own shop, visiting) and the yang-only refusals of the NPC shop, the refine, the sash combine, the dropped yang, the rewards and the boxes ask a narrower question than `WhyNot` (the first reason of a list, and windows that are open on purpose); do not move them.
 A visit to a private shop is not refused by another visit: the new one ends the first, as it always did.

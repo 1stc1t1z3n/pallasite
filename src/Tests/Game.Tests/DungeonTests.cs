@@ -31,6 +31,10 @@ public sealed class DungeonTests : IDisposable
     private readonly TickWorld _tick = new(0, 0);
     private uint _nextId = 900;
 
+    public DungeonTests() => Portals.WarpSeconds = 0; // a player who has just come in may use the guard, unless a test says otherwise
+
+    private PortalOptions Portals => _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Portals;
+
     public void Dispose() => _tick.Dispose();
 
     private DungeonManager Manager => _tick.Get<DungeonManager>();
@@ -424,5 +428,172 @@ public sealed class DungeonTests : IDisposable
 
         away.CopyPlace.Should().BeNull("it is not on that copy: its saves write where it is");
         inside.CopyPlace.Should().NotBeNull("on the copy it keeps writing the exit until its warp sets the destination");
+    }
+
+    private (PlayerEntity Leader, PlayerEntity Member, Pallasite.Game.Quest.InternalQuest Ask) Party()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Dungeons;
+        options.EntryEverySeconds = 0;
+        var (leader, _) = NewPlayer();
+        var (member, _) = NewPlayer();
+        var party = new Pallasite.API.Game.Party.PartyData
+        {
+            LeaderId = leader.Player.Id,
+            Members = [new(leader.Player.Id, leader.Name), new(member.Player.Id, member.Name)]
+        };
+        leader.SetParty(party);
+        member.SetParty(party);
+        (member.PositionX, member.PositionY) = (leader.PositionX, leader.PositionY);
+        var ask = new Pallasite.Game.Quest.InternalQuest(new Pallasite.API.Core.Models.QuestState(), member);
+        member.Quests[typeof(Pallasite.Game.Quest.InternalQuest).FullName!] = ask;
+        return (leader, member, ask);
+    }
+
+    [Fact]
+    public void AParty_IsAsked_AndGoesInWhenEverybodySaidYes_NothingIsMadeBefore()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+
+        Mine.TryEnter(leader, file).Should().BeTrue();
+        member.CurrentQuest.Should().BeSameAs(ask, "the member is asked");
+        _tick.World.Copies.Should().BeEmpty("no copy while the answers are open");
+        Mine.Update(_tick.NextContext(1_000));
+        _tick.World.Copies.Should().BeEmpty();
+
+        ask.Answer(0).Should().BeTrue();
+        member.CurrentQuest.Should().BeNull("the dialogue is no window at the entry");
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void ARefusal_CancelsForTheParty_AndTheLeaderWaitsBeforeAskingAgain()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        Mine.TryEnter(leader, file).Should().BeTrue();
+
+        ask.Answer(1).Should().BeTrue();
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty();
+        member.CurrentQuest.Should().BeNull();
+        Mine.TryEnter(leader, file).Should().BeFalse("30 seconds after a refusal");
+        _tick.World.Copies.Should().BeEmpty();
+        Mine.Update(_tick.NextContext(31_000));
+        Mine.TryEnter(leader, file).Should().BeTrue("asked again after the wait");
+    }
+
+    [Fact]
+    public void NoAnswerInTime_CancelsTheEntry_AndClosesTheQuestion_AndTheLeaderWaitsToAskAgain()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, _) = Party();
+        Mine.TryEnter(leader, file).Should().BeTrue();
+
+        Mine.Update(_tick.NextContext(19_000));
+        member.CurrentQuest.Should().NotBeNull();
+        Mine.Update(_tick.NextContext(2_000));
+
+        member.CurrentQuest.Should().BeNull();
+        _tick.World.Copies.Should().BeEmpty();
+        Mine.TryEnter(leader, file).Should().BeFalse("a silence costs the same wait as a no: no window for every member again at once");
+        Mine.Update(_tick.NextContext(31_000));
+        Mine.TryEnter(leader, file).Should().BeTrue("after the wait");
+    }
+
+    [Fact]
+    public void AMemberWhoLeavesTheParty_StopsTheEntry()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        Mine.TryEnter(leader, file).Should().BeTrue();
+        ask.Answer(0);
+
+        member.SetParty(null);
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty();
+        Mine.TryEnter(leader, file).Should().BeFalse("a cancel is a question that ended without an entry: the same wait");
+    }
+
+    [Fact]
+    public void AMemberWhoJoinsWhileTheQuestionIsOpen_WasNotAsked_SoNobodyEnters()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, member, ask) = Party();
+        var (late, _) = NewPlayer();
+        (late.PositionX, late.PositionY) = (leader.PositionX, leader.PositionY);
+        Mine.TryEnter(leader, file).Should().BeTrue();
+
+        var party = leader.Party!;
+        party.Members = [.. party.Members, new(late.Player.Id, late.Name)];
+        late.SetParty(party);
+        ask.Answer(0);
+        Mine.Update(_tick.NextContext(100));
+
+        _tick.World.Copies.Should().BeEmpty("the new member was not asked");
+    }
+
+    // the travel question of a portal and of the teleporter, asked of every member: a duel, an enemy of a war in sight, a travel just made,
+    // a hit a second ago. A war alone does not refuse
+    [Fact]
+    public void ALeaderHitASecondAgo_IsRefused_LikeAtTheTeleporter()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, _) = NewPlayer();
+        leader.NoteFight();
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ALeaderWhoJustTravelled_WaitsTheTimeBetweenTwoTravels()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        Portals.WarpSeconds = 5;
+        var (leader, _) = NewPlayer();
+        leader.EnterAt(null);
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AMemberInADuel_StopsTheParty()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, other) = (NewPlayer().Player, NewPlayer().Player);
+        var pvp = _tick.Get<PvpManager>();
+        pvp.Request(leader, other);
+        pvp.Request(other, leader);
+        pvp.IsDueling(leader).Should().BeTrue("the set-up is a duel");
+
+        Mine.TryEnter(leader, file).Should().BeFalse();
+        _tick.World.Copies.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AnEnemyOfARunningWarInSight_Refuses_ButAWarAloneDoesNot()
+    {
+        var file = DungeonFile.Parse("cave.json", Good);
+        var (leader, enemy) = (NewPlayer().Player, NewPlayer().Player);
+        leader.Player.GuildId = 1;
+        enemy.Player.GuildId = 2;
+        var wars = Substitute.For<Pallasite.Game.GuildWars.IGuildWarRules>();
+        typeof(PvpManager).GetField("_wars", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(_tick.Get<PvpManager>(), wars);
+        wars.AreEnemies(leader, enemy).Returns(true);
+        wars.InWar(leader).Returns(true);
+        _tick.Tick();
+
+        Mine.TryEnter(leader, file).Should().BeFalse("the enemy is in sight");
+        _tick.World.Copies.Should().BeEmpty();
+
+        wars.AreEnemies(leader, enemy).Returns(false); // the war goes on, but nobody of it is near
+        Mine.TryEnter(leader, file).Should().BeTrue("a war alone does not refuse");
     }
 }

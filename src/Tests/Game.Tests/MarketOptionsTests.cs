@@ -41,6 +41,18 @@ public class MarketOptionsTests
     }
 
     [Fact]
+    public void TheDefaults_AreValid_AndWhatSwitchesAGuardOffIsNot()
+    {
+        Assert.True(Bind().GuardsAreValid);
+        Assert.False(Bind(("PurchaseWaitSeconds", "-1")).GuardsAreValid);
+        Assert.False(Bind(("UsualPriceFactor", "0")).GuardsAreValid);
+        Assert.False(Bind(("RepeatedSalesWarning", "0")).GuardsAreValid);
+        Assert.False(Bind(("SanctionWaitSeconds", "0")).GuardsAreValid);
+        Assert.False(Bind(("MinPrice", "5"), ("MaxPrice", "4")).GuardsAreValid);
+        Assert.True(Bind(("AttemptWaitMilliseconds", "0")).GuardsAreValid);
+    }
+
+    [Fact]
     public void NothingConfigured_AllowsOneAndThreeDays() => Assert.Equal([24, 72], Bind().AllowedHours);
 
     [Fact]

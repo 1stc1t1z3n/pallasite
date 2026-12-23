@@ -39,6 +39,7 @@ public sealed class PartyExperienceTests
         await using var __ = friend;
         var dog = server.SpawnMonster(TestServer.WildDog, lead.PositionX + 100, lead.PositionY);
         await killer.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
+        await server.OnTheTickAsync(() => guest.TookPart()); // S2-68: who shares has taken part
 
         await TestServer.KillAsync(killer, lead, dog, ct, 0);
 
@@ -46,6 +47,26 @@ public sealed class PartyExperienceTests
         var mine = await killer.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, Timeout, ct);
         var theirs = await friend.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, Timeout, ct);
         (mine.Points[(int)EPoint.EXPERIENCE], theirs.Points[(int)EPoint.EXPERIENCE]).Should().Be((8, 8));
+    }
+
+    [Fact]
+    public async Task AMemberWhoTookNoPart_GetsNothing_AndIsToldOnce_TheKillerKeepsTheWholeKill()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (killer, friend, lead, guest) = await PartyOfTwoAsync(server, "Parado", ct);
+        await using var _ = killer;
+        await using var __ = friend;
+        var dog = server.SpawnMonster(TestServer.WildDog, lead.PositionX + 100, lead.PositionY);
+        await killer.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
+
+        await TestServer.KillAsync(killer, lead, dog, ct, 0);
+
+        var mine = await killer.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0, Timeout, ct);
+        mine.Points[(int)EPoint.EXPERIENCE].Should().Be(15, "alone, with no bonus");
+        await friend.SyncAsync(ct);
+        guest.GetPoint(EPoint.EXPERIENCE).Should().Be(0);
     }
 
     [Fact]

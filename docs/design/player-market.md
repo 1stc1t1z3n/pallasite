@@ -494,3 +494,22 @@ Bots and a fake clock, except where the database itself is tested. Two processes
 26. A listing that was sold is still in an old result: the request gets the text, and nothing moves.
 27. 10,000 listings and 50 bots that search for 5 minutes: the tick p99 rises less than 5 %.
 28. Byte tests of every packet that changes use.
+
+## Decisions of the private reading of ME5
+
+- **Kingdoms:** one market for all kingdoms (one channel, few players at the start; the owner may change it). The seller's name is shown only to
+  the seller's own kingdom; the others read the name of the kingdom (`Shinsoo`, `Chunjo`, `Jinno`). The own lists show the own name. The kingdom
+  is read with the copy of the search, not stored in the listing.
+- **A banned seller cannot be told apart.** Search, quote and buy use the same answers of the sanctions service, kept 45 seconds (the buy asks
+  again, it moves money). The quote of such a listing says "not on sale"; the buy says what a lost race says (`TooLate`).
+- **What a refusal costs:** the status (about six reads) follows a success only. Open, quote and own lists share one pace in memory (a third of
+  `AttemptWaitMilliseconds`). The headers 0xE0 to 0xE4 have limits in `PacketLimitOptions` (5, 5, 3, 3, 2 a second).
+- **The search runs on the tick:** the copy keeps the folded names, the kind, the level, the jobs, the unit price and the usual price of each item;
+  it holds at most 20,000 listings (the oldest numbers); the sellers' sanctions are kept 45 seconds.
+- **Search limits** have a floor in memory per account (the wait and the minute), always; the shared cache adds the hour and the other processes.
+- **The reply code** of a request is kept in a box of its own for the request (`AsyncLocal`), so a second packet cannot change the first one's answer.
+- **A shipped configuration never has the market on** (a test).
+- **Counted as not valid:** number 0, an unknown kind of act, and a subtype without a type. A number above the ones in use is only a listing that is not there.
+- **The copy** is rebuilt at most once in 10 seconds, in the background; the older copy is served meanwhile and only the first load is waited for. The usual prices of the copy come from one query (the last 30 days). A seller reads his own new listing at once: his lists come from the database, not from the copy.
+- **A place for a search** is taken before the account's search count, so a busy server never costs a search. The sanctions are asked by one search at each expiry; the others wait for that answer.
+- **A quote** does the same work for a banned seller as for any other.

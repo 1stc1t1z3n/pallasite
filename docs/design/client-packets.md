@@ -159,8 +159,8 @@ The original client has no struct for the packets below, so one that does not kn
 `NewerClientPacketsDocTests` fails when a packet of the headers 0xE0 to 0xEF is missing from the table, a (header, direction) is used twice, a class or
 size in the table is not the code's, or a header is used inside a reserved range.
 
-**Rules of every feature that adds packets** (the party finder first, the market's `docs/design/player-market.md` later):
-- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE7 are reserved for the market, 0xE8 to 0xEC are the party finder's, **0xED to 0xEF stay free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
+**Rules of every feature that adds packets** (the party finder first, then the market's `docs/design/player-market.md`):
+- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, **0xED to 0xEF stay free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
 - **The server sends them only on a connection that already sent one of them.** That is how a client says it knows them: it sends a request first. The original client never does, so it never gets one. The only thing sent without a question is the end of an ask (party finder).
 - The handlers are always registered. With the feature off they answer "closed" (a `Reply` with the code 100), because an unknown header would close the connection.
 - A request that is not valid counts on the abuse counter of the connection, as a dropped packet does; a refusal by the rules does not.
@@ -169,7 +169,16 @@ size in the table is not the code's, or a header is used inside a reserved range
 <!-- newer-packets:start -->
 | Header | Direction | Packet | Size in bytes | Sent when | How a client says it knows it | Feature off |
 |---|---|---|---|---|---|---|
-| 0xE0 to 0xE7 | reserved | - | - | - | - | Reserved for the market (ME5 is not published): no packet exists yet. |
+| 0xE0 | client to server | MarketAct | 18 | The window acts: sell, withdraw, buy, collect the things, collect the yang | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE1 | client to server | MarketQuote | 10 | The window asks what buying a listing would do, behind its own confirmation | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE2 | client to server | MarketSearch | 46 | The window searches (a page of 25, at most 100 results) | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE3 | client to server | MarketOwn | 7 | The window asks its own listings, its box or its sales | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE4 | client to server | MarketOpen | 6 | The window opens: the counts and limits | It is the request | Reply `MarketReply` "closed" (code 100) |
+| 0xE0 | server to client | MarketReply | 12 | The one answer of every request, with a code | Sent any of the five | Reply `MarketReply` "closed" (code 100) |
+| 0xE1 | server to client | MarketQuoteResult | 24 | The answer to a quote | Sent a MarketQuote | Reply `MarketReply` "closed" (code 100) |
+| 0xE2 | server to client | MarketPage | 12 + 84 each, 25 a page | The answer to a search or to the own lists | Sent a MarketSearch or a MarketOwn | Reply `MarketReply` "closed" (code 100) |
+| 0xE3 | server to client | MarketStatus | 33 | The answer to "open", and after an act that worked | Sent a MarketOpen or a MarketAct | Reply `MarketReply` "closed" (code 100) |
+| 0xE5 to 0xE7 | reserved | - | - | - | - | Reserved for the market: no packet yet. |
 | 0xE8 | client to server | PartyFinderGet | 10 | The window asks: open, parties, drops, my party | It is the request | Answers `Reply` "closed" |
 | 0xE9 | client to server | PartyFinderAct | 13 | The window acts: list, stop, ask, withdraw, accept, refuse, hide name, show name | It is the request | Answers `Reply` "closed" |
 | 0xE8 | server to client | PartyFinderReply | 12 | The answer to an act, or to a request that was refused; request 0 when an ask of the player ended | Sent a Get or an Act | Code 100 |
