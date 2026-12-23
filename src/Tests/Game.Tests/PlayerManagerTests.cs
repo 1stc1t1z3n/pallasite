@@ -348,7 +348,7 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
         var player = await _playerManager.CreateAsync(accountId, 0, "Testificate", 0, 1) ?? throw new InvalidOperationException("refused");
         await _playerManager.DeletePlayerAsync(player);
 
-        (await _cacheManager.Server.KeysAsync("*")).Should().BeEquivalentTo([$"temp:empire-selection:{accountId}"]);
+        (await _cacheManager.Server.KeysAsync("*")).Should().BeEquivalentTo([$"temp:empire-selection:{accountId}", $"temp:empire-kept:{accountId}"]);
         (await _dbPlayerRepository.GetPlayersAsync(accountId)).Should().BeEmpty();
     }
 

@@ -250,7 +250,7 @@ public class PlayerManager : IPlayerManager
         // the last one: its kingdom stays the account's choice, so the next create needs no new one
         if ((await _dbPlayerRepository.GetPlayersAsync(player.AccountId)).Length == 0)
         {
-            await _cachePlayerRepository.SetTempEmpireAsync(player.AccountId, player.Empire);
+            await _cachePlayerRepository.KeepTempEmpireAsync(player.AccountId, player.Empire);
         }
 
         return true;

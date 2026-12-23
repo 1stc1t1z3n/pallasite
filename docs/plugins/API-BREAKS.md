@@ -29,6 +29,8 @@ against an old version can fail to load or throw `MissingMethodException` at run
 - `PlayerData.Shape` is new: the body shape chosen at the create, shown when no armour or body costume is worn. `BodyPart` stays what is worn.
 - `IPlayerManager.CreateAsync` looks at the name itself, after the slot and the kingdom, and throws `NameInUseException` when it is
   taken: a caller no longer needs `IsNameInUseAsync` first.
+- `ICachePlayerRepository` gains `KeepTempEmpireAsync` and `IsTempEmpireKeptAsync`: the kingdom kept from the last character deleted,
+  which the select screen no longer changes. An own implementation of the interface adds both.
 
 ## The option `Game:Quests:StrictTexts` is now `Game:Quests:RefuseBadTexts`
 

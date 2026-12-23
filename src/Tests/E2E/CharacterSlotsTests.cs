@@ -196,6 +196,21 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
     }
 
     [Fact]
+    public async Task BeforeTheFirstCharacter_TheKingdomMayBeChosenAgain_TheLastChoiceCountsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("escolha1");
+        await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "escolha1", TestServer.Password, cancellationToken: ct);
+        await bot.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct);
+        await bot.SendAsync(new Empire { EmpireId = EEmpire.JINNO }, ct); // went back and chose another
+
+        await CreateAsync(bot, 0, "Escolha1", ct);
+        using var scope = server.Services.CreateScope();
+        (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Name == "Escolha1", ct))
+            .Empire.Should().Be(EEmpire.JINNO, "the kingdom he sees");
+    }
+
+    [Fact]
     public async Task AfterTheLastCharacterIsDeleted_ACreateNeedsNoNewKingdomAsync()
     {
         var ct = TestContext.Current.CancellationToken;

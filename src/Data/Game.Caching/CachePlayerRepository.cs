@@ -78,4 +78,13 @@ public class CachePlayerRepository : ICachePlayerRepository
     {
         await _cacheManager.SetAsync($"temp:empire-selection:{accountId}", empire);
     }
+
+    public async Task KeepTempEmpireAsync(Guid accountId, EEmpire empire)
+    {
+        await SetTempEmpireAsync(accountId, empire);
+        await _cacheManager.SetAsync($"temp:empire-kept:{accountId}", true);
+    }
+
+    public async Task<bool> IsTempEmpireKeptAsync(Guid accountId) =>
+        await _cacheManager.GetAsync<bool?>($"temp:empire-kept:{accountId}") == true;
 }

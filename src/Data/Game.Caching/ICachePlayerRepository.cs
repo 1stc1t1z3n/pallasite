@@ -20,4 +20,13 @@ public interface ICachePlayerRepository : IPlayerRepository
     /// Cache the users selected empire for usage when creating and persisting the player character.
     /// </summary>
     Task SetTempEmpireAsync(Guid accountId, EEmpire empire);
+
+    /// <summary>
+    /// The kingdom of the account's last character, kept when it was deleted: unlike a choice on the select screen, which may change until
+    /// the first character is made, it stays (<see cref="IsTempEmpireKeptAsync"/>)
+    /// </summary>
+    Task KeepTempEmpireAsync(Guid accountId, EEmpire empire);
+
+    /// <summary>The kingdom in <see cref="GetTempEmpireAsync"/> came from a character (<see cref="KeepTempEmpireAsync"/>)</summary>
+    Task<bool> IsTempEmpireKeptAsync(Guid accountId);
 }
