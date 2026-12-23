@@ -369,7 +369,12 @@ public sealed class PvpManager
         {
             var was = _blocked.ContainsKey(player.Player.Id);
             now = blocked ?? !was;
-            if (now == was) return now; // nothing changes: nothing is written
+            if (now == was) // nothing changes: nothing is written, but the block is this session's from here on (it came over a warp)
+            {
+                if (now) _blocked[player.Player.Id] = player;
+                return now;
+            }
+
             var stamp = _time.GetTimestamp();
             if (_lastBlockChange.TryGetValue(player.Player.Id, out var last) && _time.GetElapsedTime(last, stamp) < BlockPace) return was; // the pace of commands
             _lastBlockChange[player.Player.Id] = stamp;
