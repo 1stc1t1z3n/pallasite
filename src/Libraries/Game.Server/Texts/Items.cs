@@ -23,6 +23,10 @@ public static partial class Texts
             "Não podes trocar o item: o inventário está cheio.",
             "You cannot swap the item: your inventory is full.");
 
+        public static readonly Text NoEffectYet = new("items.no-effect-yet",
+            "Este item ainda não faz nada neste servidor e não foi gasto.",
+            "This item does nothing on this server yet, and it was not used up.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");

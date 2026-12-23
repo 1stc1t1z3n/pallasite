@@ -1845,6 +1845,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _logger.LogDebug("Calculate defence value for {Name}, result: {Defence}", Name, _defence);
 
+        _defence += _defence * GetPoint(EPoint.MALL_DEF_BONUS) / 100; // the potions of the shop (item_proto 510)
+
         // todo add defence bonus from quests
     }
 
@@ -2784,11 +2786,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_SP:
                 return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800);
             case EPoint.ST:
-                return Player.St;
+                return (uint)Math.Clamp(Player.St + GetBonus(EApplyType.STR), 0, 255); // the food and the worn items that give strength
             case EPoint.HT:
                 return Player.Ht;
             case EPoint.DX:
-                return Player.Dx;
+                return (uint)Math.Clamp(Player.Dx + GetBonus(EApplyType.DEX), 0, 255);
             case EPoint.IQ:
                 return Player.Iq;
             case EPoint.ATTACK_SPEED: // the whole sum, as the original reads it (a point is unsigned here)
@@ -3069,7 +3071,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal IItemManager ItemManager => _itemManager;
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
-    internal int ScaleExperience(int exp) => _rates.ScaleExp(exp, GetPoint(EPoint.LEVEL));
+    internal int ScaleExperience(int exp) =>
+        (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
 
     /// <summary>
     /// The share of a kill after the server rate of this level and what the features add (ADR-008), then cut to a tenth
@@ -4115,12 +4118,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         switch (applyOn)
         {
-            case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE:
+            case EApplyType.DEF_GRADE_BONUS or EApplyType.DEF_GRADE or EApplyType.MALL_DEF_BONUS:
                 CalculateDefence();
                 break;
             case EApplyType.MOV_SPEED or EApplyType.ATTACK_SPEED:
                 CalculateMovement();
                 CalculateAttackSpeed();
+                break;
+            case EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.RESIST_MAGIC or EApplyType.MAX_HP_PCT
+                or EApplyType.MAX_SP_PCT or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
+                or EApplyType.MALL_EXP_BONUS or EApplyType.MALL_ITEM_BONUS or EApplyType.MALL_GOLD_BONUS:
+                this.SendPoints(); // the character window shows the new numbers
                 break;
         }
     }
