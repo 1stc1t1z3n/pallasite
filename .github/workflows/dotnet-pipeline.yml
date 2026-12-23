@@ -86,7 +86,9 @@ jobs:
           PALLASITE_REQUIRE_DOCKER: '1' # no Docker here would skip the MySQL and PostgreSQL tests: fail instead
         run: |
           status=0
-          for project in $(grep -o 'Tests/[^"]*\.csproj' Pallasite.slnx | grep -v '^Tests/Game.Tests/'); do
+          projects=$(grep -o 'Tests/[^"]*\.csproj' Pallasite.slnx | grep -v '^Tests/Game.Tests/')
+          [ -n "$projects" ] || { echo '::error::no test project found in Pallasite.slnx'; exit 1; }
+          for project in $projects; do
             dotnet test --no-build --project "$project" || status=1
           done
           exit $status
