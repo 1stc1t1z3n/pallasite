@@ -155,11 +155,11 @@ talks through. At the first player (the texts and the monsters are read by then)
 not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
 something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
 
-The quests that ship are in `content/quests/`. The `Single` server's build and publish write them anew to `quests/shipped/` every time. The
+The quests that ship are in `content/quests/`. The build and the publish of `Single` and of `Game` (and so the container image) write them anew to `quests/shipped/` of the server's data folder, the `data` folder beside the executable in a release and in the image (`data/quests/shipped/`), or the project's own `data` folder when it runs from its build output. CI checks the published folders and the image. The
 realm's own folder, `quests/`, holds **only what the realm changes**: a file `quests/<id>.json` with just the keys it replaces or adds, laid
 over the shipped one key by key (the realm's key wins). So a release with new lines and corrections always reaches a realm, and the realm's
 changes stay. The log says at the start, for each quest, how many shipped texts the realm replaces and how many it adds. A realm that runs its own
-host copies `content/quests/` to `quests/shipped/` at each release. A test
+host copies `content/quests/` to `data/quests/shipped/` at each release. A quest whose shipped texts are missing is off with an error in the log. A test
 loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
 
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,

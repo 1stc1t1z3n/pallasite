@@ -6,6 +6,8 @@
         <RootNamespace>Pallasite.Game</RootNamespace>
     </PropertyGroup>
 
+    <Import Project="..\ShipQuests.targets"/>
+
     <ItemGroup>
         <InternalsVisibleTo Include="Game.Tests"/>
         <InternalsVisibleTo Include="Core.Tests"/>

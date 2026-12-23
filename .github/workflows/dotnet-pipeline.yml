@@ -146,9 +146,25 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: src/global.json
+      - name: The published single server and game server have the shipped quests
+        working-directory: src
+        run: |
+          dotnet publish Executables/Single -o "$RUNNER_TEMP/single" --verbosity minimal
+          dotnet publish Executables/Game -o "$RUNNER_TEMP/game" --verbosity minimal
+          cd ..
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/single/data/quests/shipped"
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/game/data/quests/shipped"
       - name: The image of the game server starts
         run: |
-          docker build --quiet --tag game --file src/Executables/Game/Dockerfile src
+          docker build --quiet --tag game --file src/Executables/Game/Dockerfile .
+          # the quests that ship with the server are where it reads them (data/quests/shipped of the working folder, /app)
+          docker create --name layout game
+          docker cp layout:/app/data/quests/shipped "$RUNNER_TEMP/image-shipped"
+          .github/scripts/check-shipped-quests.sh "$RUNNER_TEMP/image-shipped"
           docker network create --internal check
           docker run --detach --network check --name cache valkey/valkey:9.1.1-alpine3.24
           docker run --detach --network check --name game --env Cache__Host=cache --env Database__Provider=sqlite \
@@ -220,7 +236,7 @@ jobs:
       - name: Build and push game image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: src/
+          context: .
           file: src/Executables/Game/Dockerfile
           push: true
           tags: ${{ steps.meta-game.outputs.tags }}
