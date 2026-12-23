@@ -584,6 +584,27 @@ public class GuildTests(TestDatabases databases)
         (await u.Done(gm, ct)).Should().BeFalse("the rolled back unit changed nothing");
     }
 
+    [Fact]
+    public async Task ATransactionThatSavesWhatWasTrackedBeforeIt_Throws_AndCommitsNothingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var services = await SetupServicesAsync(new FakeTimeProvider());
+        var db = services.GetRequiredService<GameDbContext>();
+        var guild = await db.Guilds.FirstAsync(ct); // tracked before the work
+        var name = guild.Name;
+
+        var work = () => TransientFailures.TransactionAsync(db, async () =>
+        {
+            guild.Name = "Changed";
+            await db.SaveChangesAsync(ct); // a second try would not write it again
+            return true;
+        }, ct);
+
+        (await work.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Contain("tracked before");
+        db.ChangeTracker.Clear();
+        (await db.Guilds.AsNoTracking().FirstAsync(ct)).Name.Should().Be(name, "nothing was committed");
+    }
+
     private static async Task AddSecondPlayerAsync(ServiceProvider services, CancellationToken ct)
     {
         var db = services.GetRequiredService<GameDbContext>();
