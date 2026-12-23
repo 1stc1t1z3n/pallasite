@@ -1008,6 +1008,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         GetOffHorse();
         Player.HorseLevel = level;
+        CalculateDefence(); // the horse's VIT counts in the saddle: the level changes under him, the defence follows
         (Player.HorseHealth, Player.HorseStamina) = level == 0 ? (0, 0) : (HorseRules.MaxHealth(level), HorseRules.Full);
         (Player.HorseOutSince, Player.HorseStaminaAt, Player.HorseOutMs) = (null, null, 0);
     }
@@ -1870,8 +1871,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// A stat with the horse: the larger of his own base and the horse's (the horse is a floor for the body), then the bonuses of what he
     /// wears and eats on top, up to 255. On foot the base alone
     /// </summary>
-    private uint BodyStat(byte own, int bonus, int horse) =>
-        (uint)Math.Clamp((RidingLevel == 0 ? own : Math.Max(own, horse)) + bonus, 0, 255);
+    private uint BodyStat(byte own, int bonus, int horse, bool withHorse = true) =>
+        (uint)Math.Clamp((RidingLevel == 0 || !withHorse ? own : Math.Max(own, horse)) + bonus, 0, 255);
 
     /// <summary>The level of the horse he rides, 0 on foot or on a hired one (no stats, no hits)</summary>
     internal byte RidingLevel => MountVnum != 0 && !_ridingHired ? Player.HorseLevel : (byte)0;
@@ -4288,8 +4289,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var have = (ELimitType)limit.Type switch
             {
                 ELimitType.LEVEL => Player.Level,
-                ELimitType.STR => Player.St, // his own: the horse's stats do not wear a piece
-                ELimitType.DEX => Player.Dx,
+                ELimitType.STR => BodyStat(Player.St, GetBonus(EApplyType.STR), 0, withHorse: false), // what he wears and eats counts, the horse's stats do not wear a piece
+                ELimitType.DEX => BodyStat(Player.Dx, GetBonus(EApplyType.DEX), 0, withHorse: false),
                 ELimitType.INT => Player.Iq,
                 ELimitType.CON => Player.Ht,
                 _ => long.MaxValue,
@@ -4892,7 +4893,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The original's gate before a skill: no skill stunned or polymorphed; dead, the server
     /// checks too instead of trusting the client</summary>
     internal bool CannotUseSkills =>
-        Dead || _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
+        Dead || MountVnum != 0 || // in the saddle every active skill is refused, the buffs on oneself too (horse.md; the riding skills are an exception when they exist)
+        _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
                                            ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
 
     /// <summary>Queues the affects as they are now (no I/O: also from the tick, when one ends)</summary>
