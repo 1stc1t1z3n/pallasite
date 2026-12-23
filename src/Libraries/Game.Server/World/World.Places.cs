@@ -42,9 +42,15 @@ public partial class World
             }
 
             place.Dead = false; // it comes back standing
-            player.PositionX = place.Entry.X;
-            player.PositionY = place.Entry.Y;
+            player.PlaceAt(place.Entry.X, place.Entry.Y);
             player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then
+        }
+        else if (!player.LeftTheGame && GetMapAt((uint)player.PositionX, (uint)player.PositionY) is Map saved)
+        {
+            // the other ways a login puts somebody elsewhere are decided here too, before the client is told where it stands
+            // (SpawnEntity checks them again, for what changes between the two)
+            if (player.Groups.Count == 0 && OnlyCopied is { } copied && copied.IsOnlyCopied(saved.Name)) saved = LeaveOnlyCopied(player, saved) as Map ?? saved;
+            if (!player.MayEnter(saved.Name)) _ = LeaveClosed(player);
         }
 
         return Task.CompletedTask;

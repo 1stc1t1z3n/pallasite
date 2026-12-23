@@ -502,6 +502,39 @@ public partial class World : IWorld
         }
     }
 
+    /// <summary>
+    /// Saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the exit of the
+    /// dungeon, else the town of the map. Null when there is nowhere to send him. Staff walk where they want (the caller asks)
+    /// </summary>
+    private IMap? LeaveOnlyCopied(PlayerEntity stray, Map onBase)
+    {
+        if (OnlyCopied is not { } copied) return null;
+        (int X, int Y)? to = copied.ExitOf(onBase.Name) is var (exitMap, exitX, exitY) && GetMapByName(exitMap) is { } exitOf
+            ? ((int)exitOf.Position.X + exitX * 100, (int)exitOf.Position.Y + exitY * 100)
+            : null;
+        if (to is null && onBase.TownCoordinates is { } town)
+        {
+            var at = stray.Player.Empire switch { Pallasite.API.Game.Types.EEmpire.CHUNJO => town.Chunjo, Pallasite.API.Game.Types.EEmpire.JINNO => town.Jinno, _ => town.Shinsoo };
+            to = ((int)at.X, (int)at.Y);
+        }
+
+        if (to is not { } point || GetMapAt((uint)point.X, (uint)point.Y) is not { } exit) return null;
+        _logger.LogInformation("Player {PlayerName} was saved on {Map}, which only exists to be copied: sent to its exit", stray.Name, onBase.Name);
+        stray.PlaceAt(point.X, point.Y);
+        return exit;
+    }
+
+    /// <summary>Saved on a map that is not open: he goes to the start of his kingdom. Null when it has none (or it is closed too), and nothing changed</summary>
+    private IMap? LeaveClosed(PlayerEntity early)
+    {
+        if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(early.Empire, out var town) != true ||
+            GetMapAt(town.X, town.Y) is not { } home || !early.MayEnter(home.Name)) return null;
+        _logger.LogInformation("Player {PlayerName} was saved on a map that is not open: he logs in at the start of his kingdom", early.Name);
+        early.PlaceAt((int)town.X, (int)town.Y);
+        return home;
+    }
+
+
     public void SpawnEntity(IEntity e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -513,8 +546,7 @@ public partial class World : IWorld
             // its place ended between the selection, which put it at the entry, and now: the entry is a point of a map of the world, so it goes to
             // the exit and not to the shared map where the entry is
             lost.PutAtEntry = null;
-            lost.PositionX = put.Exit.X;
-            lost.PositionY = put.Exit.Y;
+            lost.PlaceAt(put.Exit.X, put.Exit.Y);
             map = GetMapAt((uint)put.Exit.X, (uint)put.Exit.Y);
             _logger.LogInformation("Player {PlayerName}: the place ended before the spawn, back to the exit", lost.Name);
         }
@@ -536,22 +568,7 @@ public partial class World : IWorld
         if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
             OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name))
         {
-            // saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the
-            // exit of the dungeon, else the town of the map. Staff walk where they want
-            (int X, int Y)? to = copied.ExitOf(onBase.Name) is var (exitMap, exitX, exitY) && GetMapByName(exitMap) is { } exitOf
-                ? ((int)exitOf.Position.X + exitX * 100, (int)exitOf.Position.Y + exitY * 100)
-                : null;
-            if (to is null && onBase.TownCoordinates is { } town)
-            {
-                var at = stray.Player.Empire switch { Pallasite.API.Game.Types.EEmpire.CHUNJO => town.Chunjo, Pallasite.API.Game.Types.EEmpire.JINNO => town.Jinno, _ => town.Shinsoo };
-                to = ((int)at.X, (int)at.Y);
-            }
-
-            if (to is { } point && GetMapAt((uint)point.X, (uint)point.Y) is { } exit)
-            {
-                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which only exists to be copied: sent to its exit", stray.Name, onBase.Name);
-                (stray.PositionX, stray.PositionY, map) = (point.X, point.Y, exit);
-            }
+            map = LeaveOnlyCopied(stray, onBase) ?? map;
         }
 
         if (map is null)
@@ -564,12 +581,8 @@ public partial class World : IWorld
         if (e is PlayerEntity { LeftTheGame: false } early && place is null && !early.MayEnter(map.Name))
         {
             // saved on a map that is not open: he logs in where a new character of his kingdom starts, or not at all
-            if (_serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Empire.TryGetValue(early.Empire, out var town) == true &&
-                GetMapAt(town.X, town.Y) is { } home && early.MayEnter(home.Name))
+            if (LeaveClosed(early) is { } home)
             {
-                early.PositionX = (int)town.X;
-                early.PositionY = (int)town.Y;
-                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which is not open: he logs in at the start of his kingdom", early.Name, map.Name);
                 map = home;
             }
             else

@@ -105,15 +105,18 @@ public sealed class DungeonRunTests
         a.PacketLog.Skip(before).Select(e => e.Packet).OfType<SpawnCharacter>().Should().Contain(s => s.Vid == pa.Vid, "the client is shown again where it stands");
 
         // the first step after the floor change is taken from the new place: the server does not pull the player back
-        await a.MoveToAsync(floor.X + 200, floor.Y, ct);
-        await a.SyncAsync(ct);
-        (await OnTheTickAsync(server, () => pa.PositionX)).Should().Be(floor.X + 200);
+        a.Position.Should().Be(floor, "the client was told the start of the floor");
+        (await a.WalkAsync(cancellationToken: ct)).Should().BeTrue("the steps after the change of floor are accepted, not put back");
+        (await OnTheTickAsync(server, () => pa.PositionX)).Should().BeInRange(floor.X + 1, floor.X + 400);
 
         // two deaths: the first restarts here, at the start of the floor; the second is the last
         await server.OnTheTickAsync(() => pb.Die());
         await b.ChatAsync("/restart_here", ct);
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => !pb.Dead), "up again", ct);
         (await OnTheTickAsync(server, () => (pb.PositionX, pb.PositionY))).Should().Be(floor);
+        await b.SyncAsync(ct);
+        b.Position.Should().Be(floor, "the client was told where the revive put him");
+        (await b.WalkAsync(cancellationToken: ct)).Should().BeTrue("the steps after a revive on a floor are accepted");
         await server.OnTheTickAsync(() => pb.Die());
         await b.ChatAsync("/restart_here", ct);
         await b.SyncAsync(ct);
