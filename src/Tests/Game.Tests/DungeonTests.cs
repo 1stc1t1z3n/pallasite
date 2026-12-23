@@ -295,6 +295,21 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void AMapThatIsNotOpen_HasItsLevelForNobodyButStaff_AndTheTextIsTheMapsNotTheLevel()
+    {
+        var options = _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value;
+        options.Maps.Closed = ["metin2_map_beta"];
+        options.Portals.MinLevel["metin2_map_beta"] = 255; // how a realm keeps a map shut: nobody has the level
+        var (player, _) = NewPlayer();
+        var (staff, _) = NewPlayer(staff: true);
+
+        var why = player.WhyNotEnter("metin2_map_beta");
+        why.Should().NotBeNull();
+        why!.Value.Text.Should().Be(Texts.Travel.MapClosed, "the text of a closed map, not a level of 255");
+        staff.WhyNotEnter("metin2_map_beta").Should().BeNull("staff may enter it: the level that keeps the others out does not hold them");
+    }
+
+    [Fact]
     public void ALoginOnTheBaseMapOfADungeon_GoesToItsExit_AndStaffStays()
     {
         Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"entry\": {", "\"entry\": { \"map\": \"town\","))]);
