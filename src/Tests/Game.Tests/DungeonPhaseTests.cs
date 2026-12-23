@@ -640,6 +640,9 @@ public sealed class DungeonPhaseTests : IDisposable
 
             run.NoDrops(first).Should().BeFalse("what the phase put is as every monster");
             run.NoDrops(wave).Should().Be(!drops);
+            wave.Called.Should().BeTrue("a wave comes by the clock, with drops or not: a quest does not count its kills");
+            wave.CalledOrEmpty.Should().BeTrue();
+            first.Called.Should().BeFalse();
         }
     }
 
