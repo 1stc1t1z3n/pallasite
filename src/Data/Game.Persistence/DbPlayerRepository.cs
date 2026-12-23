@@ -23,15 +23,12 @@ public class DbPlayerRepository : IDbPlayerRepository
     public async Task<PlayerData[]> GetPlayersAsync(Guid accountId)
     {
         await _writeBehind.FlushAsync();
-        var playersWithUnpopulatedSlot = await _db.Players
+        return await _db.Players
             .AsNoTracking()
             .Where(x => x.AccountId == accountId)
-            .OrderBy(x => x.Id)
+            .OrderBy(x => x.Slot)
             .SelectPlayerData()
             .ToArrayAsync();
-
-        return playersWithUnpopulatedSlot
-            .AssignIncrementalSlots();
     }
 
     public async Task<bool> IsNameInUseAsync(string name)
@@ -92,6 +89,8 @@ public class DbPlayerRepository : IDbPlayerRepository
             HorseStaminaAt = player.HorseStaminaAt,
             BlockMode = player.BlockMode,
             Empire = player.Empire,
+            Slot = player.Slot,
+            Shape = player.Shape,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
         };
@@ -114,12 +113,27 @@ public class DbPlayerRepository : IDbPlayerRepository
         catch (DbUpdateException e) when (UniqueNames.Violates(e, UniqueNames.PLAYER_INDEX))
         {
             // another create took the name (in any case) after the name check: the index refused this one
-            _db.Entry(entity).State = EntityState.Detached;
-            foreach (var started in _db.ChangeTracker.Entries<Item>().ToList()) started.State = EntityState.Detached;
+            Forget(entity);
             throw new NameInUseException($"The name {player.Name} is in use", e);
+        }
+        catch (DbUpdateException e) when (UniqueNames.Violates(e, Player.SLOT_INDEX) || UniqueNames.Violates(e, Player.SLOT_INDEX_SQLITE))
+        {
+            // another create of the account took the slot after the check
+            Forget(entity);
+            throw new SlotInUseException($"Slot {player.Slot} of the account is in use", e);
         }
 
         player.Id = entity.Id;
+    }
+
+    /// <summary>A refused create leaves nothing for the next save of the scope: the row and the items of its kit</summary>
+    private void Forget(Player entity)
+    {
+        _db.Entry(entity).State = EntityState.Detached;
+        foreach (var started in _db.ChangeTracker.Entries<Item>().ToList())
+        {
+            if (started.State == EntityState.Added) started.State = EntityState.Detached;
+        }
     }
 
     /// <summary>
@@ -252,30 +266,11 @@ public class DbPlayerRepository : IDbPlayerRepository
 
     public async Task<PlayerData?> GetPlayerAsync(uint playerId)
     {
-        // TODO: optimize/refactor this part while maintaining Slot field correctness
-        // (needed to avoid overwriting `players:..` cache keys when Slot is assigned default zero value for all players)
-        // Note that currently this method is not used in production code
         await _writeBehind.FlushAsync();
-        var accountId = await _db.Players
+        return await _db.Players
             .AsNoTracking()
             .Where(x => x.Id == playerId)
-            .Select(x => x.AccountId)
-            .SingleOrDefaultAsync();
-
-        if (accountId == Guid.Empty)
-        {
-            return null;
-        }
-
-        var playersWithUnpopulatedSlot = await _db.Players
-            .AsNoTracking()
-            .Where(x => x.AccountId == accountId)
-            .OrderBy(x => x.Id)
             .SelectPlayerData()
-            .ToArrayAsync();
-
-        return playersWithUnpopulatedSlot
-            .AssignIncrementalSlots()
-            .SingleOrDefault(x => x.Id == playerId);
+            .SingleOrDefaultAsync();
     }
 }

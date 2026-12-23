@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -509,6 +510,7 @@ public class MigrateTests(TestDatabases databases)
         var first = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
         var twin = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
         twin.Id = first.Id + 1000;
+        twin.Slot = (byte)(first.Slot + 1); // another slot of the account: only the name may be refused
         twin.Name = string.Equals(first.Name, first.Name.ToUpperInvariant(), StringComparison.Ordinal) ? first.Name.ToLowerInvariant() : first.Name.ToUpperInvariant();
         db.ChangeTracker.Clear();
         db.Players.Add(twin);
@@ -536,6 +538,74 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(removed, await db.RevokeSeedOperatorOutsideDevelopmentAsync(ct));
         Assert.Equal(1 - removed, await seedGrant.CountAsync(ct));
         Assert.Equal(0, await db.RevokeSeedOperatorOutsideDevelopmentAsync(ct)); // idempotent
+    }
+
+    /// <summary>
+    /// The slot joins a database with characters: those of an account are numbered by id, as they were shown, and the
+    /// migration goes down and up again. The unique index of the names (written by hand, lost if SQLite rebuilds the
+    /// table) is there after each step, and the slot's index refuses a second character in a slot
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task CharacterSlots_NumbersTheCharactersByAccount_UpAndDown_KeepsTheNameIndexAsync(DatabaseProvider provider)
+    {
+        var before = provider switch
+        {
+            DatabaseProvider.SQLITE => "20261223085233_AddPlayerHorse",
+            DatabaseProvider.MYSQL => "20261223085400_AddPlayerHorse",
+            _ => "20261223085306_AddPlayerHorse",
+        };
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+
+        // two more characters of the seeded one's account and two of another account with ids in between, copies of it (every column but
+        // the slot and the shape, which are not there yet)
+        var sql = db.GetService<ISqlGenerationHelper>();
+        var type = db.Model.FindEntityType(typeof(Player))!;
+        var table = sql.DelimitIdentifier(type.GetTableName()!);
+        string Column(string property) => sql.DelimitIdentifier(type.FindProperty(property)!.GetColumnName());
+        var columns = type.GetProperties().Where(p => p.Name is not (nameof(Player.Slot) or nameof(Player.Shape))).Select(p => p.Name).ToArray();
+        const string other = "'0000000b-0000-0000-0000-0000000000b2'";
+        foreach (var (id, name, account) in new[] { (7, "Sete", (string?)null), (3, "Tres", null), (2, "Dois", other), (5, "Cinco", other) })
+        {
+            var values = columns.Select(c => c switch
+            {
+                nameof(Player.Id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                nameof(Player.Name) => $"'{name}'",
+                nameof(Player.AccountId) when account is not null => account,
+                _ => Column(c),
+            });
+            var insert = $"INSERT INTO {table} ({string.Join(", ", columns.Select(Column))}) SELECT {string.Join(", ", values)} FROM {table} WHERE {Column(nameof(Player.Id))} = 1";
+            await db.Database.ExecuteSqlRawAsync(insert, ct);
+        }
+
+        // the second chose the other shape at its create and wears no armour: the body column holds the shape
+        await db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.BodyPart, 1u), ct);
+
+        async Task SlotsAndIndexesAsync()
+        {
+            var slots = await db.Players.AsNoTracking().OrderBy(x => x.Id).Select(x => new { x.Id, x.Slot }).ToListAsync(ct);
+            Assert.Equal([(1u, (byte)0), (2u, (byte)0), (3u, (byte)1), (5u, (byte)1), (7u, (byte)2)], slots.Select(x => (x.Id, x.Slot)));
+            var shapes = await db.Players.AsNoTracking().OrderBy(x => x.Id).Select(x => x.Shape).ToListAsync(ct);
+            Assert.Equal([(byte)0, (byte)0, (byte)1, (byte)0, (byte)0], shapes);
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, "ADMIN"), ct));
+            await Assert.ThrowsAnyAsync<Exception>(() =>
+                db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.Slot, (byte)0), ct));
+        }
+
+        await migrator.MigrateAsync(null, ct);
+        await SlotsAndIndexesAsync();
+
+        await migrator.MigrateAsync(before, ct);
+        var rename = $"UPDATE {table} SET {Column(nameof(Player.Name))} = 'ADMIN' WHERE {Column(nameof(Player.Id))} = 3";
+        await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync(rename, ct)); // the name index came back down
+        await migrator.MigrateAsync(null, ct);
+        await SlotsAndIndexesAsync();
     }
 
     private static async Task ExecuteMigrateAsync(DatabaseProvider provider, string connectionString)

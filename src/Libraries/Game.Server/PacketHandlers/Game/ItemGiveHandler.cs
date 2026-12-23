@@ -57,8 +57,9 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
             return Task.CompletedTask;
         }
 
-        // The blacksmith refines what is given to it (F2-03): its own window, not a dialog
-        if (player is PlayerEntity smith && smith.Refinement.IsBlacksmith(entity.EntityClass))
+        // The blacksmith refines what is given to it (F2-03): its own window, not a dialog, unless a quest asks for the item
+        if (player is PlayerEntity smith && smith.Refinement.IsBlacksmith(entity.EntityClass) &&
+            !GameEventManager.AQuestTakes(entity.EntityClass, player, item, ctx.Packet.Count)) // a quest that asks for this item comes first
         {
             smith.Refinement.OpenAtNpc(smith, entity, item);
             return Task.CompletedTask;

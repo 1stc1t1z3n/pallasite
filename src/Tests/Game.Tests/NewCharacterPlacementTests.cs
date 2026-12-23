@@ -47,7 +47,7 @@ public class NewCharacterPlacementTests
         options.NewCharacter.Items["Warrior"] = [.. kit];
 
         var manager = new PlayerManager(db, cache, NullLogger<PlayerManager>.Instance, jobs, Options.Create(options), items);
-        var made = await manager.CreateAsync(Guid.NewGuid(), "Novato", EPlayerClassGendered.WARRIOR_MALE, 0);
+        var made = (await manager.CreateAsync(Guid.NewGuid(), 0, "Novato", EPlayerClassGendered.WARRIOR_MALE, 0))!;
         await db.Received(1).CreateAsync(made, Arg.Any<IReadOnlyList<StartingItem>>());
         return (made, written);
     }

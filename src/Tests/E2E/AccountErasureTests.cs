@@ -34,7 +34,7 @@ public sealed class AccountErasureTests : IAsyncLifetime
 
     private static Player NewPlayer(uint id, Guid account, string name, uint gold = 0) => new()
     {
-        Id = id, AccountId = account, Name = name, Empire = EEmpire.SHINSOO, CreatedAt = default, UpdatedAt = default,
+        Id = id, AccountId = account, Slot = (byte)(id % 4), Name = name, Empire = EEmpire.SHINSOO, CreatedAt = default, UpdatedAt = default,
         PlayerClass = 0, SkillGroup = 0, PlayTime = 0, Level = 5, Experience = 0, Gold = gold, St = 0, Ht = 0, Dx = 0,
         Iq = 0, PositionX = 0, PositionY = 0, Health = 1, Mana = 1, Stamina = 0, BodyPart = 0, HairPart = 0, GivenStatusPoints = 0,
         AvailableStatusPoints = 0, AvailableSkillPoints = 0

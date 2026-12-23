@@ -28,11 +28,13 @@ public interface IPlayerManager
     Task<bool> IsNameInUseAsync(string name);
 
     /// <summary>
-    /// Creates a new player and persists it in the database and the cache
+    /// Creates a new player in <paramref name="slot"/> of the account and persists it in the database and the cache. The slot is the
+    /// character's for good: it never moves, also when another character of the account is deleted
     /// </summary>
-    /// <returns>The slot of the newly created player</returns>
+    /// <returns>The new player, or null when the slot is not one of the account's, already has a character, or the account has no kingdom yet</returns>
     /// <exception cref="NameInUseException">Another character has this name, ignoring case (a create that raced this one)</exception>
-    Task<PlayerData> CreateAsync(Guid accountId, string playerName, EPlayerClassGendered @class, byte appearance);
+    /// <exception cref="SlotInUseException">Another create of the account took the slot (a create that raced this one)</exception>
+    Task<PlayerData?> CreateAsync(Guid accountId, byte slot, string playerName, EPlayerClassGendered @class, byte appearance);
 
     /// <returns>false if the character is in play (a session of it is alive in this core): nothing was deleted</returns>
     Task<bool> DeletePlayerAsync(PlayerData player);

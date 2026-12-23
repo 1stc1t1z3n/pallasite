@@ -24,7 +24,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 internal class ItemUseHandler : IGamePacketHandler<ItemUse>
 {
     private const byte USE_SCROLL = 1, USE_ABILITY_UP = 7, USE_AFFECT = 8; // the item_proto use subtypes
-    private const int SCROLL_TO_TOWN = 1; // the first value of a scroll of the city: the others (return, the mark) wait for a place to keep the mark
+    private const int SCROLL_TO_TOWN = 1, SCROLL_RETURN = 2; // the first value of a scroll of the city and of the scroll of return, which keeps its mark in its sockets (the others, 3 and 4, wait)
 
     /// <summary>The subtypes of USE that work on another item (dragged onto it, not used alone): their own packet and handler decide, and nothing is said here</summary>
     private static readonly HashSet<byte> UseOnAnItem = [2, 14, 17, 18, 19, 20, 21, 22, 24, 27, 28, 29];
@@ -327,6 +327,11 @@ internal class ItemUseHandler : IGamePacketHandler<ItemUse>
                  player is PlayerEntity scroller)
         {
             await ReadTownScrollAsync(scroller, item);
+        }
+        else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype == USE_SCROLL && itemProto.Values[0] == SCROLL_RETURN &&
+                 player is PlayerEntity returner)
+        {
+            await returner.ReadReturnScrollAsync(item);
         }
         else if (itemProto.IsType(EItemType.USE) && itemProto.Subtype is Potions.USE_POTION or Potions.USE_POTION_NODELAY &&
                  player is PlayerEntity potion)

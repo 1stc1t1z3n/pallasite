@@ -1,0 +1,16 @@
+{
+  "captain.green": { "pt": "Ainda és verde para isto. Volta no nível 10.", "en": "Still too green for this. Come back at level 10." },
+  "captain.1": { "pt": "O Ferreiro tem razão. A pedra é uma Metin,", "en": "The Smith is right. The stone is a Metin," },
+  "captain.2": { "pt": "e uma Metin envenena tudo à volta dela.", "en": "and a Metin poisons all around it." },
+  "captain.3": { "pt": "Sozinho não lhe fazes mossa.", "en": "Alone, you will not dent it." },
+  "captain.4": { "pt": "Junta um grupo de pelo menos duas pessoas", "en": "Form a group of at least two people" },
+  "captain.5": { "pt": "e destruam-na. Para convidar alguém, clica", "en": "and destroy it. To invite someone, click" },
+  "captain.6": { "pt": "no jogador e escolhe «Convidar».", "en": "the player and choose «Invite»." },
+  "captain.rewarded.1": { "pt": "Ouvi-a rebentar daqui. A terra já respira.", "en": "I heard it burst from here. The land breathes." },
+  "captain.rewarded.2": { "pt": "Leva isto, que bem o ganhaste.", "en": "Take this, you earned it." },
+  "captain.rewarded.3": { "pt": "Quando fores mais forte, volta. Quero ver", "en": "When you are stronger, return. I want to see" },
+  "captain.rewarded.4": { "pt": "do que és capaz frente a outra pessoa.", "en": "what you can do against another person." },
+  "captain.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
+  "captain.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
+  "captain.done": { "pt": "Quando estiveres pronto, volta a falar comigo.", "en": "When you are ready, talk to me again." }
+}

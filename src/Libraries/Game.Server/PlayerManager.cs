@@ -97,7 +97,7 @@ public class PlayerManager : IPlayerManager
         return _dbPlayerRepository.IsNameInUseAsync(name);
     }
 
-    public async Task<PlayerData> CreateAsync(Guid accountId, string playerName, EPlayerClassGendered @class,
+    public async Task<PlayerData?> CreateAsync(Guid accountId, byte slot, string playerName, EPlayerClassGendered @class,
         byte appearance)
     {
         var job = _jobManager.Get(@class);
@@ -109,9 +109,11 @@ public class PlayerManager : IPlayerManager
 
         var existingPlayers = await _dbPlayerRepository.GetPlayersAsync(accountId);
 
-        if (existingPlayers.Length >= PlayerConstants.MAX_PLAYERS_PER_ACCOUNT)
+        var shape = appearance == 1 ? (byte)1 : (byte)0; // the client has two shapes
+        if (slot >= PlayerConstants.MAX_PLAYERS_PER_ACCOUNT || existingPlayers.Any(p => p.Slot == slot))
         {
-            throw new InvalidOperationException("Already have max allowed players for this account");
+            _logger.LogInformation("Account {AccountId} asked to create in slot {Slot}, which is not free", accountId, slot);
+            return null;
         }
 
         EEmpire empire;
@@ -123,14 +125,17 @@ public class PlayerManager : IPlayerManager
         else
         {
             var empireFromCache = await _cachePlayerRepository.GetTempEmpireAsync(accountId);
-            if (empireFromCache is null)
+            if (empireFromCache is not (EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO))
             {
-                _logger.LogError("No empire has been selected before. This should not happen");
-                throw new InvalidOperationException("No empire has been selected before. This should not happen.");
+                _logger.LogInformation("Account {AccountId} asked to create a character before it chose a kingdom", accountId);
+                return null;
             }
 
             empire = empireFromCache.Value;
         }
+
+        // after the slot and the kingdom: who could not create learns nothing of the names
+        if (await _dbPlayerRepository.IsNameInUseAsync(playerName)) throw new NameInUseException($"The name {playerName} is in use");
 
         // Create player data
         var player = new PlayerData
@@ -149,8 +154,9 @@ public class PlayerManager : IPlayerManager
             Health = job.StartHp + job.HpPerHt * job.Ht,
             Mana = job.StartSp + job.SpPerIq * job.Iq,
             Empire = empire,
-            Slot = (byte)existingPlayers.Length,
-            BodyPart = appearance
+            Slot = slot,
+            Shape = shape,
+            BodyPart = shape
         };
 
         var start = _gameOptions.NewCharacter;
@@ -238,8 +244,15 @@ public class PlayerManager : IPlayerManager
 
     public async Task<bool> DeletePlayerAsync(PlayerData player)
     {
+        ArgumentNullException.ThrowIfNull(player);
         if (!await _dbPlayerRepository.DeletePlayerAsync(player)) return false;
         await _cachePlayerRepository.DeletePlayerAsync(player);
+        // the last one: its kingdom stays the account's choice, so the next create needs no new one
+        if ((await _dbPlayerRepository.GetPlayersAsync(player.AccountId)).Length == 0)
+        {
+            await _cachePlayerRepository.KeepTempEmpireAsync(player.AccountId, player.Empire);
+        }
+
         return true;
     }
 
