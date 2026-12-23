@@ -793,6 +793,20 @@ public sealed class HorseStateTests : IDisposable
         PlayerEntity.HiredSecondsLeft(0, o).Should().Be(1);
     }
 
+    [Fact]
+    public void TheFirstHorseOptions_AreValid_AndTheSealIsOfTheKindOfTheLevel()
+    {
+        new Pallasite.Game.Extensions.HorseOptions().IsValid.Should().BeTrue();
+        new Pallasite.Game.Extensions.HorseOptions { FirstTestKills = 0 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { FirstTestMinutes = 0 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { FirstPrice = -1 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { SealHours = -1 }.IsValid.Should().BeFalse();
+        new Pallasite.Game.Extensions.HorseOptions { FirstLevel = 0 }.IsValid.Should().BeFalse();
+        HorseRules.SealOf(1).Should().Be(50051u);
+        HorseRules.SealOf(15).Should().Be(50052u);
+        HorseRules.SealOf(30).Should().Be(50053u);
+    }
+
     /// <summary>
     /// The life of a horse is the time it is outside, counted once: beside him or under him, and nothing at home. The two readings of getting
     /// off are settled here: the clock stops there, because the horse goes home (as when he sends it away, warps or logs out)

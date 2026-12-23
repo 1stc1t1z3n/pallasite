@@ -257,6 +257,12 @@ The state of the horse (docs/design/horse.md). The numbers are those of `docs/de
 |`TicketMinLevel`|`int`|`10`|`false`|`Game:Horse:TicketMinLevel=10`|the lowest level that may hire one|
 |`TicketPrice`|`int`|`2000`|`false`|`Game:Horse:TicketPrice=2000`|yang for one ticket|
 |`TicketSeconds`|`int`|`600`|`false`|`Game:Horse:TicketSeconds=600`|seconds a ticket lasts from the hire|
+|`FirstLevel`|`int`|`25`|`false`|`Game:Horse:FirstLevel=25`|the character level from which the Stable Boy offers the test of the first horse|
+|`FirstTestMonster`|`uint`|`503`|`false`|`Game:Horse:FirstTestMonster=503`|the monster of the test (Savage Archer); only the player's own kills count, a party member's do not|
+|`FirstTestKills`|`int`|`20`|`false`|`Game:Horse:FirstTestKills=20`|kills of that monster the test asks for|
+|`FirstTestMinutes`|`int`|`30`|`false`|`Game:Horse:FirstTestMinutes=30`|minutes to do them in, counted from the start of the test (a saved time, a logout does not stop it)|
+|`FirstPrice`|`int`|`100000`|`false`|`Game:Horse:FirstPrice=100000`|yang taken when the test is passed and the seal is ordered; there is no medal|
+|`SealHours`|`int`|`24`|`false`|`Game:Horse:SealHours=24`|hours the Stable Boy needs to make the seal; ready or not, the seal waits for room in the bag|
 |`StepGraceMs`|`int`|`500`|`false`|`Game:Horse:StepGraceMs=500`|milliseconds after getting off in which the step under way still counts at the speed of the saddle|
 |`RestPercent`|`int`|`50`|`false`|`Game:Horse:RestPercent=50`|the pace stamina is given back as a percent of the pace it is spent|
 |`BeginnerMinutes`, `BeginnerStep`|`int`|`24`, `4`|`false`|`Game:Horse:BeginnerMinutes=24`|minutes of riding from a full bar to none at level 1 and the minutes more for each level after it|

@@ -6,17 +6,53 @@ using Pallasite.Game.World.Entities;
 namespace Pallasite.Game.Quest;
 
 /// <summary>
-/// The Stable Boy (<see cref="HorseOptions.StableBoyVnum"/>): a click shows what a ticket costs, and the answer asks everything again before
-/// any yang is taken (<see cref="PlayerEntity.HireHorse"/>): near the NPC, level, no horse of his own, no ticket running, the yang.
-/// docs/design/horse.md, piece 4
+/// The Stable Boy (<see cref="HorseOptions.StableBoyVnum"/>): a click offers the ticket, the revival of a dead horse and the test of the first
+/// horse; each answer asks everything again before any yang is taken. The test (piece 8, docs/design/horse.md): at the level of
+/// <see cref="HorseOptions.FirstLevel"/>, so many kills of one monster in so many minutes, his own only; then the price is paid, the seal is made a day
+/// later (a saved time, not a timer: a logout does not stop it) and the bag must have room for it, or it waits.
 /// </summary>
-[Quest]
+/// <remarks>
+/// The states: none, <c>testing</c> (flags <c>kills</c> and <c>until</c>), <c>making</c> (flag <c>ready</c>), <c>done</c>. The times are seconds
+/// since 2026-01-01 (an int holds them to 2094).
+/// </remarks>
+[Quest("horse")]
 internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) : Quest(state, player)
 {
+    private static readonly DateTimeOffset Epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
     public override void Init()
     {
         if (Player is not PlayerEntity p) return;
         RegisterNpcClickEvent(Say(Texts.Horse.StableName), p.HorseOptions.StableBoyVnum, TalkAsync);
+        // the event is a hint, not a count: only his own kill of the monster of the test, while it runs
+        RegisterEvent(QuestEventKind.Kill, _ => KillAsync(), e => e is { Own: true, Called: false } && State.Name == "testing" && e.Id == p.HorseOptions.FirstTestMonster);
+    }
+
+    private int Now => (int)(((PlayerEntity)Player).UtcNow - Epoch).TotalSeconds;
+
+    private Task KillAsync()
+    {
+        var p = (PlayerEntity)Player;
+        var o = p.HorseOptions;
+        if (Now > State.GetFlag("until"))
+        {
+            Fail(p);
+        }
+        else if (State.GetFlag("kills") < o.FirstTestKills)
+        {
+            var kills = State.AddFlag("kills", 1);
+            p.SendText(kills >= o.FirstTestKills ? Texts.Horse.TestPassed : Texts.Horse.TestProgress, kills, o.FirstTestKills);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void Fail(PlayerEntity p)
+    {
+        State.SetFlag("kills", 0);
+        State.SetFlag("until", 0);
+        State.SetName("");
+        p.SendText(Texts.Horse.TestFailed);
     }
 
     private async Task TalkAsync(IPlayerEntity player, uint vid)
@@ -24,21 +60,94 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         if (player is not PlayerEntity p || p.Map?.GetEntity(vid) is not { } npc || !p.IsNear(npc)) return;
         var o = p.HorseOptions;
         Text(Texts.Horse.StableHello, Math.Max(1, o.TicketSeconds / 60), o.TicketMinLevel);
-        var choice = await ChoiceAsync(false, Say(Texts.Horse.StableHire, o.TicketPrice), Say(Texts.Horse.StableRevive), Say(Texts.Horse.StableClose));
+        // what the Stable Boy offers now: each is asked again at the answer
+        var actions = new List<(string Label, Func<PlayerEntity, Task> Run)>();
+        if (p.Player.HorseLevel == 0) actions.Add((Say(Texts.Horse.StableHire, o.TicketPrice), HireAsync));
+        if (State.Name == "making") actions.Add((Say(Texts.Horse.StableSeal), TakeSealAsync));
+        else if (State.Name == "testing") actions.Add((Say(Texts.Horse.StableTestOpen), TestAsync));
+        else if (string.IsNullOrEmpty(State.Name) && p.Player.HorseLevel == 0) actions.Add((Say(Texts.Horse.StableTest), TestAsync));
+        if (p.Player.HorseLevel > 0) actions.Add((Say(Texts.Horse.StableRevive), async p2 =>
+        {
+            if (await p2.ReviveHorseAsync() is { } no) p2.SendText(no);
+        }));
+        var choice = await ChoiceAsync(false, [.. actions.Select(a => a.Label), Say(Texts.Horse.StableClose)]);
         Done(true);
-        if (choice > 1) return;
+        if (choice >= actions.Count) return;
         // the answer took time: near, and everything is asked again
-        if (p.Map?.GetEntity(vid) is not { } still || !p.IsNear(still))
-        {
-            return;
-        }
+        if (p.Map?.GetEntity(vid) is not { } still || !p.IsNear(still)) return;
+        await actions[choice].Run(p);
+    }
 
-        if (choice == 1)
-        {
-            if (await p.ReviveHorseAsync() is { } no) p.SendText(no);
-            return;
-        }
-
+    private static Task HireAsync(PlayerEntity p)
+    {
         if (p.HireHorse(out var argument) is { } why) p.SendText(why, argument);
+        return Task.CompletedTask;
+    }
+
+    private Task TestAsync(PlayerEntity p)
+    {
+        var o = p.HorseOptions;
+        if (State.Name == "testing")
+        {
+            if (Now > State.GetFlag("until")) Fail(p);
+            else if (State.GetFlag("kills") < o.FirstTestKills) p.SendText(Texts.Horse.TestProgress, State.GetFlag("kills"), o.FirstTestKills);
+            else Order(p);
+            return Task.CompletedTask;
+        }
+
+        if (p.Player.HorseLevel > 0) p.SendText(Texts.Horse.TestOwn);
+        else if (p.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.LEVEL) < o.FirstLevel) p.SendText(Texts.Horse.TestNeedLevel, o.FirstLevel);
+        else if (p.Player.Gold < o.FirstPrice) p.SendText(Texts.Horse.TestNeedYang, o.FirstPrice);
+        else if (State.TryTransition("", "testing"))
+        {
+            State.SetFlag("kills", 0);
+            State.SetFlag("until", Now + o.FirstTestMinutes * 60);
+            p.SendText(Texts.Horse.TestStarted, o.FirstTestKills, o.FirstTestMinutes);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The test is passed: the price is taken and the state moves in one write unit, no await between the questions and the change</summary>
+    private void Order(PlayerEntity p)
+    {
+        var o = p.HorseOptions;
+        if (p.Dead || !p.CanReceiveReward || p.RewardPending) return;
+        if (p.Player.Gold < o.FirstPrice)
+        {
+            p.SendText(Texts.Horse.TestNeedYang, o.FirstPrice);
+            return;
+        }
+
+        using (p.BeginWriteUnit())
+        using (MoveScope.Begin(MoveReason.Quest))
+        {
+            if (o.FirstPrice > 0) p.ChangeYang(-o.FirstPrice);
+            State.SetFlag("ready", Now + o.SealHours * 3600);
+            State.SetFlag("kills", 0);
+            State.SetFlag("until", 0);
+            State.SetName("making");
+            p.SavePlayerSnapshot(); // queued, in the same unit
+        }
+
+        p.SendText(Texts.Horse.TestPaid, o.SealHours);
+    }
+
+    private async Task TakeSealAsync(PlayerEntity p)
+    {
+        var left = State.GetFlag("ready") - Now;
+        if (left > 0)
+        {
+            p.SendText(Texts.Horse.SealWait, (left + 3599) / 3600);
+            return;
+        }
+
+        var result = await CompleteAsync("making", "done", new QuestReward(Items: [new QuestRewardItem(HorseRules.SealOf(1))]), alongside: () => p.GiveHorse(1));
+        p.SendText(result switch
+        {
+            QuestRewardResult.Granted => Texts.Horse.SealGiven,
+            QuestRewardResult.NoSpace => Texts.Horse.SealNoRoom,
+            _ => Texts.Horse.TicketBusy,
+        });
     }
 }

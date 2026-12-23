@@ -38,6 +38,9 @@ public static class HorseRules
     public static uint FoodOf(byte level) => (uint)(50054 + Kind(level));
 
     /// <summary>The herb that revives a horse of this level</summary>
+    /// <summary>The seal (the picture of the horse) of a horse of this level: 50051, 50052, 50053</summary>
+    public static uint SealOf(byte level) => (uint)(50051 + Kind(level));
+
     public static uint HerbOf(byte level) => (uint)(50057 + Kind(level));
 
     /// <summary>
