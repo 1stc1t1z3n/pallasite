@@ -26,6 +26,8 @@ public class GameOptions
 
     public BattleOptions Battle { get; set; } = new BattleOptions();
 
+    public RestartOptions Restart { get; set; } = new();
+
     public MonsterSkillsOptions MonsterSkills { get; set; } = new();
 
     public ChatOptions Chat { get; set; } = new ChatOptions();
@@ -42,6 +44,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>The party finder (docs/design/party-finder.md)</summary>
+    public PartyFinderOptions PartyFinder { get; set; } = new();
+
     /// <summary>The channels of the realm (empty: one, with no configuration). See <see cref="Pallasite.Game.Channels.ChannelInfo"/></summary>
     // Empty by default: a list set here would be appended to by the configuration binder instead of replaced
     public IReadOnlyList<ChannelEntry> Channels { get; set; } = [];
@@ -49,7 +54,7 @@ public class GameOptions
     public bool ChannelsAreValid => Channels.Count == 0 ||
         Channels.Select(c => c.Id).Distinct().Count() == Channels.Count && Channels.All(c => c.IsValid);
 
-    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100";
+    public const string ChannelsError = "Game:Channels: ids are 1 to 99 and not repeated, Name is 1 to 32 characters, Port 0 to 65535, MaxPlayers 1 to 100000, BusyPercent 1 to 100, ReservedSeconds 0 to 3600";
 
     public RespawnOptions Respawn { get; set; } = new();
 
@@ -62,6 +67,8 @@ public class GameOptions
     public bool YangUnitWaitIsValid => YangUnitWaitSeconds is >= MinYangUnitWaitSeconds and <= MaxYangUnitWaitSeconds;
 
     public PortalOptions Portals { get; set; } = new();
+
+    public MapsOptions Maps { get; set; } = new();
 
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
@@ -134,8 +141,11 @@ public class ChannelEntry
     public int MaxPlayers { get; set; } = 500;
     public int BusyPercent { get; set; } = 70;
 
+    /// <summary>Seconds a place stays for an account that lost its connection while the channel is full (0: none)</summary>
+    public int ReservedSeconds { get; set; } = 120;
+
     public bool IsValid => Id is >= 1 and <= 99 && Name.Length is >= 1 and <= 32 && Port is >= 0 and <= 65535 &&
-                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100;
+                           MaxPlayers is >= 1 and <= 100_000 && BusyPercent is >= 1 and <= 100 && ReservedSeconds is >= 0 and <= 3600;
 }
 
 /// <summary>The copies of a map that dungeons run in (DG-02, docs/design/instances.md)</summary>
@@ -174,6 +184,12 @@ public class DungeonOptions
     /// <summary>The time zone of the day of the prizes (an id of the system, <c>Europe/Lisbon</c>)</summary>
     public string TimeZone { get; set; } = "Europe/Lisbon";
 
+    /// <summary>Seconds the members of a party have to answer "Enter" when the leader opens the entrance (5 to 60); 0: nobody is asked</summary>
+    public int ConsentSeconds { get; set; } = 20;
+
+    /// <summary>Seconds a leader waits to ask again after a member refused (0 to 600)</summary>
+    public int RefusalWaitSeconds { get; set; } = 30;
+
     public const int MaxCopiesLimit = 500;
     public const int MinIdleSeconds = 10;
     public const int MaxSeconds = 86_400;
@@ -181,10 +197,10 @@ public class DungeonOptions
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
-                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 &&
+                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600 &&
                            Dungeons.DungeonDay.TryParseStart(DayStart, out _) && TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _);
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, DayStart is HH:mm, TimeZone is a time zone of the system";
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600, DayStart is HH:mm and TimeZone is a time zone of the system";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -220,6 +236,16 @@ public class RatesOptions
     /// <see cref="DefaultPartyBonus"/>. The 30 minutes bonus (<see cref="PartyExperience.TimeBonusPercent"/>) is added to it.
     /// </summary>
     public IReadOnlyList<int> PartyBonus { get; set; } = [];
+
+    /// <summary>
+    /// Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another
+    /// member (S2-68, docs/design/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
+    /// 0 turns the rule off: every member alive and near shares, as in the original
+    /// </summary>
+    public int PartyTakePartSeconds { get; set; } = 120;
+
+    /// <summary>The most seconds a blessing on another member counts as taking part, however long the blessing lasts</summary>
+    public int PartyBlessingMaxSeconds { get; set; } = 300;
 
     /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
     public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
@@ -267,7 +293,8 @@ public class RatesOptions
     public bool IsValid => Item is >= 0 and <= MaxRate && GoldDrop is >= 0 and <= MaxRate && GoldAmount is >= 0 and <= MaxRate &&
                            Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
-                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
+                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus) &&
+                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600;
 
     /// <summary>The most a bonus of the list may be, in percent</summary>
     public const int MaxPartyBonus = 1000;
@@ -283,8 +310,36 @@ public class ExpRateBand
     public int Rate { get; set; } = 100;
 }
 
+/// <summary>The wait after a death before a player may restart (the original's numbers); a copy or a war may decide its own</summary>
+public class RestartOptions
+{
+    /// <summary>Seconds after the death before "restart here"</summary>
+    public int HereSeconds { get; set; } = 10;
+
+    /// <summary>Seconds after the death before "restart in town"</summary>
+    public int TownSeconds { get; set; } = 7;
+}
+
+/// <summary>Who gets the <c>AttackBroadcast</c> (0xDC), a packet the original client has no struct for (docs/qa/reference-client-validation.md, S2-36)</summary>
+public enum AttackBroadcastMode
+{
+    /// <summary>Every player in view, as before: an original client closes on it</summary>
+    All,
+
+    /// <summary>Only a connection that showed it knows the packets of this server: it sent one of the headers 0xE0 to 0xEF</summary>
+    NewerClients,
+
+    /// <summary>Nobody</summary>
+    Off,
+}
+
 public class BattleOptions
 {
+    /// <summary>
+    /// Who is sent the <c>AttackBroadcast</c> (0xDC). <see cref="AttackBroadcastMode.All"/> until a capture of the original client decides (S2-36).
+    /// </summary>
+    public AttackBroadcastMode AttackBroadcast { get; set; } = AttackBroadcastMode.All;
+
     /// <summary>
     /// Monsters recover life by their data (<c>RegenDelay</c> seconds, <c>RegenPercentage</c> of the life) once they were not hit, nor
     /// hit anyone, for <see cref="MonsterRegenIdleSeconds"/>. Off: nothing recovers, as before. Read at start.
@@ -471,6 +526,18 @@ public class GuildOptions
 
     /// <summary>Minutes in which a victim killed again by the same guild gives half the points the second time and none after</summary>
     public int RepeatKillMinutes { get; set; } = 5;
+
+    /// <summary>A player killed by an enemy guild in a war may restart where it died. True: as anywhere else</summary>
+    public bool WarRestartHere { get; set; } = true;
+
+    /// <summary>Seconds after a war death before either restart; 0: the usual waits (<c>Game:Restart</c>)</summary>
+    public int WarRestartSeconds { get; set; }
+
+    /// <summary>
+    /// A player killed by an enemy guild in a war who restarts where it died comes back with the whole life and SP (the owner's
+    /// rule); the town keeps the usual restart. False: the usual restart in both
+    /// </summary>
+    public bool WarRestartFull { get; set; } = true;
 
     /// <summary>Guilds that can ask one guild for a war at the same time</summary>
     public int WarMaxAsked { get; set; } = 3;
@@ -674,6 +741,18 @@ public class SkillsOptions
     public double FastAttackDaggerAdjust { get; set; } = 1.35;
 }
 
+/// <summary>Which maps are open. A realm opens its maps one by one: the client may not have them all, or an event opens one</summary>
+public class MapsOptions
+{
+    /// <summary>
+    /// The names of the maps that nobody but the staff enters: a portal answers that the map is not open yet and a teleporter does not offer it. A
+    /// character saved on one logs in at his town. Read at start; a name that no map has stops it
+    /// </summary>
+    public IList<string> Closed { get; set; } = [];
+
+    internal bool IsClosed(string map) => Closed.Contains(map, StringComparer.OrdinalIgnoreCase);
+}
+
 /// <summary>The portals between and inside the maps (CT-09)</summary>
 public class PortalOptions
 {
@@ -825,15 +904,71 @@ public class MarketOptions
 
     public const int MinHoldSeconds = 10;
     public const int MaxHoldSeconds = 300;
+    /// <summary>
+    /// What would switch a guard off by accident: a negative wait, a factor or a count of 0, a limit of 0 or less. A wait of 0 is allowed (a test or a
+    /// choice); a factor of 0 would warn at every price and a count of 0 at every sale.
+    /// </summary>
+    public bool GuardsAreValid => AttemptWaitMilliseconds >= 0 && PurchaseWaitSeconds >= 0 && CollectWaitSeconds >= 0 && SearchWaitSeconds >= 0 &&
+                                  SanctionWaitSeconds >= 1 && CoolingMinutes >= 0 && UsualPriceFactor >= 2 && RepeatedSalesWarning >= 1 &&
+                                  HoldsWithoutPurchase >= 1 && SearchesPerMinute >= 1 && SearchesPerHour >= 1 && PurchasesPerDay >= 1 && MaxYangPerDay >= 1 &&
+                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice && MaxPrice <= uint.MaxValue; // the window's packets carry a price in 32 bits
+
+    public static string GuardsError =>
+        "Game:Market: waits must not be negative, SanctionWaitSeconds at least 1, UsualPriceFactor at least 2, RepeatedSalesWarning, HoldsWithoutPurchase, the limits of searches, " +
+        "PurchasesPerDay, MaxYangPerDay and MaxHoldsOpen at least 1, and MaxPrice not below MinPrice (MinPrice at least 1)";
+
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
 
     /// <summary>Holds that one account may have open at the same time (all its characters together)</summary>
     public int MaxHoldsOpen { get; set; } = 3;
 
+    /// <summary>Seconds between two purchases of one account</summary>
+    public int PurchaseWaitSeconds { get; set; } = 2;
+
+    /// <summary>
+    /// Milliseconds between two attempts (listing, withdrawing, buying, collecting) of one player, counted in memory before any database call:
+    /// an attempt that fails still reads and waits for the write queue
+    /// </summary>
+    public int AttemptWaitMilliseconds { get; set; } = 1000;
+
+    /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
+    public int SanctionWaitSeconds { get; set; } = 5;
+
+    /// <summary>Searches of one account: one every <see cref="SearchWaitSeconds"/>, so many a minute and an hour (they guard time, not money)</summary>
+    public int SearchWaitSeconds { get; set; } = 2;
+
+    public int SearchesPerMinute { get; set; } = 20;
+
+    public int SearchesPerHour { get; set; } = 300;
+
+    /// <summary>Holds of one account in an hour that did not end in a purchase; then it cannot buy for <see cref="CoolingMinutes"/></summary>
+    public int HoldsWithoutPurchase { get; set; } = 5;
+
+    public int CoolingMinutes { get; set; } = 10;
+
+    /// <summary>Seconds between two collections of one player (items or yang)</summary>
+    public int CollectWaitSeconds { get; set; } = 2;
+
+    /// <summary>How long the sales table is kept, in days (our choice)</summary>
+    public int SalesKeptDays { get; set; } = 400;
+
+    /// <summary>Sales between the same two accounts in a day that make a warning for the staff (our choice)</summary>
+    public int RepeatedSalesWarning { get; set; } = 5;
+
+    /// <summary>A sale this many times above or below the usual price makes a warning for the staff (our choice); it needs 10 sales to know the usual price</summary>
+    public int UsualPriceFactor { get; set; } = 20;
+
     /// <summary>Yang one account may buy plus sell in the market in a day (our choice, see the design; counted from the sales table in ME4)</summary>
     public long MaxYangPerDay { get; set; } = 4_000_000_000;
     public int FightSeconds { get; set; } = 10;
     public long MinPrice { get; set; } = 100;
     public long MaxPrice { get; set; } = 1_999_999_999;
+}
+
+/// <summary>The only setting of the party finder</summary>
+public class PartyFinderOptions
+{
+    /// <summary>Off by default: the packets, once they exist, answer "closed"</summary>
+    public bool Enabled { get; set; }
 }

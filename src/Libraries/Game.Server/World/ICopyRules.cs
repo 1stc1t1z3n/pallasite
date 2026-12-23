@@ -8,15 +8,19 @@ namespace Pallasite.Game.World;
 internal interface ICopyRules
 {
     /// <summary>Of a hundred: what a kill on this map gives of the experience it would give</summary>
-    int ExperiencePercent { get; }
+    int ExperiencePercentOf(Entities.MonsterEntity monster);
 
     /// <summary>Monsters of this vnum leave nothing on the ground here (the experience is as usual)</summary>
-    bool NoDrops(uint vnum);
+    bool NoDrops(Entities.MonsterEntity monster);
 
     void MonsterDied(Entities.MonsterEntity monster);
 
     void PlayerDied(Entities.PlayerEntity player);
 
-    /// <summary>"Restart here" of a dead player: false refuses (he lies there, and can still leave); else <paramref name="at"/> is where he stands up</summary>
-    bool MayRestartHere(Entities.PlayerEntity player, out (int X, int Y) at);
+    /// <summary>
+    /// A character saved dead comes back to its place at the login: false when it has no deaths left (it goes to the exit, as a death that was the
+    /// last one does), true when it stands at the entry alive
+    /// </summary>
+    bool MayComeBack(Entities.PlayerEntity player);
+
 }

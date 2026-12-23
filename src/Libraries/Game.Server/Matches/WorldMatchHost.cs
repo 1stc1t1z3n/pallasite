@@ -1,0 +1,49 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.World;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game.Matches;
+
+/// <summary>
+/// What a match asks of the real world. It sees who is in the game and what they have, announces the opponents and counts in the chat.
+/// <see cref="PrepareRound"/> and <see cref="Release"/> (stand up, the start points, the exit) need the copy and the places of DG-03: they
+/// join with the warp.
+/// </summary>
+internal sealed class WorldMatchHost(IServiceProvider services, Features.GameEvents events, ILogger<WorldMatchHost> logger) : IMatchHost
+{
+    private IWorld World => services.GetRequiredService<IWorld>();
+
+    public MatchFighter Fighter(uint characterId)
+    {
+        // ponytail: present = in the game; "in the copy of the match" joins with the copy
+        if (World.GetPlayerByPid(characterId) is not { } p) return default;
+        return new MatchFighter(true, !p.Dead, p.Health, p.GetPoint(EPoint.MAX_HP));
+    }
+
+    public void PrepareRound(Match match)
+    {
+    }
+
+    public void Announce(Match match, bool on) => MatchRules.AnnounceOpponents(match, World, on);
+
+    public void Countdown(Match match, int seconds)
+    {
+        foreach (var id in match.Teams.SelectMany(t => t))
+        {
+            World.GetPlayerByPid(id)?.SendText(Texts.Match.Countdown, seconds);
+        }
+    }
+
+    public void Release(Match match, uint characterId)
+    {
+    }
+
+    public void Ended(MatchResult result)
+    {
+        events.MatchEnded.Raise(new(result.Number, result.Teams, result.Winner, result.Rounds, result.Wins, result.Left, result.Aborted));
+        logger.LogDebug("Match {Number} ended: winner {Winner}, {Rounds} rounds, wins {A}-{B}", result.Number, result.Winner, result.Rounds,
+            result.Wins[0], result.Wins[1]);
+    }
+}

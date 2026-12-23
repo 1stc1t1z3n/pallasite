@@ -88,6 +88,8 @@ Section: `Game:Rates`
 |`GoldDrop`|`int`|`100`|`false`|`150`|Rate in percent of the chance that a kill drops yang (100 is x1), applied to the final chance, after the level difference. It is not capped at 100: the roll is 1 to 100. `0` to `100000` or the start fails|
 |`GoldAmount`|`int`|`100`|`false`|`150`|Rate in percent of each pile of yang a kill drops, and of the amount of a yang entry (item number 1) of an item table (100 is x1; the chance of that entry does not follow `Item`, and a rate of 0 makes none). Yang that players drop, quest rewards and the shop are not changed. `0` to `100000` or the start fails. The three rates are in `GET /status`, under `rates`|
 |`PartyBonus`|`int[]`|empty (`[12,18,26,40,53,70,100]`)|`false`|`[12,18,26,40,53,70,100]`|Extra experience in percent for a kill shared by a party, for 2, 3, ... 8 members sharing it (members online, alive, on the same map and within 5000 units of the monster). Exactly seven values from 0 to 1000, or none for the default (the numbers of the public wiki's experience page), or the start fails. After 30 minutes since the party was formed 5 points more are added. The leader chooses how the pool is split: equal parts (the default) or by level. See `docs/design/party-experience.md`|
+|`PartyTakePartSeconds`|`int`|`120`|`false`|`120`|Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another member. One who has not shares no experience of a kill and does not count for the party bonus. 0 to 3600; 0 turns the rule off. See `docs/design/party-taking-part.md`|
+|`PartyBlessingMaxSeconds`|`int`|`300`|`false`|`300`|The most seconds a blessing on another member counts as taking part, however long the blessing lasts (it counts at least `PartyTakePartSeconds`). 0 to 3600|
 
 ### Sash
 
@@ -181,6 +183,14 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
 
+### Maps
+
+A realm opens its maps one by one: the client may not have them all yet, or an event opens one.
+
+|Name|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff (a player with a permission group) enters. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. Every way in is refused (portal, NPC, quest, `Teleport` of a plugin), except the server's own: a copy of a map is entered, the exit of a copy that is on a closed map goes to the start of the kingdom, and the staff's `/tphere` brings a player to where the staff is. A name that no map has stops the start. Read at start: opening a map is a restart|
+
 ### Channels
 
 Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With
@@ -218,6 +228,8 @@ Section: `Game:Dungeons`
 |`DayStart`|`string`|`06:00`|`false`|`06:00`|`HH:mm` on the clock of `TimeZone`: the day of the prizes of the dungeons changes then (a prize counts for each character and day)|
 |`TimeZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|the time zone of the system for the day of the prizes; also on the days the clock changes the day changes at `DayStart` of the wall clock|
 |`FightSeconds`|`int`|`10`|`false`|`10`|seconds after the last hit given or taken in which a character cannot leave a copy by its own will (the guard, `/leave_copy`); the dead may. `0` turns the wait off. 0 to 300|
+|`ConsentSeconds`|`int`|`20`|`false`|`20`|seconds the members of a party have to answer "Enter" when the leader opens a dungeon entrance (5 to 60). `0`: nobody is asked, the party goes in at once|
+|`RefusalWaitSeconds`|`int`|`30`|`false`|`30`|seconds a leader waits to ask again after a member refused. 0 to 600|
 
 `MaxCopies` is 0 to 500. A value out of these bounds stops the start with the name of the key.
 
@@ -298,6 +310,26 @@ At the hours of the calendar, or when a GM starts it, the monsters drop more ite
   }
 }
 ```
+
+### Arena queue
+
+Section: `Features:arena`
+
+The queue for matches of one against one and two against two (see `docs/design/arenas.md`). Off until `Enabled` is true. It is open only at the hours below, from level `MinLevel`, and with the fighters' own equipment. Commands: `/arena 1`, `/arena 2` (a party of exactly two, entered by its leader), `/arena leave`, `/arena yes`, `/arena no`. **Until the copy of the map exists in the core, a call that passes every check says that the arena is not available and the players stay in the queue.**
+
+|Key|Type|Default|Required|Examples|Notes|
+|---|---|---|---|---|---|
+|`MinLevel`|`byte`|`50`|`false`|`50`|Lowest level that may enter|
+|`UpperFrom`|`byte`|`75`|`false`|`75`|The second ranking starts here (50 to 74, 75 to 99); a pair counts by its highest level|
+|`MaxMatches`|`int`|`10`|`false`|`10`|Matches at the same time; more wait in the queue|
+|`AnswerSeconds`|`int`|`20`|`false`|`20`|Time to answer `/arena yes`, `5` to `120`|
+|`RefuseMinutes`|`int`|`2`|`false`|`2`|Wait of one who says no or does not answer, `0` to `60`|
+|`OtherRankingAfterSeconds`|`int`|`90`|`false`|`90`|After this wait an opponent of the other ranking is accepted; that match moves no points|
+|`BusySeconds`|`int`|`30`|`false`|`30`|Busy (trade, dungeon, war, dialog) for this long takes a player out of the queue|
+|`RoundSeconds`, `PairRoundSeconds`|`int`|`90`, `150`|`false`|`90`|Time of a round for one against one and for two against two|
+|`TimeZone`|`string`|`Europe/Lisbon`|`false`|`America/Sao_Paulo`|Time zone of the hours below|
+|`Windows:N:Days`|`string[]`|empty|`false`|`["Saturday", "Sunday"]`|Days of the window. Empty: every day|
+|`Windows:N:Start`, `End`|`string`|none|`false`|`"21:00"`, `"23:30"`|The window; it does not cross midnight (write two). No window given: every day 21:00 to 23:30 and Saturday and Sunday 14:00 to 19:00|
 
 ## Jobs
 

@@ -119,6 +119,123 @@ public class GameServerStartupTests
         Volatile.Read(ref ticks).Should().Be(stoppedAt, "no tick runs after StopAsync");
     }
 
+    [Fact]
+    public async Task StartAsync_ThePortOpensOnlyOnceTheTickRunsAsync()
+    {
+        // the port opened before the tick thread had entered: the first packets of a connection in that moment ran
+        // on their own thread (SimulationThread.RunAsync with no tick), not on the tick. The tick is held at its
+        // start (its first log) for up to a second, so a port that opens before it is seen
+        var ct = TestContext.Current.CancellationToken;
+        var world = Substitute.For<IWorld>();
+        world.InitAsync().Returns(Task.CompletedTask);
+        var logger = Substitute.For<ILogger<GameServer>>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
+        logger.When(x => x.Log(LogLevel.Information, Arg.Any<EventId>(), Arg.Any<Arg.AnyType>(), Arg.Any<Exception?>(),
+                Arg.Any<Func<Arg.AnyType, Exception?, string>>()))
+            .Do(_ =>
+            {
+                if (Thread.CurrentThread.Name == "Game tick") Thread.Sleep(1000);
+            });
+        var simulation = new SimulationThread();
+        var provider = new ServiceCollection()
+            .AddKeyedSingleton(HostingOptions.MODE_GAME, Substitute.For<IPacketManager>())
+            .AddSingleton(Substitute.For<ICommandManager>())
+            .AddSingleton(world)
+            .AddSingleton(new ServerClock(TimeProvider.System))
+            .AddSingleton<EventSystem>()
+            .AddSingleton(simulation)
+            .AddOptions<HostingOptions>(HostingOptions.MODE_GAME)
+            .Configure(options =>
+            {
+                options.Port = GetFreePort();
+                options.IpAddress = "127.0.0.1";
+            })
+            .Services
+            .AddPallasiteTestLogger()
+            .AddSingleton(logger)
+            .BuildServiceProvider();
+        using var server = ActivatorUtilities.CreateInstance<GameServer>(provider);
+
+        await server.StartAsync(ct);
+        try
+        {
+            await server.Listening.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            simulation.IsRunning.Should().BeTrue("the port opens once the tick runs");
+        }
+        finally
+        {
+            await server.StopAsync(ct);
+        }
+    }
+
+    [Fact]
+    public async Task StopAsync_ThePortClosesBeforeTheLastTickAsync()
+    {
+        // the accept loop stopped, but the port stayed open until the process ended: connections went on landing
+        // in its queue while the tick finished, and after. The last tick is held here until the port is tried
+        var ct = TestContext.Current.CancellationToken;
+        var port = GetFreePort();
+        var stopping = false;
+        using var held = new ManualResetEventSlim();
+        var inLastTick = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var world = Substitute.For<IWorld>();
+        world.InitAsync().Returns(Task.CompletedTask);
+        world.When(x => x.Update(Arg.Any<TickContext>())).Do(_ =>
+        {
+            if (!Volatile.Read(ref stopping)) return;
+            inLastTick.TrySetResult();
+            held.Wait(TimeSpan.FromSeconds(10));
+        });
+        var provider = new ServiceCollection()
+            .AddKeyedSingleton(HostingOptions.MODE_GAME, Substitute.For<IPacketManager>())
+            .AddSingleton(Substitute.For<ICommandManager>())
+            .AddSingleton(world)
+            .AddSingleton(new ServerClock(TimeProvider.System))
+            .AddSingleton<EventSystem>()
+            .AddOptions<HostingOptions>(HostingOptions.MODE_GAME)
+            .Configure(options =>
+            {
+                options.Port = port;
+                options.IpAddress = "127.0.0.1";
+            })
+            .Services
+            .AddPallasiteTestLogger()
+            .BuildServiceProvider();
+        using var server = ActivatorUtilities.CreateInstance<GameServer>(provider);
+        await server.StartAsync(ct);
+        await server.Listening.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        Volatile.Write(ref stopping, true);
+        await inLastTick.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        var stop = server.StopAsync(ct);
+        try
+        {
+            // the port closes in StopAsync before it waits for the tick: tried until it refuses, a second at most
+            var refused = false;
+            for (var i = 0; i < 20 && !refused; i++)
+            {
+                using var client = new TcpClient();
+                try
+                {
+                    await client.ConnectAsync(IPAddress.Loopback, port, ct);
+                    await Task.Delay(50, ct);
+                }
+                catch (SocketException)
+                {
+                    refused = true;
+                }
+            }
+
+            stop.IsCompleted.Should().BeFalse("the tick is still held");
+            refused.Should().BeTrue("the port closes before the last tick ends");
+        }
+        finally
+        {
+            held.Set();
+            await stop;
+        }
+    }
+
     [Theory]
     [InlineData(null, 10)] // the default
     [InlineData(50, 20)]

@@ -105,5 +105,67 @@ public static partial class Texts
 
         public static readonly Text BoxYang = new("market.box-yang",
             "Yang na Caixa do Mercado: {0}.", "Yang in the Market Box: {0}.");
+
+        public static readonly Text Fight = new("market.fight",
+            "Não podes usar o mercado logo depois de um combate. Espera uns segundos.",
+            "You cannot use the market right after a fight. Wait a few seconds.");
+
+        public static readonly Text Duel = new("market.duel",
+            "Não podes usar o mercado durante um duelo.", "You cannot use the market during a duel.");
+
+        public static readonly Text ReviewUsage = new("market.review-usage",
+            "Uso: /market_review <conta> [dias 1-30] ou /market_review <conta> hold|release \"motivo\"",
+            "Usage: /market_review <account> [days 1-30] or /market_review <account> hold|release \"reason\"");
+
+        public static readonly Text ReviewReason = new("market.review-reason",
+            "O motivo é obrigatório, com 255 letras no máximo: /market_review <conta> hold|release \"motivo\"", "A reason is required, 255 characters at most: /market_review <account> hold|release \"reason\"");
+
+        public static readonly Text Later = new("market.later",
+            "Não é possível agora. Tenta daqui a pouco.", "Not possible now. Try again in a moment.");
+
+        public static readonly Text WarnListing = new("market.warn-listing",
+            "[Mercado] Anúncio muito abaixo do normal: item {0}, {1} cada, normal {2}, anúncio {3}, conta {4}.",
+            "[Market] Listing far below the usual: item {0}, {1} each, usual {2}, listing {3}, account {4}.");
+
+        public static readonly Text WarnPrice = new("market.warn-price",
+            "[Mercado] Preço fora do normal: item {0}, {1} cada, normal {2}, anúncio {3}, contas {4} e {5}.",
+            "[Market] Price far from the usual: item {0}, {1} each, usual {2}, listing {3}, accounts {4} and {5}.");
+
+        public static readonly Text WarnPair = new("market.warn-pair",
+            "[Mercado] As mesmas duas contas negociaram {0} vezes hoje: {1} e {2}.",
+            "[Market] The same two accounts traded {0} times today: {1} and {2}.");
+
+        public static readonly Text ReviewBalance = new("market.review-balance",
+            "Saldo do mercado: {0} yang, retido pela equipa: {1}.", "Market balance: {0} yang, held by the staff: {1}.");
+
+        public static readonly Text ReviewHold = new("market.review-hold",
+            "Retido por {0} desde {1:u}: {2}", "Held by {0} since {1:u}: {2}");
+
+        public static readonly Text ReviewPair = new("market.review-pair",
+            "{0} vendas com a conta {1} ({2} yang).", "{0} sales with account {1} ({2} yang).");
+
+        public static readonly Text ReviewNoBalance = new("market.review-no-balance",
+            "Esta conta não tem saldo no mercado.", "This account has no market balance.");
+
+        public static readonly Text Slow = new("market.slow",
+            "Espera um pouco antes de comprar outra vez.", "Wait a moment before buying again.");
+
+        public static readonly Text Cooling = new("market.cooling",
+            "Tiveste demasiados pedidos sem compra. Tenta outra vez daqui a 10 minutos.",
+            "Too many requests without a purchase. Try again in 10 minutes.");
+
+        public static readonly Text MoneyDay = new("market.money-day",
+            "Chegaste ao limite de yang do mercado por hoje. Recomeça às 06:00.",
+            "You reached today's yang limit for the market. It starts again at 06:00.");
+
+        public static readonly Text Arrived = new("market.arrived",
+            "Tens {0} coisa(s) e {1} yang à espera na Caixa do Mercado. Usa /market_box.",
+            "You have {0} thing(s) and {1} yang waiting in the Market Box. Use /market_box.");
+
+        public static readonly Text Own = new("market.own",
+            "Não podes comprar o que é teu.", "You cannot buy what is yours.");
+
+        public static readonly Text Changed = new("market.changed",
+            "O preço mudou. Procura outra vez.", "The price changed. Search again.");
     }
 }

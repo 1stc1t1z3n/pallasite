@@ -1,3 +1,4 @@
+using Pallasite.API.Packets.Market;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Finder;
 using Pallasite.Auth.Packets;
 using Pallasite.Core.Packets;
 using Pallasite.Networking;
@@ -189,7 +191,9 @@ public sealed class HeadlessClient : IAsyncDisposable
         await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOGIN, _timeout, cancellationToken);
         await _game.SendAsync(new TokenLogin { Username = Username, Key = token, Xteakeys = xteaKey },
             cancellationToken);
-        AccountEmpire = (await _game.WaitForAsync<Empire>(null, _timeout, cancellationToken)).EmpireId;
+        var answer = await _game.WaitForAsync<object>(p => p is Empire or GameLoginFailed, _timeout, cancellationToken);
+        if (answer is GameLoginFailed refused) throw new InvalidOperationException($"The game refused {Username}: {refused.Status}");
+        AccountEmpire = ((Empire)answer).EmpireId;
         Characters = await _game.WaitForAsync<Characters>(null, _timeout, cancellationToken);
     }
 
@@ -263,6 +267,16 @@ public sealed class HeadlessClient : IAsyncDisposable
         await _game.SendAsync(new SelectCharacter { Slot = _slot }, cancellationToken);
         await _game.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOADING, _timeout, cancellationToken);
         await EnterGameAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Shows the server that this client knows the packets of the headers 0xE0 to 0xEF, as the first one of them does: a request of the party finder
+    /// ("my party"); whether the finder is on or off. Needed to be sent what an original client is not (S2-36, the <c>AttackBroadcast</c>).
+    /// </summary>
+    public async Task AnnounceNewerClientAsync(CancellationToken cancellationToken = default)
+    {
+        await Game.SendAsync(new PartyFinderGet { Request = 1, Kind = FinderGetKind.MyParty }, cancellationToken);
+        await SyncAsync(cancellationToken); // the server read it before the sync's chat line
     }
 
     /// <summary>Sends <see cref="EnterGame"/> and waits until the server is in the game phase</summary>
@@ -343,6 +357,52 @@ public sealed class HeadlessClient : IAsyncDisposable
         await Game.SendAsync(packet, cancellationToken);
     }
 
+    private int _marketRequest;
+
+    private uint NextMarketRequest() => (uint)Interlocked.Increment(ref _marketRequest);
+
+    /// <summary>The market's counts and limits (<c>MarketOpen</c>): the status the server answers with</summary>
+    public async Task<MarketStatus> MarketOpenAsync(CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketOpen { Request = request }, cancellationToken);
+        return await WaitForAsync<MarketStatus>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>One act of the market (sell, withdraw, buy, collect): the one reply of the server for it</summary>
+    public async Task<MarketReply> MarketActAsync(MarketAct act, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(act);
+        act.Request = NextMarketRequest();
+        await SendAsync(act, cancellationToken);
+        return await WaitForAsync<MarketReply>(m => m.Request == act.Request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>A search: the page the server answers with (the reply that follows it stays in the queue)</summary>
+    public async Task<MarketPage> MarketSearchAsync(MarketSearch search, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+        search.Request = NextMarketRequest();
+        await SendAsync(search, cancellationToken);
+        return await WaitForAsync<MarketPage>(m => m.Request == search.Request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>The quote of a listing: what the buyer pays and what the server knows about it</summary>
+    public async Task<MarketQuoteResult> MarketQuoteAsync(uint number, CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketQuote { Request = request, Number = number }, cancellationToken);
+        return await WaitForAsync<MarketQuoteResult>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>The own lists: kind 0 what the account sells, 1 what waits in the box</summary>
+    public async Task<MarketPage> MarketOwnAsync(byte kind, CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketOwn { Request = request, Kind = kind }, cancellationToken);
+        return await WaitForAsync<MarketPage>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
     /// <inheritdoc cref="PacketConnection.SendRawAsync"/>
     internal Task SendRawAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default) =>
         Game.SendRawAsync(bytes, cancellationToken);
@@ -361,6 +421,21 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// <summary>Reader for the packets the auth (<see cref="MODE_AUTH"/>) or game server sends</summary>
     internal static IPacketReader GetPacketReader(string mode) =>
         PacketServices.GetRequiredKeyedService<IPacketReader>(mode);
+
+    /// <summary>
+    /// What the client does to colour a channel in its list: connects to the game port, asks the state (<c>StateCheck</c>, which needs no login) and
+    /// returns what the server answers for each port it names
+    /// </summary>
+    public static async Task<IReadOnlyList<ServerStatus>> CheckStatusAsync(IPEndPoint game, TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        await using var client = new HeadlessClient("status", timeout ?? DefaultTimeout);
+        await using var connection = await client.ConnectAsync("game", game, MODE_GAME, cancellationToken);
+        await connection.WaitForAsync<GcPhase>(p => p.Phase == EPhase.LOGIN, client._timeout, cancellationToken);
+        await connection.SendAsync(new StateCheckPacket(), cancellationToken);
+        return (await connection.WaitForAsync<ServerStatusPacket>(null, client._timeout, cancellationToken)).Statuses;
+    }
 
     private async Task<PacketConnection> ConnectAsync(string name, IPEndPoint endpoint, string mode,
         CancellationToken cancellationToken)

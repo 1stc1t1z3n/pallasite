@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -67,6 +68,10 @@ public class MarketListing
 
     public Guid SellerAccountId { get; set; }
     public uint SellerPlayerId { get; set; }
+    /// <summary>The kingdom of the seller when the copy of the search was read (not stored; null when the player is gone)</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public Pallasite.API.Game.Types.EEmpire? SellerEmpire { get; set; }
+
     public string SellerName { get; set; } = "";
 
     /// <summary>Until this moment (UTC) only the seller sees it</summary>
@@ -83,6 +88,9 @@ public class MarketListing
 
     /// <summary>The account of whoever holds it: the open holds are counted per account, not per character</summary>
     public Guid? HolderAccountId { get; set; }
+
+    /// <summary>A row in the box that the owner was already told about at a login (once)</summary>
+    public bool Announced { get; set; }
 
     /// <summary>In the box: whose it is to collect</summary>
     public Guid? OwnerAccountId { get; set; }
@@ -138,6 +146,16 @@ public class MarketBalance
     public Guid AccountId { get; set; }
     public long Yang { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>Held by the staff for a review: nothing can be taken from it, and the account cannot be erased, until the staff lets it go</summary>
+    public bool Frozen { get; set; }
+
+    /// <summary>Who put the hold (the account of the staff member: a number, no name), when and why; empty when it is not held</summary>
+    public Guid? HeldBy { get; set; }
+
+    public DateTime? HeldAt { get; set; }
+
+    [StringLength(255)] public string? HeldReason { get; set; }
 
     internal static void Configure(EntityTypeBuilder<MarketBalance> builder, DatabaseFacade database)
     {

@@ -13,4 +13,7 @@ public class Token
 
     /// <summary>The login closed the session that was in the game: the game tells the player once it entered</summary>
     public bool ReplacedSession { get; set; }
+
+    /// <summary>The key was issued by a core that hands the player over to another: it does not wait at the door of a full channel</summary>
+    public bool Warp { get; set; }
 }

@@ -43,7 +43,14 @@ public class PacketLimitOptions
         ["0x05"] = 10, // DeleteCharacter
         ["0x06"] = 10, // SelectCharacter
         ["0x0A"] = 10, // EnterGame
+        ["0xE0"] = 5, // MarketAct: it reads the database
+        ["0xE1"] = 5, // MarketQuote
+        ["0xE2"] = 3, // MarketSearch
+        ["0xE3"] = 3, // MarketOwn
+        ["0xE4"] = 2, // MarketOpen
         ["0x50"] = 10, // Guild
+        ["0xE8"] = 5, // PartyFinderGet
+        ["0xE9"] = 3, // PartyFinderAct
         ["0x6D"] = 10, // TokenLogin
         ["0x6F"] = 10, // LoginRequest
     };

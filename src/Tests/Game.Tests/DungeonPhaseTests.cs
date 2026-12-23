@@ -1,4 +1,4 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Pallasite;
@@ -60,7 +60,7 @@ public sealed class DungeonPhaseTests : IDisposable
         {
             Id = _nextId++, Name = $"F{_nextId}", PlayerClass = EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000
         };
-        var connection = new FakeConnection(_tick.Get<IServerBase>());
+        var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
 #pragma warning disable CA2000 // the world owns it
         var player = ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
 #pragma warning restore CA2000
@@ -241,14 +241,16 @@ public sealed class DungeonPhaseTests : IDisposable
             run.DeathsOf(player.Player.Id).Should().Be(death);
             if (death < 3)
             {
-                run.MayRestartHere(player, out var at).Should().BeTrue();
-                at.Should().Be(Corner(copy, 500, 500));
+                player.Restart.HereAllowed.Should().BeTrue();
+                player.Restart.Here.Should().Be(Corner(copy, 500, 500));
+                _tick.Tick(11_000); // the wait of the restart
                 player.Respawn(false);
                 player.Dead.Should().BeFalse();
             }
         }
 
-        run.MayRestartHere(player, out _).Should().BeFalse("out of deaths");
+        player.Restart.HereAllowed.Should().BeFalse("out of deaths");
+        _tick.Tick(11_000);
         player.Respawn(false);
         player.Dead.Should().BeTrue("he lies there");
         player.LeaveCopy().Should().BeTrue("and can still leave");
@@ -264,7 +266,7 @@ public sealed class DungeonPhaseTests : IDisposable
         var player = Player(copy);
         for (var i = 0; i < 10; i++) run.PlayerDied(player);
 
-        run.MayRestartHere(player, out _).Should().BeTrue();
+        _tick.World.PlaceOf(player.Player.Id)!.Restart!.Value.HereAllowed.Should().BeTrue();
     }
 
     [Fact]
@@ -279,16 +281,17 @@ public sealed class DungeonPhaseTests : IDisposable
         copy.Rules = run;
 
         player.ScaleAndCapExperience(1000, monster).Should().Be(plain * 3);
-        run.ExperiencePercent.Should().Be(300);
+        run.ExperiencePercentOf(copy.SpawnMonster(42, 500, 500)!).Should().Be(300);
     }
 
     [Fact]
     public void AMonsterOfNoDrops_LeavesNothing_AndOneOfAnotherVnumDoes()
     {
-        var (run, _) = Make(File("\"timeLimitSeconds\": 600, \"noDrops\": [42]"));
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 600, \"noDrops\": [42]"));
+        var (a, b) = (copy.SpawnMonster(42, 500, 500)!, copy.SpawnMonster(43, 500, 500)!);
 
-        run.NoDrops(42).Should().BeTrue();
-        run.NoDrops(43).Should().BeFalse();
+        run.NoDrops(a).Should().BeTrue();
+        run.NoDrops(b).Should().BeFalse();
     }
 
     [Fact]
@@ -333,6 +336,314 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void AStepWithNothingToDo_AllocatesNothing_WithABossAndWavesOnTheField()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ],
+                          "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 600, "maxAlive": 1 }, "until": { "kills": [1000, 1000] } },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 } } ]
+            """));
+        Player(copy);
+        Step(run);
+        for (var i = 0; i < 50; i++) Step(run); // warm: the jitter and the first calls allocate
+        long allocated = 0;
+
+        for (var i = 0; i < 100; i++)
+        {
+            _tick.Tick(100, ctx =>
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                run.Step(ctx);
+                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+        }
+
+        allocated.Should().Be(0, "the step of a copy where nothing happens costs no garbage");
+    }
+
+    [Fact]
+    public void TheMonstersOfWaves_CarryNothing_UnlessTheFileSaysSo()
+    {
+        foreach (var drops in new[] { false, true })
+        {
+            var (run, copy) = Make(File($$"""
+                "timeLimitSeconds": 600,
+                "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
+                              "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60, "drops": {{(drops ? "true" : "false")}} }, "until": { "kills": [1000, 1000] } } ]
+                """));
+            Player(copy);
+            Step(run);
+            var first = run.AliveMonsters.Single();
+            Step(run, 5_500);
+            var wave = run.AliveMonsters.Single(m => m != first);
+
+            run.NoDrops(first).Should().BeFalse("what the phase put is as every monster");
+            run.NoDrops(wave).Should().Be(!drops);
+        }
+    }
+
+    [Fact]
+    public void TheMonstersOfWaves_GiveAQuarterOfTheExperience_UnlessTheFileSays()
+    {
+        foreach (var (extra, expected) in new[] { ("", 25), (", \"experiencePercent\": 60", 60) })
+        {
+            var (run, copy) = Make(File($$"""
+                "timeLimitSeconds": 600, "experiencePercent": 200,
+                "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
+                              "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60{{extra}} }, "until": { "kills": [1000, 1000] } } ]
+                """));
+            Player(copy);
+            Step(run);
+            var first = run.AliveMonsters.Single();
+            Step(run, 5_500);
+            var wave = run.AliveMonsters.Single(m => m != first);
+
+            run.ExperiencePercentOf(first).Should().Be(200, "what the phase put gives the percent of the dungeon");
+            run.ExperiencePercentOf(wave).Should().Be(expected);
+        }
+    }
+
+    /// <summary>
+    /// A real death: Die runs (and takes the monster out of the run) before the experience is given, which asks the run again. What the
+    /// player gains, with the level table of the server loaded (the test world has none, and then nothing is ever gained)
+    /// </summary>
+    private async Task<long> KillByDamageAsync(PlayerEntity player, MonsterEntity monster)
+    {
+        await ((ILoadable)_tick.Get<IExperienceManager>()).LoadAsync();
+        var before = player.GetPoint(EPoint.EXPERIENCE);
+        monster.Damage(player, EDamageType.NORMAL, 1_000_000);
+        monster.Dead.Should().BeTrue();
+        return player.GetPoint(EPoint.EXPERIENCE) - before;
+    }
+
+    [Fact]
+    public async Task WhatAWaveGives_AQuarterOfTheSameMonsterInAPhaseWithNoWaves_IsDecidedAtTheDeathAsync()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
+                          "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60 }, "until": { "kills": [1000, 1000] } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var plain = run.AliveMonsters.Single();
+        Step(run, 5_500);
+        var wave = run.AliveMonsters.Single(m => m != plain);
+        _tick.Tick(); // the map takes them in: a monster has its map from then
+
+        var whole = await KillByDamageAsync(player, plain);
+        var fromAWave = await KillByDamageAsync(player, wave);
+
+        whole.Should().BeGreaterThan(0, "the table is loaded: the kill gives experience");
+        fromAWave.Should().Be(whole / 4);
+        wave.NoLoot.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task WhatABossCalls_GivesAQuarter_AtTheDeath_AndCarriesNothingAsync()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 50, "monster": 42, "count": 1 } ] } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var boss = run.AliveMonsters.Single();
+        _tick.Tick();
+        boss.Health = boss.Proto.Hp * 40 / 100;
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        Step(run);
+        var called = run.AliveMonsters.Single(m => m != boss);
+        _tick.Tick();
+        var whole = await KillByDamageAsync(player, copy.SpawnMonster(42, 500, 500)!); // one of the same kind that the run did not put
+
+        var fromACall = await KillByDamageAsync(player, called);
+
+        whole.Should().BeGreaterThan(0);
+        fromACall.Should().Be(whole / 4);
+        called.NoLoot.Should().BeTrue();
+    }
+
+    [Fact]
+    public void APhaseThatCouldNeverEnd_StopsTheStart()
+    {
+        void Check(string phase)
+        {
+            var manager = _tick.Get<DungeonManager>();
+            manager.Set([DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"phases\": [ {phase} ]"))]);
+            manager.Validate(_tick.World);
+        }
+
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "waves": { "spawn": [ {{Spawn(5)}} ], "everySeconds": 5, "maxAlive": 4 }, "until": { "kills": [10, 10] } }"""))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("no wave would ever come");
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "waves": { "spawn": [ {{Spawn(5)}} ], "everySeconds": 5, "maxAlive": 5 }, "until": { "kills": [10, 10] } }"""))).Should().NotThrow();
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "until": { "kills": [2, 4] } }"""))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("could never end");
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "until": { "kills": [2, 3] } }"""))).Should().NotThrow();
+    }
+
+    [Fact]
+    public void AFloorChange_DoesNotMoveWhoHasAWarpPending()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var (x, y) = (player.PositionX, player.PositionY);
+        typeof(PlayerEntity).GetProperty("WarpTo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetSetMethod(true)!.Invoke(player, [((int X, int Y)?)(1, 1)]); // a warp on its way
+        Kill(run, 1);
+
+        Step(run);
+        Step(run);
+
+        (player.PositionX, player.PositionY).Should().Be((x, y), "it is leaving: the new floor does not take it");
+    }
+
+    [Fact]
+    public void AThresholdThatCallsAGroup_CallsItCountTimes()
+    {
+        var (run, _) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 50, "group": 7, "count": 2 } ] } ]
+            """));
+        var player = Player(run.Copy);
+        Step(run);
+        var boss = run.AliveMonsters.Single();
+        _tick.Tick();
+        boss.Health = boss.Proto.Hp * 40 / 100;
+        boss.Damage(player, EDamageType.NORMAL, 1);
+
+        Step(run);
+
+        run.Alive.Should().Be(1 + 2 * 4, "two times a leader and three members");
+    }
+
+    [Fact]
+    public void AThreshold_AtItsEdge_CallsBelowAndNotAt()
+    {
+        // belowPercent 50: the life in whole percent, rounded down, under 50: 49 calls, 50 does not
+        var (run, _, boss, player) = Boss();
+        boss.Health = boss.Proto.Hp;
+        boss.Damage(player, EDamageType.NORMAL, (int)boss.Proto.Hp * 50 / 100);
+        boss.HealthPercentage.Should().Be(50);
+        Step(run);
+        run.Alive.Should().Be(1 + 1, "50 % is not below 50: only the 75 called");
+
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        boss.HealthPercentage.Should().Be(49);
+        Step(run);
+        run.Alive.Should().Be(1 + 1 + 2, "49 % is below 50");
+    }
+
+    [Fact]
+    public void WhatABossCalls_TogetherWithThePhase_IsInsideTheLimit_AndItNeverCallsItsOwnKind()
+    {
+        var own = () => DungeonFile.Parse("cave.json", File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 1, "y": 1 }, "spawn": [ { "monster": 42, "x": 1, "y": 1 } ], "until": { "killed": 42 }, "thresholds": [ { "belowPercent": 50, "monster": 42 } ] } ]
+            """));
+        own.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("own kind");
+
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 }, { "monster": 42, "x": 500, "y": 500, "count": 30 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 75, "monster": 42, "count": 15 }, { "belowPercent": 50, "monster": 42, "count": 15 } ] } ]
+            """))]);
+        ((Action)(() => manager.Validate(_tick.World))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("61");
+        manager.Set([DungeonFile.Parse("cave.json", File("""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 }, { "monster": 42, "x": 500, "y": 500, "count": 30 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 75, "monster": 42, "count": 14 }, { "belowPercent": 50, "monster": 42, "count": 15 } ] } ]
+            """))]);
+        ((Action)(() => manager.Validate(_tick.World))).Should().NotThrow("1 + 30 + 29 = 60");
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task WhoLeftDead_WithNoDeathsLeft_GoesToTheExit_AndWithSomeStaysAtTheEntryAsync(int deaths, bool keepsThePlace)
+    {
+        var (run, copy) = Make(File($"\"timeLimitSeconds\": 600, \"deaths\": {deaths}"));
+        var player = Player(copy);
+        _tick.World.PlaceOf(player.Player.Id).Should().NotBeNull();
+        run.MayComeBack(player).Should().BeTrue("no death yet");
+
+        player.Die(); // what the logout leaves: the place knows, in memory, since a dead player is saved alive
+        await _tick.World.PutAtTheEntryAsync(player);
+
+        (_tick.World.PlaceOf(player.Player.Id) is not null).Should().Be(keepsThePlace);
+    }
+
+    [Fact]
+    public async Task WhoLeftStanding_KeepsThePlace_EvenWithNoDeathsLeftAsync()
+    {
+        var (run, copy) = Make(File("\"timeLimitSeconds\": 600, \"deaths\": 1"));
+        var player = Player(copy);
+        run.PlayerDied(player); // the death was counted, but this player stands: the place has no death in it
+
+        await _tick.World.PutAtTheEntryAsync(player);
+
+        _tick.World.PlaceOf(player.Player.Id).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void ANewFloor_RightAfterADeath_StandsThePlayerUp_WhateverTheWaitOfTheRestart()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600, "deaths": 3,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        player.Die();
+        Kill(run, 1);
+
+        Step(run);
+        Step(run);
+
+        player.Dead.Should().BeFalse("the server stood it up: no wait, no rule of the restart");
+    }
+
+    [Fact]
+    public void AFloorChange_ShowsThePlayerAgain_AndClosesWhatHadOpen()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        Kill(run, 1);
+        var sent = ((FakeConnection)player.Connection).Packets!.Count;
+
+        Step(run);
+        Step(run);
+
+        ((FakeConnection)player.Connection).Packets!.Skip(sent).OfType<Pallasite.API.Packets.RemoveCharacter>().Should().NotBeEmpty("the client is shown the new place");
+    }
+
+    [Fact]
+    public void AStepToRestartInACopyWithNoRules_DoesNotMoveToTheCorner()
+    {
+        var (_, copy) = Make(File("\"timeLimitSeconds\": 600"));
+        var player = Player(copy);
+        copy.Rules = null;
+        var (x, y) = (player.PositionX, player.PositionY);
+        player.Die();
+
+        player.Respawn(false);
+
+        (player.PositionX, player.PositionY).Should().Be((x, y));
+    }
+
+    [Fact]
     public void WavesWait_WhileTheFieldIsFull_AndComeWhenThereIsRoom()
     {
         var (run, copy) = Make(File($$"""
@@ -365,7 +676,7 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private const string BossFile = """
         "timeLimitSeconds": 600,
-        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": 500, "y": 500 } ], "until": { "killed": 42 },
+        "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
                       "thresholds": [ { "belowPercent": 75, "monster": 42 }, { "belowPercent": 50, "monster": 42, "count": 2 }, { "belowPercent": 25, "monster": 42 } ] } ]
         """;
 

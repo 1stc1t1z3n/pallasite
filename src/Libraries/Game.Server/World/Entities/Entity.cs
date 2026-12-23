@@ -295,6 +295,7 @@ public abstract partial class Entity : IEntity
     {
         LastAttacker = attacker;
         LastHitAt = attacker.HitClock;
+        attacker.NoteHitDealt();
         KnockbackPending = true;
     }
 
@@ -736,6 +737,9 @@ public abstract partial class Entity : IEntity
 
         (attacker as PlayerEntity)?.NoteFight();
         (this as PlayerEntity)?.NoteFight();
+        // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
+        if (attacker is PlayerEntity hitter && this is MonsterEntity) hitter.TookPart();
+        else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one

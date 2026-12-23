@@ -41,7 +41,7 @@ public sealed class DungeonRunTests
     {
         Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File },
         MobDrops = Drops,
-        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds) = (0, 2),
+        GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Restart.HereSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 2, 0, 0, 0, 0), // nobody is asked, no wait to restart, no wait after the control kill: the rules under test are the phases' and the deaths'
     };
 
     private static async Task<T> OnTheTickAsync<T>(TestServer server, Func<T> read)
@@ -102,6 +102,12 @@ public sealed class DungeonRunTests
         (await OnTheTickAsync(server, () => (pb.PositionX, pb.PositionY))).Should().Be(floor);
         server.Player("Fase1").Should().BeSameAs(pa);
         a.PacketLog.Skip(before).Select(e => e.Packet).OfType<Warp>().Should().BeEmpty("a floor is not a reconnection");
+        a.PacketLog.Skip(before).Select(e => e.Packet).OfType<SpawnCharacter>().Should().Contain(s => s.Vid == pa.Vid, "the client is shown again where it stands");
+
+        // the first step after the floor change is taken from the new place: the server does not pull the player back
+        await a.MoveToAsync(floor.X + 200, floor.Y, ct);
+        await a.SyncAsync(ct);
+        (await OnTheTickAsync(server, () => pa.PositionX)).Should().Be(floor.X + 200);
 
         // two deaths: the first restarts here, at the start of the floor; the second is the last
         await server.OnTheTickAsync(() => pb.Die());
@@ -114,14 +120,25 @@ public sealed class DungeonRunTests
         await b.SyncAsync(ct);
         (await OnTheTickAsync(server, () => pb.Dead)).Should().BeTrue("no deaths left: he lies there");
 
+        // who was saved dead with no deaths left does not come back to the copy: the next login is at the exit, alive
+        await b.DisposeAsync();
+        await server.WaitForTheSessionToEndAsync("fase2", ct);
+        var (b2, _) = await server.EnterGameAsync("fase2", "Fase2", ct);
+        await using var _b2 = b2;
+        var again = (PlayerEntity)server.Player("Fase2");
+        again.CopyPlace.Should().BeNull("the place ended");
+        again.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "he is not in the copy");
+        again.Dead.Should().BeFalse();
+        (again.PositionX, again.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), "at the exit");
+
         // the last kill: the win, and a little later everybody is sent to the exit
         await server.OnTheTickAsync(() =>
         {
             foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
         });
         await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), "the win", ct);
-        await Task.WhenAll(server.FollowWarpAsync("fase1", a, "Fase1", ct), server.FollowWarpAsync("fase2", b, "Fase2", ct));
-        foreach (var name in new[] { "Fase1", "Fase2" })
+        await server.FollowWarpAsync("fase1", a, "Fase1", ct);
+        foreach (var name in new[] { "Fase1" })
         {
             var p = (PlayerEntity)server.Player(name);
             p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);

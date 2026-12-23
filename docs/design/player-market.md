@@ -152,6 +152,40 @@ near it. We will look at the real distribution after the first weeks and move it
 writes a line to the staff log, with an alert for the game masters, when a listing is far from it (a factor of 20 or more
 either way, with at least 10 sales behind the usual price). It takes no action by itself: a human looks.
 
+**Sellers under a sanction and balances under review (ME4).** A listing whose seller has a ban or a suspension in force is not for sale:
+a buyer is told the item is gone, and the hold is let go; the listing is still the seller's, and it ends or is withdrawn as usual
+once the sanction ends. A game master can hold the balance of one account with `/market_review <account> hold` (and `release`): while
+it is held nothing can be taken from it and the account cannot be erased (the erasure answers "staff" and changes nothing). The
+command has a permission, so the command log of the staff has a line for it with who ran it and on whom; `/market_review <account>`
+without a word shows the balance and the five accounts that traded most with this one since 06:00 (count and yang), read from
+`MarketSales`: that is the reading of pairs for the staff. Collecting is paced too: one collection every 2 s per player, because each
+one waits for the write queue.
+
+**Decisions of the review of ME4.**
+- The listing floor is what the NPC shop pays for the item (`Shop.SellPrice`) or `MinPrice`, the higher: the NPC's price and nothing more, not a protection
+  against passing value. A listing far below the usual price (10 sales) warns the staff at the listing; it is not held or refused. Trades are free anyway.
+- The hold of a balance also stops the box and withdrawing (they wait, nothing is lost); the player reads the text of a closed market; it keeps who, when and why
+  (`HeldBy`, `HeldAt`, `HeldReason` on `MarketBalance`, in `AddMarketLimits`); `release` shows them and the log says who let it go.
+- The sanctions call may fail: the hold is let go and the buyer is told to try later. The warnings go to the staff who may use `/market_review`, on the tick.
+- Looking at the box and the sales is not paced; acting is.
+- The warnings carry the account ids, at most one for the same pair and kind in an hour, and go to the staff who are playing as well as to the log.
+  We do not hold sales for review.
+- A seller under a sanction gets the answer of a plain lost race ("gone") and his listings are hidden from the search (ME5).
+- `ISanctionService` is taken from the scope of the purchase (it is scoped in `Single`, and a typed client in the game's own host); the market
+  does not start with it on when the service cannot be had.
+- Every attempt (listing, withdrawing, buying, collecting) is paced in memory before any database call: `AttemptWaitMilliseconds`.
+- The open holds count in the yang of the day (a hold to withdraw counts too: the safe side).
+- `/market_review <account> [days]` (7 by default, 30 at most, ten accounts, both ways); `hold` and `release` need a reason that stays in the command log; a hold
+  makes the balance row when there is none and stops listing and buying as well as taking.
+- Known and left: a ring of many accounts multiplies the limits (they bound an account); the day is fixed at 06:00; `ItemMovements` is kept
+  longer than `MarketSales`. See `docs/docs/Guides/market-before-turning-on.md`.
+
+**Where the refusals are (ME4).** The question "may this player use the market now" is `MarketService.WhyNot`. The actions that move yang
+elsewhere are refused while a yang unit of the market is in flight (one round trip): `Shop.BuyAsync`, `Shop.SellAsync`,
+`ItemRefinement.Check`, the sash combine, `GuildFounding.CheckAsync`, `PlayerEntity.DropGoldAsync`, `GrantAsync`, `OpenBoxAsync` and
+`CanKeepTrade` (trades and private shops). A conflict on the market hold keeps the session (`StorageConflictException.Market`); a conflict
+on a row of the player's own bag or storage ends it.
+
 The confirmation after 20 seconds for a price of 1,000,000 or more is only a guard against a wrong click, nothing more.
 
 **Open holds in the limits.** A hold that is open counts as a purchase in the daily limits and in the yang moved per day until
@@ -460,3 +494,22 @@ Bots and a fake clock, except where the database itself is tested. Two processes
 26. A listing that was sold is still in an old result: the request gets the text, and nothing moves.
 27. 10,000 listings and 50 bots that search for 5 minutes: the tick p99 rises less than 5 %.
 28. Byte tests of every packet that changes use.
+
+## Decisions of the private reading of ME5
+
+- **Kingdoms:** one market for all kingdoms (one channel, few players at the start; the owner may change it). The seller's name is shown only to
+  the seller's own kingdom; the others read the name of the kingdom (`Shinsoo`, `Chunjo`, `Jinno`). The own lists show the own name. The kingdom
+  is read with the copy of the search, not stored in the listing.
+- **A banned seller cannot be told apart.** Search, quote and buy use the same answers of the sanctions service, kept 45 seconds (the buy asks
+  again, it moves money). The quote of such a listing says "not on sale"; the buy says what a lost race says (`TooLate`).
+- **What a refusal costs:** the status (about six reads) follows a success only. Open, quote and own lists share one pace in memory (a third of
+  `AttemptWaitMilliseconds`). The headers 0xE0 to 0xE4 have limits in `PacketLimitOptions` (5, 5, 3, 3, 2 a second).
+- **The search runs on the tick:** the copy keeps the folded names, the kind, the level, the jobs, the unit price and the usual price of each item;
+  it holds at most 20,000 listings (the oldest numbers); the sellers' sanctions are kept 45 seconds.
+- **Search limits** have a floor in memory per account (the wait and the minute), always; the shared cache adds the hour and the other processes.
+- **The reply code** of a request is kept in a box of its own for the request (`AsyncLocal`), so a second packet cannot change the first one's answer.
+- **A shipped configuration never has the market on** (a test).
+- **Counted as not valid:** number 0, an unknown kind of act, and a subtype without a type. A number above the ones in use is only a listing that is not there.
+- **The copy** is rebuilt at most once in 10 seconds, in the background; the older copy is served meanwhile and only the first load is waited for. The usual prices of the copy come from one query (the last 30 days). A seller reads his own new listing at once: his lists come from the database, not from the copy.
+- **A place for a search** is taken before the account's search count, so a busy server never costs a search. The sanctions are asked by one search at each expiry; the others wait for that answer.
+- **A quote** does the same work for a banned seller as for any other.

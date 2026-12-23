@@ -27,6 +27,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
         if ((Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce || (Waves?.Spawn ?? []).Sum(s => s.Count) > DungeonFile.MaxMonstersAtOnce)
             return $"more than {DungeonFile.MaxMonstersAtOnce} monsters in one step";
         if (Spawn is not { Count: > 0 } && Waves is null) return "it puts nothing: spawn or waves";
+        if (Waves is { ExperiencePercent: < 0 or > 1000 }) return "waves.experiencePercent is 0 to 1000";
         if (Waves is { } w && (w.Spawn is not { Count: > 0 } || w.EverySeconds is < 5 or > 600 || w.MaxAlive is < 1 or > DungeonFile.MaxMonstersAtOnce))
             return "waves need a spawn, everySeconds 5 to 600 and maxAlive 1 to 60";
         var kind = Until.Kind;
@@ -44,6 +45,7 @@ internal sealed record DungeonPhase(DungeonPoint At, IReadOnlyList<PhaseSpawn>? 
             {
                 if (t is null || t.BelowPercent is < 1 or > 99 || (t.Group == 0) == (t.Monster == 0) || t.Count is < 1 or > DungeonFile.MaxMonstersAtOnce)
                     return "a threshold needs belowPercent 1 to 99, a monster or a group (one of them) and a count of 1 to 60";
+                if (t.Monster != 0 && t.Monster == Until.Vnum) return "a threshold cannot call the boss's own kind";
             }
         }
 
@@ -59,7 +61,12 @@ internal sealed record DungeonPoint(int X, int Y);
 /// <summary>A monster (<c>monster</c>) or a group of group.txt (<c>group</c>: its leader and members), <c>count</c> times, near (x, y)</summary>
 internal sealed record PhaseSpawn(uint Monster, int X, int Y, int Count = 1, uint Group = 0);
 
-internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive);
+/// <summary>More monsters every <c>everySeconds</c>; <c>drops</c> true lets them leave what they carry (not by default: a wave that never ends is a farm)</summary>
+internal sealed record PhaseWaves(IReadOnlyList<PhaseSpawn>? Spawn, int EverySeconds, int MaxAlive, bool Drops = false, int ExperiencePercent = PhaseWaves.DefaultExperiencePercent)
+{
+    /// <summary>What a monster of a wave or of a call gives, in percent of its experience, by default: a wave that never ends is not the way to level</summary>
+    public const int DefaultExperiencePercent = 25;
+}
 
 internal sealed record PhaseEnd(JsonElement? Killed = null, int[]? Kills = null)
 {

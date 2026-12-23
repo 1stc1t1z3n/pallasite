@@ -23,11 +23,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private readonly HashSet<(MonsterEntity, int)> _called = [];
     private readonly List<(MonsterEntity, PhaseThreshold)> _calls = [];
     private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
+    private readonly Dictionary<uint, int> _byVnum = new(); // the monsters alive of each vnum: a phase that ends with a boss asks it every tick
+    private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
+    private int _waveSize; // what a wave puts, groups counted: worked out when the phase begins
     private ServerTimestamp _since = start;
     private ServerTimestamp _lastWave = start;
     private int _kills;
     private int _target;
-    private bool _revive;
     private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
 
     public Guid Account { get; } = account;
@@ -48,28 +50,33 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     public int DeathsOf(uint character) => _deaths.GetValueOrDefault(character);
 
-    public int ExperiencePercent => File.ExperiencePercent;
+    public int ExperiencePercentOf(MonsterEntity monster) => monster.HelpPercent ?? File.ExperiencePercent; // a mark on the monster: Die takes it out of the run's sets before the experience is given
 
-    public bool NoDrops(uint vnum) => _noDrops.Contains(vnum);
+    public bool NoDrops(MonsterEntity monster) => _noDrops.Contains(monster.Proto.Id) || monster.NoLoot;
 
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
         _first.Remove(monster);
+        Untrack(monster);
         _kills++;
     }
 
-    public void PlayerDied(PlayerEntity player) => _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
+    /// <summary>
+    /// A death is counted and the place decides how the dead restart (<see cref="Place.Restart"/>, read right after by <c>Die</c>): the
+    /// server's waits, on the start of the floor, and "here" refused when no death is left
+    /// </summary>
+    public void PlayerDied(PlayerEntity player)
+    {
+        _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
+        var outOfDeaths = OutOfDeaths(player.Player.Id);
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = _floor };
+        if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
+    }
 
     private bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
-    public bool MayRestartHere(PlayerEntity player, out (int X, int Y) at)
-    {
-        at = _floor;
-        if (_revive || !OutOfDeaths(player.Player.Id)) return true;
-        player.SendText(Texts.Dungeons.OutOfDeaths);
-        return false;
-    }
+    public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
 
     /// <summary>
     /// Once a tick, after the maps. Returns true when the clock ended the copy. The phases go first: a win and the end of time in the
@@ -118,8 +125,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 }
                 else if (phase.Waves is { } waves && ctx.ElapsedSince(_lastWave) >= TimeSpan.FromSeconds(waves.EverySeconds))
                 {
-                    var count = waves.Spawn!.Sum(s => SizeOf(world, s));
-                    if (_alive.Count + count <= waves.MaxAlive) // with the field full the wave waits
+                    if (_alive.Count + _waveSize <= waves.MaxAlive) // with the field full the wave waits
                     {
                         _lastWave = ctx.Timestamp;
                         Put(waves.Spawn!, first: false);
@@ -137,7 +143,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private bool Finished(PhaseEnd until) => until.Kind switch
     {
         PhaseEnd.EndKind.All => _first.Count == 0,
-        PhaseEnd.EndKind.Vnum => !_alive.Any(m => m.Proto.Id == until.Vnum),
+        PhaseEnd.EndKind.Vnum => !_byVnum.ContainsKey(until.Vnum),
         PhaseEnd.EndKind.Kills => _kills >= _target,
         _ => false,
     };
@@ -148,6 +154,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
         _alive.Clear();
         _first.Clear();
+        _byVnum.Clear();
         if (Phase + 1 >= File.PhaseList.Count)
         {
             Now = Stage.Won;
@@ -171,6 +178,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _calls.Clear();
         _first.Clear();
         _alive.Clear();
+        _byVnum.Clear();
+        _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
+        _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
 #pragma warning disable CA5394 // the number of kills of a phase is a game draw, not a secret
         _target = phase.Until.Kind == PhaseEnd.EndKind.Kills ? dice.Next(phase.Until.Kills![0], phase.Until.Kills[1] + 1) : 0;
 #pragma warning restore CA5394
@@ -196,8 +206,14 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         {
             var x = (boss.PositionX - (int)Copy.Position.X) / 100;
             var y = (boss.PositionY - (int)Copy.Position.Y) / 100;
-            var put = t.Group != 0 ? Copy.SpawnGroupMonsters(t.Group, x, y) : Enumerable.Range(0, t.Count).Select(_ => Copy.SpawnMonster(t.Monster, x, y)).OfType<MonsterEntity>().ToList();
-            foreach (var monster in put) _alive.Add(monster);
+            var put = t.Group != 0
+                ? Enumerable.Range(0, t.Count).SelectMany(_ => Copy.SpawnGroupMonsters(t.Group, x, y)).ToList()
+                : Enumerable.Range(0, t.Count).Select(_ => Copy.SpawnMonster(t.Monster, x, y)).OfType<MonsterEntity>().ToList();
+            foreach (var monster in put)
+            {
+                Track(monster);
+                (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
+            }
         }
 
         _calls.Clear();
@@ -213,12 +229,25 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 var put = s.Group != 0 ? Copy.SpawnGroupMonsters(s.Group, s.X, s.Y) : Copy.SpawnMonster(s.Monster, s.X, s.Y) is { } one ? [one] : [];
                 foreach (var monster in put)
                 {
-                    _alive.Add(monster);
+                    Track(monster);
                     if (first) _first.Add(monster);
+                    else if (Phase >= 0) (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
                     if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
                 }
             }
         }
+    }
+
+    private void Track(MonsterEntity monster)
+    {
+        if (_alive.Add(monster)) _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
+    }
+
+    private void Untrack(MonsterEntity monster)
+    {
+        if (!_byVnum.TryGetValue(monster.Proto.Id, out var n)) return;
+        if (n <= 1) _byVnum.Remove(monster.Proto.Id);
+        else _byVnum[monster.Proto.Id] = n - 1;
     }
 
     /// <summary>The start of a floor: the places remember it, and who is in the copy is put there; the dead stand up unless they are out of deaths</summary>
@@ -228,19 +257,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         foreach (var place in world.PlacesOn(Copy))
         {
             place.Entry = floor;
-            if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false } player || player.SpawnedOn != Copy) continue;
-            player.Move(floor.X, floor.Y);
+            if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
+            player.PutOnFloor(floor.X, floor.Y);
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {
-                _revive = true;
-                try
-                {
-                    player.Respawn(false);
-                }
-                finally
-                {
-                    _revive = false;
-                }
+                player.Revive(false); // the server's own: no wait, no rule
             }
 
             if (announce) player.SendText(Texts.Dungeons.NextFloor);

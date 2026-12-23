@@ -100,6 +100,11 @@ public sealed class MonsterEntity : Entity
 
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
+    /// <summary>A wave or a call of a dungeon: it carries nothing, and gives this percent of its experience. Marks on the monster, as the run's own sets are cleared by its death</summary>
+    internal bool NoLoot { get; set; }
+
+    internal int? HelpPercent { get; set; }
+
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
@@ -525,7 +530,7 @@ public sealed class MonsterEntity : Entity
     {
         // no drops if no killer
         if (LastAttacker is null) return;
-        if (_map is Map { Rules: { } rules } && rules.NoDrops(Proto.Id)) return;
+        if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = DropOwner()!;
 
         var drops = new List<ItemInstance>();

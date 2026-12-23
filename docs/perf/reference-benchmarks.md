@@ -18,7 +18,7 @@ To run, from `src/`:
 dotnet run --project Game.Benchmarks -c Release -- --job short --filter "*"
 ```
 
-`ShortRun` gives wide error margins (see the `Error` column). To compare against the 5 % rule, run the affected benchmark with `--job medium` before and after the change.
+`ShortRun` gives wide error margins (see the `Error` column). To compare two builds against the 5 % rule use the benchmark on demand ([guide](../docs/Guides/benchmarks.md)): on a machine in use a run before and one after say little.
 
 ## What each benchmark covers
 
@@ -105,6 +105,45 @@ A hit raises no event, and a kill by one player raises three: about 10 ns, 0.15 
 | `main` to **a copy of itself**, the same 42 rounds | -4.1 % | -10.8 % to +2.5 % |
 
 Two copies of the same code differ as much as the two versions, so this neither shows a loss nor rules out one under 5 %. The allocation is the same (1.74 to 1.77 KB). Repeat it on a machine with nothing else running before reading more into it.
+
+### On a runner of GitHub: the party finder and the copies of dungeons
+
+These come from the benchmark on demand ([guide](../docs/Guides/benchmarks.md)), 2026-12-23, with the same commit on both sides: what a case costs, not a comparison. They are the CPU time
+of one call, the median of the rounds. **Do not compare them with the tables above:** it is another machine, with the background collector and the profile of the compiler off.
+
+#### Party finder (PF-06, S2-83)
+
+[Run 51201401481](https://github.com/1stc1t1z3n/pallasite/actions/runs/51201401481), commit `07f8881e3`, AMD EPYC 9V74, 44 rounds. 1,000 listings of parties of three for 50 bosses, 3,000
+players in the world, and at 100 ticks a second: 200 windows and the 1,000 leaders asking every 10 s, ten changes a second, and a listing that ends and another that begins every 1.2 s.
+
+| Case | One call | Limit |
+|---|--:|--:|
+| `PartyFinder.Finder_Tick(listings=0)` | 424 ns | |
+| `PartyFinder.Finder_Tick(listings=1000)` | **8,389 ns** | 50,000 ns: **held**, six times below |
+| `PartyFinder.Window_Open(listings=0)` | 2,211 ns | |
+| `PartyFinder.Window_Open(listings=1000)` | 2,822 ns | |
+
+- The run says "not judged: too much noise" of `Finder_Tick(listings=1000)`: the same code differed from itself by up to 2.2 %. That matters for a comparison of 5 %, not for a limit six times away.
+- It is an average, as the limit is. A tick that does more than the others is not seen here.
+- Without the tab of the drops, the checks of the packet handler and the network. A full page is serialized for each question of a window.
+- The finder measured is the one in `main`: it already works in slices of 25 listings a tick, and nothing in its work changed since. Not worth another run until that changes.
+
+#### Copies of dungeons (DG-09, first half)
+
+[Run 51201410889](https://github.com/1stc1t1z3n/pallasite/actions/runs/51201410889), commit `5786fd3ec`, AMD EPYC 7763, 51 rounds, none of the cases with noise. **30 copies** in the middle of
+a phase, each with **up to 60 monsters** alive (1,800 in all) and a wave of 20 every 5 s; with 8 players in each, 240 players, and one monster that dies every tick.
+
+| Case | One call | Of a tick of 10 ms |
+|---|--:|--:|
+| `DungeonCopies.Runs_Step(players=0)`: the rules of the 30 copies | 1,000 ns | 0.01 % |
+| `DungeonCopies.Runs_Step(players=8)` | 996 ns | 0.01 % |
+| `DungeonCopies.Copies_Tick(players=0)`: the whole tick of the world | 26,734 ns | 0.3 % |
+| `DungeonCopies.Copies_Tick(players=8)` | 77,547 ns | 0.8 % |
+
+- **The limit of DG-09 is not decided by this.** It is 30 copies with 240 bots inside the targets of the tick (99 of 100 ticks under 20 ms, in the roadmap), and a stable memory after 500 openings.
+  The players here stand still: their hits, skills and packets are the second half. What this says is that the copies, the monsters and the phases leave almost the whole tick for that.
+- The first estimate of the design was 0.02 to 0.04 ms for 30 copies with idle monsters: 0.027 ms here.
+- The phases are not in `main` yet (measured at `fbf1b40fc` of their branch). Worth another run if their rules change before that.
 
 ## Notes
 
