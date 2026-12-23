@@ -160,7 +160,8 @@ public class AggressiveMonsterTests
 
         hit.Should().NotThrow();
         mob.Target.Should().Be(seen, "held for 3 s after it saw him");
-        Run(world, 4100);
+        Run(world, 3100);
+        hit(); // over the highest of this fight once the hold is over
         mob.Target.Should().Be(hitter);
     }
 
@@ -183,7 +184,8 @@ public class AggressiveMonsterTests
 
         hit.Should().NotThrow();
         mob.Target.Should().Be(given, "held for 3 s after it was given");
-        Run(world, 4100);
+        Run(world, 3100);
+        hit(); // over the highest of this fight once the hold is over
         mob.Target.Should().Be(hitter);
     }
 

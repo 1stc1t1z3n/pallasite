@@ -313,17 +313,18 @@ public class SimpleBehaviour : IBehaviour
                 }
             }
 
-            if (Target is not null)
+            // the target's weight falls only while the monster goes after it, at steps on the clock whatever the tick
+            // rate: the steps of the time that passed at once, then one look for the heaviest
+            if (Target is not null && _entity.State == EEntityState.MOVING)
             {
-                // the fight's steps on the clock, whatever the tick rate; a stall gives its steps, at most a minute's
                 _stepIn -= ctx.Delta;
-                for (var n = 0; _stepIn <= TimeSpan.Zero && n < 60_000 / _aggro.StepMs; n++)
+                if (_stepIn <= TimeSpan.Zero)
                 {
-                    _stepIn += TimeSpan.FromMilliseconds(_aggro.StepMs);
-                    Step();
+                    var step = TimeSpan.FromMilliseconds(_aggro.StepMs);
+                    var steps = 1 + (-_stepIn).Ticks / step.Ticks;
+                    _stepIn += step * steps;
+                    Step(steps);
                 }
-
-                if (_stepIn <= TimeSpan.Zero) _stepIn = TimeSpan.FromMilliseconds(_aggro.StepMs);
             }
 
             if (Target is not null)
@@ -605,6 +606,9 @@ public class SimpleBehaviour : IBehaviour
         _ => 1,
     };
 
+    /// <summary>The weight of <paramref name="vid"/> in this fight, for the tests</summary>
+    internal double WeightOf(uint vid) => _weights.GetValueOrDefault(vid);
+
     private bool Held => _heldUntil is { } until && _entity?.Map is Map map && map.Clock.Now < until;
 
     private void Hurt(IEntity attacker, double weight)
@@ -642,15 +646,15 @@ public class SimpleBehaviour : IBehaviour
     }
 
     /// <summary>
-    /// A step of the fight: the target's weight falls by its level / <see cref="AggroOptions.DecayLevelDivisor"/> +
+    /// Steps of a chase: at each the target's weight falls by its level / <see cref="AggroOptions.DecayLevelDivisor"/> +
     /// <see cref="AggroOptions.DecayFlat"/>, never under 0; when it fell under another's who is alive and near, the
     /// heaviest of them takes the monster
     /// </summary>
-    private void Step()
+    private void Step(long steps)
     {
         if (_target is not { } target || _entity?.Map is not Map map) return;
         var weight = Math.Max(0, _weights.GetValueOrDefault(target.Vid) -
-                                 ((int)target.GetPoint(EPoint.LEVEL) / _aggro.DecayLevelDivisor + _aggro.DecayFlat));
+                                 steps * ((int)target.GetPoint(EPoint.LEVEL) / _aggro.DecayLevelDivisor + _aggro.DecayFlat));
         _weights[target.Vid] = weight;
         if (Held) return;
 

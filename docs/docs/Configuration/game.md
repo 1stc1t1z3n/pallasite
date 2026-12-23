@@ -126,7 +126,7 @@ Section: `Game:Battle`
 |`Aggro:RangedSkillFactor`|`double`|`1.5`|`false`|`1.5`|The factor of a skill at a distance; every other hit counts 1|
 |`Aggro:TargetFactor`|`double`|`1.2`|`false`|`1.2`|What the present target does counts this many times more|
 |`Aggro:HoldMs`|`int`|`3000`|`false`|`3000`|After a target is set (the same one too), nobody takes the monster for this long. Then another takes it when his weight goes over the highest any of this fight has reached|
-|`Aggro:StepMs`|`int`|`1000`|`false`|`1000`|The fight's step, on the clock whatever the tick rate: at each one the target's weight falls by its level / `DecayLevelDivisor` + `DecayFlat`, never under 0, and if it fell under the weight of another who is alive and within `SwitchRange`, the heaviest of them takes the monster|
+|`Aggro:StepMs`|`int`|`40`|`false`|`40`|The step of a chase (the monster moving after its target; standing and fighting nothing falls), on the clock whatever the tick rate: at each one the target's weight falls by its level / `DecayLevelDivisor` + `DecayFlat`, never under 0, and if it fell under the weight of another who is alive and within `SwitchRange`, the heaviest of them takes the monster|
 |`Aggro:DecayLevelDivisor`|`int`|`3`|`false`|`3`|See `StepMs` (above 0)|
 |`Aggro:DecayFlat`|`int`|`1`|`false`|`1`|See `StepMs`|
 |`Aggro:SwitchRange`|`int`|`5000`|`false`|`5000`|See `StepMs`, in game units|

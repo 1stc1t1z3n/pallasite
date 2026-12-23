@@ -412,7 +412,7 @@ public class BattleOptions
 /// A monster's weight for each one who fights it, apart from the damage that shares the drops and the experience. A hit
 /// adds its damage times the factor of its kind; what the target does counts <see cref="TargetFactor"/> times more.
 /// After a target is set nobody takes the monster for <see cref="HoldMs"/>; then another takes it when his weight goes
-/// over the highest any of this fight has reached. While it fights, the target's weight falls at each step.
+/// over the highest any of this fight has reached. While the monster goes after its target, the target's weight falls.
 /// </summary>
 public class AggroOptions
 {
@@ -431,8 +431,11 @@ public class AggroOptions
     /// <summary>Milliseconds after a target is set (the same one too) in which nobody takes the monster</summary>
     public int HoldMs { get; set; } = 3000;
 
-    /// <summary>Milliseconds between two steps of the fight, counted on the clock whatever the tick rate</summary>
-    public int StepMs { get; set; } = 1000;
+    /// <summary>
+    /// Milliseconds between two steps of a chase (the monster moving after its target), counted on the clock whatever
+    /// the tick rate: 25 a second. Standing and fighting, nothing falls
+    /// </summary>
+    public int StepMs { get; set; } = 40;
 
     /// <summary>At each step the target's weight falls by its level divided by this, plus <see cref="DecayFlat"/></summary>
     public int DecayLevelDivisor { get; set; } = 3;
