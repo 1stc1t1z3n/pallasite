@@ -37,6 +37,8 @@ At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki
 
 **What others see.** A called horse is a creature with "Name's horse", or the name given for a sugar bought with yang; it cannot be attacked. Mounted, it disappears and the rider carries its number: 20101–20103 beginner, 20104–20106 war, 20107–20109 military; the three coats say no guild, member or leader.
 
+**Speed rule:** in the saddle the movement check allows 2.6 times the speed on foot without any bonus; the bonus of speed from potions and skills does not count while riding (nor for the step under way when he gets off), so the most is 2.6 and never 5.2 times **(ours; the classic rule could not be found out)**.
+
 **What the server checks:** level, kind and place at every mount, hit and skill; speed and reach of the riding motion; two seconds between mounting and dismounting **(ours)**; food and medals taken in one unit with what they give.
 
 **Saved, as columns of the player's row, in the player's snapshot** (ADR-004: same queue, session number and transaction as the food, medals and yang): horse level, name and until when, day of the last test, health, stamina, and **since when it is out**. Health is the saved value less the time out, worked out when read; stamina the same, from when he got on or off. Nothing is counted down on the tick: one event waits for the next change of a bar. A login finds the horse at home, its health counted up to the last save. The test is a quest state. One logs in on foot.
@@ -44,6 +46,7 @@ At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki
 ## 2. What the client needs
 
 No new packet. GC: `CharacterInfo` 0x88 and `CharacterUpdate` 0x13 (`MountVnum` exists, always 0 today); `SpawnCharacter` 0x01, `RemoveCharacter` 0x02 and `CharacterMoveOut` 0x03 (the called horse, type `HORSE`, 8); `CharacterPoints` 0x10 (riding points, 113); `SkillLevels` 0x4C; `ChatOutcoming` 0x04 as a command: `horse_state <kind> <health> <stamina>`, `hide_horse_state`.
+**Numbers in `horse_state`** (built in 2a): `<kind>` is 0 beginner, 1 war, 2 military (the horse level 1 to 10, 11 to 20, 21 to 30); `<health>` and `<stamina>` are the bars 0 to 3, health 0 is dead, stamina 0 is up to 10 % (`horse-numbers.md`, section 1). The server sends it when he gets on and `hide_horse_state` when he gets off.
 CG: `ChatIncoming` 0x03 (`/user_horse_ride`, `/user_horse_back`, `/user_horse_feed`; `/ride` and `/unmount` for the other key); `ClickNpc` 0x1A, `ItemGive` 0x53, `Attack` 0x02 and `PlayerUseSkill` 0x34 as today.
 
 **The quests need** QM-04 (`kill` with the party, `use`, `levelup`) and two events of ours, `mount` and `dismount`; QM-08 (30 minutes, a day); QM-06 (letter and counter); QM-07 (arrow and "arrived") for levels 2 to 10. Not QM-05: medals are ordinary drops.

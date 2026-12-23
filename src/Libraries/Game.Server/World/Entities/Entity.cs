@@ -246,14 +246,16 @@ public abstract partial class Entity : IEntity
     /// Run speed at the current <see cref="MovementSpeed"/>, in map units per ms, the same speed
     /// <see cref="Goto(int,int,ServerTimestamp)"/> moves with; null without animation data (S1-05)
     /// </summary>
-    internal double? GetRunSpeedPerMs()
+    internal double? GetRunSpeedPerMs() => GetRunSpeedPerMs(MovementSpeed);
+
+    internal double? GetRunSpeedPerMs(byte movementSpeed)
     {
         var animation =
             _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL);
         if (animation is null || animation.MotionDuration <= 0) return null;
 
         var animationSpeed = -animation.AccumulationY / animation.MotionDuration;
-        return RunSpeedPerMs(animationSpeed, MovementSpeed);
+        return RunSpeedPerMs(animationSpeed, movementSpeed);
     }
 
     /// <summary>Speed in map units per ms for a run animation speed (map units per s) and a movement speed</summary>
