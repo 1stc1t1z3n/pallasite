@@ -665,7 +665,7 @@ public partial class World : IWorld
         {
             // moved between the selection and now (the map closed, the place ended): the client was told the old point. The same map: it is shown
             // again where it stands; another map: it is warped there (the save of the warp writes the destination)
-            if (ReferenceEquals(toldMap, map)) moved.TellWhereHeStands();
+            if (ReferenceEquals(toldMap, map)) moved.ShowAgain();
             else moved.Teleport(moved.PositionX, moved.PositionY);
         }
 

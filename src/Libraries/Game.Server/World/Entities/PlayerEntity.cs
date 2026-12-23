@@ -1799,9 +1799,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Shows the character again where it is, to itself and to the players around</summary>
-    internal void TellWhereHeStands() => ShowAgain();
-
-    private void ShowAgain()
+    internal void ShowAgain()
     {
         var remove = new RemoveCharacter { Vid = Vid };
         Connection.Send(remove);
