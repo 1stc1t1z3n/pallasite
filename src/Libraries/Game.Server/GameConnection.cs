@@ -259,7 +259,7 @@ public class GameConnection : Connection, IGameConnection
             // checked again on the tick, where a warp begins. The warp waits for this handler before it saves
             await player.RunOnTheTickAsync(() => player.WarpTo is not null && packet is not Pong
                 ? Task.CompletedTask
-                : player.Handling = Server.CallListenerAsync(this, packet));
+                : player.Handling = player.RunHandlerAsync(() => Server.CallListenerAsync(this, packet)));
             return;
         }
 

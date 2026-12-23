@@ -9,6 +9,9 @@ public interface IDbPlayerRepository : IPlayerRepository
     Task<PlayerData[]> GetPlayersAsync(Guid accountId);
     Task<bool> IsNameInUseAsync(string name);
     Task CreateAsync(PlayerData player);
+
+    /// <summary>The character and the items it starts with, in one transaction: either both exist or neither does</summary>
+    Task CreateAsync(PlayerData player, IReadOnlyList<StartingItem> items);
     /// <returns>false if a session of the character is alive in this core: nothing was deleted</returns>
     Task<bool> DeletePlayerAsync(PlayerData player);
     Task UpdateEmpireAsync(Guid accountId, uint playerId, EEmpire empire);
@@ -25,3 +28,6 @@ public interface IDbPlayerRepository : IPlayerRepository
     /// <summary>The player's saved affects, as the database has them (flush the queue first)</summary>
     Task<AffectData[]> GetAffectsAsync(uint playerId);
 }
+
+/// <summary>An item row written together with a new character</summary>
+public sealed record StartingItem(uint ItemId, byte Count, byte Window, uint Position);

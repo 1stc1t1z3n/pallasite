@@ -391,6 +391,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.MinDistance = 0;
             // what the appsettings that ship with the server say: the second kinds of the first quests
             foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
+            // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
+            opts.NewCharacter.Enabled = false;
             GameSettings(opts);
         });
         builder.Logging.AddProvider(_logs);
