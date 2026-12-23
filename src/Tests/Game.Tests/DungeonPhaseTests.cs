@@ -1,4 +1,4 @@
-﻿using AwesomeAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Pallasite;
@@ -463,19 +463,51 @@ public sealed class DungeonPhaseTests : IDisposable
         ((Action)(() => manager.Validate(_tick.World))).Should().NotThrow("1 + 30 + 29 = 60");
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task WhoLeftDead_WithNoDeathsLeft_GoesToTheExit_AndWithSomeStaysAtTheEntryAsync(int deaths, bool keepsThePlace)
+    {
+        var (run, copy) = Make(File($"\"timeLimitSeconds\": 600, \"deaths\": {deaths}"));
+        var player = Player(copy);
+        _tick.World.PlaceOf(player.Player.Id).Should().NotBeNull();
+        run.MayComeBack(player).Should().BeTrue("no death yet");
+
+        player.Die(); // what the logout leaves: the place knows, in memory, since a dead player is saved alive
+        await _tick.World.PutAtTheEntryAsync(player);
+
+        (_tick.World.PlaceOf(player.Player.Id) is not null).Should().Be(keepsThePlace);
+    }
+
     [Fact]
-    public async Task WhoComesBackDead_WithNoDeathsLeft_GoesToTheExit_AndWithSomeStaysAtTheEntryAsync()
+    public async Task WhoLeftStanding_KeepsThePlace_EvenWithNoDeathsLeftAsync()
     {
         var (run, copy) = Make(File("\"timeLimitSeconds\": 600, \"deaths\": 1"));
         var player = Player(copy);
-        _tick.World.PlaceOf(player.Player.Id).Should().NotBeNull();
+        run.PlayerDied(player); // the death was counted, but this player stands: the place has no death in it
 
-        run.MayComeBack(player).Should().BeTrue("no death yet");
-        run.PlayerDied(player);
-        run.MayComeBack(player).Should().BeFalse("the one death of the file was used");
         await _tick.World.PutAtTheEntryAsync(player);
 
-        _tick.World.PlaceOf(player.Player.Id).Should().BeNull("the place is gone: the row has the exit and he stands there");
+        _tick.World.PlaceOf(player.Player.Id).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void ANewFloor_RightAfterADeath_StandsThePlayerUp_WhateverTheWaitOfTheRestart()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600, "deaths": 3,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        player.Die();
+        Kill(run, 1);
+
+        Step(run);
+        Step(run);
+
+        player.Dead.Should().BeFalse("the server stood it up: no wait, no rule of the restart");
     }
 
     [Fact]

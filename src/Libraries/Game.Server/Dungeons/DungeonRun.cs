@@ -31,7 +31,6 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private ServerTimestamp _lastWave = start;
     private int _kills;
     private int _target;
-    private bool _revive;
     private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
 
     public Guid Account { get; } = account;
@@ -74,7 +73,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public bool MayRestartHere(PlayerEntity player, out (int X, int Y) at)
     {
         at = _floor;
-        if (_revive || !OutOfDeaths(player.Player.Id)) return true;
+        if (!OutOfDeaths(player.Player.Id)) return true;
         player.SendText(Texts.Dungeons.OutOfDeaths);
         return false;
     }
@@ -264,15 +263,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             player.PutOnFloor(floor.X, floor.Y);
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {
-                _revive = true;
-                try
-                {
-                    player.Respawn(false);
-                }
-                finally
-                {
-                    _revive = false;
-                }
+                player.Revive(false); // the server's own: no wait, no rule
             }
 
             if (announce) player.SendText(Texts.Dungeons.NextFloor);

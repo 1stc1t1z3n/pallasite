@@ -1791,6 +1791,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
         base.Die();
@@ -1874,6 +1875,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         (int X, int Y) standUp = default;
         if (!town && CopyPlace is not null && Map is Map { Rules: { } rules } && !rules.MayRestartHere(this, out standUp)) return;
 
+        if (!town && CopyPlace is not null && Map is Map { Rules: not null }) Move(standUp.X, standUp.Y); // the start of the floor
+        Revive(town);
+    }
+
+    /// <summary>
+    /// Stands the dead player up with the life of a restart, with no check: the callers decide (<see cref="Respawn"/> after the rules and the
+    /// waits, the server's own code, as a dungeon's new floor, without them). Closes the shops and the restart window and shows the entity
+    /// again. Moves nobody when <paramref name="town"/> is false; affects and skill waits are left as they are.
+    /// </summary>
+    internal void Revive(bool town)
+    {
+        if (!Dead) return;
+        if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
         Dead = false;
@@ -1887,11 +1901,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         else if (town && TryGetTownCoordinates(Player.Empire, Map!, out var coordinates))
         {
             Move(coordinates.Value);
-        }
-
-        else if (!town && CopyPlace is not null && Map is Map { Rules: not null })
-        {
-            Move(standUp.X, standUp.Y); // the start of the floor
         }
 
         // todo spawn with invisible affect
@@ -3962,12 +3971,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     private (long Health, long Mana) _savedLife;
     private bool _lifeToRestore;
-
-    /// <summary>
-    /// The last save had no life: a death that was not undone before the logout. Read it after the load only (<see cref="_savedLife"/> is
-    /// (0, 0) until then, which says dead)
-    /// </summary>
-    internal bool SavedDead => _savedLife.Health <= 0;
 
     /// <summary>
     /// The life and the SP of the last save, within the maximum the equipment and the affects give now (it may be less
