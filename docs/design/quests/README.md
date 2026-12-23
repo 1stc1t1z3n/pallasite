@@ -84,6 +84,7 @@ the tick. A `Logout` callback does not wait at all: it runs before the save, and
   again.
 - Counters live in the state of the quest and are raised before the first await. The event is a hint, not a count. If the reward answers
   "busy", the next event or a talk with the NPC tries it again.
+- **Two kinds of one monster.** The monsters of the first quests come in a second kind that looks the same (101 and 171, 102 and 172, and so on). A quest names the first kind only: `MonsterKinds` holds the pairs in one place, the `Kill` event arrives with the first kind's id whichever was killed, and a quest drop (`RegisterDrop`) falls from both.
 - `Kill` also reaches party members who did nothing, and monsters that others called. `QuestEventArgs.Called` says the monster was called
   by a stone, a boss or a wave, or gives no loot: a condition refuses those. A quest counts kinds that nobody can call at will, and a
   repeatable one has a limit per character and day.
@@ -99,6 +100,16 @@ quest has the step active (`when`, for example `() => State.Name == "gathering"`
 his party), and the item is his on the ground like his other drops. It stops dropping when he holds `max` of the item. **The count is what
 the bag holds**: items of his still on the ground do not count, so two kills before the first pickup can pass `max` by one; a handover that
 takes only what is missing (M4) is not affected. Nothing drops from a monster that was called (a stone, a boss, a wave) or that gives no loot.
+
+Rules for a quest that uses drops, so that the item stays the quest's:
+- **The item is quest property.** Its flags must forbid trade (`GIVE`), sale to a shop (`SELL`), the safebox (`SAFEBOX`) and a private shop (`MYSHOP`).
+  The first player of a quest checks it: a missing flag is a warning that names quest, item and flag; with `Game:Quests:StrictTexts` on (development)
+  it is an error and the quest is left off.
+- **`max` bounds the roll, not what one holds.** A player can hold more (a pile from before, a bag from a shop). The hand-over takes only what the
+  step still needs and pays nothing for the extra.
+- **What pays is a count in the quest's state** (`State.AddFlag`), not the number of items in the bag: raise the flag by what the hand-over took,
+  never read the bag to decide the reward.
+- **A quest that ends takes the items that remain** (`TakeItemAsync`) so none are left to carry on, sell or hand to another.
 
 ### How the original does it (for reference only)
 

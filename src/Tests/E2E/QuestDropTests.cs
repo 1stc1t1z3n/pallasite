@@ -29,14 +29,39 @@ public sealed class QuestDropTests
                 Done();
                 return Task.CompletedTask;
             });
-            RegisterDrop(TestServer.WildDog, TestServer.Sword, 100, 2, () => State.Name == "gathering");
+            RegisterDrop(TestServer.WildDog, TestServer.QuestClaw, 100, 2, () => State.Name == "gathering");
         }
     }
 
-    private static async Task<bool> DropsAsync(TestServer server, HeadlessClient bot, CancellationToken ct)
+    /// <summary>Drops an item that any player could trade: the flags are not those of a quest item</summary>
+    [Quest("e2e_drops_sword")]
+    public sealed class SwordGatherer(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() => RegisterDrop(TestServer.WildDog, TestServer.Sword, 100, 2);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnItemThatCouldBeTradedOrSold_IsReported_AndInDevelopmentTheQuestIsOffAsync(bool strict)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { GameSettings = o => o.Quests.StrictTexts = strict };
+        await server.InitializeAsync();
+        server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(SwordGatherer));
+
+        var (bot, _) = await server.EnterGameAsync("espada", "Espada", ct);
+        await using var _ = bot;
+
+        var player = server.Player("Espada");
+        Assert.Contains(server.Logs, l => l.Contains("SwordGatherer", StringComparison.Ordinal) && l.Contains("lacks the flag GIVE", StringComparison.Ordinal));
+        Assert.Equal(!strict, player.Quests.Values.OfType<SwordGatherer>().Any());
+    }
+
+    private static async Task<bool> DropsAsync(TestServer server, HeadlessClient bot, CancellationToken ct, uint kind = TestServer.WildDog)
     {
         var player = server.Player("Coletor");
-        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX, player.PositionY + 80);
+        var dog = server.SpawnMonster(kind, player.PositionX, player.PositionY + 80);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
         await server.OnTheTickAsync(() =>
         {
@@ -45,7 +70,7 @@ public sealed class QuestDropTests
         });
         await TestServer.KillAsync(bot, player, dog, ct, (int)dog.Proto.Hp - 1);
         await Task.Delay(300, ct); // the drop goes out in the tick of the death
-        return bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.Sword, out _);
+        return bot.TryTake<GroundItemAdd>(g => g.ItemId == TestServer.QuestClaw, out _);
     }
 
     [Fact]
@@ -67,8 +92,26 @@ public sealed class QuestDropTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
         Assert.True(await DropsAsync(server, bot, ct), "with the step, at 100 %, it always drops");
 
-        await server.GiveItemAsync(player, TestServer.Sword);
-        await server.GiveItemAsync(player, TestServer.Sword);
+        await server.GiveItemAsync(player, TestServer.QuestClaw);
+        await server.GiveItemAsync(player, TestServer.QuestClaw);
         Assert.False(await DropsAsync(server, bot, ct), "holding the 2 it needs, it stops");
+    }
+
+    [Fact]
+    public async Task TheSecondKindOfTheMonster_DropsToo_AndCountsAsTheFirstAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { Copies = [171] };
+        await server.InitializeAsync();
+        server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Gatherer));
+        var (bot, _) = await server.EnterGameAsync("coletor", "Coletor", ct);
+        await using var _ = bot;
+        var player = server.Player("Coletor");
+        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Smith);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
+
+        Assert.True(await DropsAsync(server, bot, ct, kind: 171), "the dog of the second kind drops what the quest asks of the first");
     }
 }

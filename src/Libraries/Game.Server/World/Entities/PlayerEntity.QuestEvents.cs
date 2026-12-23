@@ -29,7 +29,7 @@ public partial class PlayerEntity
             if (quest is not Quest.Quest q) continue;
             foreach (var drop in q.Drops)
             {
-                if (drop.Monster != monster.Proto.Id || (drop.Condition is not null && !drop.Condition())) continue;
+                if (drop.Monster != MonsterKinds.Of(monster.Proto.Id) || (drop.Condition is not null && !drop.Condition())) continue;
                 var held = 0;
                 foreach (var item in Inventory.Items) if (item.ItemId == drop.Item) held += item.Count;
 #pragma warning disable CA5394 // a game roll, from the server's Random (a seeded one in tests)
@@ -102,5 +102,5 @@ public partial class PlayerEntity
     }
 
     private static QuestEventArgs KillArgs(Entity victim) =>
-        new(QuestEventKind.Kill, victim.EntityClass, Called: (victim as MonsterEntity)?.CalledOrEmpty == true);
+        new(QuestEventKind.Kill, MonsterKinds.Of(victim.EntityClass), Called: (victim as MonsterEntity)?.CalledOrEmpty == true);
 }

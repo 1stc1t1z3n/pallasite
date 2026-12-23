@@ -185,7 +185,7 @@ public sealed class DeathLossTests
 
         player.Respawn(town: false);
 
-        player.GetPoint(EPoint.EXPERIENCE).Should().Be(500_000);
+        player.Player.Experience.Should().Be(500_000, "it is the row that is saved: the point reads 0 at the last level");
         player.HasAffect(PlayerEntity.NoDeathLossAffect).Should().BeTrue();
         seen.Changes.Should().BeEmpty();
         seen.Told("You lost").Should().BeFalse();

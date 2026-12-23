@@ -34,6 +34,7 @@ public sealed class NewcomerQuestTests
             QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
             GameSettings = o => o.Quests.StrictTexts = true,
             Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
+            Copies = [171], // the dog of every second pack: the same to the eye, it counts too
         };
     }
 
@@ -59,7 +60,7 @@ public sealed class NewcomerQuestTests
         var player = server.Player("Recem");
         for (var i = 0; i < count; i++)
         {
-            var dog = server.SpawnMonster(NewcomerQuest.WildDog, player.PositionX, player.PositionY + 80);
+            var dog = server.SpawnMonster(i % 2 == 0 ? NewcomerQuest.WildDog : 171, player.PositionX, player.PositionY + 80);
             dog.Called = called;
             await server.OnTheTickAsync(() =>
             {
