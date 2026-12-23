@@ -82,6 +82,32 @@ public partial class PlayerSkills
         return false;
     }
 
+    /// <summary>The projectiles one cast of <paramref name="skill"/> fires at power <paramref name="k"/>: the loops its formula gives, no limit but the hits' budget when it has none</summary>
+    private int ProjectilesAt(ESkill skill, double k) =>
+        _skillsOptions.MotionRepeats.TryGetValue((byte)skill, out var formula) &&
+        SkillFormula.TryEvaluate(formula, BuildVariables(k), out var most, _player.Random)
+            ? (int)Math.Clamp(Math.Floor(most), 1, 15)
+            : int.MaxValue;
+
+    /// <summary>The last cast of <paramref name="skill"/> may still shoot: used, inside its window, a projectile left</summary>
+    internal bool CanShoot(ESkill skill)
+    {
+        if (!_casts.TryGetValue(skill, out var cast) || !cast.Used || cast.Shots >= cast.MaxShots || cast.HitsLeft <= 0) return false;
+        var now = _player.ClockMs;
+        return !(cast.WindowMs > 0 && now - cast.StartedMs > cast.WindowMs) && !(cast.ExpiresMs > 0 && now > cast.ExpiresMs);
+    }
+
+    /// <summary>
+    /// One more Shoot packet of the last cast, counted only when a target was found and the cast can still shoot (a packet
+    /// that names nobody or comes after the window costs no projectile). False: nothing to shoot.
+    /// </summary>
+    internal bool TakeShot(ESkill skill)
+    {
+        if (!CanShoot(skill)) return false;
+        _casts[skill].Shots++;
+        return true;
+    }
+
     /// <summary>The extra targets one shot of <paramref name="skill"/> may take: what its formula gives, none when the skill has no formula</summary>
     internal int ExtraTargetsAllowed(ESkill skill)
     {

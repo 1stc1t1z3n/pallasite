@@ -71,7 +71,9 @@ public sealed class CrackedClapperQuest(QuestState state, IPlayerEntity player) 
     private async Task HandOverAsync(ItemInstance item, byte count)
     {
         var missing = Needed - State.GetFlag("claws");
-        var take = Math.Min(Math.Min((int)count, item.Count), missing);
+        // the client drags a stack with a count of one: the step takes what it still lacks from the stack in one go, whatever count came
+        _ = count;
+        var take = Math.Min((int)item.Count, missing);
         if (take <= 0)
         {
             Done();

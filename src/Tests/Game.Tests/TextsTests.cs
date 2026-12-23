@@ -36,6 +36,22 @@ public class TextsTests
         texts.Should().HaveCountGreaterThan(100);
     }
 
+    /// <summary>A command typed, "/" and a letter: players never type commands, the interface sends them</summary>
+    private static readonly Regex TypedCommand = new(@"(^|[\s(«""])/[A-Za-z]", RegexOptions.Compiled);
+
+    /// <summary>The lines only the game masters get, or a player who typed a command wrongly: they may name the command</summary>
+    private static bool MayNameACommand(Text t) =>
+        t.Id.Contains("usage", StringComparison.Ordinal) || t.Id.StartsWith("gm.", StringComparison.Ordinal) ||
+        t.Id.StartsWith("market.review", StringComparison.Ordinal);
+
+    [Fact]
+    public void NoTextForPlayers_NamesACommand_InEitherLanguage()
+    {
+        Core().Where(t => !MayNameACommand(t))
+            .Where(t => TypedCommand.IsMatch(t.Template(Language.Pt)) || TypedCommand.IsMatch(t.Template(Language.En)))
+            .Select(t => t.Id).Should().BeEmpty("the client's buttons send the commands; the usage lines and the game masters' are the exceptions");
+    }
+
     /// <summary>A chat line, or a page or choice of a quest written in code, given as a string literal</summary>
     private static readonly Regex LiteralChat =
         new(@"\.(SendChat(Info|Message)?|SendText)\(\s*\$?@?""", RegexOptions.Compiled);
