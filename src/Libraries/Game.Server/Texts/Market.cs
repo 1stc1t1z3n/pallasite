@@ -161,5 +161,11 @@ public static partial class Texts
         public static readonly Text Arrived = new("market.arrived",
             "Tens {0} coisa(s) e {1} yang à espera na Caixa do Mercado. Usa /market_box.",
             "You have {0} thing(s) and {1} yang waiting in the Market Box. Use /market_box.");
+
+        public static readonly Text Own = new("market.own",
+            "Não podes comprar o que é teu.", "You cannot buy what is yours.");
+
+        public static readonly Text Changed = new("market.changed",
+            "O preço mudou. Procura outra vez.", "The price changed. Search again.");
     }
 }

@@ -68,6 +68,10 @@ public class MarketListing
 
     public Guid SellerAccountId { get; set; }
     public uint SellerPlayerId { get; set; }
+    /// <summary>The kingdom of the seller when the copy of the search was read (not stored; null when the player is gone)</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public Pallasite.API.Game.Types.EEmpire? SellerEmpire { get; set; }
+
     public string SellerName { get; set; } = "";
 
     /// <summary>Until this moment (UTC) only the seller sees it</summary>

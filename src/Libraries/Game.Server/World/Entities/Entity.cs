@@ -737,6 +737,9 @@ public abstract partial class Entity : IEntity
 
         (attacker as PlayerEntity)?.NoteFight();
         (this as PlayerEntity)?.NoteFight();
+        // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
+        if (attacker is PlayerEntity hitter && this is MonsterEntity) hitter.TookPart();
+        else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
         var normal = damageType is EDamageType.NORMAL or EDamageType.NORMAL_RANGE;
         // a skill's hit (melee, range or magic) rolls the critical and the piercing hit at a lower rate than a normal one
@@ -844,6 +847,7 @@ public abstract partial class Entity : IEntity
         var before = Health;
         Health = Math.Max(0, before - damage);
         (attacker as MonsterEntity)?.NoteFight();
+        if (Health > 0 && this is MonsterEntity { Watch: { } watch } watched) watch.Hurt(watched);
         if (damage > 0) OnHurt();
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);

@@ -31,6 +31,32 @@ public static class SessionKeys
     }
 
     /// <summary>
+    /// The session lasts as long as its connection: a pong renews the account key (and the owner key) for <paramref name="lifetime"/>, which is longer
+    /// than the server waits before it closes a silent connection, so a few pings that come late lose nothing. A key that is gone is put back, in one
+    /// step with the check that no other session has taken it, both keys in one script. A connection that is closing, or whose warp is pending
+    /// (its keys are the next core's), renews nothing: a pong in flight must not put a key back after the close. Result: 0 another session of the
+    /// account holds the key (this connection is the older one), 1 renewed, 2 the key was gone and is back, 3 nothing to renew
+    /// </summary>
+    internal static async Task<long> RenewSessionAsync(this ICacheManager cacheManager, IGameConnection connection, TimeSpan lifetime)
+    {
+        ArgumentNullException.ThrowIfNull(cacheManager);
+        ArgumentNullException.ThrowIfNull(connection);
+        if (connection.AccountId is not { } accountId || connection.SessionKey == 0 || connection.WarpPending ||
+            connection is Pallasite.Core.Networking.Connection { IsClosed: true }) return 3;
+        var owner = SessionManager.Owner(connection.Server, connection.SessionKey);
+        var result = await cacheManager.Shared.RenewOrRestoreAsync($"account:token:{accountId}", connection.SessionKey, lifetime,
+            SessionManager.OwnerKey(accountId), owner);
+        if (result == 2 && connection is Pallasite.Core.Networking.Connection { IsClosed: true })
+        {
+            // the connection closed while the key was being put back, after its end took the keys: they go again, by value
+            await cacheManager.Shared.DelIfEqualsAsync($"account:token:{accountId}", connection.SessionKey, SessionManager.OwnerKey(accountId), owner);
+            return 3;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// The account key is what makes auth answer ALREADY, on every core, and the pongs keep it alive, for
     /// <see cref="NetworkingConstants.PingIntervalInSeconds"/> + 1 s each. While a player leaves, its save may take
     /// longer than that without a pong: the key is kept until the save ended and the session is closed (or goes on in

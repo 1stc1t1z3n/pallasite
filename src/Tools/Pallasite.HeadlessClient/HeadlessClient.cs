@@ -1,3 +1,4 @@
+using Pallasite.API.Packets.Market;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
@@ -87,6 +88,46 @@ public sealed class HeadlessClient : IAsyncDisposable
                 return _log.ToArray();
             }
         }
+    }
+
+    /// <summary>
+    /// Where the server last told this client it stands: the character details of the selection, or the character shown again with its own
+    /// id (what a put back, a restart or a way into a copy sends). The client has nothing else to go by, and the next steps it walks start here.
+    /// Null before the selection
+    /// </summary>
+    public (int X, int Y)? Position => Told() is { Count: > 0 } told ? told[^1] : null;
+
+    private List<(int X, int Y)> Told()
+    {
+        var told = new List<(int X, int Y)>();
+        uint? own = null;
+        foreach (var entry in PacketLog)
+        {
+            if (entry.Sent) continue;
+            if (entry.Packet is CharacterDetails details) (own, told) = (details.Vid, [(details.PositionX, details.PositionY)]);
+            else if (entry.Packet is SpawnCharacter spawn && spawn.Vid == own) told.Add((spawn.PositionX, spawn.PositionY));
+        }
+
+        return told;
+    }
+
+    /// <summary>
+    /// Walks <paramref name="steps"/> short steps east from <see cref="Position"/>, as a client does after it was put somewhere: each report is a
+    /// step of <paramref name="step"/> units from the last, paced as a walk (a step every 250 ms). Waits for the server to have run them.
+    /// Returns false if the server put the character back (it told the client its own position again)
+    /// </summary>
+    public async Task<bool> WalkAsync(int steps = 4, int step = 100, CancellationToken cancellationToken = default)
+    {
+        var (x, y) = Position ?? throw new InvalidOperationException("The server never told this client where it stands");
+        var before = Told().Count;
+        for (var i = 1; i <= steps; i++)
+        {
+            await MoveToAsync(x + i * step, y, cancellationToken);
+            await Task.Delay(250, cancellationToken);
+        }
+
+        await SyncAsync(cancellationToken);
+        return Told().Count == before;
     }
 
     /// <summary>False: the game connection stops answering the server's Ping (a client that keeps sending but never
@@ -354,6 +395,52 @@ public sealed class HeadlessClient : IAsyncDisposable
         }
 
         await Game.SendAsync(packet, cancellationToken);
+    }
+
+    private int _marketRequest;
+
+    private uint NextMarketRequest() => (uint)Interlocked.Increment(ref _marketRequest);
+
+    /// <summary>The market's counts and limits (<c>MarketOpen</c>): the status the server answers with</summary>
+    public async Task<MarketStatus> MarketOpenAsync(CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketOpen { Request = request }, cancellationToken);
+        return await WaitForAsync<MarketStatus>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>One act of the market (sell, withdraw, buy, collect): the one reply of the server for it</summary>
+    public async Task<MarketReply> MarketActAsync(MarketAct act, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(act);
+        act.Request = NextMarketRequest();
+        await SendAsync(act, cancellationToken);
+        return await WaitForAsync<MarketReply>(m => m.Request == act.Request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>A search: the page the server answers with (the reply that follows it stays in the queue)</summary>
+    public async Task<MarketPage> MarketSearchAsync(MarketSearch search, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(search);
+        search.Request = NextMarketRequest();
+        await SendAsync(search, cancellationToken);
+        return await WaitForAsync<MarketPage>(m => m.Request == search.Request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>The quote of a listing: what the buyer pays and what the server knows about it</summary>
+    public async Task<MarketQuoteResult> MarketQuoteAsync(uint number, CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketQuote { Request = request, Number = number }, cancellationToken);
+        return await WaitForAsync<MarketQuoteResult>(m => m.Request == request, DefaultTimeout, cancellationToken);
+    }
+
+    /// <summary>The own lists: kind 0 what the account sells, 1 what waits in the box</summary>
+    public async Task<MarketPage> MarketOwnAsync(byte kind, CancellationToken cancellationToken = default)
+    {
+        var request = NextMarketRequest();
+        await SendAsync(new MarketOwn { Request = request, Kind = kind }, cancellationToken);
+        return await WaitForAsync<MarketPage>(m => m.Request == request, DefaultTimeout, cancellationToken);
     }
 
     /// <inheritdoc cref="PacketConnection.SendRawAsync"/>

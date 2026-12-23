@@ -175,6 +175,15 @@ public class DungeonOptions
     /// <summary>Seconds after the last hit given or taken in which a character cannot leave a copy by its own will (0: no wait). The dead may</summary>
     public int FightSeconds { get; set; } = 10;
 
+    /// <summary>Seconds between the win of a dungeon and the moment everybody still inside is sent to the exit</summary>
+    public int WonSeconds { get; set; } = 60;
+
+    /// <summary>Seconds the members of a party have to answer "Enter" when the leader opens the entrance (5 to 60); 0: nobody is asked</summary>
+    public int ConsentSeconds { get; set; } = 20;
+
+    /// <summary>Seconds a leader waits to ask again after a member refused (0 to 600)</summary>
+    public int RefusalWaitSeconds { get; set; } = 30;
+
     public const int MaxCopiesLimit = 500;
     public const int MinIdleSeconds = 10;
     public const int MaxSeconds = 86_400;
@@ -182,9 +191,9 @@ public class DungeonOptions
     public bool IsValid => MaxCopies is >= 0 and <= MaxCopiesLimit && IdleSeconds is >= MinIdleSeconds and <= MaxSeconds &&
                            AbsentSeconds is >= MinIdleSeconds and <= MaxSeconds && MaxWaitingPerOwner is >= 1 and <= 10 &&
                            EntryEverySeconds is >= 0 and <= 3600 && EmptySeconds is >= 1 and <= 3600 && MaxLivePerAccount is >= 1 and <= 10 &&
-                           FightSeconds is >= 0 and <= 300;
+                           FightSeconds is >= 0 and <= 300 && WonSeconds is >= 1 and <= 600 && (ConsentSeconds == 0 || ConsentSeconds is >= 5 and <= 60) && RefusalWaitSeconds is >= 0 and <= 600;
 
-    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300";
+    public const string Error = "Game:Dungeons: MaxCopies is 0 to 500, IdleSeconds and AbsentSeconds are 10 to 86400, MaxWaitingPerOwner is 1 to 10, EntryEverySeconds is 0 to 3600, EmptySeconds is 1 to 3600, MaxLivePerAccount is 1 to 10, FightSeconds is 0 to 300, WonSeconds is 1 to 600, ConsentSeconds is 0 or 5 to 60, RefusalWaitSeconds is 0 to 600";
 }
 
 /// <summary>BAL-11: the sash</summary>
@@ -220,6 +229,16 @@ public class RatesOptions
     /// <see cref="DefaultPartyBonus"/>. The 30 minutes bonus (<see cref="PartyExperience.TimeBonusPercent"/>) is added to it.
     /// </summary>
     public IReadOnlyList<int> PartyBonus { get; set; } = [];
+
+    /// <summary>
+    /// Seconds a party member counts as taking part after hitting a monster, being hit by one, healing, blessing or cleansing another
+    /// member (S2-68, docs/design/party-taking-part.md). One who has not shares no experience of a kill and does not count for the bonus.
+    /// 0 turns the rule off: every member alive and near shares, as in the original
+    /// </summary>
+    public int PartyTakePartSeconds { get; set; } = 120;
+
+    /// <summary>The most seconds a blessing on another member counts as taking part, however long the blessing lasts</summary>
+    public int PartyBlessingMaxSeconds { get; set; } = 300;
 
     /// <summary>The bonus of the public wiki's experience page: 12, 18, 26, 40, 53, 70 and 100 percent for 2 to 8 members</summary>
     public static readonly IReadOnlyList<int> DefaultPartyBonus = [12, 18, 26, 40, 53, 70, 100];
@@ -267,7 +286,8 @@ public class RatesOptions
     public bool IsValid => Item is >= 0 and <= MaxRate && GoldDrop is >= 0 and <= MaxRate && GoldAmount is >= 0 and <= MaxRate &&
                            Exp.All(b => b.From >= 0 && b.Rate is >= 0 and <= MaxRate) &&
                            (PartyBonus.Count == 0 || PartyBonus.Count == PartyData.MaxMembers - 1) &&
-                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus);
+                           PartyBonus.All(b => b is >= 0 and <= MaxPartyBonus) &&
+                           PartyTakePartSeconds is >= 0 and <= 3600 && PartyBlessingMaxSeconds is >= 0 and <= 3600;
 
     /// <summary>The most a bonus of the list may be, in percent</summary>
     public const int MaxPartyBonus = 1000;
@@ -926,6 +946,19 @@ public class MarketOptions
 
     public const int MinHoldSeconds = 10;
     public const int MaxHoldSeconds = 300;
+    /// <summary>
+    /// What would switch a guard off by accident: a negative wait, a factor or a count of 0, a limit of 0 or less. A wait of 0 is allowed (a test or a
+    /// choice); a factor of 0 would warn at every price and a count of 0 at every sale.
+    /// </summary>
+    public bool GuardsAreValid => AttemptWaitMilliseconds >= 0 && PurchaseWaitSeconds >= 0 && CollectWaitSeconds >= 0 && SearchWaitSeconds >= 0 &&
+                                  SanctionWaitSeconds >= 1 && CoolingMinutes >= 0 && UsualPriceFactor >= 2 && RepeatedSalesWarning >= 1 &&
+                                  HoldsWithoutPurchase >= 1 && SearchesPerMinute >= 1 && SearchesPerHour >= 1 && PurchasesPerDay >= 1 && MaxYangPerDay >= 1 &&
+                                  MaxHoldsOpen >= 1 && MinPrice >= 1 && MaxPrice >= MinPrice && MaxPrice <= uint.MaxValue; // the window's packets carry a price in 32 bits
+
+    public static string GuardsError =>
+        "Game:Market: waits must not be negative, SanctionWaitSeconds at least 1, UsualPriceFactor at least 2, RepeatedSalesWarning, HoldsWithoutPurchase, the limits of searches, " +
+        "PurchasesPerDay, MaxYangPerDay and MaxHoldsOpen at least 1, and MaxPrice not below MinPrice (MinPrice at least 1)";
+
     public static string HoldSecondsError => $"Game:Market:HoldSeconds must be between {MinHoldSeconds} and {MaxHoldSeconds}";
     public int PurchasesPerDay { get; set; } = 30;
 
@@ -943,6 +976,18 @@ public class MarketOptions
 
     /// <summary>Seconds the sanctions service has to answer a purchase; then the purchase is refused with "try later" (the hold is let go)</summary>
     public int SanctionWaitSeconds { get; set; } = 5;
+
+    /// <summary>Searches of one account: one every <see cref="SearchWaitSeconds"/>, so many a minute and an hour (they guard time, not money)</summary>
+    public int SearchWaitSeconds { get; set; } = 2;
+
+    public int SearchesPerMinute { get; set; } = 20;
+
+    public int SearchesPerHour { get; set; } = 300;
+
+    /// <summary>Holds of one account in an hour that did not end in a purchase; then it cannot buy for <see cref="CoolingMinutes"/></summary>
+    public int HoldsWithoutPurchase { get; set; } = 5;
+
+    public int CoolingMinutes { get; set; } = 10;
 
     /// <summary>Seconds between two collections of one player (items or yang)</summary>
     public int CollectWaitSeconds { get; set; } = 2;

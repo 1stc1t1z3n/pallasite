@@ -53,12 +53,26 @@ internal sealed class MarketBoxCommand(MarketService market) : ICommandHandler
         market.BoxAsync((Pallasite.Game.World.Entities.PlayerEntity)context.Player);
 }
 
-[Command("market_collect", "Takes the items of your Market Box into your bag")]
+[Command("market_collect", "Takes what waits in your Market Box: /market_collect [items|yang|<number>] (no word: all of it)")]
 [CommandNoPermission]
-internal sealed class MarketCollectCommand(MarketService market) : ICommandHandler
+internal sealed class MarketCollectCommand(MarketService market) : ICommandHandler<MarketCollectOptions>
 {
-    public Task ExecuteAsync(CommandContext context) =>
-        market.CollectAsync((Pallasite.Game.World.Entities.PlayerEntity)context.Player);
+    public Task ExecuteAsync(CommandContext<MarketCollectOptions> context)
+    {
+        var player = (Pallasite.Game.World.Entities.PlayerEntity)context.Player;
+        var what = context.Arguments.What?.Trim() ?? "";
+        if (what.Length == 0) return market.CollectAsync(player);
+        if (what.Equals("items", StringComparison.OrdinalIgnoreCase)) return market.CollectAsync(player, MarketService.Collecting.Items, 0);
+        if (what.Equals("yang", StringComparison.OrdinalIgnoreCase)) return market.CollectAsync(player, MarketService.Collecting.Yang, 0);
+        return uint.TryParse(what, out var number) && number != 0
+            ? market.CollectAsync(player, MarketService.Collecting.Items, number)
+            : market.CollectAsync(player);
+    }
+}
+
+public class MarketCollectOptions
+{
+    [Value(0, Required = false)] public string? What { get; set; }
 }
 
 [Command("market_buy", "Buys a listing: /market_buy <number> <price>")]
@@ -134,7 +148,8 @@ internal sealed class MarketReviewCommand(RankedSanctions accounts, IServiceScop
 
             if (!await repo.FreezeAsync(account.Value, act == "hold", staff.Connection.AccountId ?? Guid.Empty, context.Arguments.Reason.Trim()))
             {
-                staff.SendText(Texts.Market.ReviewNoBalance);
+                if (act == "hold" && await repo.HoldOfAsync(account.Value) is { } held) staff.SendText(Texts.Market.ReviewHold, held.By, held.At, held.Reason);
+                else staff.SendText(Texts.Market.ReviewNoBalance);
                 return;
             }
 

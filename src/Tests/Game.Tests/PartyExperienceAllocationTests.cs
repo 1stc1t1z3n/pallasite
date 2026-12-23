@@ -51,6 +51,7 @@ public class PartyExperienceAllocationTests
             player.Map = mob.Map;
             player.PositionX = mob.PositionX;
             player.PositionY = mob.PositionY;
+            player.TookPart(); // S2-68: only who took part shares
         }
 
         var killer = world.Players[0];
