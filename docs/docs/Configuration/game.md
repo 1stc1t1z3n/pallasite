@@ -51,6 +51,7 @@ Section: `Game:Skills`
 |`SkillBookDelayMax`|`int`|`108000`|`false`|`108000`|Maximum delay to wait after using a skill book|
 |`SoulStoneId`|`int`|`50513`|`false`|`50513`|Identifier for the soul stone item|
 |`CastWindowMs`|`int`|`1500`|`false`|`1000`, `0`|How long after an attack skill is used its hits still count, in ms. `0` turns the check off|
+|`Leaps`|`map byte to int`|`{32:100, 36:100}`|`false`|`{}`|Skills that end behind their victim (the ninja's 32 and 36 in the classic), with the units past the victim. When one is used on a victim it may hurt, the server puts the player there once, on ground the straight line allows (else on this side of the victim), and tells the clients as it does a push; a victim farther than 1000 units, a wall on the line or a cell without PvP gives no leap. Not listed: the skill does not move its user. The skill's range and wait bound how far and how often|
 |`HitsPerTarget`|`map byte to int`|`{1:3, 33:3, 46:7, 139:10, 140:5}`|`false`|`{"1": 3}`|Hits one use of the skill (its number) may land on the same victim, by attack packet, shot or area. Any skill not listed: `1`|
 |`DefaultMaxHit`|`int`|`12`|`false`|`8`|Hits one use lands over all its victims when the skill table gives no `MaxHit` (`0`). Never unlimited|
 |`MaxTargetsPerCast`|`int`|`16`|`false`|`10`|Most different victims one use may reach|
