@@ -21,5 +21,6 @@
   "title": { "pt": "A Prova do Capitão", "en": "The Captain's Trial" },
   "counter": { "pt": "Lobos Cinza", "en": "Grey Wolves" },
   "duel.step": { "pt": "Acabar um duelo", "en": "Finish a duel" },
-  "wolves.step": { "pt": "Lobos Cinza", "en": "Grey Wolves" }
+  "wolves.step": { "pt": "Lobos Cinza", "en": "Grey Wolves" },
+  "trial.back": { "pt": "Voltar ao Capitão", "en": "Return to the Captain" }
 }

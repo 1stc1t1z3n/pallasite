@@ -13,11 +13,11 @@ public sealed class TwoQuestsOnOnePersonTests
 
     private static string Definition(string id) => $$"""
         { "format": 1, "id": "{{id}}", "npcs": { "boss": {{Person}} }, "start": { "npc": "boss", "pages": [["start"]] },
-          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss" },
-            "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{Wolf}}], "count": 3 }] }] }
+          "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "boss", "text": "back" },
+            "steps": [{ "id": "wolves", "kind": "kill", "monsters": [{{Wolf}}], "count": 3, "shows": { "text": "w.step", "kind": "monster" } }] }] }
         """;
 
-    private static string Texts(string pt, string en) => $$"""{ "title": { "pt": "{{pt}}", "en": "{{en}}" }, "start": { "pt": "Vai.", "en": "Go." } }""";
+    private static string Texts(string pt, string en) => $$"""{ "title": { "pt": "{{pt}}", "en": "{{en}}" }, "start": { "pt": "Vai.", "en": "Go." }, "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""";
 
     [Fact]
     public async Task EachButtonCarriesTheTitleOfItsQuestAsync()

@@ -11,7 +11,7 @@
   },
   "steps": [
     {
-      "id": "run", "kind": "kill", "flag": "kills", "count": 30, "turnIn": { "npc": "captain" }, "left": "patrol.left",
+      "id": "run", "kind": "kill", "flag": "kills", "count": 30, "turnIn": { "npc": "captain", "text": "patrol.back" }, "left": "patrol.left",
       "monstersByLevel": [
         { "max": 12, "monsters": [105, 109], "text": "mob.105" },
         { "max": 15, "monsters": [106], "text": "mob.106" },

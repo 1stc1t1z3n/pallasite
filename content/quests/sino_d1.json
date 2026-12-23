@@ -12,5 +12,6 @@
   "round.step": { "pt": "Monstros da ronda", "en": "Monsters of the round" },
   "title": { "pt": "Ronda ao Anoitecer", "en": "The Dusk Patrol" },
   "counter": { "pt": "Monstros", "en": "Monsters" },
-  "letter.run": { "pt": "Abate os monstros da ronda e fala com o Capitão.", "en": "Slay the round's monsters and talk to the Captain." }
+  "letter.run": { "pt": "Abate os monstros da ronda e fala com o Capitão.", "en": "Slay the round's monsters and talk to the Captain." },
+  "patrol.back": { "pt": "Voltar ao Capitão", "en": "Return to the Captain" }
 }

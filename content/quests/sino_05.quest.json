@@ -15,13 +15,15 @@
       "monsters": [8002],
       "members": 2,
       "auto": true,
-      "turnIn": { "npc": "captain" },
+      "shows": { "text": "stone.step", "kind": "monster" },
+      "turnIn": { "npc": "captain", "text": "fell.step" },
       "reminder": ["captain.4", "captain.5", "captain.6"]
     },
     {
       "id": "fell",
       "kind": "talk",
-      "turnIn": { "npc": "captain" }
+      "shows": { "text": "fell.step", "kind": "person" },
+      "turnIn": { "npc": "captain", "text": "fell.step" }
     }
   ],
   "reward": {

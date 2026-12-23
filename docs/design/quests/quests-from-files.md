@@ -225,3 +225,11 @@ tested as one.
 
 First PR: `talk` (with choices), `kill`, `deliver` (with `drops`), `duel` and `all`, the `daily` repeat, `monstersByLevel` and `percentOfMissing`, for M1, M4, M6, M7 and D1. Second PR: `arrive`, `level`, `use`, `equip`, `buy`, `skill`, `wait`, the time limit and `choose`; M2, M3 and M5 move with it. They move
 one by one, with their E2E tests unchanged (that is the proof), after a saved state of today is loaded by the file version. The C# class of each is deleted when its test passes.
+
+## Rule: a running quest always has a step to show and a person to go to
+
+- Every step that is not `all` has `shows` (the line of the quest panel while it runs); a missing one is a `missing_field` fault at start and in `--check-quests`.
+- Every top-level step (except `deliver`, whose hand-over is the turn-in) has `turnIn.text`: the last line of the panel once all of the step is done ("go back to ..."). The engine adds it on its own.
+- The arrow needs no word in the file: the giver while the quest is offered, the `turnIn` person while it runs.
+- A `deliver` step counts handed over plus carried (at most its total); it is done only when handed over.
+- Other fields: `start.flags` (flags set at the start), `reward.serverFlag` (`{empire}` allowed), `reward.notice` (`text`, `with`; once a minute per map).
