@@ -99,13 +99,14 @@ public class ArenaFeatureTests
     [Fact]
     public async Task OneReadAtATime_ForAListThatExpired_AndTheOthersWaitForItAsync()
     {
-        SynchronizationContext.SetSynchronizationContext(null); // the arena runs on the tick alone: here the two that wait go on one after the other, not at once
+        // the arena runs on the tick alone: one at a time here too, also after the await
+        var tick = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
         Online(1, 2, 3);
         var read = new TaskCompletionSource<IReadOnlyList<ScoreLine>>();
         _scores.TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>()).Returns(read.Task);
 
-        var first = _arena.TopAsync(1, 1);
-        var second = _arena.TopAsync(2, 1);
+        var first = await Task.Factory.StartNew(() => _arena.TopAsync(1, 1), CancellationToken.None, TaskCreationOptions.None, tick);
+        var second = await Task.Factory.StartNew(() => _arena.TopAsync(2, 1), CancellationToken.None, TaskCreationOptions.None, tick);
         await _scores.Received(1).TopAsync(Arg.Any<ScoreQuery>(), Arg.Any<CancellationToken>());
 
         read.SetResult([new ScoreLine(1, 9, "Ana", 60, 1100)]);
