@@ -34,7 +34,7 @@ public sealed class TwoPathsQuestTests
             },
             GameSettings = o => o.Quests.StrictTexts = true,
             Npcs = [TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
-            Copies = [TwoPathsQuest.Wolf],
+            Copies = [TwoPathsQuest.Wolf, 172],
         };
     }
 
@@ -70,7 +70,7 @@ public sealed class TwoPathsQuestTests
     {
         for (var i = 0; i < count; i++)
         {
-            var wolf = server.SpawnMonster(TwoPathsQuest.Wolf, s.Player.PositionX, s.Player.PositionY + 80);
+            var wolf = server.SpawnMonster(i % 2 == 0 ? TwoPathsQuest.Wolf : 172, s.Player.PositionX, s.Player.PositionY + 80);
             wolf.Called = called;
             await server.OnTheTickAsync(() =>
             {
