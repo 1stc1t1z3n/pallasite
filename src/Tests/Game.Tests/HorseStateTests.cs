@@ -537,4 +537,13 @@ public sealed class HorseStateTests : IDisposable
         p.Player.Gold.Should().Be(5_000u);
         p.Hired.Should().BeFalse();
     }
+
+    [Fact]
+    public void ASavedTicketRow_GivesBackNoMoreThanATicketLasts()
+    {
+        var o = new Pallasite.Game.Extensions.HorseOptions { TicketSeconds = 600 };
+        PlayerEntity.HiredSecondsLeft(120, o).Should().Be(120);
+        PlayerEntity.HiredSecondsLeft(100_000, o).Should().Be(600);
+        PlayerEntity.HiredSecondsLeft(0, o).Should().Be(1);
+    }
 }

@@ -911,6 +911,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The row of a ticket that is running (<see cref="AffectData.Duration"/>: the seconds left), saved with the affects: a journey or a login does not take the horse he paid for</summary>
     internal const uint HiredHorseRow = 0xFF01;
 
+    /// <summary>The seconds a saved ticket row gives back: never more than a ticket lasts, as the mark's row is capped (a row written by hand or by another setting)</summary>
+    internal static int HiredSecondsLeft(int saved, HorseOptions options) => Math.Clamp(saved, 1, Math.Max(1, options.TicketSeconds));
+
     private TimeSpan _hiredUntil = TimeSpan.MinValue;
     private bool _ridingHired;
 
@@ -950,18 +953,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (WhyNotMount(hired: true, toggle: false) is { } refused) return refused; // before the yang: a ticket that cannot be ridden is not sold
 
-        if (_horse.TicketPrice > 0)
+        // the yang and the ticket's row are queued as one unit: a crash between the two cannot take the yang and leave no ticket
+        using (BeginWriteUnit())
         {
-            using (MoveScope.Begin(MoveReason.Quest))
+            if (_horse.TicketPrice > 0)
             {
-                ChangeYang(-_horse.TicketPrice);
-                SavePlayerSnapshot(); // queued
+                using (MoveScope.Begin(MoveReason.Quest))
+                {
+                    ChangeYang(-_horse.TicketPrice);
+                    SavePlayerSnapshot(); // queued
+                }
             }
+
+            _hiredUntil = HitClock + TimeSpan.FromSeconds(_horse.TicketSeconds);
+            SaveAffects(); // queued
         }
 
-        _hiredUntil = HitClock + TimeSpan.FromSeconds(_horse.TicketSeconds);
         _rideChangedAt = TimeSpan.FromHours(-1); // the two seconds are for those who toggle, not for the first ride of a ticket
-        SaveAffects(); // queued: the ticket is kept with the yang that paid for it
         this.SendText(Texts.Horse.TicketBought, Math.Max(1, _horse.TicketSeconds / 60));
         _rideChangedAt = TimeSpan.FromHours(-1);
         GetOnHorse(); // every refusal was asked above
@@ -4783,7 +4791,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
             if (a.Type == HiredHorseRow)
             {
-                _hiredUntil = HitClock + TimeSpan.FromSeconds(a.Duration); // what was left goes on, from the moment he is back; on foot, he mounts by the key
+                _hiredUntil = HitClock + TimeSpan.FromSeconds(HiredSecondsLeft(a.Duration, _horse)); // what was left goes on, from the moment he is back; on foot, he mounts by the key
                 continue;
             }
 
