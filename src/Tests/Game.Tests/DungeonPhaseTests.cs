@@ -647,6 +647,22 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void TheBossThatEndsAPhase_IsNotCalled_AndItsHelpIs()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": 42 } } ]
+            """));
+        Player(copy);
+        Step(run);
+
+        var boss = run.AliveMonsters.Single();
+
+        boss.Called.Should().BeFalse("what a phase puts when it begins, the boss that ends it, is a kill a quest counts");
+        boss.CalledOrEmpty.Should().BeFalse();
+    }
+
+    [Fact]
     public void TheMonstersOfWaves_GiveAQuarterOfTheExperience_UnlessTheFileSays()
     {
         foreach (var (extra, expected) in new[] { ("", 25), (", \"experiencePercent\": 60", 60) })
