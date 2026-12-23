@@ -1,0 +1,90 @@
+using Pallasite.API.Core.Models;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game;
+
+/// <summary>
+/// The state of a horse (docs/design/horse.md, numbers of horse-numbers.md): pure functions. Nothing is counted down on the tick, the bars are
+/// worked out from a time when they are read. Health is in points, stamina in thousandths of a full bar (0 to <see cref="Full"/>)
+/// </summary>
+public static class HorseRules
+{
+    public const int Full = 3000;
+    public const byte MaxLevel = 30;
+
+    /// <summary>0 beginner (1 to 10), 1 war (11 to 20), 2 military (21 to 30)</summary>
+    public static int Kind(byte level) => (level - 1) / 10;
+
+    /// <summary>The number others see on a rider: 20101 to 20109, by kind and coat (0 no guild, 1 member, 2 leader)</summary>
+    public static uint MountVnum(byte level, int coat) => (uint)(20101 + Kind(level) * 3 + coat);
+
+    /// <summary>Points of health of a full horse: 4 at level 1, 33 at level 30</summary>
+    public static int MaxHealth(byte level) => 3 + level;
+
+    /// <summary>Seconds of riding from a full bar to none</summary>
+    public static int RideSeconds(byte level, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(o);
+        var (first, minutes, step) = Kind(level) switch
+        {
+            0 => (1, o.BeginnerMinutes, o.BeginnerStep),
+            1 => (11, o.WarMinutes, o.WarStep),
+            _ => (21, o.MilitaryMinutes, o.MilitaryStep),
+        };
+        return (minutes + step * (level - first)) * 60;
+    }
+
+    /// <summary>Points of health now: the points kept less one for every <see cref="HorseOptions.HealthHours"/> outside</summary>
+    public static int Health(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(o);
+        return Math.Clamp(p.HorseHealth - (int)(Outside(p, now) / Period(o)), 0, MaxHealth(p.HorseLevel));
+    }
+
+    /// <summary>Riding takes it down, standing gives it back (at half the pace by default); the time counts from <see cref="PlayerData.HorseStaminaAt"/></summary>
+    public static int Stamina(PlayerData p, DateTime now, bool riding, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        ArgumentNullException.ThrowIfNull(o);
+        if (p.HorseStaminaAt is not { } since) return Math.Clamp(p.HorseStamina, 0, Full);
+        var seconds = Math.Max(0, (now - since).TotalSeconds);
+        var perSecond = (double)Full / RideSeconds(p.HorseLevel, o);
+        var change = riding ? -seconds * perSecond : seconds * perSecond * o.RestPercent / 100;
+        return (int)Math.Clamp(p.HorseStamina + change, 0, Full);
+    }
+
+    /// <summary>He gets on: the horse is outside and the stamina starts to go down</summary>
+    public static void Mount(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        p.HorseStamina = Stamina(p, now, riding: false, o);
+        p.HorseStaminaAt = now;
+        p.HorseOutSince ??= now;
+    }
+
+    /// <summary>He gets off, the map changes or the player leaves: what the bars are now is kept, the horse goes home and no time counts there</summary>
+    public static void Dismount(PlayerData p, DateTime now, HorseOptions o)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        p.HorseStamina = Stamina(p, now, riding: true, o);
+        p.HorseStaminaAt = now; // resting from here
+        var outside = Outside(p, now);
+        p.HorseHealth = Health(p, now, o);
+        p.HorseOutSeconds = p.HorseHealth == 0 ? 0 : (int)(outside % Period(o));
+        p.HorseOutSince = null;
+    }
+
+    /// <summary>The bar the client shows, 0 to 3: health 0 is dead, 1 up to 30 %, 2 up to 70 %, 3 above</summary>
+    public static int HealthBar(int points, byte level) => points <= 0 ? 0 : Bar(points * 100 / MaxHealth(level));
+
+    /// <summary>Stamina: 0 up to 10 %, then 1 up to 30 %, 2 up to 70 %, 3 above</summary>
+    public static int StaminaBar(int milli) => milli * 100 / Full <= 10 ? 0 : Bar(milli * 100 / Full);
+
+    private static int Bar(int percent) => percent <= 30 ? 1 : percent <= 70 ? 2 : 3;
+
+    private static long Period(HorseOptions o) => o.HealthHours * 3600L;
+
+    private static long Outside(PlayerData p, DateTime now) =>
+        p.HorseOutSeconds + (p.HorseOutSince is { } since ? (long)Math.Max(0, (now - since).TotalSeconds) : 0);
+}

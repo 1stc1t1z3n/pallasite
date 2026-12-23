@@ -1,4 +1,4 @@
-﻿using Pallasite.API;
+using Pallasite.API;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Drops;
@@ -69,6 +69,9 @@ public class GameOptions
     public PortalOptions Portals { get; set; } = new();
 
     public MapsOptions Maps { get; set; } = new();
+
+    /// <summary>The horse (docs/design/horse.md)</summary>
+    public HorseOptions Horse { get; set; } = new();
 
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
@@ -987,4 +990,27 @@ public class PartyFinderOptions
 {
     /// <summary>Off by default: the packets, once they exist, answer "closed"</summary>
     public bool Enabled { get; set; }
+}
+
+/// <summary>The horse (docs/design/horse.md); the numbers are those of docs/design/horse-numbers.md, section 1</summary>
+public class HorseOptions
+{
+    /// <summary>Hours with the horse outside (ridden or following) for each point of health lost</summary>
+    public int HealthHours { get; set; } = 6;
+
+    /// <summary>The pace of the rest as a percent of the pace stamina is spent</summary>
+    public int RestPercent { get; set; } = 50;
+
+    /// <summary>Minutes of riding from a full bar to none at the first level of each kind (beginner, war, military) and the minutes more for each level after it</summary>
+    public int BeginnerMinutes { get; set; } = 24;
+    public int BeginnerStep { get; set; } = 4;
+    public int WarMinutes { get; set; } = 180;
+    public int WarStep { get; set; } = 45;
+    public int MilitaryMinutes { get; set; } = 720;
+    public int MilitaryStep { get; set; } = 50;
+
+    public bool IsValid => HealthHours > 0 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+        BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
+
+    public const string Error = "Game:Horse: HealthHours, RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more";
 }

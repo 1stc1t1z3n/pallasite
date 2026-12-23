@@ -41,6 +41,29 @@ public sealed class PlayerData
     /// <summary>How many times <c>/stat-</c> can still take a point back (S2-06, a count the original keeps too)</summary>
     public uint StatResetCount { get; set; }
 
+    /// <summary>The horse (docs/design/horse.md): 0 for none, 1 to 30. The columns that follow are meaningless without one</summary>
+    public byte HorseLevel { get; set; }
+
+    /// <summary>The name given to the horse, and until when it keeps it (UTC)</summary>
+    public string? HorseName { get; set; }
+    public DateTime? HorseNameUntil { get; set; }
+
+    /// <summary>The UTC day of the last test of a level (one a day)</summary>
+    public DateTime? HorseTestDay { get; set; }
+
+    /// <summary>Health in points (0 dead, up to 3 + level) as it was when <see cref="HorseOutSince"/> began or the horse went home, and the seconds already outside toward the next point lost; read through <c>HorseRules</c></summary>
+    public int HorseHealth { get; set; }
+    public int HorseOutSeconds { get; set; }
+
+    /// <summary>Stamina in thousandths of a full bar (0 to 3000) as it was at <see cref="HorseStaminaAt"/>; read through <c>HorseRules</c></summary>
+    public int HorseStamina { get; set; }
+
+    /// <summary>Since when the horse is out of the stable (health goes down); null: at home, nothing counts</summary>
+    public DateTime? HorseOutSince { get; set; }
+
+    /// <summary>Since when <see cref="HorseStamina"/> counts, riding down or resting up; null: it stands as it is</summary>
+    public DateTime? HorseStaminaAt { get; set; }
+
     /// <summary>What the player refuses (bit mask), see <c>BlockMode</c> in the game server</summary>
     public byte BlockMode { get; set; }
     public uint MinWeaponDamage { get; set; }

@@ -180,7 +180,8 @@ public static class PlayerExtensions
                 Level = player.Player.Level,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                Parts = player.Parts()
+                Parts = player.Parts(),
+                MountVnum = player.MountVnum
             });
         }
 
@@ -195,7 +196,8 @@ public static class PlayerExtensions
                 Affects = player.AffectFlags,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                Level = player.Player.Level
+                Level = player.Player.Level,
+                MountVnum = player.MountVnum
             };
 
             player.Connection.Send(packet);

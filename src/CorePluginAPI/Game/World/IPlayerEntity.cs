@@ -86,6 +86,9 @@ public interface IPlayerEntity : IEntity
     bool IsUsableSkillMotion(ESkill motion);
     /// <summary>The player's guild as it was read in memory (at login and when it changed); <c>null</c> without one</summary>
     GuildData? Guild { get; }
+
+    /// <summary>The number of the horse the player rides, which the others see (docs/design/horse.md); 0 on foot</summary>
+    uint MountVnum { get; }
     Task RefreshGuildAsync();
     PartyData? Party { get; }
     void SetParty(PartyData? party);
