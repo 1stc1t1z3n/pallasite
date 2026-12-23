@@ -95,6 +95,16 @@ public sealed class Text
 
     public string Format(Language language) => _plain[Index(language)];
 
+    /// <summary>
+    /// An array is the arguments themselves, never one argument: without this overload (a non-generic one wins over <c>Format&lt;T0&gt;</c>) a call
+    /// that passes its <c>params object[]</c> on would print "System.Object[]"
+    /// </summary>
+    public string Format(Language language, object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return Usable(language, args.Length) is { } f ? string.Format(CultureInfo.InvariantCulture, f, args) : _templates[Index(language)];
+    }
+
     public string Format<T0>(Language language, T0 arg0) =>
         Usable(language, 1) is { } f ? string.Format(CultureInfo.InvariantCulture, f, arg0) : _templates[Index(language)];
 
@@ -110,6 +120,9 @@ public sealed class Text
 
     /// <summary>For a message to many players: formatted once per language, whatever their number</summary>
     public TextLine Line() => new(_plain[0], _plain[1]);
+
+    /// <summary>As <see cref="Format(Language, object?[])"/>: the array is the arguments</summary>
+    public TextLine Line(object?[] args) => new(Format(Language.Pt, args), Format(Language.En, args));
 
     public TextLine Line<T0>(T0 arg0) => new(Format(Language.Pt, arg0), Format(Language.En, arg0));
 

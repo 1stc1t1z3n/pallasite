@@ -76,6 +76,7 @@ public partial class PlayerEntity
         StandOn(portal);
         _enteredAt = HitClock;
         ForgetTakingPart();
+        JustArrived();
     }
 
     private void StandOn(Portal? portal) => (_onPortal, _putHere) = (portal is not null, false);
