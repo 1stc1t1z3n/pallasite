@@ -675,6 +675,12 @@ public partial class PlayerSkills : IPlayerSkills
             _player.Mana -= cost;
         }
 
+        // S2-68: what helps a member of the party takes part in its fight: a heal that had life to give, a blessing for its time, a cleansing
+        // that had something to take off. On oneself, or on somebody outside the party, it counts for nothing
+        var helpsAMember = recipient != _player && _player.Party is { } party && recipient.Party?.Id == party.Id;
+        var hadRoomToHeal = helpsAMember && (healsHp ? recipient.Health < recipient.GetPoint(EPoint.MAX_HP) : recipient.Mana < recipient.GetPoint(EPoint.MAX_SP));
+        var hadBadStatus = helpsAMember && recipient.HasBadStatus;
+
         // the SP the affect takes each second is the user's: only on itself
         ArgumentNullException.ThrowIfNull(recipient);
         if (put1)
@@ -689,11 +695,18 @@ public partial class PlayerSkills : IPlayerSkills
             StartMuyeong(proto, level, grandMaster);
         }
 
-        if (heal > 0) GiveBack(recipient, healsHp, heal);
+        if (heal > 0)
+        {
+            GiveBack(recipient, healsHp, heal);
+            if (hadRoomToHeal) _player.TookPart();
+        }
+
+        if (helpsAMember && (put1 || put2)) _player.TookPartByBlessing(Math.Max(put1 ? duration : 0, put2 ? duration2 : 0));
         if ((proto.Flags & ESkillFlags.REMOVE_BAD_AFFECT) != 0 && SkillProgram.For(proto).Point2 is { } chance &&
             chance.TryEvaluate(vars, _player.Random, out var percent) && _player.Random.Next(1, 101) <= percent)
         {
             recipient.RemoveBadStatus();
+            if (hadBadStatus) _player.TookPart();
         }
 
         var cooldownMs = 0;
