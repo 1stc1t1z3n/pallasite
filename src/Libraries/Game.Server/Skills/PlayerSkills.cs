@@ -888,7 +888,10 @@ public partial class PlayerSkills : IPlayerSkills
             _player.SendText(Texts.Skills.ScrollSkipsWait);
         }
 
+        var experienceBefore = _player.GetPoint(EPoint.EXPERIENCE);
         _player.AddPoint(EPoint.EXPERIENCE, -_skillsOptions.SkillBookNeededExperience);
+        // its own packet: a kill no longer sends all the points, which used to show this too
+        _player.SendPointChange(EPoint.EXPERIENCE, (long)_player.GetPoint(EPoint.EXPERIENCE) - experienceBefore);
 
         var previousLevel = skill.Level;
         if (skill.ReadsRequired == 0) skill.ReadsRequired = ReadsToLevelUp(skill.Level); // saved before G+ counted

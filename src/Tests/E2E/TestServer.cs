@@ -16,6 +16,7 @@ using Pallasite.Core.Networking;
 using Pallasite.Networking;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
@@ -617,6 +618,17 @@ public sealed class TestServer : IAsyncLifetime
         var shared = Services.GetRequiredService<ICacheManager>().Shared;
         await WaitUntilAsync(async () => await shared.ExistsAsync($"account:token:{account}") == 0,
             $"the session of {username} ended", cancellationToken);
+    }
+
+    /// <summary>
+    /// The experience on the bot's bar after a kill: a kill sends it alone (CharacterPointChange), not all the points,
+    /// unless it passes a quarter of a level
+    /// </summary>
+    public static async Task<uint> WaitForExperienceAsync(HeadlessClient bot, TimeSpan timeout, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(bot);
+        return (uint)(await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.EXPERIENCE && p.Value > 0,
+            timeout, ct)).Value;
     }
 
     /// <summary>
