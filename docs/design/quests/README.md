@@ -68,6 +68,30 @@ Risks to keep in mind:
 - The quest name is the class's `FullName`. If we save the state under that name, changing the namespace
   loses the progress: the state should be saved with a stable id (for example `[Quest("sino_01")]`).
 
+### Events of a quest and what a reward may hang on
+
+**Which kind of event.** A quest of new content uses `RegisterEvent(QuestEventKind, callback, condition)`: per player, per quest, with the
+party fan-out of a kill. A feature (a module that is not a quest: a score, an event of the server) uses the global `IOn<>` facts of
+`GameEvents` (`MonsterKilled`, `LevelUp`, `PlayerEntered`...), which have the failure cut-off and the watchdog. Nobody builds a third.
+
+**What a callback may do.** The condition, and the part of the callback before its first await, run inside the kill, the purchase or the
+use: there it may set flags and send packets, it does not hit, kill or move anyone. What needs more goes after an await, which resumes on
+the tick. A `Logout` callback does not wait at all: it runs before the save, and one that has not finished is logged as an error.
+
+**Rules for a quest that pays on an event** (each is a rule for its author; a review reads the quest against them):
+
+- A reward is a step of the state (`CompleteAsync` from one named state to the next), never paid from the event itself. The event may come
+  again.
+- Counters live in the state of the quest and are raised before the first await. The event is a hint, not a count. If the reward answers
+  "busy", the next event or a talk with the NPC tries it again.
+- `Kill` also reaches party members who did nothing, and monsters that others called. `QuestEventArgs.Called` says the monster was called
+  by a stone, a boss or a wave, or gives no loot: a condition refuses those. A quest counts kinds that nobody can call at will, and a
+  repeatable one has a limit per character and day.
+- `Login` and `Logout` come at every warp: nothing is paid on them without a mark for the day; a `Logout` callback neither waits nor writes.
+- `LevelUp`: the reward hangs on the level it carries, one mark per level.
+- `Use`, `Equip`, `ShopBuy` and `SkillUp` can be repeated at little cost: once, by a mark, or with a limit per day.
+- `DuelEnd`: with a limit per pair of accounts and day and a least time of real fight; nothing for the loser.
+
 ### How the original does it (for reference only)
 
 The original (its quest manager and Lua bindings, and the `.quest` files) compiles each quest to Lua, as

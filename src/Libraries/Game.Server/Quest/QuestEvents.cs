@@ -42,7 +42,8 @@ public enum QuestEventKind
 /// <param name="Count">how many, or the new level of a skill</param>
 /// <param name="Other">the other player of a duel</param>
 /// <param name="Won">for a duel: this player won</param>
-public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, uint Count = 0, IPlayerEntity? Other = null, bool Won = false);
+/// <param name="Called">for a kill: a stone, a boss or a wave called the monster, or it gives no loot. A condition refuses these before it counts anything for a reward</param>
+public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, uint Count = 0, IPlayerEntity? Other = null, bool Won = false, bool Called = false);
 
 /// <summary>One thing a quest does for an event of its player: the callback runs when the condition (if any) holds</summary>
 internal sealed record QuestEventHandler(QuestEventKind Kind, Func<QuestEventArgs, Task> Callback, Func<QuestEventArgs, bool>? Condition);

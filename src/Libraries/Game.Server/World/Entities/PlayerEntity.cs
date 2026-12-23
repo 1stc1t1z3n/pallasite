@@ -705,7 +705,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         for (var i = 0; i < uses.Count; i++)
         {
             var used = uses[i].Item;
-            RaiseQuestEvent(new(QuestEventKind.Use, used.ItemId, uses[i].Uses));
             if (counts[i] == uses[i].Uses)
             {
                 RemoveItem(used);
@@ -717,6 +716,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendItem(used);
             }
         }
+
+        // once the items are gone and the client knows: a callback that touches the bag finds it as it is now
+        for (var i = 0; i < uses.Count; i++) RaiseQuestEvent(new(QuestEventKind.Use, uses[i].Item.ItemId, uses[i].Uses));
     }
 
     /// <summary>One per-level HP/SP draw from the job's range.</summary>

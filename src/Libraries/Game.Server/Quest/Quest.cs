@@ -48,7 +48,10 @@ public abstract class Quest : IQuest
     /// <summary>
     /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
     /// <paramref name="condition"/> (if any) holds. The condition is a plain function of the event: it decides on
-    /// the tick and allocates nothing; the callback may wait, and fails alone (logged, the others still run)
+    /// the tick and allocates nothing; the callback may wait, and fails alone (logged, the others still run).
+    /// The condition, and the part of the callback before its first await, run inside the kill, the purchase or the use: there it may set
+    /// flags and send packets, it does not hit, kill or move anyone (the same rule as the core's level up). What needs more goes after an
+    /// await, which resumes on the tick. A <see cref="QuestEventKind.Logout"/> callback does not wait at all: one that has not finished is logged as an error
     /// </summary>
     protected void RegisterEvent(QuestEventKind kind, Func<QuestEventArgs, Task> callback, Func<QuestEventArgs, bool>? condition = null)
     {

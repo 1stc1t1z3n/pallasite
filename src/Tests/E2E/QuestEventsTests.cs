@@ -23,12 +23,18 @@ public sealed class QuestEventsTests
     {
         private readonly List<QuestEventArgs> _seen = [];
 
+        /// <summary>For each use: the used item was already out of the bag when the quest heard it</summary>
+        private readonly List<bool> _gone = [];
+
+        public bool[] UsedItemWasGone() { lock (_seen) return [.. _gone]; }
+
         public override void Init()
         {
             foreach (var kind in Enum.GetValues<QuestEventKind>())
             {
                 RegisterEvent(kind, e =>
                 {
+                    if (kind == QuestEventKind.Use) lock (_seen) _gone.Add(!((PlayerEntity)Player).Inventory.Items.Any(i => i.ItemId == e.Id));
                     lock (_seen) _seen.Add(e);
                     return Task.CompletedTask;
                 });
@@ -107,6 +113,7 @@ public sealed class QuestEventsTests
         await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
         await WaitAsync(() => probe.Of(QuestEventKind.Use).Length == 1, ct);
         probe.Of(QuestEventKind.Use).Single().Should().Be(new QuestEventArgs(QuestEventKind.Use, TestServer.SpeedPotion, 1));
+        probe.UsedItemWasGone().Should().Equal(true); // heard after the item left the bag
 
         await server.GiveItemAsync(player, TestServer.Sword);
         var sword = await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.Sword, Timeout, ct);

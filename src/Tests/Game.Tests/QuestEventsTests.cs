@@ -43,6 +43,12 @@ public class QuestEventsTests
         public override void Init() => RegisterEvent(QuestEventKind.Kill, _ => throw new InvalidOperationException("a quest with a fault"));
     }
 
+    /// <summary>Its Logout callback waits: a fault of the quest, which the server says</summary>
+    internal sealed class Slow(QuestState state, IPlayerEntity player) : Quest(state, player)
+    {
+        public override void Init() => RegisterEvent(QuestEventKind.Logout, async _ => await Task.Delay(50));
+    }
+
     private static MonsterEntity Mob(TickWorld world) => (MonsterEntity)world.AnyMonster;
 
     private static QuestManager Quests(params Type[] types)
@@ -124,6 +130,39 @@ public class QuestEventsTests
 
         kill.Should().NotThrow();
         Seen(player).Should().ContainSingle().Which.Id.Should().Be(Mob(world).EntityClass);
+    }
+
+    [Fact]
+    public void ALogoutCallbackThatWaits_IsAnErrorInTheLog_ButOneThatDoesNotIsNot()
+    {
+        using var world = new TickWorld(mobs: 0, players: 2);
+        Quests(typeof(Probe)).InitializePlayer(world.Players[0]);
+        Quests(typeof(Slow)).InitializePlayer(world.Players[1]);
+
+        world.Players[0].RaiseQuestEvent(new(QuestEventKind.Logout));
+        world.LoggedErrors.Should().Be(0);
+        world.Players[1].RaiseQuestEvent(new(QuestEventKind.Logout));
+
+        world.LoggedErrors.Should().Be(1);
+        world.FirstErrors.Single().Should().Contain("Slow").And.Contain("Logout");
+    }
+
+    [Fact]
+    public void AKillSaysWhetherTheMonsterWasCalledOrGivesNoLoot()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var player = world.Players[0];
+        Quests(typeof(Probe)).InitializePlayer(player);
+        var mob = Mob(world);
+
+        player.RaiseKillToQuests(mob);
+        mob.Called = true;
+        player.RaiseKillToQuests(mob);
+        mob.Called = false;
+        mob.NoLoot = true;
+        player.RaiseKillToQuests(mob);
+
+        Seen(player).Select(e => e.Called).Should().Equal(false, true, true);
     }
 
     [Fact]
