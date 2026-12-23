@@ -189,4 +189,28 @@ public sealed class CrackedClapperQuestTests
 
         s.Quest.State.GetFlag("claws").Should().Be(0, "the take did not happen, so nothing may stay counted");
     }
+
+    /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>
+    [Theory]
+    [InlineData(0, "Faltam 5", "gather")]
+    [InlineData(2, "Faltam 3", "gather")]
+    [InlineData(5, "Chegam", "done")]
+    public async Task ASavedGather_PlaysOnFromItsClawsAsync(int claws, string expected, string after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("gather");
+            s.Quest.State.SetFlag("claws", claws);
+        });
+
+        await TalkAsync(s, expected, ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be(after);
+        s.Quest.State.GetFlag("claws").Should().Be(claws, "what he had stays");
+    }
 }

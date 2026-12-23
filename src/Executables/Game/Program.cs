@@ -12,6 +12,12 @@ using Pallasite.Game.Extensions;
 using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 
+// the check of the quest files runs without a host: no database, no keys, nothing written
+if (args.Length > 0 && args[0] == Pallasite.Game.Quest.Files.QuestCheck.Option)
+{
+    return await Pallasite.Game.Quest.Files.QuestCheck.RunAsync(args[1..], Console.Out);
+}
+
 var hostBuilder = PallasiteHost.CreateBuilder(args);
 hostBuilder.AddServiceDefaults();
 hostBuilder.Configuration.AddPallasiteDefaults();

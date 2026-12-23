@@ -3,6 +3,7 @@ namespace Pallasite.Game.Quest.Files;
 /// <summary>One fault of a definition file (the shape of the content checks: file, JSON pointer, a stable code, a severity and a message in English)</summary>
 internal sealed record QuestFault(string File, string Pointer, string Code, string Severity, string Message)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsError => Severity == "error";
 }
 
