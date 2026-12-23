@@ -46,7 +46,7 @@ public sealed class QuestDropTests
     public async Task AnItemThatCouldBeTradedOrSold_IsReported_AndInDevelopmentTheQuestIsOffAsync(bool strict)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var server = new TestServer { GameSettings = o => o.Quests.StrictTexts = strict };
+        await using var server = new TestServer { GameSettings = o => o.Quests.RefuseBadTexts = strict };
         await server.InitializeAsync();
         server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(SwordGatherer));
 

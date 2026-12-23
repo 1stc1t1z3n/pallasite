@@ -13,7 +13,7 @@ namespace Pallasite.Game.Quest;
 /// QM-10: what the NPCs of the quests say, out of the code. One file per quest in the data folder, <c>quests/&lt;quest id&gt;.json</c>: a JSON
 /// object of key to <c>{ "pt": "...", "en": "..." }</c> (the shape of the dungeons' lines, <see cref="TextPair"/>). A text may take <c>{0}</c>,
 /// <c>{1}</c>... like every text of the game. Read once at the start: swapping a file needs a restart, not a build. The limits of
-/// docs/design/quests/writing-guide.md are checked at the start: with <see cref="QuestOptions.StrictTexts"/> (development) a text that breaks
+/// docs/design/quests/writing-guide.md are checked at the start: with <see cref="QuestOptions.RefuseBadTexts"/> (development) a text that breaks
 /// them stops the start, otherwise it is logged and used.
 /// </summary>
 /// <remarks>
@@ -49,7 +49,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     /// <paramref name="shipped"/> the one the server ships (<c>quests/shipped/</c>), under it
     /// </summary>
     internal void Load(IEnumerable<(string Name, string Content)> realm, IEnumerable<(string Name, string Content)>? shipped = null) =>
-        Build(shipped ?? [], realm, options.Value.Quests.StrictTexts);
+        Build(shipped ?? [], realm, options.Value.Quests.RefuseBadTexts);
 
     /// <summary>
     /// The folders: <c>quests/shipped/</c> is what the server ships (a build or a release writes it anew every time), <c>quests/</c> is the realm's,
@@ -57,7 +57,7 @@ internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvid
     /// </summary>
     public async Task LoadAsync(CancellationToken token = default)
     {
-        Build(await ReadAsync("quests/shipped", token), await ReadAsync("quests", token), options.Value.Quests.StrictTexts);
+        Build(await ReadAsync("quests/shipped", token), await ReadAsync("quests", token), options.Value.Quests.RefuseBadTexts);
     }
 
     private async Task<List<(string, string)>> ReadAsync(string path, CancellationToken token)
