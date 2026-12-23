@@ -608,6 +608,43 @@ public class MigrateTests(TestDatabases databases)
         await SlotsAndIndexesAsync();
     }
 
+    /// <summary>
+    /// QM-09: the table of the server's flags comes with a database that has data, takes rows and goes down again without touching
+    /// the rest (rollback plan: <c>Down</c> drops only this table, so a release that does not know it runs on the database as it was)
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task GameFlags_TakeRows_UpAndDown_KeepTheRestAsync(DatabaseProvider provider)
+    {
+        var before = provider switch
+        {
+            DatabaseProvider.SQLITE => "20261223115014_CharacterSlots",
+            DatabaseProvider.MYSQL => "20261223115030_CharacterSlots",
+            _ => "20261223115045_CharacterSlots",
+        };
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(before, ct);
+        await db.Players.Where(x => x.Id == 1).ExecuteUpdateAsync(x => x.SetProperty(p => p.Gold, 321u), ct);
+
+        await migrator.MigrateAsync(null, ct);
+        db.GameFlags.Add(new GameFlag { Name = "sino_tocado_1", Value = 3_000_000_000 });
+        await db.SaveChangesAsync(ct);
+        Assert.Equal(3_000_000_000, await db.GameFlags.AsNoTracking().Select(x => x.Value).SingleAsync(ct));
+
+        db.ChangeTracker.Clear();
+        await migrator.MigrateAsync(before, ct);
+        Assert.Equal(321u, await db.Players.Where(x => x.Id == 1).Select(x => x.Gold).SingleAsync(ct));
+        await Assert.ThrowsAnyAsync<Exception>(() => db.GameFlags.CountAsync(ct)); // the table is gone
+
+        await migrator.MigrateAsync(null, ct);
+        Assert.Equal(0, await db.GameFlags.CountAsync(ct));
+        Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
+    }
+
     private static async Task ExecuteMigrateAsync(DatabaseProvider provider, string connectionString)
     {
         await using var services = BuildServices(provider, connectionString);
