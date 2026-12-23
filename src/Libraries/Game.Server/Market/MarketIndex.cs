@@ -107,7 +107,9 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
         if (name.Length is > 0 and < 3 && !other) return [];
         var (minLevel, maxLevel) = f.MinLevel <= f.MaxLevel ? (f.MinLevel, f.MaxLevel) : (f.MaxLevel, f.MinLevel);
         var (minPrice, maxPrice) = f.MinPrice <= f.MaxPrice ? (f.MinPrice, f.MaxPrice) : (f.MaxPrice, f.MinPrice);
-        var found = new List<IndexRow>();
+        // the best 101 only (a heap whose top is the worst kept): no sort of everything that matches
+        var best = new PriorityQueue<IndexRow, (long Unit, uint Number)>(MaxResults + 2);
+        var matched = 0;
         foreach (var x in copy.Rows)
         {
             var row = x.Row;
@@ -119,12 +121,16 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
             if (x.Level < minLevel || x.Level > maxLevel) continue;
             if (name.Length > 0 && !x.Name.StartsWith(name, StringComparison.Ordinal)) continue;
             if (hidden is not null && hidden.Contains(row.SellerAccountId)) continue;
-            found.Add(x);
+            matched++;
+            best.Enqueue(x, (-x.Unit, uint.MaxValue - row.Number));
+            if (best.Count > MaxResults + 1) best.Dequeue();
         }
 
-        found.Sort((a, b) => a.Unit != b.Unit ? a.Unit.CompareTo(b.Unit) : a.Row.Number.CompareTo(b.Row.Number));
-        more = found.Count > MaxResults;
-        return [.. found.Take(MaxResults).Select(x => x.Row)];
+        more = matched > MaxResults;
+        var kept = new List<IndexRow>(best.Count);
+        while (best.Count > 0) kept.Add(best.Dequeue());
+        kept.Sort((a, b) => a.Unit != b.Unit ? a.Unit.CompareTo(b.Unit) : a.Row.Number.CompareTo(b.Row.Number));
+        return [.. kept.Take(MaxResults).Select(x => x.Row)];
     }
 
     /// <summary>The job byte of the window: 0 warrior, 1 assassin, 2 sura, 3 shaman</summary>
