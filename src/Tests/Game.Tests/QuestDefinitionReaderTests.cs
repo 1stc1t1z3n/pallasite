@@ -70,6 +70,16 @@ public class QuestDefinitionReaderTests
     }
 
     [Fact]
+    public void AnIdThatBeginsWithAnUnderscoreBelongsToTheServer_AFileNeverTakesIt()
+    {
+        var (d, faults) = Read(Good.Replace("\"id\": \"q_one\"", "\"id\": \"_duel_block\""), "_duel_block.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Pointer == "/id" && f.Code == "bad_value");
+        Read(Good.Replace("\"pages\"", "\"after\": [\"_duel_block\"], \"pages\"")).Faults.Should().Contain(f => f.Pointer == "/start/after");
+    }
+
+    [Fact]
     public void TheIdMustBeTheNameOfTheFile_AndANameIsOneThingInTheFile()
     {
         Read(Good, "other.quest.json").Faults.Should().Contain(f => f.Pointer == "/id");

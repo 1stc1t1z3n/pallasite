@@ -19,7 +19,8 @@ internal static partial class QuestDefinitionReader
     [GeneratedRegex("^[a-z0-9_.]{1,48}$", RegexOptions.CultureInvariant)]
     private static partial Regex Key();
 
-    [GeneratedRegex("^[a-z0-9_]{1,32}$", RegexOptions.CultureInvariant)]
+    // an id that begins with _ belongs to the server (the duels keep a player's block in the row _duel_block): a file never takes one
+    [GeneratedRegex("^[a-z0-9][a-z0-9_]{0,31}$", RegexOptions.CultureInvariant)]
     private static partial Regex QuestId();
 
     /// <summary>The words no step, flag or name may be: the saved states <c>done</c> and <c>rest</c>, the paid mark of the quest, and what begins with <c>paid_</c></summary>
@@ -164,7 +165,7 @@ internal static partial class QuestDefinitionReader
             var o = new Obj(this, root, "");
             if (o.Int("format", 1, 1, true) is null) { /* reported */ }
             var id = o.Str("id", true);
-            if (id is not null && !QuestId().IsMatch(id)) Error("/id", "bad_value", "The id is lower case letters, digits and _, up to 32.");
+            if (id is not null && !QuestId().IsMatch(id)) Error("/id", "bad_value", "The id is lower case letters, digits and _, up to 32, and does not begin with _ (those belong to the server).");
             var expected = fileName.EndsWith(".quest.json", StringComparison.Ordinal) ? fileName[..^".quest.json".Length] : fileName;
             if (id is not null && id != expected) Error("/id", "bad_value", $"The id '{id}' must be the name of the file ('{expected}').");
             var enabled = o.Flag("enabled", true);
