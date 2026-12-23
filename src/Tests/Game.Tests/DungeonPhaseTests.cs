@@ -404,6 +404,94 @@ public sealed class DungeonPhaseTests : IDisposable
         }
     }
 
+    /// <summary>A real death: Die runs (and takes the monster out of the run) before the experience is given, which asks the run again</summary>
+    private static void KillByDamage(PlayerEntity player, MonsterEntity monster)
+    {
+        monster.Damage(player, EDamageType.NORMAL, 1_000_000);
+        monster.Dead.Should().BeTrue();
+    }
+
+    [Fact]
+    public void WhatAWaveGives_IsDecidedAtTheDeath_NotBeforeIt()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600, "experiencePercent": 200,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ],
+                          "waves": { "spawn": [ {{Spawn(1)}} ], "everySeconds": 5, "maxAlive": 60 }, "until": { "kills": [1000, 1000] } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var plain = run.AliveMonsters.Single();
+        Step(run, 5_500);
+        var wave = run.AliveMonsters.Single(m => m != plain);
+
+        KillByDamage(player, plain);
+        KillByDamage(player, wave);
+
+        run.ExperiencePercentOf(plain).Should().Be(200, "asked after the death, as the experience is");
+        run.ExperiencePercentOf(wave).Should().Be(25, "the wave still says what it gives after its death");
+        wave.NoLoot.Should().BeTrue();
+    }
+
+    [Fact]
+    public void WhatABossCalls_GivesAQuarter_AtTheDeath_AndCarriesNothing()
+    {
+        var (run, copy) = Make(File("""
+            "timeLimitSeconds": 600, "experiencePercent": 200,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 43, "x": 500, "y": 500 } ], "until": { "killed": 43 },
+                          "thresholds": [ { "belowPercent": 50, "monster": 42, "count": 1 } ] } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var boss = run.AliveMonsters.Single();
+        _tick.Tick();
+        boss.Health = boss.Proto.Hp * 40 / 100;
+        boss.Damage(player, EDamageType.NORMAL, 1);
+        Step(run);
+        var called = run.AliveMonsters.Single(m => m != boss);
+
+        KillByDamage(player, called);
+
+        run.ExperiencePercentOf(called).Should().Be(25, "asked after the death, as the experience is");
+        called.NoLoot.Should().BeTrue();
+    }
+
+    [Fact]
+    public void APhaseThatCouldNeverEnd_StopsTheStart()
+    {
+        void Check(string phase)
+        {
+            var manager = _tick.Get<DungeonManager>();
+            manager.Set([DungeonFile.Parse("cave.json", File($"\"timeLimitSeconds\": 600, \"phases\": [ {phase} ]"))]);
+            manager.Validate(_tick.World);
+        }
+
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "waves": { "spawn": [ {{Spawn(5)}} ], "everySeconds": 5, "maxAlive": 4 }, "until": { "kills": [10, 10] } }"""))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("no wave would ever come");
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "waves": { "spawn": [ {{Spawn(5)}} ], "everySeconds": 5, "maxAlive": 5 }, "until": { "kills": [10, 10] } }"""))).Should().NotThrow();
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "until": { "kills": [2, 4] } }"""))).Should().Throw<FatalLoadException>().Which.Message.Should().Contain("could never end");
+        ((Action)(() => Check($$"""{ "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(3)}} ], "until": { "kills": [2, 3] } }"""))).Should().NotThrow();
+    }
+
+    [Fact]
+    public void AFloorChange_DoesNotMoveWhoHasAWarpPending()
+    {
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } },
+                        { "at": { "x": 450, "y": 450 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        var (x, y) = (player.PositionX, player.PositionY);
+        typeof(PlayerEntity).GetProperty("WarpTo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetSetMethod(true)!.Invoke(player, [((int X, int Y)?)(1, 1)]); // a warp on its way
+        Kill(run, 1);
+
+        Step(run);
+        Step(run);
+
+        (player.PositionX, player.PositionY).Should().Be((x, y), "it is leaving: the new floor does not take it");
+    }
+
     [Fact]
     public void AThresholdThatCallsAGroup_CallsItCountTimes()
     {

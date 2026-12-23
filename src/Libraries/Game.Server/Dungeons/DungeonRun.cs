@@ -23,7 +23,6 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private readonly HashSet<(MonsterEntity, int)> _called = [];
     private readonly List<(MonsterEntity, PhaseThreshold)> _calls = [];
     private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
-    private readonly HashSet<MonsterEntity> _noLoot = []; // the monsters of the waves and of the calls: what they carry stays with them
     private readonly Dictionary<uint, int> _byVnum = new(); // the monsters alive of each vnum: a phase that ends with a boss asks it every tick
     private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
     private int _waveSize; // what a wave puts, groups counted: worked out when the phase begins
@@ -51,15 +50,14 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     public int DeathsOf(uint character) => _deaths.GetValueOrDefault(character);
 
-    public int ExperiencePercentOf(MonsterEntity monster) => _noLoot.Contains(monster) ? _helpPercent : File.ExperiencePercent;
+    public int ExperiencePercentOf(MonsterEntity monster) => monster.HelpPercent ?? File.ExperiencePercent; // a mark on the monster: Die takes it out of the run's sets before the experience is given
 
-    public bool NoDrops(MonsterEntity monster) => _noDrops.Contains(monster.Proto.Id) || _noLoot.Contains(monster);
+    public bool NoDrops(MonsterEntity monster) => _noDrops.Contains(monster.Proto.Id) || monster.NoLoot;
 
     public void MonsterDied(MonsterEntity monster)
     {
         if (!_alive.Remove(monster)) return;
         _first.Remove(monster);
-        _noLoot.Remove(monster); // after the drops were decided: Die asks first
         Untrack(monster);
         _kills++;
     }
@@ -156,7 +154,6 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         foreach (var left in _alive.ToList()) world.DespawnEntity(left); // what the waves left does not walk into the next phase
         _alive.Clear();
         _first.Clear();
-        _noLoot.Clear();
         _byVnum.Clear();
         if (Phase + 1 >= File.PhaseList.Count)
         {
@@ -181,7 +178,6 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _calls.Clear();
         _first.Clear();
         _alive.Clear();
-        _noLoot.Clear();
         _byVnum.Clear();
         _waveSize = phase.Waves?.Spawn?.Sum(s => SizeOf(world, s)) ?? 0;
         _helpPercent = phase.Waves?.ExperiencePercent ?? PhaseWaves.DefaultExperiencePercent;
@@ -216,7 +212,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             foreach (var monster in put)
             {
                 Track(monster);
-                _noLoot.Add(monster); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
+                (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
             }
         }
 
@@ -235,7 +231,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
                 {
                     Track(monster);
                     if (first) _first.Add(monster);
-                    else if (Phase >= 0 && File.PhaseList[Phase].Waves is { Drops: false }) _noLoot.Add(monster);
+                    else if (Phase >= 0) (monster.NoLoot, monster.HelpPercent) = (File.PhaseList[Phase].Waves is { Drops: false }, _helpPercent);
                     if (Phase >= 0 && File.PhaseList[Phase] is { Thresholds.Count: > 0 } phase && phase.Until.Vnum == monster.Proto.Id) monster.Watch = this;
                 }
             }
@@ -261,7 +257,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         foreach (var place in world.PlacesOn(Copy))
         {
             place.Entry = floor;
-            if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false } player || player.SpawnedOn != Copy) continue;
+            if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
             player.PutOnFloor(floor.X, floor.Y);
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {

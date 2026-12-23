@@ -135,6 +135,18 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                         if (size > DungeonFile.MaxMonstersAtOnce)
                             throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].{what} puts {size} monsters (the groups counted): at most {DungeonFile.MaxMonstersAtOnce}");
                     }
+
+                    // each phase can end: a wave waits for room for the whole of it, and kills are only counted from what is put
+                    var wave = (phase.Waves?.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s));
+                    if (phase.Waves is { } w && wave > w.MaxAlive)
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}].waves puts {wave} monsters at once and allows {w.MaxAlive} alive: no wave would ever come");
+                    if (phase.Waves is null && phase.Until.Kind == PhaseEnd.EndKind.Kills)
+                    {
+                        var put = (phase.Spawn ?? []).Sum(s => DungeonRun.SizeOf(real, s)) +
+                                  (phase.Thresholds ?? []).Sum(t => t.Group != 0 ? t.Count * (1 + (real.GetGroup(t.Group)?.Members.Length ?? 0)) : t.Count);
+                        if (phase.Until.Kills![1] > put)
+                            throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] ends after up to {phase.Until.Kills[1]} kills and puts only {put} monsters (no waves): it could never end");
+                    }
                 }
 
                 if (loaded is World.World calls && phase.Thresholds is { Count: > 0 } called)
