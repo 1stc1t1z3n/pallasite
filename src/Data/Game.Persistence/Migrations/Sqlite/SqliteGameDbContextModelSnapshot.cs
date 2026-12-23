@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222220724_AddMarketLimits";
+    public override string LastMigrationId => "20261223085233_AddPlayerHorse";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -969,6 +969,34 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Health")
                     .HasColumnType("INTEGER");
 
+                b.Property<int>("HorseHealth")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("HorseLevel")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("HorseName")
+                    .HasMaxLength(24)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("HorseNameUntil")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("HorseOutMs")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("HorseOutSince")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("HorseStamina")
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime?>("HorseStaminaAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("HorseTestDay")
+                    .HasColumnType("TEXT");
+
                 b.Property<byte>("Ht")
                     .HasColumnType("INTEGER");
 
@@ -1055,6 +1083,10 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                         GrandMasterNextReadTime = 0,
                         HairPart = 0u,
                         Health = 99999L,
+                        HorseHealth = 0,
+                        HorseLevel = (byte)0,
+                        HorseOutMs = 0,
+                        HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
                         Level = (byte)99,

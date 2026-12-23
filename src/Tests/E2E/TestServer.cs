@@ -119,6 +119,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
 
+    /// <summary>A book of Three Way Cut (a skill book: the skill is its first value), not in the seed either</summary>
+    public const uint SkillBook = 50301;
+
     /// <summary>Four levels of one sword (the last has no next one) and the material of their refine set (F2-03)</summary>
     public const uint RefineSword = 5000, RefineMaterial = 9001;
 
@@ -596,6 +599,11 @@ public sealed class TestServer : IAsyncLifetime
             Id = SoulStone, Name = "Soul Stone", Size = 1, Type = (byte)EItemType.USE,
         };
 
+        private static readonly ItemData SkillBookProto = new()
+        {
+            Id = SkillBook, Name = "Skill Book", Size = 1, Type = (byte)EItemType.SKILLBOOK, Values = [(int)Pallasite.API.Game.Types.Skills.ESkill.THREE_WAY_CUT, 0, 0, 0, 0, 0],
+        };
+
         private static ItemData RefineProtoOf(uint id) => new()
         {
             Id = id, Name = $"Sword+{id - RefineSword}", Size = 1, Type = (byte)EItemType.WEAPON,
@@ -611,7 +619,7 @@ public sealed class TestServer : IAsyncLifetime
 
         public ItemData? GetItem(uint id) => Array.IndexOf(QuestWeapons, id) is var w and >= 0 ? QuestWeaponProtos[w] : Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
-            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto,
+            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto,
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,
