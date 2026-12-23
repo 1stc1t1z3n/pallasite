@@ -44,7 +44,7 @@ internal sealed class TeleporterQuest : Quest
 
     /// <summary>What this player is offered here: his kingdom, this map, below the highest level. A level not reached yet is still shown</summary>
     private static bool Offered(PlayerEntity player, TeleporterDestination d) =>
-        !d.Closed && (d.OnlyFor == EEmpire.NEUTRAL || d.OnlyFor == player.Empire) &&
+        !d.Closed && player.MayEnter(d.Map) && (d.OnlyFor == EEmpire.NEUTRAL || d.OnlyFor == player.Empire) &&
         player.Map is { } map && d.OfferedOn(map.Name) &&
         (d.MaxLevel is not { } max || player.GetPoint(EPoint.LEVEL) <= max);
 
@@ -135,6 +135,13 @@ internal sealed class TeleporterQuest : Quest
             return;
         }
 
+        var point = d.PointFor(p.Empire);
+        if (p.WhyNotEnter(point.Map) is { } closed) // before the price: the map's own limits
+        {
+            p.SendText(closed.Text, closed.Argument);
+            return;
+        }
+
         if (!Offered(p, d)) // closed at the start, not offered on this map, or above its highest level
         {
             p.SendText(Texts.Teleporter.NotNow);
@@ -155,7 +162,6 @@ internal sealed class TeleporterQuest : Quest
             return;
         }
 
-        var point = d.PointFor(p.Empire);
         if (p.Map.World.GetMapByName(point.Map) is not { } map) return; // checked at the start
         var (x, y) = TeleporterManager.Point(map, point);
         if (p.WhyNotTravel(d.OnlyFor, (byte)d.Lowest, afterFight: true) is { } why)

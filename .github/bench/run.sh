@@ -13,6 +13,7 @@ fail() {
 
 commit_of() { # <branch or commit>
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || fail "The target and the base are a branch, a commit or the number of a pull request"
+  [[ $1 != HEAD ]] || { git rev-parse HEAD; return; } # not origin/HEAD, which is main
   git rev-parse --verify --quiet "refs/remotes/origin/$1^{commit}" || git rev-parse --verify --quiet "$1^{commit}" || fail "There is no branch or commit $1 here"
 }
 
