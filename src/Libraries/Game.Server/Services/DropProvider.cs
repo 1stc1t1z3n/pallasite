@@ -502,12 +502,10 @@ internal sealed class DropProvider : IDropProvider, ILoadable
 
                 var itemInstance = _itemManager.CreateItem(itemProto);
 
-                if (itemProto.IsType(EItemType.POLYMORPH))
+                // the ball of this monster holds it: the first socket is the monster the ball turns the user into
+                if (itemProto.IsType(EItemType.POLYMORPH) && monster.Proto.PolymorphItemId == itemProto.Id)
                 {
-                    if (monster.Proto.PolymorphItemId == itemProto.Id)
-                    {
-                        // todo: set item socket 0 value to monster proto id (when ItemInstance have sockets implemented)
-                    }
+                    itemInstance.Sockets[0] = (int)monster.Proto.Id;
                 }
 
                 items.Add(itemInstance);
@@ -549,15 +547,12 @@ internal sealed class DropProvider : IDropProvider, ILoadable
                     _logger.LogDebug("Monster {Name} ({MobProtoId}) dropped an item group ({Item})",
                         monster.Proto.TranslatedName, monster.Proto.Id, itemProto.TranslatedName);
 
-                    if (itemProto.IsType(EItemType.POLYMORPH))
+                    var itemInstance = _itemManager.CreateItem(itemProto, (byte)drop.Amount);
+                    if (itemProto.IsType(EItemType.POLYMORPH) && monster.Proto.PolymorphItemId == itemProto.Id)
                     {
-                        if (monster.Proto.PolymorphItemId == itemProto.Id)
-                        {
-                            // todo: set item socket 0 value to monster proto id (when ItemInstance have sockets implemented)
-                        }
+                        itemInstance.Sockets[0] = (int)monster.Proto.Id; // see above
                     }
 
-                    var itemInstance = _itemManager.CreateItem(itemProto, (byte)drop.Amount);
                     items.Add(itemInstance);
                 }
             }

@@ -438,6 +438,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _polymorph = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Polymorph ?? new PolymorphOptions();
         SashWindow = new SashWindow(itemManager, _sashCap);
         Storage = new StorageWindow(itemManager, time, logger);
         _jobManager = jobManager;
@@ -857,6 +858,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private Text? WhyNotMount(bool hired, bool toggle)
     {
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
+        if (IsPolymorphed) return Texts.Polymorph.NotNow;
         // inside a copy, not for the place he keeps for a return while he is in a village
         if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
         if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
@@ -2224,14 +2226,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private void CalculateMovement()
     {
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
-        _movementSpeedPoint = PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
+        // in a form the speed is the monster's, not his gear's
+        _movementSpeedPoint = Form is { } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
         MovementSpeed = LimitPoint(_movementSpeedPoint, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
 
     private void CalculateAttackSpeed()
     {
-        _attackSpeedPoint = PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
+        _attackSpeedPoint = Form is { } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
         AttackSpeed = LimitPoint(_attackSpeedPoint, PLAYER_ATTACK_SPEED_LIMIT);
     }
 
@@ -2960,6 +2963,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override int GetMinDamage()
     {
+        if (Form is { } form) return (int)form.DamageRange.ElementAtOrDefault(0); // the weapon does not count in a form
         var weapon = Inventory.EquipmentWindow.Weapon;
         if (weapon is null) return 0;
         var item = _itemManager.GetItem(weapon.ItemId);
@@ -2969,6 +2973,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override int GetMaxDamage()
     {
+        if (Form is { } form) return (int)form.DamageRange.ElementAtOrDefault(1);
         var weapon = Inventory.EquipmentWindow.Weapon;
         if (weapon is null) return 0;
         var item = _itemManager.GetItem(weapon.ItemId);
@@ -2978,6 +2983,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override int GetBonusDamage()
     {
+        if (Form is not null) return 0;
         var weapon = Inventory.EquipmentWindow.Weapon;
         if (weapon is null) return 0;
         var item = _itemManager.GetItem(weapon.ItemId);
@@ -3296,6 +3302,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 return 1;
             case EPoint.HORSE_SKILL:
                 return 0;
+            case EPoint.ATTACK_BONUS: // his own attack, with the form's percent on top
+                return (uint)FormAttackPercent;
             default:
                 if (_pointToApply.TryGetValue(point, out var applyType))
                 {
@@ -4258,7 +4266,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 {
                     // Equipment
                     // Make sure item fits in equipment window
-                    if (IsEquippable(item) && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position))
+                    if (IsEquippable(item) && !IsPolymorphed && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position))
                     {
                         return Inventory.EquipmentWindow.GetItem(position) is null;
                     }
@@ -4333,6 +4341,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// The worn weapon can't come off while a weapon costume is worn; everything else can
     /// </summary>
     internal bool CanUnequip(ItemInstance item) =>
+        !(IsPolymorphed && item.Window == WindowType.INVENTORY && item.Position >= Inventory.Size) && // the equipment stays on in a form
         (Inventory.EquipmentWindow.CostumeWeapon is null || item != Inventory.EquipmentWindow.Weapon ||
          !LooksLikeTheWeapon(_itemManager.GetItem(item.ItemId))) && !IsHeld(item);
 
@@ -4678,6 +4687,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _activeAffects.Add(affect);
         _affectBonus[(byte)applyOn] += value;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
+        if (type == PolymorphAffect) FormChanged();
 
         Connection.Send(new AffectAdd
         {
@@ -4791,6 +4801,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 continue;
             }
 
+            // a form of a monster that is gone from the table ends here, as if its time were up (right or not at all)
+            if (a.Type == PolymorphAffect && Services.GetService<IMonsterManager>()?.GetMonster((uint)a.Value) is null) continue;
             AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, a.Duration, a.SpCost, evenIfZero: true);
         }
 
@@ -5002,6 +5014,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
+        if (affect.Type == PolymorphAffect) FormChanged();
 
         var pointsSent = AffectChanged(affect.ApplyOn);
         if (!affect.IsPassive) SaveAffects(); // ended, used up or removed: not back at the next login

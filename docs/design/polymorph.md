@@ -84,7 +84,8 @@ A byte test for the packet.
 
 `mob_proto` (race, level, rank, speeds, damage range, `PolymorphItemId`), `item_proto` (type POLYMORPH and its socket), the Polymorph skill's level, and `Game:Polymorph`:
 `MarginAtLevel1`, `NoMarginFromLevel`, `BaseSeconds`, `SecondsPerSkillLevel`, `BaseAttackPercent`, `AttackPercentPerSkillLevel`, and the switch for the whole system
-(off: the ball does nothing yet, as today, and is not used up).
+(off: the ball does nothing yet, as today, and is not used up). Built defaults: 180 s + 15 s per skill level, 10 % + 1 % per skill level, margin 20 at level 1 falling to 0 at 70.
+Staff: `/polymorph <vnum>` turns into a monster for the base time with no ball and no limit, `/polymorph 0` ends it. A place can forbid the balls with `Place.NoPolymorph` (nothing sets it yet).
 
 ## Tests the build owes
 

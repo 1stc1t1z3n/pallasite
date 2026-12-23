@@ -74,6 +74,22 @@ public class OutgoingPacketTests
         );
     }
 
+    /// <summary>A player turned into a monster is drawn as a monster-player: type 7 and the monster's vnum as the race, in the same 43 bytes</summary>
+    [Fact]
+    public void SpawnCharacter_OfAPolymorphedPlayer()
+    {
+        var bytes = _serializer.Serialize(new SpawnCharacter
+        {
+            Vid = 1, Level = 0, AiFlag = 0, Angle = 0, PositionX = 2, PositionY = 3, PositionZ = 0,
+            CharacterType = Pallasite.API.Game.Types.Entities.EEntityType.POLYMORPH_PLAYER, Class = 101, MoveSpeed = 120, AttackSpeed = 100, State = 0, Affects = 0
+        });
+
+        bytes.Length.Should().Be(43);
+        bytes[0].Should().Be(0x01);
+        bytes[bytes.Length - 8 - 3 - 2 - 1].Should().Be(7, "the type is the byte before the race");
+        BitConverter.ToUInt16(bytes, bytes.Length - 8 - 3 - 2).Should().Be(101, "the race is the monster's");
+    }
+
     [Fact]
     public void RemoveCharacter()
     {
