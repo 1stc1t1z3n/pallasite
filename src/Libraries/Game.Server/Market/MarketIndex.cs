@@ -34,7 +34,7 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     private static readonly TimeSpan MinBetweenBuilds = TimeSpan.FromSeconds(10);
 
     /// <summary>The whole copy is read again at least this often; between, only the numbers are read and the rows already known are kept (so the usual prices are up to this old)</summary>
-    internal static readonly TimeSpan FullEvery = TimeSpan.FromMinutes(5);
+    internal static TimeSpan FullEvery { get; set; } = TimeSpan.FromMinutes(5); // set by the benchmarks only
 
     private readonly object _gate = new();
     private MarketCopy _copy = MarketCopy.Empty;
