@@ -95,8 +95,16 @@ public sealed class MonsterEntity : Entity
 
     public MonsterGroup? Group { get; set; }
 
+    /// <summary>Who is told when this monster is hurt and survives (null: nobody)</summary>
+    internal IHealthWatch? Watch { get; set; }
+
     private IBehaviour? _behaviour;
     private bool _behaviourInitialized;
+    /// <summary>A wave or a call of a dungeon: it carries nothing, and gives this percent of its experience. Marks on the monster, as the run's own sets are cleared by its death</summary>
+    internal bool NoLoot { get; set; }
+
+    internal int? HelpPercent { get; set; }
+
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
@@ -506,6 +514,7 @@ public sealed class MonsterEntity : Entity
 
         Wake();
         base.Die();
+        if (_map is Map { Rules: { } rules }) rules.MonsterDied(this);
 
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
@@ -521,6 +530,7 @@ public sealed class MonsterEntity : Entity
     {
         // no drops if no killer
         if (LastAttacker is null) return;
+        if (_map is Map { Rules: { } rules } && rules.NoDrops(this)) return;
         var owner = DropOwner()!;
 
         var drops = new List<ItemInstance>();

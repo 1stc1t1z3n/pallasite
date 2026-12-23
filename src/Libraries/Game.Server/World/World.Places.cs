@@ -22,6 +22,9 @@ public partial class World
 
     internal int PlaceCount => _places.Count;
 
+    /// <summary>The places on a copy, in a list that is the caller's</summary>
+    internal List<Place> PlacesOn(Map copy) => [.. _places.Values.Where(p => p.Map == copy)];
+
     /// <summary>
     /// At the selection of the character, before the client is told where it is: a character with a place stands at its entry, whatever the row
     /// says (the row has the exit). Runs on the tick, which owns the position.
@@ -32,6 +35,13 @@ public partial class World
     {
         if (_places.TryGetValue(player.Player.Id, out var place) && !place.Map.Closing)
         {
+            if (place.Dead && place.Map.Rules is { } rules && !rules.MayComeBack(player))
+            {
+                RemovePlace(player.Player.Id); // no deaths left: the row has the exit and that is where he stands
+                return Task.CompletedTask;
+            }
+
+            place.Dead = false; // it comes back standing
             player.PlaceAt(place.Entry.X, place.Entry.Y);
             player.PutAtEntry = place; // SpawnEntity looks again: the place may be gone by then
         }

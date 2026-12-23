@@ -241,11 +241,12 @@ public abstract class Quest : IQuest
     /// Then it waits for the commit with the new items held (not movable, usable or droppable); the client sees the
     /// items and the points only after it. If the database refuses, the usual dead letter ends the session, the client
     /// saw nothing, and this throws <see cref="DeadLetterException"/>.
+    /// <paramref name="alongside"/> runs in the same unit, right after the state moves (the flags that must be saved with it or not at all).
     /// An open trade does not stop it: the trade checks the bag again when it is accepted.
     /// </summary>
     // ponytail: the experience goes through AddPoint, which may show a level up to the client before the commit; the
     // session ends if the database refuses, so the next login has the old level.
-    protected async Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null)
+    protected async Task<QuestRewardResult> CompleteAsync(string from, string to, QuestReward? reward = null, Action? alongside = null)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -284,7 +285,11 @@ public abstract class Quest : IQuest
         // connection and nothing of the player is written again), so the state that stays ahead of the database in memory is never saved
         // nor shown; the bag, the yang and the experience are taken back by the grant anyway.
         using var move = MoveScope.Begin(MoveReason.Quest);
-        var granted = await player.GrantAsync(new PlayerEntity.Grant(items, reward.Gold, reward.Experience, InUnit: () => State.SetName(to))); // State: queued by its own hook, it joins the unit
+        var granted = await player.GrantAsync(new PlayerEntity.Grant(items, reward.Gold, reward.Experience, InUnit: () =>
+        {
+            State.SetName(to);
+            alongside?.Invoke(); // the flags of the step: in the same unit as the state
+        })); // State: queued by its own hook, it joins the unit
         return granted.Outcome switch
         {
             PlayerEntity.GrantOutcome.NoSpace => QuestRewardResult.NoSpace,

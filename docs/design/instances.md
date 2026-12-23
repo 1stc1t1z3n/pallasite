@@ -147,6 +147,16 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 - **The items are drawn from the seed.** With a full bag the prize is refused and the seed stays: trying again gives the same prize, so nobody keeps the bag full to draw until he likes it.
 - A member with a prize waiting cannot enter. So there is never more than one, and one flag is enough.
 - The day changes at 06:00 in Lisbon: a function of the clock, compared at the end and nowhere else. **It does not wait for QM-08**; it uses the same setting when that comes.
+- **Decided by the team, the owner may change it:**
+  - Who has no deaths left at the win gets no prize and no experience (and is told).
+  - Who left the copy before the win (no place any more) gets nothing. Who only logged out, with the place still open, gets it if he is back within `Game:Dungeons:PrizeWaitSeconds` (120) of the win.
+  - "Took part" for the prize is stricter than the party rule: he must have **acted** (damage that did damage: not a miss, a block or a 0; a heal or a blessing given to a member; being hit or blessed is not enough) in at least `Game:Dungeons:PrizeActPercent` (50) of the phases that ran since his first entry into the copy (also those he was away for), and in at least one. There is no minimum share of the damage. Who did not gets neither experience nor prize, and the day's count is not used. The rule for sharing a kill (S2-68) is unchanged.
+  - A prize that waits closes only the dungeon it belongs to; for the others the character is reminded. A win counted while another prize waits is kept (the waiting one is tried first), never dropped.
+  - Known limit: who is owed lives in the memory of the core that won; a login on another core within the wait gets nothing (backlog row).
+  - The win is counted once: the experience, the day, the count, the draw and the state `due.<id>` are one write unit; giving (items, yang, state `free`) is another, and is tried again at the guard while it does not fit. A stop between the win and the count counts nothing and uses nothing of the day (the win is lost, the day's chances are not); a stop after the count leaves `due.<id>` saved and the prize is given at the next try, never twice.
+  - The seed is saved, the list is not: if the file of the prize changes between the count and the claim, the saved seed is drawn against the new list (the character gets what the new file says that seed gives).
+  - A win that cannot be counted (dead, a reward waiting for the database) is asked again every second while the character is connected, and for `PrizeWaitSeconds` if he is away; after that it is dropped with a line in the log (information).
+  - The day (`DayStart`, `TimeZone`) is read at the count. A character with a prize waiting cannot enter any dungeon, and the guard tries to give it.
 - The limits of the state are far: 3 flags per dungeon of 64. The id is lower case, digits, `_` or `.`, up to 28 characters.
 
 ## 5. The file
@@ -169,6 +179,18 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 }
 ```
 
+- **As built in DG-05:** `phases[].spawn` and `waves.spawn` are lists of `{monster, x, y, count}` (monster groups come later); `until` is `{"killed":"all"}` (what the phase put at the start),
+  `{"killed":<vnum>}` or `{"kills":[min,max]}`; a phase with waves ends by kills; `deaths` is for each character, 0 meaning no limit; `at` is where the floor starts, and a phase whose
+  `at` differs from the one before moves who is in the copy there (the dead stand up if they have deaths left; the places of who is absent remember it). The map only notes a kill or a
+  death (`ICopyRules`, null on every normal map); the manager acts at the end of the tick, phases before the clock.
+- **Rules added after the review of DG-05:** the monsters of `waves` and of what a boss calls give `waves.experiencePercent` of their experience (25 by default; the start warns above 100) and carry nothing, unless the waves have `"drops": true` (the start warns of those, and of an
+  `experiencePercent` above 100); a floor change closes the dialog, the storage, the trade and the shops as a death does, and shows the player again; a character saved dead who has no deaths left
+  does not come back to the copy: his place ends and he logs in at the exit, and one with deaths left stands at the entry alive (the death was counted when he died). What a boss calls, with the
+  phase, stays inside 60 monsters (the groups counted), and a threshold never calls the boss's own kind, alone or inside a group.
+- **As built in DG-06:** `thresholds: [{ "belowPercent": 75, "group": 0 }]` (or `"monster"` and `"count"`) on a phase that ends by `{"killed": vnum}`: when the boss is hurt and lives, below that
+  `belowPercent` is compared with the life in whole percent, rounded down: at 50 % a threshold of 50 is not called, at 49 it is.
+  percent of its life, once each (a heal and a new hurt do not call again), the group appears where it stands. The hit only notes it (`IHealthWatch`, null on every monster nobody watches);
+  the help comes at the end of the tick. A hit that kills calls nothing.
 - Words it knows: put monsters or groups, waves, texts, and three ends: **all dead, this one dead, between N and M dead** (drawn when the phase begins).
 - **The start checks** what would only be seen in the middle of a dungeon: unknown field, monster, group, item or map; place on blocked ground or outside the map; a phase whose end cannot come; more than 60
   monsters in one phase step; the exit on another process. An error **stops the start** with file and line (`FatalLoadException`).
