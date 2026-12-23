@@ -7,6 +7,10 @@ public static partial class Texts
     /// <summary>The chat: blocks, shouts and text tags</summary>
     public static class Chat
     {
+        public static readonly Text WhisperBlocked = new("chat.whisper-blocked",
+            "{0} não aceita mensagens privadas.",
+            "{0} does not accept private messages.");
+
         public static readonly Text Blocked = new("chat.blocked",
             "O teu chat está bloqueado.",
             "Your chat is blocked.");
