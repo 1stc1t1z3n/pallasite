@@ -91,7 +91,10 @@ internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max)
 /// <summary>What a step shows in the quest panel: its text (<c>.step</c>), its kind, and the total (0: the step's count)</summary>
 internal sealed record ShowDef(string Text, QuestStepKind Kind, int Total);
 
-internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages, bool Daily = false, string? Rest = null, (string Flag, int Value)[]? Flags = null);
+/// <summary>The question that ends the first pages of a quest a person offers: accept or not now. Null keys: the server's own texts (Texts.Quests)</summary>
+internal sealed record AskDef(string? Accept, string? NotNow, string? Declined);
+
+internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages, bool Daily = false, string? Rest = null, (string Flag, int Value)[]? Flags = null, AskDef? Ask = null);
 
 internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths);
 

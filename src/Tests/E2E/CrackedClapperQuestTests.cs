@@ -101,8 +101,8 @@ public sealed class CrackedClapperQuestTests
         (await TalkAsync(s, "badalo", ct)).HasNext.Should().BeTrue();
         await s.Bot.ContinueQuestAsync(ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("todas de uma vez");
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("gather");
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "gather"), "the quest is accepted", ct);
 
         // the second kind drops too: at 20 % it shows up inside sixty kills (miss chance 1 in 600,000)
         var dropped = false;
@@ -119,7 +119,10 @@ public sealed class CrackedClapperQuestTests
 
         // three, then a stack of four of which one is left over
         await HandOverAsync(server, s, 3, 3, ct);
-        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Faltam 2");
+        QuestPage left;
+        do left = await s.Bot.ReadQuestAsync(Timeout, ct); // the empty page of the accepted offer may come first
+        while (left.Text.Length == 0);
+        left.Text.Should().Contain("Faltam 2");
         await s.Bot.ContinueQuestAsync(ct);
         s.Quest.State.GetFlag("claws").Should().Be(3);
 

@@ -76,9 +76,11 @@ public sealed class QuestPageTests
         var at = await bot.WaitForAsync<TargetUpdate>(t => t.Id == create.Id, Timeout, ct);
         (at.X, at.Y).Should().Be((guard.PositionX, guard.PositionY), "the marks of the maps keep his point");
 
-        // hunting: a running quest always has a person to go to, so the arrow stays on the Guard, the way back
         await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
+        (await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct)).Id.Should().Be(create.Id, "the field has no arrow here: he must not walk home too early");
+
         await server.OnTheTickAsync(() => quest.State.AddFlag("dogs", 10));
+        await bot.WaitForAsync<TargetUpdate>(t => t.Id == create.Id, Timeout, ct); // all ten: back to the Guard
 
         await server.OnTheTickAsync(() => quest.State.SetName("done"));
         await bot.WaitForAsync<TargetDelete>(t => t.Id == create.Id, Timeout, ct);
@@ -220,7 +222,7 @@ public sealed class QuestPageTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}"),
+            QuestTexts = new Dictionary<string, string>(Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}")) { ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [Newcomer.Captain, Newcomer.Guard, WellEquipped.Store, WellEquipped.ArmorSeller, TwoPathsQuest.OldWoman],
             Copies = [TwoPathsQuest.Wolf, 172],

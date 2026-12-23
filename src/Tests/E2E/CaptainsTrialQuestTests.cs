@@ -108,8 +108,8 @@ public sealed class CaptainsTrialQuestTests
         (await TalkAsync(s, "duelo", ct)).HasNext.Should().BeTrue();
         await s.A.ContinueQuestAsync(ct);
         (await s.A.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("20");
-        await s.A.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("run");
+        await s.A.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "run"), "the quest is accepted", ct);
 
         await server.OnTheTickAsync(() => s.Quest.State.SetFlag("wolves", 17));
         await KillAsync(server, s, CaptainsTrial.GreyWolf, ct);
@@ -165,7 +165,10 @@ public sealed class CaptainsTrialQuestTests
 
         await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel));
         await TalkAsync(s, "duelo", ct);
-        s.Quest.State.Name.Should().Be("run");
+        await s.A.ContinueQuestAsync(ct);
+        await s.A.ReadQuestAsync(Timeout, ct);
+        await s.A.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "run"), "the accepted quest runs", ct);
     }
 
     /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from: the step he was in, the count and the duel kept</summary>

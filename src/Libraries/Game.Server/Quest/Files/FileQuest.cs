@@ -72,7 +72,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     internal async Task GiveAgainAsync(StepDef step)
     {
         var paid = await CompleteAsync(step.Id, step.Id, new QuestReward(Items: GivenOf(step.Gives)), () => State.SetFlag(step.Flag, 1));
-        if (paid == QuestRewardResult.Granted) await SayPagesAsync(step.Pages, NamesOf(step.Gives));
+        if (paid == QuestRewardResult.Granted) await SayPagesAsync(step.Pages, QuestPageState.Running, NamesOf(step.Gives));
         else if (step.Full is { } full && step.Busy is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy);
     }
 
@@ -88,15 +88,16 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         RegisterNpcGiveEvent(npc, definition.Npcs[npc], callback, condition);
 
     /// <summary>
-    /// The arrow, with no word in the file: over the giver while the quest is offered to this player, over the person who takes the step in while it runs (the way back is the last
-    /// line of the panel), so a running quest always has a step to show and a person to go to
+    /// The arrow, with no word in the file: over the giver while the quest is offered to this player, over the person who takes the step in once all of it is done
+    /// (the way back is then the last line of the panel); nothing while the step still counts
     /// </summary>
     protected override uint? ArrowNpc
     {
         get
         {
-            if (State.Name.Length == 0) return definition.Start.Npcs.FirstOrDefault(Answers) is { } giver ? definition.Npcs[giver] : null;
-            return Active is { TurnIn: { } name } ? definition.Npcs[name] : null;
+            // offered: the giver (when the level allows); counting: nobody, so that he does not walk home too early; all done: the person who takes the step in
+            if (State.Name.Length == 0) return definition.Start.Npcs.FirstOrDefault(Answers) is { } giver && Player.Player.Level >= definition.Start.MinLevel ? definition.Npcs[giver] : null;
+            return Active is { TurnIn: { } name } step && Finished(step) ? definition.Npcs[name] : null;
         }
     }
 
@@ -221,8 +222,18 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var level = chosen?.FirstOrDefault(l => l.Max == 0 || Player.Player.Level <= l.Max);
         // a repeat starts from nothing: the counters of the first step are put to 0 in the same change (what the last round left stays out)
         var flags = first.Parts.Where(Counts).Select(p => (p.Flag, 0)).Concat(level is null ? [] : [("kind", (int)level.Monsters[0])]).Concat(start.Flags ?? []).ToArray();
-        if (!State.TryTransition(State.Name, first.Id, flags)) return;
-        await SayPagesAsync(start.Pages, level is null ? [] : [Say(level.Text)]);
+        object[] words = level is null ? [] : [Say(level.Text)];
+        if (start.Ask is not { } ask)
+        {
+            if (State.TryTransition(State.Name, first.Id, flags)) await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
+            return;
+        }
+
+        // asked: the quest begins when he accepts, not when he reads
+        await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
+        var answer = await ChoiceAsync(false, ask.Accept is null ? Say(Texts.Quests.Accept) : Say(ask.Accept), ask.NotNow is null ? Say(Texts.Quests.NotNow) : Say(ask.NotNow));
+        if (answer != 0) Text(ask.Declined is null ? Say(Texts.Quests.Declined) : Say(ask.Declined));
+        else State.TryTransition(State.Name, first.Id, flags);
     }
 
     /// <summary>A key ending in <c>.{map}</c> is the text of the map the player is on, or the key without it where the map has none</summary>
@@ -235,12 +246,15 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     }
 
     /// <summary>The pages one after the other, the player pressing Next between them</summary>
-    private async Task SayPagesAsync(string[][] pages, params object[] args)
+    private async Task SayPagesAsync(string[][] pages, QuestPageState state, params object[] args)
     {
+        var reward = state != QuestPageState.Running ? RewardOf(definition.Reward) : null; // the offer shows what it pays, the paid page what was paid
         for (var i = 0; i < pages.Length; i++)
         {
             if (i > 0) await NextAsync();
-            foreach (var key in pages[i]) Line(Mapped(key), args);
+            var keys = pages[i].Select(Mapped).ToArray();
+            ShowPage(state, i + 1, pages.Length, keys, reward, definition.Start.MinLevel);
+            foreach (var key in keys) Line(key, args);
         }
     }
 
@@ -280,10 +294,10 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             if (last && definition.Reward?.Notice is { } notice) Ring(notice);
             if (last && definition.Reward is { } done)
             {
-                await SayPagesAsync(done.Pages);
+                await SayPagesAsync(done.Pages, QuestPageState.Ready);
                 if (done.Late is { } late && Player.Player.Level < done.LateBelow) Line(late);
             }
-            else if (!last) await SayPagesAsync(step.Pages, NamesOf(step.Gives));
+            else if (!last) await SayPagesAsync(step.Pages, QuestPageState.Running, NamesOf(step.Gives));
         }
         else if (paid != QuestRewardResult.WrongState && (last ? definition.Reward?.Full : step.Full) is { } full && (last ? definition.Reward?.Busy : step.Busy) is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy); // a second click after the paid reward says nothing
     }

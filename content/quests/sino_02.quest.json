@@ -4,6 +4,7 @@
   "npcs": { "store": 9003, "armor": 9002 },
   "start": {
     "npc": "store",
+    "ask": false,
     "level": { "min": 2 },
     "after": ["sino_01"],
     "pages": [["shop.1", "shop.2", "shop.3", "shop.4", "shop.5"]]

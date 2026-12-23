@@ -40,7 +40,7 @@ public sealed class DailyPatrolQuestTests
                 ["shipped/sino_d1.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.json")),
                 ["shipped/sino_d1.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.quest.json")),
                 ["shipped/sino_07.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Lobos", "en": "Wolves" } }""", // M7 must be on to be done: a quest of its own id, the smallest that is valid
-                ["shipped/sino_07.quest.json"] = """{ "format": 1, "id": "sino_07", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [107], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
+                ["shipped/sino_07.quest.json"] = """{ "format": 1, "id": "sino_07", "npcs": { "captain": 20355 }, "start": { "npc": "captain", "ask": false }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain", "text": "back" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [107], "count": 1, "shows": { "text": "w.step", "kind": "monster" } }] }] }""",
                 ["shipped/sino_06.json"] = "{}",
                 ["shipped/sino_05.json"] = "{}",
             },
@@ -80,8 +80,8 @@ public sealed class DailyPatrolQuestTests
         }
 
         (await ClickAsync("30 Lobos Alfa Cinza")).Text.Should().Contain("30 Lobos Alfa Cinza");
-        await bot.ContinueQuestAsync(ct);
-        quest.State.Name.Should().Be("run");
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the quest is accepted", ct);
         quest.State.GetFlag("kind").Should().Be(107, "the state and its flags moved in one step");
 
         await server.OnTheTickAsync(() => quest.State.SetFlag("kills", 29));
@@ -101,8 +101,8 @@ public sealed class DailyPatrolQuestTests
 
         clock.Ahead = TimeSpan.FromDays(1);
         (await ClickAsync("30")).Text.Should().Contain("30");
-        await bot.ContinueQuestAsync(ct);
-        quest.State.Name.Should().Be("run");
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.Name == "run"), "the quest is accepted", ct);
         quest.State.GetFlag("kills").Should().Be(0, "a new round counts from nothing");
     }
 
@@ -118,8 +118,8 @@ public sealed class DailyPatrolQuestTests
         await using var __ = bot;
         await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(called);
-        await bot.ContinueQuestAsync(ct);
-        player.QuestOf(DailyPatrol.Id).State.GetFlag("kind").Should().Be(kind);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.QuestOf(DailyPatrol.Id).State.GetFlag("kind") == kind), "the monster of the round is chosen", ct);
     }
 
     /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>
