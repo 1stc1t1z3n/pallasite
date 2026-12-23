@@ -1,0 +1,440 @@
+using AwesomeAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
+using Pallasite.API;
+using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Game.Types.Skills;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Persistence;
+using Pallasite.API.Packets;
+using Pallasite.Game.PacketHandlers.Game;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Skills;
+using Pallasite.Game.World.Entities;
+using Pallasite.Networking;
+using Pallasite.Tests;
+
+namespace Game.Tests;
+
+/// <summary>
+/// The hits of a cast arrive in the time its motion takes, the reach of the bow skills, the motion number of a cast, the extra targets of a
+/// shot and the loops: the rules of the server against the motions of the skills, with invented lengths (a realm's own are in its data folder)
+/// </summary>
+public sealed class SkillHitsInTimeTests : IDisposable
+{
+    private const uint BOW = 2000, ARROW = 8000;
+
+    private readonly string _data = Directory.CreateTempSubdirectory("qc-skill-motions-").FullName;
+    private readonly List<IDisposable> _toDispose = [];
+    private readonly Dictionary<ESkill, SkillData> _table = new();
+
+    public void Dispose()
+    {
+        foreach (var d in _toDispose) d.Dispose();
+        try { Directory.Delete(_data, true); } catch (IOException) { }
+    }
+
+    private static SkillMotions Motions(string rows, int castWindow = 3500)
+    {
+        var motions = new SkillMotions(new NullFileProvider(), NullLogger<SkillMotions>.Instance,
+            Options.Create(new SkillsOptions { CastWindowMs = castWindow }));
+        motions.Parse(rows.Split('\n'), "test");
+        return motions;
+    }
+
+    // ---- the file and the window ----
+
+    [Fact]
+    public void Window_IsTheLastHitPlusTheMargin_1500AtLeast_AndTheGenerousOneForTheRest()
+    {
+        var motions = Motions("skill,grade,motion,last_hit_ms\n# a comment\n46,0,16,2000\n46,2,16,2400\n1,0,1,300\nbad line\n77,9,1,10\n");
+
+        motions.WindowMs(ESkill.REPETITIVE_SHOT, 0).Should().Be(2500);
+        motions.WindowMs(ESkill.REPETITIVE_SHOT, 2).Should().Be(2900);
+        motions.WindowMs(ESkill.REPETITIVE_SHOT, 1).Should().Be(2500, "a grade the file lacks takes the nearest lower one");
+        motions.WindowMs(ESkill.THREE_WAY_CUT, 0).Should().Be(1500, "a short motion still has 1500 ms");
+        motions.WindowMs(ESkill.SWORD_SPIN, 0).Should().Be(3500, "a skill the file does not list has the generous default");
+        Motions("46,0,16,2000", castWindow: 0).WindowMs(ESkill.REPETITIVE_SHOT, 0).Should().Be(0, "the window is off");
+        motions.Loaded.Should().BeTrue();
+        motions.SkillsOf(16).Should().Equal(ESkill.REPETITIVE_SHOT);
+        Motions("").Loaded.Should().BeFalse();
+    }
+
+    // ---- the world: a ninja with a bow ----
+
+    private TickWorld World(string? rows = null, int mobs = 1, int players = 1)
+    {
+        if (rows is not null) File.WriteAllText(Path.Combine(_data, "skill_motions.csv"), rows);
+        var files = new PhysicalFileProvider(_data);
+        _toDispose.Add(files);
+        var skills = _table;
+        skills.Clear();
+        foreach (var entry in new Dictionary<ESkill, SkillData>
+        {
+            [ESkill.REPETITIVE_SHOT] = Shot(ESkill.REPETITIVE_SHOT, maxHit: 8),
+            [ESkill.ARROW_SHOWER] = Shot(ESkill.ARROW_SHOWER, maxHit: 12),
+            [ESkill.FIRE_ARROW] = Shot(ESkill.FIRE_ARROW, maxHit: 12),
+            [ESkill.THREE_WAY_CUT] = new SkillData
+            {
+                Id = ESkill.THREE_WAY_CUT, Number = 1, Type = ESkillCategoryType.WARRIOR_SKILLS, MaxLevel = 1, Flags = ESkillFlags.ATTACK,
+                PointPoly = "-50", PointOn = "HP", MaxHit = 5, TargetRange = 500
+            },
+        }) skills[entry.Key] = entry.Value;
+        var world = new TickWorld(mobs, players, unpacedAttacks: true, data: files, items: new TickAllocationTests.Protos(
+                Weapon(BOW, EWeaponType.BOW, [0, 0, 0, 10, 20, 0]), Weapon(ARROW, EWeaponType.ARROW, [0, 0, 0, 7, 0, 0])),
+            firstPlayerId: 1, configure: services =>
+            {
+                var manager = Substitute.For<ISkillManager, ILoadable>();
+                manager.GetSkill(Arg.Any<ESkill>()).Returns(call => skills.GetValueOrDefault(call.Arg<ESkill>()));
+                services.Replace(ServiceDescriptor.Singleton(manager));
+            });
+        _toDispose.Add(world);
+#pragma warning disable VSTHRD002 // a test: the world is built synchronously
+        world.Get<SkillMotions>().LoadAsync().GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+        return world;
+    }
+
+    private static SkillData Shot(ESkill id, int maxHit) => new()
+    {
+        Id = id, Number = (int)id, Type = ESkillCategoryType.NINJA_SKILLS, MaxLevel = 1, Flags = ESkillFlags.ATTACK, PointOn = "HP",
+        PointPoly = "-50", MaxHit = (short)maxHit, TargetRange = 2000
+    };
+
+    private static ItemData Weapon(uint vnum, EWeaponType type, int[] values) => new()
+    {
+        Id = vnum, Size = 1, Type = (byte)EItemType.WEAPON, Subtype = (byte)type,
+        WearFlags = (uint)(type == EWeaponType.ARROW ? EWearFlags.ARROW : EWearFlags.WEAPON), Values = values
+    };
+
+    private static PlayerEntity Archer(TickWorld world, params ESkill[] known)
+    {
+        var player = world.Players[0];
+        player.Player.PlayerClass = EPlayerClassGendered.NINJA_FEMALE;
+        player.Random = FixedRandom.Highest;
+        var bag = (Inventory)player.Inventory;
+        void Wear(uint vnum, EquipmentSlot slot, byte count)
+        {
+            var position = (ushort)(bag.Size + (long)slot);
+            bag.SetEquipment(new ItemInstance { Id = Guid.NewGuid(), PlayerId = player.Player.Id, ItemId = vnum, Count = count, Window = WindowType.INVENTORY, Position = position }, position);
+        }
+
+        Wear(BOW, EquipmentSlot.WEAPON, 1);
+        Wear(ARROW, EquipmentSlot.ARROW, 200);
+        player.Health = int.MaxValue;
+        player.SetPoint(EPoint.LEVEL, 30);
+        player.Skills.SetSkillGroup(ESkillGroup.BRANCH_B);
+        foreach (var skill in known) player.Skills.SetLevel(skill, ESkillLevel.NORMAL17);
+        return player;
+    }
+
+    private static MonsterEntity Mob(TickWorld world, PlayerEntity near, int index = 0, int dx = 0)
+    {
+        var mob = world.Monsters[index];
+        mob.Health = 1_000_000_000;
+        mob.Stop();
+        mob.PositionX = near.PositionX + dx;
+        mob.PositionY = near.PositionY;
+        return mob;
+    }
+
+    private static PlayerSkills Skills(PlayerEntity player) => (PlayerSkills)player.Skills;
+
+    private void Use(PlayerEntity player, ESkill skill, int level = 17)
+    {
+        var data = _table[skill];
+        Skills(player).OpenCast(skill, data, level, grandMaster: false, 0, 0);
+    }
+
+    // ---- the window: the hits at their real moments ----
+
+    /// <summary>The double shot: eight arrows in two seconds, the last at 2.0 s; with the file's numbers it lands them all and refuses the one after the window</summary>
+    [Fact]
+    public async Task TheDoubleShot_LandsEightArrowsInTwoSeconds_AndRefusesTheOneAfterTheWindowAsync()
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT);
+
+        var landed = 0;
+        var trace = "";
+        for (var arrow = 0; arrow < 8; arrow++)
+        {
+            var before = mob.Health;
+            if (arrow > 0) _ = world.NextContext(2000 / 7.0); // only the clock moves: a test player has no life for the tick; the arrows are spread over the motion: the last one at 2.0 s
+            var accepted = Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true);
+            if (mob.Health < before) landed++;
+            trace += $" [{arrow}: {accepted}]";
+            await world.Get<WriteBehindQueue>().FlushAsync(); // the arrow's row is written before the next arrow can be used
+        }
+
+        landed.Should().Be(7, trace + "the table lets 7 hits of the skill on one target (8 arrows, the first and the last of them in the window)");
+        _ = world.NextContext(600); // only the clock moves // 2.6 s after the use: past the last hit and its margin of 500 ms
+        var health = mob.Health;
+        Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeFalse();
+        mob.Health.Should().Be(health);
+    }
+
+    [Theory]
+    [InlineData(2830, 2800, true)] // the longest melee motion: its last hit at 2.8 s
+    [InlineData(2830, 3300, true)] // with the margin for the network
+    [InlineData(2830, 3400, false)]
+    [InlineData(800, 1400, true)] // a short one still has 1500 ms
+    [InlineData(800, 1600, false)]
+    public void ALongMeleeSkill_HitsInsideItsOwnWindow(int lastHitMs, int hitAtMs, bool lands)
+    {
+        var world = World($"1,0,1,{lastHitMs}\n");
+        var player = Archer(world);
+        player.Player.PlayerClass = EPlayerClassGendered.WARRIOR_MALE;
+        player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+        player.Skills.SetLevel(ESkill.THREE_WAY_CUT, ESkillLevel.NORMAL17);
+        var mob = Mob(world, player);
+        Use(player, ESkill.THREE_WAY_CUT);
+        _ = world.NextContext(hitAtMs); // only the clock moves
+
+        var before = mob.Health;
+        Skills(player).HitWithSkill(ESkill.THREE_WAY_CUT, mob, byShot: false).Should().Be(lands);
+        (mob.Health < before).Should().Be(lands);
+    }
+
+    [Fact]
+    public void WithoutTheFile_EveryCastHasTheGenerousWindow()
+    {
+        var world = World();
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT);
+
+        _ = world.NextContext(3400); // only the clock moves
+        Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeTrue();
+        _ = world.NextContext(200); // only the clock moves
+        Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeFalse("3.6 s after the use");
+    }
+
+    // ---- the reach of the bow skills ----
+
+    [Theory]
+    [InlineData(0, 2049, true)]
+    [InlineData(0, 2050, false)]
+    [InlineData(3, 2349, true)] // the bow's bonus of distance, 100 units each, on top of the skill's range
+    [InlineData(3, 2350, false)]
+    public void ABowSkill_ReachesItsRangePlusTheBowBonus(int bonus, int distance, bool accepted)
+    {
+        var world = World();
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        if (bonus > 0) player.AddAffect(7777, EApplyType.BOW_DISTANCE, bonus, 0, -1, 0, isPassive: true);
+        var mob = Mob(world, player, dx: distance);
+
+        player.AcceptSkillTarget(_table[ESkill.REPETITIVE_SHOT], mob).Should().Be(accepted);
+    }
+
+    [Fact]
+    public void AMeleeSkill_IsNotLongerWithABow()
+    {
+        var world = World();
+        var player = Archer(world);
+        player.AddAffect(7777, EApplyType.BOW_DISTANCE, 3, 0, -1, 0, isPassive: true);
+        var mob = Mob(world, player, dx: 600);
+
+        player.AcceptSkillTarget(_table[ESkill.THREE_WAY_CUT], mob).Should().BeFalse();
+    }
+
+    // ---- the motion number of a cast ----
+
+    private const string Rows = "46,0,16,2000\n47,0,17,1500\n1,0,1,900\n2,0,2,900\n";
+
+    private static MotionVerdict Check(PlayerEntity player, int motion, byte argument = 0) =>
+        player.CheckSkillMotion(motion, argument, out _);
+
+    [Fact]
+    public void AMotion_IsAcceptedOnlyForASkillTheOwnerHas_AtAGradeHeHasReached()
+    {
+        var world = World(Rows);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+
+        Check(player, 16).Should().Be(MotionVerdict.Ok);
+        Check(player, 17).Should().Be(MotionVerdict.Refuse, "the arrow shower is not his");
+        Check(player, 16 + 25).Should().Be(MotionVerdict.Refuse, "he has not reached the grade 1");
+        Check(player, 16 + 75).Should().Be(MotionVerdict.Refuse);
+        Check(player, 60).Should().Be(MotionVerdict.Refuse, "no skill of the realm has this number: dropped and counted");
+
+        player.Skills.SetLevel(ESkill.REPETITIVE_SHOT, ESkillLevel.MASTER_M1);
+        Check(player, 16 + 25).Should().Be(MotionVerdict.Ok);
+        Check(player, 16 + 50).Should().Be(MotionVerdict.Refuse);
+    }
+
+    [Fact]
+    public void ASkillTheFileForgot_WorksAsWithoutTheFile()
+    {
+        var world = World(Rows);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT, ESkill.FIRE_ARROW); // 48 is in the table and has no row
+
+        Check(player, 60).Should().Be(MotionVerdict.Ok, "the number may be the forgotten skill's");
+        Check(player, 17).Should().Be(MotionVerdict.Ok, "the arrow shower is not his, but the forgotten skill could share its number");
+        Check(player, 121).Should().Be(MotionVerdict.Refuse, "the saddle rules do not depend on the file");
+        world.Get<SkillMotions>().WindowMs(ESkill.FIRE_ARROW, 0).Should().Be(3500, "the default window");
+        var archer = Archer(World(Rows), ESkill.REPETITIVE_SHOT);
+        Check(archer, 60).Should().Be(MotionVerdict.Refuse, "with every skill listed an unknown number is dropped");
+    }
+
+    [Fact]
+    public async Task TheStartupLog_NamesTheSkillsOfTheTableWithoutARowAsync()
+    {
+        var world = World(Rows);
+        var logger = new LineLogger();
+        var manager = world.Get<ISkillManager>();
+        using var files = new PhysicalFileProvider(_data);
+        var motions = new SkillMotions(files, logger, Options.Create(new SkillsOptions()), manager);
+        await motions.LoadAsync(TestContext.Current.CancellationToken);
+
+        logger.Lines.Should().ContainSingle(l => l.Contains("no row for 1 skills", StringComparison.Ordinal) && l.Contains("48 ", StringComparison.Ordinal));
+    }
+
+    private sealed class LineLogger : LineLogger<SkillMotions>;
+
+    private class LineLogger<T> : ILogger<T>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
+    }
+
+    [Fact]
+    public void AMotion_WhileTheSkillWaits_IsDroppedAndNotRepeated()
+    {
+        var world = World(Rows);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        Skills(player).RestoreCooldown((uint)ESkill.REPETITIVE_SHOT, 30);
+
+        Check(player, 16).Should().Be(MotionVerdict.Drop);
+    }
+
+    [Fact]
+    public void WithoutTheFile_TheNumberOfAClassSkillIsNotChecked_ButTheSaddleIs()
+    {
+        var world = World();
+        var player = Archer(world);
+
+        Check(player, 99).Should().Be(MotionVerdict.Ok);
+        Check(player, 121).Should().Be(MotionVerdict.Refuse, "a riding motion on foot");
+        Check(player, 0).Should().Be(MotionVerdict.Close, "no client sends it");
+        player.GiveHorse(25);
+        player.GetOnHorse().Should().BeNull();
+        Check(player, 16).Should().Be(MotionVerdict.Refuse, "no foot skill in the saddle");
+        Check(player, 121).Should().Be(MotionVerdict.Ok);
+        Check(player, 105).Should().Be(MotionVerdict.Ok, "the guild's");
+    }
+
+    // ---- the loops ----
+
+    [Fact]
+    public void TheLoops_AreCutToWhatTheFormulaOfTheSkillGives()
+    {
+        var world = World(Rows);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var most = (byte)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(17, 1)));
+
+        player.CheckSkillMotion(16, 15, out var cut).Should().Be(MotionVerdict.Ok);
+        cut.Should().Be(most);
+        player.CheckSkillMotion(16, (byte)(0x10 | 15), out var moving).Should().Be(MotionVerdict.Ok);
+        moving.Should().Be((byte)(0x10 | most), "bit 4 (a moving skill) stays");
+        player.CheckSkillMotion(16, 2, out var honest).Should().Be(MotionVerdict.Ok);
+        honest.Should().Be(2);
+    }
+
+    // ---- through the handler: what the others get and what happens to the connection ----
+
+    private static CharacterMove SkillMove(PlayerEntity player, int motion, byte argument) => new()
+    {
+        MovementType = (CharacterMovementType)((byte)CharacterMovementType.SKILL_FLAG | motion), Argument = argument,
+        PositionX = player.PositionX, PositionY = player.PositionY
+    };
+
+    [Fact]
+    public void TheHandler_SendsTheCappedLoops_ToThePlayersInView()
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+        var most = (byte)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(17, 1)));
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 16, 15), NullLogger<CharacterMoveHandler>.Instance);
+
+        seen.OfType<CharacterMoveOut>().Should().ContainSingle().Which.Argument.Should().Be(most);
+        world.Connections[0].Closed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheHandler_RightAfterMounting_DropsAClassMotion_CountsIt_AndKeepsTheConnection()
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+        player.GiveHorse(25);
+        player.GetOnHorse().Should().BeNull();
+        player.MountVnum.Should().NotBe(0u, "he is in the saddle");
+        var logger = new LineLogger<CharacterMoveHandler>();
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 16, 2), logger);
+
+        seen.OfType<CharacterMoveOut>().Should().BeEmpty("the others do not see a foot skill in the saddle");
+        world.Connections[0].Closed.Should().BeFalse();
+        player.MotionsRefused.Should().Be(1);
+        logger.Lines.Should().ContainSingle(l => l.Contains("dropped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheHandler_ANumberOutsideWhatAClientSends_ClosesTheConnection_AndANumberNoSkillHasDoesNot()
+    {
+        var world = World(Rows, players: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 60, 0), NullLogger<CharacterMoveHandler>.Instance);
+        world.Connections[0].Closed.Should().BeFalse("a number no skill has is only dropped");
+        seen.Should().BeEmpty();
+        player.MotionsRefused.Should().Be(1);
+
+        CharacterMoveHandler.Apply(world.Connections[0], SkillMove(player, 0, 0), NullLogger<CharacterMoveHandler>.Instance);
+        world.Connections[0].Closed.Should().BeTrue();
+    }
+
+    // ---- the extra targets of a shot ----
+
+    [Theory]
+    [InlineData(ESkill.ARROW_SHOWER, true)]
+    [InlineData(ESkill.FIRE_ARROW, false)] // the data has no formula for targets: none
+    public void TheExtraTargets_AreOnlyForTheSkillsWithAFormula_AndAsManyAsItGives(ESkill skill, bool formula)
+    {
+        var world = World(Rows, mobs: 12);
+        var player = Archer(world, skill);
+        for (var i = 0; i < 12; i++) Mob(world, player, i);
+        Use(player, skill);
+        var allowed = (int)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(17, 1)));
+
+        var before = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
+        var main = world.Monsters[0];
+        player.FlyTarget(main.Vid, 0, 0, add: false);
+        for (var i = 1; i < 12; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true);
+        player.Shoot((byte)skill, world.Get<PvpManager>());
+
+        var hit = world.Monsters.Count(m => m.Health < before[m.Vid]);
+        hit.Should().Be(formula ? 1 + Math.Min(allowed, 11) : 1, string.Join(",", world.Monsters.Select(m => $"{m.Vid}:{before[m.Vid]}->{m.Health}")));
+    }
+}

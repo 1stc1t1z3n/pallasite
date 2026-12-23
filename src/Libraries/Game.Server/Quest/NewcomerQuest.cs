@@ -73,7 +73,7 @@ public sealed class NewcomerQuest(QuestState state, IPlayerEntity player) : Ques
         {
             case "talk_guard":
                 var given = await CompleteAsync("talk_guard", "hunting", new QuestReward(Items: [new QuestRewardItem(RedPotion, Potions)]));
-                if (given == QuestRewardResult.Granted) for (var i = 1; i <= 6; i++)
+                if (given == QuestRewardResult.Granted) for (var i = 1; i <= 7; i++)
                     {
                         Line($"guard.{i}");
                         if (i == 3) Line(WhereKey()); // after "bring down ten of them": on which side
