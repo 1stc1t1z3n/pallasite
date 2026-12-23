@@ -43,6 +43,9 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
 
     public int PhasesActed { get; set; }
 
+    /// <summary>The character has been in the copy: from then on every phase that ends counts for it, also while it is away</summary>
+    public bool Entered { get; set; }
+
     /// <summary>It acted since the phase began</summary>
     public bool ActedNow { get; set; }
 

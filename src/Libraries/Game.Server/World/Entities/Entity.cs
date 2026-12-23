@@ -741,7 +741,6 @@ public abstract partial class Entity : IEntity
         if (attacker is PlayerEntity hitter && this is MonsterEntity)
         {
             hitter.TookPart();
-            hitter.Acted();
         }
         else if (this is PlayerEntity struck && attacker is MonsterEntity) struck.TookPart();
 
@@ -840,6 +839,7 @@ public abstract partial class Entity : IEntity
         if (attackerPlayer is not null)
         {
             RecordHit(attackerPlayer);
+            if (damage > 0 && this is MonsterEntity) attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
             OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
         }
 

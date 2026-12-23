@@ -33,15 +33,9 @@ public class DungeonQuest : Quest
         if (count >= prize.PerDay)
         {
             // the experience alone: no state moves, so nothing can be counted twice
-            try
-            {
-                var done = await player.GrantAsync(new PlayerEntity.Grant([], 0, prize.Experience));
-                return (done.Outcome == PlayerEntity.GrantOutcome.Granted ? QuestRewardResult.Granted : QuestRewardResult.Unavailable, false);
-            }
-            catch (InvalidOperationException)
-            {
-                return (QuestRewardResult.Granted, false); // after the commit or with the session ended: asking again could give the experience twice
-            }
+            // a refused write throws (DeadLetterException) and the caller asks again; any other exception is the caller's to judge
+            var done = await player.GrantAsync(new PlayerEntity.Grant([], 0, prize.Experience));
+            return (done.Outcome == PlayerEntity.GrantOutcome.Granted ? QuestRewardResult.Granted : QuestRewardResult.Unavailable, false);
         }
 
         var result = await CompleteAsync(State.Name, PrizeBook.DueState(id), new QuestReward(0, prize.Experience),

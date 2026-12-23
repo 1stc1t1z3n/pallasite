@@ -412,6 +412,44 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     [Fact]
+    public void APhaseCountsForWhoHasEntered_AlsoWhileHeIsAway_SoComingBackForTheLastOneIsNotEnough()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" }, "restSeconds": 5 },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" }, "restSeconds": 5 },
+                        { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        var worker = Player(copy);
+        var late = Player(copy);
+        Step(run);
+        worker.Acted();
+        Kill(run, 1);
+        Step(run); // phase 0 ends with both inside: late did nothing
+        late.LeftTheGame = true; // away for the second phase
+        Step(run, 5_100);
+        worker.Acted();
+        Kill(run, 1);
+        Step(run);
+        late.LeftTheGame = false; // back for the last one, where he works
+        Step(run, 5_100);
+        worker.Acted();
+        late.Acted();
+        Kill(run, 1);
+        Step(run);
+
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        var place = _tick.World.PlaceOf(late.Player.Id)!;
+        (place.PhasesRan, place.PhasesActed).Should().Be((3, 1), "the phase he was away for ran for him too");
+        manager.OwedCharacters.Should().Equal([worker.Player.Id], "1 of 3 is not half");
+    }
+
+    [Fact]
     public void ALoggedOutMember_BackInTheWaitIsCounted_AfterItNothingIsOwed()
     {
         var (manager, _, _, away) = WonWithAnAbsent();

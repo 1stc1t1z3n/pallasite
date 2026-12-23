@@ -46,6 +46,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         public ServerTimestamp Next { get; set; }
         public bool Busy { get; set; }
         public bool Done { get; set; }
+        public bool Told { get; set; }
     }
 
     private enum Answer { Pending, Yes, No }
@@ -676,11 +677,22 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
 
 #pragma warning disable CA5394 // the draw of a prize is a game draw, saved with the count so that it is the same later
-            if (PrizeBook.Due(quest.State) is not null) await ClaimAsync(player); // a prize of another dungeon waits: it is given first, if it fits
+            if (PrizeBook.Due(quest.State) is not null)
+            {
+                await ClaimAsync(player, !owed.Told); // "make room" once for each owed win, not every second
+                owed.Told = true;
+            }
+
+            // a prize of another dungeon waits: it is given first, if it fits
+            owed.Done = true; // before the grant: whatever goes wrong after the commit must not give it twice
             var (result, counted) = await quest.WinAsync(owed.Run.File.Id, prize, today, Dice.Next(1, int.MaxValue));
 #pragma warning restore CA5394
-            if (result is Quest.QuestRewardResult.Busy or Quest.QuestRewardResult.Unavailable) return; // not now: asked again in a second, for as long as he is connected
-            owed.Done = true;
+            if (result is Quest.QuestRewardResult.Busy or Quest.QuestRewardResult.Unavailable)
+            {
+                owed.Done = false; // not now: asked again in a second, for as long as he is connected
+                return;
+            }
+
             if (result != Quest.QuestRewardResult.Granted) return;
             if (counted) await ClaimAsync(player);
             else player.SendText(Texts.Dungeons.PrizeCapped);
@@ -688,7 +700,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         catch (DeadLetterException e)
         {
             // the session ended: the write was refused, nothing was counted, and he is asked again if he is back in the wait
+            owed.Done = false;
             logger.LogWarning(e, "Dungeon {Id}: the prize of the character {Character} was not written", owed.Run.File.Id, owed.Character);
+        }
+#pragma warning disable CA1031 // anything else may have happened after the commit: it is not asked again (it could be given twice), and the log says it was not clear
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(e, "Dungeon {Id}: the win of the character {Character} failed in a way that does not say if it was written: it is not asked again", owed.Run.File.Id, owed.Character);
         }
         finally
         {
@@ -697,7 +716,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     }
 
     /// <summary>Gives the prize that waits, drawn from the saved seed, so a full bag that comes back gets what it was drawn the first time</summary>
-    private async Task ClaimAsync(PlayerEntity player)
+    private async Task ClaimAsync(PlayerEntity player, bool tell = true)
     {
         if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return;
         var prize = Get(id)?.Prize; // a dungeon that is no longer in the files gives nothing, and the state is freed
@@ -706,7 +725,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             var result = await quest.ClaimAsync(prize?.Yang ?? 0, drawn);
             if (result == Quest.QuestRewardResult.Granted) player.SendText(Texts.Dungeons.PrizeGiven);
-            else if (result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
+            else if (tell && result is Quest.QuestRewardResult.NoSpace or Quest.QuestRewardResult.TooMuchGold) player.SendText(Texts.Dungeons.PrizeNoRoom);
         }
         catch (DeadLetterException e)
         {

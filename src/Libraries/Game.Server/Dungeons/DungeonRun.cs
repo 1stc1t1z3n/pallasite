@@ -106,12 +106,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         return false;
     }
 
-    /// <summary>A phase ends: each character that is in the copy now had it run with him inside, and acted in it or not (the prize asks for half of them)</summary>
+    /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()
     {
         foreach (var place in world.PlacesOn(Copy))
         {
-            if (world.GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } p && p.SpawnedOn == Copy)
+            if (world.GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } p && p.SpawnedOn == Copy) place.Entered = true;
+            if (place.Entered)
             {
                 place.PhasesRan++;
                 if (place.ActedNow) place.PhasesActed++;

@@ -207,6 +207,42 @@ public sealed class DungeonRunTests
         (await OnTheTickAsync(server, () => (quest.Name, quest.GetFlag("n.prize_cave")))).Should().Be(("free", 1), "and it is not counted");
     }
     [Fact]
+    public async Task AWinWithAPrizeThatCannotBeGiven_AsksToMakeRoomOnce_NotEverySecondAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 30, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("sala1", "Sala1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Sala1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("sala1", a, "Sala1", ct);
+        var pa = (PlayerEntity)server.Player("Sala1");
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 1 }), "the phase", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            // a prize of an earlier win waits, and the yang that would come with it does not fit: it is refused at every try
+            var state = pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State;
+            state.SetName("due.prize_cave");
+            state.SetFlag("seed", 5);
+            pa.Player.Gold = 1_999_999_999;
+            foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+        });
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), "the win", ct);
+
+        static bool MakeRoom(ChatOutcoming c) => c.Message.Contains("make room", StringComparison.Ordinal) || c.Message.Contains("faz espa\u00e7o", StringComparison.Ordinal);
+        await a.WaitForAsync<ChatOutcoming>(MakeRoom, Timeout, ct);
+        // the count is asked again every second while the prize waits: the text is not
+        await FluentActions.Awaiting(() => a.WaitForAsync<ChatOutcoming>(MakeRoom, TimeSpan.FromSeconds(4), ct)).Should().ThrowAsync<Exception>("it was said once for this win");
+    }
+
+    [Fact]
     public async Task APrizeThatWaits_RefusesTheEntry_IsGivenAtTheGuard_AndThenTheEntryIsOpenAsync()
     {
         var ct = TestContext.Current.CancellationToken;
