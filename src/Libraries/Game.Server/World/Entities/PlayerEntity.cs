@@ -791,6 +791,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         MountVnum = HorseRules.MountVnum(Player.HorseLevel, Guild is null ? 0 : Guild.OwnerId == Player.Id ? 2 : 1);
         this.SendCharacterUpdate();
         SendHorseState();
+        this.SendChatCommand($"horse_speed {_horse.SpeedPercent}"); // the speed of the saddle is an option of the server: only the rider needs it, the others' steps carry a duration
         return null;
     }
 
@@ -798,7 +799,24 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void SendHorseState()
     {
         var (health, stamina) = HorseBars;
-        this.SendChatCommand($"horse_state {HorseRules.Kind(Player.HorseLevel)} {HorseRules.HealthBar(health, Player.HorseLevel)} {HorseRules.StaminaBar(stamina)}");
+        var (healthBar, staminaBar) = (HorseRules.HealthBar(health, Player.HorseLevel), HorseRules.StaminaBar(stamina));
+        _barsSent = (healthBar, staminaBar);
+        this.SendChatCommand($"horse_state {HorseRules.Kind(Player.HorseLevel)} {healthBar} {staminaBar}");
+    }
+
+    private (int Health, int Stamina) _barsSent;
+    private TimeSpan _barsCheckedAt;
+
+    /// <summary>
+    /// Once a second while he rides: the bars the client shows are sent again when one of them changes level, and only then.
+    /// The client's state is a line of text (<c>horse_state</c>); an old client ignores the lines it does not know
+    /// </summary>
+    private void RefreshHorseBars()
+    {
+        if (HitClock - _barsCheckedAt < TimeSpan.FromSeconds(1)) return;
+        _barsCheckedAt = HitClock;
+        var (health, stamina) = HorseBars;
+        if ((HorseRules.HealthBar(health, Player.HorseLevel), HorseRules.StaminaBar(stamina)) != _barsSent) SendHorseState();
     }
 
     private TimeSpan? _lastPvpHit;
@@ -2353,6 +2371,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         base.Update(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
 
+        if (MountVnum != 0) RefreshHorseBars();
         if (MountVnum != 0 && HitClock >= _throwAt)
         {
             GetOffHorse(); // no stamina or no life: it throws him off

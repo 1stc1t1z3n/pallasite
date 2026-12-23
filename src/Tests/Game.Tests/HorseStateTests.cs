@@ -324,7 +324,7 @@ public sealed class HorseStateTests : IDisposable
         ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
 
         rider.GetOffHorse(); // what World.Enter does when it gives a place
-        rider.CopyPlace = new Place(rider.Player.Id, (Map)rider.Map!, (rider.PositionX, rider.PositionY), (0, 0));
+        rider.CopyPlace = new Pallasite.Game.World.Place(rider.Player.Id, (Pallasite.Game.World.Map)rider.Map!, (rider.PositionX, rider.PositionY), (0, 0));
 
         rider.GetOnHorse().Should().Be(Texts.Horse.NotHere);
         rider.MountVnum.Should().Be(0u);
@@ -362,5 +362,24 @@ public sealed class HorseStateTests : IDisposable
         rider.GetOnHorse();
 
         rider.MountVnum.Should().Be(20101u + 3 * 0 + coat);
+    }
+
+    [Fact]
+    public void AtTheMount_TheRiderGetsTheSpeedOfTheSaddle_AndTheBarsAreSentAgainWhenOneChanges()
+    {
+        var rider = Rider(1); // 24 minutes of riding
+        rider.GetOnHorse().Should().BeNull();
+        var lines = () => Conn(rider).Packets!.OfType<ChatOutcoming>().Select(m => m.Message).ToList();
+        lines().Should().Contain("horse_speed 260");
+        lines().Count(l => l.StartsWith("horse_state", StringComparison.Ordinal)).Should().Be(1);
+
+        var clock = (Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>();
+        clock.Advance(TimeSpan.FromMinutes(2));
+        _tick.Tick();
+        lines().Count(l => l.StartsWith("horse_state", StringComparison.Ordinal)).Should().Be(1, "no bar changed level in two minutes");
+
+        clock.Advance(TimeSpan.FromMinutes(6)); // below 70 % of the stamina
+        _tick.Tick();
+        lines().Should().Contain("horse_state 0 3 2");
     }
 }
