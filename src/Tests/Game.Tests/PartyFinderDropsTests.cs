@@ -24,6 +24,7 @@ public sealed class PartyFinderDropsTests
     private readonly Dictionary<uint, ItemData> _items = [];
     private readonly PartyFinder _finder;
     private Func<uint, byte, IEnumerable<DropRow>>? _rows;
+    private Func<string, byte, IEnumerable<DropRow>>? _dungeonRows;
     private static readonly FinderTarget Boss = new(0, TargetKind.Boss, "map_a", "map_a", Mob, "Boss", 40, 0, 0, 1, 8, 600, 600);
     private static readonly FinderTarget Dungeon = new(1, TargetKind.Dungeon, "dg_a", "map_b", 0, "Dungeon", 0, 30, 40, 2, 4, 0, 0);
 
@@ -36,6 +37,7 @@ public sealed class PartyFinderDropsTests
         {
             Find = _ => null, EnemiesOf = _ => [], Admit = (_, _) => PartyJoinError.None, Targets = () => [Boss, Dungeon], Tell = (_, _) => { },
             Drops = (monster, level) => _rows?.Invoke(monster, level) ?? DropChances.Rows(_provider, _game, data, level),
+            DungeonDrops = (id, level) => _dungeonRows?.Invoke(id, level) ?? [],
             Item = id => _items.GetValueOrDefault(id),
         };
         _finder = new PartyFinder(new FakeTimeProvider(), new PartyManager(new FakeTimeProvider()), host, _options);
@@ -128,12 +130,49 @@ public sealed class PartyFinderDropsTests
     }
 
     [Fact]
-    public void ClosedAndNoTarget_AreAnsweredWithTheirCode_AndADungeonHasNoRowsYet()
+    public void ClosedAndNoTarget_AreAnsweredWithTheirCode()
     {
         _finder.DropsOf(At(40), 7).Code.Should().Be(FinderCode.NoTarget);
-        _finder.DropsOf(At(40), 1).Code.Should().Be(FinderCode.NoTarget);
         _options.Enabled = false;
         _finder.DropsOf(At(40), 0).Code.Should().Be(FinderCode.Closed);
+    }
+
+    [Fact]
+    public void ADungeonTarget_IsAnsweredFromItsRows_NotWithNoTarget_AndAnEmptyOneIsOneEmptyPart()
+    {
+        _finder.DropsOf(At(40), 1).Should().Match<(FinderCode Code, FinderDrops? Drops)>(r => r.Code == FinderCode.Ok && r.Drops!.Parts.Count == 0);
+        _dungeonRows = (id, _) => id == "dg_a" ? [new DropRow(null, null, 500, 2, 25, "each"), new DropRow(42, null, 10, 1, 1.5, "each")] : [];
+
+        var drops = _finder.DropsOf(At(35, 1), 1);
+
+        drops.Code.Should().Be(FinderCode.Ok);
+        drops.Drops!.Parts.Single().Select(r => (r.Monster, r.Item, r.Chance)).Should().Equal((0u, 500u, 25_000_000u), (42u, 10u, 1_500_000u));
+    }
+
+    private const string DungeonJson = """
+        { "id": "cave", "map": "test_map",
+          "entry": { "npc": 9000, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
+          "exit": { "map": "test_map", "x": 600, "y": 600 }, "timeLimitSeconds": 600, "noDrops": [43],
+          "prize": { "perDay": 1, "experience": 100, "items": [ { "item": 500, "count": 2, "oneIn": 4 } ] },
+          "phases": [
+            { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 101, "x": 500, "y": 500 }, { "group": 7, "x": 500, "y": 500 } ], "until": { "killed": "all" } },
+            { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 88, "x": 500, "y": 500 } ], "until": { "killed": 88 },
+              "thresholds": [ { "belowPercent": 50, "monster": 77, "count": 2 } ] },
+            { "at": { "x": 500, "y": 500 }, "waves": { "spawn": [ { "monster": 55, "x": 500, "y": 500 } ], "everySeconds": 10, "maxAlive": 5 },
+              "until": { "kills": [3, 5] } } ] }
+        """;
+
+    [Fact]
+    public void TheRowsOfADungeon_AreItsPrize_ThenEachMonsterOfItsFileOnce_WithoutNoDropsAndWavesThatLeaveNothing()
+    {
+        var file = Pallasite.Game.Dungeons.DungeonFile.Parse("cave.json", DungeonJson);
+        var group = new Pallasite.API.Game.World.SpawnGroup { Id = 7, Leader = 42, Members = [new() { Id = 43 }, new() { Id = 101 }] };
+
+        var rows = FinderDungeonDrops.Rows(file, id => id == 7 ? group : null, m => [new DropRow(m, null, m + 1000, 1, 1, "each")]).ToList();
+
+        rows.Select(r => (r.Monster, r.Item)).Should().Equal(((uint?)null, 500u), (101u, 1101u), (42u, 1042u), (88u, 1088u), (77u, 1077u));
+        rows[0].Chance.Should().Be(25);
+        rows[0].Count.Should().Be(2u);
     }
 
     [Fact]

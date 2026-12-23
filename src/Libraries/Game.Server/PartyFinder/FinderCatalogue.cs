@@ -29,6 +29,28 @@ internal sealed record FinderTarget(ushort Number, TargetKind Kind, string Id, s
 
 internal static class FinderCatalogue
 {
+    /// <summary>
+    /// The dungeons that are on, in the order given (by id): each with its own level range and group size, and the guard's map as its place. They come first
+    /// in the window (the order is by kind); <see cref="Join"/> numbers them with the bosses.
+    /// </summary>
+    public static IReadOnlyList<FinderTarget> Dungeons(IEnumerable<Dungeons.DungeonFile> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var list = new List<FinderTarget>();
+        foreach (var d in files.Where(f => f.Enabled).Take(ushort.MaxValue + 1))
+        {
+            list.Add(new FinderTarget((ushort)list.Count, TargetKind.Dungeon, d.Id, d.GuardMap, 0, d.NameIn(Pallasite.API.Language.Pt), 0,
+                (byte)Math.Clamp(d.Entry.MinLevel, 0, byte.MaxValue), (byte)Math.Clamp(d.Entry.MaxLevel, 0, byte.MaxValue),
+                (byte)d.Entry.MinPlayers, (byte)d.Entry.MaxPlayers, 0, 0));
+        }
+
+        return list;
+    }
+
+    /// <summary>The dungeons, then the bosses, numbered one after the other</summary>
+    public static IReadOnlyList<FinderTarget> Join(IReadOnlyList<FinderTarget> dungeons, IReadOnlyList<FinderTarget> bosses) =>
+        [.. dungeons, .. bosses.Select(b => b with { Number = (ushort)(dungeons.Count + b.Number) }).Take(ushort.MaxValue + 1 - dungeons.Count)];
+
     /// <summary>The window's field for the name of a map has 32 characters: a longer name has no bosses in the catalogue</summary>
     public const int MaxMapName = 32;
 
