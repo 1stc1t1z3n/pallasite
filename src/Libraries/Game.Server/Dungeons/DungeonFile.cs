@@ -1,5 +1,7 @@
-using System.Collections.Immutable;
 using Pallasite.API;
+using Pallasite.API.Packets;
+using Pallasite.Networking;
+using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -25,6 +27,9 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 
     /// <summary>The name the party reads when it is asked to go in, in the language of each; the id when the file has none</summary>
     public string NameIn(Language language) => Name?.For(language) ?? Id;
+
+    /// <summary>The name stands in the question to the party: a short one</summary>
+    public const int NameMaxLength = 40;
 
     public const int MaxTimeLimitSeconds = 6 * 3600;
 
@@ -80,7 +85,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
         if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
         if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
-        if (Name?.Why() is { } nameWhy) Fail($"name: {nameWhy}");
+        if (Name?.Why(NameMaxLength) is { } nameWhy) Fail($"name: {nameWhy}");
         if (SayWon?.Why() is { } wonWhy) Fail($"sayWon: {wonWhy}");
         if (SayLost?.Why() is { } lostWhy) Fail($"sayLost: {lostWhy}");
         if (Prize?.Why() is { } prizeWhy) Fail(prizeWhy);
@@ -102,17 +107,18 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 /// </summary>
 internal sealed record DungeonText(string Pt, string En)
 {
-    public const int MaxLength = 200;
+    public const int MaxLength = ChatOutcoming.MaxMessageLength;
 
     public string For(Language language) => language == Language.En ? En : Pt;
 
-    public string? Why()
+    public string? Why(int maxLength = MaxLength)
     {
         foreach (var (name, text) in new[] { ("pt", Pt), ("en", En) })
         {
             if (string.IsNullOrWhiteSpace(text)) return $"{name} is missing: every line is in both languages";
-            if (text.Length > MaxLength) return $"{name} has {text.Length} characters, at most {MaxLength}";
+            if (text.Length > maxLength) return $"{name} has {text.Length} characters, at most {maxLength}";
             if (text.Any(c => char.IsControl(c) || c is '{' or '}')) return $"{name} has a control character or a brace";
+            if (SerializerExtensions.FirstUnwritable(text) is var bad and >= 0) return $"{name} has '{text[bad]}' at {bad}, which the chat of the client (Windows-1252) cannot write";
         }
 
         return null;

@@ -859,6 +859,8 @@ public sealed class DungeonPhaseTests : IDisposable
     [InlineData("\"name\": { \"pt\": \"A\" },", "name: en is missing")]
     [InlineData("\"sayWon\": { \"pt\": \"A {0}\", \"en\": \"B\" },", "brace")]
     [InlineData("\"sayLost\": { \"pt\": \"\", \"en\": \"B\" },", "pt is missing")]
+    [InlineData("\"sayLost\": { \"pt\": \"A \u0436\", \"en\": \"B\" },", "Windows-1252")]
+    [InlineData("\"name\": { \"pt\": \"A\", \"en\": \"0123456789012345678901234567890123456789X\" },", "at most 40")]
     public void ALineWithoutBothLanguages_OrWithABrace_StopsTheStart(string line, string why)
     {
         var parse = () => DungeonFile.Parse("cave.json", File(line + " \"timeLimitSeconds\": 600"));
@@ -873,11 +875,16 @@ public sealed class DungeonPhaseTests : IDisposable
         parse.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("at most");
     }
 
-    private (DungeonRun Run, MonsterEntity Stone, PlayerEntity Player) Metin(int others)
+    private void LoadTheGroupsOfTheStones()
     {
 #pragma warning disable VSTHRD002 // the stones read the groups of the service's world, which this fixture does not load
         _tick.Get<IWorld>().LoadAsync().GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
+    }
+
+    private (DungeonRun Run, MonsterEntity Stone, PlayerEntity Player) Metin(int others)
+    {
+        LoadTheGroupsOfTheStones();
         var (run, copy) = Make(File($$"""
             "timeLimitSeconds": 600,
             "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 44, "x": 500, "y": 500 }, {{Spawn(others)}} ], "until": { "killed": 44 } } ]
@@ -897,6 +904,27 @@ public sealed class DungeonPhaseTests : IDisposable
         stone.Damage(player, EDamageType.NORMAL, 150); // the first tenth of its life: one group of four
 
         run.Alive.Should().Be(2 + 4, "the group is one of the copy's monsters, as a boss's call is");
+    }
+
+    [Fact]
+    public void WhatAMetinCalls_IsNoKillOfAPhaseThatEndsByKills()
+    {
+        LoadTheGroupsOfTheStones();
+        var (run, copy) = Make(File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 44, "x": 500, "y": 500 }, {{Spawn(1)}} ], "until": { "kills": [2, 2] } } ]
+            """));
+        var player = Player(copy);
+        Step(run);
+        _tick.Tick(); // the map takes them in
+        var stone = run.AliveMonsters.Single(m => m.Proto.Id == 44);
+        stone.Damage(player, EDamageType.NORMAL, 150);
+        run.Alive.Should().BeGreaterThan(2);
+
+        foreach (var called in run.AliveMonsters.Where(m => m.Proto.Id == 42 && m.NoLoot).ToList()) called.Die();
+        Step(run);
+
+        run.Kills.Should().Be(0, "the monsters that the stone called are no kills of the phase");
     }
 
     [Fact]

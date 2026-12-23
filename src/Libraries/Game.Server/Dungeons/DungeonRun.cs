@@ -22,6 +22,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private readonly Dictionary<uint, int> _deaths = new();
     private readonly HashSet<(MonsterEntity, int)> _called = [];
     private readonly List<(MonsterEntity, PhaseThreshold)> _calls = [];
+    private readonly HashSet<MonsterEntity> _summoned = []; // what a boss or a metin stone called: it is alive and counted, but it is no kill of the phase
     private readonly HashSet<uint> _noDrops = [.. file.NoDrops ?? []];
     private readonly Dictionary<uint, int> _byVnum = new(); // the monsters alive of each vnum: a phase that ends with a boss asks it every tick
     private int _helpPercent = PhaseWaves.DefaultExperiencePercent; // what the monsters of the waves and the calls of this phase give, in percent
@@ -67,7 +68,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         if (!_alive.Remove(monster)) return;
         _first.Remove(monster);
         Untrack(monster);
-        _kills++;
+        if (!_summoned.Remove(monster)) _kills++; // a call is no kill: a phase that ends by a number of kills cannot be ended by killing what the boss or the stone calls
     }
 
     /// <summary>
@@ -89,6 +90,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     public void Called(MonsterEntity monster)
     {
         Track(monster);
+        _summoned.Add(monster);
         (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent);
     }
 
@@ -217,6 +219,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _kills = 0;
         _called.Clear();
         _calls.Clear();
+        _summoned.Clear();
         _first.Clear();
         _alive.Clear();
         _byVnum.Clear();
@@ -255,6 +258,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             foreach (var monster in put)
             {
                 Track(monster);
+                _summoned.Add(monster);
                 (monster.NoLoot, monster.HelpPercent) = (true, _helpPercent); // the help of the boss carries nothing: a boss that is hurt again and again is no farm
             }
         }
