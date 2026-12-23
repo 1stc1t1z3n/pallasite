@@ -1685,6 +1685,23 @@ public class CommandTests : IAsyncLifetime
         LeadershipLevel.Should().Be(ESkillLevel.NORMAL01);
     }
 
+    // a read takes the experience: the client is told (it used to wait for the next kill's whole points to see it)
+    [Fact]
+    public void ReadingABook_SendsTheExperienceItTook()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _player.Player.Experience = 30000;
+        ((PlayerEntity)_player).Random = new FixedRandom((_, _) => 66);
+        var sent = ((MockedGameConnection)_connection).SentPackets;
+        sent.Clear();
+
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue();
+
+        var change = sent.OfType<CharacterPointChange>().Should().ContainSingle(p => p.Type == (byte)EPoint.EXPERIENCE).Subject;
+        (change.Value, change.Amount).Should().Be(((int)_player.Player.Experience, (int)_player.Player.Experience - 30000));
+        change.Amount.Should().BeNegative();
+    }
+
     [Fact]
     public void LearnSkillByBook_WithoutAWait_KeepsNoBookDelay()
     {
