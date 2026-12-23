@@ -131,4 +131,112 @@ public sealed class ContentCheckTests : IDisposable
         });
         JsonSerializer.Deserialize<Outer>(node.ToJsonString(), Strict)!.Id.Should().Be("a");
     }
+
+    internal sealed record WithDictionary(IReadOnlyDictionary<string, Inner>? Set = null);
+
+    internal sealed class NotARecord
+    {
+        public int A { get; set; }
+    }
+
+    internal sealed record WithClass(NotARecord? Thing = null);
+
+    /// <summary>A folder that is a link to somewhere else: a symbolic link, or on Windows a junction (which needs no elevation)</summary>
+    private static bool TryLink(string link, string target)
+    {
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (!OperatingSystem.IsWindows()) return false;
+        }
+
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false });
+        process!.WaitForExit();
+        return process.ExitCode == 0;
+    }
+
+    [Fact]
+    public void AFolderThatIsALink_InsideTheRoot_LeadsOutAndIsRefused()
+    {
+        var outside = Directory.CreateTempSubdirectory("outside").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "secret.json"), "{}");
+            if (!TryLink(Path.Combine(_root, "link"), outside)) return; // the system refuses links here: nothing to test
+            var report = new ContentReport();
+            ContentFiles.Read(_root, Path.Combine(_root, "link", "secret.json"), 100, report).Should().BeNull();
+            report.Faults.Should().ContainSingle(f => f.Code == ContentCodes.PathOutsideFolder);
+        }
+        finally
+        {
+            if (Directory.Exists(Path.Combine(_root, "link"))) Directory.Delete(Path.Combine(_root, "link"));
+            Directory.Delete(outside, true);
+        }
+    }
+
+    [Fact]
+    public void ADirectoryIsNotAFile_AndAMissingFolderIsAFault()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "d.json"));
+        var report = new ContentReport();
+        ContentFiles.Read(_root, Path.Combine(_root, "d.json"), 100, report).Should().BeNull();
+        ContentFiles.List(Path.Combine(_root, "nothing"), ".json", report).Should().BeEmpty();
+        report.Faults.Should().HaveCount(2).And.OnlyContain(f => f.Code == ContentCodes.FileUnreadable);
+    }
+
+    [Fact]
+    public void TheReport_CutsAndCleansTheFileAndThePointerAsWellAsTheMessage_SoNoLogLineIsForged()
+    {
+        var report = new ContentReport();
+        report.Error("evil\r\n[fatal] ok" + new string('f', 300), "/a\n/b\u202e" + new string('p', 300), "bad_value", "msg\u0001\r\nnew line");
+        var fault = report.Faults[0];
+        fault.File.Length.Should().BeLessThanOrEqualTo(ContentReport.MaxFile);
+        fault.Pointer.Length.Should().BeLessThanOrEqualTo(ContentReport.MaxPointer);
+        new[] { fault.File, fault.Pointer, fault.Message }.Should().OnlyContain(t => !ContentText.HasBad(t));
+        fault.Message.Should().Be("msg???new line");
+    }
+
+    [Theory]
+    [InlineData("{ \"a\": \"x\\u0001\" }")]
+    [InlineData("{ \"a\": \"x\\u202e\" }")]
+    [InlineData("{ \"a\": \"x\\ud800\" }")]
+    [InlineData("{ \"a\\u0007\": 1 }")]
+    public void ABadCharacterThatComesInAnEscape_IsRefusedLikeTheRawOne(string json)
+    {
+        var report = new ContentReport();
+        ContentFiles.Parse("a.json", json, report).Should().BeNull();
+        report.Faults.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void ADictionaryHasItsValuesWalked_AndAClassItCannotReadFailsClosed()
+    {
+        var node = JsonNode.Parse("""{ "set": { "anything": { "count": 1, "extra": 2 } } }""")!;
+        var report = new ContentReport();
+        ContentShape.Strip(node, typeof(WithDictionary), "q.json", report);
+        report.Faults.Should().ContainSingle(f => f.Pointer == "/set/anything/extra" && f.Code == ContentCodes.UnknownField);
+
+        var thing = () => ContentShape.Strip(JsonNode.Parse("""{ "thing": { "a": 1 } }""")!, typeof(WithClass), "q.json", new ContentReport());
+        thing.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void TheCommand_ListsAFolderOrTakesAFile_PrintsTheReport_AndExitsOneOnAnError()
+    {
+        File.WriteAllText(Path.Combine(_root, "a.json"), "{}");
+        var seen = new List<string>();
+        using var output = new StringWriter();
+        ContentCommand.Run(["--check-x", _root], "--check-x", ".json", 100, (files, report) => { seen.AddRange(files.Select(f => f.Name)); report.Warn("a.json", "", "bad_value", "w"); }, output).Should().Be(0);
+        seen.Should().Equal("a.json");
+        output.ToString().Should().Contain("\"code\": \"bad_value\"");
+
+        ContentCommand.Run(["--check-x", Path.Combine(_root, "nothing.json")], "--check-x", ".json", 100, (_, _) => { }, output).Should().Be(1);
+        ContentCommand.Run(["--check-x"], "--check-x", ".json", 100, (_, _) => { }, output).Should().Be(1);
+        ContentCommand.Run(["--other"], "--check-x", ".json", 100, (_, _) => { }, output).Should().BeNull();
+    }
+
 }

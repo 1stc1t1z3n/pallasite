@@ -48,6 +48,8 @@ internal sealed class ContentReport
 {
     public const int MaxFaults = 100;
     public const int MaxMessage = 200;
+    public const int MaxPointer = 200;
+    public const int MaxFile = 100;
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     private readonly List<ContentFault> _faults = [];
@@ -69,7 +71,7 @@ internal sealed class ContentReport
             return;
         }
 
-        _faults.Add(new ContentFault(file, pointer, code, severity, message.Length > MaxMessage ? message[..MaxMessage] : message));
+        _faults.Add(new ContentFault(ContentText.Clean(file, MaxFile), ContentText.Clean(pointer, MaxPointer), code, severity, ContentText.Clean(message, MaxMessage)));
     }
 
     public void Error(string file, string pointer, string code, string message) => Add(file, pointer, code, ContentFault.Error, message);

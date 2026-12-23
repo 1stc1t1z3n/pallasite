@@ -46,7 +46,22 @@ internal static class ContentShape
             return;
         }
 
-        if (node is not JsonObject obj || !IsRecord(inner)) return;
+        if (node is not JsonObject obj) return;
+        if (IsDictionary(inner, out var valueType))
+        {
+            // the keys of a dictionary are data: the type that holds it says which are allowed (a quest: only the choices it declared). Its values are walked
+            foreach (var (key, child) in obj.ToList()) Strip(child, valueType!, file, report, $"{pointer}/{Escape(key)}");
+            return;
+        }
+
+        if (!IsRecord(inner))
+        {
+            // fail closed: a type this cannot read the names of is a mistake of the code, found by the first test, never a file that slips through
+            if (inner.IsClass && inner != typeof(string) && inner != typeof(JsonElement) && !typeof(JsonNode).IsAssignableFrom(inner))
+                throw new InvalidOperationException($"{inner.Name}: the names of this type cannot be checked: make it a record or a dictionary");
+            return;
+        }
+
         var members = Members(inner).ToDictionary(Name, p => p.ParameterType, StringComparer.Ordinal);
         foreach (var key in obj.Select(p => p.Key).ToList())
         {
@@ -60,6 +75,15 @@ internal static class ContentShape
                 Strip(obj[key], memberType, file, report, $"{pointer}/{Escape(key)}");
             }
         }
+    }
+
+    private static bool IsDictionary(Type type, out Type? value)
+    {
+        value = null;
+        if (!type.IsGenericType || type.GetGenericArguments() is not [var key, var v] || key != typeof(string)) return false;
+        if (!typeof(System.Collections.IDictionary).IsAssignableFrom(type) && !type.Name.StartsWith("IReadOnlyDictionary", StringComparison.Ordinal) && !type.Name.StartsWith("IDictionary", StringComparison.Ordinal)) return false;
+        value = v;
+        return true;
     }
 
     private static string Escape(string key) => key.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);

@@ -18,7 +18,12 @@ internal static class ContentFiles
     /// <summary>The files of <paramref name="folder"/> with this extension, by name; at most <see cref="MaxFiles"/></summary>
     public static IReadOnlyList<string> List(string folder, string extension, ContentReport report)
     {
-        if (!Directory.Exists(folder)) return [];
+        if (!Directory.Exists(folder))
+        {
+            report.Error(Path.GetFileName(folder), "", ContentCodes.FileUnreadable, "the folder does not exist");
+            return [];
+        }
+
         var all = Directory.EnumerateFiles(folder, "*" + extension, SearchOption.TopDirectoryOnly).Order(StringComparer.Ordinal).ToList();
         if (all.Count > MaxFiles)
         {
@@ -39,13 +44,13 @@ internal static class ContentFiles
             var full = Path.GetFullPath(path);
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var info = new FileInfo(full);
-            if (!full.StartsWith(rootFull, comparison) || (info.Exists && (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))))
+            if (!full.StartsWith(rootFull, comparison) || !PartsArePlain(rootFull, full))
             {
                 report.Error(name, "", ContentCodes.PathOutsideFolder, "the file is not inside the folder of the content");
                 return null;
             }
 
-            if (!info.Exists)
+            if (!info.Exists || info.Attributes.HasFlag(FileAttributes.Directory) || info.Attributes.HasFlag(FileAttributes.Device))
             {
                 report.Error(name, "", ContentCodes.FileUnreadable, "the file does not exist");
                 return null;
@@ -67,6 +72,27 @@ internal static class ContentFiles
             report.Error(name, "", ContentCodes.FileUnreadable, "the file cannot be read");
             return null;
         }
+    }
+
+    // every part of the path below the root, the file too: a link (a symbolic link, a junction) anywhere in it leads out
+    private static bool PartsArePlain(string rootFull, string full)
+    {
+        var current = rootFull;
+        foreach (var part in full[rootFull.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            try
+            {
+                var attributes = File.GetAttributes(current);
+                if (attributes.HasFlag(FileAttributes.ReparsePoint) || new FileInfo(current).LinkTarget is not null) return false;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return true; // it does not exist: the caller reports that
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Strict UTF-8 (a byte order mark is allowed), and no control character but tab, line feed and carriage return</summary>
@@ -137,25 +163,46 @@ internal static class ContentFiles
                 }
             }
         }
-        catch (JsonException e)
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             var depth = e.Message.Contains("maximum configured depth", StringComparison.OrdinalIgnoreCase);
             report.Error(file, "", depth ? ContentCodes.TooDeep : ContentCodes.InvalidJson,
-                depth ? $"nested deeper than {MaxDepth}" : $"not valid JSON{(e.LineNumber is { } n ? $", line {n + 1}" : "")}");
+                depth ? $"nested deeper than {MaxDepth}" : $"not valid JSON{(e is JsonException { LineNumber: { } n } ? $", line {n + 1}" : "")}");
             return null;
         }
 
         if (report.Faults.Count > before) return null;
         try
         {
-            return JsonNode.Parse(text, null, new JsonDocumentOptions { MaxDepth = MaxDepth, CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            var node = JsonNode.Parse(text, null, new JsonDocumentOptions { MaxDepth = MaxDepth, CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+            if (HasBadText(node))
+            {
+                // what an escape can bring that the raw text could not: a control character, a lone surrogate, a mark that turns the text round
+                report.Error(file, "", ContentCodes.ControlCharacter, "a text has a control character, a lone surrogate or a mark that changes the direction of the text");
+                return null;
+            }
+
+            return node;
         }
         catch (JsonException)
         {
             report.Error(file, "", ContentCodes.InvalidJson, "not valid JSON");
             return null;
         }
+        catch (InvalidOperationException)
+        {
+            report.Error(file, "", ContentCodes.ControlCharacter, "a text has a lone surrogate");
+            return null;
+        }
     }
+
+    private static bool HasBadText(JsonNode? node) => node switch
+    {
+        JsonValue v => v.TryGetValue<string>(out var text) && ContentText.HasBad(text),
+        JsonObject o => o.Any(p => ContentText.HasBad(p.Key) || HasBadText(p.Value)),
+        JsonArray a => a.Any(HasBadText),
+        _ => false,
+    };
 
     private sealed class Frame(bool array)
     {
