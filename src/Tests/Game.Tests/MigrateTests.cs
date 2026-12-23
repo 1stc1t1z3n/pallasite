@@ -504,6 +504,16 @@ public class MigrateTests(TestDatabases databases)
 
         Assert.Equal(players, await db.Players.CountAsync(ct));
         Assert.All(await db.Players.Select(p => p.HorseLevel).ToListAsync(ct), level => Assert.Equal(0, level));
+
+        // the way down rebuilt the table on SQLite once and lost the index of the names: it must be there, and refuse a name that differs in case
+        var first = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
+        var twin = await db.Players.AsNoTracking().OrderBy(p => p.Id).FirstAsync(ct);
+        twin.Id = first.Id + 1000;
+        twin.Name = string.Equals(first.Name, first.Name.ToUpperInvariant(), StringComparison.Ordinal) ? first.Name.ToLowerInvariant() : first.Name.ToUpperInvariant();
+        db.ChangeTracker.Clear();
+        db.Players.Add(twin);
+        var refused = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+        Assert.True(UniqueNames.Violates(refused, UniqueNames.PLAYER_INDEX));
     }
 
     [Theory]
