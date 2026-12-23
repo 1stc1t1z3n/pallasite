@@ -332,7 +332,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Check(player, 121).Should().Be(MotionVerdict.Refuse, "a riding motion on foot");
         Check(player, 0).Should().Be(MotionVerdict.Close, "no client sends it");
         player.GiveHorse(25);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
         Check(player, 16).Should().Be(MotionVerdict.Refuse, "no foot skill in the saddle");
         Check(player, 121).Should().Be(MotionVerdict.Ok);
         Check(player, 105).Should().Be(MotionVerdict.Ok, "the guild's");
@@ -386,7 +386,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var seen = new List<object>();
         world.Connections[1].Packets = seen;
         player.GiveHorse(25);
-        player.GetOnHorse().Should().BeNull();
+        player.GetOnHorse(anywhere: true).Should().BeNull();
         player.MountVnum.Should().NotBe(0u, "he is in the saddle");
         var logger = new LineLogger<CharacterMoveHandler>();
 
