@@ -958,6 +958,9 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
         }
     }
 
+    /// <summary>A request that no window sends counts on the abuse counter of the connection, as a dropped packet does</summary>
+    private static void CountInvalid(PlayerEntity p) => (p.Connection as GameConnection)?.CountInvalidPacket();
+
     private static void Reply(PlayerEntity p, uint request, MarketCode code, uint number = 0) =>
         p.Connection.Send(new MarketReply { Request = request, Code = (ushort)code, Ok = (byte)(code < MarketCode.Closed ? 1 : 0), Number = number });
 
@@ -973,12 +976,13 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
                 break;
             case MarketActKind.Withdraw:
                 before = act.Number;
+                if (index.NeverIssued(act.Number)) CountInvalid(p); // counted; the flow answers it like any listing that is not there
                 await WithdrawAsync(p, act.Number);
                 break;
-            case MarketActKind.Buy: before = act.Number; await BuyAsync(p, act.Number, act.Price); break;
+            case MarketActKind.Buy: before = act.Number; if (index.NeverIssued(act.Number)) CountInvalid(p); await BuyAsync(p, act.Number, act.Price); break;
             case MarketActKind.CollectItems: await CollectAsync(p, Collecting.Items, act.Number); break;
             case MarketActKind.CollectYang: await CollectAsync(p, Collecting.Yang, 0); break;
-            default: Reply(p, act.Request, MarketCode.BadRequest); return;
+            default: CountInvalid(p); Reply(p, act.Request, MarketCode.BadRequest); return;
         }
 
         var code = said.Key is { } key && Codes.TryGetValue(key, out var found) ? found : MarketCode.Failed;
@@ -1058,6 +1062,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             return;
         }
 
+        if (index.NeverIssued(number)) CountInvalid(p);
+
         using var scope = p.CreateMarketScope();
         var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
 
@@ -1100,6 +1106,8 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
     /// The searches of one account (all its characters) in the shared cache: they guard time, not money, so a lost cache only lets more through.
     /// Fixed windows: the count of the window is the key. False when one of the three limits is reached.
     /// </summary>
+    private static readonly SemaphoreSlim _searching = new(3); // at most three searches at once in the process
+
     private readonly ConcurrentDictionary<Guid, (long Second, long Minute, int InMinute)> _searchFloor = new();
 
     /// <summary>The floor of the search limits, per account and per process: the wait between two searches and the count of the minute</summary>
@@ -1169,6 +1177,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
         if (s.ItemSubtype != 255 && s.ItemType == 255)
         {
+            CountInvalid(p);
             Reply(p, s.Request, MarketCode.BadRequest); // a kind needs its group
             return;
         }
@@ -1188,8 +1197,26 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
             }
         }
 
-        var rows = MarketIndex.Search(copy, new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName), account,
-            nowUtc, hidden, out var more);
+        // the copy is immutable and the search reads no world state: it runs on the pool, a few at once, and only the answer comes back to the tick
+        var filter = new MarketFilter(s.Job, s.ItemType, s.ItemSubtype, s.MinLevel, s.MaxLevel, s.MinPrice, s.MaxPrice, s.ItemName);
+        if (!await _searching.WaitAsync(TimeSpan.FromMilliseconds(250)))
+        {
+            Reply(p, s.Request, MarketCode.TooFast); // all the places are taken: "slow", try again
+            return;
+        }
+
+        IReadOnlyList<MarketListing> rows;
+        bool more;
+        try
+        {
+            (rows, more) = await Task.Run(() => (MarketIndex.Search(copy, filter, account, nowUtc, hidden, out var m), m));
+        }
+        finally
+        {
+            _searching.Release();
+        }
+
+        if (p.IsGone) return; // left while the search ran: nothing to answer
         var pages = Math.Max(1, (rows.Count + MarketIndex.PageSize - 1) / MarketIndex.PageSize);
         var page = Math.Min((int)s.Page, pages - 1);
         var entries = new List<MarketEntry>();
@@ -1278,6 +1305,7 @@ internal sealed class MarketService(IOptions<GameOptions> options, IItemManager 
 
                 break;
             default:
+                CountInvalid(p);
                 Reply(p, request, MarketCode.BadRequest);
                 return;
         }

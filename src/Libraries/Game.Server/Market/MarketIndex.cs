@@ -30,6 +30,12 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
 
     private readonly SemaphoreSlim _loading = new(1, 1);
     private MarketCopy _copy = MarketCopy.Empty;
+    private long _highest;
+
+    /// <summary>The highest listing number the copy has seen: a number far above it was never issued (the window only sends numbers it was given)</summary>
+    public bool NeverIssued(uint number) => number == 0 || (_loaded != DateTimeOffset.MinValue && !_capped && number > Interlocked.Read(ref _highest) + 10_000);
+
+    private volatile bool _capped; // the copy was cut at the bound: it does not see the highest number
     private DateTimeOffset _loaded = DateTimeOffset.MinValue;
     private DateTimeOffset _dirtyAt = DateTimeOffset.MaxValue;
 
@@ -78,6 +84,9 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
             usual[vnum] = (uint)Math.Min(uint.MaxValue, await repo.UsualPriceAsync(vnum, 10) ?? 0);
         }
 
+        _capped = rows.Count >= MaxIndexed;
+        var top = rows.Count == 0 ? 0 : rows.Max(x => x.Number);
+        if (top > Interlocked.Read(ref _highest)) Interlocked.Exchange(ref _highest, top);
         return new MarketCopy(built.ToImmutable(), usual);
     }
 
@@ -99,8 +108,12 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time) : IDisp
     /// A name of fewer than 3 letters with no other filter finds nothing. Listings still hidden (the first minute) or the asker's own
     /// are left out. Ranges are clamped, never an error.
     /// </summary>
+    /// <summary>Seen by tests: called at the start of each search, on the thread that runs it</summary>
+    internal static Action? SearchProbe { get; set; }
+
     public static IReadOnlyList<MarketListing> Search(MarketCopy copy, MarketFilter f, Guid asker, DateTime now, IReadOnlySet<Guid>? hidden, out bool more)
     {
+        SearchProbe?.Invoke();
         var name = Fold((f.Name ?? "").Trim());
         var other = f.Job != 255 || f.ItemType != 255 || f.ItemSubtype != 255 || f.MinLevel > 0 || f.MaxLevel < 255 || f.MinPrice > 0 || f.MaxPrice < uint.MaxValue;
         more = false;

@@ -1,3 +1,4 @@
+#pragma warning disable CA2025 // the search task is awaited before the events go
 #pragma warning disable CA2000 // the services built by hand in these tests live as long as the test
 using System.Diagnostics;
 using AwesomeAssertions;
@@ -172,6 +173,59 @@ public partial class ItemDropPersistenceTests
         found.Select(x => x.Price).Should().BeInAscendingOrder();
         each.Should().BeLessThan(IsDebugBuild ? 200 : 50);
         MarketIndex.MaxIndexed.Should().Be(20_000);
+    }
+
+    [Fact]
+    public async Task TheSearch_NeverRunsOnTheCallersThread_AndAPlayerWhoLeftMeanwhileGetsNothing()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        await ListedAsync(1_000_000);
+        var caller = Environment.CurrentManagedThreadId;
+        var ranOn = new List<int>();
+        using var inSearch = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        MarketIndex.SearchProbe = () =>
+        {
+            ranOn.Add(Environment.CurrentManagedThreadId);
+            inSearch.Set();
+            go.Wait(TimeSpan.FromSeconds(10));
+        };
+        try
+        {
+            var search = _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, _time.GetUtcNow().UtcDateTime);
+            await Task.Run(() => inSearch.Wait(TimeSpan.FromSeconds(10)), TestContext.Current.CancellationToken);
+            buyer.Dispose(); // leaves while the search runs
+            go.Set();
+            await search; // nothing breaks
+
+            ranOn.Should().ContainSingle().Which.Should().NotBe(caller);
+            SentTo<MarketPage>(buyer).Should().BeEmpty();
+            SentTo<MarketReply>(buyer).Should().BeEmpty();
+        }
+        finally
+        {
+            MarketIndex.SearchProbe = null;
+            go.Set();
+        }
+    }
+
+    [Fact]
+    public async Task TheIndex_KnowsANumberThatWasNeverIssued_OnlyOnceItIsLoaded()
+    {
+        await MarketSceneAsync();
+        var index = new MarketIndex(_itemManager, _time);
+        _market = new MarketService(Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _itemManager, _world, _time, index,
+            NullLogger<MarketService>.Instance);
+        using var buyer = await BuyerAsync();
+        await ListedAsync(1_000_000);
+        var now = _time.GetUtcNow().UtcDateTime;
+        index.NeverIssued(5_000_000).Should().BeFalse("nothing is known before the copy is loaded");
+        await _market.SearchAsync(buyer, new MarketSearch { Request = 1 }, now); // the copy is loaded: the highest number is known
+
+        index.NeverIssued(0).Should().BeTrue();
+        index.NeverIssued(5_000_000).Should().BeTrue();
+        index.NeverIssued((await ListingsAsync()).Single().Number).Should().BeFalse();
     }
 
     private static bool IsDebugBuild =>
