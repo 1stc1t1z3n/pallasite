@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using AwesomeAssertions;
 using NSubstitute;
 using Pallasite.API;
@@ -124,5 +124,64 @@ public class WhyNotTests
         p.Dead.Should().BeTrue();
         var dead = p.WhyNot(Activity.Trade)!.Value;
         (dead.Reason, dead.Silent, dead.Text).Should().Be((Reason.Dead, false, Texts.Refusal.Dead));
+    }
+
+    [Fact]
+    public void ForTheArena_AHitAFewSecondsAgo_IsRefused_AndATradeIsNotAskedThat()
+    {
+        using var world = new TickWorld(mobs: 1, players: 1);
+        var p = world.Players[0];
+        world.Tick(0);
+
+        p.WhyNot(Activity.Arena).Should().BeNull();
+        p.NoteFight();
+        p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Fight);
+        p.WhyNot(Activity.Trade).Should().BeNull("only the arena asks for a quiet minute");
+    }
+
+    [Fact]
+    public void ForTheArena_ARunningGuildWar_IsRefused()
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        var p = world.Players[0];
+        world.Tick(0);
+        var wars = Substitute.For<Pallasite.Game.GuildWars.IGuildWarRules>();
+        wars.InWar(p).Returns(true);
+        typeof(PvpManager).GetField("_wars", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(world.Get<PvpManager>(), wars);
+
+        p.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.War);
+        p.WhyNot(Activity.Market).Should().BeNull();
+    }
+
+    [Fact]
+    public void EveryReason_HasAText_AndOnlyTheFourWindowReasonsShareTheWindowOne()
+    {
+        var shareTheWindow = new[] { Reason.Shop, Reason.Storage, Reason.Sash, Reason.Dialog };
+        foreach (var reason in Enum.GetValues<Reason>())
+        {
+            var text = new Refusal(reason).Text;
+            if (reason == Reason.Gone) { text.Should().BeNull(); continue; }
+            text.Should().NotBeNull($"{reason}");
+            if (!shareTheWindow.Contains(reason)) text.Should().NotBeSameAs(Texts.Refusal.Window, $"{reason} has a text of its own");
+        }
+
+        Texts.Refusal.Duel.Should().BeSameAs(new Refusal(Reason.Duel).Text);
+    }
+
+    [Fact]
+    public void ForTheArena_ADuel_IsRefused()
+    {
+        using var world = new TickWorld(mobs: 0, players: 2);
+        var (a, b) = (world.Players[0], world.Players[1]);
+        (a.Player.Id, b.Player.Id) = (1001, 1002); // the test world gives every player the same id
+        world.Tick(0);
+        var pvp = world.Get<PvpManager>();
+        pvp.Request(a, b);
+        pvp.Request(b, a);
+
+        pvp.IsDueling(a).Should().BeTrue("the set-up is a duel");
+        a.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Duel);
+        b.WhyNot(Activity.Arena)!.Value.Reason.Should().Be(Reason.Duel);
+        a.WhyNot(Activity.Market).Should().BeNull();
     }
 }

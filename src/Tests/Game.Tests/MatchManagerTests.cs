@@ -447,4 +447,53 @@ public class MatchManagerTests
         host.Released.Should().Contain([1u, 2u]);
         registry.Of(3).Should().NotBeNull();
     }
+
+    [Fact]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394", Justification = "a seeded test, not security")]
+    public void Property_1000MatchesWithRandomDeathsExitsAndClocks_EndOnce_AndFreeEverybody()
+    {
+        var random = new Random(20261223);
+        for (var n = 0; n < 1000; n++)
+        {
+            var size = random.Next(1, 3);
+            uint[] a = size == 1 ? [1] : [1, 3], b = size == 1 ? [2] : [2, 4];
+            var r = new Rig(a, b, arrive: false);
+            var everybody = a.Concat(b).ToArray();
+            for (var step = 0; step < 2000 && r.Match.State != MatchState.Closed; step++)
+            {
+                foreach (var id in everybody)
+                {
+                    switch (random.Next(60))
+                    {
+                        case 0: r.Host.Set(id, health: random.Next(0, 101)); break; // arrives, or his life changes
+                        case 1: r.Dies(id); break;
+                        case 2: r.Host.Fighters[id] = default; break; // lost connection
+                        case 3: r.Manager.Leave(id, r.Now); break; // quit, /arena leave, a warp
+                        case 4: r.Host.Set(id); break; // stood up
+                    }
+                }
+
+                if (random.Next(500) == 0) r.Manager.Stop();
+                r.Manager.Update(r.Now += TimeSpan.FromSeconds(random.Next(1, 8)));
+            }
+
+            r.Match.State.Should().Be(MatchState.Closed, "match {0}", n);
+            r.Host.Results.Should().ContainSingle("match {0}: one result", n);
+            r.Host.Released.OrderBy(x => x).Should().Equal(everybody.OrderBy(x => x), "match {0}: everybody freed once", n);
+            r.Host.Announced.Count(x => x).Should().Be(r.Host.Announced.Count(x => !x), "match {0}: every announcement taken back", n);
+            everybody.Should().OnlyContain(id => r.Registry.Of(id) == null);
+            r.Manager.Count.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public void EveryRound_IsPrepared_BeforeItsCountdown_WhoeverIsStillAlive()
+    {
+        var r = new Rig();
+        r.ToRound();
+        r.Host.Prepared.Should().Be(1);
+        r.Run(90); // the time of round 1 ends with both alive (poisoned, as far as the match sees)
+        r.Match.State.Should().Be(MatchState.Countdown);
+        r.Host.Prepared.Should().Be(2, "the clean-up of poison and life happens in the host, before each round");
+    }
 }

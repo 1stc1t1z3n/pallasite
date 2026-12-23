@@ -1,0 +1,45 @@
+namespace Pallasite.Features.Arena;
+
+/// <summary>When the arena is open: the windows of the options, in the zone of the players</summary>
+internal sealed class ArenaSchedule(ArenaOptions options)
+{
+    private static readonly ArenaWindow[] Default = Build();
+    private readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(options.TimeZone);
+    private IEnumerable<ArenaWindow> Windows => options.Windows.Count > 0 ? options.Windows : Default;
+
+    private static ArenaWindow[] Build()
+    {
+        var evening = new ArenaWindow { Start = new TimeOnly(21, 0), End = new TimeOnly(23, 30) };
+        var weekend = new ArenaWindow { Start = new TimeOnly(14, 0), End = new TimeOnly(19, 0) };
+        weekend.Days.Add(DayOfWeek.Saturday);
+        weekend.Days.Add(DayOfWeek.Sunday);
+        return [evening, weekend];
+    }
+
+    public bool IsOpen(DateTimeOffset now)
+    {
+        var local = TimeZoneInfo.ConvertTime(now, _zone);
+        var time = TimeOnly.FromDateTime(local.DateTime);
+        return Windows.Any(w => (w.Days.Count == 0 || w.Days.Contains(local.DayOfWeek)) && time >= w.Start && time < w.End);
+    }
+
+    /// <summary>The start of the next window, in the zone of the players, or null if there is none in the next week</summary>
+    public DateTimeOffset? NextOpening(DateTimeOffset now)
+    {
+        var local = TimeZoneInfo.ConvertTime(now, _zone);
+        DateTimeOffset? best = null;
+        for (var d = 0; d <= 7; d++)
+        {
+            var day = local.Date.AddDays(d);
+            foreach (var w in Windows.Where(w => w.Days.Count == 0 || w.Days.Contains(day.DayOfWeek)))
+            {
+                var start = new DateTimeOffset(day + w.Start.ToTimeSpan(), _zone.GetUtcOffset(day + w.Start.ToTimeSpan()));
+                if (start > local && (best is null || start < best)) best = start;
+            }
+        }
+
+        return best;
+    }
+
+    public string Local(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, _zone).ToString("ddd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+}
