@@ -608,13 +608,13 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         if (run.File.Prize is null) return;
         var now = clock.Now;
         var until = clock.Advance(now, TimeSpan.FromSeconds(options.Value.Dungeons.PrizeWaitSeconds));
-        foreach (var place in ((World.World)world).PlacesOn(run.Copy))
+        foreach (var place in run.Places())
         {
             var id = place.CharacterId; // a place is the right to be in the copy: who left it before the win has none
             if (!place.Took) continue; // did nothing: no experience, no prize, and the day is not used
             if (run.OutOfDeaths(id))
             {
-                if (world.GetPlayerByPid(id) is PlayerEntity { LeftTheGame: false } out1) out1.SendText(Texts.Dungeons.PrizeOutOfDeaths);
+                if (run.PlayerOf(id) is { LeftTheGame: false } out1) out1.SendText(Texts.Dungeons.PrizeOutOfDeaths);
                 continue;
             }
 

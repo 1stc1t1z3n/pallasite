@@ -147,6 +147,12 @@ An internal quest, `[Quest("dungeon")]`, uses the state that QM-03 already saves
 - **The items are drawn from the seed.** With a full bag the prize is refused and the seed stays: trying again gives the same prize, so nobody keeps the bag full to draw until he likes it.
 - A member with a prize waiting cannot enter. So there is never more than one, and one flag is enough.
 - The day changes at 06:00 in Lisbon: a function of the clock, compared at the end and nowhere else. **It does not wait for QM-08**; it uses the same setting when that comes.
+- **Decided by the team, the owner may change it:**
+  - Who has no deaths left at the win gets no prize and no experience (and is told).
+  - Who left the copy before the win (no place any more) gets nothing. Who only logged out, with the place still open, gets it if he is back within `Game:Dungeons:PrizeWaitSeconds` (120) of the win.
+  - "Took part" is the mark the party rule sets on the place (`Place.Took`: a hit, a hit taken, a heal or a blessing in this copy). Who did nothing gets neither experience nor prize, and the day's count is not used.
+  - The win is counted once: the experience, the day, the count, the draw and the state `due.<id>` are one write unit; giving (items, yang, state `free`) is another, and is tried again at the guard while it does not fit. A stop between the win and the count counts nothing and uses nothing of the day (the win is lost, the day's chances are not); a stop after the count leaves `due.<id>` saved and the prize is given at the next try, never twice.
+  - The day (`DayStart`, `TimeZone`) is read at the count. A character with a prize waiting cannot enter any dungeon, and the guard tries to give it.
 - The limits of the state are far: 3 flags per dungeon of 64. The id is lower case, digits, `_` or `.`, up to 28 characters.
 
 ## 5. The file

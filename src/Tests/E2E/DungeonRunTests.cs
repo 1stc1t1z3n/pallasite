@@ -206,4 +206,41 @@ public sealed class DungeonRunTests
         (await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD))).Should().Be(yang + 5000, "the second win of the day gives no prize");
         (await OnTheTickAsync(server, () => (quest.Name, quest.GetFlag("n.prize_cave")))).Should().Be(("free", 1), "and it is not counted");
     }
+    [Fact]
+    public async Task APrizeThatWaits_RefusesTheEntry_IsGivenAtTheGuard_AndThenTheEntryIsOpenAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["prize_cave.json"] = PrizeFile },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.ConsentSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("espera1", "Espera1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Espera1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+        var pa = (PlayerEntity)server.Player("Espera1");
+        var yang = await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD));
+        // the state a stop between the count and the prize leaves: "due", with its draw
+        await server.OnTheTickAsync(() =>
+        {
+            var state = pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State;
+            state.SetName("due.prize_cave");
+            state.SetFlag("seed", 5);
+        });
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("prize", StringComparison.OrdinalIgnoreCase) || c.Message.Contains("pr\u00e9mio", StringComparison.OrdinalIgnoreCase), Timeout, ct);
+        (await OnTheTickAsync(server, () => pa.CopyPlace)).Should().BeNull("a prize that waits closes the entry");
+
+        // the guard tried to give it: the bag has room
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => pa.GetPoint(EPoint.GOLD) == yang + 5000), "the prize given at the guard", ct);
+        await a.WaitForAsync<ChatOutcoming>(c => c.Message.Contains("Recebeste", StringComparison.Ordinal) || c.Message.Contains("You received", StringComparison.Ordinal), Timeout, ct);
+        (await OnTheTickAsync(server, () => pa.GetQuestInstance<Pallasite.Game.Quest.DungeonQuest>()!.State.Name)).Should().Be("free");
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("espera1", a, "Espera1", ct);
+        (await OnTheTickAsync(server, () => ((PlayerEntity)server.Player("Espera1")).CopyPlace)).Should().NotBeNull("with nothing waiting he enters");
+    }
 }

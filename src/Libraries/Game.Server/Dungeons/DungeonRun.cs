@@ -45,6 +45,11 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// <summary>Told once, when the last phase ends</summary>
     public Action<DungeonRun>? OnWon { get; set; }
 
+    /// <summary>The places on this copy now (a list: the win asks it once)</summary>
+    internal List<Place> Places() => world.PlacesOn(Copy);
+
+    internal PlayerEntity? PlayerOf(uint character) => world.GetPlayerByPid(character) as PlayerEntity;
+
     public int Alive => _alive.Count;
 
     internal IEnumerable<MonsterEntity> AliveMonsters => _alive;
