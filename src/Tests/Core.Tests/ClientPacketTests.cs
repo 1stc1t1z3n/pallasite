@@ -160,6 +160,8 @@ public class ClientPacketTests
             "EF 12 00 03 02 02 1E 00 02 37 00 06 3C 00 00 00 00 03", false),
         ["Notice (arena in the match)"] = new(Notice.Arena(3, 1, 0, (0, 0), (0, 0), 2, 1, 0, 3),
             "EF 12 00 03 03 01 00 00 00 00 00 00 00 00 02 01 00 03", false),
+        ["Notice (dungeon in)"] = new(Notice.Dungeon(true, "cave", 2), "EF 27 00 04 01 63 61 76 65 z29 02", false),
+        ["Notice (dungeon out)"] = new(Notice.Dungeon(false, "", 0), "EF 27 00 04 00 z33 00", false),
         ["Notice (a kind of no payload)"] = new(new Notice { Kind = Notice.KindSkillPathOpen }, "EF 04 00 02", false),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
