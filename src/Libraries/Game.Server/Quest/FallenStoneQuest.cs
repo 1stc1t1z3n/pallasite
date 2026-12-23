@@ -1,6 +1,7 @@
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Party;
 using Pallasite.API.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -37,12 +38,14 @@ public sealed class FallenStoneQuest(QuestState state, IPlayerEntity player) : Q
     public override void Init()
     {
         RegisterNpcClickEvent("Captain", Captain, (_, _) => TalkAsync(), _ => !string.IsNullOrEmpty(State.Name) || CanStart);
-        RegisterEvent(QuestEventKind.Kill, _ => FellAsync(), e => e is { Id: Stone, Called: false });
+        RegisterEvent(QuestEventKind.Kill, FellAsync, e => e is { Id: Stone, Called: false });
     }
 
-    private Task FellAsync()
+    private Task FellAsync(QuestEventArgs e)
     {
-        if (State.Name == "stone" && Player is PlayerEntity { Party.Members.Count: >= 2 }) State.TryTransition("stone", "fell");
+        // a group: at least one other member, online, alive, near the stone and taking part (not the ones who are away or idle)
+        if (State.Name == "stone" && Player is PlayerEntity p && e.Victim is not null &&
+            p.NearPartyMembers(e.Victim, new PlayerEntity?[PartyData.MaxMembers]) >= 2) State.TryTransition("stone", "fell");
         return Task.CompletedTask;
     }
 

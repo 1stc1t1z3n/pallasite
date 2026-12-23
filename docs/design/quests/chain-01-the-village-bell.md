@@ -452,7 +452,11 @@ handovers at the same instant only deduct once.
    **No queue.** A map has only two of these stones, so the stone is not kept for one group: when it falls, the kill
    counts for the killer's group and for every other group (and player) that hit it and is within 5,000 units. Each
    one still needs a group of 2 or more at that moment, because the lesson is the group, not the stone. Groups can
-   fight at the same stone together; nobody waits for it to respawn. (Metin 8003 is level 15: it does not count.)
+   fight at the same stone together; nobody waits for it to respawn. To be told of the kill, a group (all its members
+   together) or a player alone must have taken at least 5 % of the stone's life (`StoneShareMinimumPercent`): one hit from
+   the side must not be enough to be told of a metin that others destroyed. The group's second member must be online,
+   alive, near the stone and taking part (he has hit it lately); one who is away, far or idle does not make a group. One
+   metin counts once for a group, however many of its members hit it. (Metin 8003 is level 15: it does not count.)
 4. Click on the Capitão: dialog B and reward.
 
 **Dialogs.**

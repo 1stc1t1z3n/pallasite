@@ -104,5 +104,5 @@ public partial class PlayerEntity
     }
 
     private QuestEventArgs KillArgs(Entity victim) =>
-        new(QuestEventKind.Kill, _questOptions.KindOf(victim.EntityClass), Called: (victim as MonsterEntity)?.CalledOrEmpty == true);
+        new(QuestEventKind.Kill, _questOptions.KindOf(victim.EntityClass), Called: (victim as MonsterEntity)?.CalledOrEmpty == true, Victim: victim);
 }
