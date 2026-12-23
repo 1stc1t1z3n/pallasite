@@ -93,6 +93,23 @@ public sealed class QuestCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileThatDropsAStepOfTheShippedOne_IsAWarning()
+    {
+        var shipped = Path.Combine(_folder, "shipped");
+        Directory.CreateDirectory(shipped);
+        await File.WriteAllTextAsync(Path.Combine(shipped, "q_one.quest.json"), Definition("q_one").Replace("\"id\": \"wolves\"", "\"id\": \"wolves\"").Replace("\"id\": \"run\"", "\"id\": \"first\""), TestContext.Current.CancellationToken);
+        Write("q_one.quest.json", Definition("q_one"));
+        Write("q_one.json", Texts);
+        using var output = new StringWriter();
+
+        var code = await QuestCheck.RunAsync(["--check-quests", _folder, "--shipped", shipped], output, TestContext.Current.CancellationToken);
+
+        var faults = JsonDocument.Parse(output.ToString()).RootElement.EnumerateArray().Select(f => f.GetProperty("code").GetString()).ToArray();
+        faults.Should().Contain("step_dropped");
+        code.Should().Be(0, "it is a warning");
+    }
+
+    [Fact]
     public async Task TheShippedQuests_PassTheCheck()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -13,14 +13,20 @@ internal static class QuestDefinitionChecks
     private static readonly (EAntiFlags Flag, string Name)[] QuestPropertyFlags =
         [(EAntiFlags.GIVE, "GIVE"), (EAntiFlags.SELL, "SELL"), (EAntiFlags.SAFEBOX, "SAFEBOX"), (EAntiFlags.MYSHOP, "MYSHOP")];
 
+    /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
     /// <param name="neverNpcs">The NPCs with a duty of the system that no quest may use, built in: the realm's own list is added here</param>
-    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report)
+    public static void Check(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits, IReadOnlySet<uint> neverNpcs, ContentReport report, IReadOnlySet<uint>? dutyNpcs = null)
     {
         void Fault(string pointer, string code, string message) => report.Error(d.Source, pointer, code, message);
         var neverItems = limits.ItemsNeverGiven;
         var never = new HashSet<uint>(neverNpcs);
         never.UnionWith(limits.NpcsNeverUsed);
         foreach (var (name, npc) in d.Npcs) if (never.Contains(npc)) Fault($"/npcs/{name}", "bad_value", $"NPC {npc} has a duty of the system (or the realm lists it in NpcsNeverUsed): no quest of a file uses it.");
+
+        if (dutyNpcs is not null)
+        {
+            foreach (var (name, npc) in d.Npcs) if (dutyNpcs.Contains(npc)) report.Warn(d.Source, $"/npcs/{name}", ContentCodes.BadValue, $"NPC {npc} has a shop: the quest shares the person with it (his own work goes on for what the quest does not ask for).");
+        }
 
         void Reward(uint item, int count, string at)
         {

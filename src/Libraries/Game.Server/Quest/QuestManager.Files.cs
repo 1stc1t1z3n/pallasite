@@ -57,23 +57,41 @@ internal sealed partial class QuestManager
         var result = new Dictionary<string, QuestDefinition>(StringComparer.Ordinal);
         var folder = files.GetDirectoryContents(path);
         if (!folder.Exists) return result;
-        foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
+        var found = folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+        if (found.Count > ContentFiles.MaxFiles)
+        {
+            report.Error(path, "", ContentCodes.TooManyFiles, $"{found.Count} files: at most {ContentFiles.MaxFiles} are read");
+            found.RemoveRange(ContentFiles.MaxFiles, found.Count - ContentFiles.MaxFiles);
+        }
+
+        foreach (var info in found)
         {
             var label = $"{path}/{info.Name}";
-            byte[] bytes;
-            try
+            byte[]? bytes;
+            if (info.PhysicalPath is { } physical)
             {
-                await using var stream = info.CreateReadStream();
-                using var memory = new MemoryStream();
-                await stream.CopyToAsync(memory, token);
-                bytes = memory.ToArray();
+                // the shared safe reading: inside its folder, no link out, the size before the bytes
+                var own = new ContentReport();
+                bytes = ContentFiles.Read(Path.GetDirectoryName(physical)!, physical, QuestDefinitionReader.MaxBytes, own);
+                foreach (var fault in own.Faults) report.Error(label, fault.Pointer, fault.Code, fault.Message);
             }
-            catch (IOException e)
+            else
             {
-                report.Error(label, "", ContentCodes.FileUnreadable, e.Message);
-                continue;
+                try
+                {
+                    await using var stream = info.CreateReadStream();
+                    using var memory = new MemoryStream();
+                    await stream.CopyToAsync(memory, token);
+                    bytes = memory.ToArray();
+                }
+                catch (IOException)
+                {
+                    report.Error(label, "", ContentCodes.FileUnreadable, "the file cannot be read");
+                    bytes = null;
+                }
             }
 
+            if (bytes is null) continue;
             if (QuestDefinitionReader.Read(label, bytes, report) is { } definition && !result.TryAdd(definition.Id, definition))
             {
                 report.Error(label, "", ContentCodes.DuplicateId, $"The id '{definition.Id}' is in another file of the same folder.");
@@ -95,16 +113,18 @@ internal sealed partial class QuestManager
         var never = new HashSet<uint>();
         if (_serviceProvider.GetService<Teleporters.TeleporterManager>() is { } teleporters) never.UnionWith(teleporters.All.Select(t => t.Npc));
         if (_serviceProvider.GetService<Pallasite.Game.Dungeons.DungeonManager>() is { } dungeons) never.UnionWith(dungeons.GuardNpcs);
+        var shops = _serviceProvider.GetService<INpcShopProvider>()?.Shops.Select(x => x.Monster).ToHashSet() ?? [];
         foreach (var registered in _quests.Values.Where(r => r.Definition is not null))
         {
             var d = registered.Definition!;
-            QuestDefinitionChecks.Check(d, _serviceProvider.GetService<QuestTexts>(), _serviceProvider.GetService<IMonsterManager>(), _serviceProvider.GetService<IItemManager>(), limits, never, report);
+            QuestDefinitionChecks.Check(d, _serviceProvider.GetService<QuestTexts>(), _serviceProvider.GetService<IMonsterManager>(), _serviceProvider.GetService<IItemManager>(), limits, never, report, shops);
             foreach (var after in d.Start.After)
             {
                 if (!_ids.ContainsKey(after)) report.Error(d.Source, "/start/after", ContentCodes.BadValue, $"'after' names the quest '{after}', which is neither a file nor a quest of the server.");
             }
         }
 
+        foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning)) _logger.LogWarning("quests: {Fault}", Describe(warning));
         if (report.HasErrors) throw Stop(report);
     }
 
