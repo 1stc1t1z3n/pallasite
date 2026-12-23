@@ -769,7 +769,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
 
     /// <summary>Health and stamina of his horse now, in thousandths of a bar</summary>
-    internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow, MountVnum != 0, _horse));
+    internal (int Health, int Stamina) HorseBars => (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse), HorseRules.Stamina(Player, UtcNow.UtcDateTime, MountVnum != 0, _horse));
 
     /// <summary>The client's command: gets on his horse. Why not: null if it did. The refusals of the place and the speed are the next pieces. Tick</summary>
     internal Text? GetOnHorse()

@@ -16,7 +16,7 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222220739_AddMarketLimits";
+    public override string LastMigrationId => "20261223085306_AddPlayerHorse";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -993,6 +993,34 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Health")
                     .HasColumnType("bigint");
 
+                b.Property<int>("HorseHealth")
+                    .HasColumnType("integer");
+
+                b.Property<byte>("HorseLevel")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("HorseName")
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<DateTime?>("HorseNameUntil")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("HorseOutSeconds")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("HorseOutSince")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("HorseStamina")
+                    .HasColumnType("integer");
+
+                b.Property<DateTime?>("HorseStaminaAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTime?>("HorseTestDay")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<byte>("Ht")
                     .HasColumnType("smallint");
 
@@ -1079,6 +1107,10 @@ partial class PostgresqlGameDbContextModelSnapshot : ModelSnapshot
                         GrandMasterNextReadTime = 0,
                         HairPart = 0L,
                         Health = 99999L,
+                        HorseHealth = 0,
+                        HorseLevel = (byte)0,
+                        HorseOutSeconds = 0,
+                        HorseStamina = 0,
                         Ht = (byte)99,
                         Iq = (byte)99,
                         Level = (byte)99,

@@ -483,6 +483,29 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(1, await db.MarketBalances.CountAsync(ct));
     }
 
+    /// <summary>The columns of the horse go and come back on each provider, with the player kept; a horse written before the way back is gone, as a column is</summary>
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task PlayerHorse_UpAndDown_KeepThePlayersAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = BuildServices(provider, await databases.CreateAsync(provider));
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+        var migrations = db.Database.GetMigrations().ToList();
+        var before = migrations[migrations.FindIndex(x => x.EndsWith("_AddPlayerHorse", StringComparison.Ordinal)) - 1];
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(null, ct);
+        var players = await db.Players.CountAsync(ct);
+        await db.Players.ExecuteUpdateAsync(x => x.SetProperty(p => p.HorseLevel, (byte)7).SetProperty(p => p.HorseHealth, 10), ct);
+
+        await migrator.MigrateAsync(before, ct);
+        await migrator.MigrateAsync(null, ct);
+
+        Assert.Equal(players, await db.Players.CountAsync(ct));
+        Assert.All(await db.Players.Select(p => p.HorseLevel).ToListAsync(ct), level => Assert.Equal(0, level));
+    }
+
     [Theory]
     [InlineData("Production", 1)]
     [InlineData("Development", 0)]

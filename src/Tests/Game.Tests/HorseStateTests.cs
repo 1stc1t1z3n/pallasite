@@ -1,0 +1,107 @@
+using AwesomeAssertions;
+using Pallasite.API.Game;
+using Pallasite.API;
+using Pallasite.API.Game.Types;
+using Pallasite.API.Packets;
+using Pallasite.Game;
+using Pallasite.Game.Commands;
+using Pallasite.Game.World.Entities;
+using Pallasite.Tests;
+
+namespace Game.Tests;
+
+/// <summary>Mounting and dismounting (horse piece 2a): the number the rider carries, the state of the client, what is refused, and on foot after a leave</summary>
+public sealed class HorseStateTests : IDisposable
+{
+    private readonly TickWorld _tick = new(0, 0);
+
+    public void Dispose() => _tick.Dispose();
+
+    private PlayerEntity Rider(byte level)
+    {
+        var data = new Pallasite.API.Core.Models.PlayerData
+        {
+            Id = 700, Name = "Rider", PlayerClass = Pallasite.API.Game.Types.Players.EPlayerClassGendered.NINJA_FEMALE, PositionX = 40_000, PositionY = 40_000,
+        };
+        var connection = new FakeConnection(_tick.Get<IServerBase>()) { Packets = [] };
+#pragma warning disable CA2000 // the world owns it
+        var player = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<PlayerEntity>(_tick.Get<IServiceProvider>(), _tick.World, data, connection);
+#pragma warning restore CA2000
+        connection.Player = player;
+        _tick.World.SpawnEntity(player);
+        _tick.Tick();
+        player.GiveHorse(level);
+        connection.Packets!.Clear();
+        return player;
+    }
+
+    private static FakeConnection Conn(PlayerEntity p) => (FakeConnection)p.Connection;
+
+    [Fact]
+    public void GettingOn_GivesTheNumberOfItsKind_ToHimAndTheOthers_AndTheClientTheState()
+    {
+        var player = Rider(25);
+
+        player.GetOnHorse().Should().BeNull();
+
+        player.MountVnum.Should().Be(20107u);
+        Conn(player).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.MountVnum == 20107u);
+        Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message == "horse_state 2 3 3");
+    }
+
+    [Fact]
+    public void GettingOff_PutsHimOnFoot_AndHidesTheState()
+    {
+        var player = Rider(5);
+        player.GetOnHorse();
+        Conn(player).Packets!.Clear();
+
+        player.GetOffHorse();
+
+        player.MountVnum.Should().Be(0u);
+        Conn(player).Packets!.OfType<CharacterUpdate>().Should().Contain(p => p.MountVnum == 0u);
+        Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message == "hide_horse_state");
+    }
+
+    [Fact]
+    public void WithoutAHorse_OnADeadOne_OrTired_HeStaysOnFoot()
+    {
+        var none = Rider(0);
+        none.GetOnHorse().Should().Be(Texts.Horse.None);
+
+        var dead = Rider(3);
+        dead.Player.HorseHealth = 0;
+        dead.GetOnHorse().Should().Be(Texts.Horse.Dead);
+
+        var tired = Rider(3);
+        tired.Player.HorseStamina = 0;
+        tired.GetOnHorse().Should().Be(Texts.Horse.Tired);
+        tired.MountVnum.Should().Be(0u);
+    }
+
+    [Fact]
+    public void LeavingTheGame_GetsHimOff_AndKeepsTheBars()
+    {
+        var player = Rider(1);
+        player.GetOnHorse();
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromMinutes(12)); // half of 24 minutes
+
+        player.GetOffHorse();
+
+        player.Player.HorseOutSince.Should().BeNull();
+        player.Player.HorseStamina.Should().BeInRange(HorseRules.Full / 2 - 20, HorseRules.Full / 2 + 20);
+    }
+
+    [Fact]
+    public async Task TheKey_InTheSaddle_GetsHimOff_AndOnFootGetsHimOnAsync()
+    {
+        var player = Rider(5);
+        var ride = new HorseRideCommand();
+
+        await ride.ExecuteAsync(new CommandContext(player));
+        player.MountVnum.Should().Be(20101u);
+
+        await ride.ExecuteAsync(new CommandContext(player));
+        player.MountVnum.Should().Be(0u);
+    }
+}

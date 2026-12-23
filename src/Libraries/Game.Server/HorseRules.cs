@@ -76,12 +76,12 @@ public static class HorseRules
     }
 
     /// <summary>The bar the client shows, 0 to 3: health 0 is dead, 1 up to 30 %, 2 up to 70 %, 3 above</summary>
-    public static int HealthBar(int points, byte level) => points <= 0 ? 0 : Bar(points * 100 / MaxHealth(level));
+    public static int HealthBar(int points, byte level) => points <= 0 ? 0 : Bar(points * 100.0 / MaxHealth(level));
 
     /// <summary>Stamina: 0 up to 10 %, then 1 up to 30 %, 2 up to 70 %, 3 above</summary>
-    public static int StaminaBar(int milli) => milli * 100 / Full <= 10 ? 0 : Bar(milli * 100 / Full);
+    public static int StaminaBar(int milli) => milli * 100.0 / Full <= 10 ? 0 : Bar(milli * 100.0 / Full);
 
-    private static int Bar(int percent) => percent <= 30 ? 1 : percent <= 70 ? 2 : 3;
+    private static int Bar(double percent) => percent <= 30 ? 1 : percent <= 70 ? 2 : 3;
 
     private static long Period(HorseOptions o) => o.HealthHours * 3600L;
 
