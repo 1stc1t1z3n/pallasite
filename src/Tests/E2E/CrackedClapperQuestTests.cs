@@ -283,4 +283,25 @@ public sealed class CrackedClapperQuestTests
         s.Player.Inventory.Items.Count(i => i.ItemId == CrackedClapper.LongSword).Should().Be(1, "paid once");
         seen.Should().NotContain(t => t.Contains("ocupado", StringComparison.Ordinal), "the second click says nothing");
     }
+
+    [Fact]
+    public async Task TheClawOfARealmTableWithoutFlags_IsBoundByTheServer_AndStaysOffTheGroundAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 1);
+        var slot = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw, Timeout, ct);
+
+        await s.Bot.SendAsync(new ItemDrop { Window = slot.Window, Position = slot.Position, Count = 1 }, ct);
+
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Este item não pode ser largado", StringComparison.Ordinal), Timeout, ct);
+        s.Bot.PacketLog.Select(e => e.Packet).OfType<GroundItemAdd>().Should().NotContain(g => g.ItemId == TestServer.QuestClaw);
+
+        // destroying it is still allowed: a full bag never holds a player to it
+        await s.Bot.SendAsync(new ItemDestroy { Window = slot.Window, Position = slot.Position }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(Claws(s.Player) == 0), "the claw is destroyed", ct);
+    }
 }

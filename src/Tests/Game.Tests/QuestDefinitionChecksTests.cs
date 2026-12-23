@@ -21,7 +21,6 @@ public sealed class QuestDefinitionChecksTests
         public ItemInstance CreateItem(ItemData proto, byte count = 1) => throw new NotSupportedException();
     }
 
-    private const uint QuestOnly = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP);
     private const uint Stackable = 1 << 2;
 
     private static string Definition(string reward, string drops = "") => $$"""
@@ -43,13 +42,14 @@ public sealed class QuestDefinitionChecksTests
     private static ItemData Item(uint id, uint flags = 0, uint anti = 0, byte type = 3) => new() { Id = id, Flags = flags, AntiFlags = anti, Type = type };
 
     [Fact]
-    public void ADropThatCanBeTradedIsAnError_NamingTheFlagAndTheQuest()
+    public void ADropWhoseTableLacksTheFlags_IsOnlyANote_TheServerBindsIt()
     {
         const string drops = ", \"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }]";
         var report = Check(Definition("\"yang\": 10", drops), new Items(Item(30028, anti: (uint)(EAntiFlags.GIVE | EAntiFlags.SELL))));
 
-        report.Faults.Should().Contain(f => f.File == "q_one.quest.json" && f.Code == "bad_value" && f.Message.Contains("SAFEBOX") && f.Severity == ContentFault.Error);
-        Check(Definition("\"yang\": 10", drops), new Items(Item(30028, anti: QuestOnly))).Faults.Should().BeEmpty();
+        report.Faults.Should().ContainSingle(f => f.File == "q_one.quest.json" && f.Severity == ContentFault.Warning && f.Message.StartsWith("Note", StringComparison.Ordinal));
+        report.HasErrors.Should().BeFalse();
+        Check(Definition("\"yang\": 10", drops), new Items(Item(30028, anti: QuestDefinitionChecks.QuestPropertyMask))).Faults.Should().BeEmpty();
     }
 
     [Fact]

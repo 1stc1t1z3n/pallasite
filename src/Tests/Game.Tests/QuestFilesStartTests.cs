@@ -50,4 +50,100 @@ public sealed class QuestFilesStartTests : IDisposable
         await LoadAsync(Good, Good.Replace("\"id\": \"q_one\",", "\"id\": \"q_one\", \"enabled\": false,"));
         await Assert.ThrowsAsync<FatalLoadException>(() => LoadAsync(Good, "{ \"enabled\": false }"));
     }
+
+    private sealed class Items(params Pallasite.API.Core.Models.ItemData[] all) : Pallasite.API.IItemManager
+    {
+        public Pallasite.API.Core.Models.ItemData? GetItem(uint id) => all.FirstOrDefault(x => x.Id == id);
+        public bool TryGetItem(uint id, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Pallasite.API.Core.Models.ItemData? itemData) => (itemData = GetItem(id)) is not null;
+        public Pallasite.API.Core.Models.ItemData? GetItemByName(ReadOnlySpan<char> name) => null;
+        public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
+        public Pallasite.API.Core.Models.ItemInstance CreateItem(Pallasite.API.Core.Models.ItemData proto, byte count = 1) => throw new NotSupportedException();
+    }
+
+    private sealed class Shops(params uint[] sold) : Pallasite.API.INpcShopProvider
+    {
+        System.Collections.Immutable.ImmutableArray<Pallasite.API.ShopMonsterInfo> Pallasite.API.INpcShopProvider.Shops => [new(20001, [.. sold.Select(i => new Pallasite.API.ShopItemInfo(i))])];
+    }
+
+    private async Task StartAsync(Items items, Shops shops)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest.json"), Good.Replace("\"turnIn\"", "\"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }], \"turnIn\""), TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_root);
+        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items).AddSingleton<Pallasite.API.INpcShopProvider>(shops).BuildServiceProvider();
+        var manager = new QuestManager(services, NullLogger<QuestManager>.Instance);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+        manager.ValidateDefinitions();
+    }
+
+    private static Pallasite.API.Core.Models.ItemData Item(uint id, uint anti = 0) => new() { Id = id, AntiFlags = anti, Type = 3 };
+
+    [Fact]
+    public async Task WhatAQuestDrops_IsBoundByTheServer_AnOrdinaryItemIsNot()
+    {
+        var claw = Item(30028);
+        var potion = Item(27002);
+
+        await StartAsync(new Items(claw, potion), new Shops());
+
+        const uint all = (uint)(Pallasite.API.Game.Types.Monsters.EAntiFlags.GIVE | Pallasite.API.Game.Types.Monsters.EAntiFlags.SELL | Pallasite.API.Game.Types.Monsters.EAntiFlags.SAFEBOX
+            | Pallasite.API.Game.Types.Monsters.EAntiFlags.MYSHOP | Pallasite.API.Game.Types.Monsters.EAntiFlags.DROP);
+        (claw.AntiFlags & all).Should().Be(all, "the trade, the sale, the storage, the private shop, the market and the ground all ask these flags");
+        potion.AntiFlags.Should().Be(0, "an item no quest drops stays as the table has it");
+    }
+
+    [Fact]
+    public async Task ADropThatAShopSells_IsAnError_AndBindsNothing()
+    {
+        var claw = Item(30028);
+
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartAsync(new Items(claw), new Shops(30028)));
+
+        stop.Message.Should().Contain("sold by a shop");
+    }
+
+    private sealed class NoMonsters : Pallasite.API.IMonsterManager
+    {
+        public Task LoadAsync(CancellationToken token = default) => Task.CompletedTask;
+        public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id) => null;
+        public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => [];
+    }
+
+    private async Task<QuestManager> StartWithEmptyTablesAsync(string? realm)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest.json"), Good, TestContext.Current.CancellationToken);
+        if (realm is not null) await File.WriteAllTextAsync(Path.Combine(_root, "quests", "q_two.quest.json"), realm, TestContext.Current.CancellationToken);
+        using var files = new PhysicalFileProvider(_root);
+        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(new Items())
+            .AddSingleton<Pallasite.API.IMonsterManager>(new NoMonsters()).BuildServiceProvider();
+        var manager = new QuestManager(services, NullLogger<QuestManager>.Instance);
+        await manager.LoadAsync(TestContext.Current.CancellationToken);
+        manager.ValidateDefinitions();
+        return manager;
+    }
+
+    [Fact]
+    public async Task AShippedQuestWhoseTheRealmsTablesLackItsPeople_IsLeftOut_TheStartGoesOn()
+    {
+        var manager = await StartWithEmptyTablesAsync(null);
+
+        manager.FileQuestCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ARealmsOwnFileThatNamesAPersonTheTablesLack_StopsTheStart()
+    {
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartWithEmptyTablesAsync(Good.Replace("q_one", "q_two")));
+
+        stop.Message.Should().Contain("quests/q_two.quest.json").And.Contain("unknown_npc");
+    }
+
+    [Fact]
+    public async Task AQuestThatComesAfterOneLeftOut_IsLeftOutToo()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_two.quest.json"), Good.Replace("q_one", "q_two").Replace("\"npc\": \"boss\", \"pages\"", "\"npc\": \"boss\", \"after\": [\"q_one\"], \"pages\""), TestContext.Current.CancellationToken);
+
+        var manager = await StartWithEmptyTablesAsync(null);
+
+        manager.FileQuestCount.Should().Be(0);
+    }
 }

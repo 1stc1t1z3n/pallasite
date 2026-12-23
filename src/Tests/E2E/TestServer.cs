@@ -601,7 +601,7 @@ public sealed class TestServer : IAsyncLifetime
         private static readonly ItemData QuestClawProto = new()
         {
             Id = QuestClaw, Name = "Wolf Claw", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
-            AntiFlags = (uint)(Pallasite.API.Game.Types.Monsters.EAntiFlags.GIVE | Pallasite.API.Game.Types.Monsters.EAntiFlags.SELL | Pallasite.API.Game.Types.Monsters.EAntiFlags.SAFEBOX | Pallasite.API.Game.Types.Monsters.EAntiFlags.MYSHOP), Values = [0, 0, 0, 0, 0, 0],
+            AntiFlags = 0, Values = [0, 0, 0, 0, 0, 0], // as in the realm's table: no flag; the server binds what a quest drops
         };
 
         private static readonly ItemData NewcomerPotionProto = new()

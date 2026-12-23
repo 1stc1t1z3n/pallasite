@@ -33,6 +33,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
     /// <summary>The NPCs that are guards of a dungeon: no quest of a file uses them</summary>
     internal IEnumerable<uint> GuardNpcs => _byNpc.Keys;
+
+    /// <summary>The items the prizes of the dungeons give</summary>
+    internal IEnumerable<uint> PrizeItems => _byId.Values.SelectMany(d => d.Prize?.ItemList ?? []).Select(i => i.Item);
     private readonly List<DungeonRun> _running = [];
     private readonly Dictionary<Guid, ServerTimestamp> _lastMade = new();
     private readonly List<Waiting> _waiting = [];
