@@ -23,6 +23,9 @@ internal enum Activity
 
     /// <summary>Listing a party in the party finder, or asking to join one</summary>
     FindParty,
+
+    /// <summary>Going into a dungeon, or answering the question of its entry</summary>
+    Dungeon,
 }
 
 /// <summary>Why not: the order is the order of the checks in <see cref="PlayerEntity.WhyNot"/></summary>

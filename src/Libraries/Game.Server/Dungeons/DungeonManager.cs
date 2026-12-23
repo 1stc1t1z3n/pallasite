@@ -363,7 +363,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             leader.SendText(Texts.Dungeons.AlreadyIn, member.Name);
         }
-        else if (!member.CanStartTrade || member.WarpTo is not null || member.MarketBusy)
+        else if (member.WhyNot(Activity.Dungeon) is not null || member.WarpTo is not null)
         {
             leader.SendText(Texts.Dungeons.Busy, member.Name);
         }
