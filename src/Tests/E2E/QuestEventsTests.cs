@@ -87,8 +87,8 @@ public sealed class QuestEventsTests
         await killer.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
         await TestServer.KillAsync(killer, lead, dog, ct, 0);
         await WaitAsync(() => ProbeOf(guest).Of(QuestEventKind.Kill).Length == 1, ct);
-        ProbeOf(lead).Of(QuestEventKind.Kill).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, TestServer.WildDog));
-        ProbeOf(guest).Of(QuestEventKind.Kill).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, TestServer.WildDog));
+        ProbeOf(lead).Of(QuestEventKind.Kill).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, TestServer.WildDog, Victim: dog));
+        ProbeOf(guest).Of(QuestEventKind.Kill).Should().Equal(new QuestEventArgs(QuestEventKind.Kill, TestServer.WildDog, Victim: dog));
 
         await server.OnTheTickAsync(() => guest.PositionX += 10_000); // outside the 5,000 units of the next kill
         var second = server.SpawnMonster(TestServer.WildDog, lead.PositionX + 100, lead.PositionY);
