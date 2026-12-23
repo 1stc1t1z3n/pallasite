@@ -33,15 +33,10 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
     /// <summary>The least time between the start of two rebuilds of the copy, whatever changed</summary>
     private static readonly TimeSpan MinBetweenBuilds = TimeSpan.FromSeconds(10);
 
-    /// <summary>The whole copy is read again at least this often; between, only the numbers are read and the rows already known are kept (so the usual prices are up to this old)</summary>
-    internal static TimeSpan FullEvery { get; set; } = TimeSpan.FromMinutes(5); // set by the benchmarks only
-
     private readonly object _gate = new();
     private MarketCopy _copy = MarketCopy.Empty;
     private DateTimeOffset _loaded = DateTimeOffset.MinValue;
     private DateTimeOffset _started = DateTimeOffset.MinValue;
-    private DateTimeOffset _full = DateTimeOffset.MinValue;
-    private readonly List<uint> _numbers = new(MaxIndexed); // reused by each light rebuild (one runs at a time)
     private DateTimeOffset _dirtyAt = DateTimeOffset.MaxValue;
     private Task<MarketCopy>? _building;
     private bool _warnedFull;
@@ -93,32 +88,17 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
         {
             using var scope = scopes();
             var repo = scope.ServiceProvider.GetRequiredService<IMarketRepository>();
-            MarketCopy previous;
-            DateTimeOffset full;
-            lock (_gate) (previous, full) = (_copy, _full);
-            var startedAt = time.GetUtcNow();
-            var light = full != DateTimeOffset.MinValue && startedAt - full < FullEvery;
-            MarketCopy copy;
-            if (light)
+            var rows = await repo.OnSaleAsync(MaxIndexed);
+            if (rows.Count >= MaxIndexed && !_warnedFull)
             {
-                copy = await LightAsync(previous, repo);
-            }
-            else
-            {
-                var rows = await repo.OnSaleAsync(MaxIndexed);
-                if (rows.Count >= MaxIndexed && !_warnedFull)
-                {
-                    _warnedFull = true;
-                    logger?.LogWarning("The market has {Max} listings or more: the copy of the search keeps the newest {Max}", MaxIndexed, MaxIndexed);
-                }
-
-                copy = await BuildAsync(rows, repo);
+                _warnedFull = true;
+                logger?.LogWarning("The market has {Max} listings or more: the copy of the search keeps the newest {Max}", MaxIndexed, MaxIndexed);
             }
 
+            var copy = await BuildAsync(rows, repo);
             lock (_gate)
             {
                 _copy = copy;
-                if (!light) _full = startedAt;
                 _loaded = time.GetUtcNow();
                 if (_dirtyAt == dirtyBefore) _dirtyAt = DateTimeOffset.MaxValue; // a change that came meanwhile stays due
             }
@@ -137,46 +117,6 @@ internal sealed class MarketIndex(IItemManager items, TimeProvider time, ILogger
         {
             lock (_gate) _building = null;
         }
-    }
-
-    /// <summary>
-    /// The light rebuild: a listing never changes after it is made (price, end, visibility, item, seller), so only the numbers on sale are read, the rows
-    /// already in the copy are kept as they are, and only the numbers the copy did not have are read in full. Sold, ended and boxed ones just drop out
-    /// (the database's clock decides what ended, and a search still filters by the server's clock). Nothing came or went: the same copy comes back.
-    /// Every process keeps a copy of its own; nothing here assumes to be the only one.
-    /// </summary>
-    internal async Task<MarketCopy> LightAsync(MarketCopy previous, IMarketRepository repo)
-    {
-        _numbers.Clear();
-        await repo.OnSaleNumbersAsync(MaxIndexed, _numbers);
-        var old = new Dictionary<uint, IndexRow>(previous.Rows.Length);
-        foreach (var x in previous.Rows) old[x.Row.Number] = x;
-        List<uint>? added = null;
-        foreach (var n in _numbers)
-        {
-            if (!old.ContainsKey(n)) (added ??= []).Add(n);
-        }
-
-        if (added is null && _numbers.Count == previous.Rows.Length) return previous;
-
-        var fresh = new Dictionary<uint, IndexRow>();
-        var usual = previous.Usual;
-        if (added is not null)
-        {
-            var more = await BuildAsync(await repo.OnSaleByNumberAsync(added), repo);
-            foreach (var x in more.Rows) fresh[x.Row.Number] = x;
-            var merged = new Dictionary<uint, uint>(previous.Usual);
-            foreach (var (vnum, price) in more.Usual) merged[vnum] = price;
-            usual = merged;
-        }
-
-        var built = ImmutableArray.CreateBuilder<IndexRow>(_numbers.Count);
-        foreach (var n in _numbers)
-        {
-            if (old.TryGetValue(n, out var row) || fresh.TryGetValue(n, out row)) built.Add(row);
-        }
-
-        return new MarketCopy(built.ToImmutable(), usual);
     }
 
     /// <summary>What a search needs of each listing, made once here and not at each search: the folded name, the group, the kind, the level, the jobs, the unit price</summary>

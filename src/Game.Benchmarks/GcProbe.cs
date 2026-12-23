@@ -85,12 +85,8 @@ internal static class GcProbe
     }
 
     public static Task<int> RunAsync(string[] args) =>
-        args is ["sync", ..] ? SyncAsync() : args is ["copy", ..] ? CopyAsync() : args is ["ctx", ..] ? ContextAsync() : Task.FromResult(Run(args));
+        args is ["sync", ..] ? SyncAsync() : args is ["ctx", ..] ? ContextAsync() : Task.FromResult(Run(args));
 
-    /// <summary>
-    /// `gcprobe copy`: what one rebuild of the market's search copy costs on 20,000 listings, the whole one against the light one (10 listings sold and 10 new
-    /// between two rebuilds): time, memory allocated, collections and the longest pause, and each query alone with its rows.
-    /// </summary>
     /// <summary>
     /// `gcprobe ctx`: what a database context costs: a scope that resolves the market's repository (no query), the same with one trivial query (the database's
     /// clock), and the same query on a context that is kept, 300 times each, on the database of the environment.
@@ -144,93 +140,9 @@ internal static class GcProbe
         return 0;
     }
 
-    private static async Task<int> CopyAsync()
-    {
-        using var bench = new MarketTickBenchmark { Mode = MarketTickBenchmark.Load.Idle, Listings = 20_000 };
-        bench.GlobalSetup();
-        var world = bench.World;
-        var index = world.Get<Pallasite.Game.Market.MarketIndex>();
-        var scopes = world.Get<IServiceScopeFactory>();
-        using var pauses = new PauseListener();
-        using var scope = scopes.CreateScope();
-        var repo = scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.IMarketRepository>();
-        var db = scope.ServiceProvider.GetRequiredService<Pallasite.Game.Persistence.GameDbContext>();
-        var max = Pallasite.Game.Market.MarketIndex.MaxIndexed;
-
-        async Task ChangeAsync()
-        {
-            var old = await db.MarketListings.AsNoTracking().OrderBy(x => x.Number).Where(x => x.State == Pallasite.Game.Persistence.Entities.MarketState.Open).Take(10).ToListAsync();
-            var numbers = old.Select(x => x.Number).ToList();
-            await db.MarketListings.Where(x => numbers.Contains(x.Number)).ExecuteUpdateAsync(s => s.SetProperty(x => x.State, Pallasite.Game.Persistence.Entities.MarketState.Box));
-            foreach (var x in old)
-            {
-                x.Number = 0;
-                x.ItemId = Guid.NewGuid();
-                db.MarketListings.Add(x);
-            }
-
-            await db.SaveChangesAsync();
-            db.ChangeTracker.Clear();
-        }
-
-        var start = await repo.OnSaleAsync(max);
-        var copy = await index.BuildAsync(start, repo);
-        foreach (var kind in new[] { "full", "light" })
-        {
-            var ms = new List<double>();
-            var alloc = new List<double>();
-            var (c0, c1, c2) = (0, 0, 0);
-            pauses.Clear();
-            for (var i = 0; i < 30; i++)
-            {
-                await ChangeAsync();
-                await Task.Delay(300);
-                var a = GC.GetTotalAllocatedBytes(true);
-                var g = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
-                var t0 = Stopwatch.GetTimestamp();
-                copy = kind == "full" ? await index.BuildAsync(await repo.OnSaleAsync(max), repo) : await index.LightAsync(copy, repo);
-                ms.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
-                alloc.Add((GC.GetTotalAllocatedBytes(true) - a) / 1024d / 1024d);
-                c0 += GC.CollectionCount(0) - g.Item1;
-                c1 += GC.CollectionCount(1) - g.Item2;
-                c2 += GC.CollectionCount(2) - g.Item3;
-            }
-
-            await Task.Delay(500);
-            var list = pauses.Snapshot();
-            list.Sort();
-            ms.Sort();
-            Console.WriteLine($"COPYPROBE {kind,5}: 30 rebuilds, {copy.Rows.Length} rows; time mean {ms.Average():F0} ms p50 {ms[15]:F0} max {ms[^1]:F0}; allocated {alloc.Average():F1} MB each; GCs {c0}/{c1}/{c2}, pauses {list.Count} longest {(list.Count == 0 ? 0 : list[^1]):F1} ms");
-        }
-
-        async Task<double> TimeAsync(Func<Task> call)
-        {
-            var t0 = Stopwatch.GetTimestamp();
-            await call();
-            return Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
-        }
-
-        var on = new List<Pallasite.Game.Persistence.Entities.MarketListing>();
-        var tFull = 0d;
-        var tNumbers = 0d;
-        var tUsual = 0d;
-        for (var i = 0; i < 5; i++)
-        {
-            tFull += await TimeAsync(async () => on = [.. await repo.OnSaleAsync(max)]);
-            var list = new List<uint>();
-            tNumbers += await TimeAsync(() => repo.OnSaleNumbersAsync(max, list));
-            tUsual += await TimeAsync(() => repo.UsualPricesAsync([.. on.Select(x => x.Vnum).Distinct()], 10));
-        }
-
-        Console.WriteLine($"COPYPROBE queries (mean of 5): OnSaleAsync {tFull / 5:F0} ms for {on.Count} rows; OnSaleNumbersAsync {tNumbers / 5:F0} ms for {on.Count} numbers; UsualPricesAsync {tUsual / 5:F0} ms");
-        return 0;
-    }
-
-
     private static int Run(string[] args)
     {
         var seconds = args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : 60;
-        if (Environment.GetEnvironmentVariable("PALLASITE_BENCH_FULLCOPY") == "1") Pallasite.Game.Market.MarketIndex.FullEvery = TimeSpan.Zero; // every rebuild of the market copy is a whole one
         Action step;
         IDisposable world;
         switch (args.Length > 0 ? args[0] : "")
