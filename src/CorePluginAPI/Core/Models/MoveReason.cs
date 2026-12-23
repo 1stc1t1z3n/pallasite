@@ -89,6 +89,12 @@ public enum MoveReason : short
 
     /// <summary>A box opened (S2-68): the box leaves, its prizes come, all with the ids, in one operation. Counts in the economy (the prizes are made here)</summary>
     BoxOpened = 32,
+
+    /// <summary>The price of a journey with a teleporter (an NPC): yang that leaves the game</summary>
+    TeleporterPrice = 33,
+
+    /// <summary>The fee of founding a guild: yang that leaves the game</summary>
+    GuildFounded = 34,
 }
 
 /// <summary>Who and why of a change: kept with each queued write and written with it in the movement log</summary>
