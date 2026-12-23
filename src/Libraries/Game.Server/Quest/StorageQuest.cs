@@ -17,8 +17,8 @@ public class StorageQuest : Quest
 
     public override void Init()
     {
-        RegisterNpcClickEvent("Storage", STOREKEEPER, TalkAsync);
-        RegisterNpcClickEvent("StorageVillage", STOREKEEPER_VILLAGE, TalkAsync);
+        RegisterNpcClickEvent(Say(Texts.Storage.ButtonName), STOREKEEPER, TalkAsync);
+        RegisterNpcClickEvent(Say(Texts.Storage.ButtonName), STOREKEEPER_VILLAGE, TalkAsync);
     }
 
     private async Task TalkAsync(IPlayerEntity player, uint npcVid)

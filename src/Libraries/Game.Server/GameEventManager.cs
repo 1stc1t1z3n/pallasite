@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Pallasite.API;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
@@ -18,6 +19,11 @@ public static class GameEventManager
         public uint NpcId { get; set; }
         public Func<IPlayerEntity, uint, Task> Callback { get; set; }
         public Func<IPlayerEntity, bool>? Condition { get; set; }
+
+        /// <summary>The button of the choice when an NPC has several events, in the player's language; <see cref="Name"/> when there is none</summary>
+        public Text? Label { get; set; }
+
+        public readonly string LabelFor(IPlayerEntity player) => Label?.Format(player.Language) ?? Name;
     }
 
     internal struct NpcGiveEvent
@@ -72,7 +78,7 @@ public static class GameEventManager
                 return;
             }
 
-            var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.Name));
+            var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.LabelFor(player)));
             if (events[selected].Callback.Target is not Quest.Quest)
             {
                 internalQuest.EndQuest();
@@ -179,9 +185,9 @@ public static class GameEventManager
 
     /// <summary>Process-wide event for every player (e.g. a shop). Per-player events belong on a quest.</summary>
     public static void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
-        Func<IPlayerEntity, bool>? condition = null)
+        Func<IPlayerEntity, bool>? condition = null, Text? label = null)
     {
-        var e = new NpcClickEvent { Name = name, NpcId = npcId, Callback = callback, Condition = condition };
+        var e = new NpcClickEvent { Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label };
         NpcClickEvents.AddOrUpdate(npcId, _ => [e], (_, old) => [..old, e]);
     }
 
