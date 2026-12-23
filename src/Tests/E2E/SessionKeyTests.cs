@@ -4,7 +4,6 @@ using Pallasite.API;
 using Pallasite.API.Packets;
 using Pallasite.Caching;
 using Pallasite.Core.Networking;
-using Pallasite.Game;
 using Pallasite.HeadlessClient;
 using Xunit;
 
@@ -123,7 +122,9 @@ public sealed class SessionKeyTests
     [Fact]
     public async Task APongTimeoutOfZero_StopsTheStart_ForTheGameAsync()
     {
+#pragma warning disable CA2000 // disposed in the finally below, where the host that stopped may say its error again
         var server = new TestServer { Hosting = (mode, o) => { if (mode == "game") o.PongTimeout = TimeSpan.Zero; } };
+#pragma warning restore CA2000
         try
         {
             var start = async () => await server.InitializeAsync();
@@ -135,7 +136,7 @@ public sealed class SessionKeyTests
             {
                 await server.DisposeAsync();
             }
-            catch (FatalLoadException)
+            catch (Exception e) when (e.ToString().Contains("PongTimeout", StringComparison.Ordinal))
             {
                 // the host that stopped says it again
             }
