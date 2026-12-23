@@ -39,6 +39,7 @@ public partial class PlayerSkills
     /// <summary>Adds a row for each wait still over <see cref="SkillsOptions.CooldownSaveSeconds"/> seconds</summary>
     internal void AppendCooldowns(List<AffectData> rows)
     {
+        if (_cooldownExpiry.Count == 0) return;
         var now = _player.ClockMs;
         foreach (var (skill, expiry) in _cooldownExpiry)
         {
