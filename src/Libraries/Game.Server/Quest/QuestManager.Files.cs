@@ -1,3 +1,4 @@
+using Pallasite.Game.Content;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
@@ -40,11 +41,11 @@ internal sealed partial class QuestManager
             var fallback = own?.Definition is not null ? ours?.Definition : null;
             if (use is null)
             {
-                _logger.LogError("Quest {Id} is off: {Faults}", id, string.Join("; ", (own?.Faults ?? ours?.Faults ?? []).Where(f => f.IsError).Take(3).Select(Describe)));
+                _logger.LogError("Quest {Id} is off: {Faults}", id, string.Join("; ", (own?.Faults ?? ours?.Faults ?? []).Where(f => f.Severity == ContentFault.Error).Take(3).Select(Describe)));
                 continue;
             }
 
-            if (own is { Definition: null }) _logger.LogError("Quest {Id}: the realm's file has faults, the shipped one runs: {Faults}", id, string.Join("; ", own.Faults.Where(f => f.IsError).Take(3).Select(Describe)));
+            if (own is { Definition: null }) _logger.LogError("Quest {Id}: the realm's file has faults, the shipped one runs: {Faults}", id, string.Join("; ", own.Faults.Where(f => f.Severity == ContentFault.Error).Take(3).Select(Describe)));
             if (!use.Enabled)
             {
                 _logger.LogInformation("Quest {Id} is off: \"enabled\": false in {Source}", id, use.Source);
@@ -62,9 +63,9 @@ internal sealed partial class QuestManager
         }
     }
 
-    private static string Describe(QuestFault f) => $"{f.File}{f.Pointer}: {f.Code}: {f.Message}";
+    private static string Describe(ContentFault f) => $"{f.File}{f.Pointer}: {f.Code}: {f.Message}";
 
-    private sealed record Read(QuestDefinition? Definition, List<QuestFault> Faults, bool Off);
+    private sealed record Read(QuestDefinition? Definition, List<ContentFault> Faults, bool Off);
 
     private static async Task<Dictionary<string, Read>> ReadDefinitionsAsync(IFileProvider files, string path, CancellationToken token)
     {
@@ -73,7 +74,7 @@ internal sealed partial class QuestManager
         if (!folder.Exists) return result;
         foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(DefinitionSuffix, StringComparison.Ordinal)).OrderBy(f => f.Name, StringComparer.Ordinal))
         {
-            var faults = new List<QuestFault>();
+            var faults = new List<ContentFault>();
             var label = $"{path}/{info.Name}";
             byte[] bytes;
             try
@@ -115,7 +116,7 @@ internal sealed partial class QuestManager
         return $"{registered.Definition.Source} has faults (first: {Describe(faults[0])})";
     }
 
-    private List<QuestFault> DefinitionFaults(QuestDefinition d) => QuestDefinitionChecks.Faults(d,
+    private List<ContentFault> DefinitionFaults(QuestDefinition d) => QuestDefinitionChecks.Faults(d,
         _serviceProvider.GetService<QuestTexts>(), _serviceProvider.GetService<IMonsterManager>(), _serviceProvider.GetService<IItemManager>(),
         _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.Limits ?? new QuestLimits());
 

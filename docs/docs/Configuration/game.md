@@ -359,7 +359,9 @@ Section: `Game:Quests`
 |`Game:Quests:RefuseBadTexts`|`bool`|`false`|`false`|`true`|A quest text that breaks the limits of the writing guide stops the start. On in the development executable|
 |`Game:Quests:Off`|`string[]`|`[]`|`false`|`["sino_01"]`|Ids of quests this realm turns off, for a realm where their NPC numbers mean something else. Logged at the start|
 |`Game:Quests:Limits:MaxYang`|`uint`|`100000`|`false`|`100000`|The most yang one reward of a quest from a file (`content/quests/<id>.quest.json`) may give. A file over a limit is off, with a line in the log that names the field and the limit; the shipped quest of the same id runs in its place|
-|`Game:Quests:Limits:MaxItemCount`|`int`|`20`|`false`|`20`|The most of one item in one reward of a quest from a file|
+|`Game:Quests:Limits:MaxItemCount`|`int`|`200`|`false`|`200`|The most of one item in one reward (or one `drops` entry) of a quest from a file. 200 is one full stack of ammunition, so a reward of one stack is possible and never more|
+|`Game:Quests:Limits:MaxDropPercent`|`int`|`25`|`false`|`25`|The highest chance, in percent, of a `drops` entry of a quest from a file|
+|`Game:Quests:Limits:MaxDropsPerStep`|`int`|`4`|`false`|`4`|The most `drops` entries on one step of a quest from a file|
 |`Game:Quests:Limits:MaxItemsPerReward`|`int`|`6`|`false`|`6`|The most items in one reward of a quest from a file|
 |`Game:Quests:DailyResetTime`|`string`|`06:00`|`false`|`06:00`|The time of day the daily quests open again, hours and minutes in `DailyResetZone`. A quest saves the number of the quest day (`Today`) and is open when it differs; a clock set forward or back, and the summer time, change the answer at once|
 |`Game:Quests:DailyResetZone`|`string`|`Europe/Lisbon`|`false`|`Europe/Lisbon`|The time zone of `DailyResetTime`, a name of the system's list|

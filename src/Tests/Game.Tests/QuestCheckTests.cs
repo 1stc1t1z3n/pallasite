@@ -32,8 +32,8 @@ public sealed class QuestCheckTests : IDisposable
     private static async Task<(int Code, JsonElement Faults)> RunAsync(string target)
     {
         using var output = new StringWriter();
-        var code = await QuestCheck.RunAsync([target], output, TestContext.Current.CancellationToken);
-        return (code, JsonDocument.Parse(output.ToString()).RootElement.Clone());
+        var code = await QuestCheck.RunAsync(["--check-quests", target], output, TestContext.Current.CancellationToken);
+        return (code!.Value, JsonDocument.Parse(output.ToString()).RootElement.Clone());
     }
 
     [Fact]
@@ -105,10 +105,10 @@ public sealed class QuestCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task ACommandLineThatIsNotUnderstood_ExitsTwo()
+    public async Task WithoutTheFlagNothingRuns_AndWithoutAPathItIsAnError()
     {
         using var output = new StringWriter();
-        (await QuestCheck.RunAsync([], output, TestContext.Current.CancellationToken)).Should().Be(2);
-        (await QuestCheck.RunAsync(["a", "b"], output, TestContext.Current.CancellationToken)).Should().Be(2);
+        (await QuestCheck.RunAsync(["--other"], output, TestContext.Current.CancellationToken)).Should().BeNull();
+        (await QuestCheck.RunAsync(["--check-quests"], output, TestContext.Current.CancellationToken)).Should().Be(1);
     }
 }

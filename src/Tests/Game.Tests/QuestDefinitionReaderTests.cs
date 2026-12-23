@@ -1,3 +1,4 @@
+using Pallasite.Game.Content;
 using System.Text;
 using AwesomeAssertions;
 using Pallasite.Game.Quest.Files;
@@ -15,9 +16,9 @@ public class QuestDefinitionReaderTests
           "reward": { "xp": { "amount": 100 }, "yang": 50, "items": [{ "item": 70038, "count": 5 }], "full": "full", "busy": "busy" } }
         """;
 
-    private static (QuestDefinition? Definition, List<QuestFault> Faults) Read(string json, string file = "q_one.quest.json")
+    private static (QuestDefinition? Definition, List<ContentFault> Faults) Read(string json, string file = "q_one.quest.json")
     {
-        var faults = new List<QuestFault>();
+        var faults = new List<ContentFault>();
         return (QuestDefinitionReader.Read(file, Encoding.UTF8.GetBytes(json), faults), faults);
     }
 
@@ -97,7 +98,7 @@ public class QuestDefinitionReaderTests
         files.Should().NotBeEmpty();
         foreach (var path in files)
         {
-            var faults = new List<QuestFault>();
+            var faults = new List<ContentFault>();
             QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), faults).Should().NotBeNull(string.Join("; ", faults.Select(f => f.Pointer + " " + f.Message)));
         }
     }

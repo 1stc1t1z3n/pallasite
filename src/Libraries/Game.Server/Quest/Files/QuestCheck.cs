@@ -1,11 +1,10 @@
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
+using Pallasite.Game.Content;
 using Pallasite.Game.Extensions;
 
 namespace Pallasite.Game.Quest.Files;
@@ -20,9 +19,7 @@ public static class QuestCheck
 {
     public const string Option = "--check-quests";
 
-    private const string Usage = "usage: --check-quests <folder|file> [--data <folder>]";
-
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+    private const int MaxBytes = 64 * 1024;
 
     private sealed class Recorder : ILogger<QuestTexts>
     {
@@ -35,81 +32,48 @@ public static class QuestCheck
         }
     }
 
-    /// <param name="args">What follows <c>--check-quests</c></param>
-    /// <returns>The exit code: 0, or 1 when there is an error (2: the command line is not understood)</returns>
-    public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken token = default)
+    /// <param name="args">The command line: the exit code, or null when it does not hold <see cref="Option"/></param>
+    public static async Task<int?> RunAsync(string[] args, TextWriter output, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
-        string? target = null, data = null;
-        for (var i = 0; i < args.Length; i++)
+        var at = Array.IndexOf(args, "--data");
+        var data = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        var dataFaults = new List<ContentFault>();
+        var (monsters, items) = data is null ? (null, null) : await LoadDataAsync(data, dataFaults, token);
+        var only = args.SkipWhile(a => a != Option).Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal));
+        only = only is not null && File.Exists(only) ? Path.GetFileName(only) : null;
+        return ContentCommand.Run(args, Option, ".json", MaxBytes, (files, report) =>
         {
-            if (args[i] == "--data" && i + 1 < args.Length) data = args[++i];
-            else if (target is null && !args[i].StartsWith("--", StringComparison.Ordinal)) target = args[i];
-            else
-            {
-                await output.WriteLineAsync(Usage.AsMemory(), token);
-                return 2;
-            }
-        }
-
-        if (target is null)
-        {
-            await output.WriteLineAsync(Usage.AsMemory(), token);
-            return 2;
-        }
-
-        var only = File.Exists(target) ? Path.GetFileName(target) : null;
-        var folder = only is null ? target : Path.GetDirectoryName(Path.GetFullPath(target))!;
-        var faults = await CheckAsync(folder, data, token);
-        if (only is not null) faults = [.. faults.Where(f => f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal))];
-        await output.WriteLineAsync(JsonSerializer.Serialize(faults, Json).AsMemory(), token);
-        return faults.Any(f => f.IsError) ? 1 : 0;
+            foreach (var fault in dataFaults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
+            var faults = Check(files, monsters, items);
+            if (only is not null) faults = [.. faults.Where(f => f.File == only || f.File == only.Replace(".quest.json", ".json", StringComparison.Ordinal))];
+            foreach (var fault in faults) report.Add(fault.File, fault.Pointer, fault.Code, fault.Severity, fault.Message);
+        }, output);
     }
 
-    internal static async Task<List<QuestFault>> CheckAsync(string folder, string? data, CancellationToken token = default)
+    internal static List<ContentFault> Check(IReadOnlyList<(string Name, byte[] Bytes)> files, IMonsterManager? monsters, IItemManager? items)
     {
-        var faults = new List<QuestFault>();
-        if (!Directory.Exists(folder))
-        {
-            faults.Add(new QuestFault(folder, "", "file_unreadable", "error", "The folder does not exist."));
-            return faults;
-        }
-
+        var faults = new List<ContentFault>();
         var definitions = new List<QuestDefinition>();
-        var names = Directory.GetFiles(folder, "*.quest.json").Order(StringComparer.Ordinal).Take(200).ToArray();
-        foreach (var path in names)
+        foreach (var (name, bytes) in files.Where(f => f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)))
         {
-            var name = Path.GetFileName(path);
-            byte[] bytes;
-            try
-            {
-                bytes = await File.ReadAllBytesAsync(path, token);
-            }
-            catch (IOException e)
-            {
-                faults.Add(new QuestFault(name, "", "file_unreadable", "error", e.Message));
-                continue;
-            }
-
             if (QuestDefinitionReader.Read(name, bytes, faults) is { } definition) definitions.Add(definition);
         }
 
-        var texts = LoadTexts(folder, faults);
-        var (monsters, items) = data is null ? (null, null) : await LoadDataAsync(data, faults, token);
+        var texts = LoadTexts([.. files.Where(f => !f.Name.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).Select(f => (f.Name, Encoding.UTF8.GetString(f.Bytes)))], faults);
         var limits = new QuestLimits();
         foreach (var d in definitions) faults.AddRange(QuestDefinitionChecks.Faults(d, texts, monsters, items, limits));
         FolderFaults(definitions, faults);
         return faults;
     }
 
-    private static QuestTexts LoadTexts(string folder, List<QuestFault> faults)
+    private static QuestTexts LoadTexts(List<(string, string)> all, List<ContentFault> faults)
     {
         var recorder = new Recorder();
         var valid = new List<(string, string)>();
-        foreach (var path in Directory.GetFiles(folder, "*.json").Where(p => !p.EndsWith(QuestManager.DefinitionSuffix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        foreach (var file in all.OrderBy(f => f.Item1, StringComparer.Ordinal))
         {
-            var file = (Path.GetFileName(path), File.ReadAllText(path, Encoding.UTF8));
             try
             {
                 new QuestTexts(NullLogger<QuestTexts>.Instance, new NullFileProvider(), Options.Create(new GameOptions())).Load([file]); // alone: a file that is not JSON names itself
@@ -117,7 +81,7 @@ public static class QuestCheck
             }
             catch (FatalLoadException e)
             {
-                faults.Add(new QuestFault(file.Item1, "", "invalid_json", "error", e.Message));
+                faults.Add(new ContentFault(file.Item1, "", "invalid_json", "error", e.Message));
             }
         }
 
@@ -127,13 +91,13 @@ public static class QuestCheck
         {
             var text = problem.Replace("Quest texts: ", "", StringComparison.Ordinal);
             var file = text.Split(':')[0].Replace("quests/shipped/", "", StringComparison.Ordinal).Replace("quests/", "", StringComparison.Ordinal);
-            faults.Add(new QuestFault(file, "", "bad_text", "error", text));
+            faults.Add(new ContentFault(file, "", "bad_text", "error", text));
         }
 
         return texts;
     }
 
-    private static async Task<(IMonsterManager?, IItemManager?)> LoadDataAsync(string data, List<QuestFault> faults, CancellationToken token)
+    private static async Task<(IMonsterManager?, IItemManager?)> LoadDataAsync(string data, List<ContentFault> faults, CancellationToken token)
     {
         try
         {
@@ -146,23 +110,23 @@ public static class QuestCheck
         }
         catch (Exception e) when (e is IOException or DirectoryNotFoundException or UnauthorizedAccessException)
         {
-            faults.Add(new QuestFault(data, "", "file_unreadable", "error", $"The data folder cannot be read: {e.Message}"));
+            faults.Add(new ContentFault(data, "", "file_unreadable", "error", $"The data folder cannot be read: {e.Message}"));
             return (null, null);
         }
     }
 
     /// <summary>What only the whole folder shows: an <c>after</c> that names a quest that is not there, a circle of <c>after</c>, two quests that begin on one person with the same levels</summary>
-    private static void FolderFaults(List<QuestDefinition> definitions, List<QuestFault> faults)
+    private static void FolderFaults(List<QuestDefinition> definitions, List<ContentFault> faults)
     {
         var byId = definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
         foreach (var d in definitions)
         {
             foreach (var after in d.Start.After)
             {
-                if (!byId.ContainsKey(after)) faults.Add(new QuestFault(d.Source, "/start/after", "unknown_quest", "warning", $"'after' names the quest '{after}', which is not a file in this folder (fine when it is a quest of the server's own)."));
+                if (!byId.ContainsKey(after)) faults.Add(new ContentFault(d.Source, "/start/after", "unknown_quest", "warning", $"'after' names the quest '{after}', which is not a file in this folder (fine when it is a quest of the server's own)."));
             }
 
-            if (Reaches(d, d, byId, [])) faults.Add(new QuestFault(d.Source, "/start/after", "circular_after", "error", "The quests that come after each other make a circle."));
+            if (Reaches(d, d, byId, [])) faults.Add(new ContentFault(d.Source, "/start/after", "circular_after", "error", "The quests that come after each other make a circle."));
         }
 
         for (var i = 0; i < definitions.Count; i++)
@@ -173,7 +137,7 @@ public static class QuestCheck
                 var b = definitions[j];
                 if (!a.Start.Npcs.Any(n => b.Start.Npcs.Any(m => a.Npcs[n] == b.Npcs[m]))) continue;
                 if (Reaches(a, b, byId, []) || Reaches(b, a, byId, [])) continue; // one comes after the other: the person answers the earlier one only until it is done
-                if (Overlap(a.Start, b.Start)) faults.Add(new QuestFault(a.Source, "/start", "same_npc_overlap", "warning", $"'{a.Id}' and '{b.Id}' begin on the same person with overlapping levels; the person will list both."));
+                if (Overlap(a.Start, b.Start)) faults.Add(new ContentFault(a.Source, "/start", "same_npc_overlap", "warning", $"'{a.Id}' and '{b.Id}' begin on the same person with overlapping levels; the person will list both."));
             }
         }
     }

@@ -1,3 +1,4 @@
+using Pallasite.Game.Content;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -26,10 +27,10 @@ internal static partial class QuestDefinitionReader
 
     /// <param name="file">The name shown in a fault: <c>quests/shipped/sino_06.quest.json</c></param>
     /// <param name="bytes">The file as it is</param>
-    public static QuestDefinition? Read(string file, ReadOnlySpan<byte> bytes, List<QuestFault> faults)
+    public static QuestDefinition? Read(string file, ReadOnlySpan<byte> bytes, List<ContentFault> faults)
     {
         ArgumentNullException.ThrowIfNull(faults);
-        var before = faults.Count(f => f.IsError);
+        var before = faults.Count(f => f.Severity == ContentFault.Error);
         if (bytes.Length > MaxBytes)
         {
             faults.Add(new(file, "", "over_limit", "error", $"The file has {bytes.Length} bytes; at most {MaxBytes} are read."));
@@ -52,7 +53,7 @@ internal static partial class QuestDefinitionReader
             var read = new Run(file, faults);
             var definition = read.Quest(doc.RootElement, Path.GetFileName(file));
             definition = definition is null ? null : Seal(definition, bytes);
-            return faults.Count(f => f.IsError) > before ? null : definition;
+            return faults.Count(f => f.Severity == ContentFault.Error) > before ? null : definition;
         }
     }
 
@@ -83,7 +84,7 @@ internal static partial class QuestDefinitionReader
         TextKeys = d.TextKeys, KillIds = d.KillIds,
     };
 
-    private sealed class Run(string file, List<QuestFault> faults)
+    private sealed class Run(string file, List<ContentFault> faults)
     {
         private readonly HashSet<string> _keys = new(StringComparer.Ordinal);
         private readonly HashSet<string> _words = new(StringComparer.Ordinal); // one namespace: steps, flags and NPC names

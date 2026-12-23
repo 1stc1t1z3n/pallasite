@@ -1,3 +1,4 @@
+using Pallasite.Game.Content;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 
@@ -8,10 +9,10 @@ namespace Pallasite.Game.Quest.Files;
 /// <summary>What a definition needs from a realm: the same checks at the start of a server and in <c>--check-quests</c>. A null service is not checked</summary>
 internal static class QuestDefinitionChecks
 {
-    public static List<QuestFault> Faults(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits)
+    public static List<ContentFault> Faults(QuestDefinition d, QuestTexts? texts, IMonsterManager? monsters, IItemManager? items, QuestLimits limits)
     {
-        var faults = new List<QuestFault>();
-        void Fault(string pointer, string code, string message) => faults.Add(new QuestFault(d.Source, pointer, code, "error", message));
+        var faults = new List<ContentFault>();
+        void Fault(string pointer, string code, string message) => faults.Add(new ContentFault(d.Source, pointer, code, "error", message));
         if (texts is not null)
         {
             if (!texts.HasFile(d.Id)) Fault("", "file_unreadable", $"quests/{d.Id}.json (the texts) is missing.");

@@ -1,12 +1,5 @@
 namespace Pallasite.Game.Quest.Files;
 
-/// <summary>One fault of a definition file (the shape of the content checks: file, JSON pointer, a stable code, a severity and a message in English)</summary>
-internal sealed record QuestFault(string File, string Pointer, string Code, string Severity, string Message)
-{
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsError => Severity == "error";
-}
-
 internal enum StepKind { Kill, Duel, Deliver, All }
 
 /// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
