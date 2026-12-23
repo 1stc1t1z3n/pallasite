@@ -1,0 +1,70 @@
+# The horse
+
+Author: `game-designer`, 23 Dec 2026. State: **design**; three choices are decided for now (section 4). Nothing here is built.
+Classic facts: the official wiki ([Horse](https://en-wiki.metin2.gameforge.com/index.php/Horse)) and the [horse guide](https://gameforge.com/en-GB/games/metin2-horse-guide.html). What came after the classic game is left out. **(ours)** marks what they do not say.
+
+## 1. The rules
+
+At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki gives no number)**, fights from 35 and uses skills from 50.
+
+| Horse | Levels | Character | Test, 30 minutes | Pays | Can |
+|---|---|---:|---|---|---|
+| for hire | — | 10 | none; a ticket at the Stable Boy, 10 minutes | the ticket | ride |
+| **Beginner** | 1–10 | 25 | 20 Savage Archers (503), own kills only | 1 medal, 100,000 yang | ride |
+| **War** | 11–20 | 35 | 100 Scorpion or Serpent Archers (2105, 2107); the party's kills count if its leader takes the test | 1 medal, 500,000 | and hit |
+| **Military** | 21–30 | 50 | 300 Demon Archers (1002), the same party rule | 1 medal, 1,000,000 | and use riding skills |
+
+- **After a won test** the Stable Boy (20349) needs a day to make the seal: Horse Picture 50051, Armed Horse Book 50052, Military Horse Book 50053.
+- **Each level between** costs one medal (50050), one test, **one test a day**, failed or not. Getting off fails it. 2–10: ride to 1 to 5 marked places. 12–20: kill 5 to 20 of one strong monster from the saddle. 22–30: the same, harder **(ours)**.
+- Medals are for the three monkey caves, the revival herbs for their bosses. **No table drops either today.** The monsters of the tests are data, not code: a server that does not have a map open (1002 lives in the demon tower) names others.
+
+**Calling and sending away.** The seal calls it (100, 200 or 300 SP by kind; the seal is not used up). Chance 10 % without the skill Horse Summon (131), 15 to 100 % at levels 1 to 10, raised with a manual (50061). It comes beside its owner and follows. One mounts within 3 m of it, if neither is dead. It goes home when the owner logs out, changes map or dies **(ours, like the 3 m)**.
+
+**Keys, as in the classic game:** mount and dismount **Ctrl+G or Ctrl+H**, both; send away Ctrl+B; feed Ctrl+F. Calling has no key: one uses the seal, from the bag or the quick bar.
+
+**Life.** Two bars of 0 to 3: health and stamina. Time out of the stable lowers health; riding lowers stamina, standing gives it back. Stamina 0: it throws the rider off and rests. Food by kind: hay 50054, carrot 50055, red ginseng 50056. **It only dies of hunger**: monsters and players hurt the rider, never the horse. A dead one cannot be called; the Stable Boy revives it for the herb of its kind (50057, 50058, 50059). In the stable no time passes **(ours)**.
+
+**Fighting on it.**
+- Beginner: no hit at all. War: normal hits with every weapon of the class (sword, two-handed, daggers, bow, bell, fan), combo of 3. Military: also Horseback Slash 137 (from 50), Stump 138 (52), Power Wave 139 (55) and, ninja with a bow, Arrow Storm 140 (50). Their points come from riding manuals (50060), up to M1.
+- **On foot skills are refused in the saddle, riding skills on foot.**
+- The horse has its own STR, DEX, VIT and INT by level; each counts only where it is above the rider's. `AttackGrade` already adds 1/30 of the attack a horse level (1/60 for a weapon sura), so a level 30 horse **doubles** it: to be checked before piece 5.
+
+**Refused in the saddle:** opening a private shop, trade, storage, NPC shops, the blacksmith, the sash, mining, fishing, polymorph. **No horse at all:** arena matches and copies of a map (dungeons). Who is moved into one while riding is set on foot before the move, and the horse, called or ridden, goes home unharmed; a test under way fails; after it one calls again. Guild wars, duels and caves: allowed, as in the classic game.
+
+**What others see.** A called horse is a creature with "Name's horse", or the name given for a sugar bought with yang; it cannot be attacked. Mounted, it disappears and the rider carries its number: 20101–20103 beginner, 20104–20106 war, 20107–20109 military; the three coats say no guild, member or leader.
+
+**What the server checks:** level, kind and place at every mount, hit and skill; speed and reach of the riding motion; two seconds between mounting and dismounting **(ours)**; food and medals taken in one unit with what they give.
+
+**Saved, one row for each character:** horse level, health, stamina, dead or not, name and until when, day of the last test. The test is a quest state. One logs in on foot.
+
+## 2. What the client needs
+
+No new packet. GC: `CharacterInfo` 0x88 and `CharacterUpdate` 0x13 (`MountVnum` exists, always 0 today); `SpawnCharacter` 0x01, `RemoveCharacter` 0x02 and `CharacterMoveOut` 0x03 (the called horse, type `HORSE`, 8); `CharacterPoints` 0x10 (riding points, 113); `SkillLevels` 0x4C; `ChatOutcoming` 0x04 as a command: `horse_state <kind> <health> <stamina>`, `hide_horse_state`.
+CG: `ChatIncoming` 0x03 (`/user_horse_ride`, `/user_horse_back`, `/user_horse_feed`; `/ride` and `/unmount` for the other key); `ClickNpc` 0x1A, `ItemGive` 0x53, `Attack` 0x02 and `PlayerUseSkill` 0x34 as today.
+
+**The quests need** QM-04 (`kill` with the party, `use`, `levelup`) and two events of ours, `mount` and `dismount`; QM-08 (30 minutes, a day); QM-06 (letter and counter); QM-07 (arrow and "arrived") for levels 2 to 10. Not QM-05: medals are ordinary drops.
+
+## 3. The pieces
+
+| # | Piece | Size | Needs | Accepted when |
+|---:|---|---|---|---|
+| 1 | The client has models and riding motions | M | — | each character is seen riding each kind |
+| 2 | **Ride**: state and its migration, `/horse <level>` for staff, mount and dismount, `MountVnum`, speed, the refusals of section 1 | M | — | two bots: B sees A's number come and go; A runs at horse speed and is not corrected, on foot at that speed he is; a trade in the saddle is refused; put into a copy while riding, A stands on foot in it; back from login on foot |
+| 3 | Client: rider, keys, the state icon | M | 1, 2 | **the owner rides across a map** |
+| 4 | The ticket at the Stable Boy, from 10 | S | 2 | at 9 refused; at 10 rides, off after 10 minutes; two clicks charge one ticket |
+| 5 | **Fight**: riding attack motions in server and client, hits by kind, stats and attack | M | 3 | level 10: hit refused; level 11: hits, at the pace of its motion; attack equals the table of `AttackGradeTests` |
+| 6 | The called horse: seal, chance, follower, send away | M | 2 | fixed dice at 10 %: refused, then comes, SP gone both times; follows; gone at logout, map change and death |
+| 7 | Hunger, food, death, revival | S | 6 | false clock: hungry, dead, not called; the wrong food is refused; the right herb revives once |
+| 8 | First horse at 25 | M | 6, QM-04, QM-08 | 19 kills nothing, 20 in 30 minutes pass; a friend's kill does not count; the seal a day later; a full bag loses nothing |
+| 9 | Levels 2–10 and 11–20, medals in the caves | M | 5, 8, QM-06, QM-07 | a test a day; getting off fails it; the medal is taken once |
+| 10 | Military, riding skills, 21–30 | M | 9 | 137 on foot refused, a foot skill in the saddle refused; 140 without a bow refused |
+
+After 3 there is something to show; after 5, a mounted fight. F2-06 (mount costume) and F2-14 (pet) reuse the follower.
+
+**From the `balance-designer`:** (1) seconds of riding and of life for each bar and level, and what one food gives back; (2) attack and the four stats by horse level, with mounted against on foot at 35, 50 and 75, against monsters **and players**; (3) chance of a medal and of a herb, for about one medal a day of cave; (4) whether 100,000, 500,000 and 1,000,000 yang are right for our income at 25, 35 and 50; price of ticket, food and sugar; (5) monsters and counts for 12–30, on open maps; (6) what 2.6 times the speed does to experience an hour.
+
+## 4. Decided for now (may change on the owner's word)
+
+1. **The horse stops at level 30.** So did the classic one; today's 40, passive skills and Gaya came later.
+2. **Medals come only from the monkey caves, one test a day.** Never in a shop. Level 30 takes a month at least, and the caves have a reason to be full.
+3. **No horse in dungeons and arenas.** It is allowed everywhere else, guild wars included. The original allowed it in the tower; our dungeons are measured on foot, and one who rides past everything breaks a floor.
