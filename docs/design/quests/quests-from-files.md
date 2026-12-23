@@ -138,7 +138,7 @@ A tool or a person writes these files, so everything that gives is limited by op
 |---|---|---|
 | `MaxYang`, `MaxYangDaily` | yang of one reward (once, daily) | 100,000 / 20,000 |
 | `MaxExperiencePercent` | experience of one reward, as a percent of what the player's level needs (once / daily) | 50 / 10 |
-| `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining | 20 |
+| `MaxItemCount` | count of one item in one reward: at most one stack, no sockets, no bonuses, no refining. 200 because a stack of ammunition (arrows) holds 200, and a reward of one full stack must be possible; it also stops a file from giving many stacks of anything | 200 |
 | `MaxItemsPerReward`, `MaxDropPercent`, `MaxFlagAdd` | items of a reward, `drops` percent, one addition to a flag of the server | 6 / 25 / 10 |
 | `MaxDailyYangTotal`, `MaxDailyExperiencePercentTotal` | what **all** the `daily` quests together may give in a day: only a `warning` of the check of the whole folder (there is no total per player and day in the first format) | 50,000 / 25 |
 | `MaxDropsPerStep`, `MaxDropMonsters` | `drops` entries on one step, monsters in one entry | 4 / 20 |
