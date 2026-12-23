@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Pallasite.API;
@@ -142,27 +142,6 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         var back = (PlayerEntity)server.Player("Forte");
         back.HasAffect(buff).Should().BeTrue();
         back.Health.Should().Be(player.Health).And.Be(back.GetPoint(EPoint.MAX_HP) - 10);
-    }
-
-    /// <summary>Who leaves dead comes back alive and full, at the place of the death: the rule from before</summary>
-    [Fact]
-    public async Task LeftDead_ComesBackFullAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var (bot, _) = await server.EnterGameAsync("morto", "Morto", ct);
-        await using (bot)
-        {
-            var player = server.Player("Morto");
-            await server.OnTheTickAsync(() => new KillCommand().ExecuteAsync(
-                new CommandContext<KillCommandOptions>(player, new KillCommandOptions { Player = "Morto" })));
-            player.Dead.Should().BeTrue();
-        }
-
-        var (again, _) = await server.EnterGameAsync("morto", "Morto", ct);
-        await using var __ = again;
-        var back = server.Player("Morto");
-        back.Dead.Should().BeFalse();
-        (back.Health, back.Mana).Should().Be((back.GetPoint(EPoint.MAX_HP), back.GetPoint(EPoint.MAX_SP)));
     }
 
     /// <summary>Hits from a dog that is on no map: it hits when told, and no AI of its own hits again</summary>

@@ -1,0 +1,16 @@
+# Brings the actions of the workflows up to date: they are pinned by commit, with the version in a comment, and Dependabot changes both.
+# One pull request a month for all of them. It is reviewed as any other: an action runs with what its job may do
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7 # not a version of the last days: a bad one is most often found by then
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci

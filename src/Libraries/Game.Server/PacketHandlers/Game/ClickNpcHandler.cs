@@ -13,9 +13,13 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
     private readonly ILogger<ClickNpcHandler> _logger;
     private readonly IOptions<GameOptions> options;
 
-    public ClickNpcHandler(ILogger<ClickNpcHandler> logger, IOptions<GameOptions>? options = null)
+    private readonly Dungeons.IDungeonGuards? _dungeons;
+
+    public ClickNpcHandler(ILogger<ClickNpcHandler> logger, IOptions<GameOptions>? options = null,
+        Dungeons.IDungeonGuards? dungeons = null)
     {
         _logger = logger;
+        _dungeons = dungeons;
         this.options = options ?? Options.Create(new GameOptions());
     }
 
@@ -51,6 +55,9 @@ public class ClickNpcHandler : IGamePacketHandler<ClickNpc>
             _ = seller;
             return Task.CompletedTask;
         }
+
+        // the guard of a dungeon (a file of the data folder): the way in, or out, and no quest
+        if (_dungeons is not null && _dungeons.Talks(entity, player)) return Task.CompletedTask;
 
         // Not awaited: a dialog waits for answers this connection still has to read
         GameEventManager.RunWithoutWaiting(GameEventManager.OnNpcClickAsync(entity.EntityClass, player, entity.Vid),
