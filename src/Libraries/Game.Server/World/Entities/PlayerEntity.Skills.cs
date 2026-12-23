@@ -170,7 +170,7 @@ public partial class PlayerEntity
         _ = pvp; // the zone and the duel are checked in CanHurt, the same for every hit
         try
         {
-            if (Skills is not PlayerSkills skills) return;
+            if (Skills is not PlayerSkills skills || !skills.TakeShot(skill)) return;
             if (first != 0 && Map?.GetEntity(first) is { } main) skills.HitWithSkill(skill, main, byShot: true);
             // the extra targets only for a skill whose data has a formula for them, as many as it gives
             var extra = _addedFlyTargets.Count == 0 ? 0 : Math.Min(_addedFlyTargets.Count, skills.ExtraTargetsAllowed(skill));

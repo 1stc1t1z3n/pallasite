@@ -2110,6 +2110,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    /// <summary>A new cast starts with no fly target</summary>
+    internal void ForgetFlyTarget() => _flyTarget = 0;
+
     /// <summary>
     /// The arrow at the target set by <see cref="FlyTarget"/>, as the original's shot (type 0): only a
     /// ninja with a bow and arrows worn; one arrow spent from the worn stack; the branch that is not the archer's pays
@@ -2121,12 +2124,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void Shoot(byte type, PvpManager pvp)
     {
         var vid = _flyTarget;
-        _flyTarget = 0;
         if (type > 1)
         {
+            // a skill with several projectiles: the client names the target once, the cast's shots all go to it
+            // (the cast's own count, time, range and target checks stop the rest); a new use or FlyTargeting changes it
             ShootSkill((ESkill)type, vid, pvp);
             return;
         }
+
+        _flyTarget = 0;
 
         if (type != 0 || vid == 0 || CannotUseSkills || Job != EPlayerClass.NINJA) return;
 

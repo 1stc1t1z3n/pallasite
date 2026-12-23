@@ -415,6 +415,69 @@ public sealed class SkillHitsInTimeTests : IDisposable
         world.Connections[0].Closed.Should().BeTrue();
     }
 
+    // ---- the shots of one cast: the target is named once ----
+
+    private static int Fired(TickWorld world, PlayerEntity player, MonsterEntity mob, int shots)
+    {
+        var hits = 0;
+        for (var i = 0; i < shots; i++)
+        {
+            var before = mob.Health;
+            player.Shoot((byte)ESkill.REPETITIVE_SHOT, world.Get<PvpManager>());
+            if (mob.Health < before) hits++;
+        }
+
+        return hits;
+    }
+
+    [Theory]
+    [InlineData(17)] // the most the table gives one target (7) is under its 8 loops
+    [InlineData(1)] // a low level: fewer loops than that
+    public void TheDoubleShot_NamedOnce_HurtsWithEveryProjectile_AndNotMoreThanTheLevelGives(int level)
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT, level);
+        var loops = (int)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(level, 1)));
+
+        player.FlyTarget(mob.Vid, 0, 0, add: false); // once for the cast, as the client does
+        Fired(world, player, mob, 15).Should().Be(Math.Min(loops, 7), "one hit for each projectile the level has, and no more");
+    }
+
+    [Fact]
+    public void TheDoubleShot_AfterTheCastTime_HurtsNoMore_AndEachShotChecksTheReach()
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT);
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        Fired(world, player, mob, 1).Should().Be(1);
+
+        mob.PositionX = player.PositionX + 100_000; // it ran off: the next projectile is out of the skill's reach
+        Fired(world, player, mob, 1).Should().Be(0);
+
+        mob.PositionX = player.PositionX;
+        Fired(world, player, mob, 1).Should().Be(1, "back in reach, the same cast goes on");
+        _ = world.NextContext(3000); // 3 s after the use: past the window of 2 s and its margin
+        Fired(world, player, mob, 1).Should().Be(0);
+    }
+
+    [Fact]
+    public void ANewUse_DoesNotKeepTheTargetOfTheLastCast()
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT);
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        Fired(world, player, mob, 1).Should().Be(1);
+
+        Use(player, ESkill.REPETITIVE_SHOT);
+        Fired(world, player, mob, 3).Should().Be(0, "the new cast has not named a target");
+    }
+
     // ---- the extra targets of a shot ----
 
     [Theory]
