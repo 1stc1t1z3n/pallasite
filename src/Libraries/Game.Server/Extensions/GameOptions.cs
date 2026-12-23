@@ -1160,13 +1160,16 @@ public class HorseOptions
     /// <summary>Seconds that must pass between getting on and getting off, and the other way round (ours)</summary>
     public int ToggleSeconds { get; set; } = 2;
 
+    /// <summary>Seconds after a call that succeeded before the seal calls again (ours: no summoning in a loop, and no entity churn)</summary>
+    public int CallPauseSeconds { get; set; } = 3;
+
     /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
     public int StepGraceMs { get; set; } = 500;
 
-    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
 }
 
 public class QuestOptions

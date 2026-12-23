@@ -45,6 +45,9 @@ public sealed class HorseEntity : Entity
 
     internal PlayerEntity Owner => _owner;
 
+    /// <summary>The map the spawn was asked of: <see cref="Entity.Map"/> is set only when the map takes it in, on its next update</summary>
+    internal Pallasite.API.Game.World.IMap? Asked { get; set; }
+
     /// <summary>The owner's tick: where the horse should be now. Two integer comparisons while it is near</summary>
     internal void Follow(TimeSpan clock, ServerTimestamp now)
     {
@@ -56,7 +59,9 @@ public sealed class HorseEntity : Entity
         if (squared > (long)TeleportDistance * TeleportDistance)
         {
             Stop();
-            Move(_owner.PositionX + StopDistance, _owner.PositionY); // put beside him, seen by the others as an arrival
+            // put beside him: it leaves the view of those who saw the old place and comes into the view of those who see the new one
+            if (Map is Map here) here.Relocate(this, _owner.PositionX + StopDistance, _owner.PositionY);
+            else Move(_owner.PositionX + StopDistance, _owner.PositionY);
             _nextStep = clock + StepEvery;
             return;
         }

@@ -978,6 +978,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>When the called horse starves, on the player's clock: one event, not a count on the tick</summary>
     private TimeSpan _horseDiesAt = TimeSpan.MaxValue;
+    /// <summary>The seal calls again from this moment (the last call that succeeded plus <see cref="HorseOptions.CallPauseSeconds"/>)</summary>
+    private TimeSpan _callAgainAt = TimeSpan.MinValue;
 
     private bool TooSoonToChange() => HitClock - _rideChangedAt < TimeSpan.FromSeconds(_horse.ToggleSeconds);
 
@@ -1011,6 +1013,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
         if (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0) return Texts.Horse.Dead;
         if (CalledHorse is not null) return Texts.Horse.Here;
+        if (HitClock < _callAgainAt) return Texts.Horse.CallWait;
         var cost = HorseRules.CallCost(Player.HorseLevel);
         if (Mana < cost)
         {
@@ -1030,6 +1033,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CalledHorse = horse;
         HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
         _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
+        _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
+        horse.Asked = Map;
         Map.SpawnEntity(horse);
         this.SendText(Texts.Horse.Came);
         return null;
@@ -1042,7 +1047,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CalledHorse = null;
         _horseDiesAt = TimeSpan.MaxValue;
         if (MountVnum == 0) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse, riding: false); // home: the bars as they are, no time counts there
-        horse.Map?.DespawnEntity(horse);
+        (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
