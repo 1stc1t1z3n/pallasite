@@ -33,10 +33,10 @@ public sealed class QuestDropTests
         }
     }
 
-    private static async Task<bool> DropsAsync(TestServer server, HeadlessClient bot, CancellationToken ct)
+    private static async Task<bool> DropsAsync(TestServer server, HeadlessClient bot, CancellationToken ct, uint kind = TestServer.WildDog)
     {
         var player = server.Player("Coletor");
-        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX, player.PositionY + 80);
+        var dog = server.SpawnMonster(kind, player.PositionX, player.PositionY + 80);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, HeadlessClient.DefaultTimeout, ct);
         await server.OnTheTickAsync(() =>
         {
@@ -70,5 +70,23 @@ public sealed class QuestDropTests
         await server.GiveItemAsync(player, TestServer.Sword);
         await server.GiveItemAsync(player, TestServer.Sword);
         Assert.False(await DropsAsync(server, bot, ct), "holding the 2 it needs, it stops");
+    }
+
+    [Fact]
+    public async Task TheSecondKindOfTheMonster_DropsToo_AndCountsAsTheFirstAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { Wolves = [171] };
+        await server.InitializeAsync();
+        server.Services.GetRequiredService<IQuestManager>().RegisterQuest(typeof(Gatherer));
+        var (bot, _) = await server.EnterGameAsync("coletor", "Coletor", ct);
+        await using var _ = bot;
+        var player = server.Player("Coletor");
+        var smith = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, Smith);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == smith.Vid, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ClickNpc { Vid = smith.Vid }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.Quests.Values.OfType<Gatherer>().Any(q => q.State.Name == "gathering")), "the step", ct);
+
+        Assert.True(await DropsAsync(server, bot, ct, kind: 171), "the dog of the second kind drops what the quest asks of the first");
     }
 }
