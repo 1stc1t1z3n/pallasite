@@ -223,6 +223,24 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
+    public void ADungeonThatIsOff_IsStillCheckedAgainstTheWorld_ForItsExit_AndItsPrizesCountForTheCap()
+    {
+        var off = Good.Replace("\"id\": \"cave\",", "\"id\": \"cave\", \"enabled\": false,").Replace("\"exit\": { \"map\": \"test_map\"", "\"exit\": { \"map\": \"nowhere\"");
+        Manager.Set([DungeonFile.Parse("cave.json", off)]);
+        var world = Substitute.For<Pallasite.API.Game.World.IWorld>(); // the maps of this one are all "not a map of this process" but the dungeon's own
+        world.GetMapByName("test_map").Returns(_ => _tick.World.GetMapByName("test_map"));
+        var act = () => Validated(Manager, world);
+        act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("exit.map nowhere");
+
+        var many = Enumerable.Range(0, 40).Select(i => DungeonFile.Parse($"d{i}.json", Good
+            .Replace("\"id\": \"cave\",", $"\"id\": \"d{i}\", \"enabled\": {(i % 2 == 0 ? "true" : "false")}, \"prize\": {{ \"perDay\": 1, \"yang\": 5 }}, \"phases\": [ {{ \"at\": {{ \"x\": 500, \"y\": 500 }}, \"spawn\": [ {{ \"monster\": 42, \"x\": 500, \"y\": 500 }} ], \"until\": {{ \"killed\": \"all\" }} }} ],")
+            .Replace("\"npc\": 9000", $"\"npc\": {9000 + i}"))).ToList();
+        Manager.Set(many);
+        var cap = () => Validated(Manager, _tick.World);
+        cap.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("have a prize");
+    }
+
+    [Fact]
     public async Task AFileOverTheSize_IsRefusedBeforeItIsReadAsync()
     {
         var message = await LoadFaultAsync(("a.json", Good + new string(' ', DungeonCheck.MaxBytes)));

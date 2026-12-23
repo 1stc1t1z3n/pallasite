@@ -106,6 +106,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
 
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
+    /// <summary>The maps that are closed to walkers (only copied) and the dungeon each one belongs to: the start logs them</summary>
+    internal List<(string Map, string Dungeon)> ClosedMaps { get; private set; } = [];
+
     private readonly Dictionary<string, DungeonFile> _all = new(); // every file that is right, off or on: the prize that waits and the way out of a player saved inside are read from here
 
     /// <summary>For tests: the dungeons that were read, instead of the folder. A file with <c>enabled: false</c> is kept but is not a way in</summary>
@@ -128,6 +131,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         // for the maps of a dungeon that is off (which may name a town)
         var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var exits = every.Select(d => d.Exit.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ClosedMaps = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => (d.Map, d.Id)).ToList();
         _onlyCopied = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => d.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -177,6 +181,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         // a file with a fault is no dungeon that is quietly missing: the start stops, with every fault at once (the owner's tool runs the same check before the file is put in place)
         if (report.ExitCode != 0) throw new FatalLoadException(DungeonCheck.Describe(report));
         Set(good.Select(g => g.File));
+        if (ClosedMaps.Count > 0) logger.LogInformation("dungeons: maps closed to walkers (copied only): {Maps}", string.Join(", ", ClosedMaps.Select(c => $"{c.Map} ({c.Dungeon})")));
         if (good.Count > 0) logger.LogInformation("{Count} dungeons: {Ids}", good.Count, string.Join(", ", good.Select(d => d.File.Id + (d.File.Enabled ? "" : " (off)"))));
     }
 
@@ -187,11 +192,11 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     internal void Validate(IWorld loaded)
     {
         // the quest of the prizes holds 2 flags for each dungeon that has one and the seed, of 64 for a quest
-        var withPrize = _byId.Values.Count(d => d.Prize is not null);
+        var withPrize = _all.Values.Count(d => d.Prize is not null);
         if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
             throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
         var faults = new List<string>();
-        foreach (var dungeon in _byId.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList())
+        foreach (var dungeon in _all.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList())
         {
             try
             {
@@ -207,27 +212,45 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         if (faults.Count > 0) throw new FatalLoadException($"dungeons: {faults.Count} fault(s) in the world check:\n  " + string.Join("\n  ", faults));
     }
 
+    // the prize and the exit of a dungeon are used while it is off too (what waits is paid, a player saved inside comes out)
+    private void CheckPrizeItems(DungeonFile dungeon)
+    {
+        foreach (var item in dungeon.Prize?.ItemList ?? [])
+        {
+            if (items is null) continue;
+            var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
+            var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
+            if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
+        }
+    }
+
+    private void CheckExit(IWorld loaded, DungeonFile dungeon)
+    {
+        var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
+        if (IsOnlyCopied(dungeon.Exit.Map))
+            throw new FatalLoadException($"dungeons/{dungeon.Id}: the exit is on {dungeon.Exit.Map}, which is the base map of a dungeon: nobody can be sent there");
+        CheckGround(exitMap, Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y), dungeon, "exit");
+    }
+
     private void ValidateOne(IWorld loaded, DungeonFile dungeon)
     {
+        if (!dungeon.Enabled)
+        {
+            CheckPrizeItems(dungeon);
+            CheckExit(loaded, dungeon);
+            return;
+        }
+
         {
             Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
-            foreach (var item in dungeon.Prize?.ItemList ?? [])
-            {
-                if (items is null) continue;
-                var proto = items.GetItem(item.Item) ?? throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has the item {item.Item}, which is not in item_proto");
-                var stacks = (proto.Flags & PlayerUtils.Inventory.StackableFlag) != 0;
-                if (item.Count > (stacks ? PlayerUtils.Inventory.MaxStack : 1))
-                    throw new FatalLoadException($"dungeons/{dungeon.Id}: the prize has {item.Count} of the item {item.Item}, more than one stack ({(stacks ? PlayerUtils.Inventory.MaxStack : 1)})");
-            }
+            CheckPrizeItems(dungeon);
 
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
-            var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
-            if (IsOnlyCopied(dungeon.Exit.Map))
-                throw new FatalLoadException($"dungeons/{dungeon.Id}: the exit is on {dungeon.Exit.Map}, which is the base map of a dungeon: nobody can be sent there");
-            CheckGround(exitMap, Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y), dungeon, "exit");
+            CheckExit(loaded, dungeon);
             for (var i = 0; i < dungeon.PhaseList.Count; i++)
             {
                 var phase = dungeon.PhaseList[i];
@@ -792,7 +815,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     }
 
     /// <summary>Gives the prize that waits, drawn from the saved seed, so a full bag that comes back gets what it was drawn the first time</summary>
-    private async Task<bool> ClaimAsync(PlayerEntity player, bool tell = true)
+    internal async Task<bool> ClaimAsync(PlayerEntity player, bool tell = true)
     {
         if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return false;
         var prize = PrizeOf(id); // a dungeon that is off still gives what waits; one that no file has gives nothing, and the state is freed

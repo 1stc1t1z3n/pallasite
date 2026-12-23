@@ -51,7 +51,7 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
 
     /// <summary>
     /// Reads and checks one file and adds every fault to <paramref name="report"/> (<see cref="ContentReport"/>: the JSON of <c>--check-dungeons</c>). Null when
-    /// the file cannot be used; a file with <c>enabled: false</c> is returned without further checks, and the caller leaves it out
+    /// the file cannot be used; a file with <c>enabled: false</c> is checked in full all the same (its prize and its exit are still used), and the caller keeps it off
     /// </summary>
     public static DungeonFile? Read(string fileName, string json, DungeonLimits limits, ContentReport report)
     {

@@ -102,6 +102,31 @@ public sealed class DungeonCheckTests : IDisposable
     }
 
     [Fact]
+    public void TheCheckCommand_TakesTheLimitsOfTheRealmsSettings_AndSaysWhichOnesItUsed_AndExitsOneOnABadSettingsFile()
+    {
+        var prize = Dungeon("a", 9001, "\"prize\": { \"perDay\": 1, \"yang\": 500000 }, \"phases\": [ { \"at\": { \"x\": 1, \"y\": 1 }, \"spawn\": [ { \"monster\": 42, \"x\": 1, \"y\": 1 } ], \"until\": { \"killed\": \"all\" } } ],");
+        var file = Path.Combine(_dir, "a.json");
+        File.WriteAllText(file, prize);
+        var settings = Path.Combine(_dir, "settings.json");
+
+        File.WriteAllText(settings, "{ \"Game\": { \"Dungeons\": { \"Limits\": { \"MaxYang\": 100 } } } }");
+        using var over = new StringWriter();
+        using var overInfo = new StringWriter();
+        using var quiet = new StringWriter();
+        ContentCommands.TryRun(["--check-dungeons", file, "--settings", settings], over, overInfo).Should().Be(1, "500000 is over the realm's 100");
+        overInfo.ToString().Should().Contain(settings).And.Contain("\"MaxYang\":100");
+
+        File.WriteAllText(settings, "{ \"Game\": { \"Dungeons\": { \"Limits\": { \"MaxYang\": 600000 } } } }");
+        using var raised = new StringWriter();
+        ContentCommands.TryRun(["--check-dungeons", file, "--settings", settings], raised, quiet).Should().Be(0, "a raised limit lets the prize through");
+
+        File.WriteAllText(settings, "{ not json");
+        using var broken = new StringWriter();
+        ContentCommands.TryRun(["--check-dungeons", file, "--settings", settings], broken, quiet).Should().Be(1);
+        ContentCommands.TryRun(["--check-dungeons", file, "--settings", Path.Combine(_dir, "none.json")], quiet, quiet).Should().Be(1, "a settings file that is not there");
+    }
+
+    [Fact]
     public async Task TheLoader_StopsTheStart_ForABrokenFile_WithItsFault()
     {
         var folder = Directory.CreateDirectory(Path.Combine(_dir, "dungeons")).FullName;

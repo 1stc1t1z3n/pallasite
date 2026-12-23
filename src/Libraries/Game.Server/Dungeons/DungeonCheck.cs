@@ -54,7 +54,7 @@ public static class ContentCommands
     private static readonly JsonSerializerOptions LimitOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>Null when <paramref name="args"/> is not a check; else the exit code, with the JSON written to <paramref name="output"/></summary>
-    public static int? TryRun(string[] args, TextWriter? output = null)
+    public static int? TryRun(string[] args, TextWriter? output = null, TextWriter? info = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         // the limits are the realm's: --settings <file> (default appsettings.json beside the program or in the folder it runs from), section Game:Dungeons:Limits
@@ -62,6 +62,15 @@ public static class ContentCommands
         var at = Array.IndexOf(args, "--settings");
         var settings = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
         settings ??= new[] { "appsettings.json", Path.Combine(AppContext.BaseDirectory, "appsettings.json") }.FirstOrDefault(File.Exists);
+        if (at >= 0 && (settings is null || !File.Exists(settings)))
+        {
+            var missing = new ContentReport();
+            missing.Error(settings is null ? "" : Path.GetFileName(settings), "", ContentCodes.FileUnreadable, "--settings needs a settings file that exists");
+            (output ?? Console.Out).WriteLine(missing.ToJson());
+            return missing.ExitCode;
+        }
+
+        if (Array.IndexOf(args, "--check-dungeons") >= 0) (info ?? Console.Error).WriteLine(settings is not null && File.Exists(settings) ? $"limits: from {Path.GetFullPath(settings)} (Game:Dungeons:Limits)" : "limits: built-in (no settings file)");
         if (settings is not null && File.Exists(settings))
         {
             try
@@ -78,6 +87,7 @@ public static class ContentCommands
             }
         }
 
+        if (Array.IndexOf(args, "--check-dungeons") >= 0) (info ?? Console.Error).WriteLine($"limits used: {JsonSerializer.Serialize(limits, LimitOptions)} and the built-in never-given items {string.Join(", ", DungeonLimits.NeverGiven.Order())}");
         return ContentCommand.Run(args, "--check-dungeons", ".json", DungeonCheck.MaxBytes, (files, report) => DungeonCheck.Run(files, limits, report), output);
     }
 }
