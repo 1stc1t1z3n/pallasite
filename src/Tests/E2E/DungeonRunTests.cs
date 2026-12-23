@@ -279,6 +279,58 @@ public sealed class DungeonRunTests
         await server.FollowWarpAsync("espera1", a, "Espera1", ct);
         (await OnTheTickAsync(server, () => ((PlayerEntity)server.Player("Espera1")).CopyPlace)).Should().NotBeNull("with nothing waiting he enters");
     }
+    private static (bool In, string Id, int Floor) Told(Notice n)
+    {
+        var p = n.Payload.ToArray();
+        return (p[0] == 1, System.Text.Encoding.ASCII.GetString(p, 1, Notice.DungeonIdSize).TrimEnd('\0'), p[34]);
+    }
+
+    [Fact]
+    public async Task TheDungeonNotice_TellsIn_ANewFloor_AndOut_OnlyToAClientThatAskedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var (a, _) = await server.EnterGameAsync("aviso1", "Aviso1", ct);
+        await using var _a = a;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Aviso1").Map?.GetEntity(guard.Vid) is not null), "the guard", ct);
+
+        async Task<(bool In, string Id, int Floor)> AskAsync()
+        {
+            var before = a.PacketLog.Count;
+            await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+            await TestServer.WaitUntilAsync(() => Task.FromResult(a.PacketLog.Skip(before).Select(e => e.Packet).OfType<Notice>().Any(n => n.Kind == Notice.KindDungeonState)), "the dungeon notice after the ask", ct);
+            return Told(a.PacketLog.Skip(before).Select(e => e.Packet).OfType<Notice>().First(n => n.Kind == Notice.KindDungeonState));
+        }
+
+        (await AskAsync()).Should().Be((false, "", 0), "out, told once after the ask");
+
+        // a warp begins anew: the client asks again and is told where it is
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await server.FollowWarpAsync("aviso1", a, "Aviso1", ct);
+        var pa = (PlayerEntity)server.Player("Aviso1");
+        var run = server.Services.GetRequiredService<DungeonManager>().RunOf((Map)pa.SpawnedOn!)!;
+        (await AskAsync()).Should().Be((true, "test_cave", 1));
+
+        // a new floor: told without an ask
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run is { Phase: 0, Alive: >= 3 }), "the first phase and a wave", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var m in run.AliveMonsters.Take(3).ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+        });
+        Told(await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindDungeonState && Told(n).Floor == 2, Timeout, ct)).Should().Be((true, "test_cave", 2));
+
+        // the win sends him out; the client asks anew after the warp and is told it is out
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var m in run.AliveMonsters.ToList()) m.Damage(pa, EDamageType.NORMAL, 1_000_000);
+        });
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => run.Now == DungeonRun.Stage.Won), "the win", ct);
+        await server.FollowWarpAsync("aviso1", a, "Aviso1", ct);
+        (await AskAsync()).Should().Be((false, "", 0));
+    }
+
     [Fact]
     public async Task APrizeThatWaits_OfADungeonThatIsOff_IsStillPaidOnce_ThenTheStateIsFreedAsync()
     {
