@@ -2,6 +2,7 @@ using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.Core.Event;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Matches;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game;
@@ -90,6 +91,13 @@ public sealed class PvpManager
     {
         ArgumentNullException.ThrowIfNull(player);
         return _matches?.Of(player.Player.Id) is not null;
+    }
+
+    /// <summary>From the waiting to the end of the round of a match: what is refused there (restarts, items from the bag) is refused only then</summary>
+    public bool InRound(IPlayerEntity player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return _matches?.Of(player.Player.Id) is { State: MatchState.Waiting or MatchState.Countdown or MatchState.Round };
     }
 
     /// <summary>Null if neither is in a match; else whether they are on one team of one</summary>

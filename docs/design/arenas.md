@@ -65,19 +65,22 @@ missing the match ends there: the team that came wins, and the other loses point
 | Before each round | everybody stands up, is put at the start point of his team (as when changing floor in a dungeon), full life and SP, and what the opponents put on him goes (poison, slow, fire). **Waits of skills go on**, so nobody saves everything for one round. 10 seconds, counted in the chat; hits do not count |
 | A player dies | he lies there until the round ends. Both restarts are refused with a text |
 | A whole team is dead | the other wins the round. Both in the same tick: nobody does |
-| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. Equal: nobody |
+| The time of the round is over: **1:30** in one against one, **2:30** in two against two | the team with more life wins, in percent of its maximum, both players added. The maximum is each one's at the start of the round and it stays in the sum if he leaves (who left has no life): leaving does not raise the percent of the team. Equal: nobody |
 | Three rounds and nobody has two | who has more wins; with the same, a draw |
 
 ### Left
 
 | How | What happens |
 |---|---|
-| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**; his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
+| Lost connection, quit, character select, `/arena leave`, a warp by a GM | **out of the match for good**, and **it counts as a loss for the scores** (the one who leaves loses, however the match ended); his place goes. In two against two his partner goes on alone. With nobody left the team has lost |
 | The party ends, or changes | nothing: the teams are by character |
 | The match ends | 15 seconds to read the result, then all are warped to the exit, standing up |
 
 *Why there is no coming back.* A character that enters the game has full life (`PlayerEntity.LoadAsync`): the 3 minutes of the dungeon would be a free
 heal in the middle of a fight, and would let a loser stop the clock.
+
+### Longest life and the one end
+A match has a **longest life** (waiting, three rounds with their countdowns, the result and 30 seconds more): then it is closed, whatever the state. There is **one end** (`MatchManager.Close`) and every way out ends in it: the result goes out if it did not, everybody is freed and the match leaves the registry, even if a call of the host fails. The server stopping closes all of them, with no winner.
 
 ### Ended
 The result goes out **once**, on the tick where it is known, as the event `MatchEnded` (number, teams, winner or none, rounds, who left). It does not
@@ -101,7 +104,7 @@ If the feature is gone or fails, the match runs to its end and everybody goes ho
 | `PlayerEntity.Damage` asks the duel and then the guild war what a death was | asks the match first: no murder, no war point, no alignment |
 | Healing and buffs go to anybody of the same kingdom near (`PlayerEntity.Skills`) | in a match, to the own team only. Without this one heals the opponent by mistake |
 | The two restarts (`RestartHereCommand`, `RestartTownCommand`) | refused in a match |
-| `ItemUseHandler` | potions of life and SP refused, with a text (section 8). Equipment and everything else as today |
+| `ItemUseHandler` | in the countdown and the round, **nothing is used**: potions, effect items, speed potions, books, boxes are refused with a text. The fighters bring their equipment; wearing and taking off is as today |
 | `/pvp`, trade, shop, storage, market, mount, dropping an item or yang | refused in a match. **Dropping matters:** what is on the ground of a copy goes when it closes |
 | The client only lets one hit a player of his kingdom in a duel | each opponent is announced with the packet of the duel (`Pvp`, mode of the fight) when a round begins, and taken back at the end. Only to those inside |
 
@@ -280,7 +283,7 @@ seasons, prizes (they need the operation "spend and give" of the study), several
 
 | | Default | Why |
 |---|---|---|
-| Potions of life and SP | none in a match. Effects already on when entering (dews, blessings) stay | with them, a fight between equals is of who has more potions |
+| Items used | none in a countdown or a round (owner's rule: own equipment, nothing drunk or used). Effects already on when entering stay | with them, a fight between equals is of who has more potions |
 | Rounds | the best of three; 1:30 each for one against one, 2:30 for two against two | the window the owner has seen and liked |
 | The other range of level | accepted after 90 seconds, and that match moves no points | with few players nobody waits for ever |
 | To win | the place in the ranking, nothing else | a prize can come later |

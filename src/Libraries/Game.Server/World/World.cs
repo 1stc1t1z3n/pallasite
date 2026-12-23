@@ -252,6 +252,7 @@ public partial class World : IWorld
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
+        (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
     }
 
     private DungeonManager? _dungeonManager;
@@ -267,6 +268,8 @@ public partial class World : IWorld
             return _dungeonManager = _serviceProvider.GetService<DungeonManager>();
         }
     }
+
+    private Matches.MatchManager? _matches;
 
     private PartyFinding.PartyFinder? _finder;
 

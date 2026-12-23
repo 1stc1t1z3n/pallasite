@@ -27,6 +27,12 @@ public static partial class Texts
 
         public static readonly Text More = new("teleporter.more", "Mais...", "More...");
 
+        public static readonly Text PriceChanged = new("teleporter.price-changed",
+            "O preço mudou com o teu nível e não te cobrei nada. Escolhe outra vez.",
+            "The price changed with your level and you were charged nothing. Choose again.");
+
+        public static readonly Text NotNow = new("teleporter.not-now", "Esse destino não está disponível agora.", "That destination is not available now.");
+
         public static readonly Text Close = new("teleporter.close", "Fica para outra vez", "Not now");
 
         public static readonly Text TooFar = new("teleporter.too-far", "Estás longe de mais de quem te leva.", "You are too far from the one who takes you.");
