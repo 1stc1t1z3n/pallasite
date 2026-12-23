@@ -30,7 +30,7 @@ public static partial class Texts
             "You cannot travel during a duel.");
 
         public static readonly Text InAWar = new("travel.in-a-war",
-            "Não podes viajar com inimigos da guerra de guildas à vista.",
+            "Não podes viajar com inimigos da guerra de Guilds à vista.",
             "You cannot travel with enemies of the guild war in sight.");
 
         public static readonly Text InAFight = new("travel.in-a-fight",

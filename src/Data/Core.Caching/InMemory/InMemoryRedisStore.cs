@@ -236,6 +236,23 @@ public class InMemoryRedisStore : IRedisStore
         }
     }
 
+    public ValueTask<long> RenewOrRestoreAsync(string key, object value, TimeSpan expiry)
+    {
+        var expected = JsonSerializer.SerializeToUtf8Bytes(value);
+        lock (_lock)
+        {
+            if (!TryGetLive(key, out var entry))
+            {
+                _dict[key] = (expected, DateTime.UtcNow + expiry);
+                return ValueTask.FromResult(2L);
+            }
+
+            if (entry.Value is not byte[] json || !json.AsSpan().SequenceEqual(expected)) return ValueTask.FromResult(0L);
+            _dict[key] = (entry.Value, DateTime.UtcNow + expiry);
+            return ValueTask.FromResult(1L);
+        }
+    }
+
     public ValueTask<long> DelIfEqualsAsync(string key, object value)
     {
         var expected = JsonSerializer.SerializeToUtf8Bytes(value);
