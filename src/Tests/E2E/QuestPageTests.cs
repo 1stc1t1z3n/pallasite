@@ -257,9 +257,9 @@ public sealed class QuestPageTests
         var (bot, _) = await server.EnterGameAsync("seta4", "Seta4", ct);
         await using var _ = bot;
         var player = (PlayerEntity)server.Player("Seta4");
-        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
-        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        var quest = player.QuestOf(Newcomer.Id);
         await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
         var first = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
 
