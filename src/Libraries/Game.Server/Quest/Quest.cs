@@ -238,9 +238,6 @@ public abstract class Quest : IQuest
             kind == MarkKind.Count ? (uint)(owner.Steps?.ToList().FindIndex(s => s.Key == arg + ".step") + 1 ?? 0) : inner?.IdOf(kind, arg) ?? 0;
     }
 
-    /// <summary>The quest's title in the player's language, or null when its files have none</summary>
-    internal string? TitleFor() => Files?.Find(State.QuestId, "title") is null ? null : Say("title");
-
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
