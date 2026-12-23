@@ -1133,7 +1133,7 @@ public class QuestOptions
     /// A quest text that breaks the limits of the writing guide (a line over 50 characters, a key in one language only...) stops the start.
     /// Off, as in production, it is logged and used; on in the development executable
     /// </summary>
-    public bool StrictTexts { get; set; }
+    public bool RefuseBadTexts { get; set; }
 
     /// <summary>
     /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers

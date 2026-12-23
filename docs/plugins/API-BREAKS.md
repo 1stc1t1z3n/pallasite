@@ -21,6 +21,12 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The option `Game:Quests:StrictTexts` is now `Game:Quests:RefuseBadTexts`
+
+The option that stops the start of the server for a quest text that breaks the limits of the writing guide has a name that says what it does. `QuestOptions.StrictTexts`
+is `QuestOptions.RefuseBadTexts`, and the key in `appsettings.json` changes with it; the old key is no longer read (a settings file that still has it starts with the
+check off). Nothing else changes.
+
 ## A quest names the button of its NPC event in the player's language
 
 `Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
