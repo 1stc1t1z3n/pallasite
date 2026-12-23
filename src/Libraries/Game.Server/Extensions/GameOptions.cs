@@ -84,6 +84,9 @@ public class GameOptions
     /// <summary>The horse (docs/design/horse.md)</summary>
     public HorseOptions Horse { get; set; } = new();
 
+    /// <summary>The polymorph balls (docs/design/polymorph.md)</summary>
+    public PolymorphOptions Polymorph { get; set; } = new();
+
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
     /// queue (ADR-003). A crash loses at most this much of the player row; gold changes are saved at once.
@@ -112,6 +115,39 @@ public class GameOptions
 /// How fast the monsters of a map come back (docs/design/dynamic-respawn.md). With one channel for everybody, a place with many hunters
 /// would run dry: when few of the map's monsters stand, the ones that die come back sooner.
 /// </summary>
+public class PolymorphOptions
+{
+    /// <summary>False: the balls do nothing yet, as before, and are not used up</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>How many levels above his own the monster of a ball may be at level 1; falling in a straight line to 0 at <see cref="NoMarginFromLevel"/></summary>
+    public int MarginAtLevel1 { get; set; } = 20;
+
+    /// <summary>From this level on the monster may not be above his own level</summary>
+    public int NoMarginFromLevel { get; set; } = 70;
+
+    /// <summary>The seconds of a form with no skill</summary>
+    public int BaseSeconds { get; set; } = 180;
+
+    /// <summary>More seconds for every level of the Polymorph skill (0 to 40)</summary>
+    public int SecondsPerSkillLevel { get; set; } = 15;
+
+    /// <summary>The percent the form adds to his own attack with no skill</summary>
+    public int BaseAttackPercent { get; set; } = 10;
+
+    /// <summary>More percent for every level of the skill</summary>
+    public int AttackPercentPerSkillLevel { get; set; } = 1;
+
+    internal bool IsValid => MarginAtLevel1 >= 0 && NoMarginFromLevel > 1 && BaseSeconds > 0 && SecondsPerSkillLevel >= 0 && BaseAttackPercent >= 0 &&
+                             AttackPercentPerSkillLevel >= 0;
+
+    internal const string Error = "Game:Polymorph: MarginAtLevel1, SecondsPerSkillLevel and the attack percents cannot be negative, BaseSeconds is above 0 and NoMarginFromLevel above 1";
+
+    /// <summary>The highest monster level a player of <paramref name="level"/> may become: his own plus a margin that falls to 0</summary>
+    internal int MaxMonsterLevel(int level) =>
+        level + (level >= NoMarginFromLevel ? 0 : MarginAtLevel1 * (NoMarginFromLevel - level) / (NoMarginFromLevel - 1));
+}
+
 public class RespawnOptions
 {
     /// <summary>On or off for the maps that <see cref="DynamicMaps"/> does not name. Off by default: the times are those of the files</summary>

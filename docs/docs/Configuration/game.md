@@ -230,6 +230,18 @@ A realm opens its maps one by one: the client may not have them all yet, or an e
 |---|---|---|---|---|---|
 |`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff enters. **Staff is any player with a permission group, whichever it is**: do not give a group to ordinary players (a group for a title or a colour, say) or they walk into closed maps. The lowest level that keeps the others out (`Game:Portals:MinLevel` of 255, say) does not hold the staff. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. Every way in is refused (portal, NPC, quest, `Teleport` of a plugin), except the server's own: a copy of a map is entered, the exit of a copy that is on a closed map goes to the start of the kingdom, and the staff's `/tphere` brings a player to where the staff is. A name that no map has stops the start. Read at start: opening a map is a restart|
 
+### Polymorph
+
+|Key|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`Enabled`|`bool`|`true`|`false`|`Game:Polymorph:Enabled=true`|false: the balls do nothing and are not used up|
+|`MarginAtLevel1`|`int`|`20`|`false`|`Game:Polymorph:MarginAtLevel1=20`|levels above his own that the monster of a ball may be at level 1; falls in a straight line to 0 at `NoMarginFromLevel`|
+|`NoMarginFromLevel`|`int`|`70`|`false`|`Game:Polymorph:NoMarginFromLevel=70`|from this level on the monster may not be above his own level|
+|`BaseSeconds`|`int`|`180`|`false`|`Game:Polymorph:BaseSeconds=180`|seconds of a form with no skill|
+|`SecondsPerSkillLevel`|`int`|`15`|`false`|`Game:Polymorph:SecondsPerSkillLevel=15`|more seconds for each level of the Polymorph skill (0 to 40)|
+|`BaseAttackPercent`|`int`|`10`|`false`|`Game:Polymorph:BaseAttackPercent=10`|percent the form adds to his own attack with no skill|
+|`AttackPercentPerSkillLevel`|`int`|`1`|`false`|`Game:Polymorph:AttackPercentPerSkillLevel=1`|more percent for each level of the skill|
+
 ### Horse
 
 The state of the horse (docs/design/horse.md). The numbers are those of `docs/design/horse-numbers.md`, section 1. Health and stamina are saved with the character and worked out from a time when read.

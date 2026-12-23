@@ -70,6 +70,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace LetterClickPace { get; } = new();
     internal Shops.ShopPace LetterInfoPace { get; } = new();
 
+    /// <summary>The key that feeds the horse: asked at most so often, so nobody floods the tick with item writes</summary>
+    internal Shops.ShopPace FeedPace { get; } = new();
     internal TimeProvider Time => _time;
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
@@ -441,6 +443,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _polymorph = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Polymorph ?? new PolymorphOptions();
         _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
         _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
         SashWindow = new SashWindow(itemManager, _sashCap);
@@ -837,6 +840,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Text? GetOnHorse(bool anywhere = false)
     {
         _simulation?.AssertTick();
+        if (IsPolymorphed) return Texts.Polymorph.NotNow; // before every other word: the form is why
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
@@ -877,6 +881,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private Text? WhyNotMount(bool hired, bool toggle)
     {
         if (MountVnum != 0 || Dead) return Texts.Horse.CannotMount;
+        if (IsPolymorphed) return Texts.Polymorph.NotNow;
         // inside a copy, not for the place he keeps for a return while he is in a village
         if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
         if (PvpHitSecondsAgo < _horse.MountAfterPvpHitSeconds) return Texts.Horse.AfterPvp;
@@ -1000,6 +1005,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
     private TimeSpan _throwAt = TimeSpan.MaxValue;
 
+    /// <summary>When the called horse starves, on the player's clock: one event, not a count on the tick</summary>
+    private TimeSpan _horseDiesAt = TimeSpan.MaxValue;
+
     private readonly Quest.QuestTimers? _questTimers;
     private readonly Quest.DailyReset? _dailyReset;
 
@@ -1048,7 +1056,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
-    private double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+    internal double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
 
     internal double FootSpeedPerMs => FootSpeed;
 
@@ -1063,6 +1071,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _simulation?.AssertTick();
         argument = 0;
+        if (IsPolymorphed) return Texts.Polymorph.NotNow;
         if (Player.HorseLevel == 0) return Texts.Horse.None;
         if (Dead || Map is null || MountVnum != 0) return Texts.Horse.CannotMount;
         if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
@@ -1086,6 +1095,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
         };
         CalledHorse = horse;
+        HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
+        _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
+        SavePlayerSnapshot(); // queued: the clock is on the row from now, as it is when he mounts
         _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
         horse.Asked = Map;
         Map.SpawnEntity(horse);
@@ -1098,6 +1110,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (CalledHorse is not { } horse) return;
         CalledHorse = null;
+        _horseDiesAt = TimeSpan.MaxValue;
+        if (MountVnum == 0) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse, riding: false); // home: the bars as they are, no time counts there
         (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
@@ -1810,6 +1824,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
         var animationSpeed = GetRunSpeedPerMs(movement) ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, movement);
         var speed = animationSpeed * factor;
+        if (HitClock < _formStepUntil) speed = Math.Max(speed, _formStepSpeed); // the step under way when the form began or ended is at the old speed
         // the step under way after getting off refills at the speed of the saddle but never above what a walker may have
         double? burstSpeed = MountVnum == 0 && factor > 1.0 ? FootSpeed : null;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
@@ -1817,6 +1832,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         switch (verdict)
         {
             case MovementVerdict.Accepted:
+                CheckQuestAreas(x, y);
                 return true;
             case MovementVerdict.Ignored:
                 if (_logger.IsEnabled(LogLevel.Debug))
@@ -2343,14 +2359,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private void CalculateMovement()
     {
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
-        _movementSpeedPoint = PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
+        // in a form the speed is the monster's, not his gear's
+        _movementSpeedPoint = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
         MovementSpeed = LimitPoint(_movementSpeedPoint, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
 
     private void CalculateAttackSpeed()
     {
-        _attackSpeedPoint = PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
+        _attackSpeedPoint = Form is { AttackSpeed: > 0 } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
         AttackSpeed = LimitPoint(_attackSpeedPoint, PLAYER_ATTACK_SPEED_LIMIT);
     }
 
@@ -2801,6 +2818,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
             if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            else if (HitClock >= _horseDiesAt)
+            {
+                var starved = HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0;
+                DismissHorse();
+                if (starved) this.SendText(Texts.Horse.Died);
+            }
             else called.Follow(HitClock, ctx.Timestamp);
         }
 
@@ -3088,6 +3111,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override int GetMinDamage()
     {
+        if (Form is { } form) return (int)form.DamageRange.ElementAtOrDefault(0); // the weapon does not count in a form
         var weapon = Inventory.EquipmentWindow.Weapon;
         if (weapon is null) return 0;
         var item = _itemManager.GetItem(weapon.ItemId);
@@ -3097,6 +3121,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override int GetMaxDamage()
     {
+        if (Form is { } form) return (int)form.DamageRange.ElementAtOrDefault(1);
         var weapon = Inventory.EquipmentWindow.Weapon;
         if (weapon is null) return 0;
         var item = _itemManager.GetItem(weapon.ItemId);
@@ -3106,6 +3131,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override int GetBonusDamage()
     {
+        if (Form is not null) return 0;
         var weapon = Inventory.EquipmentWindow.Weapon;
         if (weapon is null) return 0;
         var item = _itemManager.GetItem(weapon.ItemId);
@@ -3424,6 +3450,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 return 1;
             case EPoint.HORSE_SKILL:
                 return 0;
+            case EPoint.ATTACK_BONUS: // his own attack, with the form's percent on top
+                return (uint)FormAttackPercent;
             default:
                 if (_pointToApply.TryGetValue(point, out var applyType))
                 {
@@ -3671,7 +3699,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // (the exit of a copy, first) and the life of a restart
     private void SyncRow()
     {
-        if (MountVnum != 0) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse);
+        if (MountVnum != 0 || CalledHorse is not null) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse, riding: MountVnum != 0); // outside, ridden or beside him: a crash gives no life back
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
         (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead
@@ -3768,6 +3796,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
             if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again
+            if (questId is null) quest.ForgetArrows(); // the whole list is sent at login and after a warp
             if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
         }
     }
@@ -4405,7 +4434,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 {
                     // Equipment
                     // Make sure item fits in equipment window
-                    if (IsEquippable(item) && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position))
+                    if (IsEquippable(item) && !IsPolymorphed && Inventory.EquipmentWindow.IsSuitable(_itemManager, item, position))
                     {
                         return Inventory.EquipmentWindow.GetItem(position) is null;
                     }
@@ -4480,6 +4509,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// The worn weapon can't come off while a weapon costume is worn; everything else can
     /// </summary>
     internal bool CanUnequip(ItemInstance item) =>
+        !(IsPolymorphed && item.Window == WindowType.INVENTORY && item.Position >= Inventory.Size) && // the equipment stays on in a form
         (Inventory.EquipmentWindow.CostumeWeapon is null || item != Inventory.EquipmentWindow.Weapon ||
          !LooksLikeTheWeapon(_itemManager.GetItem(item.ItemId))) && !IsHeld(item);
 
@@ -4825,6 +4855,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _activeAffects.Add(affect);
         _affectBonus[(byte)applyOn] += value;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
+        if (type == PolymorphAffect) FormChanged();
 
         Connection.Send(new AffectAdd
         {
@@ -4944,6 +4975,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 continue;
             }
 
+            // a form of a monster that is gone from the table ends here, as if its time were up (right or not at all)
+            if (a.Type == PolymorphAffect && Services.GetService<IMonsterManager>()?.GetMonster((uint)a.Value) is null) continue;
             AddAffect(a.Type, (EApplyType)a.ApplyOn, a.Value, a.Flag, a.Duration, a.SpCost, evenIfZero: true);
         }
 
@@ -5156,6 +5189,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
         Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
+        if (affect.Type == PolymorphAffect) FormChanged();
 
         var pointsSent = AffectChanged(affect.ApplyOn);
         if (!affect.IsPassive) SaveAffects(); // ended, used up or removed: not back at the next login

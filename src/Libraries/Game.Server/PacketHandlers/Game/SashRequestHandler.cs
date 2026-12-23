@@ -17,6 +17,12 @@ public class SashRequestHandler : IGamePacketHandler<SashRequest>
         }
 
         var packet = ctx.Packet;
+        if (player.IsPolymorphed && packet.Action != SashAction.Close)
+        {
+            player.SendText(Texts.Polymorph.NotNow);
+            return;
+        }
+
         switch (packet.Action)
         {
             case SashAction.Close:
