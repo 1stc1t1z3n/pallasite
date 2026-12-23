@@ -17,7 +17,6 @@ public class ScriptButtonHandler(ILogger<ScriptButtonHandler> logger) : IGamePac
 
     public Task ExecuteAsync(GamePacketContext<ScriptButton> ctx, CancellationToken token = default)
     {
-        ArgumentNullException.ThrowIfNull(ctx);
         if (ctx.Connection.Player is not PlayerEntity player || player.Dead) return Task.CompletedTask;
         var index = ctx.Packet.Index;
         if ((index & InfoBit) != 0)
