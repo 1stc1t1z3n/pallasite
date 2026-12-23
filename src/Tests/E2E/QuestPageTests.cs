@@ -250,4 +250,24 @@ public sealed class QuestPageTests
 
         (await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(person.Vid);
     }
+
+    [Fact]
+    public async Task AfterAWarp_TheArrowIsSentAgainOnceThePlayerIsOnTheNewMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("seta4", "Seta4", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Seta4");
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, NewcomerQuest.Guard);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
+        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
+        var first = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
+
+        // a warp or a login: the client forgot every target, the server forgets what it sent (the same call), and the tick sends the arrow again
+        await server.OnTheTickAsync(quest.ForgetArrows);
+        (await bot.WaitForAsync<TargetCreate>(t => t.Id == first.Id && t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(guard.Vid);
+    }
 }

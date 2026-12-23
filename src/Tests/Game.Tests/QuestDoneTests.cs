@@ -48,7 +48,7 @@ public class QuestDoneTests
     }
 
     [Fact]
-    public void ADoneThatCarriesText_OrTheEnterButton_KeepsTheNormalWindow()
+    public void ADoneThatCarriesText_KeepsTheNormalWindow_AndOneWithTheEnterButtonAloneOpensNone()
     {
         var (quest, sent) = Make();
 
@@ -56,7 +56,7 @@ public class QuestDoneTests
         quest.WithEnter();
 
         sent.Select(p => (p.Skin, p.Source)).Should().Equal(
-            ((byte)QuestSkin.NORMAL, "hello[ENTER][DONE]"), ((byte)QuestSkin.NORMAL, "[ENTER][DONE]"));
+            ((byte)QuestSkin.NORMAL, "hello[ENTER][DONE]"), ((byte)QuestSkin.NO_WINDOW, "[ENTER][DONE]"));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class QuestDoneTests
         var (quest, sent) = Make();
 
         quest.Silent();
-        quest.WithEnter();
+        quest.SilentAfterText("hello");
 
         sent.Select(p => p.Skin).Should().Equal((byte)QuestSkin.NO_WINDOW, (byte)QuestSkin.NORMAL);
     }

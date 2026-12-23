@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.World;
@@ -26,6 +27,18 @@ internal sealed class HorseStableQuest(QuestState state, IPlayerEntity player) :
         RegisterNpcClickEvent(Say(Texts.Horse.StableName), p.HorseOptions.StableBoyVnum, TalkAsync);
         // the event is a hint, not a count: only his own kill of the monster of the test, while it runs
         RegisterEvent(QuestEventKind.Kill, _ => KillAsync(), e => e is { Own: true, Called: false } && State.Name == "testing" && e.Id == p.HorseOptions.FirstTestMonster);
+    }
+
+    /// <summary>The test's line in the quest page: the monster to kill, by name, and how many are done of how many</summary>
+    protected override IReadOnlyList<QuestStep>? Steps
+    {
+        get
+        {
+            if (State.Name != "testing" || Player is not PlayerEntity p) return null;
+            var total = Math.Max(1, p.HorseOptions.FirstTestKills);
+            var name = p.Services.GetService<IMonsterManager>()?.GetMonster(p.HorseOptions.FirstTestMonster)?.TranslatedName;
+            return [new(QuestStepKind.Monster, "kills.step", Math.Min(State.GetFlag("kills"), total), total, string.IsNullOrEmpty(name) ? "?" : name)];
+        }
     }
 
     private int Now => (int)(((PlayerEntity)Player).UtcNow - Epoch).TotalSeconds;

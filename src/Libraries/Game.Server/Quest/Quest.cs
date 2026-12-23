@@ -207,6 +207,9 @@ public abstract class Quest : IQuest
         return Files?.Say(State.QuestId, key, Player.Language, args) ?? $"<{State.QuestId}.{key}>";
     }
 
+    /// <summary>The quest's title in the player's language, or null when its files have none</summary>
+    internal string? TitleFor() => Files?.Find(State.QuestId, "title") is null ? null : Say("title");
+
     /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
     protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
@@ -302,7 +305,7 @@ public abstract class Quest : IQuest
         for (var i = 0; i < shown.Length; i++)
         {
             var total = (ushort)Math.Clamp(steps[i].Total, 1, ushort.MaxValue);
-            var text = Say(steps[i].Key);
+            var text = steps[i].Arg is null ? Say(steps[i].Key) : Say(steps[i].Key, steps[i].Arg);
             entries[i] = new QuestStepEntry((byte)steps[i].Kind, (ushort)Math.Clamp(steps[i].Done, 0, total), total, text.Length > QuestTexts.StepMax ? text[..QuestTexts.StepMax] : text);
         }
 
@@ -412,7 +415,7 @@ public abstract class Quest : IQuest
     {
         // a page that only ends the dialogue (a silent Done) has nothing to show: the client would open an empty window with an
         // OK that hides the interface, so it goes with the skin for no window (the original's rule: 0 closes without a window)
-        var skin = _questScript == EndOfDialogue ? QuestSkin.NO_WINDOW : _currentSkin;
+        var skin = _questScript.Replace("[ENTER]", "", StringComparison.Ordinal) == EndOfDialogue ? QuestSkin.NO_WINDOW : _currentSkin; // [ENTER][DONE] shows nothing either
         Player.Connection.Send(new QuestScript { Skin = (byte)skin, Source = _questScript });
 
         _currentSkin = QuestSkin.NORMAL;

@@ -78,7 +78,7 @@ public static class GameEventManager
                 return;
             }
 
-            var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.LabelFor(player)));
+            var selected = await internalQuest.SelectQuestAsync(LabelsOf(events, player));
             if (events[selected].Callback.Target is not Quest.Quest)
             {
                 internalQuest.EndQuest();
@@ -95,6 +95,22 @@ public static class GameEventManager
         }
 
         await events[0].Callback(player, entityVid);
+    }
+
+    /// <summary>
+    /// The buttons of the list: each event's label, and where two buttons would read the same (two quests of one person, each named after him) the title of its
+    /// quest, so that the player can tell them apart
+    /// </summary>
+    private static string[] LabelsOf(List<NpcClickEvent> events, IPlayerEntity player)
+    {
+        var labels = events.Select(e => e.LabelFor(player)).ToArray();
+        for (var i = 0; i < labels.Length; i++)
+        {
+            if (labels.Count(l => l == labels[i]) < 2 || events[i].Callback.Target is not Quest.Quest quest) continue;
+            if (quest.TitleFor() is { } title) labels[i] = title;
+        }
+
+        return labels;
     }
 
     /// <summary>

@@ -2,7 +2,7 @@
   "shop.option": { "pt": "Recado do Guarda", "en": "The Guard's errand" },
   "shop.1": { "pt": "Vens da parte do Guarda? Ele manda-me toda", "en": "Sent by the Guard? He sends me everyone" },
   "shop.2": { "pt": "a gente que ainda cheira a estrada.", "en": "who still smells of the road." },
-  "shop.3": { "pt": "Compra-me pelo menos uma Poção Vermelha.", "en": "Buy at least one Red Potion from me." },
+  "shop.3": { "pt": "Compra-me pelo menos 1 Poção Vermelha.", "en": "Buy at least 1 Red Potion from me." },
   "shop.4": { "pt": "Abre a loja, clica na poção e confirma.", "en": "Open the shop, click the potion and confirm." },
   "shop.5": { "pt": "O teu Yang está no fundo do inventário.", "en": "Your Yang is at the bottom of the bag." },
   "shop.bought": { "pt": "Agora fala com o Vendedor de Armaduras.", "en": "Now talk to the Armor Seller." },
