@@ -67,6 +67,11 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
 
     public int Count => _matches.Count;
 
+    /// <summary>The match of a character, and the most rounds it has</summary>
+    internal Match? Of(uint characterId) => registry.Of(characterId);
+
+    internal int MaxRounds => _s.MaxRounds;
+
     /// <summary>The clock of the last <see cref="Update"/> (or start)</summary>
     internal TimeSpan Now { get; private set; }
 

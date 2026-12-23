@@ -6,6 +6,7 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
+using Pallasite.API.Packets;
 using Pallasite.Game;
 
 namespace Pallasite.Features.Arena;
@@ -15,7 +16,7 @@ namespace Pallasite.Features.Arena;
 /// server once a second. Hears that a player left the game and that a match ended. Nothing starts a match until the copy of the core exists
 /// (<see cref="IArenaMatches.TryStart"/> says so): the queue keeps everybody and tries again.
 /// </summary>
-internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
+internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IOn<PlayerAskedNotices>
 {
     private const int StartPoints = ArenaRating.Start;
     private readonly IWorld _world;
@@ -48,6 +49,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
         {
             Queue.Tick();
             Watch();
+            TellStates();
         });
         logger.LogInformation("The arena queue is on: level {Level} and above", _options.MinLevel);
     }
@@ -137,8 +139,93 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>
         else Tell(id, refusal.Text, refusal.Arg);
     }
 
+    // ---- the notices (kind 3 of the frame): the state of each player who is in the queue, a call or a match, told when it changes
+
+    /// <summary>What a client is told of the arena. The seconds are not part of what changed: the client counts them on</summary>
+    private readonly record struct ArenaState(byte State, byte Mode, ushort Seconds, byte Race1, ushort Level1, byte Race2, ushort Level2,
+        byte Round, byte Own, byte Other, byte Rounds)
+    {
+        public bool Same(in ArenaState o) => (State, Mode, Race1, Level1, Race2, Level2, Round, Own, Other, Rounds) ==
+                                              (o.State, o.Mode, o.Race1, o.Level1, o.Race2, o.Level2, o.Round, o.Own, o.Other, o.Rounds);
+    }
+
+    private readonly Dictionary<uint, ArenaState> _told = [];
+    private readonly Dictionary<uint, ArenaState> _states = [];
+    private readonly List<ArenaQueue.ArenaSlot> _slots = [];
+    private readonly List<uint> _gone = [];
+
+    private (byte Race, ushort Level) Opponent(uint[] ids, int index)
+    {
+        if (index >= ids.Length || _world.GetPlayerByPid(ids[index]) is not { } p) return (0, 0);
+        return ((byte)p.Player.PlayerClass, p.Player.Level);
+    }
+
+    /// <summary>Every second: who is in the queue, a call or a match now, and the states that differ from the last told (in memory, nothing read)</summary>
+    private void TellStates()
+    {
+        _states.Clear();
+        _slots.Clear();
+        Queue.Slots(_slots);
+        foreach (var slot in _slots)
+        {
+            _states[slot.Id] = slot.Called
+                ? new ArenaState(2, (byte)slot.Size, (ushort)slot.Left, Opponent(slot.Opponents, 0).Race, Opponent(slot.Opponents, 0).Level,
+                    Opponent(slot.Opponents, 1).Race, Opponent(slot.Opponents, 1).Level, 0, 0, 0, 0)
+                : new ArenaState(1, (byte)slot.Size, (ushort)Math.Min(slot.Waited, ushort.MaxValue), 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        foreach (var (info, _) in _matchInfo.Values)
+        {
+            foreach (var id in info.A.Ids.Concat(info.B.Ids))
+            {
+                if (_matches.ViewOf(id) is not { } view) continue;
+                _states[id] = view.Over
+                    ? new ArenaState(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // the match is over, its result not yet heard: not "out" in between
+                    : new ArenaState(3, (byte)info.Size, 0, 0, 0, 0, 0, (byte)view.Round, (byte)view.OwnWins, (byte)view.OtherWins, (byte)view.Rounds);
+            }
+        }
+
+        foreach (var id in _resultKnown)
+        {
+            if (!_states.ContainsKey(id)) _states[id] = new ArenaState(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        foreach (var (id, state) in _states)
+        {
+            if (_told.TryGetValue(id, out var before) && before.Same(state)) continue;
+            _told[id] = state;
+            Send(id, state);
+        }
+
+        _gone.Clear();
+        foreach (var id in _told.Keys)
+        {
+            if (!_states.ContainsKey(id)) _gone.Add(id);
+        }
+
+        foreach (var id in _gone)
+        {
+            _told.Remove(id);
+            Send(id, default);
+        }
+    }
+
+    private void Send(uint id, in ArenaState s)
+    {
+        if (_world.GetPlayerByPid(id) is not { } player) return;
+        player.SendNotice(Notice.Arena(s.State, s.Mode, s.Seconds, (s.Race1, s.Level1), (s.Race2, s.Level2), s.Round, s.Own, s.Other, s.Rounds));
+    }
+
+    /// <summary>A client that asks for notices is told where it stands (what was last told, or out)</summary>
+    public void On(in PlayerAskedNotices e)
+    {
+        var id = e.Player.Player.Id;
+        Send(id, _told.GetValueOrDefault(id));
+    }
+
     public void On(in PlayerLeft e)
     {
+        _told.Remove(e.PlayerId);
         _resultKnown.Remove(e.PlayerId);
         _me.Remove(e.PlayerId);
         Queue.Gone(e.PlayerId);
