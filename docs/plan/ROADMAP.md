@@ -90,7 +90,7 @@ ADR-001 steps 1–5. **Exit targets:**
 ### Phase 2 — Parity with classic Metin2 (8 to 12 weeks)
 What is missing compared to the classic game, by priority (the `game-designer` specifies, the `gameplay-engineer` implements):
 1. Trades between players and private shops (transactional, with audit): **done** (PR 10 and the trades)
-2. Item upgrading (+0 to +9, blacksmith, scrolls): **done**; changing/adding bonuses: to do
+2. Item upgrading (+0 to +9, blacksmith, scrolls, changing and adding bonuses): **done**; the other use items are CG-02
 3. Storage and friends list (messenger): **done** (PR 7, PR 3)
 4. Quest engine compatible with the client (main quests, biologist, daily quests)
 5. Dungeons/instances: Demon Tower, Exile Caves, Dragon Island (Beran-Setaou)
