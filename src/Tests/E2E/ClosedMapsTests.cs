@@ -221,6 +221,61 @@ public sealed class ClosedMapsTests
     }
 
     [Fact]
+    public async Task EveryOtherWayIn_IsRefused_TheStaffSummonsAndACopyOfAClosedMapAreNotAsync()
+    {
+        const string Base = "metin2_map_base";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { MoreMaps = [$"{Base} 0 0 4 4"], GameSettings = o => o.Maps.Closed = [Base] };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("closedw1", "ClosedW1", ct);
+        await using var _a = bot;
+        var player = (PlayerEntity)server.Player("ClosedW1");
+
+        // a quest, a feature, /goto of a player: IPlayerEntity.Teleport
+        await server.OnTheTickAsync(() => player.Teleport(50_000, 60_000));
+        await TextAsync(bot, Texts.Travel.MapClosed.Format(Language.Pt), ct);
+        player.WarpTo.Should().BeNull();
+
+        // the copy of a closed map is entered as the server does
+        await server.OnTheTickAsync(() =>
+        {
+            var world = (Pallasite.Game.World.World)server.World;
+            var copy = world.MakeCopy(Base, owner: -1)!;
+            world.Enter(player.Player.Id, copy, (50_000, 60_000), (TestServer.StartX, TestServer.StartY)).Should().NotBeNull();
+            player.EnterCopy(50_000, 60_000);
+        });
+        player.WarpTo.Should().Be((50_000, 60_000));
+    }
+
+    [Fact]
+    public async Task AStaffSummons_BringsAPlayerToAClosedMap_AndAnExitOnOneGoesToTheStartAsync()
+    {
+        const string Base = "metin2_map_base";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { MoreMaps = [$"{Base} 0 0 4 4"], GameSettings = o => o.Maps.Closed = [Base] };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("closedw2", "ClosedW2", ct);
+        await using var _a = bot;
+        var (bot2, _) = await server.EnterGameAsync("closedw3", "ClosedW3", ct);
+        await using var _b = bot2;
+        var player = (PlayerEntity)server.Player("ClosedW2");
+        var other = (PlayerEntity)server.Player("ClosedW3");
+
+        await server.OnTheTickAsync(() => player.Summon(50_000, 60_000));
+        player.WarpTo.Should().Be((50_000, 60_000));
+
+        // the exit of a copy that is on a map that is not open: not the exit, the start of the kingdom
+        await server.OnTheTickAsync(() =>
+        {
+            var world = (Pallasite.Game.World.World)server.World;
+            var copy = world.MakeCopy(TestServer.MapName, owner: -2)!;
+            world.Enter(other.Player.Id, copy, (TestServer.StartX + 100, TestServer.StartY), (50_000, 60_000)).Should().NotBeNull();
+            other.LeaveToExit();
+        });
+        other.WarpTo.Should().NotBeNull().And.NotBe((50_000, 60_000));
+    }
+
+    [Fact]
     public async Task AMapThatNoMapHas_StopsTheStartAsync()
     {
 #pragma warning disable CA2000 // disposed in the finally, where the host that stopped says its error again
