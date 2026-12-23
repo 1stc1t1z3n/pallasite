@@ -35,23 +35,33 @@ public sealed class DungeonCheckTests : IDisposable
     }
 
     [Fact]
-    public void AGoodFile_IsLoaded_AndAnErrorOfAnotherFile_SwitchesOffOnlyThatOne()
+    public void AFaultOfOneFile_LeavesItOut_AndTheOthersAreCheckedAll_SoTheReportHasEveryFault()
     {
         var report = new ContentReport();
-        var off = new HashSet<string>();
-        var good = DungeonCheck.Run([F("a.json", Dungeon("a", 9001)), F("b.json", "{ not json"), F("c.json", Dungeon("c", 9003))], new DungeonLimits(), report, off);
+        var good = DungeonCheck.Run([F("a.json", Dungeon("a", 9001)), F("b.json", "{ not json"), F("c.json", Dungeon("c", 9003))], new DungeonLimits(), report);
         good.Select(g => g.File.Id).Should().Equal("a", "c");
         report.Faults.Should().ContainSingle(f => f.File == "b.json" && f.Code == ContentCodes.InvalidJson);
     }
 
     [Fact]
-    public void EnabledFalse_LeavesTheDungeonOut_InSilence_AndItsMapClosed()
+    public void EnabledFalse_IsKept_InSilence_AndCheckedInFull()
     {
         var report = new ContentReport();
-        var off = new HashSet<string>();
-        DungeonCheck.Run([F("a.json", Dungeon(extra: "\"enabled\": false,"))], new DungeonLimits(), report, off).Should().BeEmpty();
+        DungeonCheck.Run([F("a.json", Dungeon(extra: "\"enabled\": false,"))], new DungeonLimits(), report).Should().ContainSingle(g => !g.File.Enabled);
         report.Faults.Should().BeEmpty();
-        off.Should().Contain("test_map");
+
+        var broken = new ContentReport();
+        DungeonCheck.Run([F("a.json", Dungeon(extra: "\"enabled\": false, \"deaths\": 99,"))], new DungeonLimits(), broken).Should().BeEmpty("a file that is off is right as well");
+        broken.Faults.Should().ContainSingle(f => f.Pointer == "/deaths");
+    }
+
+    [Fact]
+    public void TheSealsOfTheHorses_AreNeverGiven_WhateverTheOptionHolds()
+    {
+        var json = Dungeon(extra: "\"prize\": { \"perDay\": 1, \"items\": [ { \"item\": 50052 } ] }, \"phases\": [ { \"at\": { \"x\": 1, \"y\": 1 }, \"spawn\": [ { \"monster\": 42, \"x\": 1, \"y\": 1 } ], \"until\": { \"killed\": \"all\" } } ],");
+        var report = new ContentReport();
+        DungeonCheck.Run([F("a.json", json)], new DungeonLimits(), report);
+        report.Faults.Should().Contain(f => f.Code == ContentCodes.OverLimit && f.Pointer.EndsWith("/item", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -11,8 +11,8 @@ internal static class DungeonCheck
 {
     public const int MaxBytes = 128 * 1024;
 
-    /// <summary>The files that are good and on, by name; <paramref name="off"/> gets the base map of each one that is left out, so nobody walks in by the front door</summary>
-    public static List<(string Name, DungeonFile File)> Run(IEnumerable<(string Name, byte[] Bytes)> files, DungeonLimits limits, ContentReport report, ISet<string>? off = null)
+    /// <summary>The files that are right, by name, those with <c>enabled: false</c> too (they are checked in full; the manager keeps them off)</summary>
+    public static List<(string Name, DungeonFile File)> Run(IEnumerable<(string Name, byte[] Bytes)> files, DungeonLimits limits, ContentReport report)
     {
         var good = new List<(string Name, DungeonFile File)>();
         foreach (var (name, bytes) in files)
@@ -20,29 +20,17 @@ internal static class DungeonCheck
             var text = ContentFiles.Decode(name, bytes, report);
             if (text is null) continue;
             var file = DungeonFile.Read(name, text, limits, report);
-            if (file is null)
-            {
-                if (MapOf(text) is { } broken) off?.Add(broken);
-                continue;
-            }
-
-            if (!file.Enabled)
-            {
-                off?.Add(file.Map);
-                continue;
-            }
+            if (file is null) continue;
 
             if (good.FirstOrDefault(g => g.File.Id == file.Id) is { File: not null } sameId)
             {
                 report.Error(name, "/id", ContentCodes.DuplicateId, $"the id {file.Id} is in {sameId.Name} already: this file is left out");
-                off?.Add(file.Map);
                 continue;
             }
 
             if (good.FirstOrDefault(g => g.File.Entry.Npc == file.Entry.Npc) is { File: not null } sameGuard)
             {
                 report.Error(name, "/entry/npc", ContentCodes.DuplicateId, $"the guard {file.Entry.Npc} is the guard of {sameGuard.File.Id} in {sameGuard.Name} already: this file is left out");
-                off?.Add(file.Map);
                 continue;
             }
 
@@ -52,25 +40,30 @@ internal static class DungeonCheck
         return good;
     }
 
-    // the map a file that is left out would have copied: it stays closed to walkers
-    private static string? MapOf(string text)
-    {
-        try
-        {
-            return System.Text.Json.Nodes.JsonNode.Parse(text, null, new System.Text.Json.JsonDocumentOptions { MaxDepth = ContentFiles.MaxDepth, CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true })?["map"]?.GetValue<string>();
-        }
-        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    /// <summary>The faults, one a line, the way <c>--check-dungeons</c> words them, for the exception that stops the start</summary>
+    public static string Describe(ContentReport report) =>
+        $"dungeons: {report.Faults.Count(f => f.Severity == ContentFault.Error)} fault(s) (run --check-dungeons <folder> to see them as JSON):\n  " +
+        string.Join("\n  ", report.Faults.Where(f => f.Severity == ContentFault.Error).Select(f => $"{f.File}{(f.Pointer.Length > 0 ? " " + f.Pointer : "")}: {f.Message}"));
 }
 
 /// <summary><c>Pallasite.Game --check-dungeons &lt;file|folder&gt;</c>: the faults as JSON, exit code 1 on an error, without starting the server</summary>
 public static class ContentCommands
 {
     /// <summary>Null when <paramref name="args"/> is not a check; else the exit code, with the JSON written to <paramref name="output"/></summary>
-    public static int? TryRun(string[] args, TextWriter? output = null) =>
-        ContentCommand.Run(args, "--check-dungeons", ".json", DungeonCheck.MaxBytes,
-            (files, report) => DungeonCheck.Run(files, new DungeonLimits(), report), output);
+    public static int? TryRun(string[] args, TextWriter? output = null)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        // the limits are the realm's: --settings <file> (default appsettings.json beside the program or in the folder it runs from), section Game:Dungeons:Limits
+        var limits = new DungeonLimits();
+        var at = Array.IndexOf(args, "--settings");
+        var settings = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        settings ??= new[] { "appsettings.json", Path.Combine(AppContext.BaseDirectory, "appsettings.json") }.FirstOrDefault(File.Exists);
+        if (settings is not null && File.Exists(settings))
+        {
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddJsonFile(Path.GetFullPath(settings), optional: false).Build()
+                .GetSection("Game:Dungeons:Limits").Bind(limits);
+        }
+
+        return ContentCommand.Run(args, "--check-dungeons", ".json", DungeonCheck.MaxBytes, (files, report) => DungeonCheck.Run(files, limits, report), output);
+    }
 }

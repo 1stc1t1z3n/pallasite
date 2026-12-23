@@ -21,8 +21,11 @@ public sealed class DungeonLimits
     /// <summary>Items in the prize</summary>
     public int MaxItemsPerPrize { get; set; } = 10;
 
-    /// <summary>Items a dungeon file can never give</summary>
+    /// <summary>Items a dungeon file can never give, on top of <see cref="NeverGiven"/> (what this option holds is added to it, never takes from it)</summary>
     public HashSet<uint> ItemsNeverGiven { get; set; } = [];
+
+    /// <summary>The built-in minimum: the seals of the horses are made by the stable boy's quest only</summary>
+    public static IReadOnlySet<uint> NeverGiven { get; } = new HashSet<uint> { 50051, 50052, 50053 };
 
     internal void Check(DungeonPrize prize, string file, ContentReport report)
     {
@@ -35,7 +38,7 @@ public sealed class DungeonLimits
         {
             var item = prize.ItemList[i];
             if (item.Count > MaxItemCount) Over($"/prize/items/{i}/count", "the count of an item", MaxItemCount, item.Count);
-            if (ItemsNeverGiven.Contains(item.Item)) report.Error(file, $"/prize/items/{i}/item", ContentCodes.OverLimit, $"the item {item.Item} is never given by a file (Game:Dungeons:Limits:ItemsNeverGiven)");
+            if (ItemsNeverGiven.Contains(item.Item) || NeverGiven.Contains(item.Item)) report.Error(file, $"/prize/items/{i}/item", ContentCodes.OverLimit, $"the item {item.Item} is never given by a file (Game:Dungeons:Limits:ItemsNeverGiven)");
         }
     }
 }

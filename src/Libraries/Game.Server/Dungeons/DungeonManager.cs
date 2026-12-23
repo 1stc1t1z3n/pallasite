@@ -86,6 +86,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
     internal int Count => _byId.Count;
 
+    /// <summary>The prize of a dungeon, also of one that is off (what waits is still given); null for an id that no file has</summary>
+    internal DungeonPrize? PrizeOf(string id) => _all.GetValueOrDefault(id)?.Prize;
+
     internal DungeonFile? GetByNpc(uint npc) => _byNpc.GetValueOrDefault(npc);
 
     internal DungeonFile? Get(string id) => _byId.GetValueOrDefault(id);
@@ -99,31 +102,33 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     public bool IsOnlyCopied(string mapName) => _onlyCopied.Contains(mapName);
 
     public (string Map, int X, int Y)? ExitOf(string mapName) =>
-        _byId.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
+        _all.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
             .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
 
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
-    /// <summary>Why each dungeon that the world check switched off is off (the last call of <see cref="Validate"/>)</summary>
-    internal List<string> SwitchedOff { get; } = [];
+    private readonly Dictionary<string, DungeonFile> _all = new(); // every file that is right, off or on: the prize that waits and the way out of a player saved inside are read from here
 
-    private readonly HashSet<string> _off = new(StringComparer.OrdinalIgnoreCase); // the maps of the dungeons that are off: closed to walkers all the same
-
-    /// <summary>For tests: the dungeons that were read, instead of the folder</summary>
-    internal void Set(IEnumerable<DungeonFile> dungeons, IEnumerable<string>? closed = null)
+    /// <summary>For tests: the dungeons that were read, instead of the folder. A file with <c>enabled: false</c> is kept but is not a way in</summary>
+    internal void Set(IEnumerable<DungeonFile> dungeons)
     {
-        _off.Clear();
-        _off.UnionWith(closed ?? []);
         _byId.Clear();
+        _all.Clear();
         var byNpc = new Dictionary<uint, DungeonFile>();
-        foreach (var dungeon in dungeons)
+        var every = dungeons.ToList();
+        foreach (var dungeon in every)
         {
+            _all.Add(dungeon.Id, dungeon);
+            if (!dungeon.Enabled) continue;
             _byId.Add(dungeon.Id, dungeon);
             byNpc.Add(dungeon.Entry.Npc, dungeon);
         }
 
         _byNpc = byNpc;
-        var guards = _byId.Values.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _onlyCopied = _byId.Values.Select(d => d.Map).Where(m => !guards.Contains(m)).Concat(_off).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // the base maps are closed to walkers; the map of any file that is also a guard's stays open, and so does one that is the exit of a file,
+        // for the maps of a dungeon that is off (which may name a town)
+        var guards = every.Select(d => d.GuardMap).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var exits = every.Select(d => d.Exit.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _onlyCopied = every.Where(d => !guards.Contains(d.Map) && (d.Enabled || !exits.Contains(d.Map))).Select(d => d.Map).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task LoadAsync(CancellationToken token = default)
@@ -133,16 +138,31 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var folder = files.GetDirectoryContents("dungeons");
         if (folder.Exists)
         {
-            foreach (var info in folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                         .OrderBy(f => f.Name, StringComparer.Ordinal).Take(ContentFiles.MaxFiles))
+            var found = folder.Where(f => !f.IsDirectory && f.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
+            if (found.Count > ContentFiles.MaxFiles)
             {
+                report.Error("dungeons", "", ContentCodes.TooManyFiles, $"{found.Count} files: at most {ContentFiles.MaxFiles} are read");
+                found.RemoveRange(ContentFiles.MaxFiles, found.Count - ContentFiles.MaxFiles);
+            }
+
+            foreach (var info in found)
+            {
+                // a file on disk is read the way --check-dungeons reads it (no link, the size before the bytes); another provider is read up to the limit
+                if (info.PhysicalPath is { } path)
+                {
+                    if (ContentFiles.Read(Path.GetDirectoryName(path)!, path, DungeonCheck.MaxBytes, report) is { } bytes) raw.Add((info.Name, bytes));
+                    continue;
+                }
+
                 try
                 {
                     await using var stream = info.CreateReadStream();
-                    using var buffer = new MemoryStream();
-                    await stream.CopyToAsync(buffer, token);
-                    if (buffer.Length > DungeonCheck.MaxBytes) report.Error(info.Name, "", ContentCodes.TooBig, $"the file has {buffer.Length} bytes, at most {DungeonCheck.MaxBytes}");
-                    else raw.Add((info.Name, buffer.ToArray()));
+                    var buffer = new byte[DungeonCheck.MaxBytes + 1];
+                    var length = 0;
+                    int read;
+                    while (length < buffer.Length && (read = await stream.ReadAsync(buffer.AsMemory(length), token)) > 0) length += read;
+                    if (length > DungeonCheck.MaxBytes) report.Error(info.Name, "", ContentCodes.TooBig, $"the file has more than {DungeonCheck.MaxBytes} bytes");
+                    else raw.Add((info.Name, buffer[..length]));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
@@ -151,19 +171,13 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
         }
 
-        var loadOff = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report, loadOff);
-        foreach (var name in raw.Select(r => r.Item1).Concat(report.Faults.Select(f => f.File)).Distinct())
-        {
-            var mine = report.Of(name).ToList();
-            if (mine.FirstOrDefault(f => f.Severity == ContentFault.Error) is { } first)
-                logger.LogError("dungeons/{File}: switched off, {Count} fault(s), the first at {Pointer}: {Message} (--check-dungeons lists them all)", name, mine.Count(f => f.Severity == ContentFault.Error), first.Pointer, first.Message);
-            foreach (var warning in mine.Where(f => f.Severity == ContentFault.Warning))
-                logger.LogWarning("dungeons/{File} {Pointer}: {Message}", name, warning.Pointer, warning.Message);
-        }
-
-        Set(good.Select(g => g.File), loadOff);
-        if (good.Count > 0) logger.LogInformation("{Count} dungeons: {Ids}", good.Count, string.Join(", ", good.Select(d => d.File.Id)));
+        var good = DungeonCheck.Run(raw, options.Value.Dungeons.Limits, report);
+        foreach (var warning in report.Faults.Where(f => f.Severity == ContentFault.Warning))
+            logger.LogWarning("dungeons/{File} {Pointer}: {Message}", warning.File, warning.Pointer, warning.Message);
+        // a file with a fault is no dungeon that is quietly missing: the start stops, with every fault at once (the owner's tool runs the same check before the file is put in place)
+        if (report.ExitCode != 0) throw new FatalLoadException(DungeonCheck.Describe(report));
+        Set(good.Select(g => g.File));
+        if (good.Count > 0) logger.LogInformation("{Count} dungeons: {Ids}", good.Count, string.Join(", ", good.Select(d => d.File.Id + (d.File.Enabled ? "" : " (off)"))));
     }
 
     /// <summary>
@@ -176,9 +190,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var withPrize = _byId.Values.Count(d => d.Prize is not null);
         if (withPrize * 2 + 1 > QuestState.MaxFlagsPerQuest)
             throw new FatalLoadException($"dungeons: {withPrize} dungeons have a prize, and the state of a character holds the prizes of at most {(QuestState.MaxFlagsPerQuest - 1) / 2}");
-        var bad = new List<DungeonFile>();
-        SwitchedOff.Clear();
-        foreach (var dungeon in _byId.Values.ToList())
+        var faults = new List<string>();
+        foreach (var dungeon in _byId.Values.OrderBy(d => d.Id, StringComparer.Ordinal).ToList())
         {
             try
             {
@@ -186,15 +199,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
             catch (FatalLoadException e)
             {
-                // only this dungeon is off: the others run, and its base map stays closed
-                logger.LogError("{Message}: switched off", e.Message);
-                SwitchedOff.Add(e.Message);
-                bad.Add(dungeon);
+                faults.Add(e.Message);
             }
         }
 
-        if (bad.Count == 0) return;
-        Set(_byId.Values.Where(d => !bad.Contains(d)).ToList(), _off.Concat(bad.Select(d => d.Map)).ToList());
+        // every fault at once, so the owner fixes them in one go
+        if (faults.Count > 0) throw new FatalLoadException($"dungeons: {faults.Count} fault(s) in the world check:\n  " + string.Join("\n  ", faults));
     }
 
     private void ValidateOne(IWorld loaded, DungeonFile dungeon)
@@ -785,7 +795,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private async Task<bool> ClaimAsync(PlayerEntity player, bool tell = true)
     {
         if (player.LeftTheGame || player.GetQuestInstance<Quest.DungeonQuest>() is not { } quest || PrizeBook.Due(quest.State) is not { } id) return false;
-        var prize = Get(id)?.Prize; // a dungeon that is no longer in the files gives nothing, and the state is freed
+        var prize = PrizeOf(id); // a dungeon that is off still gives what waits; one that no file has gives nothing, and the state is freed
         var drawn = prize?.Draw(PrizeBook.SeedOf(quest.State)) ?? [];
         try
         {

@@ -76,7 +76,6 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
             return null;
         }
 
-        if (!file.Enabled) return file;
         file.Check(fileName, limits, report);
         return report.Faults.Count > before && report.Of(fileName).Any(f => f.Severity == ContentFault.Error) ? null : file;
     }

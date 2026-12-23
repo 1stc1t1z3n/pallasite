@@ -43,11 +43,10 @@ public sealed class DungeonPhaseTests : IDisposable
 
     public void Dispose() => _tick.Dispose();
 
-    /// <summary>Validates, and throws what the dungeon was switched off for (the server only logs it and goes on)</summary>
+    /// <summary>Validates: a fault stops the start</summary>
     private void Validated(DungeonManager manager)
     {
         manager.Validate(_tick.World);
-        if (manager.SwitchedOff.Count > 0) throw new FatalLoadException(string.Join("; ", manager.SwitchedOff));
     }
 
     private static string File(string rest) => Head + rest + "}";
