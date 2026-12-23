@@ -351,6 +351,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly IQuestManager _questManager;
     private readonly PvpManager _pvp;
 
+    /// <summary>The duels' manager, for what the notices say about them</summary>
+    internal PvpManager Duels => _pvp;
+
     /// <summary>What the features hear (ADR-008)</summary>
     internal Features.GameEvents FeatureEvents { get; }
     private readonly ICacheManager _cacheManager;
@@ -819,7 +822,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RefreshPvpMode();
         // the states the last session saved (after the flush above); a quest starts from the one under its id
         var questStates = _scope.ServiceProvider.GetService<IQuestStateRepository>();
-        _questManager.InitializePlayer(this, questStates is null ? null : await questStates.GetAsync(Player.Id));
+        var saved = questStates is null ? null : await questStates.GetAsync(Player.Id);
+        _questManager.InitializePlayer(this, saved);
+        // the block of duels is kept with the character (a row of the quest states no quest owns)
+        if (saved is not null && saved.Any(s => s.QuestId == PvpManager.BlockRow && s.Flags.Any(f => f.Key == PvpManager.BlockFlag && f.Value > 0)))
+        {
+            _pvp.LoadBlocked(this);
+        }
     }
 
     /// <summary>The horse he rides, which the others see (HorseRules.MountVnum); 0 on foot. Memory only: one logs in and arrives on foot</summary>
@@ -841,6 +850,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _simulation?.AssertTick();
         if (IsPolymorphed) return Texts.Polymorph.NotNow; // before every other word: the form is why
+        if (IsDisabled) return Texts.Horse.CannotMount;
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
@@ -1812,6 +1822,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return drained;
     }
 
+    /// <summary>When a step refused by a stun may put him back again</summary>
+    private TimeSpan _nextDisabledPutBack;
+
     /// <summary>
     /// S1-05: checks a position the client reports in <c>CharacterMove</c> (speed, step length, walls and map
     /// limits). False if it was refused: then the character is put back where it was, or the connection is
@@ -1819,6 +1832,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal bool AcceptClientPosition(int x, int y)
     {
+        if (IsDisabled)
+        {
+            // a step that was on its way when the stun came: the place is the server's, as when a step is refused, and it is no abuse.
+            // Told to everybody near, so not for each step of a bunch; the others are dropped
+            if (HitClock >= _nextDisabledPutBack)
+            {
+                _nextDisabledPutBack = HitClock + TimeSpan.FromMilliseconds(500);
+                PutBack(PositionX, PositionY);
+            }
+
+            return false;
+        }
+
         // in the saddle (and for the step under way after) the bonus of speed of potions and skills does not count: the horse's own pace, 2.6 times that on foot without bonus
         var factor = SpeedFactor;
         var movement = factor > 1.0 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
@@ -2149,6 +2175,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void Shoot(byte type, PvpManager pvp)
     {
+        if (IsDisabled)
+        {
+            _flyTarget = 0;
+            return; // stunned: nothing is shot, and nothing is counted as abuse
+        }
+
         var vid = _flyTarget;
         if (type > 1)
         {
@@ -5128,8 +5160,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// checks too instead of trusting the client</summary>
     internal bool CannotUseSkills =>
         Dead || MountVnum != 0 || // in the saddle every active skill is refused, the buffs on oneself too (horse.md; the riding skills are an exception when they exist)
-        _activeAffects.Exists(a => a.Type is StunAffect or PolymorphAffect ||
-                                           ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
+        IsDisabled || _activeAffects.Exists(a => a.Type is PolymorphAffect);
+
+    /// <summary>
+    /// Stunned, by the timer of the status (<see cref="Entity.IsStunned"/>) or by the affect, which also comes back at a login (with its time left, at
+    /// least a second, so it ends by itself). The client does not send a step, a hit, a shot, a skill or an order to mount while it lasts, so the server
+    /// refuses them: the one question all those paths ask. Chat, whispers, closing windows and the use of items stay as they are
+    /// </summary>
+    internal bool IsDisabled =>
+        IsStunned || _activeAffects.Exists(a => a.Type == StunAffect || ((EAffectFlags)a.Flag & EAffectFlags.STUN) != 0);
 
     /// <summary>Queues the affects as they are now (no I/O: also from the tick, when one ends)</summary>
     // ponytail: the whole set on every change (a list and an array, 1 DELETE + N INSERT per player and batch, coalesced);

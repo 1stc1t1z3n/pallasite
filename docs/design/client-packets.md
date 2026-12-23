@@ -160,7 +160,7 @@ The original client has no struct for the packets below, so one that does not kn
 size in the table is not the code's, or a header is used inside a reserved range.
 
 **Rules of every feature that adds packets** (the party finder first, then the market's `docs/design/player-market.md`):
-- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, 0xED is the quest panel's (`QuestStepsAsk` and `QuestSteps`), 0xEE is the page of the quest window (`QuestPage`), **0xEF stays free** (a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know).
+- Headers 0xE0 to 0xEF: the original client uses none of them, in either direction. 0xE0 to 0xE4 are the market's (0xE5 to 0xE7 reserved for it), 0xE8 to 0xEC are the party finder's, 0xED is the quest panel's (`QuestStepsAsk` and `QuestSteps`), 0xEE is the page of the quest window (`QuestPage`), 0xEF is the frame of the notices (`Notice`) (a test of `docs/qa/security-e2e-matrix.md` uses 0xF0 as a header the server does not know).
 - **The server sends them only on a connection that already sent one of them.** That is how a client says it knows them: it sends a request first. The original client never does, so it never gets one. The only thing sent without a question is the end of an ask (party finder).
 - The handlers are always registered. With the feature off they answer "closed" (a `Reply` with the code 100), because an unknown header would close the connection.
 - A request that is not valid counts on the abuse counter of the connection, as a dropped packet does; a refusal by the rules does not.
@@ -189,7 +189,7 @@ size in the table is not the code's, or a header is used inside a reserved range
 | 0xED | client to server | QuestStepsAsk | 2 | Our client asks once after entering the game for the things its quests ask for (QM-12); a second ask does nothing until a login or a warp | It is the request | Nothing: a client that never asks gets nothing |
 | 0xED | server to client | QuestSteps | 6 + 38 each, 6 at most | The things a quest asks for, for the quest panel: when the client asks, when a step or a count changes, at login and after a warp | Sent a QuestStepsAsk | Nothing |
 | 0xEE | server to client | QuestPage | 122 + body (at most 1200) + 71 for each step (at most 6) + 9 for each prize item (at most 6) | The page of the quest window: index 2, state 1 (0 offered, 1 running, 2 ready), page 1, pages 1, quest id 33, level asked 2, title 33, speaker 33, body (2 + UTF-8 with the tokens `0x01` kind id(4) words(len 1 + bytes) `0x02`, `0x03` strong on/off, `0x04` paragraph), steps (count 1; kind 1, done 2, total 2, text 33, sub 33), experience 4, yang 4, choose 1, items (count 1; vnum 4, count 2, fits 1, classes mask 1, paths mask 1; a mask of 0 is every class or path, and the server sends 0: `fits` says whether this player may take it). Texts are UTF-8, cut on a character, zero filled. Built from the same compiled reward that pays | Sent a QuestStepsAsk (the one ask opens it too) | Nothing: a client that never asks gets the same text as plain lines |
-| 0xEF | reserved | - | - | - | - | Free: no feature may use it without changing this page and the security matrix. |
+| 0xEF | server to client | Notice | 4 + payload, 512 at most | The one frame of our client's notices: after the size (2) a kind (1) and its payload. Kind 1 duel (35 bytes: event, vid, name 25, level 2, race, seconds, reason; the reasons are one list, see below), 2 skill path open, 3 arena state, 4 dungeon state; 5 and up free. A client skips a kind it does not know by the size. No new header for a new notice: a new kind | Sent a QuestStepsAsk (one ask opens every kind) | Nothing: a client that never asks gets nothing |
 | 0xDC | server to client | AttackBroadcast | 33 | On every attack, to every player nearby | **Option `Game:Battle:AttackBroadcast`** (`All` by default, `NewerClients`, `Off`). According to our reading an original client may close the connection on it; a capture decides (S0-02, docs/qa/reference-client-validation.md) | `Game:Battle:AttackBroadcast` |
 | 0xF6 | client to server | CipherHello | 68 | The client asks for the cipher, first thing on a connection (ADR-005) | It is the request | A server with the cipher off closes the connection on it, as on an unknown header |
 | 0xF7 | server to client | CipherAccept | 139 | The answer to CipherHello | Sent a CipherHello | - |
@@ -197,6 +197,39 @@ size in the table is not the code's, or a header is used inside a reserved range
 
 Features that add **no** header of their own: the channels (the original channel packet 0x79 and the status packets), friends (the original messenger packets 0x43 and 0x4A, with the layouts above) and
 the guild, party and private shop packets, which are the original's.
+
+## The notice frame (0xEF): rules and the duel reasons
+
+1. **Growth.** The payload of a kind grows only at its end. A client reads what it knows and passes over the rest, up to the size in the frame.
+2. **Ids and numbers, never sentences.** The texts belong to the client.
+3. **Pages.** A list (the arena ranking, the places of a party) comes in pages: `page, pages` first, one frame each, none above 512 bytes. `Notice.Create` refuses a bigger one where it is built.
+4. **One ask opens every kind.** The client sends `QuestStepsAsk` once per login or warp; no kind has an ask of its own, except a window's request for its own list (a request packet, not a notice).
+5. A kind sent often (kind 5, the party's places) writes into a buffer that is used again.
+
+Kind 1, the duel: `event` (1 asked you, 2 you asked, 3 ended, 4 denied, 5 block state) and one list of reasons, one meaning each whatever the event
+(`DuelReason` in the code):
+
+| Reason | Meaning | Comes with event |
+|---|---|---|
+| 0 | none | 1, 2 |
+| 1 | refused by the other | 3 |
+| 2 | refused by you | 3 |
+| 3 | withdrawn by the other | 3 |
+| 4 | withdrawn by you | 3 |
+| 5 | expired | 3 |
+| 6 | started | 3 |
+| 7 | name not found | 4 |
+| 8 | too far | 4 |
+| 9 | same party | 4 |
+| 10 | takes no duels (blocked) | 4 |
+| 11 | too soon (the asker or the pair waits) | 4 |
+| 12 | too many waiting challenges | 4 |
+| 13 | already asked | 4 |
+| 14 | takes duels | 5 |
+| 15 | takes no duels | 5 |
+
+The vid, race and level of the other player are filled only while he is in reach (and the level only in event 1). A denial (event 4) carries the
+reason and the name as the player typed it, and nothing else of the player it names.
 
 ## The features behind them
 

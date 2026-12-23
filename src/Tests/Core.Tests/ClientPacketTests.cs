@@ -160,6 +160,12 @@ public class ClientPacketTests
         }, "EE CE 00 05 00 01 01 02 61 62 z31 14 00 43 C3 A3 6F z29 53 z32 04 00 41 03 42 03 01 01 03 00 14 00 57 6F 6C 76 65 73 z27 z33 64 00 00 00 C8 00 00 00 01 01 96 11 01 00 01 00 01 01 00", false),
         ["QuestPage (nothing asked, no prize)"] = new(new QuestPage { Index = 1, State = QuestPage.Offered, Page = 1, Pages = 1, QuestId = "q" },
             "EE 7A 00 01 00 00 01 01 71 z32 00 00 z33 z33 z13", false),
+        // ---- the frame of the notices (kind 1: a duel, 35 bytes of payload)
+        ["Notice (duel asked you)"] = new(Notice.Duel(Notice.AskedYou, 5, "Ana", 20, 2, 30, 0),
+            "EF 27 00 01 01 05 00 00 00 41 6E 61 z22 14 00 02 1E 00", false),
+        ["Notice (duel ended, started)"] = new(Notice.Duel(Notice.Ended, 5, "Ana", 20, 2, 0, 6),
+            "EF 27 00 01 03 05 00 00 00 41 6E 61 z22 14 00 02 00 06", false),
+        ["Notice (a kind of no payload)"] = new(new Notice { Kind = Notice.KindSkillPathOpen }, "EF 04 00 02", false),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
         // ---- the arrow and the places of a quest (QM-07; TargetUpdate is 14 bytes, the last one reserved)
@@ -321,6 +327,14 @@ public class ClientPacketTests
 
         results[1].Should().BeOfType(wire.FromClient ? typeof(CharacterPosition) : typeof(SafeboxWrongPassword));
         stream.Position.Should().Be(stream.Length);
+    }
+
+    [Fact]
+    public void ANotice_IsRefusedWhereItIsBuilt_WhenTheFrameWouldPass512Bytes()
+    {
+        Notice.Create(9, new byte[Notice.MaxSize - 4]).GetSize().Should().Be(Notice.MaxSize);
+        var tooBig = () => Notice.Create(9, new byte[Notice.MaxSize - 3]);
+        tooBig.Should().Throw<ArgumentException>();
     }
 
     [Fact]
