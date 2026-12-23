@@ -45,6 +45,7 @@ public static class ServiceExtensions
             .Validate(o => o.Portals.IsValid, $"Game:Portals:Radius goes from 1 to {PortalOptions.MaxRadius} and FightSeconds, WarpSeconds and GotoSeconds from 0 to 600")
             .Validate(o => o.ChannelsAreValid, GameOptions.ChannelsError)
             .Validate(o => o.Respawn.IsValid, RespawnOptions.Error)
+            .Validate(o => o.Death.IsValid, DeathOptions.Error)
             .Validate(o => o.Sash.IsValid,
                 $"Game:Sash:MaxAbsorption must be between 1 and {SashOptions.OriginalMaxAbsorption}")
             .Validate(o => o.Rates.IsValid,
@@ -96,6 +97,8 @@ public static class ServiceExtensions
                 .WithScopedLifetime();
         });
         services.AddGameDatabase();
+        services.AddSingleton<Pallasite.Game.Features.ScoreWrites>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Features.ScoreWrites>()); // registered before the game server: it stops after it
         services.AddSingleton<TickStats>();
         services.AddSingleton(provider => new Management.ManagementTickQueue(
             int.TryParse(provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Management:Commands:MaxPerTick"], out var n) && n > 0 ? n : 4));

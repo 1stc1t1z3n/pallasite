@@ -72,6 +72,10 @@ internal static class ArenaTexts
 
     public static readonly Text NoMatchesYet = new("arena.no-matches", "Sem combates", "No matches yet");
 
+    public static readonly Text Halted = new("arena.halted",
+        "A arena fechou: os combates não estão a terminar. Fala com a equipa.",
+        "The arena has closed: its matches are not ending. Tell the staff.");
+
     public static readonly Text NotQueued = new("arena.not-queued",
         "Não estás na fila da arena.", "You are not in the arena queue.");
 

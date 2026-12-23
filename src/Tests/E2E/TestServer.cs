@@ -98,7 +98,7 @@ public sealed class TestServer : IAsyncLifetime
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
-    public const uint RedPotion = 27010, QuickPotion = 27011;
+    public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
 
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
@@ -199,6 +199,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
     /// <summary>Maps of the atlas that another core holds: this process has a <c>RemoteMap</c> for each</summary>
     internal IReadOnlyList<string> RemoteMaps { get; init; } = [];
+
+    /// <summary>NPCs of the realm that the seed has not (a quest names them and is off without them): each is the wild dog, made an NPC, under this id</summary>
+    internal IReadOnlyList<uint> Npcs { get; init; } = [];
 
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
@@ -393,8 +396,35 @@ public sealed class TestServer : IAsyncLifetime
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
             new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
+        if (Npcs.Count > 0)
+        {
+            var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
+            builder.Services.Remove(monsters);
+            var npcs = Npcs;
+            builder.Services.AddSingleton<IMonsterManager>(provider =>
+                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs));
+        }
+
         ReplaceServices(builder.Services);
         return builder.Build();
+    }
+
+    /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
+    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs) : IMonsterManager, ILoadable
+    {
+        public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
+
+        public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id)
+        {
+            if (!npcs.Contains(id)) return real.GetMonster(id);
+            var proto = new Pallasite.API.Core.Models.MonsterData();
+            foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
+                property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
+            (proto.Id, proto.Type) = (id, Pallasite.API.Game.Types.Entities.EEntityType.NPC);
+            return proto;
+        }
+
+        public System.Collections.Immutable.ImmutableArray<Pallasite.API.Core.Models.MonsterData> GetMonsters() => real.GetMonsters();
     }
 
     /// <summary>The server's item protos plus the ones the tests need beyond the seed (still loaded as ILoadable)</summary>
@@ -494,6 +524,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData NewcomerPotionProto = new()
+        {
+            Id = NewcomerPotion, Name = "Red Potion(P)", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
+            Values = [100, 0, 0, 0, 0, 0],
+        };
+
         private static readonly ItemData PrizeBoxProto = new()
         {
             Id = PrizeBox, Name = "Prize Box", Size = 1, Type = (byte)EItemType.USE, Subtype = 0,
@@ -537,6 +573,7 @@ public sealed class TestServer : IAsyncLifetime
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
+            NewcomerPotion => NewcomerPotionProto,
             _ => items.GetItem(id),
         };
 
@@ -604,10 +641,11 @@ public sealed class TestServer : IAsyncLifetime
     /// The bot answers a Warp (<see cref="HeadlessClient.FollowWarpAsync"/>) and the account is now served by the new connection: a later
     /// login of the account waits for the end of that one
     /// </summary>
-    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken)
+    public async Task<Warp> FollowWarpAsync(string username, HeadlessClient bot, string characterName, CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(bot);
-        var warp = await bot.FollowWarpAsync(cancellationToken);
+        var warp = await bot.FollowWarpAsync(timeout ?? HeadlessClient.DefaultTimeout, cancellationToken);
         await WaitUntilAsync(() => Task.FromResult(World.GetPlayer(characterName) is not null), "the character back in the world", cancellationToken);
         _sessions[username] = (bot, (Connection)Player(characterName).Connection);
         return warp;
@@ -737,15 +775,17 @@ public sealed class TestServer : IAsyncLifetime
     /// on the next tick; nearby players then get its <see cref="SpawnCharacter"/>. Handed to the tick (S1-60), as
     /// the command does now: off it, the spawn fails the debug check.
     /// </summary>
-    /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only</summary>
-    public MonsterEntity SpawnGuard(uint monsterId, int x, int y)
+    /// <summary>The seed has no NPC: a guard is a monster of the seed (<paramref name="monsterId"/>) that says it is an NPC, for this one entity only;
+    /// <paramref name="asId"/> gives it the id of an NPC of the realm (a quest listens to that id)</summary>
+    public MonsterEntity SpawnGuard(uint monsterId, int x, int y, uint? asId = null)
     {
         var real = Services.GetRequiredService<IMonsterManager>();
         var proto = new Pallasite.API.Core.Models.MonsterData();
         foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
             property.SetValue(proto, property.GetValue(real.GetMonster(monsterId)));
         proto.Type = Pallasite.API.Game.Types.Entities.EEntityType.NPC;
-        return SpawnMonster(monsterId, x, y, new GuardProto(real, proto));
+        proto.Id = asId ?? monsterId;
+        return SpawnMonster(proto.Id, x, y, new GuardProto(real, proto));
     }
 
     private sealed class GuardProto(IMonsterManager real, Pallasite.API.Core.Models.MonsterData npc) : IMonsterManager
