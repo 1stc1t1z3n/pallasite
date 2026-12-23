@@ -93,6 +93,7 @@ public partial class World
             if (GetPlayerByPid(place.CharacterId) is PlayerEntity { LeftTheGame: false } player && player.SpawnedOn == place.Map)
             {
                 place.AbsentSince = null;
+                if (place.Over) player.LeaveToExit(); // the match let him go and the warp did not begin (one was pending): again
                 continue;
             }
 

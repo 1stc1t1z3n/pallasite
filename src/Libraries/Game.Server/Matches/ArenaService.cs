@@ -40,21 +40,12 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
 
         if (site is null || world is not Pallasite.Game.World.World real || real.GetMapByName(site.Map) is not Pallasite.Game.World.Map original)
             return new MatchStartResult(false, 0, Texts.Match.NoCopy);
+        if (!SiteIsGood(site, original)) return new MatchStartResult(false, 0, Texts.Match.NoCopy);
         var starts = new List<(int X, int Y)>(4);
         foreach (var (team, points) in new[] { (teamA, site.TeamA), (teamB, site.TeamB) })
         {
-            if (points.Count < team.Count) return new MatchStartResult(false, 0, Texts.Match.NoCopy);
+            if (points.Count < team.Count) return new MatchStartResult(false, 0, Texts.Match.NoCopy); // a pair needs two points
             for (var i = 0; i < team.Count; i++) starts.Add(Corner(original, points[i]));
-        }
-
-        // the start has to stop at a point that is not inside, is blocked or is in a safe zone: nobody can hit there
-        foreach (var at in starts)
-        {
-            if (!original.IsPositionInside(at.X, at.Y) || original.IsAttr(new Coordinates((uint)at.X, (uint)at.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP))
-            {
-                logger?.LogError("The arena start point {X}|{Y} of map {Map} is outside, on blocked ground or in a safe zone", at.X, at.Y, site.Map);
-                return new MatchStartResult(false, 0, Texts.Match.NoCopy);
-            }
         }
 
         var copy = real.MakeCopy(site.Map);
@@ -68,13 +59,14 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
             var player = (PlayerEntity)world.GetPlayerByPid(id)!;
             var at = starts[index++];
             match.Starts[id] = at;
-            if (real.Enter(id, copy, at, (player.PositionX, player.PositionY)) is null)
+            if (real.Enter(id, copy, at, (player.PositionX, player.PositionY)) is not { } place)
             {
                 foreach (var done in entered) real.RemovePlace(done);
                 copy.Closing = true;
                 return new MatchStartResult(false, 0, Texts.Match.NoCopy);
             }
 
+            place.Restore = (player.Health, player.Mana); // what he has at the exit, whatever happens in the match
             entered.Add(id);
         }
 
@@ -96,6 +88,31 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
     }
 
     private int _number;
+    private ArenaSite? _siteChecked;
+    private bool _siteGood;
+
+    /// <summary>
+    /// The map and the start points of the site (inside, walkable, outside a safe zone, enough of them for a pair) are looked at once, at the first
+    /// start, and not again at each try of the queue. A site that fails is logged once and stays refused until the configuration changes
+    /// </summary>
+    private bool SiteIsGood(ArenaSite site, Pallasite.Game.World.Map original)
+    {
+        if (ReferenceEquals(_siteChecked, site)) return _siteGood;
+        _siteChecked = site;
+        _siteGood = site.TeamA.Count >= 1 && site.TeamB.Count >= 1;
+        if (!_siteGood) logger?.LogError("The arena site has no start points");
+        foreach (var (x, y) in site.TeamA.Concat(site.TeamB))
+        {
+            var at = Corner(original, (x, y));
+            if (!original.IsPositionInside(at.X, at.Y) || original.IsAttr(new Coordinates((uint)at.X, (uint)at.Y), EMapAttributes.BLOCK | EMapAttributes.OBJECT | EMapAttributes.NON_PVP))
+            {
+                logger?.LogError("The arena start point {X}|{Y} of map {Map} is outside, on blocked ground or in a safe zone", at.X, at.Y, site.Map);
+                _siteGood = false;
+            }
+        }
+
+        return _siteGood;
+    }
 
     private static (int X, int Y) Corner(Pallasite.Game.World.Map map, (int X, int Y) cell) => ((int)map.Position.X + cell.X * 100, (int)map.Position.Y + cell.Y * 100);
 

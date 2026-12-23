@@ -1992,16 +1992,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Move(x, y);
     }
 
-    /// <summary>The match is over for him: up if dead, and out to the exit of his place</summary>
+    /// <summary>The match is over for him: up if dead, with what he had at the entry (the place writes it), and out to the exit</summary>
     internal void LeaveMatch()
     {
-        if (Dead)
+        if (CopyPlace is { } place)
         {
-            Revive(false);
-            Health = Math.Max(1, GetPoint(EPoint.MAX_HP) / 4);
-            this.SendPoints();
+            place.Over = true; // a warp that is pending now is tried again by the world each second
+            if (place.Restore is { } life) (Health, Mana) = life;
         }
 
+        if (Dead) Revive(false);
+        if (CopyPlace?.Restore is { } kept) (Health, Mana) = kept; // Revive gives the life of a restart
         LeaveToExit();
     }
 
@@ -2857,9 +2858,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
-        (Player.Health, Player.Mana) = Dead
+        (Player.Health, Player.Mana) = CopyPlace?.Restore ?? (Dead
             ? (PlayerConstants.RESPAWN_HEALTH, PlayerConstants.RESPAWN_MANA)
-            : (Health, Mana);
+            : (Health, Mana));
     }
 
     /// <summary>The town of this player's empire on its map, if the map has one</summary>

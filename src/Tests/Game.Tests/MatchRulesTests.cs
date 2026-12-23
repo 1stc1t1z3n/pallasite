@@ -168,4 +168,21 @@ public class MatchRulesTests
 
         a1.InRound.Should().Be(refused);
     }
+
+    [Fact]
+    public async Task InAMatch_NothingChangesHands_NoGoldNoItemNoPickUp()
+    {
+        var (world, _, _, a1, _, _) = NewMatch();
+        using var _w = world;
+        a1.Player.Gold = 1000;
+        world.Connections[0].Log = [];
+        var ground = NSubstitute.Substitute.For<Pallasite.API.IGroundItem>();
+
+        await a1.DropGoldAsync(100);
+        a1.Player.Gold.Should().Be(1000, "no yang is dropped in a match");
+        await a1.PickupAsync(ground);
+        world.Connections[0].Log!.Count(t => t == typeof(ChatOutcoming)).Should().Be(2, "each refusal is told: the yang and the pick up");
+        await a1.DropItemAsync(new Pallasite.API.Core.Models.ItemInstance { Count = 5 }, 1);
+        world.Connections[0].Log!.Count(t => t == typeof(ChatOutcoming)).Should().Be(3, "and the item");
+    }
 }

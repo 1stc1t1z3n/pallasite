@@ -31,6 +31,15 @@ internal sealed class Place(uint characterId, Map map, (int X, int Y) entry, (in
     /// </summary>
     public RestartRule? Restart { get; set; }
 
+    /// <summary>
+    /// A match: the life and the SP the character had when he came in. The saves write these while he has this place, whatever happened in it
+    /// (a death, a logout), so a match heals nobody and kills nobody
+    /// </summary>
+    public (long Health, long Mana)? Restore { get; set; }
+
+    /// <summary>The match of this place is over for him: whatever keeps him in the copy (a warp that was pending) is tried again each second</summary>
+    public bool Over { get; set; }
+
     /// <summary>The character was told, once, that what is left on the ground is lost with the copy</summary>
     public bool Told { get; set; }
 }

@@ -50,6 +50,12 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
         else (World as World.World)?.RemovePlace(characterId); // not here: its place goes and its row has the exit
     }
 
+    /// <summary>No copy stays open without a match: it closes, and the world sends out whoever is still in it</summary>
+    public void Closed(Match match)
+    {
+        if (match.Copy is { } copy) copy.Closing = true;
+    }
+
     public void Ended(MatchResult result)
     {
         events.MatchEnded.Raise(new(result.Number, result.Teams, result.Winner, result.Rounds, result.Wins, result.Left, result.Aborted));

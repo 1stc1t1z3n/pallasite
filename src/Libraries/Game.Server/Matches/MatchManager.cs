@@ -40,6 +40,11 @@ public interface IMatchHost
     /// <summary>The character goes: to the exit, standing up. Called once for each, however the match ended or he left</summary>
     void Release(Match match, uint characterId);
 
+    /// <summary>The match is closed and everybody released: what it used (its copy) is let go</summary>
+    void Closed(Match match)
+    {
+    }
+
     /// <summary>The result, once, on the tick where it is known</summary>
     void Ended(MatchResult result);
 }
@@ -337,6 +342,7 @@ public sealed class MatchManager(MatchRegistry registry, IMatchHost host, MatchS
                 }
             }
 
+            Try(() => host.Closed(m), m);
             registry.Remove(m);
         }
     }

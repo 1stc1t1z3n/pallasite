@@ -126,9 +126,12 @@ public sealed class ArenaCopyTests
         var registry = server.Services.GetRequiredService<MatchRegistry>();
         uint idA = 0, idB = 0;
         var result = default(MatchStartResult);
+        long hurt = 0;
         await server.OnTheTickAsync(() =>
         {
             (idA, idB) = (server.Player("Arena5").Player.Id, server.Player("Arena6").Player.Id);
+            hurt = server.Player("Arena6").Health / 2; // what he has at the entry is what he has at the exit
+            server.Player("Arena6").Health = hurt;
             result = service.TryStart([idA], [idB], 60, Site);
         });
         result.Started.Should().BeTrue();
@@ -149,6 +152,7 @@ public sealed class ArenaCopyTests
         await using var _b2 = b2;
         pb = (PlayerEntity)server.Player("Arena6");
         pb.Dead.Should().BeFalse();
+        pb.Health.Should().Be(hurt, "the match heals nobody, not even who died in it and left");
         pb.CopyPlace.Should().BeNull();
         (pb.PositionX, pb.PositionY).Should().Be((EXIT_X, EXIT_Y));
         pb.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), "not in the running round");
@@ -188,4 +192,5 @@ public sealed class ArenaCopyTests
             p.SpawnedOn.Should().BeSameAs(server.World.GetMapByName(TestServer.MapName), name);
         }
     }
+
 }
