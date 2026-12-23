@@ -1,9 +1,9 @@
-﻿using System.Collections.Concurrent;
-using Pallasite.API.Game.Types.Monsters;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
+using Pallasite.API.Game.Types.Monsters;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

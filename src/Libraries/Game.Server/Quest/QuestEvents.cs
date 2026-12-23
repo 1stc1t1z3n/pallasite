@@ -47,3 +47,6 @@ public readonly record struct QuestEventArgs(QuestEventKind Kind, uint Id = 0, u
 
 /// <summary>One thing a quest does for an event of its player: the callback runs when the condition (if any) holds</summary>
 internal sealed record QuestEventHandler(QuestEventKind Kind, Func<QuestEventArgs, Task> Callback, Func<QuestEventArgs, bool>? Condition);
+
+/// <summary>QM-05: an item that a monster drops only for a player whose quest asks for it (<see cref="Quest.RegisterDrop"/>)</summary>
+internal sealed record QuestDrop(uint Monster, uint Item, double Percent, int Max, Func<bool>? Condition);
