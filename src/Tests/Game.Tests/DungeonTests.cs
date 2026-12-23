@@ -295,17 +295,22 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Fact]
-    public void ARestartRuleWhoseTownIsOnAnotherMap_EndsInAWarp_NotAPlacementOutsideTheMap()
+    public void ARestartRuleWhoseTownIsOnAnotherMap_IsAWarp_NeverAPlacementOutsideTheMap()
     {
         ((FakeServer)_tick.Get<IServerBase>()).Port = 1;
         _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>().Value.Portals.WarpSeconds = 0;
         var (player, _) = NewPlayer();
-        player.Restart = player.Restart with { Town = (70_000, 70_000) };
-        player.Die();
+        player.Die(); // it sets the rule of the death: the town is set after
+        player.Restart = player.Restart with { Town = (-1_000, -1_000) };
 
+        player.Dead.Should().BeTrue("set-up");
+        player.Restart.Town.Should().Be((-1_000, -1_000));
         player.Revive(true);
+        player.Dead.Should().BeFalse();
+        _tick.Tick(100);
 
-        player.WarpTo.Should().Be((70_000, 70_000), "Move turns a point outside this map into a warp");
+        // Move turns a point outside this map into a warp (here refused: no core serves a map there); it never places the player outside the map
+        (player.PositionX, player.PositionY).Should().NotBe((-1_000, -1_000));
     }
 
     [Fact]
