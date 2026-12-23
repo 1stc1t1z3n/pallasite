@@ -137,8 +137,8 @@ public sealed class ReturnScrollTests
         marked[1].Should().NotBe(7);
 
         // a mark whose place is on no map of this world: told, cleared, the scroll stays
-        var gone = await GiveAsync(server, bot, player, i => i.Sockets = [PlayerEntity.ScrollMarkSign, 2_000_000_000, 2_000_000_000], ct);
-        await UseAsync(bot, gone, ct);
+        var gone = await server.GiveItemAsync(player, TestServer.ReturnScroll, i => i.Sockets = [PlayerEntity.ScrollMarkSign, 2_000_000_000, 2_000_000_000]);
+        await bot.SendAsync(new ItemUse { Window = gone.Window, Position = (ushort)gone.Position }, ct);
         await bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Items.ScrollMarkGone.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
         var left = (Marked: 0, Scrolls: 0);
         await server.OnTheTickAsync(() => left = (player.Inventory.Items.Count(PlayerEntity.IsMarked), player.Inventory.Items.Count(i => i.ItemId == TestServer.ReturnScroll)));

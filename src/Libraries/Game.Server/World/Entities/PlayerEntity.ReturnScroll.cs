@@ -71,7 +71,7 @@ public partial class PlayerEntity
             var place = -1;
             for (var position = 0; position < Inventory.Size && place < 0; position++)
             {
-                if (Inventory.IsSpaceAvailable(part, position)) place = position;
+                if (Inventory.IsSpaceAvailable(part, (ushort)position)) place = position;
             }
 
             if (place < 0 || !await SplitStackAsync(scroll, (ushort)place, 1) ||

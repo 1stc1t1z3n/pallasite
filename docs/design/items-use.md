@@ -10,6 +10,7 @@ and is **not used up**, so nothing is lost while a rule is missing.
 |---|---|---|
 | USE subtype 0 (potions of life and SP) | 22 | `PotionTests` |
 | USE subtype 1, value 1: scroll of the city | 2 | the town of the kingdom on the map, through `WhyNotTravel` (`afterFight`) and the price lock; refused inside a copy |
+| USE subtype 1, value 2: scroll of return (and of teleport) | part of 6 | the first use marks the place in the item's sockets, the second brings him back and uses it up (see below) |
 | USE subtype 7 (food, drinks): strength, dexterity, attack grade, defence grade, resistance to magic | part of 30 | affect `300 + apply`; counts in the stats; saved with the time left |
 | USE subtype 8, first value 510 (lasting shop potions): attack speed, critical, piercing, the shop bonuses of attack, defence, experience, items and yang, the share of max life and SP | part of 59 | one affect (510) per apply; saved with the time left |
 | USE subtype 8, first value 511 (spares one loss of experience at a death) | 2 | `Game:Death` |
@@ -20,7 +21,7 @@ and is **not used up**, so nothing is lost while a rule is missing.
 
 | Use | Kinds | Why |
 |---|---|---|
-| USE subtype 1, values 2 to 4: scrolls of return and of teleport | 6 | a return scroll needs a saved mark (where it was read): a column in the player table and a migration. Backlog |
+| USE subtype 1, values 3 and 4: scrolls of life and of incarnation | few | no rule has been written |
 | USE subtype 7, cast speed | few | no cast speed point in the combat yet |
 | USE subtype 8 for the shop bonuses of PC cafes (values 75 and 76) | few | there is no PC cafe |
 | USE subtype 10 | 116 | no rule has been written for it |
@@ -28,23 +29,20 @@ and is **not used up**, so nothing is lost while a rule is missing.
 | Gift boxes (type 23) without a group | part of 280 | the box needs a group in `special_item_group.txt` |
 | Types with no use at all (quest items, materials, special, unique, fish, belt, treasure boxes and keys, blends, none) | the rest | their use comes with their system |
 
-## Scrolls of return (rules, to be built: the mark needs a column and a migration)
+## The scroll of return (built)
 
-USE subtype 1, values 2 to 4 are one scroll that saves a place and one that goes back to it. Which value is which is read from the item table when it is built;
-a value that is neither stays "nothing yet". The rules:
+USE subtype 1, first value 2 is one scroll for both ways. Values 3 and 4 (life, incarnation) stay "nothing yet".
 
-1. **Save.** Reading the saving scroll writes where the player stands (map, x, y) in his row and uses up one of the stack. A second one replaces the first. It asks the
-   questions of the town scroll (`WhyNotTravel`) only for a fight, and it is refused inside a dungeon copy, in an arena, and on a map that no one may warp to; told why, not used up.
-2. **Return.** Reading the returning scroll with no saved place says so and is not used up. With one, it asks the same questions as the town scroll (`WhyNotTravel(afterFight: true)`
-   and the price lock), is refused if the saved map no longer exists or is a copy (told, not used up), and otherwise uses up one of the stack and travels there through `TryTravel`.
-   The saved place stays after the trip (the scroll goes back to it as many times as there are scrolls).
-3. **Stored.** Three nullable columns of the player: `ReturnMap` (map index), `ReturnX`, `ReturnY`; no mark is all three empty. Written with the player (write-behind), loaded at login.
-   A character that is deleted takes it away; a map taken off the realm clears it at the login that finds it.
-4. **Not trusted.** Nothing of the mark comes from the client; the position is the server's.
+1. **First use: it marks.** The scroll stays in the bag and keeps the place in its own sockets: socket 0 is a sign (`PlayerEntity.ScrollMarkSign`, a number no table has),
+   sockets 1 and 2 are the x and y of the place as the world has them. Sockets that are not the sign are no mark (a table or a bad item cannot make one), and the use marks the scroll over them.
+   A stack splits one off to the first free place and marks that one; with no room it says so and does nothing. A marked scroll never joins a stack (it has sockets).
+2. **Second use: it returns.** It asks the questions of the town scroll (`WhyNotTravel(afterFight: true)`, the price lock), uses up the scroll and travels to the mark; the scroll is gone with its mark.
+   Refused (told, kept): inside a copy, in a match, on a map nobody may enter, or on an only-copied map. A mark on a place that is on no map says so and is cleared: the scroll is plain again.
+3. **Where it lives.** In the item, so it goes with it into storage, a trade, the market and the database, with no column on the player and no migration. Nothing reads these sockets as stones (only
+   weapons and armour take stones) and nothing but the use writes them; the client sends only the use.
+4. **For the client:** a scroll is marked when socket 0 is `0x4D41524B`; sockets 1 and 2 are the x and y (world units) of the place, to show on the item.
 
-Tests to write with the column: the saving scroll writes the three values and is used up; a second one replaces them; refused in a copy and in a fight (kept);
-the return with no mark is told and kept; the return goes to the mark and uses one up, the mark stays; the mark survives a relog; a mark on a map that is gone is cleared at login;
-a stack of three saves once and returns twice.
+Tests: `ReturnScrollTests` (mark, relog, return and used up; a stack of three; a mark of its own for each; sockets of nobody's making; a place that is gone), `TradeTests.AMarkedScroll_ArrivesWithItsMark`, `ReturnScrollMarkTests`.
 
 ## Adding one
 
