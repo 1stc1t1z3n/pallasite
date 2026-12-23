@@ -21,6 +21,10 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The kill event of a quest says which monster died
+
+`Pallasite.Game.Quest.QuestEventArgs` (the record that a quest event carries) takes one more optional parameter at the end, `IEntity? Victim`. For a `Kill` event it is the monster that died, so a quest can ask who was near it. Code that builds the record or reads it compiles as before; a plugin compiled against the old version has to be recompiled, because the constructor and the record's `Equals` changed.
+
 ## A quest names the button of its NPC event in the player's language
 
 `Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
