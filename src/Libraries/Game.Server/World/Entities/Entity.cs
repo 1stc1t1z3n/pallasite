@@ -21,7 +21,7 @@ namespace Pallasite.Game.World.Entities;
 
 public abstract partial class Entity : IEntity
 {
-    private readonly IAnimationManager _animationManager;
+    private protected readonly IAnimationManager _animationManager;
     public uint Vid { get; }
     public EEmpire Empire { get; internal set; }
     public abstract EEntityType Type { get; }

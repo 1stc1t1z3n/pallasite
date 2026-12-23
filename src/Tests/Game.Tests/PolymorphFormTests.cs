@@ -24,9 +24,9 @@ public class PolymorphFormTests
     [InlineData(95, 95)]
     public void TheLimit_FallsWithHisLevel(int level, int allowed) => new PolymorphOptions().MaxMonsterLevel(level).Should().Be(allowed);
 
-    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Fighters()
+    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Fighters(int players = 1)
     {
-        var world = new TickWorld(mobs: 1, players: 1, dice: new Random(1), firstPlayerId: 1);
+        var world = new TickWorld(mobs: 1, players: players, dice: new Random(1), firstPlayerId: 1);
         var (player, mob) = (world.Players[0], world.Monsters[0]);
         mob.Proto.Type = EEntityType.MONSTER;
         mob.Proto.Level = 5;
@@ -227,7 +227,7 @@ public class PolymorphFormTests
 
     private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob) Shooter(EBattleType battle, int away)
     {
-        var (world, player, mob) = Fighters();
+        var (world, player, mob) = Fighters(players: 2);
         mob.Proto.BattleType = battle;
         mob.Proto.AttackRange = 1500;
         player.Random = FixedRandom.Highest; // no dodge, no critical
@@ -255,6 +255,38 @@ public class PolymorphFormTests
 
         Shoot(world, player, mob).Should().BePositive("the plain hit with the form's bonus");
         Shoot(world, player, mob).Should().Be(0, "the second one at once is a blow too soon");
+    }
+
+    [Fact]
+    public void AHitAndAShotByTurns_InsideOneInterval_GiveOneHit()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 200);
+        using var _w = world;
+        var pvp = world.Get<Pallasite.Game.PvpManager>();
+        var before = mob.Health;
+
+        Pallasite.Game.PacketHandlers.Game.AttackHandler.Apply(world.Connections[0], new Pallasite.API.Packets.Attack { Vid = mob.Vid }, Microsoft.Extensions.Logging.Abstractions.NullLogger<Pallasite.Game.PacketHandlers.Game.AttackHandler>.Instance, pvp);
+        var afterHit = mob.Health;
+        Shoot(world, player, mob).Should().Be(0, "the shot straight after the hit is too soon");
+
+        (before - afterHit).Should().BePositive();
+        mob.Health.Should().Be(afterHit);
+    }
+
+    [Fact]
+    public void ARangedForm_DoesNotShootAPlayerWhoIsNotInADuel()
+    {
+        var (world, player, mob) = Shooter(EBattleType.RANGE, away: 1_000);
+        using var _w = world;
+        var other = world.Players[1];
+        other.PositionX = player.PositionX + 1_000;
+        other.PositionY = player.PositionY;
+        var before = other.Health;
+
+        player.FlyTarget(other.Vid, 0, 0, add: false);
+        player.Shoot(0, world.Get<Pallasite.Game.PvpManager>());
+
+        other.Health.Should().Be(before);
     }
 
     [Fact]

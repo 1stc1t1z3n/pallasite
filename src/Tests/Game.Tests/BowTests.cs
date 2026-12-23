@@ -70,6 +70,28 @@ public class BowTests
         player.WeaponResistPoint.Should().Be(EPoint.RESIST_SWORD);
     }
 
+    /// <summary>
+    /// The pace check in a form goes by the monster's attack motion at the form's attack speed (1.4 s at 130, with the usual margin: a hit
+    /// every 0.38 s at the least), whatever is worn: a sword's combo would let one through every 0.1 s
+    /// </summary>
+    [Fact]
+    public void AFormsHitPace_IsTheMonstersMotion_NotTheWeaponsCombo()
+    {
+        using var world = World(paced: true, mobAttack: new Animation(1.4f, 0, 0, 0));
+        var (player, mob) = Archer(world, arrows: 0, weapon: SWORD);
+        mob.Proto.Type = EEntityType.MONSTER;
+        mob.Proto.AttackSpeed = 130;
+        var ownInterval = player.AttackInterval();
+
+        player.StaffForm(mob.EntityClass);
+
+        player.AttackInterval().Should().Be(1400 * 100 / (240 + 130), "the motion at the form's speed with the margin");
+        player.AttackInterval().Should().BeGreaterThan(ownInterval, "not the sword's");
+        player.AttackInterval().Should().BeLessThan(1400, "an honest hit, once every 1.4 s, is never too soon");
+        player.IsSpeedHack(mob).Should().BeFalse("the first hit");
+        player.IsSpeedHack(mob).Should().BeTrue("a second at once is too soon, whatever is worn");
+    }
+
     [Fact]
     public void Shot_TheLastArrow_LeavesTheBody()
     {
@@ -283,8 +305,8 @@ public class BowTests
 
     private const int BYTES_PER_SHOT = 32 + 344 + 201;
 
-    private static TickWorld World(int players = 1, bool paced = false) =>
-        new(mobs: 1, players: players, unpacedAttacks: !paced, items: new TickAllocationTests.Protos(
+    private static TickWorld World(int players = 1, bool paced = false, Animation? mobAttack = null) =>
+        new(mobs: 1, players: players, unpacedAttacks: !paced, mobAttack: mobAttack, items: new TickAllocationTests.Protos(
             Weapon(BOW, EWeaponType.BOW, [0, 0, 0, 10, 20, 0]), Weapon(SWORD, EWeaponType.SWORD, [0, 0, 0, 10, 20, 0]),
             Weapon(ARROW, EWeaponType.ARROW, [0, 0, 0, 7, 0, 0])));
 
