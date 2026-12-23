@@ -96,6 +96,8 @@ public static class ServiceExtensions
                 .WithScopedLifetime();
         });
         services.AddGameDatabase();
+        services.AddSingleton<Pallasite.Game.Features.ScoreWrites>();
+        services.AddHostedService(provider => provider.GetRequiredService<Pallasite.Game.Features.ScoreWrites>()); // registered before the game server: it stops after it
         services.AddSingleton<TickStats>();
         services.AddSingleton(provider => new Management.ManagementTickQueue(
             int.TryParse(provider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Management:Commands:MaxPerTick"], out var n) && n > 0 ? n : 4));

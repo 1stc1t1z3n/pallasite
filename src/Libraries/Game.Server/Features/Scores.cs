@@ -11,7 +11,7 @@ using Pallasite.Game.Persistence.Entities;
 namespace Pallasite.Game.Features;
 
 /// <summary>The numbers of one feature (AR-04): every statement has its id, which only the core gives</summary>
-internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger) : IScores
+internal sealed partial class Scores(string feature, IServiceScopeFactory scopes, ILogger<Scores> logger, ScoreWrites? writes = null) : IScores
 {
     private const int Tries = 3;
     private const int LoggedChanges = 16; // what a failure puts in the log: the rest is counted
@@ -19,7 +19,13 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
 
     private readonly ConcurrentDictionary<string, HashSet<Guid>> _banned = new(); // by list, of the last read that worked
 
-    public async Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default)
+    public Task<bool> AddAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token = default)
+    {
+        var write = AddCoreAsync(changes, token);
+        return writes is null ? write : writes.TrackAsync(write); // a stop of the server waits for it (ScoreWrites)
+    }
+
+    private async Task<bool> AddCoreAsync(IReadOnlyCollection<ScoreChange> changes, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(changes);
         foreach (var change in changes)
@@ -142,6 +148,6 @@ internal sealed class FeatureServices(string feature, IServiceProvider services)
         ((IKeyedServiceProvider)services).GetRequiredKeyedService(serviceType, serviceKey);
 
     public object? GetService(Type serviceType) => serviceType == typeof(IScores)
-        ? new Scores(feature, services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<ILogger<Scores>>())
+        ? new Scores(feature, services.GetRequiredService<IServiceScopeFactory>(), services.GetRequiredService<ILogger<Scores>>(), services.GetService<ScoreWrites>())
         : services.GetService(serviceType);
 }

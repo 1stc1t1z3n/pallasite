@@ -2157,6 +2157,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Player.GivenStatusPoints = shouldHavePoints;
     }
 
+    /// <summary>At the highest level of the experience table: no experience is taken, none is shown (the table still lists what the next level would cost)</summary>
+    private bool AtLastLevel => _experienceManager.MaxLevel > 0 && Player.Level >= _experienceManager.MaxLevel; // no table (a test world, not loaded): no last level
+
     private bool CheckLevelUp()
     {
         var up = false;
@@ -2579,9 +2582,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 LevelUp(value);
                 break;
             case EPoint.EXPERIENCE:
-                if (_experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
+                if (AtLastLevel || _experienceManager.GetNeededExperience((byte)GetPoint(EPoint.LEVEL)) == 0)
                 {
-                    // we cannot add experience if no level up is possible
+                    // we cannot add experience if no level up is possible (at the last level none is taken)
                     return;
                 }
 
@@ -2729,6 +2732,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendCharacterUpdate();
                 break;
             case EPoint.EXPERIENCE:
+                if (AtLastLevel) break; // none is taken at the last level
                 Player.Experience = value;
                 CheckLevelUp();
                 break;
@@ -2777,9 +2781,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.LEVEL:
                 return Player.Level;
             case EPoint.EXPERIENCE:
-                return Player.Experience;
+                return AtLastLevel ? 0 : Player.Experience;
             case EPoint.NEEDED_EXPERIENCE:
-                return _experienceManager.GetNeededExperience(Player.Level);
+                return AtLastLevel ? 0 : _experienceManager.GetNeededExperience(Player.Level);
             case EPoint.HP:
                 return (uint)Health;
             case EPoint.SP:
