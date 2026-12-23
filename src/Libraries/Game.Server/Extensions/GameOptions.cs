@@ -47,6 +47,9 @@ public class GameOptions
 
     public DungeonOptions Dungeons { get; set; } = new();
 
+    /// <summary>What a character is given when it is made (docs/docs/Configuration/game.md)</summary>
+    public NewCharacterOptions NewCharacter { get; set; } = new();
+
     /// <summary>The quests (QM-10)</summary>
     public QuestOptions Quests { get; set; } = new();
 
