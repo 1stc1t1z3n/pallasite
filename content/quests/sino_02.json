@@ -5,6 +5,7 @@
   "shop.3": { "pt": "Compra-me pelo menos uma Poção Vermelha.", "en": "Buy at least one Red Potion from me." },
   "shop.4": { "pt": "Abre a loja, clica na poção e confirma.", "en": "Open the shop, click the potion and confirm." },
   "shop.5": { "pt": "O teu Yang está no fundo do inventário (I).", "en": "Your Yang is at the bottom of the bag (I)." },
+  "shop.bought": { "pt": "Agora fala com o Vendedor de Armaduras.", "en": "Now talk to the Armor Seller." },
   "armor.option": { "pt": "Falar do elmo", "en": "About the helmet" },
   "armor.1": { "pt": "Um elmo não faz um guerreiro, mas ajuda-o", "en": "A helmet does not make a warrior, but it helps" },
   "armor.2": { "pt": "a chegar a velho. Toma, é para ti:", "en": "him grow old. Here, this is for you:" },

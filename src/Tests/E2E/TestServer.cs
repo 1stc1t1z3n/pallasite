@@ -575,7 +575,7 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData[] HelmetProtos = [.. Helmets.Select(id => new ItemData
         {
-            Id = id, Name = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
+            Id = id, Name = "투구 " + id, TranslatedName = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
             WearFlags = (uint)EWearFlags.HEAD, Values = [0, 0, 0, 0, 0, 0],
         })];
 
