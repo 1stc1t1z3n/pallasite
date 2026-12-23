@@ -37,6 +37,14 @@ internal class EmpireHandler : IGamePacketHandler<Empire>
             return;
         }
 
+        // one choice: the kingdom kept after the last character was deleted, or chosen earlier, stays (it is kept in the cache only: a restart
+        // of the cache forgets it, and the account chooses again)
+        if (await _playerCache.GetTempEmpireAsync(accountId) is EEmpire.SHINSOO or EEmpire.CHUNJO or EEmpire.JINNO)
+        {
+            _logger.LogWarning("Account {AccountId} chose a kingdom again: ignored", accountId);
+            return;
+        }
+
         _logger.LogInformation("Empire selected: {Empire}", ctx.Packet.EmpireId);
         await _playerCache.SetTempEmpireAsync(accountId, ctx.Packet.EmpireId);
     }

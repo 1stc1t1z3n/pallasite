@@ -31,7 +31,7 @@ public partial class _20261223115030_CharacterSlots : Migration
             columns: new[] { "Shape", "Slot" },
             values: new object[] { (byte)0, (byte)0 });
 
-        // the characters there are keep the order they had on the select screen (by id), one account at a time
+        // the characters there are keep the order they had on the select screen (by id), one account at a time: one pass with a window, no count per row
         migrationBuilder.Sql("UPDATE Players AS p JOIN (SELECT Id, ROW_NUMBER() OVER (PARTITION BY AccountId ORDER BY Id) - 1 AS n FROM Players) AS o ON o.Id = p.Id SET p.Slot = o.n");
         // the shape chosen at the create, where the body column still holds it (no armour worn at the last save)
         migrationBuilder.Sql("UPDATE Players SET Shape = 1 WHERE BodyPart = 1");

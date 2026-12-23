@@ -163,6 +163,20 @@ public class PlayerManagerTests : IClassFixture<RedisFixture>, IClassFixture<Dat
     }
 
     [Fact]
+    public async Task ATakenName_IsToldOnlyToWhoCouldCreate_AfterTheSlotAndTheKingdomAsync()
+    {
+        var owner = Guid.NewGuid();
+        await _cachePlayer.SetTempEmpireAsync(owner, EEmpire.CHUNJO);
+        await _playerManager.CreateAsync(owner, 0, "Tomado", 0, 0);
+
+        var noKingdom = Guid.NewGuid();
+        (await _playerManager.CreateAsync(noKingdom, 0, "tomado", 0, 0)).Should().BeNull("no kingdom: refused, the name is not looked at");
+        (await _playerManager.CreateAsync(owner, 0, "tomado", 0, 0)).Should().BeNull("a taken slot: the same");
+        (await _playerManager.CreateAsync(owner, 9, "tomado", 0, 0)).Should().BeNull("no such slot: the same");
+        await _playerManager.Invoking(x => x.CreateAsync(owner, 1, "tomado", 0, 0)).Should().ThrowAsync<NameInUseException>();
+    }
+
+    [Fact]
     public async Task IsNameInUseOtherAccountAsync()
     {
         var accountId = Guid.NewGuid();

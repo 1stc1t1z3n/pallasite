@@ -134,6 +134,9 @@ public class PlayerManager : IPlayerManager
             empire = empireFromCache.Value;
         }
 
+        // after the slot and the kingdom: who could not create learns nothing of the names
+        if (await _dbPlayerRepository.IsNameInUseAsync(playerName)) throw new NameInUseException($"The name {playerName} is in use");
+
         // Create player data
         var player = new PlayerData
         {

@@ -46,12 +46,6 @@ public class CreateCharacterHandler : IGamePacketHandler<CreateCharacter>
             return;
         }
 
-        if (await _playerManager.IsNameInUseAsync(ctx.Packet.Name))
-        {
-            ctx.Connection.Send(new CreateCharacterFailure { Error = NAME_IN_USE });
-            return;
-        }
-
         PlayerData? player;
         try
         {
@@ -60,7 +54,7 @@ public class CreateCharacterHandler : IGamePacketHandler<CreateCharacter>
         }
         catch (NameInUseException)
         {
-            // the same answer as the name check: another create took the name in between (the database decided)
+            // the name check after the slot and the kingdom (PlayerManager), or another create took the name in between (the database decided)
             ctx.Connection.Send(new CreateCharacterFailure { Error = NAME_IN_USE });
             return;
         }

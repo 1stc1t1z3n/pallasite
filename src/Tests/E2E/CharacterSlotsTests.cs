@@ -215,11 +215,45 @@ public sealed class CharacterSlotsTests(TestServer server) : IClassFixture<TestS
         await bot.SendAsync(new DeleteCharacter { Slot = 0, Code = Code }, ct);
         await bot.WaitForAsync<DeleteCharacterSuccess>(null, HeadlessClient.DefaultTimeout, ct);
 
+        await bot.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct); // the kept kingdom is not chosen again
         var again = await CreateAsync(bot, 2, "Ultimo1b", ct);
         again.Slot.Should().Be(2);
         using var scope = server.Services.CreateScope();
         (await scope.ServiceProvider.GetRequiredService<GameDbContext>().Players.AsNoTracking().SingleAsync(x => x.Name == "Ultimo1b", ct))
             .Empire.Should().Be(EEmpire.JINNO, "the kingdom of the account");
+    }
+
+    [Fact]
+    public async Task AnAccountWithMoreCharactersThanPlaces_LogsIn_AndGoesBackToTheSelectAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await server.CreateAccountAsync("muitos1");
+        await using (var first = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "muitos1", TestServer.Password, cancellationToken: ct))
+        {
+            await first.SendAsync(new Empire { EmpireId = EEmpire.SHINSOO }, ct);
+            await CreateAsync(first, 0, "Muitos1", ct);
+        }
+
+        // from before the slots were kept: the migration numbers every character of the account, past the four places
+        await server.WaitForTheSessionToEndAsync("muitos1", ct);
+        using (var scope = server.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GameDbContext>();
+            var one = await db.Players.AsNoTracking().SingleAsync(x => x.Name == "Muitos1", ct);
+            one.Id = 0;
+            one.Name = "Muitos5";
+            one.Slot = 4;
+            db.Players.Add(one);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using var bot = await HeadlessClient.ConnectAsync(server.Auth, server.Game, "muitos1", TestServer.Password, cancellationToken: ct);
+        bot.Characters.CharacterList[0].Name.Should().Be("Muitos1");
+        bot.Characters.CharacterList.Skip(1).Should().OnlyContain(c => c.Id == 0, "the fifth has no place");
+        await bot.SendAsync(new SelectCharacter { Slot = 0 }, ct);
+        await bot.EnterGameAsync(ct);
+        await bot.ChatAsync("/phase_select", ct);
+        (await bot.WaitForAsync<Characters>(null, TestServer.ConditionTimeout, ct)).CharacterList[0].Name.Should().Be("Muitos1");
     }
 
     private async Task<Guid> AccountIdAsync(string name)

@@ -113,18 +113,27 @@ public class DbPlayerRepository : IDbPlayerRepository
         catch (DbUpdateException e) when (UniqueNames.Violates(e, UniqueNames.PLAYER_INDEX))
         {
             // another create took the name (in any case) after the name check: the index refused this one
-            _db.Entry(entity).State = EntityState.Detached;
-            foreach (var started in _db.ChangeTracker.Entries<Item>().ToList()) started.State = EntityState.Detached;
+            Forget(entity);
             throw new NameInUseException($"The name {player.Name} is in use", e);
         }
-        catch (DbUpdateException e) when (UniqueNames.Violates(e, Player.SLOT_INDEX))
+        catch (DbUpdateException e) when (UniqueNames.Violates(e, Player.SLOT_INDEX) || UniqueNames.Violates(e, Player.SLOT_INDEX_SQLITE))
         {
             // another create of the account took the slot after the check
-            _db.Entry(entity).State = EntityState.Detached;
+            Forget(entity);
             throw new SlotInUseException($"Slot {player.Slot} of the account is in use", e);
         }
 
         player.Id = entity.Id;
+    }
+
+    /// <summary>A refused create leaves nothing for the next save of the scope: the row and the items of its kit</summary>
+    private void Forget(Player entity)
+    {
+        _db.Entry(entity).State = EntityState.Detached;
+        foreach (var started in _db.ChangeTracker.Entries<Item>().ToList())
+        {
+            if (started.State == EntityState.Added) started.State = EntityState.Detached;
+        }
     }
 
     /// <summary>

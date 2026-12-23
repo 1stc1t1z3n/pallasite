@@ -32,13 +32,6 @@ public class CreateCharacterAnswerTests
     }
 
     [Fact]
-    public async Task ANameTaken_IsOneAsync()
-    {
-        _players.IsNameInUseAsync("Caixa").Returns(true);
-        (await CreateAsync()).Should().Be(1);
-    }
-
-    [Fact]
     public async Task ANameTakenByARacingCreate_IsOneAsync()
     {
         _players.CreateAsync(Arg.Any<Guid>(), 2, "Caixa", Arg.Any<EPlayerClassGendered>(), Arg.Any<byte>())
@@ -57,6 +50,15 @@ public class CreateCharacterAnswerTests
     [Fact]
     public async Task ASlotNotFree_OrNoKingdom_IsZeroAsync()
     {
+        _players.CreateAsync(Arg.Any<Guid>(), 2, "Caixa", Arg.Any<EPlayerClassGendered>(), Arg.Any<byte>())
+            .Returns((PlayerData?)null);
+        (await CreateAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ATakenName_WithASlotNotFreeOrNoKingdom_IsZero_TheNameIsNotToldAsync()
+    {
+        _players.IsNameInUseAsync("Caixa").Returns(true);
         _players.CreateAsync(Arg.Any<Guid>(), 2, "Caixa", Arg.Any<EPlayerClassGendered>(), Arg.Any<byte>())
             .Returns((PlayerData?)null);
         (await CreateAsync()).Should().Be(0);

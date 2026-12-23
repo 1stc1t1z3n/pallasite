@@ -202,16 +202,23 @@ public class TokenLoginHandler : IGamePacketHandler<TokenLogin>
         var charactersFromCacheOrDb = await _playerManager.GetPlayersAsync(token.AccountId);
         foreach (var player in charactersFromCacheOrDb)
         {
+            var slot = (int)player.Slot;
+            if (slot >= characters.CharacterList.Length) continue; // the list has four places: told once below
             var host = _world.GetMapHost(player.PositionX, player.PositionY);
 
             var guild = await _guildManager.GetGuildForPlayerAsync(player.Id, cancellationToken);
-            var slot = (int)player.Slot;
             characters.CharacterList[slot] = player.ToCharacter();
             var advertisedIp = ResolveAdvertisedAddress(host.Ip, ctx.Connection.BoundIpAddress);
             characters.CharacterList[slot].Ip = BitConverter.ToInt32(advertisedIp.GetAddressBytes());
             characters.CharacterList[slot].Port = host.Port;
             characters.GuildIds[slot] = guild?.Id ?? 0;
             characters.GuildNames[slot] = guild?.Name ?? "";
+        }
+
+        if (charactersFromCacheOrDb.Length > 0 && charactersFromCacheOrDb[^1].Slot >= characters.CharacterList.Length)
+        {
+            _logger.LogWarning("Account {AccountId} has characters past the {Places} places of the select screen: they are not shown",
+                token.AccountId, characters.CharacterList.Length);
         }
 
         // With no character, the kingdom chosen in this session's select (in the cache), else none: the client then opens its

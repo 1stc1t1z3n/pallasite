@@ -562,18 +562,21 @@ public class MigrateTests(TestDatabases databases)
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(before, ct);
 
-        // two more characters of the seeded one's account, copies of it (every column but the slot and the shape, which are not there yet)
+        // two more characters of the seeded one's account and two of another account with ids in between, copies of it (every column but
+        // the slot and the shape, which are not there yet)
         var sql = db.GetService<ISqlGenerationHelper>();
         var type = db.Model.FindEntityType(typeof(Player))!;
         var table = sql.DelimitIdentifier(type.GetTableName()!);
         string Column(string property) => sql.DelimitIdentifier(type.FindProperty(property)!.GetColumnName());
         var columns = type.GetProperties().Where(p => p.Name is not (nameof(Player.Slot) or nameof(Player.Shape))).Select(p => p.Name).ToArray();
-        foreach (var (id, name) in new[] { (7, "Sete"), (3, "Tres") })
+        const string other = "'0000000b-0000-0000-0000-0000000000b2'";
+        foreach (var (id, name, account) in new[] { (7, "Sete", (string?)null), (3, "Tres", null), (2, "Dois", other), (5, "Cinco", other) })
         {
             var values = columns.Select(c => c switch
             {
                 nameof(Player.Id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 nameof(Player.Name) => $"'{name}'",
+                nameof(Player.AccountId) when account is not null => account,
                 _ => Column(c),
             });
             var insert = $"INSERT INTO {table} ({string.Join(", ", columns.Select(Column))}) SELECT {string.Join(", ", values)} FROM {table} WHERE {Column(nameof(Player.Id))} = 1";
@@ -586,9 +589,9 @@ public class MigrateTests(TestDatabases databases)
         async Task SlotsAndIndexesAsync()
         {
             var slots = await db.Players.AsNoTracking().OrderBy(x => x.Id).Select(x => new { x.Id, x.Slot }).ToListAsync(ct);
-            Assert.Equal([(1u, (byte)0), (3u, (byte)1), (7u, (byte)2)], slots.Select(x => (x.Id, x.Slot)));
+            Assert.Equal([(1u, (byte)0), (2u, (byte)0), (3u, (byte)1), (5u, (byte)1), (7u, (byte)2)], slots.Select(x => (x.Id, x.Slot)));
             var shapes = await db.Players.AsNoTracking().OrderBy(x => x.Id).Select(x => x.Shape).ToListAsync(ct);
-            Assert.Equal([(byte)0, (byte)1, (byte)0], shapes);
+            Assert.Equal([(byte)0, (byte)0, (byte)1, (byte)0, (byte)0], shapes);
             await Assert.ThrowsAnyAsync<Exception>(() =>
                 db.Players.Where(x => x.Id == 3).ExecuteUpdateAsync(x => x.SetProperty(p => p.Name, "ADMIN"), ct));
             await Assert.ThrowsAnyAsync<Exception>(() =>

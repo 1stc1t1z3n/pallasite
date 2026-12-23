@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Core.Persistence;
 using Game.Tests.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -60,6 +60,28 @@ public class UniqueNameTests(TestDatabases databases)
         var loser = results[0] is null ? second : first;
         await loser.CreateAsync(Player("Outro"));
         (await db.Players.CountAsync(x => x.Name == "Outro", ct)).Should().Be(1);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task ACreateRefusedForItsSlot_LeavesNoItemsOfItsKit_ForTheNextSaveOfTheScopeAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var services = await BuildAsync(provider);
+        await using var a = services.CreateAsyncScope();
+        await using var b = services.CreateAsyncScope();
+        var account = Guid.NewGuid();
+        await a.ServiceProvider.GetRequiredService<IDbPlayerRepository>().CreateAsync(new PlayerData { AccountId = account, Name = "Primeiro" });
+
+        var repository = b.ServiceProvider.GetRequiredService<IDbPlayerRepository>();
+        await repository.Invoking(x => x.CreateAsync(new PlayerData { AccountId = account, Name = "Segundo" },
+            [new StartingItem(11010, 1, 2, 0), new StartingItem(10, 1, 1, 0)])).Should().ThrowAsync<SlotInUseException>();
+        var third = new PlayerData { AccountId = account, Name = "Terceiro", Slot = 1 };
+        await repository.CreateAsync(third, [new StartingItem(27001, 5, 1, 0)]);
+
+        var db = a.ServiceProvider.GetRequiredService<GameDbContext>();
+        (await db.Items.AsNoTracking().Select(x => new { x.PlayerId, x.ItemId }).ToListAsync(ct))
+            .Should().ContainSingle().Which.Should().Be(new { PlayerId = third.Id, ItemId = 27001u }, "only the items of the create that was written");
     }
 
     [Theory]

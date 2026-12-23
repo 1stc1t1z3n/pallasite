@@ -92,6 +92,9 @@ public class Player
     /// <summary>One character per slot of an account: two creates that race for a slot, the index decides</summary>
     public const string SLOT_INDEX = "IX_Players_AccountId_Slot";
 
+    /// <summary>How SQLite names the same index when it refuses a row: by its columns, not by its name</summary>
+    public const string SLOT_INDEX_SQLITE = "Players.AccountId, Players.Slot";
+
     internal static void Configure(EntityTypeBuilder<Player> builder, DatabaseFacade database)
     {
         // the order of the level ranking of the site (management API): the top is read from the index, not sorted
