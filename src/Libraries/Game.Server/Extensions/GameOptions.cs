@@ -1254,6 +1254,12 @@ public class QuestOptions
     /// </summary>
     public bool RefuseBadTexts { get; set; }
 
+    /// <summary>Clicks on a line of the quest page one player may make in a minute</summary>
+    public int LetterClicksPerMinute { get; set; } = 30;
+
+    /// <summary>Info requests of the lines of the quest page one player may make in a minute (the client asks for each line it shows)</summary>
+    public int LetterInfosPerMinute { get; set; } = 120;
+
     /// <summary>
     /// Ids of quests this realm turns off (<c>Game:Quests:Off:0</c> = <c>sino_01</c>): for the quests that ship with the server and whose NPC numbers
     /// mean something else in this realm. Logged at the start of each
@@ -1288,6 +1294,10 @@ public class QuestOptions
 
     /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
     public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
+
+    public static string LettersError => "Game:Quests: LetterClicksPerMinute and LetterInfosPerMinute are 1 or more";
+
+    public bool LettersAreValid => LetterClicksPerMinute >= 1 && LetterInfosPerMinute >= 1;
 
     /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
     public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;

@@ -82,6 +82,7 @@ public static class ServiceExtensions
             .Validate(o => o.Horse.IsValid, HorseOptions.Error)
             .Validate(o => o.MonsterSkills.IsValid, MonsterSkillsOptions.Error)
             .Validate(o => o.Quests.SameMonsterIsValid, QuestOptions.SameMonsterError)
+            .Validate(o => o.Quests.LettersAreValid, QuestOptions.LettersError)
             .Validate(o => o.Quests.DailyResetIsValid, QuestOptions.DailyResetError)
             .ValidateOnStart();
         services.AddSingleton<BattleSettings>();
@@ -199,6 +200,8 @@ public static class ServiceExtensions
             Microsoft.Extensions.Options.Options.Create(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GameOptions>>().Value.Skills));
         services.AddLoadable<Skills.SkillMotions, Skills.SkillMotions>();
         services.AddLoadable<IQuestManager, QuestManager>();
+        services.AddSingleton<ServerFlags>();
+        services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<ServerFlags>());
         services.AddSingleton<QuestTexts>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<QuestTexts>());
         services.AddLoadable<IDropProvider, DropProvider>();

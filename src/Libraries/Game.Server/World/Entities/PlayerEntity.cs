@@ -67,6 +67,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
+    internal Shops.ShopPace LetterClickPace { get; } = new();
+    internal Shops.ShopPace LetterInfoPace { get; } = new();
+
     internal TimeProvider Time => _time;
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
@@ -2806,6 +2809,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        if (QuestStepsDirty) FlushQuestSteps();
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
@@ -3782,8 +3786,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
     internal void SendQuestLetters(string? questId = null)
     {
+        if (questId is null) QuestStepsAnswered = false; // a login or a warp begins anew: the client may ask again
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
+            if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again
             if (questId is null) quest.ForgetArrows(); // the whole list is sent at login and after a warp
             if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
         }
@@ -3910,6 +3916,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>Changes until the scope is disposed reach the database together (see <see cref="Shop"/>)</summary>
     internal WriteBehindQueue? WriteBehind => _writeBehind;
+
+    /// <summary>The flags of the server (QM-09), null in a test without them</summary>
+    internal ServerFlags? ServerFlags => _serverFlags ??= _scope.ServiceProvider.GetService<ServerFlags>(); // looked up once
+    private ServerFlags? _serverFlags;
 
     /// <summary>The cache every core of the game shares (the lock of an account's storage lives there)</summary>
     internal IRedisStore? SharedCache => _cacheManager.Shared;
