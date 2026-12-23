@@ -39,6 +39,8 @@ The private key never goes in the repository or in a log. Keep it offline, with 
 one key, or two while a rotation is under way (the current and the next); get each entry with `pubkey`. Run `verify --folder` on
 the folder before publishing it.
 
+To download less than the whole files, make the release with `pack` instead of `create`: see [Release packs](release-packs.md).
+
 ## Serving
 
 Put the folder (the files, `manifest.json` and `manifest.json.sig`) behind HTTPS as static files. There is no server of our own.

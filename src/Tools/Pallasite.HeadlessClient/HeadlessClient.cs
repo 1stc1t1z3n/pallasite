@@ -90,6 +90,46 @@ public sealed class HeadlessClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Where the server last told this client it stands: the character details of the selection, or the character shown again with its own
+    /// id (what a put back, a restart or a way into a copy sends). The client has nothing else to go by, and the next steps it walks start here.
+    /// Null before the selection
+    /// </summary>
+    public (int X, int Y)? Position => Told() is { Count: > 0 } told ? told[^1] : null;
+
+    private List<(int X, int Y)> Told()
+    {
+        var told = new List<(int X, int Y)>();
+        uint? own = null;
+        foreach (var entry in PacketLog)
+        {
+            if (entry.Sent) continue;
+            if (entry.Packet is CharacterDetails details) (own, told) = (details.Vid, [(details.PositionX, details.PositionY)]);
+            else if (entry.Packet is SpawnCharacter spawn && spawn.Vid == own) told.Add((spawn.PositionX, spawn.PositionY));
+        }
+
+        return told;
+    }
+
+    /// <summary>
+    /// Walks <paramref name="steps"/> short steps east from <see cref="Position"/>, as a client does after it was put somewhere: each report is a
+    /// step of <paramref name="step"/> units from the last, paced as a walk (a step every 250 ms). Waits for the server to have run them.
+    /// Returns false if the server put the character back (it told the client its own position again)
+    /// </summary>
+    public async Task<bool> WalkAsync(int steps = 4, int step = 100, CancellationToken cancellationToken = default)
+    {
+        var (x, y) = Position ?? throw new InvalidOperationException("The server never told this client where it stands");
+        var before = Told().Count;
+        for (var i = 1; i <= steps; i++)
+        {
+            await MoveToAsync(x + i * step, y, cancellationToken);
+            await Task.Delay(250, cancellationToken);
+        }
+
+        await SyncAsync(cancellationToken);
+        return Told().Count == before;
+    }
+
     /// <summary>False: the game connection stops answering the server's Ping (a client that keeps sending but never
     /// answers, S1-138)</summary>
     public bool AnswerPings

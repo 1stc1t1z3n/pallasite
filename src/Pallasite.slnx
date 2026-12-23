@@ -23,6 +23,7 @@
         <Project Path="Libraries/Game.Commands/Game.Commands.csproj" />
         <Project Path="Libraries/Game.Server/Game.Server.csproj" />
         <Project Path="Libraries/Management/Management.csproj" />
+        <Project Path="Libraries/Pallasite.Release/Pallasite.Release.csproj" />
     </Folder>
     <Folder Name="/Tests/">
         <Project Path="Tests/Auth.Tests/Auth.Tests.csproj" />
@@ -35,6 +36,7 @@
         <Project Path="Tests/Game.Tests/Game.Tests.csproj" />
         <Project Path="Tests/HeadlessClient.Tests/HeadlessClient.Tests.csproj" />
         <Project Path="Tests/LoadTest.Tests/LoadTest.Tests.csproj" />
+        <Project Path="Tests/Release.Tests/Release.Tests.csproj" />
     </Folder>
     <Folder Name="/Tools/">
         <Project Path="Tools/Pallasite.HeadlessClient/Pallasite.HeadlessClient.csproj" />

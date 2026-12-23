@@ -8,6 +8,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\Libraries\Pallasite.Protocol\Pallasite.Protocol.csproj"/>
+        <ProjectReference Include="..\..\Libraries\Pallasite.Release\Pallasite.Release.csproj"/>
     </ItemGroup>
 
 </Project>
