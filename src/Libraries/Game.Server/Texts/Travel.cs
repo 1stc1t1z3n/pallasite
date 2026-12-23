@@ -13,6 +13,10 @@ public static partial class Texts
 
         public static readonly Text MapClosed = new("travel.map-closed", "Este mapa ainda não abriu.", "This map is not open yet.");
 
+        public static readonly Text NoTownHere = new("travel.no-town-here",
+            "Não há nenhuma cidade do teu reino neste mapa.",
+            "There is no town of your kingdom on this map.");
+
         public static readonly Text CloseWindow = new("travel.close-window",
             "Fecha primeiro a janela que tens aberta.",
             "Close the window you have open first.");

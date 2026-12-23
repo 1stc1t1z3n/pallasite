@@ -26,6 +26,8 @@ Quests are **C# classes** compiled into `Game.Server`. There is no Lua and no qu
 | Packets | `Libraries/Pallasite.Protocol/Packets/Game/Quest/` | `QuestScript` (GC 0x2D) and `QuestAnswer` (CG 0x1D) |
 | Tests | `Tests/Game.Tests/QuestEventTests.cs` | Concurrent loads do not write the shared events and the player is not stuck after logout (S1-23) |
 
+**A give event on a blacksmith always needs a condition.** The blacksmiths open the upgrade window for every item dragged onto them. An item goes to a quest only when a give event of the player for that NPC has a condition that accepts that very item at that moment; without a condition the upgrade window would be off for every item. The condition should also name the step (`State.Name == "gather"`), so outside it the item is not taken. Items a quest takes stay tradable: the claws can be given to a friend.
+
 How a dialog runs today: the client clicks an NPC (`ClickNpc`, CG 0x1A) → `ClickNpcHandler` →
 `GameEventManager.OnNpcClickAsync(vnum)` → quest callback → `Text(...)` keeps joining lines with
 `[ENTER]`, and `Next()` or `ChoiceAsync(...)` sends the `QuestScript` and waits (with a
@@ -103,7 +105,7 @@ takes only what is missing (M4) is not affected. Nothing drops from a monster th
 
 Rules for a quest that uses drops, so that the item stays the quest's:
 - **The item is quest property.** Its flags must forbid trade (`GIVE`), sale to a shop (`SELL`), the safebox (`SAFEBOX`) and a private shop (`MYSHOP`).
-  The first player of a quest checks it: a missing flag is a warning that names quest, item and flag; with `Game:Quests:StrictTexts` on (development)
+  The first player of a quest checks it: a missing flag is a warning that names quest, item and flag; with `Game:Quests:RefuseBadTexts` on (development)
   it is an error and the quest is left off.
 - **`max` bounds the roll, not what one holds.** A player can hold more (a pile from before, a bag from a shop). The hand-over takes only what the
   step still needs and pays nothing for the extra.
@@ -145,7 +147,7 @@ the files do not have shows as `<quest.key>` in the game and is logged; it never
 The limits of `writing-guide.md` are checked at the start. The last part of the key says what the text is: `title` 28 characters,
 `counter` 16, `target` 32, a key that starts with `option` 30, anything else is a line of a page: 50. A `{n}` counts as 3. Only code
 page 1252 and no control characters (the check every pair of languages has, dungeons included), none of `[ ] ; |`, and the same
-arguments in both languages. With `Game:Quests:StrictTexts` on (the development executable has it on) one broken text stops the start
+arguments in both languages. With `Game:Quests:RefuseBadTexts` on (the development executable has it on) one broken text stops the start
 with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
 that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
 
@@ -155,11 +157,11 @@ talks through. At the first player (the texts and the monsters are read by then)
 not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
 something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
 
-The quests that ship are in `content/quests/`. The `Single` server's build and publish write them anew to `quests/shipped/` every time. The
+The quests that ship are in `content/quests/`. The build and the publish of `Single` and of `Game` (and so the container image) write them anew to `quests/shipped/` of the server's data folder, the `data` folder beside the executable in a release and in the image (`data/quests/shipped/`), or the project's own `data` folder when it runs from its build output. CI checks the published folders and the image. The
 realm's own folder, `quests/`, holds **only what the realm changes**: a file `quests/<id>.json` with just the keys it replaces or adds, laid
 over the shipped one key by key (the realm's key wins). So a release with new lines and corrections always reaches a realm, and the realm's
 changes stay. The log says at the start, for each quest, how many shipped texts the realm replaces and how many it adds. A realm that runs its own
-host copies `content/quests/` to `quests/shipped/` at each release. A test
+host copies `content/quests/` to `data/quests/shipped/` at each release. A quest whose shipped texts are missing is off with an error in the log. A test
 loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
 
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,

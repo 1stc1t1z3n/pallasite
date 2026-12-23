@@ -106,14 +106,14 @@ internal sealed class QuestManager : IQuestManager, ILoadable
     /// <summary>
     /// QM-05: what a quest drops is quest property: it must not be tradable, sellable, storable or fit for a private shop (the flags of its item), or
     /// it is farmed and sold. Checked once per quest, at its first instance, when the items are read. A missing flag is a warning that names the quest,
-    /// the item and the flag; with <see cref="QuestOptions.StrictTexts"/> (development) it is an error and the quest is left off. True: off
+    /// the item and the flag; with <see cref="QuestOptions.RefuseBadTexts"/> (development) it is an error and the quest is left off. True: off
     /// </summary>
     private bool CheckDropsOnce(string key, Quest quest)
     {
         lock (_dropsChecked)
         {
             if (_dropsChecked.TryGetValue(key, out var off)) return off;
-            var strict = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.StrictTexts == true;
+            var strict = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Quests.RefuseBadTexts == true;
             var items = _serviceProvider.GetService<IItemManager>();
             var problems = 0;
             foreach (var drop in quest.Drops)
@@ -180,7 +180,9 @@ internal sealed class QuestManager : IQuestManager, ILoadable
                 }
 
                 if (why is null) continue;
-                _logger.LogWarning("Quest {Id} is off: {Why}", registered.Id ?? key, why);
+                // a quest of the server whose texts are not there is a release that does not have its shipped quests: an error, not a line among others
+                if (why.EndsWith(" is missing", StringComparison.Ordinal)) _logger.LogError("Quest {Id} is off: {Why}", registered.Id ?? key, why);
+                else _logger.LogWarning("Quest {Id} is off: {Why}", registered.Id ?? key, why);
                 _quests.Remove(key);
                 foreach (var name in _ids.Where(x => x.Value == key).Select(x => x.Key).ToArray()) _ids.Remove(name);
             }

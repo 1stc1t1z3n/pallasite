@@ -27,6 +27,30 @@ public static partial class Texts
             "Não podes trocar o item: o inventário está cheio.",
             "You cannot swap the item: your inventory is full.");
 
+        public static readonly Text ScrollNotHere = new("items.scroll-not-here",
+            "O pergaminho não funciona aqui.",
+            "The scroll does not work here.");
+
+        public static readonly Text ScrollCannotMark = new("items.scroll-cannot-mark",
+            "Este pergaminho não pode ser marcado.",
+            "This scroll cannot be marked.");
+
+        public static readonly Text ScrollMarked = new("items.scroll-marked",
+            "Marcaste este lugar no pergaminho. Usa-o outra vez para voltar.",
+            "You marked this place on the scroll. Use it again to come back.");
+
+        public static readonly Text ScrollNoRoom = new("items.scroll-no-room",
+            "Não tens espaço no inventário para separar um pergaminho.",
+            "You have no room in your inventory to split off a scroll.");
+
+        public static readonly Text ScrollMarkGone = new("items.scroll-mark-gone",
+            "O lugar marcado já não existe: a marca foi apagada.",
+            "The marked place no longer exists: the mark was cleared.");
+
+        public static readonly Text NoEffectYet = new("items.no-effect-yet",
+            "Este item ainda não faz nada neste servidor e não foi gasto.",
+            "This item does nothing on this server yet, and it was not used up.");
+
         public static readonly Text EffectAlreadyActive = new("items.effect-already-active",
             "Este efeito já está ativo.",
             "This effect is already active.");

@@ -90,7 +90,7 @@ internal sealed class Trade
             return;
         }
 
-        if (other.RefusesTrades)
+        if (other.RefusesTrades || other.RefusesFrom(me, Friends.BlockMode.Exchange))
         {
             me.SendText(Texts.Trade.RefusedBy, other.Name);
             return;
