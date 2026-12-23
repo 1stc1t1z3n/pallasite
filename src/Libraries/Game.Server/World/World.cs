@@ -544,6 +544,8 @@ public partial class World : IWorld
         ArgumentNullException.ThrowIfNull(e);
         _simulation?.AssertTick();
         var map = e is MonsterEntity monster ? monster.HomeMap : GetMapAt((uint)e.PositionX, (uint)e.PositionY);
+        var told = (e.PositionX, e.PositionY); // what the client of a player was told at the selection
+        var toldMap = map;
         Place? place = null;
         if (e is PlayerEntity { LeftTheGame: false, PutAtEntry: { } put } lost && !_places.ContainsKey(lost.Player.Id))
         {
@@ -658,6 +660,14 @@ public partial class World : IWorld
         }
 
         map.SpawnEntity(e);
+        if (e is PlayerEntity moved && (moved.PositionX, moved.PositionY) != told)
+        {
+            // moved between the selection and now (the map closed, the place ended): the client was told the old point. The same map: it is shown
+            // again where it stands; another map: it is warped there (the save of the warp writes the destination)
+            if (ReferenceEquals(toldMap, map)) moved.TellWhereHeStands();
+            else moved.Teleport(moved.PositionX, moved.PositionY);
+        }
+
         if (player is not null)
         {
             NotifyParty(player, login: true);
