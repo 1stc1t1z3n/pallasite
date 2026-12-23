@@ -247,7 +247,8 @@ public sealed class TestServer : IAsyncLifetime
         }
         if (QuestTexts.Count > 0)
         {
-            Directory.CreateDirectory(Path.Combine(_dataDir, "quests"));
+            Directory.CreateDirectory(Path.Combine(_dataDir, "quests", "shipped"));
+            // a name that starts with shipped/ is in the folder the server ships (quests/shipped/), the others are the realm's
             foreach (var (name, content) in QuestTexts) await File.WriteAllTextAsync(Path.Combine(_dataDir, "quests", name), content);
         }
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);

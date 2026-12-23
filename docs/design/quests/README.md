@@ -154,9 +154,11 @@ talks through. At the first player (the texts and the monsters are read by then)
 not in the monsters' table or is not an NPC, or when the realm lists its id in `Game:Quests:Off` (for a realm where those numbers mean
 something else: `Game:Quests:Off:0 = sino_01`). The saved state of its players is not touched, and comes back when the quest does.
 
-The quests that ship are in `content/quests/`. The `Single` server's build output copies them to its `quests/` folder whenever they changed (development); its
-publish copies them too, but **a file that is already there with the same name is never overwritten**: it is the realm's, and that is how a realm
-changes a text (a release with new lines does not reach a realm that has the old file; take the new keys by hand, or delete the realm's file). A realm that runs its own host copies the folder by hand. A test
+The quests that ship are in `content/quests/`. The `Single` server's build and publish write them anew to `quests/shipped/` every time. The
+realm's own folder, `quests/`, holds **only what the realm changes**: a file `quests/<id>.json` with just the keys it replaces or adds, laid
+over the shipped one key by key (the realm's key wins). So a release with new lines and corrections always reaches a realm, and the realm's
+changes stay. The log says at the start, for each quest, how many shipped texts the realm replaces and how many it adds. A realm that runs its own
+host copies `content/quests/` to `quests/shipped/` at each release. A test
 loads every file of `content/quests/` in strict mode, so a broken line fails in CI.
 
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
