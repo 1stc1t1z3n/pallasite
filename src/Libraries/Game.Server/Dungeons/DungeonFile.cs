@@ -3,7 +3,9 @@ using Pallasite.API.Packets;
 using Pallasite.Networking;
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Pallasite.Game.Content;
 
 namespace Pallasite.Game.Dungeons;
 
@@ -13,7 +15,7 @@ namespace Pallasite.Game.Dungeons;
 /// </summary>
 internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, DungeonExit Exit, int TimeLimitSeconds, int Deaths = 0,
     int ExperiencePercent = 100, IReadOnlyList<uint>? NoDrops = null, IReadOnlyList<DungeonPhase>? Phases = null, DungeonPrize? Prize = null,
-    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null)
+    TextPair? Name = null, TextPair? SayWon = null, TextPair? SayLost = null, int? DeathLossPercent = null, bool Enabled = true)
 {
     public const int MaxPhases = 30;
     public const int MaxMonstersAtOnce = 60;
@@ -47,58 +49,86 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
         AllowTrailingCommas = true,
     };
 
-    /// <summary>Reads and checks one file. Anything that is wrong stops the start (<see cref="FatalLoadException"/>), with the file, the line and the reason</summary>
-    public static DungeonFile Parse(string fileName, string json)
+    /// <summary>
+    /// Reads and checks one file and adds every fault to <paramref name="report"/> (<see cref="ContentReport"/>: the JSON of <c>--check-dungeons</c>). Null when
+    /// the file cannot be used; a file with <c>enabled: false</c> is checked in full all the same (its prize and its exit are still used), and the caller keeps it off
+    /// </summary>
+    public static DungeonFile? Read(string fileName, string json, DungeonLimits limits, ContentReport report)
     {
+        var node = ContentFiles.Parse(fileName, json, report);
+        if (node is null) return null;
+        var before = report.Faults.Count;
+        ContentShape.Strip(node, typeof(DungeonFile), fileName, report);
         DungeonFile? file;
         try
         {
-            file = JsonSerializer.Deserialize<DungeonFile>(json, Options);
+            file = node.Deserialize<DungeonFile>(Options);
         }
         catch (JsonException e)
         {
-            var line = e.LineNumber is { } n ? $" line {n + 1}" : "";
-            throw new FatalLoadException($"dungeons/{fileName}{line}: {e.Message}");
+            report.Error(fileName, Pointer(e.Path), ContentCodes.BadValue, "a value is of the wrong kind or missing");
+            return null;
         }
 
-        if (file is null) throw new FatalLoadException($"dungeons/{fileName}: the file is empty");
-        return file.Check(fileName);
+        if (file is null)
+        {
+            report.Error(fileName, "", ContentCodes.MissingField, "the file is empty");
+            return null;
+        }
+
+        file.Check(fileName, limits, report);
+        return report.Faults.Count > before && report.Of(fileName).Any(f => f.Severity == ContentFault.Error) ? null : file;
     }
 
-    private DungeonFile Check(string fileName)
+    private static string Pointer(string? path) => (path ?? "$").Replace("$", "", StringComparison.Ordinal).Replace('.', '/').Replace("[", "/", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
+
+    /// <summary>For the tests and the callers that want the first fault as an exception: the whole file is read and the first error stops it (<see cref="FatalLoadException"/>)</summary>
+    public static DungeonFile Parse(string fileName, string json)
     {
-        void Fail(string why) => throw new FatalLoadException($"dungeons/{fileName}: {why}");
-        if (Id is null || !IdPattern.IsMatch(Id)) Fail("id is lower case letters, digits, _ or ., up to 28 characters");
-        if (string.IsNullOrWhiteSpace(Map)) Fail("map is missing");
-        if (Entry is null) Fail("entry is missing");
-        if (Exit is null) Fail("exit is missing");
-        if (string.IsNullOrWhiteSpace(Exit!.Map)) Fail("exit.map is missing");
-        if (Entry!.Map is { } guardMap && string.IsNullOrWhiteSpace(guardMap)) Fail("entry.map is empty: leave it out to stand on map");
-        if (Entry.Npc == 0) Fail("entry.npc is the vnum of the guard");
-        if (Entry.MinLevel is < 1 or > 250 || Entry.MaxLevel is < 1 or > 250 || Entry.MinLevel > Entry.MaxLevel)
-            Fail("entry.minLevel and maxLevel are 1 to 250, the first not above the second");
-        if (Entry.MinPlayers is < 1 or > 8 || Entry.MaxPlayers is < 1 or > 8 || Entry.MinPlayers > Entry.MaxPlayers)
-            Fail("entry.minPlayers and maxPlayers are 1 to 8, the first not above the second");
-        if (Entry.X < 0 || Entry.Y < 0 || Exit.X < 0 || Exit.Y < 0) Fail("a coordinate is not negative");
-        if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
-            Fail($"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
-        if (Id!.Length != Id.Trim().Length) Fail("id has spaces");
-        if (Deaths is < 0 or > 50) Fail("deaths is 0 (no limit) to 50 for each character");
-        if (ExperiencePercent is < 1 or > 1000) Fail("experiencePercent is 1 to 1000");
-        if (DeathLossPercent is < 0 or > 100) Fail("deathLossPercent is 0 to 100");
-        if (Name?.Why(NameMaxLength) is { } nameWhy) Fail($"name: {nameWhy}");
-        if (SayWon?.Why() is { } wonWhy) Fail($"sayWon: {wonWhy}");
-        if (SayLost?.Why() is { } lostWhy) Fail($"sayLost: {lostWhy}");
-        if (Prize?.Why() is { } prizeWhy) Fail(prizeWhy);
-        if (Prize is not null && PhaseList.Count == 0) Fail("a dungeon with a prize has phases: with none nothing ever wins it");
-        if (PhaseList.Count > MaxPhases) Fail($"at most {MaxPhases} phases");
-        for (var i = 0; i < PhaseList.Count; i++)
+        var report = new ContentReport();
+        var file = Read(fileName, json, new DungeonLimits(), report);
+        if (report.Faults.FirstOrDefault(f => f.Severity == ContentFault.Error) is { } fault)
+            throw new FatalLoadException($"dungeons/{fileName}{(fault.Pointer.Length > 0 ? " " + fault.Pointer : "")}: {fault.Message}");
+        return file ?? throw new FatalLoadException($"dungeons/{fileName}: the file is empty");
+    }
+
+    private void Check(string fileName, DungeonLimits limits, ContentReport report)
+    {
+        void Fail(string pointer, string why, string code = ContentCodes.BadValue) => report.Error(fileName, pointer, code, why);
+        if (Id is null || !IdPattern.IsMatch(Id)) Fail("/id", "id is lower case letters, digits, _ or ., up to 28 characters");
+        if (string.IsNullOrWhiteSpace(Map)) Fail("/map", "map is missing", ContentCodes.MissingField);
+        if (Entry is null) Fail("/entry", "entry is missing", ContentCodes.MissingField);
+        if (Exit is null) Fail("/exit", "exit is missing", ContentCodes.MissingField);
+        if (Exit is not null && string.IsNullOrWhiteSpace(Exit.Map)) Fail("/exit/map", "exit.map is missing", ContentCodes.MissingField);
+        if (Entry is not null)
         {
-            if (PhaseList[i] is not { } phase) { Fail($"phases[{i}] is empty"); continue; }
-            if (phase.Why() is { } why) Fail($"phases[{i}]: {why}");
+            if (Entry.Map is { } guardMap && string.IsNullOrWhiteSpace(guardMap)) Fail("/entry/map", "entry.map is empty: leave it out to stand on map");
+            if (Entry.Npc == 0) Fail("/entry/npc", "entry.npc is the vnum of the guard");
+            if (Entry.MinLevel is < 1 or > 250 || Entry.MaxLevel is < 1 or > 250 || Entry.MinLevel > Entry.MaxLevel)
+                Fail("/entry", "entry.minLevel and maxLevel are 1 to 250, the first not above the second");
+            if (Entry.MinPlayers is < 1 or > 8 || Entry.MaxPlayers is < 1 or > 8 || Entry.MinPlayers > Entry.MaxPlayers)
+                Fail("/entry", "entry.minPlayers and maxPlayers are 1 to 8, the first not above the second");
+            if (Entry.X < 0 || Entry.Y < 0 || (Exit?.X ?? 0) < 0 || (Exit?.Y ?? 0) < 0) Fail("/entry", "a coordinate is not negative");
         }
 
-        return this;
+        if (TimeLimitSeconds is < 10 or > MaxTimeLimitSeconds)
+            Fail("/timeLimitSeconds", $"timeLimitSeconds is 10 to {MaxTimeLimitSeconds}: no copy lives for ever");
+        if (Id is not null && Id.Length != Id.Trim().Length) Fail("/id", "id has spaces");
+        if (Deaths is < 0 or > 50) Fail("/deaths", "deaths is 0 (no limit) to 50 for each character");
+        if (ExperiencePercent is < 1 or > 1000) Fail("/experiencePercent", "experiencePercent is 1 to 1000");
+        if (DeathLossPercent is < 0 or > 100) Fail("/deathLossPercent", "deathLossPercent is 0 to 100");
+        if (Name?.Why(NameMaxLength) is { } nameWhy) Fail("/name", $"name: {nameWhy}");
+        if (SayWon?.Why() is { } wonWhy) Fail("/sayWon", $"sayWon: {wonWhy}");
+        if (SayLost?.Why() is { } lostWhy) Fail("/sayLost", $"sayLost: {lostWhy}");
+        if (Prize?.Why() is { } prizeWhy) Fail("/prize", prizeWhy);
+        else if (Prize is not null) limits.Check(Prize, fileName, report);
+        if (Prize is not null && PhaseList.Count == 0) Fail("/prize", "a dungeon with a prize has phases: with none nothing ever wins it");
+        if (PhaseList.Count > MaxPhases) Fail("/phases", $"at most {MaxPhases} phases", ContentCodes.OverLimit);
+        for (var i = 0; i < PhaseList.Count; i++)
+        {
+            if (PhaseList[i] is not { } phase) { Fail($"/phases/{i}", $"phases[{i}] is empty"); continue; }
+            if (phase.Why() is { } why) Fail($"/phases/{i}", $"phases[{i}]: {why}");
+        }
     }
 }
 

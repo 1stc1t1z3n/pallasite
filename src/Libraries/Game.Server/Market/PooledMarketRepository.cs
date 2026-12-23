@@ -65,4 +65,6 @@ internal sealed class PooledMarketRepository(IMarketRepository inner) : IMarketR
     public Task<long> BalanceAsync(Guid accountId) => Task.Run(() => inner.BalanceAsync(accountId));
 
     public Task<IReadOnlyList<MarketEnded>> EndExpiredAsync(int batch) => Task.Run(() => inner.EndExpiredAsync(batch));
+    public Task<IReadOnlyList<uint>> OpenVnumsAsync() => Task.Run(() => inner.OpenVnumsAsync());
+    public Task<int> EndNowAsync(IReadOnlyCollection<uint> vnums) => Task.Run(() => inner.EndNowAsync(vnums));
 }

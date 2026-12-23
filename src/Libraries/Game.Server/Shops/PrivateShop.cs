@@ -347,6 +347,12 @@ internal sealed class PrivateShop
             return;
         }
 
+        if (_items.GetItem(slot.Vnum) is { } bound && (bound.AntiFlags & (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP)) != 0)
+        {
+            buyer.Connection.Send(new ShopSoldOut()); // bound to its owner after it was put here: it is not sold
+            return;
+        }
+
         if (!buyer.CanKeepTrade || !Owner.CanKeepTrade || buyer.Trade is not null)
         {
             buyer.SendText(Texts.PrivateShops.CantBuyNow);

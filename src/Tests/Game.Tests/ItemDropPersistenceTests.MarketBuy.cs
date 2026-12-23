@@ -2,6 +2,12 @@
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Pallasite.API.Game.Types.Monsters;
+using Pallasite.Game;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.Market;
 using NSubstitute;
 using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence;
@@ -285,5 +291,24 @@ public partial class ItemDropPersistenceTests
         {
             EconomyMeter.IsMoveOnly(reason).Should().BeTrue(reason.ToString());
         }
+    }
+
+    [Fact]
+    public async Task AListedPieceThatTheServerBindsLater_IsNotSold_AndTheJobEndsItToTheBoxOfItsSeller()
+    {
+        await MarketSceneAsync();
+        using var buyer = await BuyerAsync();
+        var listing = await ListedAsync(1_000_000);
+        _itemManager.GetItem(MARKET_OK).Returns(new ItemData { Id = MARKET_OK, Size = 1, AntiFlags = (uint)(EAntiFlags.GIVE | EAntiFlags.MYSHOP) }); // bound after it was listed
+
+        await _market.BuyAsync(buyer, listing.Number, 1_000_000);
+
+        buyer.Inventory.Items.Should().NotContain(x => x.Id == listing.ItemId);
+        buyer.Player.Gold.Should().Be(5_000_000, "nothing was charged");
+        using var job = new MarketEndJob(_services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new GameOptions { Market = { Enabled = true, AttemptWaitMilliseconds = 0 } }), _world, _itemManager, _time,
+            NullLogger<MarketEndJob>.Instance);
+        (await job.RunOnceAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+        (await ListingsAsync()).Should().ContainSingle().Which.State.Should().Be(MarketState.Box, "it goes back to its seller as any end does");
     }
 }

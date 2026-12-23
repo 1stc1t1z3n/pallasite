@@ -121,6 +121,12 @@ public interface IMarketRepository
 
     /// <summary>Moves up to <paramref name="batch"/> listings whose time is over to the box of their sellers; idempotent</summary>
     Task<IReadOnlyList<MarketEnded>> EndExpiredAsync(int batch);
+
+    /// <summary>Ends now the open listings of these items (the server bound them to their owners): <see cref="EndExpiredAsync"/> then returns them to the box, as any end</summary>
+    Task<int> EndNowAsync(IReadOnlyCollection<uint> vnums);
+
+    /// <summary>The items that lie on sale now, each once</summary>
+    Task<IReadOnlyList<uint>> OpenVnumsAsync();
 }
 
 public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBehind, TimeProvider time) : IMarketRepository
@@ -434,6 +440,16 @@ public sealed class MarketRepository(GameDbContext db, WriteBehindQueue writeBeh
         await writeBehind.FlushAsync();
         return await db.MarketBalances.AsNoTracking().Where(x => x.AccountId == accountId).Select(x => x.Yang)
             .FirstOrDefaultAsync();
+    }
+
+    public async Task<IReadOnlyList<uint>> OpenVnumsAsync() => await db.MarketListings.AsNoTracking().Where(x => x.State == MarketState.Open).Select(x => x.Vnum).Distinct().ToListAsync();
+
+    public async Task<int> EndNowAsync(IReadOnlyCollection<uint> vnums)
+    {
+        var now = await NowAsync();
+        var list = vnums.ToArray();
+        return await db.MarketListings.Where(x => x.State == MarketState.Open && x.EndsAt > now && list.Contains(x.Vnum))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.EndsAt, now));
     }
 
     public async Task<IReadOnlyList<MarketEnded>> EndExpiredAsync(int batch)
