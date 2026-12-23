@@ -1262,6 +1262,20 @@ public class QuestOptions
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
 
+    /// <summary>The time of day the daily quests open again (<c>Game:Quests:DailyResetTime</c>), as hours and minutes in <see cref="DailyResetZone"/></summary>
+    public string DailyResetTime { get; set; } = "06:00";
+
+    /// <summary>The time zone of <see cref="DailyResetTime"/> (<c>Game:Quests:DailyResetZone</c>): a name of the system's list, such as <c>Europe/Lisbon</c></summary>
+    public string DailyResetZone { get; set; } = "Europe/Lisbon";
+
+    /// <summary><see cref="DailyResetTime"/> as a time of day; zero if it is not valid</summary>
+    public TimeSpan ResetAt => TimeSpan.TryParseExact(DailyResetTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : TimeSpan.Zero;
+
+    public bool DailyResetIsValid => TimeSpan.TryParseExact(DailyResetTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var at) && at < TimeSpan.FromDays(1) &&
+        TimeZoneInfo.TryFindSystemTimeZoneById(DailyResetZone, out _);
+
+    public const string DailyResetError = "Game:Quests: DailyResetTime is hours and minutes as 06:00 and DailyResetZone a time zone of the system, such as Europe/Lisbon";
+
     /// <summary>
     /// The monsters that look the same and are one for every quest: the key is the second kind, the value the first (<c>Game:Quests:SameMonster:171</c> = <c>101</c>).
     /// A kill of either counts as the first kind and either drops what a quest drops; a quest names the first only. Nothing configured: no id changes.
