@@ -26,7 +26,7 @@ public class QuestTextsTests
 
     private static QuestTexts Texts(bool strict, ILogger<QuestTexts>? logger = null, IFileProvider? files = null) =>
         new(logger ?? NullLogger<QuestTexts>.Instance, files ?? new NullFileProvider(),
-            Options.Create(new GameOptions { Quests = new QuestOptions { StrictTexts = strict } }));
+            Options.Create(new GameOptions { Quests = new QuestOptions { RefuseBadTexts = strict } }));
 
     /// <summary>One file, <c>{ "key": { "pt": ..., "en": ... } }</c>, from the pairs given</summary>
     private static (string, string)[] File(params (string Key, string Pt, string En)[] pairs) =>

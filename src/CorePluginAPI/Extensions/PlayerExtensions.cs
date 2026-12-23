@@ -145,6 +145,7 @@ public static class PlayerExtensions
                 Class = (ushort)player.Player.PlayerClass,
                 MoveSpeed = player.MovementSpeed,
                 AttackSpeed = player.AttackSpeed,
+                State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
                 Affects = player.AffectFlags // who comes later sees the effects already on
             });
         }
@@ -180,7 +181,9 @@ public static class PlayerExtensions
                 Level = player.Player.Level,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                Parts = player.Parts()
+                PvpMode = player.PvpMode,
+                Parts = player.Parts(),
+                MountVnum = player.MountVnum
             });
         }
 
@@ -195,7 +198,10 @@ public static class PlayerExtensions
                 Affects = player.AffectFlags,
                 GuildId = player.Player.GuildId ?? 0,
                 RankPoints = player.ShownAlignment(),
-                Level = player.Player.Level
+                State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
+                PvpMode = player.PvpMode,
+                Level = player.Player.Level,
+                MountVnum = player.MountVnum
             };
 
             player.Connection.Send(packet);

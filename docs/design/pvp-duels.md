@@ -38,3 +38,7 @@ later as a separate system. This document is the rule set of the plain duel; `Pv
 - Whether the client's right-click menu or name-click sends `/pvp <name>` or `/pvp <vid>` (the command takes both);
   `/pvp_refuse` is typed by the player until the client gets a button for it.
 - That the name colours follow mode 0 after a refusal or an expiry.
+
+## Horse
+
+A hit given to or taken from a player does not stop the horse by default. `Game:Horse:MountAfterPvpHitSeconds` (0 by default) refuses mounting for that many seconds after one (a hit on a monster does not count); a duel itself is allowed on horseback (`docs/design/horse.md`).

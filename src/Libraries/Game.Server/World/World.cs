@@ -167,6 +167,13 @@ public partial class World : IWorld
                 throw new FatalLoadException($"Game:Maps:Closed has {name}, and this server has no map with that name");
         }
 
+        var pvp = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Pvp;
+        foreach (var name in pvp is { Modes: true } ? pvp.HomeMaps.Keys : Enumerable.Empty<string>())
+        {
+            if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
+                _logger.LogWarning("Game:Pvp:HomeMaps has {Map}, and this server has no map with that name", name);
+        }
+
         var respawn = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Respawn;
         foreach (var name in respawn?.DynamicMaps.Keys.ToArray() ?? Array.Empty<string>())
         {
@@ -735,6 +742,7 @@ public partial class World : IWorld
         _simulation?.AssertTick();
         if (player is PlayerEntity entity)
         {
+            entity.GetOffHorse(); // before the save: the bars are written as they are now, and a warp arrives on foot
             entity.LeftTheGame = true; // before any await: SpawnEntity checks it
             entity.CancelTrade(TradeEnd.Left); // not at the end: the save below can take a while, and the trade must not finish meanwhile
         }

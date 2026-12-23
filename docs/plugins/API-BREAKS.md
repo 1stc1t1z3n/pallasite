@@ -21,6 +21,16 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## The option `Game:Quests:StrictTexts` is now `Game:Quests:RefuseBadTexts`
+
+The option that stops the start of the server for a quest text that breaks the limits of the writing guide has a name that says what it does. `QuestOptions.StrictTexts`
+is `QuestOptions.RefuseBadTexts`, and the key in `appsettings.json` changes with it; the old key is no longer read (a settings file that still has it starts with the
+check off). Nothing else changes.
+
+## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
+
+- `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
+
 ## A quest names the button of its NPC event in the player's language
 
 `Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
@@ -574,3 +584,7 @@ Not breaking: `ISkillManager.GetMonsterSkill(int number)` and `IAnimationManager
 ## Points of the arena (AR-07)
 
 Breaking only for a plugin compiled against the old contract (the constructors have one more optional parameter; the source compiles as it is): `MatchEnded` has a new last parameter `Fought` (default `true`: false when the match ended before the first round began), and `MatchStartResult` has a new last parameter `Number` (default 0: the number of the match that started, the one `MatchEnded` carries). A plugin that only reads them is not affected: recompile it.
+
+## The horse (piece 2a)
+
+`IPlayerEntity` gained `uint MountVnum { get; }` (the horse the player rides, 0 on foot). A class that implements `IPlayerEntity` outside the server must add it; `PlayerData` gained the `Horse...` members (new, with defaults).
