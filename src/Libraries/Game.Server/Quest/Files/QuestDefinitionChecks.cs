@@ -81,7 +81,7 @@ internal static class QuestDefinitionChecks
         if (d.Reward is { } reward)
         {
             if (reward.Yang > limits.MaxYang) Fault("/reward/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");
-            if (reward.Items.Length > limits.MaxItemsPerReward) Fault("/reward/items", "over_limit", $"The reward gives {reward.Items.Length} items; Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}.");
+            if (reward.Items.Length > Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)) Fault("/reward/items", "over_limit", $"The reward gives {reward.Items.Length} items; the most is {Math.Min(limits.MaxItemsPerReward, Pallasite.API.Packets.Quest.QuestPage.MaxItems)} (Game:Quests:Limits:MaxItemsPerReward is {limits.MaxItemsPerReward}, and the window shows 6).");
             if (reward.Experience > limits.MaxExperience) Fault("/reward/xp", "over_limit", $"The reward gives {reward.Experience} experience; Game:Quests:Limits:MaxExperience is {limits.MaxExperience}.");
             for (var i = 0; i < reward.Items.Length; i++) Reward(reward.Items[i].Item, reward.Items[i].Count, $"/reward/items/{i}");
         }

@@ -139,7 +139,7 @@ The repo has no negotiation of what a client knows, only of the cipher. What exi
 
 - **The server sends these packets only on a connection that already sent one of them.** The original client never does, so it never gets one.
 - The handlers are always registered. Switched off, they answer "closed": an unknown header would close the connection. So the server with the packets goes out before the client with the window.
-- 0xE0 to 0xE4 are the market's (its branch); 0xE5 to 0xE7 stay free for it. 0xED is the quest panel's (`docs/design/quests/README.md`); 0xEF is the notice frame of our client (`docs/design/client-packets.md`), **0xEE stays free:** a test of `docs/qa/security-e2e-matrix.md` uses 0xEE as a header the server does not know. No packet of the original changes.
+- 0xE0 to 0xE4 are the market's (its branch); 0xE5 to 0xE7 stay free for it. 0xED is the quest panel's (`docs/design/quests/README.md`); 0xEF is the notice frame of our client (`docs/design/client-packets.md`), 0xEE is the quest window's page (`QuestPage`); a test of `docs/qa/security-e2e-matrix.md` uses 0xF0 as a header the server does not know. No packet of the original changes.
 
 | Header | Client to server, with the sequence byte | Fields | Bytes |
 |---|---|---|---:|
