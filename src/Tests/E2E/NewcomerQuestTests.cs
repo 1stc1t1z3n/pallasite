@@ -34,7 +34,7 @@ public sealed class NewcomerQuestTests
             QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
             GameSettings = o => o.Quests.StrictTexts = true,
             Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
-            Wolves = [NewcomerQuest.PackDog], // the dog of every second pack: the same to the eye, it counts too
+            Copies = [171], // the dog of every second pack: the same to the eye, it counts too
         };
     }
 
@@ -60,7 +60,7 @@ public sealed class NewcomerQuestTests
         var player = server.Player("Recem");
         for (var i = 0; i < count; i++)
         {
-            var dog = server.SpawnMonster(i % 2 == 0 ? NewcomerQuest.WildDog : NewcomerQuest.PackDog, player.PositionX, player.PositionY + 80);
+            var dog = server.SpawnMonster(i % 2 == 0 ? NewcomerQuest.WildDog : 171, player.PositionX, player.PositionY + 80);
             dog.Called = called;
             await server.OnTheTickAsync(() =>
             {
@@ -117,7 +117,7 @@ public sealed class NewcomerQuestTests
         page.Text.Should().Contain("Poções Vermelhas");
         await bot.ContinueQuestAsync(ct);
         await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.NewcomerPotion && i.Count == 5, Timeout, ct);
-        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10");
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain("Ainda faltam 10").And.Contain("Procura-os", "the Guard says on which side the dogs are");
         await bot.ContinueQuestAsync(ct);
         server.Player("Recem").Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5, "given once");
 

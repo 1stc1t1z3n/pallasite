@@ -302,9 +302,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
     {
         var ct = TestContext.Current.CancellationToken;
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-#pragma warning disable VSTHRD003 // the test completes it below
-        var handler = _player.RunHandlerAsync(() => gate.Task);
-#pragma warning restore VSTHRD003
+        var handler = _player.RunHandlerAsync("Test", gate.Task);
         _player.Dispose(); // the player leaves while the handler still reads through its services
 
         // before: ObjectDisposedException, in the middle of founding a guild or reading the storage
@@ -314,6 +312,55 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         await handler;
         var late = () => _player.Services.GetRequiredService<GameDbContext>();
         late.Should().Throw<ObjectDisposedException>("the last handler to end disposes the scope");
+    }
+
+    [Fact]
+    public async Task AWarp_WaitsForEveryHandlerThatRuns_NotOnlyTheLastOneAsync()
+    {
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var a = _player.RunHandlerAsync("A", first.Task);
+        var b = _player.RunHandlerAsync("B", second.Task);
+        var waiting = _player.WaitForHandlersAsync();
+
+        second.SetResult(); // the last one that began ends first: before, the warp went on here
+        await b;
+        waiting.IsCompleted.Should().BeFalse("the first handler still runs");
+
+        first.SetResult();
+        await a;
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AWarp_LogsOnce_WhenAHandlerIsSlow_ButKeepsWaitingUntilItEndsAsync()
+    {
+        var slow = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _player.HandlerWarpWait = TimeSpan.FromMilliseconds(50);
+        var handler = _player.RunHandlerAsync("Slow", slow.Task);
+
+        var waiting = _player.WaitForHandlersAsync();
+        await UntilAsync(() => _player.SlowHandlerWarnings == 1, "the line was logged");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        waiting.IsCompleted.Should().BeFalse("nothing of the old side may be written after the hand-over: the warp waits");
+        _player.SlowHandlerWarnings.Should().Be(1);
+
+        slow.SetResult();
+        await handler;
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AHandlerThatRunsLongAfterThePlayerLeft_IsWarnedOfOnce_AndOnlyWhileItRunsAsync()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _player.HandlerWarnAfter = TimeSpan.FromMilliseconds(20);
+        var handler = _player.RunHandlerAsync("Late", gate.Task);
+        (await _player.WarnOfLateHandlersAsync()).Should().BeTrue();
+
+        gate.SetResult();
+        await handler;
+        (await _player.WarnOfLateHandlersAsync()).Should().BeFalse("nothing runs any more");
     }
 
     // The quick bar has no cache of its own any more: a refused write leaves the database bar, and login reads it

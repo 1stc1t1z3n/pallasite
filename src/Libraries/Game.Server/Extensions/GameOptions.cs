@@ -1,4 +1,4 @@
-﻿using Pallasite.API;
+using Pallasite.API;
 using Pallasite.API.Game.Party;
 using Pallasite.API.Game.Types;
 using Pallasite.Game.Drops;
@@ -78,6 +78,9 @@ public class GameOptions
     public PortalOptions Portals { get; set; } = new();
 
     public MapsOptions Maps { get; set; } = new();
+
+    /// <summary>The horse (docs/design/horse.md)</summary>
+    public HorseOptions Horse { get; set; } = new();
 
     /// <summary>
     /// Seconds between the snapshots of an online player (position, gold, level...) put in the write-behind
@@ -1092,6 +1095,41 @@ public class PartyFinderOptions
     public bool Enabled { get; set; }
 }
 
+/// <summary>The horse (docs/design/horse.md); the numbers are those of docs/design/horse-numbers.md, section 1</summary>
+public class HorseOptions
+{
+    /// <summary>Hours with the horse outside (ridden or following) for each point of health lost</summary>
+    public int HealthHours { get; set; } = 6;
+
+    /// <summary>The pace of the rest as a percent of the pace stamina is spent</summary>
+    public int RestPercent { get; set; } = 50;
+
+    /// <summary>Minutes of riding from a full bar to none at the first level of each kind (beginner, war, military) and the minutes more for each level after it</summary>
+    public int BeginnerMinutes { get; set; } = 24;
+    public int BeginnerStep { get; set; } = 4;
+    public int WarMinutes { get; set; } = 180;
+    public int WarStep { get; set; } = 45;
+    public int MilitaryMinutes { get; set; } = 720;
+    public int MilitaryStep { get; set; } = 50;
+
+    /// <summary>The speed in the saddle as a percent of the speed on foot without any bonus of speed (260: 2.6 times as fast as a person, ours; the bonus of potions and skills does not count in the saddle)</summary>
+    public int SpeedPercent { get; set; } = 260;
+
+    /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
+    public int MountAfterPvpHitSeconds { get; set; }
+
+    /// <summary>Seconds that must pass between getting on and getting off, and the other way round (ours)</summary>
+    public int ToggleSeconds { get; set; } = 2;
+
+    /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
+    public int StepGraceMs { get; set; } = 500;
+
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+        BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
+
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more";
+}
+
 public class QuestOptions
 {
     /// <summary>
@@ -1107,4 +1145,20 @@ public class QuestOptions
 #pragma warning disable CA1819 // configuration binds an array
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
+
+    /// <summary>
+    /// The monsters that look the same and are one for every quest: the key is the second kind, the value the first (<c>Game:Quests:SameMonster:171</c> = <c>101</c>).
+    /// A kill of either counts as the first kind and either drops what a quest drops; a quest names the first only. Nothing configured: no id changes.
+    /// The two kinds of the first quests (101 and 171, 102 and 172, and so on) are in the appsettings that ship with the server
+    /// </summary>
+    public Dictionary<uint, uint> SameMonster { get; set; } = [];
+
+    public static string SameMonsterError =>
+        "Game:Quests:SameMonster: a monster cannot be paired with itself, and a first kind cannot be the second kind of another (no chains)";
+
+    /// <summary>No pair of a monster with itself, no chain: the value of a pair is not the key of another</summary>
+    public bool SameMonsterIsValid => SameMonster.All(p => p.Key != p.Value && !SameMonster.ContainsKey(p.Value));
+
+    /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
+    public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
 }
