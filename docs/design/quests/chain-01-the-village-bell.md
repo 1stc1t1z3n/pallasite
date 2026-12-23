@@ -239,6 +239,9 @@ The `balance-designer` confirms that these four helmets are the ones for each cl
 once (flag `elmo_reposto`); the third time, it says to buy one and accepts any helmet of the class. Buying
 the potion in another Loja Geral on the same map also counts.
 
+**Not built:** the third time (after the helmet was lost twice), "buy one and any helmet of the class counts". The seller says to buy another helmet and
+the step waits for the helmet of the class that he gave.
+
 **The server validates.** The buy event comes from the shop handler after the server debits the Yang
 (not from the client's request); the equip event comes from `SetItemAsync` in the equipment window with the
 vnum of the given helmet.
