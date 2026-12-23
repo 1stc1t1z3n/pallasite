@@ -44,6 +44,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
         var committing = false;
         for (var attempt = 1; ; attempt++)
         {
+            committing = false; // a try that was refused for a transient reason at its commit did nothing
             try
             {
                 await Task.Run(() => AddOnceAsync(ordered, () => committing = true, token), token); // SQLite does its I/O on the thread that calls
@@ -52,8 +53,9 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             catch (Exception e) when (e is not OperationCanceledException || !token.IsCancellationRequested)
             {
                 // a row that somebody else inserted first ends here too: the next try finds it. A commit that failed is not tried
-                // again: the database may have done it, and the points would count twice
-                if (attempt < Tries && !committing)
+                // again: the database may have done it, and the points would count twice. Unless it refused for a transient reason (a deadlock, a busy
+                // database): that outcome is certain, nothing was written
+                if (attempt < Tries && (!committing || TransientFailures.IsTransient(e)))
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(50 * attempt), token);
                     continue;

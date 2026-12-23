@@ -129,6 +129,7 @@ public class CommandTests : IAsyncLifetime
     private readonly Faker<PlayerData> _playerDataFaker;
     private readonly IGameServer _gameServer;
     private readonly ISkillManager _skillManager;
+    private readonly IExperienceManager _experienceManager = Substitute.For<IExperienceManager, ILoadable>();
     private readonly AsyncServiceScope _scope;
     private readonly GameDbContext _db;
     private readonly FakeTimeProvider _timeProvider = new();
@@ -163,7 +164,7 @@ public class CommandTests : IAsyncLifetime
                 .RuleFor(x => x.Type, _ => EEntityType.MONSTER)
                 .Generate());
         monsterManagerMock.GetMonsters().Returns([]);
-        var experienceManagerMock = Substitute.For<IExperienceManager, ILoadable>();
+        var experienceManagerMock = _experienceManager;
         experienceManagerMock.GetNeededExperience(Arg.Any<byte>()).Returns(1000u);
         experienceManagerMock.MaxLevel.Returns((byte)100);
         var jobManagerMock = Substitute.For<IJobManager>();
@@ -1573,6 +1574,46 @@ public class CommandTests : IAsyncLifetime
         var failed = ((MockedGameConnection)_connection).SentMessages.OfType<ChatOutcoming>()
             .Any(m => m.Message.Is(Texts.Skills.BookFailed));
         failed.Should().Be(!lucky);
+    }
+
+    // ---- at the last level a book asks for no experience and takes none; its wait, its chance and its reads stay
+
+    [Fact]
+    public void LearnSkillByBook_AtTheLastLevelWithNoExperience_IsRead_TakesNothing_AndWaits()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _player.Player.Level = _experienceManager.MaxLevel;
+        _player.Player.Experience = 0;
+        ((PlayerEntity)_player).Random = new FixedRandom((_, _) => 66);
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeTrue();
+
+        _player.Player.Experience.Should().Be(0);
+        LeadershipLevel.Should().Be(ESkillLevel.NORMAL01);
+        _player.Skills.SetSkillNextReadTime(ESkill.LEADERSHIP, (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 3600);
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeFalse("still inside the wait");
+    }
+
+    [Theory]
+    [InlineData(19_999u, false)]
+    [InlineData(20_000u, true)]
+    public void LearnSkillByBook_OneLevelBelowTheLast_StillAsksForTheExperience(uint experience, bool read)
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _player.Player.Level = (byte)(_experienceManager.MaxLevel - 1);
+        _player.Player.Experience = experience;
+
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().Be(read);
+    }
+
+    [Fact]
+    public void LearnSkillByBook_WithNoExperienceTableLoaded_AsksForTheExperience()
+    {
+        PrepareLeadership(ESkillGroup.BRANCH_A);
+        _experienceManager.MaxLevel.Returns((byte)0); // a world with no table has no last level
+        _player.Player.Level = 100;
+        _player.Player.Experience = 19_999;
+
+        _player.Skills.LearnSkillByBook(ESkill.LEADERSHIP).Should().BeFalse();
     }
 
     [Theory]

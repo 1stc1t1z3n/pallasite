@@ -101,6 +101,8 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>A red potion (USE_POTION: 300 HP over time) and a quick one (USE_POTION_NODELAY: 100 HP at once)</summary>
     public const uint RedPotion = 27010, QuickPotion = 27011, NewcomerPotion = 27001;
+    /// <summary>The helmets of the four classes (QC-02), level 0</summary>
+    public static readonly uint[] Helmets = [12200, 12340, 12480, 12620];
 
     /// <summary>A potion that stacks (the proto's stackable flag), up to 200 a stack</summary>
     public const uint StackPotion = 27030;
@@ -113,6 +115,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>The soul stone (S1-111), not in the seed either</summary>
     public const uint SoulStone = 50513;
+
+    /// <summary>A book of Three Way Cut (a skill book: the skill is its first value), not in the seed either</summary>
+    public const uint SkillBook = 50301;
 
     /// <summary>Four levels of one sword (the last has no next one) and the material of their refine set (F2-03)</summary>
     public const uint RefineSword = 5000, RefineMaterial = 9001;
@@ -196,6 +201,8 @@ public sealed class TestServer : IAsyncLifetime
     internal bool WithoutRefineData { get; init; }
 
     /// <summary>Applied to the game options, e.g. the chat limits back on</summary>
+    internal static readonly (uint Second, uint First)[] ShippedKinds = [(171, 101), (172, 102), (173, 103), (174, 104), (175, 105), (176, 106), (177, 107), (179, 109)];
+
     internal Action<GameOptions> GameSettings { get; init; } = _ => { };
 
     /// <summary>Extra configuration values, e.g. the management API's address and credentials</summary>
@@ -206,7 +213,7 @@ public sealed class TestServer : IAsyncLifetime
     internal IReadOnlyList<uint> Npcs { get; init; } = [];
 
     /// <summary>Monsters the seed has not, each a copy of the wild dog under this id (a quest counts a kind of its own)</summary>
-    internal IReadOnlyList<uint> Wolves { get; init; } = [];
+    internal IReadOnlyList<uint> Copies { get; init; } = [];
 
     internal IReadOnlyDictionary<string, string?> Configuration { get; init; } = new Dictionary<string, string?>();
 
@@ -387,6 +394,8 @@ public sealed class TestServer : IAsyncLifetime
             opts.PrivateShops.SafeZoneOnly = false;
             opts.PrivateShops.MinLevel = 0;
             opts.PrivateShops.MinDistance = 0;
+            // what the appsettings that ship with the server say: the second kinds of the first quests
+            foreach (var (second, first) in ShippedKinds) opts.Quests.SameMonster[second] = first;
             // Single's appsettings.json (copied to bin) turns the kit on; the tests start empty-handed, as they always did, and NewCharacterTests sets its own
             opts.NewCharacter.Enabled = false;
             GameSettings(opts);
@@ -404,13 +413,13 @@ public sealed class TestServer : IAsyncLifetime
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
             new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
-        if (Npcs.Count > 0 || Wolves.Count > 0)
+        if (Npcs.Count > 0 || Copies.Count > 0)
         {
             var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
             builder.Services.Remove(monsters);
-            var (npcs, wolves) = (Npcs, Wolves);
+            var (npcs, copies) = (Npcs, Copies);
             builder.Services.AddSingleton<IMonsterManager>(provider =>
-                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, wolves));
+                new SeedMonsters((IMonsterManager)ActivatorUtilities.CreateInstance(provider, monsters.ImplementationType!), npcs, copies));
         }
 
         ReplaceServices(builder.Services);
@@ -418,13 +427,13 @@ public sealed class TestServer : IAsyncLifetime
     }
 
     /// <summary>The server's monsters plus the NPCs of <see cref="Npcs"/>, the wild dog made an NPC (the seed has none)</summary>
-    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> wolves) : IMonsterManager, ILoadable
+    private sealed class SeedMonsters(IMonsterManager real, IReadOnlyList<uint> npcs, IReadOnlyList<uint> copies) : IMonsterManager, ILoadable
     {
         public Task LoadAsync(CancellationToken token = default) => real.LoadAsync(token);
 
         public Pallasite.API.Core.Models.MonsterData? GetMonster(uint id)
         {
-            if (!npcs.Contains(id) && !wolves.Contains(id)) return real.GetMonster(id);
+            if (!npcs.Contains(id) && !copies.Contains(id)) return real.GetMonster(id);
             var proto = new Pallasite.API.Core.Models.MonsterData();
             foreach (var property in typeof(Pallasite.API.Core.Models.MonsterData).GetProperties().Where(p => p is { CanRead: true, CanWrite: true }))
                 property.SetValue(proto, property.GetValue(real.GetMonster(WildDog)));
@@ -533,6 +542,12 @@ public sealed class TestServer : IAsyncLifetime
             Values = [300, 0, 0, 0, 0, 0],
         };
 
+        private static readonly ItemData[] HelmetProtos = [.. Helmets.Select(id => new ItemData
+        {
+            Id = id, Name = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
+            WearFlags = (uint)EWearFlags.HEAD, Values = [0, 0, 0, 0, 0, 0],
+        })];
+
         private static readonly ItemData QuestClawProto = new()
         {
             Id = QuestClaw, Name = "Wolf Claw", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
@@ -566,6 +581,11 @@ public sealed class TestServer : IAsyncLifetime
             Id = SoulStone, Name = "Soul Stone", Size = 1, Type = (byte)EItemType.USE,
         };
 
+        private static readonly ItemData SkillBookProto = new()
+        {
+            Id = SkillBook, Name = "Skill Book", Size = 1, Type = (byte)EItemType.SKILLBOOK, Values = [(int)Pallasite.API.Game.Types.Skills.ESkill.THREE_WAY_CUT, 0, 0, 0, 0, 0],
+        };
+
         private static ItemData RefineProtoOf(uint id) => new()
         {
             Id = id, Name = $"Sword+{id - RefineSword}", Size = 1, Type = (byte)EItemType.WEAPON,
@@ -579,9 +599,9 @@ public sealed class TestServer : IAsyncLifetime
             Id = RefineMaterial, Name = "Refine Material", Size = 1, Type = (byte)EItemType.USE,
         };
 
-        public ItemData? GetItem(uint id) => id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
+        public ItemData? GetItem(uint id) => Array.IndexOf(Helmets, id) is var h and >= 0 ? HelmetProtos[h] : id == RefineMaterial ? RefineMaterialProto : id is >= RefineSword and <= RefineSword + 3 ? RefineSwords[id - RefineSword] : id switch
         {
-            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto,
+            Prism => PrismProto, Boots => BootsProto, SoulStone => SoulStoneProto, SkillBook => SkillBookProto,
             Bow => BowProto, Arrows => ArrowsProto,
             PenetrationStone => Stone, AddBonus => Add, Armour => ArmourProto, BodyCostume => BodyCostumeProto,
             TimedCostume => TimedCostumeProto,

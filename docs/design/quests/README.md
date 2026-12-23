@@ -84,6 +84,7 @@ the tick. A `Logout` callback does not wait at all: it runs before the save, and
   again.
 - Counters live in the state of the quest and are raised before the first await. The event is a hint, not a count. If the reward answers
   "busy", the next event or a talk with the NPC tries it again.
+- **Two kinds of one monster.** The monsters of the first quests come in a second kind that looks the same (101 and 171, 102 and 172, and so on). A quest names the first kind only. The pairs are in the configuration (`Game:Quests:SameMonster:171 = 101`, the key is the second kind; the eight pairs of today ship in the appsettings of `Game` and `Single`); nothing configured means that no id changes, and the start refuses a pair of a monster with itself or a chain. The `Kill` event arrives with the first kind's id whichever was killed, and a quest drop (`RegisterDrop`) falls from both.
 - `Kill` also reaches party members who did nothing, and monsters that others called. `QuestEventArgs.Called` says the monster was called
   by a stone, a boss or a wave, or gives no loot: a condition refuses those. A quest counts kinds that nobody can call at will, and a
   repeatable one has a limit per character and day.
