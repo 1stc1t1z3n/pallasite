@@ -160,6 +160,36 @@ public class QuestStateTests
     }
 
     [Fact]
+    public void TryTransition_WithFlags_MovesTheNameAndTheFlagsInOneChange()
+    {
+        var state = new QuestState("q");
+        state.SetFlag("kills", 4);
+        var raised = 0;
+        state.Changed += _ => raised++;
+
+        state.TryTransition("open", "run", ("kills", 0), ("kind", 7)).Should().BeFalse("the state is not open");
+        raised.Should().Be(0);
+        state.GetFlag("kind").Should().Be(0);
+
+        state.TryTransition("", "run", ("kills", 0), ("kind", 7)).Should().BeTrue();
+        raised.Should().Be(1, "one change, so nobody sees the new name without its flags");
+        (state.Name, state.GetFlag("kills"), state.GetFlag("kind")).Should().Be(("run", 0, 7));
+    }
+
+    [Fact]
+    public void TryTransition_WithFlags_ChangesNothingWhenALimitWouldBePassed()
+    {
+        var state = new QuestState("q");
+        for (var i = 0; i < QuestState.MaxFlagsPerQuest; i++) state.SetFlag($"f{i}", 1);
+
+        var act = () => state.TryTransition("", "run", ("one_more", 1));
+
+        act.Should().Throw<QuestLimitException>();
+        state.Name.Should().BeEmpty();
+        state.HasFlag("one_more").Should().BeFalse();
+    }
+
+    [Fact]
     public void Load_KeepsWhatFits_AndCountsWhatDoesNot()
     {
         var budget = new QuestFlagBudget();

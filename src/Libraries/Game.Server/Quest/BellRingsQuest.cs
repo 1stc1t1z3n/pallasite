@@ -51,9 +51,8 @@ public sealed class BellRingsQuest(QuestState state, IPlayerEntity player) : Que
         {
             Line("smith.green");
         }
-        else if (State.TryTransition("", "hunt"))
+        else if (State.TryTransition("", "hunt", ("new_clapper", 1)))
         {
-            State.SetFlag("new_clapper", 1);
             for (var i = 1; i <= 5; i++) Line($"smith.{i}");
         }
 
