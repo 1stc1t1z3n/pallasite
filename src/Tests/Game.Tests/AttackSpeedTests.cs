@@ -476,4 +476,24 @@ public class AttackSpeedTests(AttackSpeedTests.SyntheticMotions motions) : IClas
         player.GetOffHorse();
         player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.DEFENCE).Should().BeLessThan(mounted);
     }
+
+    /// <summary>The horse's strength is a floor for the body (the larger of his own and the horse's), and what he wears and eats comes on top of either</summary>
+    [Theory]
+    [InlineData(0, 50u)] // on foot: 40 + 10
+    [InlineData(1, 50u)] // a horse of 26: below his own 40, so 40 + 10
+    [InlineData(30, 73u)] // a horse of 63: above, so 63 + 10
+    public void InTheSaddle_TheBonusOfStrengthComesOnTopOfTheLarger(byte horse, uint expected)
+    {
+        using var world = World();
+        var player = world.Players[0];
+        player.Player.St = 40;
+        player.AddAffect(1, EApplyType.STR, 10, 0, -1, 0, isPassive: true);
+        if (horse > 0)
+        {
+            player.GiveHorse(horse);
+            player.GetOnHorse().Should().BeNull();
+        }
+
+        player.GetPoint(Pallasite.API.Game.Types.Entities.EPoint.ST).Should().Be(expected);
+    }
 }

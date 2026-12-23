@@ -63,7 +63,7 @@ public sealed class PartyTests(TestServer server) : IClassFixture<TestServer>
 
         await leader.SendAsync(new PartyInviteRequest { Vid = server.Player("Grupo5").Vid }, ct);
         await guest.WaitForAsync<PartyInvite>(p => p.LeaderVid == lead.Vid, Timeout, ct);
-        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Party.Declined.Format(Language.Pt, "Grupo5"),
+        await leader.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Party.NoAnswer.Format(Language.Pt, "Grupo5"),
             Timeout + TimeSpan.FromSeconds(5), ct);
 
         await guest.SendAsync(new PartyInviteAnswer { LeaderVid = lead.Vid, Accept = 1 }, ct);

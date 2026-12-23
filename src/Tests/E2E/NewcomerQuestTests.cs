@@ -32,7 +32,7 @@ public sealed class NewcomerQuestTests
         return new TestServer
         {
             QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
-            GameSettings = o => o.Quests.StrictTexts = true,
+            GameSettings = o => o.Quests.RefuseBadTexts = true,
             Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
             Copies = [171], // the dog of every second pack: the same to the eye, it counts too
         };

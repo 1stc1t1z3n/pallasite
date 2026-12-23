@@ -40,6 +40,14 @@ public static partial class Texts
             "<Grupo> O grupo foi desfeito.",
             "<Party> The party was disbanded.");
 
+        public static readonly Text NoAnswer = new("party.no-answer",
+            "<Grupo> {0} não respondeu ao convite para o grupo.",
+            "<Party> {0} did not answer the party invitation.");
+
+        public static readonly Text BlocksInvites = new("party.blocks-invites",
+            "<Grupo> {0} não aceita convites para grupos.",
+            "<Party> {0} does not accept party invitations.");
+
         public static readonly Text Declined = new("party.declined",
             "<Grupo> {0} recusou o convite para o grupo.",
             "<Party> {0} declined the party invitation.");
