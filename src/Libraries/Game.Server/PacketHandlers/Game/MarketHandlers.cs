@@ -34,6 +34,7 @@ internal sealed class MarketHandlers(MarketService market, TimeProvider time) :
 
     private static Task RunAsync(IGameConnection connection, Func<PlayerEntity, Task> work)
     {
+        if (connection is GameConnection game) game.KnowsNewerPackets = true; // it sent a packet of 0xE0 to 0xEF: only then does the server send it one
         if (connection.Player is not PlayerEntity player)
         {
             connection.Close();
