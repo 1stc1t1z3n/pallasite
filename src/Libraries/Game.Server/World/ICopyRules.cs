@@ -13,6 +13,9 @@ internal interface ICopyRules
     /// <summary>Monsters of this vnum leave nothing on the ground here (the experience is as usual)</summary>
     bool NoDrops(Entities.MonsterEntity monster);
 
+    /// <summary>Of a hundred: how much of the loss of experience at a death by a monster this map keeps; null says nothing, and the normal rule holds</summary>
+    int? DeathLossPercent => null;
+
     void MonsterDied(Entities.MonsterEntity monster);
 
     void PlayerDied(Entities.PlayerEntity player);

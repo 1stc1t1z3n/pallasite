@@ -567,9 +567,11 @@ public sealed class MonsterEntity : Entity
             drops.AddRange(_dropProvider.CalculateMetinDropItems(this, delta, range));
         }
 
+        // the quests of the owner (QM-05)
+        if (owner.RollQuestDrops(this) is { } questDrops) drops.AddRange(questDrops);
+
         // todo:
         // - horse riding skill drops
-        // - quest item drops
         // - event item drops
 
         // Finally, drop the items

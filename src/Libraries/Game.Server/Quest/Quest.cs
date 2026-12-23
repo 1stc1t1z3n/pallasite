@@ -37,6 +37,23 @@ public abstract class Quest : IQuest
     internal List<GameEventManager.NpcClickEvent> NpcClickEvents { get; } = [];
     internal List<GameEventManager.NpcGiveEvent> NpcGiveEvents { get; } = [];
 
+    /// <summary>The quest drops of this quest (<see cref="RegisterDrop"/>); read when a monster of its player dies</summary>
+    internal List<QuestDrop> Drops { get; } = [];
+
+    /// <summary>
+    /// QM-05: <paramref name="monster"/> (a proto id) drops <paramref name="item"/> with <paramref name="percent"/> % (0 to 100), for the player of
+    /// this quest only, owned by him like any drop of his kill, while <paramref name="when"/> says the step is active (null: always) and he holds
+    /// fewer than <paramref name="max"/> of the item. Nothing drops from a monster that was called or gives no loot (anybody could make it
+    /// happen at will). The roll uses the server's random
+    /// </summary>
+    protected void RegisterDrop(uint monster, uint item, double percent, int max, Func<bool>? when = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(percent);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(percent, 100);
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
+        Drops.Add(new QuestDrop(monster, item, percent, max, when));
+    }
+
     /// <summary>What this quest does for the events of its player (<see cref="RegisterEvent"/>); read by the player's tick</summary>
     internal List<QuestEventHandler> Events { get; } = [];
 
