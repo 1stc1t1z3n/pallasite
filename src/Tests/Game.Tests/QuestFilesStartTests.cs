@@ -65,14 +65,23 @@ public sealed class QuestFilesStartTests : IDisposable
         System.Collections.Immutable.ImmutableArray<Pallasite.API.ShopMonsterInfo> Pallasite.API.INpcShopProvider.Shops => [new(20001, [.. sold.Select(i => new Pallasite.API.ShopItemInfo(i))])];
     }
 
-    private async Task StartAsync(Items items, Shops shops)
+    private async Task<QuestManager> StartAsync(Items items, Shops shops, bool shipped = true, uint chestItem = 0)
     {
-        await File.WriteAllTextAsync(Path.Combine(_root, "quests", "shipped", "q_one.quest.json"), Good.Replace("\"turnIn\"", "\"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }], \"turnIn\""), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(shipped ? Path.Combine(_root, "quests", "shipped", "q_one.quest.json") : Path.Combine(_root, "quests", "q_one.quest.json"), Good.Replace("\"turnIn\"", "\"drops\": [{ \"monsters\": [106], \"item\": 30028, \"percent\": 20, \"max\": 5 }], \"turnIn\""), TestContext.Current.CancellationToken);
         using var files = new PhysicalFileProvider(_root);
-        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items).AddSingleton<Pallasite.API.INpcShopProvider>(shops).BuildServiceProvider();
+        var services = new ServiceCollection().AddSingleton<IFileProvider>(files).AddSingleton<Pallasite.API.IItemManager>(items).AddSingleton<Pallasite.API.INpcShopProvider>(shops).AddSingleton(Chest(files, items, chestItem)).BuildServiceProvider();
         var manager = new QuestManager(services, NullLogger<QuestManager>.Instance);
         await manager.LoadAsync(TestContext.Current.CancellationToken);
         manager.ValidateDefinitions();
+        return manager;
+    }
+
+    /// <summary>A chest that can give the item: a table of the realm that names it (0: none)</summary>
+    private static Pallasite.Game.Drops.SpecialItemGroups Chest(IFileProvider files, Items items, uint item)
+    {
+        var chests = new Pallasite.Game.Drops.SpecialItemGroups(NullLogger<Pallasite.Game.Drops.SpecialItemGroups>.Instance, files, new Pallasite.Game.Services.ParserService(NullLoggerFactory.Instance, files), items);
+        if (item != 0) chests.Set([new Pallasite.Game.Drops.BoxGroup(1, Pallasite.Game.Drops.BoxRule.Special, [new Pallasite.Game.Drops.BoxEntry(Pallasite.Game.Drops.BoxKind.Item, item, 1, 100)])]);
+        return chests;
     }
 
     private static Pallasite.API.Core.Models.ItemData Item(uint id, uint anti = 0) => new() { Id = id, AntiFlags = anti, Type = 3 };
@@ -145,5 +154,24 @@ public sealed class QuestFilesStartTests : IDisposable
         var manager = await StartWithEmptyTablesAsync(null);
 
         manager.FileQuestCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AShippedQuestWhoseDropIsAnOrdinaryItemOfTheRealm_IsLeftOut_AndBindsNothing()
+    {
+        var claw = Item(30028);
+
+        var manager = await StartAsync(new Items(claw), new Shops(), chestItem: 30028);
+
+        manager.FileQuestCount.Should().Be(0);
+        claw.AntiFlags.Should().Be(0, "an ordinary item is not bound for everybody");
+    }
+
+    [Fact]
+    public async Task ARealmsOwnFileWhoseDropIsAnOrdinaryItemOfTheRealm_StopsTheStart()
+    {
+        var stop = await Assert.ThrowsAsync<FatalLoadException>(() => StartAsync(new Items(Item(30028)), new Shops(), shipped: false, chestItem: 30028));
+
+        stop.Message.Should().Contain("ordinary_item");
     }
 }

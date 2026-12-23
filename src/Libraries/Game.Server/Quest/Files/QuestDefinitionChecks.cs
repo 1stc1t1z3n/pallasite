@@ -10,6 +10,9 @@ namespace Pallasite.Game.Quest.Files;
 internal static class QuestDefinitionChecks
 {
     /// <summary>What the server sets on an item that a quest drops: not given, not sold, not stored, not put in a private shop or on the market, not dropped on the ground</summary>
+    /// <summary>The code of a drop that the realm's own tables name: a fault of the realm's tables, so a shipped quest with it is left out</summary>
+    public const string OrdinaryItemCode = "ordinary_item";
+
     public const uint QuestPropertyMask = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP | EAntiFlags.DROP);
 
     /// <param name="dutyNpcs">NPCs that sell or keep things (a shop): a quest on such a person is a warning, not an error</param>
@@ -74,7 +77,7 @@ internal static class QuestDefinitionChecks
                 if (items is not null)
                 {
                     if (items.GetItem(drop.Item) is not { } proto) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
-                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", "bad_value", $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. A quest's drop is bound to its owner, so this would bind it for everybody.");
+                    else if (ordinary?.Contains(drop.Item) == true) Fault($"{at}/drops/{i}/item", OrdinaryItemCode, $"Item {drop.Item} is named by a drop table, a chest or a refine recipe of this realm: an ordinary item. A quest's drop is bound to its owner, so this would bind it for everybody.");
                     else if ((proto.AntiFlags & QuestPropertyMask) != QuestPropertyMask) report.Warn(d.Source, $"{at}/drops/{i}/item", ContentCodes.BadValue, $"Note: item {drop.Item} lacks some of the flags that keep a quest's item to its owner; the server binds it at the start.");
                 }
                 if (monsters is not null) foreach (var monster in drop.Monsters) if (monsters.GetMonster(monster) is null) Fault($"{at}/drops/{i}/monsters", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
