@@ -10,7 +10,7 @@ on:
         required: true
       cases:
         description: 'Parts of the names of the cases, with a space between them'
-        default: 'Walk Player_Move(playerAmount=50) WorldUpdate.World_Tick(mobAmount=1000,playerAmount=10) MobCrowd Player_Attack_Tick(playerAmount=50) Kill'
+        default: 'Walk Player_Move(playerAmount=50) WorldUpdate.World_Tick(mobAmount=1000,playerAmount=10) MobCrowd Player_Attack_Tick(playerAmount=50) Kill Crowd.Crowd_Tick Crowd.Crowd_Move'
       base:
         description: 'Compare with this branch or commit (empty: where the branch left main)'
         default: ''
