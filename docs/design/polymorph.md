@@ -76,7 +76,7 @@ In the open world the same rules as any player, **duels and guild wars included*
 
 ## The packets
 
-Others (and he himself) get the character with the entity type POLYMORPH_PLAYER (already in the enum) and the monster vnum as race, name kept; the
+Others (and he himself) get the character as a player (type 6) with the monster vnum as race, followed by the additional info, so his own name stands over the head; the
 speed fields carry the monster's. At the end, the character again as himself. Quests, the target window and every packet that names the player use his
 **id**: the form only changes how he is drawn. *To confirm* with a capture (client-engineer) how the client wants its own character redrawn.
 A byte test for the packet.
