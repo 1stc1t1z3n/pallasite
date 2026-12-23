@@ -1934,11 +1934,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         return true;
     }
 
+    private int _guildRefreshes;
+
     public async Task RefreshGuildAsync()
     {
         // a scope of its own: a refresh that comes from another process must not run beside the handler that uses _scope
         using var own = _scopeFactory.CreateScope();
-        Guild = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
+        var version = Interlocked.Increment(ref _guildRefreshes);
+        var found = await own.ServiceProvider.GetRequiredService<IGuildManager>().GetGuildForPlayerAsync(Player.Id);
+        // two refreshes of one member can end out of order: the one that began last has the newest read, and an older one that ends later is dropped
+        if (version != Volatile.Read(ref _guildRefreshes)) return;
+        Guild = found;
         Player.GuildId = Guild?.Id;
         SendGuildInfo();
         this.SendCharacterUpdate();
