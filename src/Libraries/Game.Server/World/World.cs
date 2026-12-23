@@ -1,4 +1,5 @@
 ﻿using System.Collections.Immutable;
+using DungeonManager = Pallasite.Game.Dungeons.DungeonManager;
 using System.Diagnostics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
@@ -160,6 +161,7 @@ public partial class World : IWorld
             if (!_maps.Keys.Contains(name, StringComparer.OrdinalIgnoreCase))
                 _logger.LogWarning("Game:Respawn:DynamicMaps has {Map}, and this server has no map with that name", name);
         }
+        _serviceProvider.GetService<DungeonManager>()?.Validate(this);
     }
 
     private void LoadShops()
@@ -249,7 +251,22 @@ public partial class World : IWorld
         (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
+        DungeonGuards?.Update(ctx);
         (_matches ??= _serviceProvider.GetService<Matches.MatchManager>())?.Update(ctx.TotalElapsed);
+    }
+
+    private DungeonManager? _dungeonManager;
+    private bool _dungeonManagerLooked;
+
+    /// <summary>The dungeons of the data folder, null where the server has none registered (a world of a test)</summary>
+    private DungeonManager? DungeonGuards
+    {
+        get
+        {
+            if (_dungeonManagerLooked) return _dungeonManager;
+            _dungeonManagerLooked = true;
+            return _dungeonManager = _serviceProvider.GetService<DungeonManager>();
+        }
     }
 
     private Matches.MatchManager? _matches;
@@ -273,7 +290,7 @@ public partial class World : IWorld
     /// A copy of the map of the world with this name, outside the grid (docs/design/instances.md). Null: there is no such map here, it is
     /// another core's, or <c>Game:Dungeons:MaxCopies</c> copies exist. Only on the tick, and never while the copies are updated.
     /// </summary>
-    internal Map? MakeCopy(string mapName, uint owner = 0)
+    internal Map? MakeCopy(string mapName, long owner = 0)
     {
         _simulation?.AssertTick();
         if (!_maps.TryGetValue(mapName, out var found) || found is not Map original) return null;
@@ -286,7 +303,7 @@ public partial class World : IWorld
     }
 
     /// <summary>Copies of an owner (a party, for example) that no player has entered yet, and that are not closing</summary>
-    private int WaitingOf(uint owner)
+    private int WaitingOf(long owner)
     {
         var waiting = 0;
         foreach (var copy in _copies)
@@ -305,12 +322,13 @@ public partial class World : IWorld
     {
         for (var i = 0; i < _copies.Count; i++) _copies[i].Update(ctx);
 
-        var idle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
+        var normalIdle = TimeSpan.FromSeconds(Math.Max(0, Dungeons.IdleSeconds));
         for (var i = _copies.Count - 1; i >= 0; i--)
         {
             var copy = _copies[i];
             if (!copy.Closing)
             {
+                var idle = copy.IdleLimit ?? normalIdle;
                 if (copy.PlayerCount > 0 || copy.PlaceCount > 0) copy.IdleSince = null; // a place is somebody on the way
                 else if (copy.IdleSince is not { } since) copy.IdleSince = ctx.Timestamp;
                 else if (ctx.Clock.ElapsedAt(ctx.Timestamp) - ctx.Clock.ElapsedAt(since) >= idle) copy.Closing = true;
@@ -466,8 +484,20 @@ public partial class World : IWorld
         _simulation?.AssertTick();
         var map = e is MonsterEntity monster ? monster.HomeMap : GetMapAt((uint)e.PositionX, (uint)e.PositionY);
         Place? place = null;
+        if (e is PlayerEntity { LeftTheGame: false, PutAtEntry: { } put } lost && !_places.ContainsKey(lost.Player.Id))
+        {
+            // its place ended between the selection, which put it at the entry, and now: the entry is a point of a map of the world, so it goes to
+            // the exit and not to the shared map where the entry is
+            lost.PutAtEntry = null;
+            lost.PositionX = put.Exit.X;
+            lost.PositionY = put.Exit.Y;
+            map = GetMapAt((uint)put.Exit.X, (uint)put.Exit.Y);
+            _logger.LogInformation("Player {PlayerName}: the place ended before the spawn, back to the exit", lost.Name);
+        }
+
         if (e is PlayerEntity { LeftTheGame: false } placed && _places.TryGetValue(placed.Player.Id, out place))
         {
+            placed.PutAtEntry = null; // the place was there at the spawn: the mark did its work
             map = place.Map; // a character with a place comes in on the copy, whatever its position says
             if (place.Map.Closing)
             {
@@ -538,6 +568,11 @@ public partial class World : IWorld
         {
             spawned.SpawnedOn = map;
             spawned.CopyPlace = place; // none: the character has none (any more)
+            if (place is { Told: false })
+            {
+                place.Told = true;
+                spawned.SendText(Texts.Dungeons.GroundLost);
+            }
         }
 
         map.SpawnEntity(e);
