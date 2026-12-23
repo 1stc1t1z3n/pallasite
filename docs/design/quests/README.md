@@ -130,6 +130,9 @@ arguments in both languages. With `Game:Quests:StrictTexts` on (the development 
 with the file, the key and the reason; with it off (production) each is logged as a warning and the text is used as it is, except one
 that lacks a language, which is left out. A file that is not valid JSON, or has another name, stops the start in both modes.
 
+The files that ship with the server are in `content/quests/<id>.json`. A quest whose file or NPC is missing, or whose id is in `Game:Quests:Off`, is
+off, with one line in the log.
+
 What goes into a line while it is made: the arguments of `Say`, `Line` and the choices lose `[ ] ; |` and the control characters (a name,
 and one day something a player typed, cannot end a line, open a tag or add an option); the text itself is not touched. A choice whose
 option has `;` or `|` throws. The check of the length counts each `{n}` as 3 characters, but a player's name can have up to 23: a line
