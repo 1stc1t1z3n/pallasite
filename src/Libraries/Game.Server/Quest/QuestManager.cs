@@ -180,7 +180,9 @@ internal sealed class QuestManager : IQuestManager, ILoadable
                 }
 
                 if (why is null) continue;
-                _logger.LogWarning("Quest {Id} is off: {Why}", registered.Id ?? key, why);
+                // a quest of the server whose texts are not there is a release that does not have its shipped quests: an error, not a line among others
+                if (why.EndsWith(" is missing", StringComparison.Ordinal)) _logger.LogError("Quest {Id} is off: {Why}", registered.Id ?? key, why);
+                else _logger.LogWarning("Quest {Id} is off: {Why}", registered.Id ?? key, why);
                 _quests.Remove(key);
                 foreach (var name in _ids.Where(x => x.Value == key).Select(x => x.Key).ToArray()) _ids.Remove(name);
             }

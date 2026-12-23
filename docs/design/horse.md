@@ -18,6 +18,8 @@ At 25 one earns a horse. It runs 2.6 times as fast as a person **(ours: the wiki
 - **Each level between** costs one medal (50050), one test, **one test a day**, failed or not. Getting off fails it. 2–10: ride to 1 to 5 marked places. 12–20: kill 5 to 20 of one strong monster from the saddle. 22–30: the same, harder **(ours)**.
 - Medals are for the three monkey caves, the revival herbs for their bosses. **No table drops either today.** The monsters of the tests are data, not code: a server that does not have a map open (1002 lives in the demon tower) names others.
 
+**The ticket** (built in piece 4): a click on the Stable Boy offers it; the answer asks everything again (near, level, no horse of his own, no ticket running, yang, nothing open) and takes 2,000 Yang once; he is put on the horse and the ride ends 10 minutes after the hire. Two clicks in that time charge one ticket; getting off and on again by the key is free until it ends. A hired horse has no bars (`horse_state 1 3 3`) and no tiredness. The ticket lives in memory: a warp, a logout or a crash ends it. Options `Game:Horse:Ticket*` and `StableBoyVnum`.
+
 **Calling and sending away.** The seal calls it (100, 200 or 300 SP by kind; the seal is not used up). Chance 10 % without the skill Horse Summon (131), 15 to 100 % at levels 1 to 10, raised with a manual (50061). It comes beside its owner and follows. One mounts within 3 m of it, if neither is dead. It goes home when the owner logs out, changes map or dies **(ours, like the 3 m)**.
 
 **Keys, as in the classic game:** mount and dismount **Ctrl+G or Ctrl+H**, both; send away Ctrl+B; feed Ctrl+F. Calling has no key: one uses the seal, from the bag or the quick bar.

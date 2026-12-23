@@ -333,6 +333,9 @@ Coisa do sino, diz ele.
 
 **Rewards (provisional).** XP 3,000 (100 % of level 5), 3,000 Yang, 5× 27004 Poção Azul(P).
 
+**Built (QC-03):** no letter at level 5 (QM-06); the Idosa speaks to a player of level 5 or more who finished M2. The step to "raised a skill" is taken by the
+`skill_up` event of the real handler. The path is set after the state moved, so two answers of one dialog choose once.
+
 **Failure and repetition.** The choice of path is not undone by this quest. Kills of Lobo only count
 after step 4, so that the player tries the skill.
 
@@ -408,6 +411,8 @@ isto já não é trabalho para um só.
 Checked by the `balance-designer` on 23 Dec 2026: the ninja can wear the Espada Longa, **but it is worse than the dagger he starts with** (about 55 against 85
 damage a second on a Lobo Azul at level 8). Proposed for the Lâmina: 1001 Adaga+1. For the Arco: add 200× 8000 Flecha de Madeira, or the bow cannot shoot.
 The other weapons are of their class and ask for level 5.
+
+**Is a new character a source of gold?** No. By the balance author's page on the first hour, a character that sells the kit, the helmet, the potions and what the first three quests give takes out about 6,200 yang in about 16 minutes, 23,000 an hour; hunting at level 10 brings 35,000 an hour. M4 adds 5,000 yang for about the time of nine minutes of hunting, plus a weapon (not counted: its price in the realm's shops is not in this page). Items of the quests are therefore not bound to their character; the yang in the log by reason is the thing to watch.
 
 **Failure and repetition.** If the player throws away or sells the claws, they drop again. Extra claws
 stay in the inventory: the Blacksmith only accepts the ones that are missing and returns the rest of the stack. Outside this step

@@ -147,6 +147,11 @@ public partial class World : IWorld
             }
         }
 
+        var stable = _serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse.StableBoyVnum ?? 0;
+        if (stable != 0 && !_maps.Values.OfType<Map>().Any(m => m.SpawnPoints.Any(p => p.Monster == stable)) &&
+            !_groups.Values.Any(g => g.Leader == stable || g.Members.Any(x => x.Id == stable)))
+            _logger.LogWarning("Game:Horse:StableBoyVnum {Vnum} stands on no map of this server: nobody can hire a horse", stable);
+
         _serviceProvider.GetService<PartyFinding.PartyFinder>()?.Load(); // the bosses of the maps, now that their spawn files are read
         LoadShops();
         _serviceProvider.GetService<Teleporters.TeleporterManager>()?.Validate(this);
