@@ -67,6 +67,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     internal Shops.ShopPace OpenPace { get; } = new();
     internal Shops.ShopPace VisitPace { get; } = new();
+    internal Shops.ShopPace LetterClickPace { get; } = new();
+    internal Shops.ShopPace LetterInfoPace { get; } = new();
 
     /// <summary>The key that feeds the horse: asked at most so often, so nobody floods the tick with item writes</summary>
     internal Shops.ShopPace FeedPace { get; } = new();

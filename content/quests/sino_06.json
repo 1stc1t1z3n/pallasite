@@ -17,6 +17,7 @@
   "trial.rewarded.4": { "pt": "já deve estar a arrefecer.", "en": "must be cooling by now." },
   "trial.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
   "trial.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
+  "letter.run": { "pt": "Acaba um duelo e abate vinte Lobos Cinza.", "en": "Finish a duel and slay twenty Grey Wolves." },
   "title": { "pt": "A Prova do Capitão", "en": "The Captain's Trial" },
   "counter": { "pt": "Lobos Cinza", "en": "Grey Wolves" }
 }

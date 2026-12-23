@@ -48,6 +48,21 @@ internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue?
         return value;
     }
 
+    private readonly Dictionary<string, long> _paced = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// True at most once in <paramref name="every"/> for the same key (what is shown to everybody, so it does not fill the chat): the first asker
+    /// wins and the ones after it within the time are merged into it. Memory only, a restart starts it again. On the tick
+    /// </summary>
+    public bool Allow(string key, TimeSpan every, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        var now = time.GetTimestamp();
+        if (_paced.TryGetValue(key, out var last) && time.GetElapsedTime(last, now) < every) return false;
+        _paced[key] = now;
+        return true;
+    }
+
     /// <summary>Sets a flag (a GM's command). On the tick</summary>
     public void Set(string name, long value)
     {

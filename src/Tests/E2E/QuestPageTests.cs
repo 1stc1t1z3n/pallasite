@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Quest;
+using Pallasite.Game.Extensions;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -14,7 +15,7 @@ public sealed class QuestPageTests
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
 #pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
-    private static TestServer NewServer()
+    private static TestServer NewServer(Action<GameOptions>? more = null)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_01.json"))) dir = dir.Parent;
@@ -22,7 +23,11 @@ public sealed class QuestPageTests
         return new TestServer
         {
             QuestTexts = new Dictionary<string, string> { ["shipped/sino_01.json"] = File.ReadAllText(file) },
-            GameSettings = o => o.Quests.RefuseBadTexts = true,
+            GameSettings = o =>
+            {
+                o.Quests.RefuseBadTexts = true;
+                more?.Invoke(o);
+            },
             Npcs = [NewcomerQuest.Captain, NewcomerQuest.Guard],
         };
     }
@@ -127,6 +132,30 @@ public sealed class QuestPageTests
         await bot.SendAsync(new ScriptButton { Index = 99 }, ct); // not a quest of his: nothing, and the connection stays
         await bot.SendAsync(new ScriptButton { Index = begin.Index }, ct);
         (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Cães Selvagens");
+        await bot.ContinueQuestAsync(ct);
+    }
+
+    [Fact]
+    public async Task TheClickAndTheInfo_HaveAPace_AndAClickInADialogIsIgnoredAsAnyOtherWindowAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer(o => (o.Quests.LetterClicksPerMinute, o.Quests.LetterInfosPerMinute) = (2, 1));
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("ritmo", "Ritmo", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Ritmo");
+        var quest = player.Quests.Values.OfType<NewcomerQuest>().Single();
+        await server.OnTheTickAsync(() => quest.State.SetName("hunting"));
+        var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+
+        await bot.SendAsync(new ScriptButton { Index = 0x80000000u | begin.Index }, ct);
+        await bot.WaitForAsync<QuestInfo>(q => q.Begin is null && q.Title != null, Timeout, ct);
+        await bot.SendAsync(new ScriptButton { Index = 0x80000000u | begin.Index }, ct); // over the pace of the info
+        await bot.SendAsync(new ScriptButton { Index = begin.Index }, ct);
+        await bot.ReadQuestAsync(Timeout, ct); // the page is open: the dialog of a quest
+        await bot.SendAsync(new ScriptButton { Index = begin.Index }, ct); // second click: the window is open, so it is not a new page
+        await Task.Delay(300, ct);
+        bot.TryTake<QuestInfo>(q => q.Begin is null && q.Title != null, out var extra).Should().BeFalse("the second info request was over the pace");
         await bot.ContinueQuestAsync(ct);
     }
 }
