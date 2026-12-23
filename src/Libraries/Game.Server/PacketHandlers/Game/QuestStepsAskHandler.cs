@@ -9,7 +9,7 @@ namespace Pallasite.Game.PacketHandlers.Game;
 /// Our client asks, once after entering the game, for the things its quests ask for (<see cref="QuestStepsAsk"/>, 0xED): from then on the server
 /// sends <see cref="QuestSteps"/> for every running quest and for each change. A client that never asks gets nothing.
 /// </summary>
-internal sealed class QuestStepsAskHandler : IGamePacketHandler<QuestStepsAsk>
+internal sealed class QuestStepsAskHandler(Features.GameEvents events) : IGamePacketHandler<QuestStepsAsk>
 {
     public Task ExecuteAsync(GamePacketContext<QuestStepsAsk> ctx, CancellationToken token = default)
     {
@@ -21,6 +21,8 @@ internal sealed class QuestStepsAskHandler : IGamePacketHandler<QuestStepsAsk>
         connection.KnowsNewerPackets = true; // it sent a packet of 0xE0 to 0xEF: only then does the server send it one
         player.QuestStepsAsked = true;
         player.FlushQuestSteps(all: true);
+        player.Duels.TellBlock(player, line: false); // the notices open with whether he takes duels
+        events.PlayerAskedNotices.Raise(new(player)); // the features tell what they own
         return Task.CompletedTask;
     }
 }

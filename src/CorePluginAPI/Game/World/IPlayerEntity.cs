@@ -13,6 +13,10 @@ namespace Pallasite.API.Game.World;
 public interface IPlayerEntity : IEntity
 {
     long Mana { get; set; }
+
+    /// <summary>Its client asked for our notices (see <c>PlayerExtensions.SendNotice</c>); false for anything that is not a real connection</summary>
+    bool NoticesAsked => false;
+
     string Name { get; }
     IGameConnection Connection { get; }
     PlayerData Player { get; }
