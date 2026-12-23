@@ -2321,7 +2321,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
-        SendPointsIfThePartyBonusChanged();
+        CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
 
         _lastSnapshot ??= ctx.Timestamp;
@@ -2819,12 +2819,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
+    private ServerTimestamp? _lastPartyBonusCheck;
+
     /// <summary>
-    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at on each tick
-    /// (nothing is done for a player outside a party that never had it), and the points go out when it is not what the window last showed
+    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
+    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
+    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
+    /// at the edge of the distance costs one packet a second at most
     /// </summary>
-    private void SendPointsIfThePartyBonusChanged()
+    internal void CheckPartyBonus(TickContext ctx)
     {
+        _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
+        if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
+        _lastPartyBonusCheck = ctx.Timestamp;
         if (Party is null && _shownPartyBonus == 0) return;
         var bonus = PartyAttackBonus();
         if (bonus == _shownPartyBonus) return;
