@@ -47,7 +47,7 @@ To choose the skill path there is `PlayerSkills.SetSkillGroup` (the player also 
 | Flags per player | **yes** (QM-03) | `State.GetFlag`, `SetFlag`, `AddFlag`: up to 64 per quest and 256 per player |
 | Server flags (event flags) and per kingdom | **no** | No table, no GM command |
 | Kill X of Y | **yes** (QM-04) | `RegisterEvent(QuestEventKind.Kill, callback, condition)`: the killer and the party members alive, on the map, within 5,000 units of the monster, whether they took part or not. The count and the step are the quest's (flags) |
-| Quest-only drop | **no** | The same `todo` |
+| Quest-only drop | **yes** (QM-05) | `RegisterDrop(monster, item, percent, max, when)`; see "Quest drops" below |
 | Go to a place | **no** | There is no area event or arrow on the map (`TargetCreate`) |
 | Quest letter and quest window (title, counter, clock) | **no** | `QuestInfo` (GC 81) and `ScriptButton` (CG 66) are missing. **Without the CG 66 handler, a click on a letter closes the connection** (unknown header, as in the original) |
 | Login, logout and level-up events | **yes** (QM-04) | `QuestEventKind.Login` and `Logout` also fire for a warp to another map (the entity is made again); `LevelUp` carries the new level. A `Logout` callback runs before the save and must not wait |
@@ -91,6 +91,14 @@ the tick. A `Logout` callback does not wait at all: it runs before the save, and
 - `LevelUp`: the reward hangs on the level it carries, one mark per level.
 - `Use`, `Equip`, `ShopBuy` and `SkillUp` can be repeated at little cost: once, by a mark, or with a limit per day.
 - `DuelEnd`: with a limit per pair of accounts and day and a least time of real fight; nothing for the loser.
+
+### Quest drops (QM-05)
+
+`RegisterDrop(monster, item, percent, max, when)` in `Init`: the monster (a proto id) drops the item with that probability for the player whose
+quest has the step active (`when`, for example `() => State.Name == "gathering"`). One roll per drop, for the owner of the kill only (not for
+his party), and the item is his on the ground like his other drops. It stops dropping when he holds `max` of the item. **The count is what
+the bag holds**: items of his still on the ground do not count, so two kills before the first pickup can pass `max` by one; a handover that
+takes only what is missing (M4) is not affected. Nothing drops from a monster that was called (a stone, a boss, a wave) or that gives no loot.
 
 ### How the original does it (for reference only)
 

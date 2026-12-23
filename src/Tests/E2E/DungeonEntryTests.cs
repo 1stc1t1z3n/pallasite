@@ -276,7 +276,7 @@ public sealed class DungeonEntryTests
         await server.FollowWarpAsync("masmorra5", a, "Masmorra5", ct);
         await a.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Dungeons.GroundLost.Format(Language.Pt), Timeout, ct);
         await a.WaitForAsync<ChatOutcoming>(c => c.Message.StartsWith("Esta cópia fecha em", StringComparison.Ordinal), Timeout, ct);
-        await server.FollowWarpAsync("masmorra5", a, "Masmorra5", ct); // the end of its life
+        await server.FollowWarpAsync("masmorra5", a, "Masmorra5", ct, TimeSpan.FromSeconds(60)); // the end of its life (the server's clock: no race with the default wait)
         var player = (PlayerEntity)server.Player("Masmorra5");
         (player.PositionX, player.PositionY).Should().Be((EXIT_X, EXIT_Y));
 
