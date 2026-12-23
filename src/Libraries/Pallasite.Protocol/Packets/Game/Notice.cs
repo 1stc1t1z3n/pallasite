@@ -35,6 +35,9 @@ public class Notice : IPacketSerializable
     /// <summary>The duel kind: <c>event</c> (1), the other player's vid (4), his name (25), his level (2), his race (1), the seconds left (1) and the reason (1)</summary>
     public const int DuelPayloadSize = 35, NameSize = 25;
 
+    /// <summary>The dungeon kind: in (1), id (33), floor (1)</summary>
+    public const int DungeonPayloadSize = 35, DungeonIdSize = 33;
+
     public const byte AskedYou = 1, YouAsked = 2, Ended = 3, Denied = 4, BlockState = 5;
 
     public byte Kind { get; set; }
@@ -64,6 +67,17 @@ public class Notice : IPacketSerializable
         payload[33] = seconds;
         payload[34] = reason;
         return Create(KindDuel, payload);
+    }
+
+    /// <summary>The dungeon kind (B2-38): <c>in</c> (1, 0 or 1), the id of the dungeon (33, empty when out) and the floor (1, from 1; 0 when out)</summary>
+    public static Notice Dungeon(bool inside, string id, int floor)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        var payload = new byte[DungeonPayloadSize];
+        payload[0] = inside ? (byte)1 : (byte)0;
+        payload.WriteString(id, 1, DungeonIdSize);
+        payload[34] = (byte)Math.Clamp(floor, 0, byte.MaxValue);
+        return new Notice { Kind = KindDungeonState, Payload = payload };
     }
 
     public void Serialize(byte[] bytes, in int offset = 0)

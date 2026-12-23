@@ -35,6 +35,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private int _target;
     private (int X, int Y) _floor = DungeonManager.Corner(copy, file.Entry.X, file.Entry.Y);
 
+    /// <summary>The floor the copy is on, from 1: the dungeon notice tells it</summary>
+    public int Floor { get; private set; } = 1;
+
     public Guid Account { get; } = account;
     public Map Copy { get; } = copy;
     public DungeonFile File { get; } = file;
@@ -351,11 +354,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private void GoTo((int X, int Y) floor, bool announce)
     {
         _floor = floor;
+        Floor++;
         foreach (var place in world.PlacesOn(Copy))
         {
             place.Entry = floor;
             if (world.GetPlayerByPid(place.CharacterId) is not PlayerEntity { LeftTheGame: false, WarpTo: null } player || player.SpawnedOn != Copy) continue; // one with a warp pending is leaving
             player.PutOnFloor(floor.X, floor.Y);
+            player.TellDungeon();
             if (player.Dead && !OutOfDeaths(place.CharacterId))
             {
                 player.Revive(false); // the server's own: no wait, no rule
