@@ -76,6 +76,7 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
         {
             if (ctx.Packet.MovementType is CharacterMovementType.ATTACK or CharacterMovementType.COMBO)
             {
+                if (ctx.Packet.MovementType == CharacterMovementType.COMBO) (ctx.Connection.Player as PlayerEntity)?.OpenSwing();
                 // todo: cancel mining if actually mining
                 // todo: clears some affects (such as invisibility when attacking)
             }

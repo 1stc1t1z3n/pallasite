@@ -103,8 +103,11 @@ internal sealed class TickWorld : IDisposable
             // every 300 ops and measured the database (another thread, counted by the memory diagnoser), not the tick
             { "Game:PlayerSnapshotSeconds", "86400" },
         };
-        // the pace's limit is the motion × 100 / (3 × this + the attack speed): 0 ms with this
-        if (unpacedAttacks) values["Game:Battle:SpeedHackLimitBonus"] = "1000000";
+        // no budget of swings: no pace at all
+        if (unpacedAttacks)
+        {
+            values["Game:Battle:HitBudgetSwings"] = "0"; // no budget of swings either
+        }
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>()) values[key] = value;
         var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var collection = new ServiceCollection()

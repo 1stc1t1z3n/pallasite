@@ -382,6 +382,8 @@ public sealed class TestServer : IAsyncLifetime
         builder.Environment.ContentRootPath = _dataDir;
         // The appsettings.json of Single (copied to bin) also lists b1 and c1; only the maps in atlasinfo.txt
         // are created, so this server hosts a1 alone. Set here so it does not depend on that file.
+        // the bots hit every 400 ms with no move before: no budget of swings unless a scenario asks for it (HitBudgetTests)
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Game:Battle:HitBudgetSwings"] = "0" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
         builder.Configuration.AddInMemoryCollection(MoreMaps.Select((x, i) => KeyValuePair.Create($"maps:{i + 1}", (string?)x.Split(' ')[0])));
         builder.Configuration.AddInMemoryCollection(Configuration);

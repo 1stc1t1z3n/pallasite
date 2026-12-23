@@ -31,7 +31,7 @@ public sealed class SkillMotionsTests
             {
                 o.Skills.ExtraTargets = new Dictionary<byte, string> { [47] = "1" };
                 o.Skills.HitsPerTarget[47] = 12; // each arrow of the shower hits the one aimed at
-                o.Battle.SpeedHackLimitBonus = 1_000_000; // the shots come faster than a bow shoots: the pace is not what is tested
+                o.Battle.HitBudgetSwings = 0; // the shots come faster than a bow shoots: the pace is not what is tested
             }
         };
         await server.InitializeAsync();

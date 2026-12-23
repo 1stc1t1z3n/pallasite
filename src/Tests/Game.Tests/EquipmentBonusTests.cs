@@ -150,15 +150,15 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
 
     /// <summary>
     /// S2-05 (open-mt2 #257): speeds past the original's limits (170 attack, 200 movement for a player) are sent
-    /// limited, never wrapped around the byte of the packet; GetPoint keeps the whole sum, as the original's point.
-    /// The bonuses add as points to 100, as the original: sword +10 and +150 attack speed: 260; armour +10 and +150
-    /// movement: 260. A negative sum is 0.
+    /// limited, never wrapped around the byte of the packet. The points packet carries the same speeds the server counts (170 and 200 at most), so a client
+    /// paces its swings and its steps by them. The bonuses add as points to 100, as the original: sword +10 and +150 attack speed: 260 added up, 170 counted;
+    /// armour +10 and +150 movement: 260 added up, 200 counted. A negative sum is 0.
     /// </summary>
     [Theory]
-    [InlineData(150, 150, 170, 200, 260u, 260u)]
+    [InlineData(150, 150, 170, 200, 170u, 200u)]
     [InlineData(-300, -300, 0, 0, 0u, 0u)] // 110 − 300: below 0
     [InlineData(40, 10, 150, 120, 150u, 120u)] // under the limits: as they are
-    public void SpeedsPastTheLimit_SentLimitedAndPointKeepsTheSum(short attack, short movement, byte sentAttack,
+    public void SpeedsPastTheLimit_PointsCarryTheSpeedsTheServerCounts(short attack, short movement, byte sentAttack,
         byte sentMovement, uint attackPoint, uint movementPoint)
     {
         Wear(Piece(WEAPON, (EApplyType.ATTACK_SPEED, attack)));

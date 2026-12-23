@@ -169,7 +169,7 @@ public class TickRateTests
         (ticks - 15 * rate).Should().BeInRange(0, 2);
     }
 
-    /// <summary>The attack speed check sees the hits when their tick runs them: the fastest legit pace passes at any rate</summary>
+    /// <summary>The budget of swings sees the hits when their tick runs them: the fastest legit pace passes at any rate, and so does what it refuses</summary>
     [Theory]
     [MemberData(nameof(Rates))]
     public void ThePaceOfAPlayersHits_IsJudgedTheSame(int rate)
@@ -177,10 +177,9 @@ public class TickRateTests
         using var world = new TickWorld(mobs: 1, players: 1);
         var (mob, player) = (world.Monsters[0], world.Players[0]);
         player.AttackSpeed = 170; // the limit; bare-handed, 1000 ms a hit at 100
-        player.AttackInterval().Should().Be(243);
 
         Refused(everyMs: 1000 * 100 / 170, hits: 100).Should().Be(0);
-        Refused(everyMs: 120, hits: 20).Should().Be(20); // twice as fast as the limit (the first: after a legit one)
+        Refused(everyMs: 120, hits: 20).Should().BeInRange(12, 16); // five times the honest pace: the budget's five land, the rest are refused
 
         int Refused(int everyMs, int hits)
         {
