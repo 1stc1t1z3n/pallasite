@@ -50,6 +50,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     /// </summary>
     public bool IsOnlyCopied(string mapName) => _onlyCopied.Contains(mapName);
 
+    public (string Map, int X, int Y)? ExitOf(string mapName) =>
+        _byId.Values.Where(d => string.Equals(d.Map, mapName, StringComparison.OrdinalIgnoreCase)).OrderBy(d => d.Id, StringComparer.Ordinal)
+            .Select(d => ((string Map, int X, int Y)?)(d.Exit.Map, d.Exit.X, d.Exit.Y)).FirstOrDefault();
+
     private HashSet<string> _onlyCopied = new(StringComparer.OrdinalIgnoreCase); // built once, by Set
 
     /// <summary>For tests: the dungeons that were read, instead of the folder</summary>
@@ -116,6 +120,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             var entry = Corner(map, dungeon.Entry.X, dungeon.Entry.Y);
             CheckGround(map, entry, dungeon, "entry");
             var exitMap = Local(loaded, dungeon.Exit.Map, dungeon, "exit.map");
+            if (IsOnlyCopied(dungeon.Exit.Map))
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the exit is on {dungeon.Exit.Map}, which is the base map of a dungeon: nobody can be sent there");
             CheckGround(exitMap, Corner(exitMap, dungeon.Exit.X, dungeon.Exit.Y), dungeon, "exit");
             for (var i = 0; i < dungeon.PhaseList.Count; i++)
             {

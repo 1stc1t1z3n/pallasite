@@ -249,7 +249,8 @@ public partial class World : IWorld
             map.Update(ctx);
         }
 
-        (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
+        if (!_finderLooked) (_finder, _finderLooked) = (_serviceProvider.GetService<PartyFinding.PartyFinder>(), true); // asked once: no finder is not asked again
+        _finder?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
@@ -273,6 +274,7 @@ public partial class World : IWorld
     private Matches.MatchManager? _matches;
 
     private PartyFinding.PartyFinder? _finder;
+    private bool _finderLooked;
 
     /// <summary>The maps of this process</summary>
     internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
@@ -479,6 +481,21 @@ public partial class World : IWorld
         return value;
     }
 
+    private IOnlyCopied? _onlyCopied;
+    private bool _onlyCopiedAsked;
+
+    /// <summary>Who knows which maps only exist to be copied, resolved once (every spawn asks)</summary>
+    private IOnlyCopied? OnlyCopied
+    {
+        get
+        {
+            if (_onlyCopiedAsked) return _onlyCopied;
+            _onlyCopied = _serviceProvider.GetService<IOnlyCopied>();
+            _onlyCopiedAsked = true;
+            return _onlyCopied;
+        }
+    }
+
     public void SpawnEntity(IEntity e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -507,6 +524,27 @@ public partial class World : IWorld
                 placed.LeftTheGame = true;
                 placed.Disconnect();
                 return;
+            }
+        }
+
+        if (e is PlayerEntity { LeftTheGame: false, Groups.Count: 0 } stray && place is null && map is Map onBase &&
+            OnlyCopied is { } copied && copied.IsOnlyCopied(onBase.Name))
+        {
+            // saved on the base map of a dungeon, which only exists to be copied (a place that ended before the save, a restored backup): the
+            // exit of the dungeon, else the town of the map. Staff walk where they want
+            (int X, int Y)? to = copied.ExitOf(onBase.Name) is var (exitMap, exitX, exitY) && GetMapByName(exitMap) is { } exitOf
+                ? ((int)exitOf.Position.X + exitX * 100, (int)exitOf.Position.Y + exitY * 100)
+                : null;
+            if (to is null && onBase.TownCoordinates is { } town)
+            {
+                var at = stray.Player.Empire switch { Pallasite.API.Game.Types.EEmpire.CHUNJO => town.Chunjo, Pallasite.API.Game.Types.EEmpire.JINNO => town.Jinno, _ => town.Shinsoo };
+                to = ((int)at.X, (int)at.Y);
+            }
+
+            if (to is { } point && GetMapAt((uint)point.X, (uint)point.Y) is { } exit)
+            {
+                _logger.LogInformation("Player {PlayerName} was saved on {Map}, which only exists to be copied: sent to its exit", stray.Name, onBase.Name);
+                (stray.PositionX, stray.PositionY, map) = (point.X, point.Y, exit);
             }
         }
 

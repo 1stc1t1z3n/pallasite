@@ -23,6 +23,4 @@ internal interface ICopyRules
     /// </summary>
     bool MayComeBack(Entities.PlayerEntity player);
 
-    /// <summary>"Restart here" of a dead player: false refuses (he lies there, and can still leave); else <paramref name="at"/> is where he stands up</summary>
-    bool MayRestartHere(Entities.PlayerEntity player, out (int X, int Y) at);
 }

@@ -64,19 +64,21 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         _kills++;
     }
 
-    public void PlayerDied(PlayerEntity player) => _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
+    /// <summary>
+    /// A death is counted and the place decides how the dead restart (<see cref="Place.Restart"/>, read right after by <c>Die</c>): the
+    /// server's waits, on the start of the floor, and "here" refused when no death is left
+    /// </summary>
+    public void PlayerDied(PlayerEntity player)
+    {
+        _deaths[player.Player.Id] = DeathsOf(player.Player.Id) + 1;
+        var outOfDeaths = OutOfDeaths(player.Player.Id);
+        if (world.PlaceOf(player.Player.Id) is { } place) place.Restart = player.StandardRestart with { HereAllowed = !outOfDeaths, Here = _floor };
+        if (outOfDeaths) player.SendText(Texts.Dungeons.OutOfDeaths);
+    }
 
     private bool OutOfDeaths(uint character) => File.Deaths > 0 && DeathsOf(character) >= File.Deaths;
 
     public bool MayComeBack(PlayerEntity player) => !OutOfDeaths(player.Player.Id);
-
-    public bool MayRestartHere(PlayerEntity player, out (int X, int Y) at)
-    {
-        at = _floor;
-        if (!OutOfDeaths(player.Player.Id)) return true;
-        player.SendText(Texts.Dungeons.OutOfDeaths);
-        return false;
-    }
 
     /// <summary>
     /// Once a tick, after the maps. Returns true when the clock ended the copy. The phases go first: a win and the end of time in the

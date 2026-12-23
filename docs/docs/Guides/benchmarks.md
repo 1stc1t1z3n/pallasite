@@ -20,10 +20,12 @@ gh workflow run benchmark.yml -f target=perf/my-change -f cases="Kill Player_Mov
 |---|---|
 | `target` | a branch, or the number of a pull request |
 | `cases` | parts of the names of the cases, with a space between them. Each part takes every case that has it in its name. Without it: the ones of the tick |
-| `base` | what to compare with. Without it: the commit where the branch left `main`, so the difference is only the branch |
+| `base` | what to compare with. Without it: the commit where the branch left `main`, so the difference is only the branch. The same as the target: what the cases cost, compared with nothing |
 | `minutes` | how long to measure, 1 to 45. Without it: 40 |
 
 Only who may write in the repository can start it. It runs with no secret and a token that only reads, and it writes no comment: copy the table to the pull request.
+
+**This workflow never gets a secret, a token that writes, a cache or another trigger.** It runs the code of a branch, and all of those would be in the reach of that code.
 
 **A pull request of a fork is refused.** Its code would run on our runner before anybody read it. Read it, push it to a branch here, and ask for that branch.
 

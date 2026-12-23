@@ -53,6 +53,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>Where a new SHINSOO character (the default empire of a new account) spawns</summary>
     public const int StartX = 475000, StartY = 966100;
 
+    /// <summary>The town point of the map (maps/&lt;map&gt;/Town.txt), the same for every empire</summary>
+    public const int TownX = 409600 + 65_000, TownY = 896000 + 70_000;
+
     /// <summary>Monster of the <c>mob_proto</c> seed: Wild Dog, level 1, 126 HP, 15 XP</summary>
     public const uint WildDog = 101;
 
@@ -213,6 +216,9 @@ public sealed class TestServer : IAsyncLifetime
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
             $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
             string.Concat(MoreMaps.Select(x => x + "\n")));
+        // one town point for every empire, a little before the start: where a restart in town goes (TownX, TownY)
+        Directory.CreateDirectory(Path.Combine(_dataDir, "maps", MapName));
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", MapName, "Town.txt"), "650 700\n");
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);

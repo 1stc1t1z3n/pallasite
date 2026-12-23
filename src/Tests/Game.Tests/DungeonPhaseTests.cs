@@ -241,14 +241,16 @@ public sealed class DungeonPhaseTests : IDisposable
             run.DeathsOf(player.Player.Id).Should().Be(death);
             if (death < 3)
             {
-                run.MayRestartHere(player, out var at).Should().BeTrue();
-                at.Should().Be(Corner(copy, 500, 500));
+                player.Restart.HereAllowed.Should().BeTrue();
+                player.Restart.Here.Should().Be(Corner(copy, 500, 500));
+                _tick.Tick(11_000); // the wait of the restart
                 player.Respawn(false);
                 player.Dead.Should().BeFalse();
             }
         }
 
-        run.MayRestartHere(player, out _).Should().BeFalse("out of deaths");
+        player.Restart.HereAllowed.Should().BeFalse("out of deaths");
+        _tick.Tick(11_000);
         player.Respawn(false);
         player.Dead.Should().BeTrue("he lies there");
         player.LeaveCopy().Should().BeTrue("and can still leave");
@@ -264,7 +266,7 @@ public sealed class DungeonPhaseTests : IDisposable
         var player = Player(copy);
         for (var i = 0; i < 10; i++) run.PlayerDied(player);
 
-        run.MayRestartHere(player, out _).Should().BeTrue();
+        _tick.World.PlaceOf(player.Player.Id)!.Restart!.Value.HereAllowed.Should().BeTrue();
     }
 
     [Fact]
