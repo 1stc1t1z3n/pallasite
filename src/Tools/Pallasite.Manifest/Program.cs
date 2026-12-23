@@ -155,6 +155,8 @@ public static class Program
             files.Add(new ManifestFile(relative, Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length));
         }
 
+        // one file on Windows, two on Linux: such a manifest could not be installed everywhere
+        ReleasePacker.RefuseCaseCollisions(files.Select(f => f.Path));
         var realms = o.ContainsKey("realms")
             ? JsonSerializer.Deserialize<List<ManifestRealm>>(File.ReadAllBytes(One(o, "realms")), Web)
               ?? throw new ArgumentException("Empty realms file")

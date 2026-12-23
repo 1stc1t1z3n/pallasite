@@ -191,6 +191,47 @@ public class SessionNumberTests(TestDatabases databases) : IAsyncLifetime
         (await GoldAsync(p)).Should().Be(555);
     }
 
+    // The save of an old session on its way out, after the character was selected on another core: the move of an item to
+    // the account's storage and a quest step are refused whole, the item stays where the database has it, and the session
+    // that holds the character moves it once (nothing doubled, nothing lost but what the old session did after)
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheOldSessionOfAnotherCore_MovesNothingToTheStorage_AndTheCurrentOneMovesItOnceAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var p = _players[0];
+        var account = await _db.Players.AsNoTracking().Where(x => x.Id == p).Select(x => x.AccountId).SingleAsync(ct);
+        var old = await SelectAsync(_queue, p);
+        var item = new ItemInstance { Id = Guid.NewGuid(), ItemId = VNUM, PlayerId = p, Count = 1 };
+        await _queue.SaveItemCommittedAsync(item, old); // the bag, as the old session left it
+        var current = await SelectAsync(_other, p); // the character was selected on the other core and read the bag
+
+        var release = await HoldTheConsumerAsync(_queue); // what the old session saves on its way out reaches the batch late
+        using (_queue.BeginUnit())
+        {
+            _queue.DeleteItem(item.Id, p, old);
+            _queue.SaveStorageItem(account, item, 3, p, old);
+        }
+
+        _queue.SaveQuestState(p, new QuestStateData("quest", "step", [new KeyValuePair<string, int>("flag", 1)]), old);
+        release();
+        await _queue.FlushAsync();
+
+        (await _db.StorageItems.AsNoTracking().CountAsync(x => x.AccountId == account, ct)).Should().Be(0, "the old session moved nothing");
+        (await _db.Items.AsNoTracking().CountAsync(x => x.Id == item.Id && x.PlayerId == p, ct)).Should().Be(1, "the item is still in the bag");
+        (await _db.PlayerQuests.AsNoTracking().CountAsync(x => x.PlayerId == p, ct)).Should().Be(0, "the quest step of the old session was refused");
+
+        using (_other.BeginUnit())
+        {
+            _other.DeleteItem(item.Id, p, current);
+            _other.SaveStorageItem(account, item, 3, p, current);
+        }
+
+        await _other.FlushAsync();
+        (await _db.StorageItems.AsNoTracking().CountAsync(x => x.Id == item.Id, ct)).Should().Be(1);
+        (await _db.Items.AsNoTracking().CountAsync(x => x.Id == item.Id, ct)).Should().Be(0, "the item exists once: in the storage");
+    }
+
     // A mixed batch: the others write; a unit of two players with an old one is all or nothing
     [Theory]
     [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]

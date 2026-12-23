@@ -1,7 +1,7 @@
 # ADR-009 — Release packs: chunks by content, an index the manifest covers
 
-Status: **proposed** (December 2026). Continues [ADR-006](ADR-006-signed-manifest.md), whose "Open" list names partial transfer of the files.
-This ADR is the format and the writer. How a patcher uses it is a second step (the reader side: resume, journal, atomic replace).
+Status: **accepted** (December 2026). Continues [ADR-006](ADR-006-signed-manifest.md), whose "Open" list names partial transfer of the files.
+This ADR is the format, the writer and the reader side a patcher uses (`ReleaseUpdater`: resume, journal, atomic replace).
 
 ## Problem
 
@@ -28,6 +28,12 @@ have (it can read the chunks it has from the files it already installed) with HT
 - The **id** of a chunk is the SHA-256 of its decoded bytes, lower-case hex. Equal chunks, in any file or release, are stored once.
 - Compression is zstd from the platform (`System.IO.Compression.ZstandardEncoder`, no package). A chunk is stored compressed only if
   that saves more than 5 %; otherwise as is. The level is a writer choice, not part of the format (readers do not care).
+- **How the files are cut is the writer's business, not the reader's contract.** A reader never recomputes the cut: it takes the index as it is
+  and checks each chunk against its id and each file against the manifest. A writer may change the hash table, the rule or the sizes (the
+  average is in the index) without a new format number; `ContentChunker` is the reference only for writers that want the same chunks, and so the
+  same savings between releases.
+- A zstd frame may declare a window of at most 2^22 bytes (the size of the largest chunk): a frame cut from a chunk never needs more, and a reader
+  refuses a frame that asks for more instead of allocating it.
 
 ### 3. Packs
 
@@ -51,10 +57,10 @@ Records come in the order P, C, F. **The index is a file of the manifest**, at `
 signing the manifest covers the index, and through the index every chunk, without a change to the manifest format. The path
 `_release/` is reserved (the packer refuses a source folder that has it).
 
-A reader refuses: more than 64 MiB, a chunk count above 2 million, any line the format does not define, a pack name that is not 64 lower-case
+A reader refuses: more than 32 MiB (about 300,000 chunks: 19 GB at 64 KiB, and a size above that in the signed manifest is refused before the download), a chunk count above 300,000, a file of more than 2^20 chunks (1 GiB cut as finely as the format allows), any line the format does not define, a pack name that is not 64 lower-case
 hex digits and `.pack`, a pack number or a chunk number out of range, a repeated chunk id or file, a chunk no file uses, a decoded size above 4 MiB,
 a compressed chunk that is not smaller than its decoded size (or an uncompressed one with a different stored size), a path the manifest
-would refuse, and **anything that does not serialize back to the same bytes** (spaces, tabs, leading zeros, order, a `\r`). With the
+would refuse, and **anything that is not the one form the writer produces** (spaces, tabs, leading zeros, order, a `\r`), which is checked line by line while it is read, so that reading an index never holds more than the records it keeps. With the
 manifest in hand it also checks that the index and the manifest list the same files and that each file's chunks add up to its size.
 
 ### 5. What the reader trusts
@@ -78,6 +84,19 @@ chunks), so a build that must be bit-for-bit repeatable pins the .NET SDK, as `g
   place for an operator to look. The packer never reads a private key: signing stays the separate, offline `sign`.
 - Any game or launcher can use the library or the format; nothing in either names a game.
 
+### 8. The updater
+
+`ReleaseUpdater` follows ADR-006's client rules and adds the transfer. Order: manifest (signature first) -> index (hash from the manifest) -> chunks -> files built
+beside the folder and checked -> journal -> moves. Properties the format relies on:
+
+- **Nothing is installed before everything is verified.** A refusal, a failed hash or a cut leaves the installed files as they were; what was fetched is kept (chunks are named by content, so they are good for any later target).
+- **A commit that is cut is finished, not undone.** The journal lists the moves; each move is done again safely; the record of what is installed (manifest, state) is written last.
+- **Paths**: the manifest reader refuses `..` and the like; the updater also refuses a link already in the folder that leads out of it, a journal that names anything outside its own staging area, and any manifest path under `_release/` other than the index.
+- **Transport**: HTTPS (HTTP only on loopback), no redirects, no proxy, no automatic decompression; a ranged answer must be a 206 of exactly the length asked.
+- **Downgrade and clock**: the version and the hash of the last manifest taken into use, and the latest date seen, are kept; an older version, the same version with other content, and a clock behind the last date are refused.
+- **Space**: the free space is checked before fetching (the files to build plus the largest, plus a margin); a disk-full error while writing stops the update cleanly and is reported as such.
+- **One at a time**: a lock file in `_release/` keeps two updates of one folder from running together.
+
 ## Alternatives
 
 - **Loose files over HTTP, compressed one by one**: the simplest; measured against chunks on a real 1.8 GB tree, chunks were 6 % smaller for a first install and
@@ -100,3 +119,4 @@ chunks), so a build that must be bit-for-bit repeatable pins the .NET SDK, as `g
 - A per-file priority (what a client needs to start, and what can come later) in the index.
 - Files above 1 GiB (the packer reads a file whole; a streaming chunker lifts the limit).
 - Cleaning of unused packs on the server.
+- Parallel downloads, and a priority order, which belong to the launcher.

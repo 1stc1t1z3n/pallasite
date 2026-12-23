@@ -13,6 +13,8 @@ public sealed class ReleasePackerTests : IDisposable
     private static readonly DateTimeOffset Issued = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
     private readonly ReleaseTestData _data = new();
 
+    private static readonly string[] FolderAndFile = ["Data/x", "data/y", "data"];
+
     public void Dispose() => _data.Dispose();
 
     private static PackOptions Options(long version = 1, int average = 16 * 1024) => new(version, TimeSpan.FromDays(7), average, Issued);
@@ -170,4 +172,25 @@ public sealed class ReleasePackerTests : IDisposable
     }
 
     private static int Run(params string[] args) => Program.Run(args, TextWriter.Null, TextWriter.Null);
+
+    [Fact]
+    public void PathsThatDifferOnlyInCase_AreRefused_AndOthersAreNot()
+    {
+        Assert.Throws<ArgumentException>(() => ReleasePacker.RefuseCaseCollisions(["a/B.txt", "a/b.txt"]));
+        Assert.Throws<ArgumentException>(() => ReleasePacker.RefuseCaseCollisions(FolderAndFile));
+        Assert.Throws<ArgumentException>(() => ReleasePacker.RefuseCaseCollisions(["Maps", "maps/a"]));
+        ReleasePacker.RefuseCaseCollisions(["a/b.txt", "a/c.txt", "A.txt", "ab/b.txt"]);
+    }
+
+    [Fact]
+    public void WhatARunThatWasCutLeftBehind_IsCleanedAtTheStart()
+    {
+        var rel = _data.At("rel");
+        Directory.CreateDirectory(Path.Combine(rel, "packs"));
+        var open = Path.Combine(rel, "packs", "open-0.tmp");
+        File.WriteAllText(open, "half a pack");
+        ReleasePacker.Pack(_data.MakeTree("src"), rel, Options());
+        File.Exists(open).Should().BeFalse();
+        Directory.GetFiles(rel, "*.tmp", SearchOption.AllDirectories).Should().BeEmpty();
+    }
 }
