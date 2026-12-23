@@ -93,6 +93,7 @@ internal sealed partial class QuestManager : IQuestManager, ILoadable
             }
 
             quest.Files = _serviceProvider.GetService<QuestTexts>();
+            if (quest.Files is { Names: null } named) named.Names = new GameMarkNames(_serviceProvider.GetService<IItemManager>(), _serviceProvider.GetService<IMonsterManager>());
             quest.Init();
             if (CheckDropsOnce(key, quest)) continue;
             player.Quests[key] = quest;

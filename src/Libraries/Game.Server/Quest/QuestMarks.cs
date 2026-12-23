@@ -77,8 +77,8 @@ internal static partial class QuestMarks
     };
 
     /// <summary>Whether a template holds anything the table reads: a text without it is left to the plain way</summary>
-    public static bool HasMarks(string template) => template.Contains('*', StringComparison.Ordinal) || LooksLikeMark().IsMatch(template) ||
-        template.Contains("{{", StringComparison.Ordinal) || template.Contains("}}", StringComparison.Ordinal);
+    public static bool HasMarks(string? template) => template is not null && (template.Contains('*', StringComparison.Ordinal) || LooksLikeMark().IsMatch(template) ||
+        template.Contains("{{", StringComparison.Ordinal) || template.Contains("}}", StringComparison.Ordinal));
 
     [GeneratedRegex(@"\{(p|\||\*|[a-z]+:[^}]*)\}", RegexOptions.CultureInvariant)]
     private static partial Regex LooksLikeMark();
