@@ -1,9 +1,13 @@
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Items;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
+using Pallasite.API.Packets.Storage;
+using Pallasite.API.Packets.Market;
 using Pallasite.Game;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.World.Entities;
@@ -83,6 +87,86 @@ public sealed class ReturnScrollTests
         });
         at.Should().Be(mark);
         left.Should().BeFalse("used up by the journey");
+    }
+
+    private static readonly int[] TestMark = [PlayerEntity.ScrollMarkSign, 409600 + 4_000, 896000 + 5_000];
+
+    [Fact]
+    public async Task TheMark_GoesIntoTheStorageAndComesOutWithTheScrollAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        GameEventManager.RegisterNpcClickEvent("E2E storage of the mark", TestServer.WildDog, (p, vid) =>
+        {
+            if (p is PlayerEntity player && player.Map?.GetEntity(vid) is { } npc) player.Storage.Open(player, npc);
+            return Task.CompletedTask;
+        }, p => p.Name is "CofreMarca");
+        var (bot, _) = await server.EnterGameAsync("cofremarca", "CofreMarca", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("CofreMarca");
+        var scroll = await server.GiveItemAsync(player, TestServer.ReturnScroll, i => i.Sockets = [.. TestMark]);
+        var keeper = server.SpawnMonster(TestServer.WildDog, player.PositionX + 100, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == keeper.Vid, HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new ClickNpc { Vid = keeper.Vid }, ct);
+        await bot.WaitForAsync<ChatOutcoming>(m => m.Message == "ShowMeSafeboxPassword", HeadlessClient.DefaultTimeout, ct);
+        await bot.ChatAsync("/safebox_password 000000", ct);
+        await bot.WaitForAsync<SafeboxSize>(s => s.WindowSize == 9, HeadlessClient.DefaultTimeout, ct);
+
+        await bot.SendAsync(new SafeboxCheckin { StoragePosition = 5, Window = WindowType.INVENTORY, Position = (ushort)scroll.Position }, ct);
+        var inside = await bot.WaitForAsync<SafeboxSetItem>(i => i.Position == 5 && i.ItemId == TestServer.ReturnScroll, HeadlessClient.DefaultTimeout, ct);
+        inside.Sockets.Should().Equal(TestMark, "the storage keeps the sockets of the item");
+        await bot.SendAsync(new SafeboxCheckout { StoragePosition = 5, Window = WindowType.INVENTORY, Position = 3 }, ct);
+        await bot.WaitForAsync<SafeboxDelItem>(d => d.Position == 5, HeadlessClient.DefaultTimeout, ct);
+        await bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.ReturnScroll, HeadlessClient.DefaultTimeout, ct);
+        await bot.SyncAsync(ct);
+
+        PlayerEntity.IsMarked(player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll)).Should().BeTrue();
+        player.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark);
+    }
+
+    [Fact]
+    public async Task TheMark_GoesThroughTheMarketToTheBuyerAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            GameSettings = o =>
+            {
+                o.Market.Enabled = true;
+                o.Market.MinLevel = 1;
+                o.Market.HiddenSeconds = 0;
+                o.Market.AttemptWaitMilliseconds = 0;
+                o.Market.PurchaseWaitSeconds = 0;
+                o.Market.CollectWaitSeconds = 0;
+            },
+        };
+        await server.InitializeAsync();
+        var (seller, _) = await server.EnterGameAsync("vendedormarca", "VendedorMarca", ct);
+        await using var _s = seller;
+        var (buyer, _) = await server.EnterGameAsync("compradormarca", "CompradorMarca", ct);
+        await using var _b = buyer;
+        var sellerEntity = server.Player("VendedorMarca");
+        var buyerEntity = server.Player("CompradorMarca");
+        await server.OnTheTickAsync(() =>
+        {
+            sellerEntity.Player.Gold = 100_000;
+            buyerEntity.Player.Gold = 1_000_000;
+        });
+        var scroll = await server.GiveItemAsync(sellerEntity, TestServer.ReturnScroll, i => i.Sockets = [.. TestMark]);
+
+        await seller.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = $"/market_sell {scroll.Position} 100000 1" }, ct);
+        uint number = 0;
+        await TestServer.WaitUntilAsync(async () =>
+        {
+            using var scope = server.Services.CreateScope();
+            number = await scope.ServiceProvider.GetRequiredService<GameDbContext>().MarketListings.Select(x => x.Number).FirstOrDefaultAsync(ct);
+            return number != 0;
+        }, "the listing is written", ct);
+        await buyer.SendAsync(new ChatIncoming { MessageType = ChatMessageType.NORMAL, Message = $"/market_buy {number} 100000" }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(buyerEntity.Inventory.Items.Any(i => i.ItemId == TestServer.ReturnScroll)), "the scroll is the buyer's", ct);
+
+        buyerEntity.Inventory.Items.Single(i => i.ItemId == TestServer.ReturnScroll).Sockets.Should().Equal(TestMark, "the mark went with the item");
     }
 
     [Fact]
