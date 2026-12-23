@@ -180,16 +180,17 @@ public class MarketTickBenchmark : IDisposable
     {
         // the rates the limits of the market allow for 240 accounts: a search by an account each 3.75 s is 64 a second (0.64 a tick, under 20 a
         // minute for each); a purchase each 20 s is 12 a second (one each 8 ticks); a quote and an open come with one search in 4
-        if (Mode >= Load.Search && _tick % 25 < 16) Send(new MarketSearch { Request = ++_request, ItemName = "Item" }, (int)(_searches++ % Players));
+        if (Mode >= Load.Search && Allows("search") && (Evening ? _tick % 20 == 0 : _tick % 25 < 16)) Send(new MarketSearch { Request = ++_request, ItemName = "Item" }, (int)(_searches++ % Players));
         if (Mode == Load.Full)
         {
-            if (_tick % 4 == 0)
+            if (Evening ? _tick % 50 == 0 : _tick % 4 == 0)
             {
-                Send(new MarketQuote { Request = ++_request, Number = _numbers[(int)(_quotes++ % (uint)_numbers.Length)] }, (int)(_quotes % Players));
-                Send(new MarketOpen { Request = ++_request }, (int)((_quotes + 120) % Players)); // another account: two looks of one are under the look pace
+                var q = _quotes++;
+                if (Allows("quote")) Send(new MarketQuote { Request = ++_request, Number = _numbers[(int)(q % (uint)_numbers.Length)] }, (int)((q + 1) % Players));
+                if (!Evening && Allows("open")) Send(new MarketOpen { Request = ++_request }, (int)((q + 121) % Players)); // another account: two looks of one are under the look pace
             }
 
-            if (_tick % 8 == 0)
+            if ((Evening ? _tick % 100 == 0 : _tick % 8 == 0) && Allows("buy"))
                 Send(new MarketAct { Request = ++_request, Kind = (byte)MarketActKind.Buy, Number = _numbers[(int)(_buys % (uint)_numbers.Length)], Price = (uint)_prices[(int)(_buys++ % (uint)_numbers.Length)] }, (int)(_buys % Players));
         }
 
@@ -198,6 +199,15 @@ public class MarketTickBenchmark : IDisposable
     }
 
     private uint _searches, _quotes, _buys;
+
+    /// <summary>For gcprobe: the world, to read the copy's queries</summary>
+    internal TickWorld World => _world;
+
+    // PALLASITE_BENCH_ONLY=search|quote|open|buy keeps one kind of request (the same rate as in Full); PALLASITE_BENCH_EVENING=1 is a full evening of a
+    // realm instead: 5 searches, 2 quotes and 1 purchase a second at 100 ticks a second
+    private static readonly string? Only = Environment.GetEnvironmentVariable("PALLASITE_BENCH_ONLY");
+    private static readonly bool Evening = Environment.GetEnvironmentVariable("PALLASITE_BENCH_EVENING") == "1";
+    private static bool Allows(string kind) => Only is not { Length: > 0 } || Only == kind;
 
     private void Send<T>(T packet, int player) where T : Pallasite.Networking.IPacketSerializable
     {
