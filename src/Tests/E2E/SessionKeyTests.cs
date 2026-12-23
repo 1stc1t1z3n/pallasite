@@ -142,4 +142,26 @@ public sealed class SessionKeyTests
             }
         }
     }
+
+    [Fact]
+    public async Task AConnectionThatIsClosing_PutsNothingBack_WhenAPongComesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("keyclose", "KeyClose", ct);
+        await using var _a = bot;
+        var connection = (Pallasite.Game.GameConnection)server.Player("KeyClose").Connection;
+        var cacheManager = server.Services.GetRequiredService<ICacheManager>();
+        var key = KeyOf(connection.AccountId!.Value);
+        var closing = connection.Closing;
+        connection.Close();
+        await closing.WaitAsync(TestServer.ConditionTimeout, ct);
+        await cacheManager.Shared.DelAsync(key);
+
+        var result = await Pallasite.Game.SessionKeys.RenewSessionAsync(cacheManager, connection, TimeSpan.FromMinutes(2)); // a pong that was in flight
+
+        result.Should().Be(3, "nothing to renew");
+        (await cacheManager.Shared.ExistsAsync(key)).Should().Be(0);
+    }
 }

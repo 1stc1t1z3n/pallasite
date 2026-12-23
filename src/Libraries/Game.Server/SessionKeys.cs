@@ -43,8 +43,17 @@ public static class SessionKeys
         ArgumentNullException.ThrowIfNull(connection);
         if (connection.AccountId is not { } accountId || connection.SessionKey == 0 || connection.WarpPending ||
             connection is Pallasite.Core.Networking.Connection { IsClosed: true }) return 3;
-        return await cacheManager.Shared.RenewOrRestoreAsync($"account:token:{accountId}", connection.SessionKey, lifetime,
-            SessionManager.OwnerKey(accountId), SessionManager.Owner(connection.Server, connection.SessionKey));
+        var owner = SessionManager.Owner(connection.Server, connection.SessionKey);
+        var result = await cacheManager.Shared.RenewOrRestoreAsync($"account:token:{accountId}", connection.SessionKey, lifetime,
+            SessionManager.OwnerKey(accountId), owner);
+        if (result == 2 && connection is Pallasite.Core.Networking.Connection { IsClosed: true })
+        {
+            // the connection closed while the key was being put back, after its end took the keys: they go again, by value
+            await cacheManager.Shared.DelIfEqualsAsync($"account:token:{accountId}", connection.SessionKey, SessionManager.OwnerKey(accountId), owner);
+            return 3;
+        }
+
+        return result;
     }
 
     /// <summary>
