@@ -97,6 +97,9 @@ public sealed class TestServer : IAsyncLifetime
     public const uint SpeedPotion = 27105;
 
     /// <summary>Marked not to be dropped, and marked not to be given away (the flags of the proto)</summary>
+    /// <summary>The claw's flags in the table: the four that keep it to its owner (class quests need them), or 0 as in the realm's table, where the server binds what a file quest drops</summary>
+    public uint ClawAntiFlags { get; init; } = (uint)(EAntiFlags.GIVE | EAntiFlags.SELL | EAntiFlags.SAFEBOX | EAntiFlags.MYSHOP);
+
     public const uint NoDropItem = 29011, NoGiveItem = 29012;
 
     /// <summary>A food (USE_ABILITY_UP: strength +10 for 600 s), a lasting shop potion (USE_AFFECT, 510: +50 % experience for 1800 s), a scroll of the city (USE subtype 1), a drink with an apply nobody counts yet (USE_ABILITY_UP: cast speed) and an item with no rule at all (USE subtype 10)</summary>
@@ -431,7 +434,7 @@ public sealed class TestServer : IAsyncLifetime
         var items = builder.Services.Single(x => x.ServiceType == typeof(IItemManager) && !x.IsKeyedService);
         builder.Services.Remove(items);
         builder.Services.AddSingleton<IItemManager>(provider =>
-            new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!)));
+            new SeedItems((IItemManager)ActivatorUtilities.CreateInstance(provider, items.ImplementationType!), ClawAntiFlags));
         if (Npcs.Count > 0 || Copies.Count > 0)
         {
             var monsters = builder.Services.Single(x => x.ServiceType == typeof(IMonsterManager) && !x.IsKeyedService);
@@ -466,7 +469,7 @@ public sealed class TestServer : IAsyncLifetime
     }
 
     /// <summary>The server's item protos plus the ones the tests need beyond the seed (still loaded as ILoadable)</summary>
-    private sealed class SeedItems(IItemManager items) : IItemManager, ILoadable
+    private sealed class SeedItems(IItemManager items, uint clawAntiFlags) : IItemManager, ILoadable
     {
         private static readonly ItemData Stone = new()
         {
@@ -598,10 +601,11 @@ public sealed class TestServer : IAsyncLifetime
             WearFlags = (uint)EWearFlags.HEAD, Values = [0, 0, 0, 0, 0, 0],
         })];
 
-        private static readonly ItemData QuestClawProto = new()
+        // one per server: the server binds what a quest drops by setting flags on the item of its table, and a test must not leak them to the next
+        private readonly ItemData _claw = new()
         {
             Id = QuestClaw, Name = "Wolf Claw", Size = 1, Type = (byte)EItemType.USE, Subtype = 0, Flags = 1 << 2,
-            AntiFlags = 0, Values = [0, 0, 0, 0, 0, 0], // as in the realm's table: no flag; the server binds what a quest drops
+            AntiFlags = clawAntiFlags, Values = [0, 0, 0, 0, 0, 0],
         };
 
         private static readonly ItemData NewcomerPotionProto = new()
@@ -676,7 +680,7 @@ public sealed class TestServer : IAsyncLifetime
             Sash => SashProto, SashClean => SashCleanProto, StatReset => StatResetProto,
             SpeedPotion => SpeedPotionProto, RedPotion => RedPotionProto, QuickPotion => QuickPotionProto, StackPotion => StackPotionProto,
             PrizeBox => PrizeBoxProto, 27004 => BluePotionProto, 27002 => RedPotionMProto, 27005 => BluePotionMProto, NoDropItem => NoDropItemProto, NoGiveItem => NoGiveItemProto,
-            QuestClaw => QuestClawProto, NewcomerPotion => NewcomerPotionProto,
+            QuestClaw => _claw, NewcomerPotion => NewcomerPotionProto,
             StrengthFood => StrengthFoodProto, ExperiencePotion => ExperiencePotionProto, TownScroll => TownScrollProto, ReturnScroll => ReturnScrollProto, PolymorphBall => PolymorphBallProto,
             CastSpeedDrink => CastSpeedDrinkProto, UselessItem => UselessItemProto, HorseSeal => HorseSealProto, HorseHay => HorseHayProto, HorseCarrot => HorseCarrotProto, HorseHerb => HorseHerbProto,
             _ => items.GetItem(id),
