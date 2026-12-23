@@ -20,7 +20,7 @@ namespace Pallasite.Game.Dungeons;
 /// for a player. Everything but the reading of the files runs on the tick.
 /// </summary>
 internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvider files, IWorld world, IOptions<GameOptions> options,
-    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied, IDisposable
+    ServerClock clock, SimulationThread? simulation = null, IMonsterManager? monsters = null, TimeProvider? time = null, IItemManager? items = null) : ILoadable, IDungeonGuards, IOnlyCopied
 {
     /// <summary>How far from the leader a member may be to go in with him, in game units</summary>
     internal const int MemberRange = 3000;
@@ -38,7 +38,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>A win whose prize is not counted yet: the character took part, and is not here or cannot receive now</summary>
-    private sealed class Owed(DungeonRun run, uint character, ServerTimestamp until)
+    internal sealed class Owed(DungeonRun run, uint character, ServerTimestamp until)
     {
         public DungeonRun Run { get; } = run;
         public uint Character { get; } = character;
@@ -47,7 +47,11 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         public bool Busy { get; set; }
         public bool Done { get; set; }
         public bool Told { get; set; }
-        public ClaimBudget Claims { get; set; } = new(0);
+        /// <summary>The tries of the claim of a waiting prize that failed (or threw)</summary>
+        public int Failures { get; set; }
+
+        /// <summary>When the tries are used the server stops asking every second: the guard still gives the prize, and the win is asked again now and then</summary>
+        public TimeSpan Retry(int tries) => Failures >= tries ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(1);
     }
 
     private enum Answer { Pending, Yes, No }
@@ -234,6 +238,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts the monster {s.Monster}, which is not in mob_proto");
                     if (!map.IsPositionInside(Corner(map, s.X, s.Y).X, Corner(map, s.X, s.Y).Y))
                         throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster outside the map {map.Name}");
+                    // a point with no free ground would close the copy in the middle of a run: it stops the start instead (an NPC ignores the ground)
+                    var ignoresGround = s.Group == 0 && monsters?.GetMonster(s.Monster) is { Type: EEntityType.NPC or EEntityType.WARP or EEntityType.GOTO };
+                    if (!ignoresGround && !map.HasFreeGroundNear(s.X, s.Y))
+                        throw new FatalLoadException($"dungeons/{dungeon.Id}: phases[{i}] puts a monster at ({s.X}, {s.Y}), where there is no ground that can be walked");
                 }
             }
         }
@@ -637,7 +645,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
                 continue;
             }
 
-            _owed.Add(new Owed(run, id, until) { Next = now, Claims = new ClaimBudget(options.Value.Dungeons.ClaimTries) });
+            _owed.Add(new Owed(run, id, until) { Next = now });
         }
     }
 
@@ -658,7 +666,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             }
 
             if (owed.Busy || ctx.ElapsedSince(owed.Next) < TimeSpan.Zero) continue;
-            owed.Next = clock.Advance(ctx.Timestamp, TimeSpan.FromSeconds(1));
+            owed.Next = clock.Advance(ctx.Timestamp, owed.Retry(options.Value.Dungeons.ClaimTries));
             if (owed.Run.PlayerOf(owed.Character) is not { LeftTheGame: false } player) continue; // away: it is asked again when he is back
             owed.Busy = true;
             _ = RunOnTheTickAsync(() => PayAsync(owed, player));
@@ -681,12 +689,27 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 #pragma warning disable CA5394 // the draw of a prize is a game draw, saved with the count so that it is the same later
             if (PrizeBook.Due(quest.State) is not null)
             {
-                var told = owed.Told;
-                owed.Told = true;
-                var last = await owed.Claims.RunAsync(() => ClaimAsync(player, !told), // "make room" once for each owed win, not every second
-                    e => logger.LogWarning(e, "Dungeon {Id}: the prize that waits for the character {Character} could not be given", owed.Run.File.Id, owed.Character));
-                if (last)
-                    logger.LogError("Dungeon {Id}: the prize that waits for the character {Character} failed {Tries} times: the server stops trying; he gets it when he talks to the guard", owed.Run.File.Id, owed.Character, owed.Claims.Failures);
+                var tries = settings.ClaimTries;
+                if (owed.Failures < tries)
+                {
+                    var told = owed.Told;
+                    owed.Told = true;
+                    var failed = false;
+                    try
+                    {
+                        failed = await ClaimAsync(player, !told); // "make room" once for each owed win, not every second
+                    }
+#pragma warning disable CA1031 // any failure of the claim is counted: the exception is logged
+                    catch (Exception e)
+#pragma warning restore CA1031
+                    {
+                        failed = true;
+                        logger.LogWarning(e, "Dungeon {Id}: the prize that waits for the character {Character} could not be given", owed.Run.File.Id, owed.Character);
+                    }
+
+                    if (failed && ++owed.Failures >= tries)
+                        logger.LogError("Dungeon {Id}: the prize that waits for the character {Character} failed {Tries} times: the server stops trying every second; he gets it when he talks to the guard", owed.Run.File.Id, owed.Character, tries);
+                }
             }
 
             // a prize of another dungeon waits: it is given first, if it fits
@@ -744,13 +767,15 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         return false;
     }
 
-    /// <summary>At the stop of the server: a line for each win that was owed and was not counted (it is lost: the list lives in memory)</summary>
-    public void Dispose() => _ = LogOwed();
-
-    internal int LogOwed()
+    /// <summary>
+    /// At the stop of the server, on the tick thread after the last tick: a line for each win that was owed and was not counted (the list lives in
+    /// memory, so it is lost). Writing them would mean the quest write of a player the server is saving at the same time: not done here.
+    /// Returns how many.
+    /// </summary>
+    public int Stop()
     {
         var lost = 0;
-        foreach (var owed in _owed)
+        foreach (var owed in _owed.ToArray())
         {
             if (owed.Done) continue;
             lost++;

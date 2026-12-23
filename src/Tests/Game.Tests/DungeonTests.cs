@@ -130,6 +130,26 @@ public sealed class DungeonTests : IDisposable
         ((Action)(() => Check(Good))).Should().NotThrow();
     }
 
+    [Theory]
+    [InlineData(300, 300, false)] // the whole square around the point is a wall
+    [InlineData(330, 300, true)]  // free ground a little way off: the draw finds it
+    public void ASpawnPointWithNoFreeGround_StopsTheStart_NotTheMiddleOfARun(int x, int y, bool fine)
+    {
+        using var walled = new TickWorld(0, 0, ground: c => c.X is >= 29_000 and < 31_000 && c.Y is >= 29_000 and < 31_000 ? EMapAttributes.BLOCK : EMapAttributes.NONE);
+        var manager = new DungeonManager(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
+            new Microsoft.Extensions.FileProviders.NullFileProvider(), walled.World, walled.Get<Microsoft.Extensions.Options.IOptions<GameOptions>>(),
+            walled.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
+        manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"timeLimitSeconds\": 600", $$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ { "monster": 42, "x": {{x}}, "y": {{y}} } ], "until": { "killed": "all" } } ]
+            """))]);
+
+        var act = () => manager.Validate(walled.World);
+
+        if (fine) act.Should().NotThrow();
+        else act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("phases[0]").And.Contain("no ground");
+    }
+
     private DungeonManager ManagerOver(Microsoft.Extensions.FileProviders.IFileProvider files) => new(Microsoft.Extensions.Logging.Abstractions.NullLogger<DungeonManager>.Instance,
         files, _tick.World,
         _tick.Get<Microsoft.Extensions.Options.IOptions<Pallasite.Game.Extensions.GameOptions>>(), _tick.Get<Pallasite.API.Core.Timekeeping.ServerClock>());
@@ -183,13 +203,13 @@ public sealed class DungeonTests : IDisposable
         try
         {
             using var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(folder.FullName);
-            using var none = ManagerOver(files);
+            var none = ManagerOver(files);
             await none.LoadAsync(TestContext.Current.CancellationToken);
             none.Count.Should().Be(0, "nothing of this exists for a player");
 
             Directory.CreateDirectory(Path.Combine(folder.FullName, "dungeons"));
             await File.WriteAllTextAsync(Path.Combine(folder.FullName, "dungeons", "a.json"), Good, TestContext.Current.CancellationToken);
-            using var one = ManagerOver(files);
+            var one = ManagerOver(files);
             await one.LoadAsync(TestContext.Current.CancellationToken);
 
             one.Count.Should().Be(1);

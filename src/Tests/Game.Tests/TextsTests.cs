@@ -123,6 +123,57 @@ public class TextsTests
     }
 
     [Fact]
+    public void AnArrayOfArguments_IsTheArguments_NeverOneArgument()
+    {
+        using var world = new TickWorld(mobs: 0, players: 1);
+        world.Connections[0].Locale = "en";
+        world.Connections[0].Packets = [];
+        var text = new Text("test.array", "Leave in {0} seconds, {1}.", "Leave in {0} seconds, {1}.");
+        object[] args = [5, "now"];
+
+        text.Format(Language.En, args).Should().Be("Leave in 5 seconds, now.");
+        text.Line(args).En.Should().Be("Leave in 5 seconds, now.");
+        world.Players[0].SendText(text, args); // what a "params object[]" helper does when it passes its arguments on
+        world.Connections[0].Packets!.OfType<ChatOutcoming>().Select(m => m.Message).Should().Equal("Leave in 5 seconds, now.");
+    }
+
+    [Fact]
+    public void EveryCoreText_TakesItsArgumentsAsAnArray_ThatReadsAsThemOneByOne()
+    {
+        var wrong = new List<string>();
+        foreach (var text in Core())
+        {
+            foreach (var language in new[] { Language.Pt, Language.En })
+            {
+                var template = text.Template(language);
+                var count = Regex.Matches(template.Replace("{{", "", StringComparison.Ordinal), @"\{(\d+)")
+                    .Select(m => int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1).DefaultIfEmpty(0).Max();
+                if (count is < 1 or > 3) continue;
+                object[] args = [.. Enumerable.Range(1, count).Select(i => (object)(i * 11))];
+                string one, many;
+                try
+                {
+                    one = count switch
+                    {
+                        1 => text.Format(language, args[0]),
+                        2 => text.Format(language, args[0], args[1]),
+                        _ => text.Format(language, args[0], args[1], args[2]),
+                    };
+                    many = text.Format(language, args);
+                }
+                catch (FormatException)
+                {
+                    continue; // a text that wants a string or a date for these numbers: not what is measured here
+                }
+
+                if (many != one) wrong.Add($"{text.Id} ({language})");
+            }
+        }
+
+        wrong.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Numbers_AreFormattedTheSameInEveryLanguage()
     {
         var text = new Text("test.number", "{0:N0} yang, {1}", "{0:N0} yang, {1}");
