@@ -33,7 +33,34 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
         }
     }
 
-    public void Announce(Match match, bool on) => MatchRules.AnnounceOpponents(match, World, on);
+    public void Announce(Match match, bool on) => MatchRules.AnnounceOpponents(match, World, on, services.GetRequiredService<PvpManager>().IsFight);
+
+    /// <summary>Both sides read who won the round and the standing, and at the end who won the match</summary>
+    public void RoundEnded(Match match, int winner)
+    {
+        var standing = $"{match.Wins[0]}-{match.Wins[1]}";
+        foreach (var id in match.Teams.SelectMany(t => t))
+        {
+            if (World.GetPlayerByPid(id) is not { } p) continue;
+            if (winner < 0) p.SendText(Texts.Match.RoundDrawn, match.Round, standing);
+            else p.SendText(Texts.Match.RoundWon, match.Round, NamesOf(match.Teams[winner], match.Names), standing);
+        }
+    }
+
+    // the names of a team as they were when the match began (who left the game is not found any more)
+    private static string NamesOf(IEnumerable<uint> ids, IReadOnlyDictionary<uint, string>? names) =>
+        string.Join(" + ", ids.Select(id => names is not null && names.TryGetValue(id, out var n) ? n : "?"));
+
+    private void TellResult(MatchResult result)
+    {
+        var standing = $"{result.Wins[0]}-{result.Wins[1]}";
+        foreach (var id in result.Teams.SelectMany(t => t))
+        {
+            if (World.GetPlayerByPid(id) is not { } p) continue;
+            if (result.Winner < 0) p.SendText(Texts.Match.MatchDrawn, standing);
+            else p.SendText(Texts.Match.MatchWon, NamesOf(result.Teams[result.Winner], result.Names), standing);
+        }
+    }
 
     public void Countdown(Match match, int seconds)
     {
@@ -58,6 +85,7 @@ internal sealed class WorldMatchHost(IServiceProvider services, MatchRegistry re
 
     public void Ended(MatchResult result)
     {
+        if (!result.Aborted) TellResult(result);
         events.MatchEnded.Raise(new(result.Number, result.Teams, result.Winner, result.Rounds, result.Wins, result.Left, result.Aborted, result.Fought));
         logger.LogDebug("Match {Number} ended: winner {Winner}, {Rounds} rounds, wins {A}-{B}", result.Number, result.Winner, result.Rounds,
             result.Wins[0], result.Wins[1]);

@@ -1285,7 +1285,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>
     /// The server puts the character at a point (spawn, entry of a copy, restart, floor, exit, login relocation): the movement check starts again
     /// from there. <b>The one way</b>: a position written by hand leaves the check at the old place, and the first step the client walks from the
-    /// new one is refused as too far and puts the character back. Tick only; it does not tell the client
+    /// new one is refused as too far and puts the character back. Tick only. <b>A player who is on a map is shown again where he is put</b>, to himself
+    /// and to those who see him (a client ignores a move about its own character): without it his next steps and hits count from the old place and
+    /// the connection is closed. One who is not on a map yet (a login) is told where he stands by the spawn
     /// </summary>
     internal void PlaceAt(int x, int y)
     {
@@ -1297,6 +1299,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // Reset movement info
         Stop();
         _movement.Reset(x, y);
+        if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
     }
 
     /// <summary>
@@ -1322,8 +1325,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 }
                 else
                 {
-                    PlaceAt(item.X, item.Y);
-                    ShowAgain();
+                    PlaceAt(item.X, item.Y); // it shows him again
                 }
             }
             catch (Exception e)
@@ -1823,6 +1825,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
             entity.ShowEntity(Connection);
         }
+
+        _pvp.ShowMatchAgain(this);
     }
 
     private void CalculateDefence()
@@ -1882,8 +1886,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void PutOnFloor(int x, int y)
     {
         CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
-        Move(x, y);
-        ShowAgain();
+        Move(x, y); // it shows him again
     }
 
     public override void Die()
@@ -2013,10 +2016,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
-        Dead = false;
-        HpRecovery = SpRecovery = 0;
-        PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
-
+        // placed while still dead: the placement does not show him, the end of this does, once, after he is up
         if (town && Restart.Town is null && CopyPlace is not null)
         {
             LeaveCopy(); // the town of a copy is its exit
@@ -2025,6 +2025,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             Move(point.X, point.Y); // Move ends in PlaceAt on the tick, and keeps its guards: a point on another map is a warp, blocked ground is refused
         }
+
+        Dead = false;
+        HpRecovery = SpRecovery = 0;
+        PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
 
         // todo spawn with invisible affect
 
@@ -2080,12 +2084,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
-        if (Dead) Revive(false);
+        var wasDead = Dead;
+        if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
+        if (wasDead) Revive(false);
         OnBadStatusRemoved();
         Health = GetPoint(EPoint.MAX_HP);
         Mana = GetPoint(EPoint.MAX_SP);
         this.SendPoints();
-        PlaceAt(x, y); // the movement check starts from the start point: the first step of the round is not refused
+        if (!wasDead) PlaceAt(x, y); // the movement check starts from the start point, and he and the others see him there
         PositionChanged = true;
     }
 

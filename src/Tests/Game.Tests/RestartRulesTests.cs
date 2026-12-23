@@ -154,6 +154,34 @@ public sealed class RestartRulesTests : IDisposable
         (player.PositionX, player.PositionY).Should().Be((41_000, 42_000), "the start of the floor, say");
     }
 
+    private static int OwnShows(PlayerEntity player, FakeConnection connection) =>
+        connection.Packets!.OfType<SpawnCharacter>().Count(p => p.Vid == player.Vid);
+
+    /// <summary>He is shown to himself once at a restart, where he stands up and after he is up, and not once more by the placement</summary>
+    [Theory]
+    [InlineData("town")]
+    [InlineData("floor")]
+    [InlineData("round")]
+    public void StandingUp_ShowsThePlayerOnce_WhereHeStands(string how)
+    {
+        var (player, connection) = NewDeadPlayer(dead: false);
+        var copy = _tick.World.MakeCopy("test_map", 9)!;
+        _tick.World.Enter(player.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        player.CopyPlace!.Restart = how == "town"
+            ? new RestartRule(TimeSpan.Zero, TimeSpan.Zero, Town: (41_000, 42_000))
+            : new RestartRule(TimeSpan.Zero, TimeSpan.Zero, Here: (41_000, 42_000));
+        player.Die();
+        _tick.Tick();
+        connection.Packets!.Clear();
+
+        if (how == "round") player.StandForRound(41_000, 42_000);
+        else player.Respawn(how == "town");
+
+        player.Dead.Should().BeFalse();
+        (player.PositionX, player.PositionY).Should().Be((41_000, 42_000));
+        OwnShows(player, connection).Should().Be(1);
+    }
+
     [Fact]
     public void RestartingInTown_OutOfACopy_GoesToItsExit()
     {
