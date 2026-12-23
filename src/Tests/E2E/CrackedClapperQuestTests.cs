@@ -19,13 +19,14 @@ public sealed class CrackedClapperQuestTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
 
-    private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null)
+    private static TestServer NewServer(Func<string, Task>? beforeItemRepository = null, uint clawAntiFlags = 0)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "content", "quests", "sino_04.json"))) dir = dir.Parent;
         var root = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_04.json"), "content", "quests");
         return new TestServer
         {
+            ClawAntiFlags = clawAntiFlags, // as in the realm's table: none; the server binds what the file quest drops
             ExtraExperience = "6000\n8000\n",
             QuestTexts = new Dictionary<string, string>
             {
