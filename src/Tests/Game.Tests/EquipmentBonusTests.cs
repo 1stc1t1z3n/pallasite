@@ -324,6 +324,28 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
         }, iter: 200, threads: 1); // one player for all the samples
     }
 
+    /// <summary>
+    /// The attack of the character window (points 29 and 30): the grade plus twice the weapon's roll and bonus, the lowest and the highest;
+    /// with no weapon, the grade alone. A change of what it depends on sends the points once, with the new values
+    /// </summary>
+    [Fact]
+    public void TheAttackShown_FollowsTheWeaponAndTheAffects_AndIsSentWithThePoints()
+    {
+        var grade = this[EPoint.ATTACK_GRADE];
+        this[EPoint.MIN_ATTACK_DAMAGE].Should().Be(grade).And.Be(this[EPoint.MAX_ATTACK_DAMAGE]);
+
+        Wear(Piece(WEAPON)); // 10 to 20 and a bonus of 5
+        this[EPoint.MIN_ATTACK_DAMAGE].Should().Be(grade + 2 * 10 + 2 * 5);
+        this[EPoint.MAX_ATTACK_DAMAGE].Should().Be(grade + 2 * 20 + 2 * 5);
+
+        var connection = (IGameConnection)_player.Connection;
+        connection.ClearReceivedCalls();
+        _player.AddAffect(7, EApplyType.ATT_GRADE_BONUS, 30, 0, 600, 0);
+
+        this[EPoint.MIN_ATTACK_DAMAGE].Should().Be(grade + 30 + 2 * 10 + 2 * 5);
+        connection.Received(1).Send(Arg.Is<CharacterPoints>(p => p.Points[(int)EPoint.MIN_ATTACK_DAMAGE] == grade + 30 + 30 && p.Points[(int)EPoint.MAX_ATTACK_DAMAGE] == grade + 30 + 50));
+    }
+
     /// <summary>BAL-14: the penetration resistance passive is the same point as the items' resistance, read on normal hits</summary>
     [Fact]
     public void PenetrationResistancePassive_IsThePointTheNormalHitReads()
