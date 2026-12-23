@@ -105,6 +105,12 @@ public sealed class MonsterEntity : Entity
 
     internal int? HelpPercent { get; set; }
 
+    /// <summary>A metin stone called it (a boss's call in a copy is a stone's too); a wave of a dungeon is <see cref="NoLoot"/></summary>
+    internal bool Called { get; set; }
+
+    /// <summary>Called by a stone, a boss or a wave, or gives no loot: a kill of it is not one that a quest counts for a reward (anyone can make it happen at will)</summary>
+    internal bool CalledOrEmpty => Called || NoLoot || (_map is Map { Rules: { } rules } && rules.NoDrops(this));
+
     private ServerTimestamp? _diedAt;
     private ServerTimestamp _asleepUntil; // default: awake
     private readonly IMap _map;
@@ -165,7 +171,8 @@ public sealed class MonsterEntity : Entity
         if (Proto.Type == (byte)EEntityType.MONSTER)
         {
             // it's a monster
-            _behaviour = new SimpleBehaviour(monsterManager, Random);
+            _behaviour = new SimpleBehaviour(monsterManager, Random,
+                serviceProvider.GetService<Microsoft.Extensions.Options.IOptions<GameOptions>>()?.Value.Battle.Aggro);
         }
         else if (Proto.Type == EEntityType.NPC)
         {
@@ -427,16 +434,18 @@ public sealed class MonsterEntity : Entity
 
         if (damage >= 0)
         {
-            Behaviour?.TookDamage(attacker, (uint)damage);
-            Group?.TriggerAll(attacker, this);
+            Behaviour?.TookDamage(attacker, damageType, (uint)damage);
+            Group?.TriggerAll(attacker, this, damageType, (uint)damage);
         }
 
         return damage;
     }
 
-    public void Trigger(IEntity attacker)
+    /// <summary>Another of its group was hit: its share of the weight, which it does not pass on</summary>
+    public void Trigger(IEntity attacker, EDamageType damageType, uint damage, bool leaderHit)
     {
-        Behaviour?.TookDamage(attacker, 0);
+        if (Behaviour is SimpleBehaviour simple) simple.TookShare(attacker, damageType, damage, leaderHit);
+        else Behaviour?.TookDamage(attacker, 0);
     }
 
     public override void AddPoint(EPoint point, int value)

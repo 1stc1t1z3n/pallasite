@@ -1,0 +1,181 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Pallasite.API;
+using Pallasite.Game.Extensions;
+
+namespace Pallasite.Game.Quest;
+
+/// <summary>
+/// QM-10: what the NPCs of the quests say, out of the code. One file per quest in the data folder, <c>quests/&lt;quest id&gt;.json</c>: a JSON
+/// object of key to <c>{ "pt": "...", "en": "..." }</c> (the shape of the dungeons' lines, <see cref="TextPair"/>). A text may take <c>{0}</c>,
+/// <c>{1}</c>... like every text of the game. Read once at the start: swapping a file needs a restart, not a build. The limits of
+/// docs/design/quests/writing-guide.md are checked at the start: with <see cref="QuestOptions.StrictTexts"/> (development) a text that breaks
+/// them stops the start, otherwise it is logged and used.
+/// </summary>
+/// <remarks>
+/// The limit of a text comes from the last part of its key: <c>title</c> 28, <c>counter</c> 16, <c>option</c> 30, <c>target</c> 32,
+/// anything else is a line of a page: 50. A <c>{n}</c> counts as 3 characters in the check; the line that is made is measured again with
+/// the real arguments (<see cref="Say"/>). None of <c>[ ] ; |</c> in a text, and the same arguments in both languages.
+/// </remarks>
+internal sealed partial class QuestTexts(ILogger<QuestTexts> logger, IFileProvider files, IOptions<GameOptions> options) : ILoadable
+{
+    public const int LineMax = 50, TitleMax = 28, CounterMax = 16, OptionMax = 30, TargetMax = 32, KeyMax = 48;
+
+    [GeneratedRegex(@"^(?<id>[a-z0-9_.]{1,32})\.json$", RegexOptions.CultureInvariant)]
+    private static partial Regex FileName();
+
+    [GeneratedRegex(@"^[a-z0-9_.]{1,48}$", RegexOptions.CultureInvariant)]
+    private static partial Regex KeyPattern();
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    private Dictionary<(string Quest, string Key), Text> _texts = [];
+    private int _missingLogged, _longLogged;
+
+    /// <summary>For tests: the files as (name, content), instead of the folder</summary>
+    internal void Load(IEnumerable<(string Name, string Content)> source) => Build(source, options.Value.Quests.StrictTexts);
+
+    public async Task LoadAsync(CancellationToken token = default)
+    {
+        var read = new List<(string, string)>();
+        var folder = files.GetDirectoryContents("quests");
+        if (folder.Exists)
+        {
+            foreach (var info in folder.Where(f => !f.IsDirectory).OrderBy(f => f.Name, StringComparer.Ordinal))
+            {
+                try
+                {
+                    await using var stream = info.CreateReadStream();
+                    using var reader = new StreamReader(stream, Encoding.UTF8);
+                    read.Add((info.Name, await reader.ReadToEndAsync(token)));
+                }
+                catch (IOException e)
+                {
+                    throw new FatalLoadException($"quests/{info.Name}: the file cannot be read: {e.Message}");
+                }
+            }
+        }
+
+        Build(read, options.Value.Quests.StrictTexts);
+    }
+
+    private void Build(IEnumerable<(string Name, string Content)> source, bool strict)
+    {
+        var problems = new List<string>();
+        var texts = new Dictionary<(string, string), Text>();
+        foreach (var (name, content) in source)
+        {
+            if (FileName().Match(name) is not { Success: true } match)
+            {
+                problems.Add($"quests/{name}: the name is <quest id>.json");
+                continue;
+            }
+
+            Dictionary<string, TextPair?>? entries;
+            try
+            {
+                entries = JsonSerializer.Deserialize<Dictionary<string, TextPair?>>(content, Json);
+            }
+            catch (JsonException e)
+            {
+                var line = e.LineNumber is { } n ? $" line {n + 1}" : "";
+                throw new FatalLoadException($"quests/{name}{line}: {e.Message}"); // not a text: no start, strict or not
+            }
+
+            var quest = match.Groups["id"].Value;
+            foreach (var (key, pair) in entries ?? [])
+            {
+                if (Why(key, pair) is { } why)
+                {
+                    problems.Add($"quests/{name}: {key}: {why}");
+                    if (pair is null || string.IsNullOrWhiteSpace(pair.Pt) || string.IsNullOrWhiteSpace(pair.En)) continue;
+                }
+
+                var id = $"quest.{quest}.{key}";
+                var text = new Text(id, pair!.Pt, pair.En);
+                if (text.Problem is { } problem) problems.Add($"quests/{name}: {key}: {problem}");
+                texts[(quest, key)] = text;
+            }
+        }
+
+        if (problems.Count > 0)
+        {
+            if (strict) throw new FatalLoadException("quest texts: " + string.Join("; ", problems));
+            foreach (var problem in problems) logger.LogWarning("Quest texts: {Problem}", problem);
+        }
+
+        _texts = texts;
+        if (texts.Count > 0) logger.LogInformation("{Count} quest texts", texts.Count);
+    }
+
+    /// <summary>The most characters the text of this key may have: what the key says it is</summary>
+    internal static int LimitOf(string key)
+    {
+        var last = key[(key.LastIndexOf('.') + 1)..];
+        return last switch
+        {
+            "title" => TitleMax,
+            "counter" => CounterMax,
+            "target" => TargetMax,
+            _ when last.StartsWith("option", StringComparison.Ordinal) => OptionMax,
+            _ => LineMax,
+        };
+    }
+
+    /// <summary>What is wrong with a text of a file, or null: the rules of quests, then the one check every pair of languages has</summary>
+    private static string? Why(string key, TextPair? pair)
+    {
+        if (!KeyPattern().IsMatch(key)) return $"the key is lower case letters, digits, _ or ., up to {KeyMax} characters";
+        if (pair is null) return "the text is missing";
+        if (pair.Why(LimitOf(key), template: true) is { } why) return why;
+        if (pair.Pt.IndexOfAny(ScriptMarks) >= 0 || pair.En.IndexOfAny(ScriptMarks) >= 0) return "has one of [ ] ; |, which are the marks of the script";
+        return null;
+    }
+
+    private static readonly char[] ScriptMarks = ['[', ']', ';', '|'];
+
+    /// <summary>
+    /// The marks of the script and the control characters out of what is put into a line: a name, and one day something a player typed,
+    /// must not be able to end a line, open a tag or add an option. The text itself is not touched
+    /// </summary>
+    internal static string Clean(string argument)
+    {
+        if (argument.AsSpan().IndexOfAny(ScriptMarks) < 0 && !argument.Any(char.IsControl)) return argument;
+        return string.Concat(argument.Where(c => !char.IsControl(c) && Array.IndexOf(ScriptMarks, c) < 0));
+    }
+
+    /// <summary>The text of a quest in a language; null when the quest has no such key</summary>
+    internal Text? Find(string quest, string key) => _texts.GetValueOrDefault((quest, key));
+
+    /// <summary>
+    /// The text in the player's language, or a visible mark when the quest has no such key (logged a few times, never an exception). The
+    /// arguments lose the marks of the script. A line that the real arguments make longer than its limit (a long name) is logged a few times
+    /// </summary>
+    internal string Say(string quest, string key, Language language, object?[] args)
+    {
+        if (Find(quest, key) is not { } text)
+        {
+            if (Interlocked.Increment(ref _missingLogged) <= 20) logger.LogWarning("Quest {Quest} has no text {Key}", quest, key);
+            return $"<{quest}.{key}>";
+        }
+
+        if (args.Length == 0) return text.Format(language);
+        var clean = new object?[args.Length];
+        for (var i = 0; i < args.Length; i++) clean[i] = args[i] is string s ? Clean(s) : args[i];
+        var line = text.Format(language, clean);
+        if (line.Length > LimitOf(key) && Interlocked.Increment(ref _longLogged) <= 20)
+            logger.LogWarning("Quest {Quest}: the text {Key} is {Length} characters with its arguments, at most {Max}: write it so that a 23-character name fits", quest, key, line.Length, LimitOf(key));
+        return line;
+    }
+}

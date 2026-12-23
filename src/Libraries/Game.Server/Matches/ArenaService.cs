@@ -59,6 +59,7 @@ internal sealed class ArenaService(IWorld world, MatchManager matches, ILogger<A
             var player = (PlayerEntity)world.GetPlayerByPid(id)!;
             var at = starts[index++];
             match.Starts[id] = at;
+            match.Names[id] = player.Name;
             if (real.Enter(id, copy, at, (player.PositionX, player.PositionY)) is not { } place)
             {
                 foreach (var done in entered) real.RemovePlace(done);

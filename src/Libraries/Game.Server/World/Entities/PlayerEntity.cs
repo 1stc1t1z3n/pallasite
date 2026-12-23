@@ -26,6 +26,7 @@ using Pallasite.Extensions;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.Quest;
 using Pallasite.Game.Skills;
 using Pallasite.Game.PacketHandlers.Game;
 
@@ -717,6 +718,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 this.SendItem(used);
             }
         }
+
+        // once the items are gone and the client knows: a callback that touches the bag finds it as it is now
+        for (var i = 0; i < uses.Count; i++) RaiseQuestEvent(new(QuestEventKind.Use, uses[i].Item.ItemId, uses[i].Uses));
     }
 
     /// <summary>One per-level HP/SP draw from the job's range.</summary>
@@ -911,6 +915,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _takesPartUntil = TimeSpan.MinValue;
     private bool _toldNotTakingPart;
 
+    // Until when the time without taking part is not told: it counts from coming to this map or copy, or joining the party. He shares nothing meanwhile
+    private TimeSpan _arrivedUntil = TimeSpan.MinValue;
+
+    /// <summary>He came to this map or copy, or joined the party, now: "you have not taken part for two minutes" cannot be true before the two minutes pass</summary>
+    internal void JustArrived() => _arrivedUntil = HitClock + TimeSpan.FromSeconds(_rates.PartyTakePartSeconds);
+
     /// <summary>
     /// The player did something that takes part in a fight: it counts for <paramref name="seconds"/> (the setting by default), or the
     /// time it already had if that is later. Tick only, no allocation
@@ -934,6 +944,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void ForgetTakingPart()
     {
         _takesPartUntil = TimeSpan.MinValue;
+        _arrivedUntil = TimeSpan.MinValue;
         _toldNotTakingPart = false;
     }
 
@@ -966,7 +977,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 >= PartyExperience.Range) continue;
             if (!other.IsTakingPart)
             {
-                if (!other._toldNotTakingPart)
+                if (!other._toldNotTakingPart && HitClock > other._arrivedUntil)
                 {
                     other._toldNotTakingPart = true; // once, until it takes part again
                     other.SendText(Texts.Party.NotTakingPart, _rates.PartyTakePartSeconds / 60);
@@ -1332,7 +1343,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>
     /// The server puts the character at a point (spawn, entry of a copy, restart, floor, exit, login relocation): the movement check starts again
     /// from there. <b>The one way</b>: a position written by hand leaves the check at the old place, and the first step the client walks from the
-    /// new one is refused as too far and puts the character back. Tick only; it does not tell the client
+    /// new one is refused as too far and puts the character back. Tick only. <b>A player who is on a map is shown again where he is put</b>, to himself
+    /// and to those who see him (a client ignores a move about its own character): without it his next steps and hits count from the old place and
+    /// the connection is closed. One who is not on a map yet (a login) is told where he stands by the spawn
     /// </summary>
     internal void PlaceAt(int x, int y)
     {
@@ -1344,6 +1357,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // Reset movement info
         Stop();
         _movement.Reset(x, y);
+        if (SpawnedOn is not null && !LeftTheGame && !Dead) ShowAgain(); // a dead one is shown by <see cref="Revive"/>, once, when he is up
     }
 
     /// <summary>
@@ -1369,8 +1383,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 }
                 else
                 {
-                    PlaceAt(item.X, item.Y);
-                    ShowAgain();
+                    PlaceAt(item.X, item.Y); // it shows him again
                 }
             }
             catch (Exception e)
@@ -1870,6 +1883,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
             entity.ShowEntity(Connection);
         }
+
+        _pvp.ShowMatchAgain(this);
     }
 
     private void CalculateDefence()
@@ -1929,8 +1944,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void PutOnFloor(int x, int y)
     {
         CloseWindows(TradeEnd.Left, Shops.ShopEndReason.Left);
-        Move(x, y);
-        ShowAgain();
+        Move(x, y); // it shows him again
     }
 
     public override void Die()
@@ -2015,6 +2029,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void SetParty(PartyData? party)
     {
+        if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
     }
 
@@ -2059,10 +2074,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (CopyPlace is { } place) place.Dead = false;
         Shop?.Close(this);
 
-        Dead = false;
-        HpRecovery = SpRecovery = 0;
-        PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
-
+        // placed while still dead: the placement does not show him, the end of this does, once, after he is up
         if (town && Restart.Town is null && CopyPlace is not null)
         {
             LeaveCopy(); // the town of a copy is its exit
@@ -2071,6 +2083,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             Move(point.X, point.Y); // Move ends in PlaceAt on the tick, and keeps its guards: a point on another map is a warp, blocked ground is refused
         }
+
+        Dead = false;
+        HpRecovery = SpRecovery = 0;
+        PositionChanged = true; // the aggressive monsters near look at it again (Map.UpdateView)
 
         // todo spawn with invisible affect
 
@@ -2126,12 +2142,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
-        if (Dead) Revive(false);
+        var wasDead = Dead;
+        if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
+        if (wasDead) Revive(false);
         OnBadStatusRemoved();
         Health = GetPoint(EPoint.MAX_HP);
         Mana = GetPoint(EPoint.MAX_SP);
         this.SendPoints();
-        PlaceAt(x, y); // the movement check starts from the start point: the first step of the round is not refused
+        if (!wasDead) PlaceAt(x, y); // the movement check starts from the start point, and he and the others see him there
         PositionChanged = true;
     }
 
@@ -2255,6 +2273,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         RecalculateStatusPoints();
         if (send) this.SendPoints();
         FeatureEvents.LevelUp.Raise(new(this, Player.Level));
+        RaiseQuestEvent(new(QuestEventKind.LevelUp, Player.Level));
         return true;
     }
 
@@ -3991,6 +4010,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                         await item.SetAsync(_cacheManager, Player.Id, window, position, _itemRepository);
                         this.SendCharacterUpdate();
                         this.SendPoints();
+                        RaiseQuestEvent(new(QuestEventKind.Equip, item.ItemId));
                     }
                 }
                 else

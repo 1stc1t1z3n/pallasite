@@ -37,7 +37,28 @@ public abstract class Quest : IQuest
     internal List<GameEventManager.NpcClickEvent> NpcClickEvents { get; } = [];
     internal List<GameEventManager.NpcGiveEvent> NpcGiveEvents { get; } = [];
 
+    /// <summary>What this quest does for the events of its player (<see cref="RegisterEvent"/>); read by the player's tick</summary>
+    internal List<QuestEventHandler> Events { get; } = [];
+
+    /// <summary>Bit per <see cref="QuestEventKind"/> this quest listens to</summary>
+    internal int Listens { get; private set; }
+
     public abstract void Init();
+
+    /// <summary>
+    /// For this quest's player only: <paramref name="callback"/> runs when <paramref name="kind"/> happens to him and the
+    /// <paramref name="condition"/> (if any) holds. The condition is a plain function of the event: it decides on
+    /// the tick and allocates nothing; the callback may wait, and fails alone (logged, the others still run).
+    /// The condition, and the part of the callback before its first await, run inside the kill, the purchase or the use: there it may set
+    /// flags and send packets, it does not hit, kill or move anyone (the same rule as the core's level up). What needs more goes after an
+    /// await, which resumes on the tick. A <see cref="QuestEventKind.Logout"/> callback does not wait at all: one that has not finished is logged as an error
+    /// </summary>
+    protected void RegisterEvent(QuestEventKind kind, Func<QuestEventArgs, Task> callback, Func<QuestEventArgs, bool>? condition = null)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        Events.Add(new QuestEventHandler(kind, callback, condition));
+        Listens |= 1 << (int)kind;
+    }
 
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
@@ -57,6 +78,23 @@ public abstract class Quest : IQuest
         });
 
     private const string EndOfDialogue = "[DONE]";
+
+    /// <summary>The texts of the quest files (QM-10); set by the quest manager before <see cref="Init"/></summary>
+    internal QuestTexts? Files { get; set; }
+
+    /// <summary>
+    /// A text of this quest's files (<c>quests/&lt;id&gt;.json</c>) in the player's language, for a page or a choice.
+    /// A key the files do not have shows as <c>&lt;quest.key&gt;</c> and is logged
+    /// </summary>
+    protected string Say(string key, params object?[] args)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(args);
+        return Files?.Say(State.QuestId, key, Player.Language, args) ?? $"<{State.QuestId}.{key}>";
+    }
+
+    /// <summary>A line of the page from the files: <see cref="Say(string, object?[])"/> and <see cref="Text(string)"/> together</summary>
+    protected void Line(string key, params object?[] args) => Text(Say(key, args));
 
     protected void SendScript()
     {
@@ -197,6 +235,13 @@ public abstract class Quest : IQuest
         ArgumentNullException.ThrowIfNull(options);
         Debug.Assert(options.Length > 0);
 
+        // not an assertion, and before anything is written: in Release too, an option with a mark would split the script into another option
+        foreach (var option in options)
+        {
+            if (option.Contains(';') || option.Contains('|'))
+                throw new ArgumentException("An option of a choice has ; or |, the marks of the script", nameof(options));
+        }
+
         _currentChoiceTask?.TrySetCanceled();
         _currentChoiceTask = new TaskCompletionSource<byte>();
         _currentChoiceCount = options.Length;
@@ -209,9 +254,6 @@ public abstract class Quest : IQuest
             {
                 _questScript += "|";
             }
-
-            Debug.Assert(!options[i].Contains(';'));
-            Debug.Assert(!options[i].Contains('|'));
 
             _questScript += $"{i + 1};" + options[i];
         }
