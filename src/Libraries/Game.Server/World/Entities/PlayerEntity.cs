@@ -2347,6 +2347,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
 
         _lastSnapshot ??= ctx.Timestamp;
@@ -2844,6 +2845,27 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
+    private ServerTimestamp? _lastPartyBonusCheck;
+
+    /// <summary>
+    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
+    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
+    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
+    /// at the edge of the distance costs one packet a second at most
+    /// </summary>
+    internal void CheckPartyBonus(TickContext ctx)
+    {
+        _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
+        if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
+        _lastPartyBonusCheck = ctx.Timestamp;
+        if (Party is null && _shownPartyBonus == 0) return;
+        var bonus = PartyAttackBonus();
+        if (bonus == _shownPartyBonus) return;
+        _shownPartyBonus = bonus;
+        this.SendPoints();
+    }
+
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
     {
         RecalculateEquipmentBonus();
@@ -2865,6 +2887,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 break;
         }
     }
+
+    /// <summary>
+    /// The attack the character window shows (points 29 and 30, from and to): <see cref="Entity.AttackBeforeVictim"/> at the weapon's lowest
+    /// and highest roll and a hit rate of 1, so no victim, no defence, no bonus against a race. With a bell or a fan it is the normal hit, not the magic of the skills
+    /// </summary>
+    private uint ShownAttack(int weaponRoll) => (uint)Math.Max(AttackBeforeVictim(weaponRoll, 1), 0);
+
+    /// <summary>The party's attacker bonus the window last showed (it is part of every hit, so of the attack shown)</summary>
+    private int _shownPartyBonus;
 
     public override uint GetPoint(EPoint point)
     {
@@ -2903,9 +2934,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.MAX_WEAPON_DAMAGE:
                 return Player.MaxWeaponDamage;
             case EPoint.MIN_ATTACK_DAMAGE:
-                return Player.MinAttackDamage;
+                return ShownAttack(GetMinDamage());
             case EPoint.MAX_ATTACK_DAMAGE:
-                return Player.MaxAttackDamage;
+                return ShownAttack(GetMaxDamage());
             case EPoint.ATTACK_GRADE:
                 // ponytail: never mounted until the mounts (F2-06) exist
                 return AttackGrade(GetPoint(EPoint.LEVEL), GetPoint(EPoint.ST),
@@ -4260,18 +4291,20 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>What the others see of the affects: the speeds and the flags</summary>
-    private (byte Movement, byte Attack, ulong Flags) Seen => (MovementSpeed, AttackSpeed, AffectFlags);
+    private (byte Movement, byte Attack, ulong Flags, uint From, uint To) Seen =>
+        (MovementSpeed, AttackSpeed, AffectFlags, GetPoint(EPoint.MIN_ATTACK_DAMAGE), GetPoint(EPoint.MAX_ATTACK_DAMAGE));
 
     /// <summary>
     /// As the original after an affect change: one character update if the speeds or the flags changed (a speed potion
     /// changes both), and the points if a speed did
     /// </summary>
-    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags) before)
+    private void SendIfSeenChanged((byte Movement, byte Attack, ulong Flags, uint From, uint To) before)
     {
         var now = Seen;
         if (now == before) return;
-        this.SendCharacterUpdate();
-        if ((now.Movement, now.Attack) != (before.Movement, before.Attack)) this.SendPoints();
+        // the others see the speeds and the flags; the attack the window shows is the player's own, and rides on the points a speed sends anyway
+        if ((now.Movement, now.Attack, now.Flags) != (before.Movement, before.Attack, before.Flags)) this.SendCharacterUpdate();
+        if ((now.Movement, now.Attack, now.From, now.To) != (before.Movement, before.Attack, before.From, before.To)) this.SendPoints();
     }
 
     /// <summary>
