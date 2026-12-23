@@ -138,6 +138,7 @@ Vai até lá e abate dez deles.
 Toma cinco Poções Vermelhas. Arrasta-as para
 a barra de atalhos e carrega na tecla certa
 quando a vida descer.
+Não esperes pelo fim: bebe antes de cair.
 ```
 
 C. Guarda da Cidade, step 6:
@@ -187,7 +188,8 @@ Variant: after the 5th kill the bot leaves and enters again; the counter is stil
 
 1. Click on the Loja Geral (9003). Since the NPC is also a shop, the choice between the shop and the
    quest appears (`InternalQuest`). On the quest: dialog A.
-2. "Bought in the shop" event: buy at least 1× Poção Vermelha(P) (27001) in the shop of 9003.
+2. "Bought in the shop" event: buy at least 1× Poção Vermelha(P) (27001) in the shop of 9003. A line in the chat says
+   where to go next: `Agora fala com o Vendedor de Armaduras.`
 3. Click on the Vendedor de Armaduras (9002): dialog B; receives the helmet of their class.
 4. "Equipped" event: wear that helmet.
 5. Click on 9002: dialog C and reward.
@@ -316,7 +318,7 @@ O caminho {caminho}. Tens a certeza?
 C. Idosa, after the choice:
 
 ```text
-Abre a janela das habilidades com a tecla K
+Abre a janela das habilidades com a tecla V
 e põe um ponto na primeira que te agradar.
 Depois vai à caça de Lobos e usa-a.
 Quero ver que aprendeste alguma coisa.

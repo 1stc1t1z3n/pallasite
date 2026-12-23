@@ -201,7 +201,7 @@ public class MonsterRegenTests
         var (mob, _, _) = Hurt(world, damage: 10);
         mob.HurtListed.Should().BeTrue();
         mob.Stop();
-        mob.Proto.BattleType = EBattleType.MAGIC; // the monster does nothing here (no magic attack yet): no hit of its own to count
+        mob.Proto.BattleType = EBattleType.SPECIAL; // the kind without a blow: no hit of its own to count
 
         world.Tick(0); // the map's first look starts the count
         world.Tick(10_000);

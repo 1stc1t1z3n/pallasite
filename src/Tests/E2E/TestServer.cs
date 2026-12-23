@@ -156,6 +156,8 @@ public sealed class TestServer : IAsyncLifetime
         // one attack skill for each of the other classes: 32 (ninja), 61 (sura), 93 (shaman), and the chain lightning 108
         // 47: the arrow shower, a bow skill of the ninja (12 hits) with a small hit
         "47\tArrowShower\t2\t1\t40\t0\tHP\t-5\t0\t0\t0\t0\t-5\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t12\t1\t2000\t0\n" +
+        // 107: the shaman's summoned lightning, a magic skill with a splash of 400 and a stun, as the realm's table has it
+        "107\tSummonLightning\t4\t1\t1\t0\tHP\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t50+150*k\t\t\t15\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t\tATTACK,SPLASH,ATTACK_STUN\t\tNONE\t50+1000*k/6\t5\t\t0\t0\tMAGIC\t15\t0.8\t1500\t400\t50+150*k\n" +
         "32\tFastAttack\t2\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "61\tFingerStrike\t3\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMELEE\t3\t1\t500\t0\n" +
         "93\tDragonRoar\t4\t1\t40\t0\tHP\t-300\t0\t0\t0\t0\t-300\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t3\t1\t500\t0\n" +
@@ -587,7 +589,7 @@ public sealed class TestServer : IAsyncLifetime
 
         private static readonly ItemData[] HelmetProtos = [.. Helmets.Select(id => new ItemData
         {
-            Id = id, Name = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
+            Id = id, Name = "투구 " + id, TranslatedName = "Test Helmet " + id, Size = 2, Type = (byte)EItemType.ARMOR, Subtype = 1,
             WearFlags = (uint)EWearFlags.HEAD, Values = [0, 0, 0, 0, 0, 0],
         })];
 
