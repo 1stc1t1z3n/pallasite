@@ -37,8 +37,11 @@ public class GameConnection : Connection, IGameConnection
     public uint SessionKey { get; set; }
     public bool WarpPending { get; set; }
 
-    /// <summary>The connection sent a packet of the party finder: only then does the server send it one (the original client never does)</summary>
-    internal bool UsesPartyFinder { get; set; }
+    /// <summary>
+    /// The connection sent a packet of the headers 0xE0 to 0xEF (today the party finder's): it knows the packets of this server, and only then is it sent
+    /// one (the original client never is). Also what <see cref="AttackBroadcastMode.NewerClients"/> asks for.
+    /// </summary>
+    internal bool KnowsNewerPackets { get; set; }
 
     /// <summary>A packet that is not valid counts on the abuse counter of the connection, as a dropped packet does (S2-35)</summary>
     internal void CountInvalidPacket() => OnPacketDropped(null);

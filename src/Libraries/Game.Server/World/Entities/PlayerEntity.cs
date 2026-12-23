@@ -240,6 +240,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private readonly TimeSpan _snapshotInterval;
     private readonly double _refusedAttackScore;
     private readonly int _attackAbuseMargin;
+
+    /// <summary>Who is sent the AttackBroadcast of this player's hits (S2-36); read at login</summary>
+    internal AttackBroadcastMode AttackBroadcast { get; }
     private readonly double _fastAttackScore; // 0: only logged (Game:Battle:FastAttacksToKick = 0)
     private int _fastAttacks;
     private readonly int _speedHackBonus;
@@ -403,6 +406,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var battle = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Battle;
         _refusedAttackScore = MovementValidator.DisconnectScore / (battle?.RefusedAttacksToKick ?? 10);
         _attackAbuseMargin = battle?.AttackAbuseMargin ?? 500;
+        AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
         _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
@@ -2882,8 +2886,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The player refuses to be asked for a trade (<c>/refuse_trade</c>); for the session, until the options window (F2-25) keeps it</summary>
     internal bool RefusesTrades { get; set; }
 
-    /// <summary>The player does not want to be asked into a party, and no party of the finder takes him; for the session, until the options window (F2-25) keeps it</summary>
-    internal bool RefusesParty { get; set; }
+    /// <summary>The player blocks requests to join a party (the box of the options window, sent as <c>/setblockmode</c> and saved with the character): no party of the finder takes him</summary>
+    internal bool RefusesParty => ((Friends.BlockMode)Player.BlockMode & Friends.BlockMode.PartyRequest) != 0;
 
     /// <summary>The flag of a guild war fight is on</summary>
     internal bool InWarFight => _activeAffects.Exists(a => a.Type == WarFlagAffect);

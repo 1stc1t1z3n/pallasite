@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using Pallasite.API.Game.Party;
@@ -39,7 +40,7 @@ internal sealed class PartyFinder
     private readonly Dictionary<uint, Listing> _listings = [];
     private readonly Dictionary<uint, Listing> _byLeader = [];
     private readonly Dictionary<Guid, uint> _byAccount = [];
-    private readonly Dictionary<(EEmpire, ushort), int> _perTarget = [];
+    private readonly Dictionary<int, int> _perTarget = [];
     private readonly Dictionary<uint, Ask> _asks = [];
     private readonly Dictionary<Guid, Limits> _accounts = [];
     private readonly Dictionary<(Guid Asker, Guid Leader), long> _pairs = [];
@@ -47,7 +48,7 @@ internal sealed class PartyFinder
     private readonly Dictionary<uint, Tell> _tells = [];
 
     /// <summary>The ready lists, one for each kingdom and target that has a listing: they go with the listings, so they are never more than those</summary>
-    private readonly Dictionary<(EEmpire, ushort), List<PartyView>> _pages = [];
+    private readonly Dictionary<int, List<PartyView>> _pages = [];
 
     private readonly long _start;
     private IReadOnlyList<FinderTarget> _targets = [];
@@ -87,7 +88,7 @@ internal sealed class PartyFinder
     {
         public Ask? Open;
         public readonly Queue<long> AskTimes = new();
-        public long ListAfter, GetStart = long.MinValue / 2;
+        public long ListAfter, GetStart = long.MinValue / 2, AskEnded = long.MinValue / 2;
         public int Gets;
     }
 
@@ -201,7 +202,7 @@ internal sealed class PartyFinder
         _listings.Add(listing.Number, listing);
         _byLeader.Add(me.Pid, listing);
         _byAccount.Add(me.Account, listing.Number);
-        _perTarget[(me.Empire, wanted.Number)] = _perTarget.GetValueOrDefault((me.Empire, wanted.Number)) + 1;
+        _perTarget[Key(me.Empire, wanted.Number)] = _perTarget.GetValueOrDefault(Key(me.Empire, wanted.Number)) + 1;
         Look(listing, me, first: true);
         if (_log?.IsEnabled(LogLevel.Information) == true) _log.LogInformation("Party finder: listing {Number} for target {Target} by player {Leader}", listing.Number, target, me.Pid);
         foreach (var line in listing.Lines)
@@ -277,7 +278,9 @@ internal sealed class PartyFinder
     public FinderResult Withdraw(Guid account)
     {
         if (!Enabled) return new(FinderCode.Closed);
-        if (!_accounts.TryGetValue(account, out var limits) || limits.Open is not { } ask) return new(FinderCode.NotFound);
+        if (!_accounts.TryGetValue(account, out var limits)) return new(FinderCode.NotFound);
+        // his ask ended a moment ago (an answer, a time-out): an honest late click, which is no abuse
+        if (limits.Open is not { } ask) return new(Now - limits.AskEnded < Ms(GoneFor) ? FinderCode.Gone : FinderCode.NotFound);
         Remove(ask, null, pair: false);
         return new(FinderCode.Ok, ask.Number);
     }
@@ -287,8 +290,8 @@ internal sealed class PartyFinder
     {
         if (!Enabled) return new(FinderCode.Closed);
         var now = Now;
-        if (!_byLeader.TryGetValue(leader.Pid, out var listing)) return new(FinderCode.NotListed);
-        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return new(FinderCode.NotFound);
+        if (!_byLeader.TryGetValue(leader.Pid, out var listing)) return Late(askNumber, now, FinderCode.NotListed);
+        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return Missing(askNumber, now);
         // what is the leader's own is told to him; whatever keeps the asker out is one answer, without his state
         var target = listing.Target;
         if (leader.InPlace) return new(FinderCode.InPlace);
@@ -319,8 +322,9 @@ internal sealed class PartyFinder
     public FinderResult Refuse(uint leader, uint askNumber)
     {
         if (!Enabled) return new(FinderCode.Closed);
-        if (!_byLeader.TryGetValue(leader, out var listing)) return new(FinderCode.NotListed);
-        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return new(FinderCode.NotFound);
+        var now = Now;
+        if (!_byLeader.TryGetValue(leader, out var listing)) return Late(askNumber, now, FinderCode.NotListed);
+        if (!_asks.TryGetValue(askNumber, out var ask) || ask.Listing != listing) return Missing(askNumber, now);
         Remove(ask, FinderCode.Refused, pair: true);
         return new(FinderCode.Ok, askNumber);
     }
@@ -379,6 +383,10 @@ internal sealed class PartyFinder
         return ++limits.Gets <= GetsPerWindow;
     }
 
+    /// <summary>A click on an ask that ended less than a minute ago is gone, not abuse; else the answer the caller has</summary>
+    private FinderResult Late(uint number, long now, FinderCode otherwise) =>
+        new(_ended.TryGetValue(number, out var at) && now - at < Ms(GoneFor) ? FinderCode.Gone : otherwise);
+
     private FinderResult Missing(uint number, long now) =>
         new(_ended.TryGetValue(number, out var at) && now - at < Ms(GoneFor) ? FinderCode.Gone : FinderCode.NotFound);
 
@@ -412,11 +420,15 @@ internal sealed class PartyFinder
     public IReadOnlyList<PartyView> Parties(FinderPlayer viewer, ushort target)
     {
         if (!Enabled || target >= _targets.Count) return [];
-        if (!_perTarget.ContainsKey((viewer.Empire, target))) return []; // nothing is built, nothing is kept, for a target that has no listing
-        if (!_pages.TryGetValue((viewer.Empire, target), out var page)) _pages[(viewer.Empire, target)] = page = Build(viewer.Empire, target);
+        if (!_perTarget.ContainsKey(Key(viewer.Empire, target))) return []; // nothing is built, nothing is kept, for a target that has no listing
+        if (!_pages.TryGetValue(Key(viewer.Empire, target), out var page)) _pages[Key(viewer.Empire, target)] = page = Build(viewer.Empire, target);
         if (viewer.Guild is not { } guild || _targets[target].Kind != TargetKind.Boss || _host.EnemiesOf(guild).Count == 0) return page;
-        return [.. page.Where(v => _listings.TryGetValue(v.Number, out var l) && Seen(l, viewer))];
+        return AtWar(page, viewer);
     }
+
+    /// <summary>Apart, so that the closure is made only when a war is on: the usual call allocates nothing</summary>
+    private List<PartyView> AtWar(List<PartyView> page, FinderPlayer viewer) =>
+        [.. page.Where(v => _listings.TryGetValue(v.Number, out var l) && Seen(l, viewer))];
 
     private List<PartyView> Build(EEmpire empire, ushort target)
     {
@@ -437,53 +449,129 @@ internal sealed class PartyFinder
         return page;
     }
 
-    private void Changed(Listing listing) => _pages.Remove((listing.Empire, listing.Target.Number));
+    private readonly HashSet<ushort> _cutWarned = [];
+
+    /// <summary>The last drops worked out, by target, level and class: the tables and the rates change only with a restart. At most <see cref="MaxReadyDrops"/>; when full it starts again</summary>
+    private readonly Dictionary<(ushort Target, byte Level, byte Class), FinderDrops> _readyDrops = [];
+
+    public const int MaxReadyDrops = 64;
+
+    /// <summary>How many times the drops were worked out and not found ready (for the tests)</summary>
+    internal int DropsWorkedOut { get; private set; }
+
+    /// <summary>
+    /// The drops of a target at the level of this player, worked out now from the tables in memory (never a file): the level is the character's, never a
+    /// field of a packet. Bosses only: a dungeon's drops come with its file. A target with more rows than fit is cut from the end, with one warning.
+    /// The window asks at most 60 times a minute (<see cref="AllowGet"/>). The last 64 are kept ready: one worked out takes about 0.1 ms and 90 KB for 150 rows.
+    /// </summary>
+    public (FinderCode Code, FinderDrops? Drops) DropsOf(FinderPlayer me, ushort target)
+    {
+        if (!Enabled) return (FinderCode.Closed, null);
+        var targets = _targets;
+        if (target >= targets.Count || targets[target].Kind != TargetKind.Boss) return (FinderCode.NoTarget, null);
+        if (_readyDrops.TryGetValue((target, me.Level, me.Class), out var ready)) return (FinderCode.Ok, ready);
+        var drops = FinderDropList.Build(target, me.Level, me.Class, _host.Drops(targets[target].Monster, me.Level), _host.Item);
+        DropsWorkedOut++;
+        if (_readyDrops.Count >= MaxReadyDrops) _readyDrops.Clear();
+        _readyDrops[(target, me.Level, me.Class)] = drops;
+        if (drops.Cut > 0 && _cutWarned.Add(target)) _log?.LogWarning("Party finder: target {Target} has {Cut} drop rows more than the {Most} that fit; they are left out", target, drops.Cut, FinderDropList.MaxRows);
+        return (FinderCode.Ok, drops);
+    }
+
+    /// <summary>One number for a kingdom and a target: a key that is boxed or hashed by nobody</summary>
+    private static int Key(EEmpire empire, ushort target) => ((int)empire << 16) | target;
+
+    private void Changed(Listing listing) => _pages.Remove(Key(listing.Empire, listing.Target.Number));
+
+    // Buffers of Look: it runs for every listing every second, on the tick, so it makes no list, sort or array of its own
+    private readonly List<MemberLine> _lines = new(PartyData.MaxMembers);
+    private readonly List<uint?> _guilds = new(PartyData.MaxMembers);
+    private readonly List<uint> _pids = [];
+
+    /// <summary>Adds the line of one member to the buffers; true if he is online</summary>
+    private bool AddLine(Listing listing, FinderPlayer? leader, uint id, string name)
+    {
+        var player = id == listing.Leader && leader is { } known ? known : _host.Find(id);
+        if (player is { Visible: true } p)
+        {
+            _lines.Add(new(p.Pid, p.Name, p.Class, p.Level, true));
+            _guilds.Add(p.Guild);
+            return true;
+        }
+
+        _lines.Add(new(id, name, 0, 0, false));
+        return false;
+    }
+
+    private bool InLines(uint pid)
+    {
+        foreach (var line in _lines)
+            if (line.Pid == pid) return true;
+        return false;
+    }
+
+    private void RemoveGone(HashSet<uint> set)
+    {
+        if (set.Count == 0) return;
+        _pids.Clear();
+        foreach (var pid in set)
+            if (!InLines(pid)) _pids.Add(pid);
+        foreach (var pid in _pids) set.Remove(pid);
+    }
 
     /// <summary>Looks at the party of the listing now: who is online and who is not, the level of each, the guilds, whether it is full</summary>
     private void Look(Listing listing, FinderPlayer? leader, bool first)
     {
         var party = _parties.GetPartyByMemberId(listing.Leader);
-        var lines = new List<MemberLine>(PartyData.MaxMembers);
-        var guilds = new List<uint?>(PartyData.MaxMembers);
+        _lines.Clear();
+        _guilds.Clear();
         var offline = 0;
-        IReadOnlyList<PartyMember> ids = party is null ? [new PartyMember(listing.Leader, "")] : party.Members;
-        foreach (var member in ids.OrderBy(m => m.Id == listing.Leader ? 0 : 1)) // the leader first
+        int total;
+        if (party is null)
         {
-            var player = member.Id == listing.Leader && leader is { } known ? known : _host.Find(member.Id);
-            if (player is { Visible: true } p)
-            {
-                lines.Add(new(p.Pid, p.Name, p.Class, p.Level, true));
-                guilds.Add(p.Guild);
-            }
-            else
-            {
-                offline++;
-                lines.Add(new(member.Id, member.Name, 0, 0, false));
-            }
+            total = 1;
+            if (!AddLine(listing, leader, listing.Leader, "")) offline++;
+        }
+        else
+        {
+            var members = party.Members;
+            total = members.Count;
+            for (var i = 0; i < members.Count; i++) // the leader first
+                if (members[i].Id == listing.Leader && !AddLine(listing, leader, members[i].Id, members[i].Name)) offline++;
+            for (var i = 0; i < members.Count; i++)
+                if (members[i].Id != listing.Leader && !AddLine(listing, leader, members[i].Id, members[i].Name)) offline++;
         }
 
         // a member who left is not told any more and has no hidden name: if he comes back he is a new one
-        listing.Told.RemoveWhere(p => !lines.Exists(l => l.Pid == p));
-        listing.Hidden.RemoveWhere(p => !lines.Exists(l => l.Pid == p));
-        var shown = lines[0].Pid == listing.Leader && lines[0].Online;
-        var full = ids.Count >= listing.Target.Room;
+        RemoveGone(listing.Told);
+        RemoveGone(listing.Hidden);
+        var shown = _lines.Count > 0 && _lines[0].Pid == listing.Leader && _lines[0].Online;
+        var full = total >= listing.Target.Room;
         // who joined or came back since the last look is told, once a minute at most
         if (!first)
         {
-            foreach (var line in lines)
+            foreach (var line in _lines)
                 if (line.Online && !Online(listing, line.Pid)) Queue(line.Pid, FinderNoteKind.Listed, listing);
         }
 
-        var next = lines.ToArray();
-        if (!next.AsSpan().SequenceEqual(listing.Lines) || listing.Shown != shown || listing.Full != full || listing.Offline != offline) Changed(listing);
-        listing.Lines = next;
-        listing.Total = ids.Count;
+        var same = _lines.Count == listing.Lines.Length && CollectionsMarshal.AsSpan(_lines).SequenceEqual(listing.Lines);
+        if (!same || listing.Shown != shown || listing.Full != full || listing.Offline != offline) Changed(listing);
+        if (!same) listing.Lines = _lines.ToArray(); // only when something changed: the usual look makes nothing
+        if (!SameGuilds(listing.Guilds)) listing.Guilds = _guilds.ToArray();
+        listing.Total = total;
         listing.Offline = offline;
         listing.Shown = shown;
         listing.Full = full;
-        listing.Guilds = [.. guilds];
         if (shown) listing.LeaderAwaySince = -1;
         else if (listing.LeaderAwaySince < 0) listing.LeaderAwaySince = Now;
+    }
+
+    private bool SameGuilds(uint?[] old)
+    {
+        if (old.Length != _guilds.Count) return false;
+        for (var i = 0; i < old.Length; i++)
+            if (old[i] != _guilds[i]) return false;
+        return true;
     }
 
     private static bool Online(Listing listing, uint pid)
@@ -501,7 +589,7 @@ internal sealed class PartyFinder
         _listings.Remove(listing.Number);
         _byLeader.Remove(listing.Leader);
         _byAccount.Remove(listing.Account);
-        var key = (listing.Empire, listing.Target.Number);
+        var key = Key(listing.Empire, listing.Target.Number);
         if (_perTarget.GetValueOrDefault(key) <= 1) _perTarget.Remove(key);
         else _perTarget[key]--;
         Changed(listing);
@@ -526,25 +614,74 @@ internal sealed class PartyFinder
     {
         _asks.Remove(ask.Number);
         ask.Listing.Asks.Remove(ask);
-        if (_accounts.TryGetValue(ask.Account, out var limits) && limits.Open == ask) limits.Open = null;
+        var ended = Now;
+        if (_ended.Count < MaxEnded) _ended[ask.Number] = ended; // a late click on it is gone, for a minute, as for a listing
+        if (_accounts.TryGetValue(ask.Account, out var limits) && limits.Open == ask)
+        {
+            limits.Open = null;
+            limits.AskEnded = ended;
+        }
+
         if (pair && _pairs.Count < MaxPairs && ask.Listing.Account != ask.Account) _pairs[(ask.Account, ask.Listing.Account)] = Now + Ms(PairWait);
         if (tell is { } code) _host.AskEnded?.Invoke(ask.Pid, code);
     }
 
     // ---- the clock --------------------------------------------------------------------------------------------
 
+    /// <summary>How many listings and asks one tick looks at: a round of the 1,000 that may exist is 40 ticks, a bit more than a second</summary>
+    public const int PerTick = 25;
+
+    private readonly List<Listing> _roundListings = [];
+    private readonly List<Ask> _roundAsks = [];
+    private int _cursorListings, _cursorAsks;
+    private bool _inRound;
+
+    /// <summary>True while a round has slices left (for the tests)</summary>
+    internal bool InRound => _inRound;
+
     /// <summary>
-    /// Once a second: the ends of listings and asks, a new look at each party (who is online, the levels, who came back), the lines of chat
-    /// that wait, and once a minute the removal of what ended. Cheap when off.
+    /// Every tick, a slice (<see cref="PerTick"/>) of a round that starts once a second: the ends of listings and asks, a new look at each party
+    /// (who is online, the levels, who came back); at the end of the round the lines of chat that wait and, once a minute, the removal of what
+    /// ended. The round copies the tables into buffers that stay: nothing is allocated for a round. Cheap when off.
     /// </summary>
     public void Update()
     {
-        if (!Enabled && _listings.Count == 0) return;
+        if (!_inRound)
+        {
+            if (!Enabled && _listings.Count == 0) return;
+            var start = Now;
+            if (start < _nextUpdate) return;
+            _nextUpdate = start + Ms(UpdateEvery);
+            _roundListings.Clear();
+            _roundListings.AddRange(_listings.Values);
+            _roundAsks.Clear();
+            _roundAsks.AddRange(_asks.Values);
+            (_cursorListings, _cursorAsks, _inRound) = (0, 0, true);
+        }
+
         var now = Now;
-        if (now < _nextUpdate) return;
-        _nextUpdate = now + Ms(UpdateEvery);
-        foreach (var listing in _listings.Values.ToArray()) Check(listing, now);
-        foreach (var ask in _asks.Values.ToArray()) CheckAsk(ask, now);
+        var budget = PerTick;
+        // what ended since the round began is not looked at
+        while (budget > 0 && _cursorListings < _roundListings.Count)
+        {
+            var listing = _roundListings[_cursorListings++];
+            if (!_listings.TryGetValue(listing.Number, out var live) || !ReferenceEquals(live, listing)) continue;
+            Check(listing, now);
+            budget--;
+        }
+
+        while (budget > 0 && _cursorAsks < _roundAsks.Count)
+        {
+            var ask = _roundAsks[_cursorAsks++];
+            if (!_asks.TryGetValue(ask.Number, out var live) || !ReferenceEquals(live, ask)) continue;
+            CheckAsk(ask, now);
+            budget--;
+        }
+
+        if (_cursorListings < _roundListings.Count || _cursorAsks < _roundAsks.Count) return;
+        _inRound = false;
+        _roundListings.Clear();
+        _roundAsks.Clear();
         Flush(now);
         if (now < _nextPurge) return;
         _nextPurge = now + Ms(PurgeEvery);
@@ -592,10 +729,12 @@ internal sealed class PartyFinder
         (tell.Pending, tell.Kind, tell.Listing, tell.Target, tell.Leader) = (true, kind, listing.Number, listing.Target.Name, leader);
     }
 
+    private readonly List<uint> _idle = [];
+
     /// <summary>The lines that wait and may go: at most one a minute for each member, and what happened in between comes as it is then</summary>
     private void Flush(long now)
     {
-        List<uint>? idle = null;
+        _idle.Clear();
         foreach (var (pid, tell) in _tells)
         {
             if (tell.Pending && tell.NextAt <= now)
@@ -612,11 +751,10 @@ internal sealed class PartyFinder
 
                 _host.Tell(pid, new FinderNote(tell.Kind, tell.Target, tell.Leader));
             }
-            else if (!tell.Pending && tell.NextAt <= now) (idle ??= []).Add(pid);
+            else if (!tell.Pending && tell.NextAt <= now) _idle.Add(pid);
         }
 
-        if (idle is null) return;
-        foreach (var pid in idle) _tells.Remove(pid);
+        foreach (var pid in _idle) _tells.Remove(pid);
     }
 
     // ---- what ended is removed --------------------------------------------------------------------------------

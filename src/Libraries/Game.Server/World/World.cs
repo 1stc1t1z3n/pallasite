@@ -249,7 +249,8 @@ public partial class World : IWorld
             map.Update(ctx);
         }
 
-        (_finder ??= _serviceProvider.GetService<PartyFinding.PartyFinder>())?.Update();
+        if (!_finderLooked) (_finder, _finderLooked) = (_serviceProvider.GetService<PartyFinding.PartyFinder>(), true); // asked once: no finder is not asked again
+        _finder?.Update();
         if (_copies.Count > 0) UpdateCopies(ctx);
         if (_places.Count > 0) UpdatePlaces(ctx);
         DungeonGuards?.Update(ctx);
@@ -273,6 +274,7 @@ public partial class World : IWorld
     private Matches.MatchManager? _matches;
 
     private PartyFinding.PartyFinder? _finder;
+    private bool _finderLooked;
 
     /// <summary>The maps of this process</summary>
     internal IEnumerable<Map> LocalMaps => _maps.Values.OfType<Map>();
