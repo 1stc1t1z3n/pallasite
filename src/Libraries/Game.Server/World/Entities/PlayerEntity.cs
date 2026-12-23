@@ -441,6 +441,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _itemManager = itemManager;
         _sashCap = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Sash.MaxAbsorption ?? Sash.MAX_ABSORPTION;
         _horse = serviceProvider.GetService<IOptions<GameOptions>>()?.Value.Horse ?? new HorseOptions();
+        _questTimers = serviceProvider.GetService<Quest.QuestTimers>();
+        _dailyReset = serviceProvider.GetService<Quest.DailyReset>();
         SashWindow = new SashWindow(itemManager, _sashCap);
         Storage = new StorageWindow(itemManager, time, logger);
         _jobManager = jobManager;
@@ -1000,6 +1002,32 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>When the called horse starves, on the player's clock: one event, not a count on the tick</summary>
     private TimeSpan _horseDiesAt = TimeSpan.MaxValue;
+
+    private readonly Quest.QuestTimers? _questTimers;
+    private readonly Quest.DailyReset? _dailyReset;
+
+    /// <summary>His running timers (QM-08): stopped when he leaves the game</summary>
+    internal List<Quest.QuestTimers.Timer> Timers { get; } = [];
+
+    /// <summary>Runs <paramref name="work"/> once on the tick after <paramref name="delay"/>; it never runs for a player who left. Tick</summary>
+    internal IDisposable StartTimer(TimeSpan delay, Action work)
+    {
+        _simulation?.AssertTick();
+        return LeftTheGame || _questTimers is null ? NoTimer.Instance : _questTimers.Start(delay, work, this);
+    }
+
+    /// <summary>The number of the quest day: it goes up at the daily reset (<see cref="Quest.DailyReset"/>)</summary>
+    internal int QuestDay => _dailyReset?.Today ?? 0;
+
+    /// <summary>A daily thing saved on <paramref name="savedDay"/> is open again (see <see cref="Quest.DailyReset.IsOpen"/>)</summary>
+    internal bool QuestDayIsOpen(int savedDay) => _dailyReset?.IsOpen(savedDay) ?? true;
+
+    private sealed class NoTimer : IDisposable
+    {
+        public static readonly NoTimer Instance = new();
+        public void Dispose() { }
+    }
+
     /// <summary>The seal calls again from this moment (the last call that succeeded plus <see cref="HorseOptions.CallPauseSeconds"/>)</summary>
     private TimeSpan _callAgainAt = TimeSpan.MinValue;
 
