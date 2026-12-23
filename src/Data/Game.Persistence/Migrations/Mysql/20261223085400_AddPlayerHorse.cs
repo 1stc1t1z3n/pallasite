@@ -30,7 +30,8 @@ public partial class _20261223085400_AddPlayerHorse : Migration
             table: "Players",
             type: "varchar(24)",
             maxLength: 24,
-            nullable: true);
+            nullable: true)
+            .Annotation("MySql:CharSet", "utf8mb4");
 
         migrationBuilder.AddColumn<DateTime>(
             name: "HorseNameUntil",
@@ -73,7 +74,7 @@ public partial class _20261223085400_AddPlayerHorse : Migration
         migrationBuilder.UpdateData(
             table: "Players",
             keyColumn: "Id",
-            keyValue: 1L,
+            keyValue: 1u,
             columns: new[] { "HorseHealth", "HorseLevel", "HorseName", "HorseNameUntil", "HorseOutSeconds", "HorseOutSince", "HorseStamina", "HorseStaminaAt", "HorseTestDay" },
             values: new object[] { 0, (byte)0, null, null, 0, null, 0, null, null });
     }

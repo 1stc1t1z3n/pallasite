@@ -39,7 +39,12 @@ public class HorseCommand : ICommandHandler<HorseCommandOptions>
     {
         if (context.Player is not PlayerEntity player) return Task.CompletedTask;
         var level = context.Arguments.Level;
-        if (level > HorseRules.MaxLevel) return Task.CompletedTask;
+        if (level > HorseRules.MaxLevel)
+        {
+            player.SendText(Texts.Horse.BadLevel, HorseRules.MaxLevel);
+            return Task.CompletedTask;
+        }
+
         player.GiveHorse(level);
         player.SendText(level == 0 ? Texts.Horse.Taken : Texts.Horse.Given, level);
         return Task.CompletedTask;

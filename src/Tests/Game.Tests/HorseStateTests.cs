@@ -101,6 +101,7 @@ public sealed class HorseStateTests : IDisposable
         await ride.ExecuteAsync(new CommandContext(player));
         player.MountVnum.Should().Be(20101u);
 
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
         await ride.ExecuteAsync(new CommandContext(player));
         player.MountVnum.Should().Be(0u);
     }
@@ -149,5 +150,15 @@ public sealed class HorseStateTests : IDisposable
         rider.GetOnHorse().Should().Be(Texts.Horse.TooSoon);
         clock.Advance(TimeSpan.FromSeconds(2));
         rider.GetOnHorse().Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TheStaffCommand_AboveThirty_AnswersWithAText_AndGivesNothingAsync()
+    {
+        var player = Rider(0);
+        await new HorseCommand().ExecuteAsync(new CommandContext<HorseCommandOptions>(player, new HorseCommandOptions { Level = 31 }));
+
+        player.Player.HorseLevel.Should().Be(0);
+        Conn(player).Packets!.OfType<ChatOutcoming>().Should().Contain(m => m.Message.Contains('0', StringComparison.Ordinal) && m.Message.Contains("30", StringComparison.Ordinal));
     }
 }
