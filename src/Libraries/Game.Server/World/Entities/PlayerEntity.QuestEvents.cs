@@ -53,6 +53,9 @@ public partial class PlayerEntity
     /// <summary>Some quest changed what it asks for in this tick: the tick sends what changed, once</summary>
     internal bool QuestStepsDirty { get; set; }
 
+    /// <summary>How many times a state or a flag of any of his quests changed: the quest arrows work out their person again only when it moves</summary>
+    internal int QuestChanges { get; set; }
+
     /// <summary>The panel is sent everything again (<paramref name="all"/>) or only what changed since the last packet</summary>
     private ServerTimestamp? _lastArrowCheck;
 

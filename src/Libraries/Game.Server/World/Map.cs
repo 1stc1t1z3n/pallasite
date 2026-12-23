@@ -47,6 +47,12 @@ public class Map : IMap, IMovementTerrain
     // the same entities by VID, for GetEntity; tick thread only, as the list
     private readonly Dictionary<uint, IEntity> _entitiesByVid = new();
 
+    /// <summary>The persons (NPCs) of the map by their number: the first of each stays. The quest arrows look for the person they point at here, in one lookup, not in a walk of all the entities</summary>
+    private readonly Dictionary<uint, MonsterEntity> _persons = new();
+
+    /// <summary>The person with this number on this map, or null</summary>
+    internal MonsterEntity? PersonOf(uint id) => _persons.GetValueOrDefault(id);
+
     /// <summary>
     /// The entities with a status (poison, fire, stun, slow) to count down: the tick walks only these, not the
     /// thousands that have none. They enter with their first status and leave with the last, at death or on leaving.
@@ -438,6 +444,8 @@ public class Map : IMap, IMovementTerrain
 
             if (_entitiesByVid.TryGetValue(entity.Vid, out var known) && known == entity)
                 _entitiesByVid.Remove(entity.Vid);
+            if (entity is MonsterEntity person && _persons.TryGetValue(person.Proto.Id, out var listed) && listed == person)
+                _persons.Remove(person.Proto.Id);
             if (entity is GroundItem groundItem)
             {
                 _events.CancelEvent(groundItem.DestroyEventId);
@@ -597,6 +605,7 @@ public class Map : IMap, IMovementTerrain
             Entered = true;
         }
         if (entity is Entity { StatusActive: true } burning) WatchStatus(burning); // a status put on before it entered
+        if (entity is MonsterEntity { Proto.Type: EEntityType.NPC } npc) _persons.TryAdd(npc.Proto.Id, npc);
         _entitiesByVid.TryAdd(entity.Vid, entity); // World.GenerateVid never repeats one; if it did, the first stays
         entity.Map = this;
     }
