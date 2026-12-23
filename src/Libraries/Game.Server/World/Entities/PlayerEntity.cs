@@ -857,6 +857,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _takesPartUntil = TimeSpan.MinValue;
     private bool _toldNotTakingPart;
 
+    // Who has just come to this map or copy, or joined the party, has not been idle: the time without taking part counts from then
+    private TimeSpan _arrivedUntil = TimeSpan.MinValue;
+
+    /// <summary>He came to this map or copy, or joined the party, now: the two minutes without taking part start here, not at the beginning of the game</summary>
+    internal void JustArrived() => _arrivedUntil = HitClock + TimeSpan.FromSeconds(_rates.PartyTakePartSeconds);
+
     /// <summary>
     /// The player did something that takes part in a fight: it counts for <paramref name="seconds"/> (the setting by default), or the
     /// time it already had if that is later. Tick only, no allocation
@@ -878,6 +884,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal void ForgetTakingPart()
     {
         _takesPartUntil = TimeSpan.MinValue;
+        _arrivedUntil = TimeSpan.MinValue;
         _toldNotTakingPart = false;
     }
 
@@ -886,7 +893,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         TookPart(Math.Clamp(durationSeconds, _rates.PartyTakePartSeconds, Math.Max(_rates.PartyTakePartSeconds, _rates.PartyBlessingMaxSeconds)));
 
     /// <summary>Takes part now (the one function that the party and the dungeons ask), with the rule on; with it off everybody does</summary>
-    internal bool IsTakingPart => _rates.PartyTakePartSeconds <= 0 || HitClock <= _takesPartUntil;
+    internal bool IsTakingPart => _rates.PartyTakePartSeconds <= 0 || HitClock <= _takesPartUntil || HitClock <= _arrivedUntil;
 
     /// <summary>The party bonus in percent for <paramref name="sharing"/> members: the configured one, and 5 more after 30 minutes together</summary>
     internal int PartyBonusPercent(int sharing, PartyData? party) =>
@@ -1959,6 +1966,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public void SetParty(PartyData? party)
     {
+        if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
     }
 

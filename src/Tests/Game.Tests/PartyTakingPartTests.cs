@@ -28,6 +28,7 @@ public class PartyTakingPartTests
             player.Map = mob.Map;
             player.PositionX = mob.PositionX;
             player.PositionY = mob.PositionY;
+            player.ForgetTakingPart(); // in the party since long ago: nobody has just arrived
         }
 
         return world;
@@ -58,6 +59,38 @@ public class PartyTakingPartTests
         using var world = Party();
         world.Players[0].TookPart();
         Sharing(world).Should().Be(1);
+    }
+
+    [Fact]
+    public void WhoJustArrived_IsNotIdle_UntilTwoMinutesAfterArriving()
+    {
+        using var world = Party();
+        world.Players[0].TookPart();
+        world.Tick(300_000); // the others have been there, doing nothing, for five minutes
+        world.Players[0].TookPart();
+        world.Players[1].JustArrived(); // came to this map or copy now
+        Sharing(world).Should().Be(2, "the newcomer is not idle yet");
+        world.Players[1].IsTakingPart.Should().BeTrue();
+        world.Players[2].IsTakingPart.Should().BeFalse("he did not arrive");
+
+        world.Tick(121_000);
+        world.Players[0].TookPart();
+        Sharing(world).Should().Be(1, "after the two minutes, the rule is the usual one");
+    }
+
+    [Fact]
+    public void WhoJoinsTheParty_CountsFromThenToo()
+    {
+        using var world = Party();
+        world.Tick(300_000);
+        world.Players[0].TookPart();
+        var other = new PartyData { LeaderId = 1, Members = [.. world.Players.Select(p => new PartyMember(p.Player.Id, p.Name))] };
+        world.Players[2].SetParty(other);
+        world.Players[2].IsTakingPart.Should().BeTrue();
+        world.Players[1].IsTakingPart.Should().BeFalse();
+        world.Players[2].SetParty(other); // the same party again is not a new arrival: no new time
+        world.Tick(121_000);
+        world.Players[2].IsTakingPart.Should().BeFalse();
     }
 
     [Fact]
@@ -183,8 +216,10 @@ public class PartyTakingPartTests
         a.EnterAt(null);
         b.Disconnect();
 
-        a.IsTakingPart.Should().BeFalse("a new map");
         b.IsTakingPart.Should().BeFalse("a logout");
+        a.IsTakingPart.Should().BeTrue("a new map: the time without taking part counts from arriving");
+        world.Tick(121_000);
+        a.IsTakingPart.Should().BeFalse("and what he did before the map is forgotten");
     }
 
     [Fact]
