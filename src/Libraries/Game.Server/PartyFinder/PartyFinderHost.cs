@@ -46,7 +46,8 @@ internal static class PartyFinderHost
                     monsters.GetMonster(monster) is { } data ? DropChances.Rows(dropProvider, gameOptions, data, level) : [])
                 : [],
             Item = items.GetItem,
-            Targets = () => fixedTargets ?? BossesOf(world.Value, services, log),
+            Targets = () => fixedTargets ?? FinderCatalogue.Join(
+                FinderCatalogue.Dungeons(services.GetService<Dungeons.DungeonManager>()?.EnabledByName() ?? []), BossesOf(world.Value, services, log)),
             AskEnded = (pid, code) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.AskEnded(player, code);

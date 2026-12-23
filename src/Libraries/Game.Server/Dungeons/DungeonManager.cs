@@ -93,6 +93,9 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
     internal DungeonFile? Get(string id) => _byId.GetValueOrDefault(id);
 
+    /// <summary>The dungeons that are on, by id: the party finder's catalogue</summary>
+    internal IReadOnlyList<DungeonFile> EnabledByName() => [.. _byId.Values.OrderBy(d => d.Id, StringComparer.Ordinal)];
+
     internal int RunningCount => _running.Count;
 
     /// <summary>
