@@ -2041,7 +2041,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
         Party = party;
-        _mates = null;
+        InvalidateMates();
     }
 
     // The online entities of the members of the party, by the index of Party.Members (the own entry is this player; null: not online).
@@ -2049,18 +2049,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // the members without the lock of the world. An entry that has left the game is skipped at the read, never given anything.
     private PlayerEntity?[]? _mates;
 
-    internal void InvalidateMates() => _mates = null;
+    // The members list it was made from: PartyData.Members is a new list at every change, on any path, so another list means another party state
+    private IReadOnlyList<PartyMember>? _matesFor;
+
+    internal void InvalidateMates() => (_mates, _matesFor) = (null, null);
 
     private PlayerEntity?[] MatesOf(IReadOnlyList<PartyMember> members)
     {
+        _simulation?.AssertTick();
         var mates = _mates;
-        if (mates is not null && mates.Length == members.Count) return mates;
+        if (mates is not null && ReferenceEquals(_matesFor, members)) return mates;
         mates = new PlayerEntity?[members.Count];
         for (var i = 0; i < mates.Length; i++)
         {
             mates[i] = members[i].Id == Player.Id ? this : _world.GetPlayerByPid(members[i].Id) as PlayerEntity;
         }
 
+        _matesFor = members;
         return _mates = mates;
     }
 
