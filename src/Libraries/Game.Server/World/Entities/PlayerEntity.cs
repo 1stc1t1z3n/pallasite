@@ -828,6 +828,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var hired = Player.HorseLevel == 0;
         if (hired && !Hired) return Texts.Horse.None;
         if (WhyNotMount(hired, toggle: true) is { } why) return why;
+        DismissHorse(); // mounted, the horse is under him: the one he called goes home
         var (_, stamina) = hired ? (3, 3) : HorseBars;
         _rideChangedAt = HitClock;
         _ridingHired = hired;
@@ -981,6 +982,54 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>His speed as the movement check takes it: that of the horse in the saddle, and for a moment after he got off (the step under way)</summary>
     private double FootSpeed => GetRunSpeedPerMs() ?? RunSpeedPerMs(FALLBACK_RUN_ANIMATION_SPEED, MovementSpeed);
+
+    internal double FootSpeedPerMs => FootSpeed;
+
+    /// <summary>The horse he called with his seal, beside him and following; null if none. Memory only, like the ride</summary>
+    internal HorseEntity? CalledHorse { get; private set; }
+
+    /// <summary>
+    /// The seal (horse piece 6): calls the horse of a level he has, at the cost of SP by its kind, with the chance of the skill Horse
+    /// Summon; the SP goes whether it comes or not. The seal is not used up. Why not: null if it came or if it did not (the dice)
+    /// </summary>
+    internal Text? CallHorse(out int argument)
+    {
+        _simulation?.AssertTick();
+        argument = 0;
+        if (Player.HorseLevel == 0) return Texts.Horse.None;
+        if (Dead || Map is null || MountVnum != 0) return Texts.Horse.CannotMount;
+        if (Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) return Texts.Horse.NotHere;
+        if (HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0) return Texts.Horse.Dead;
+        if (CalledHorse is not null) return Texts.Horse.Here;
+        var cost = HorseRules.CallCost(Player.HorseLevel);
+        if (Mana < cost)
+        {
+            argument = cost;
+            return Texts.Horse.NoSp;
+        }
+
+        Mana -= cost;
+        this.SendPointChange(EPoint.SP, -cost);
+        var skill = Skills is PlayerSkills skills ? (int)skills.GetSkillLevel(ESkill.HORSE_SUMMON) : 0;
+        if (RollInclusive(1, 100) > HorseRules.CallChance(skill)) return Texts.Horse.DidNotCome;
+
+        var horse = new HorseEntity(_scope.ServiceProvider.GetRequiredService<IAnimationManager>(), _world.GenerateVid(), this, Player.HorseLevel)
+        {
+            PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
+        };
+        CalledHorse = horse;
+        Map.SpawnEntity(horse);
+        this.SendText(Texts.Horse.Came);
+        return null;
+    }
+
+    /// <summary>Sends the called horse home: logout, a map change, death, a copy, getting on and the key. Tick</summary>
+    internal void DismissHorse()
+    {
+        if (CalledHorse is not { } horse) return;
+        CalledHorse = null;
+        horse.Map?.DespawnEntity(horse);
+    }
 
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
 
@@ -2263,6 +2312,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         HpRecovery = SpRecovery = 0; // the potions drunk do not heal the dead, nor the one who comes back
+        DismissHorse();
         GetOffHorse(); // the dead do not ride: the horse is gone for the others too
         if (CopyPlace is { } placeOfDeath) placeOfDeath.Dead = true; // in memory: the row never says it (a dead player is saved alive)
         if (CopyPlace is not null && Map is Map { Rules: { } rules }) rules.PlayerDied(this);
@@ -2672,6 +2722,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
+
+        if (CalledHorse is { } called)
+        {
+            // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
+            if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            else called.Follow(HitClock, ctx.Timestamp);
+        }
 
         if (MountVnum != 0) RefreshHorseBars();
         if (MountVnum != 0 && HitClock >= _throwAt)

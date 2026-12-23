@@ -42,7 +42,7 @@ public class AttackHandler : IGamePacketHandler<Attack>
 
         // only the attacker's own map: a target on another map (or one already despawned) is not found
         var entity = attacker.Map?.GetEntity(ctx.Packet.Vid);
-        if (entity is null || entity == attacker)
+        if (entity is null || entity == attacker || entity is HorseEntity)
         {
             return;
         }

@@ -26,7 +26,15 @@ public class HorseDismountCommand : ICommandHandler
 {
     public Task ExecuteAsync(CommandContext context)
     {
-        if (context.Player is PlayerEntity player && player.TryGetOffHorse() is { } why) player.SendText(why);
+        if (context.Player is not PlayerEntity player) return Task.CompletedTask;
+        // Ctrl+B: gets off if he rides, and sends the called horse home
+        if (player.TryGetOffHorse() is { } why) player.SendText(why);
+        else if (player.CalledHorse is not null)
+        {
+            player.DismissHorse();
+            player.SendText(Texts.Horse.SentAway);
+        }
+
         return Task.CompletedTask;
     }
 }

@@ -537,4 +537,124 @@ public sealed class HorseStateTests : IDisposable
         p.Player.Gold.Should().Be(5_000u);
         p.Hired.Should().BeFalse();
     }
+
+    // the called horse (piece 6)
+
+    private PlayerEntity Caller(byte horse, int sp, uint id)
+    {
+        var p = Rider(horse, id);
+        p.Mana = sp;
+        return p;
+    }
+
+    private bool HorseOnTheMap(PlayerEntity p) => p.CalledHorse is { } h && _tick.World.GetMapAt(0, 0)!.Entities.Contains(h);
+
+    /// <summary>The dice at 10 %: 50 refuses and 5 comes; the SP goes both times, 100 for a beginner's horse; the seal is not used up</summary>
+    [Fact]
+    public void TheSeal_CostsSpWhetherItComesOrNot_AndTheChanceIsTenPercentWithoutTheSkill()
+    {
+        var p = Caller(5, 500, 720);
+        p.RollInclusive = (_, _) => 50;
+
+        p.CallHorse(out _).Should().Be(Texts.Horse.DidNotCome);
+        p.Mana.Should().Be(400);
+        p.CalledHorse.Should().BeNull();
+
+        p.RollInclusive = (_, _) => 10; // the chance is 10: this comes
+        p.CallHorse(out _).Should().BeNull();
+        p.Mana.Should().Be(300);
+        _tick.Tick();
+        HorseOnTheMap(p).Should().BeTrue();
+        p.CallHorse(out _).Should().Be(Texts.Horse.Here, "one at a time, and nothing is paid");
+        p.Mana.Should().Be(300);
+    }
+
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(1, 15)]
+    [InlineData(5, 52)]
+    [InlineData(10, 100)]
+    public void TheChance_FollowsTheSkill(int skill, int percent) => HorseRules.CallChance(skill).Should().Be(percent);
+
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(15, 200)]
+    [InlineData(30, 300)]
+    public void TheCost_FollowsTheKind(byte level, int sp) => HorseRules.CallCost(level).Should().Be(sp);
+
+    [Fact]
+    public void WithoutTheSp_OrAHorse_OrDeadOrTired_NothingComes()
+    {
+        var poor = Caller(15, 199, 721);
+        poor.CallHorse(out var need).Should().Be(Texts.Horse.NoSp);
+        (need, poor.Mana).Should().Be((200, 199));
+
+        Caller(0, 500, 722).CallHorse(out _).Should().Be(Texts.Horse.None);
+        var dead = Caller(5, 500, 723);
+        dead.Player.HorseHealth = 0;
+        dead.CallHorse(out _).Should().Be(Texts.Horse.Dead);
+        dead.Mana.Should().Be(500);
+    }
+
+    /// <summary>It stands still while he stands, walks when he is more than 3 m away, and is put beside him when he is carried far off</summary>
+    [Fact]
+    public void TheHorse_Follows_AndIsPutBesideHimWhenFarBehind()
+    {
+        var p = Caller(5, 500, 724);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        var horse = p.CalledHorse!;
+        var (x, y) = (horse.PositionX, horse.PositionY);
+        _tick.Tick();
+        (horse.PositionX, horse.PositionY).Should().Be((x, y), "the owner stands: nothing moves");
+
+        p.PositionX += 1000;
+        _tick.Tick();
+        _tick.Tick(600);
+        horse.TargetPositionX.Should().BeInRange(p.PositionX - 200, p.PositionX, "it walks to a point 1.5 m short of him");
+
+        p.PositionX += 6000;
+        _tick.Tick();
+        Math.Abs(horse.PositionX - p.PositionX).Should().BeLessThan(300, "put beside him, not run across the map");
+    }
+
+    [Fact]
+    public void TheHorse_GoesHome_WhenHeMounts_AMapChangesOrACopyTakesHim()
+    {
+        var p = Caller(5, 900, 725);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+        p.GetOnHorse().Should().BeNull();
+        p.CalledHorse.Should().BeNull("mounted: the horse is under him");
+        _tick.Tick();
+        HorseOnTheMap(p).Should().BeFalse();
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        p.GetOffHorse();
+        p.CallHorse(out _).Should().BeNull();
+        var copy = _tick.World.MakeCopy("test_map", 10)!;
+        _tick.World.Enter(p.Player.Id, copy, (p.PositionX, p.PositionY), (40_000, 40_000)).Should().NotBeNull();
+        p.CalledHorse.Should().BeNull("a copy takes no horse");
+
+        ((Microsoft.Extensions.Time.Testing.FakeTimeProvider)_tick.Get<TimeProvider>()).Advance(TimeSpan.FromSeconds(3));
+        var q = Caller(5, 900, 726);
+        q.RollInclusive = (_, _) => 1;
+        q.CallHorse(out _).Should().BeNull();
+        q.Die();
+        q.CalledHorse.Should().BeNull("the dead call no horse along");
+    }
+
+    /// <summary>Nobody hits it, targets it with a skill or walks into it: the attack handler and the skills' check ignore it</summary>
+    [Fact]
+    public void TheHorse_CannotBeHurt()
+    {
+        var p = Caller(5, 500, 727);
+        p.RollInclusive = (_, _) => 1;
+        p.CallHorse(out _).Should().BeNull();
+        _tick.Tick();
+
+        p.CanHurt(p.CalledHorse!).Should().BeFalse();
+    }
 }

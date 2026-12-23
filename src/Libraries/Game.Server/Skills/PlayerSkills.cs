@@ -460,7 +460,7 @@ public partial class PlayerSkills : IPlayerSkills
         return (int)proto.Type - 1 == JobIndex;
     }
 
-    private ESkillLevel GetSkillLevel(ESkill skillId)
+    internal ESkillLevel GetSkillLevel(ESkill skillId)
     {
         if (!skillId.IsDefined() || !_skills.TryGetValue(skillId, out var skill))
         {
