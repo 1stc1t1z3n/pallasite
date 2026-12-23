@@ -12,7 +12,7 @@ namespace E2E;
 /// </summary>
 public sealed class QuestOffTests
 {
-    private const string Texts = """{"captain.1": {"pt": "Ol·.", "en": "Hello."}}""";
+    private const string Texts = """{"captain.1": {"pt": "Ol√°.", "en": "Hello."}}""";
 
     private static async Task AssertOffAsync(TestServer server, CancellationToken ct)
     {
