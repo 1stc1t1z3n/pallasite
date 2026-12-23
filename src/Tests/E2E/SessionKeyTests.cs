@@ -98,4 +98,70 @@ public sealed class SessionKeyTests
         await closing.WaitAsync(TestServer.ConditionTimeout, ct); // the first one ended, and saved, before the second read the character
         second.Characters.Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task AConnectionWhoseWarpIsPending_DoesNotPutTheKeyBack_WhenItAnswersAPingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("keywarp", "KeyWarp", ct);
+        await using var _a = bot;
+        var connection = server.Player("KeyWarp").Connection;
+        var key = KeyOf(connection.AccountId!.Value);
+        var cache = server.Services.GetRequiredService<ICacheManager>().Shared;
+        await Task.Run(() => server.Player("KeyWarp").Teleport(OtherX, OtherY), ct);
+        await bot.WaitForAsync<Warp>(null, HeadlessClient.DefaultTimeout, ct);
+        await cache.DelAsync(key); // the next core's session was not made yet, and the old connection is still open and answers its pings
+
+        await Task.Delay(TimeSpan.FromSeconds(7), ct);
+
+        (await cache.ExistsAsync(key)).Should().Be(0, "a connection that handed its session over puts nothing back");
+    }
+
+    [Fact]
+    public async Task APongTimeoutOfZero_StopsTheStart_ForTheGameAsync()
+    {
+#pragma warning disable CA2000 // disposed in the finally below, where the host that stopped may say its error again
+        var server = new TestServer { Hosting = (mode, o) => { if (mode == "game") o.PongTimeout = TimeSpan.Zero; } };
+#pragma warning restore CA2000
+        try
+        {
+            var start = async () => await server.InitializeAsync();
+            (await start.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("PongTimeout");
+        }
+        finally
+        {
+            try
+            {
+                await server.DisposeAsync();
+            }
+            catch (Exception e) when (e.ToString().Contains("PongTimeout", StringComparison.Ordinal))
+            {
+                // the host that stopped says it again
+            }
+        }
+    }
+
+    [Fact]
+    public async Task AConnectionThatIsClosing_PutsNothingBack_WhenAPongComesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("keyclose", "KeyClose", ct);
+        await using var _a = bot;
+        var connection = (Pallasite.Game.GameConnection)server.Player("KeyClose").Connection;
+        var cacheManager = server.Services.GetRequiredService<ICacheManager>();
+        var key = KeyOf(connection.AccountId!.Value);
+        var closing = connection.Closing;
+        connection.Close();
+        await closing.WaitAsync(TestServer.ConditionTimeout, ct);
+        await cacheManager.Shared.DelAsync(key);
+
+        var result = await Pallasite.Game.SessionKeys.RenewSessionAsync(cacheManager, connection, TimeSpan.FromMinutes(2)); // a pong that was in flight
+
+        result.Should().Be(3, "nothing to renew");
+        (await cacheManager.Shared.ExistsAsync(key)).Should().Be(0);
+    }
 }

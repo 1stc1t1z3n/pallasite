@@ -211,6 +211,40 @@ public abstract class RedisStoreContractTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RenewOrRestore_RenewsPutsBackOrRefuses_AndTouchesTheSecondKeyOnlyWhenTheFirstIsOursAsync()
+    {
+        var ttl = TimeSpan.FromSeconds(30);
+        await Store.SetAsync("account:token:1", 7u, TimeSpan.FromSeconds(1));
+        await Store.SetAsync("account:core:1", "a/7", TimeSpan.FromSeconds(1));
+
+        // both keys are ours: both renewed
+        (await Store.RenewOrRestoreAsync("account:token:1", 7u, ttl, "account:core:1", "a/7")).Should().Be(1);
+        await Task.Delay(1200, TestContext.Current.CancellationToken);
+        (await Store.ExistsAsync("account:token:1")).Should().Be(1, "the key lives for the new time");
+        (await Store.ExistsAsync("account:core:1")).Should().Be(1);
+
+        // the main key is gone: put back, and so is the second one
+        await Store.DelAsync("account:token:1");
+        await Store.DelAsync("account:core:1");
+        (await Store.RenewOrRestoreAsync("account:token:1", 7u, ttl, "account:core:1", "a/7")).Should().Be(2);
+        (await Store.GetAsync<uint>("account:token:1")).Should().Be(7u);
+        (await Store.GetAsync<string>("account:core:1")).Should().Be("a/7");
+
+        // the main key is another session's: refused, the second key is left alone
+        await Store.SetAsync("account:token:1", 8u);
+        await Store.SetAsync("account:core:1", "b/8");
+        (await Store.RenewOrRestoreAsync("account:token:1", 7u, TimeSpan.FromMilliseconds(1), "account:core:1", "a/7")).Should().Be(0);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        (await Store.GetAsync<uint>("account:token:1")).Should().Be(8u);
+        (await Store.GetAsync<string>("account:core:1")).Should().Be("b/8");
+
+        // the second key is another's while the main one is ours: the main is renewed, the second is not touched
+        await Store.SetAsync("account:token:1", 7u);
+        (await Store.RenewOrRestoreAsync("account:token:1", 7u, ttl, "account:core:1", "a/7")).Should().Be(1);
+        (await Store.GetAsync<string>("account:core:1")).Should().Be("b/8", "another core's owner key is left alone");
+    }
+
+    [Fact]
     public async Task DelIfEqualsWithADependentKey_FreesTheSessionOnlyWhileTheOwnerIsTheSameAsync()
     {
         // SessionManager frees a session at start only while account:core is still this core's

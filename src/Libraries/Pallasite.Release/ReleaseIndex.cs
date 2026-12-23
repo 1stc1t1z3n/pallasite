@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 using Pallasite.Networking.Manifest;
 
 namespace Pallasite.Release;
@@ -20,8 +21,11 @@ public sealed class ReleaseIndex
     public const string ManifestFilePath = "_release/index.idx";
     public const string Magic = "PALLASITE-INDEX 1";
     public const int MaxChunkBytes = 4 * 1024 * 1024;
-    public const int MaxChunks = 2_000_000;
-    public const int MaxBytes = 64 * 1024 * 1024;
+    /// <summary>A chunk line is about 100 bytes, so this many chunks fill <see cref="MaxBytes"/>: 300,000 chunks of 64 KiB are 19 GB</summary>
+    public const int MaxChunks = 300_000;
+    public const int MaxBytes = 32 * 1024 * 1024;
+    /// <summary>A file of 1 GiB cut at the smallest size a chunk can have (a quarter of the smallest average, 4 KiB)</summary>
+    public const int MaxChunksPerFile = 1 << 20;
 
     public int AverageChunkSize { get; }
     public IReadOnlyList<string> Packs { get; }
@@ -79,36 +83,39 @@ public sealed class ReleaseIndex
         return Encoding.UTF8.GetBytes(sb.ToString());
     }
 
-    /// <summary>Reads an index and refuses everything the format does not allow (see ADR-009): the reader never trusts a number</summary>
+    /// <summary>
+    /// Reads an index and refuses everything the format does not allow (see ADR-009): the reader never trusts a number. It walks the bytes
+    /// one line at a time, so what it holds at once is the records it keeps, not several copies of the text; each line must be exactly the
+    /// line the writer would have written, and the records must come in the writer's order (packs, chunks, files by path).
+    /// </summary>
     /// <exception cref="ReleaseFormatException"/>
     public static ReleaseIndex Parse(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is 0 or > MaxBytes) throw new ReleaseFormatException("Index: empty or too large");
-        string text;
-        try
-        {
-            text = new UTF8Encoding(false, true).GetString(bytes);
-        }
-        catch (ArgumentException e)
-        {
-            throw new ReleaseFormatException("Index: not UTF-8", e);
-        }
+        if (!Utf8.IsValid(bytes)) throw new ReleaseFormatException("Index: not UTF-8");
+        if (bytes[^1] != (byte)'\n') throw new ReleaseFormatException("Index: the last line is not ended");
 
-        if (text[^1] != '\n') throw new ReleaseFormatException("Index: the last line is not ended");
-        var lines = text.Split('\n');
-        if (!lines[0].StartsWith(Magic + " ", StringComparison.Ordinal) ||
-            !int.TryParse(lines[0].AsSpan(Magic.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var average) ||
-            !ContentChunker.IsValidAverage(average))
+        var position = 0;
+        var first = NextLine(bytes, ref position);
+        if (!first.StartsWith(Magic + " ", StringComparison.Ordinal) ||
+            !int.TryParse(first.AsSpan(Magic.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var average) ||
+            !ContentChunker.IsValidAverage(average) ||
+            first != Magic + " " + average.ToString(CultureInfo.InvariantCulture))
             throw new ReleaseFormatException("Index: bad first line");
 
         var packs = new List<string>();
         var chunks = new List<Chunk>();
         var files = new SortedDictionary<string, int[]>(StringComparer.Ordinal);
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        for (var n = 1; n < lines.Length - 1; n++)
+        var previousRank = 0;
+        string? previousPath = null;
+        for (var n = 2; position < bytes.Length; n++)
         {
-            var line = lines[n];
-            if (line.Length < 3 || line[1] != ' ') throw new ReleaseFormatException("Index: bad line " + (n + 1));
+            var line = NextLine(bytes, ref position);
+            if (line.Length < 3 || line[1] != ' ') throw new ReleaseFormatException("Index: bad line " + n);
+            var rank = line[0] switch { 'P' => 0, 'C' => 1, 'F' => 2, _ => throw new ReleaseFormatException("Index: unknown record") };
+            if (rank < previousRank) throw new ReleaseFormatException("Index: records out of order");
+            previousRank = rank;
             var rest = line[2..];
             switch (line[0])
             {
@@ -125,17 +132,16 @@ public sealed class ReleaseIndex
                 case 'F':
                     var tab = rest.IndexOf('\t', StringComparison.Ordinal);
                     if (tab < 1 || !IsSafePath(rest[..tab])) throw new ReleaseFormatException("Index: bad file line");
-                    var refs = ParseRefs(rest[(tab + 1)..], chunks.Count);
-                    if (!files.TryAdd(rest[..tab], refs)) throw new ReleaseFormatException("Index: a file is listed twice");
+                    var path = rest[..tab];
+                    if (previousPath is not null && string.CompareOrdinal(previousPath, path) >= 0) throw new ReleaseFormatException("Index: files out of order or listed twice");
+                    previousPath = path;
+                    files.Add(path, ParseRefs(rest.AsSpan(tab + 1), chunks.Count));
                     break;
                 default:
                     throw new ReleaseFormatException("Index: unknown record");
             }
         }
 
-        var index = new ReleaseIndex(average, packs, chunks, files);
-        // one form only (order of records, no extra spaces, no leading zeros): what is read is what would be written
-        if (!index.ToBytes().AsSpan().SequenceEqual(bytes)) throw new ReleaseFormatException("Index: not in its one form");
         var used = new bool[chunks.Count];
         foreach (var list in files.Values)
         {
@@ -143,7 +149,15 @@ public sealed class ReleaseIndex
         }
 
         if (used.Contains(false)) throw new ReleaseFormatException("Index: a chunk no file uses");
-        return index;
+        return new ReleaseIndex(average, packs, chunks, files);
+    }
+
+    private static string NextLine(ReadOnlySpan<byte> bytes, ref int position)
+    {
+        var end = bytes[position..].IndexOf((byte)'\n');
+        var line = Encoding.UTF8.GetString(bytes.Slice(position, end));
+        position += end + 1;
+        return line;
     }
 
     private static bool IsSafePath(string path) => Networking.Manifest.ManifestPath.IsSafe(path);
@@ -161,18 +175,28 @@ public sealed class ReleaseIndex
         var compressed = f[5] == "1";
         if (raw is < 1 or > MaxChunkBytes || stored < 1 || (compressed ? stored >= raw : stored != raw))
             throw new ReleaseFormatException("Index: bad chunk sizes");
-        return new Chunk(f[0], pack, offset, stored, raw, compressed);
+        var chunk = new Chunk(f[0], pack, offset, stored, raw, compressed);
+        if (ChunkLine(chunk) != rest) throw new ReleaseFormatException("Index: a chunk line is not in its one form");
+        return chunk;
     }
 
-    private static int[] ParseRefs(string list, int chunkCount)
+    private static string ChunkLine(Chunk c) => string.Create(CultureInfo.InvariantCulture,
+        $"{c.Id} {c.Pack} {c.Offset} {c.StoredLength} {c.RawLength} {(c.Compressed ? '1' : '0')}");
+
+    private static int[] ParseRefs(ReadOnlySpan<char> list, int chunkCount)
     {
         if (list.Length == 0) return [];
-        var parts = list.Split(',');
-        var refs = new int[parts.Length];
-        for (var i = 0; i < parts.Length; i++)
+        var count = list.Count(',') + 1;
+        if (count > MaxChunksPerFile) throw new ReleaseFormatException("Index: a file has too many chunks");
+        var refs = new int[count];
+        for (var i = 0; i < count; i++)
         {
-            if (!int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out refs[i]) || refs[i] >= chunkCount)
+            var comma = list.IndexOf(',');
+            var part = comma < 0 ? list : list[..comma];
+            // no sign, no leading zero, no spaces: the one form
+            if (part.Length == 0 || (part.Length > 1 && part[0] == '0') || !int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out refs[i]) || refs[i] >= chunkCount)
                 throw new ReleaseFormatException("Index: bad chunk reference");
+            if (comma >= 0) list = list[(comma + 1)..];
         }
 
         return refs;

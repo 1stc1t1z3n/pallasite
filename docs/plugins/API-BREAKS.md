@@ -23,8 +23,8 @@ against an old version can fail to load or throw `MissingMethodException` at run
 
 ## The session lasts as long as its connection: `IRedisStore`
 
-- `IRedisStore` (and so `ICacheManager`) gained `RenewOrRestoreAsync(string key, object value, TimeSpan expiry)`: in one step, 1 if the key held the
-  value and its expiry was renewed, 2 if the key was gone and was set to the value, 0 if it holds another value. A new member on an interface a plugin
+- `IRedisStore` (and so `ICacheManager`) gained `RenewOrRestoreAsync(string key, object value, TimeSpan expiry, string dependentKey, object dependentValue)`: in one step, 1 if the key held the
+  value and its expiry was renewed, 2 if the key was gone and was set to the value, 0 if it holds another value; unless 0, the dependent key gets the same treatment. A new member on an interface a plugin
   may implement: whoever implements `IRedisStore` or `ICacheManager` adds it, with the same JSON comparison as `ExpireIfEqualsAsync`.
 
 ## New guilds: ranks in the founder's language
