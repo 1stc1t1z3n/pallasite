@@ -1228,6 +1228,21 @@ public class HorseOptions
     /// <summary>Seconds a ticket lasts, counted from the hire, ridden or not (600: ten minutes)</summary>
     public int TicketSeconds { get; set; } = 600;
 
+    /// <summary>The character level of the first horse's test (docs/design/horse.md: 25)</summary>
+    public int FirstLevel { get; set; } = 25;
+
+    /// <summary>The monster of the first test (Savage Archer, 503), how many of it, and the minutes to do it in; only his own kills count</summary>
+    public uint FirstTestMonster { get; set; } = 503;
+
+    public int FirstTestKills { get; set; } = 20;
+
+    public int FirstTestMinutes { get; set; } = 30;
+
+    /// <summary>Yang for the first horse, taken when the seal is ordered (100,000), and the hours the Stable Boy needs to make it (24)</summary>
+    public int FirstPrice { get; set; } = 100_000;
+
+    public int SealHours { get; set; } = 24;
+
     /// <summary>Seconds after a hit given to or taken from a player in which mounting is refused (0: no wait, as the classic game)</summary>
     public int MountAfterPvpHitSeconds { get; set; }
 
@@ -1240,10 +1255,10 @@ public class HorseOptions
     /// <summary>Milliseconds after getting off in which a step reported from the saddle still counts at the speed of the saddle</summary>
     public int StepGraceMs { get; set; } = 500;
 
-    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
+    public bool IsValid => SpeedPercent is >= 100 and <= 1000 && MountAfterPvpHitSeconds >= 0 && TicketMinLevel is >= 1 and <= 120 && TicketPrice >= 0 && TicketSeconds is >= 1 and <= 36000 && ToggleSeconds >= 1 && StepGraceMs is >= 0 and <= 5000 && StepGraceMs <= ToggleSeconds * 1000 && CallPauseSeconds >= 0 && FirstLevel is >= 1 and <= 120 && FirstTestKills > 0 && FirstTestMinutes is > 0 and <= 10080 && FirstPrice is >= 0 and <= 1_000_000_000 && SealHours is >= 0 and <= 8760 && HealthHours is >= 1 and <= 500 && RestPercent is > 0 and <= 1000 && BeginnerMinutes > 0 && WarMinutes > 0 && MilitaryMinutes > 0 &&
         BeginnerStep >= 0 && WarStep >= 0 && MilitaryStep >= 0;
 
-    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000";
+    public const string Error = "Game:Horse: HealthHours (1 to 500), RestPercent (1 to 1000) and the minutes of each kind must be above 0, the steps 0 or more, SpeedPercent 100 to 1000, ToggleSeconds 1 or more, CallPauseSeconds 0 or more, StepGraceMs 0 to 5000 and not above the ToggleSeconds, MountAfterPvpHitSeconds 0 or more, TicketMinLevel 1 to 120, TicketPrice 0 or more, TicketSeconds 1 to 36000, FirstLevel 1 to 120, FirstTestKills above 0, FirstTestMinutes 1 to 10080, FirstPrice 0 to 1000000000, SealHours 0 to 8760";
 }
 
 public class QuestOptions
