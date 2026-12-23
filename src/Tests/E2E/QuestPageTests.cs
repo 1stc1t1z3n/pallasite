@@ -270,4 +270,33 @@ public sealed class QuestPageTests
         await server.OnTheTickAsync(quest.ForgetArrows);
         (await bot.WaitForAsync<TargetCreate>(t => t.Id == first.Id && t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(guard.Vid);
     }
+
+    [Fact]
+    public async Task TheHorseTest_HasALineInTheQuestPage_ThatNamesTheMonsterAndCountsTheKillsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["shipped/horse.json"] = TextsOf("horse") },
+            GameSettings = o => { o.Quests.RefuseBadTexts = true; o.Horse.FirstTestMonster = TestServer.WildDog; },
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("cavalo", "Cavalo", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Cavalo");
+        var quest = player.QuestOf("horse");
+        await bot.SendAsync(new QuestStepsAsk(), ct);
+        await server.OnTheTickAsync(() =>
+        {
+            quest.State.SetName("testing");
+            quest.State.SetFlag("kills", 2);
+        });
+
+        var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        begin.Title.Should().Be("O Teste do Cavalo");
+        var steps = await bot.WaitForAsync<QuestSteps>(s => s.Steps.Length == 1, Timeout, ct);
+        steps.Steps[0].Kind.Should().Be(QuestSteps.Monster);
+        steps.Steps[0].Done.Should().Be(2);
+        steps.Steps[0].Text.Should().StartWith("Abater ").And.NotContain("{").And.NotContain("?");
+    }
 }
