@@ -54,11 +54,14 @@ internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max)
 /// <summary>What a step shows in the quest panel: its text (<c>.step</c>), its kind, and the total (0: the step's count)</summary>
 internal sealed record ShowDef(string Text, QuestStepKind Kind, int Total);
 
-internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages, bool Daily = false, string? Rest = null);
+internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages, bool Daily = false, string? Rest = null, (string Flag, int Value)[]? Flags = null);
 
 internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths);
 
-internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy, int PercentOfMissing = 0);
+internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy, int PercentOfMissing = 0, string? ServerFlag = null, NoticeDef? Notice = null);
+
+/// <summary>A notice for the players of the map where the quest was paid: the text, and the keys of the words it holds as <c>{0}</c>, <c>{1}</c>... (<c>{empire}</c> in a key is the kingdom of the player, 1 to 3). At most one a minute for a map</summary>
+internal sealed record NoticeDef(string Text, string[] With);
 
 internal sealed class QuestDefinition
 {

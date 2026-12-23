@@ -149,7 +149,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var chosen = first.Parts.Select(p => p.Levels).FirstOrDefault(l => l.Length > 0);
         var level = chosen?.FirstOrDefault(l => l.Max == 0 || Player.Player.Level <= l.Max);
         // a repeat starts from nothing: the counters of the first step are put to 0 in the same change (what the last round left stays out)
-        var flags = first.Parts.Where(Counts).Select(p => (p.Flag, 0)).Concat(level is null ? [] : [("kind", (int)level.Monsters[0])]).ToArray();
+        var flags = first.Parts.Where(Counts).Select(p => (p.Flag, 0)).Concat(level is null ? [] : [("kind", (int)level.Monsters[0])]).Concat(start.Flags ?? []).ToArray();
         if (!State.TryTransition(State.Name, first.Id, flags)) return;
         await SayPagesAsync(start.Pages, level is null ? [] : [Say(level.Text)]);
     }
@@ -180,12 +180,34 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         var last = index + 1 >= definition.Steps.Length;
         var daily = definition.Start.Daily;
         var next = !last ? definition.Steps[index + 1].Id : daily ? "rest" : "done";
-        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null, last && daily ? () => MarkToday("day") : null);
+        Action? alongside = last && daily ? () => MarkToday("day") : null;
+        if (last && definition.Reward?.ServerFlag is { } serverFlag)
+        {
+            var name = serverFlag.Replace("{empire}", ((byte)Player.Player.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            alongside += () => (Player as PlayerEntity)?.ServerFlags?.Add(name); // in the unit of the reward: both are written, or neither
+        }
+
+        var paid = await CompleteAsync(step.Id, next, last ? RewardOf(definition.Reward) : null, alongside);
         if (paid == QuestRewardResult.Granted)
         {
+            if (last && definition.Reward?.Notice is { } notice) Ring(notice);
             if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages);
         }
         else if (paid != QuestRewardResult.WrongState && definition.Reward is { } fail) Line(paid == QuestRewardResult.NoSpace ? fail.Full : fail.Busy); // a second click after the paid reward says nothing
+    }
+
+    /// <summary>The players of the map read it, each in his language; the ones of the same minute after the first are counted, not announced</summary>
+    private void Ring(NoticeDef notice)
+    {
+        if (Player is not PlayerEntity p || p.ServerFlags is not { } flags || Files is not { } files) return;
+        if (p.Map is not { } map || !flags.Allow($"notice:{definition.Id}:{map.Name}", TimeSpan.FromMinutes(1), p.Time)) return;
+        var empire = ((byte)p.Empire).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var entity in map.Entities)
+        {
+            if (entity is not PlayerEntity reader) continue;
+            var words = notice.With.Select(w => (object)files.Say(definition.Id, w.Replace("{empire}", empire, StringComparison.Ordinal), reader.Language, [])).ToArray();
+            reader.SendChatNotice(files.Say(definition.Id, notice.Text, reader.Language, words));
+        }
     }
 
     /// <summary>The reward of this player: the items for his class, and for his path where an item names one</summary>

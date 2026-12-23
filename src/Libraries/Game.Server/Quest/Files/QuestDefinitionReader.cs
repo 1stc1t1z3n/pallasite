@@ -19,6 +19,9 @@ internal static partial class QuestDefinitionReader
     [GeneratedRegex("^[a-z0-9_.]{1,48}$", RegexOptions.CultureInvariant)]
     private static partial Regex Key();
 
+    [GeneratedRegex(@"^[a-z0-9_]{1,32}(\{empire\})?$")]
+    private static partial Regex ServerFlagName();
+
     // an id that begins with _ belongs to the server (the duels keep a player's block in the row _duel_block): a file never takes one
     [GeneratedRegex("^[a-z0-9][a-z0-9_]{0,31}$", RegexOptions.CultureInvariant)]
     private static partial Regex QuestId();
@@ -285,8 +288,22 @@ internal static partial class QuestDefinitionReader
             if (daily && rest is null) Error(o.Pointer, "missing_field", "A daily quest needs 'rest': what the NPC says when the round of the day is done.");
             if (!daily && rest is not null) Error($"{o.Pointer}/rest", "unknown_field", "'rest' is for a daily quest.");
             var pages = Pages(o, "pages");
+            var started = new List<(string, int)>();
+            if (o.Object("flags") is { } flags)
+            {
+                foreach (var (name, value) in flags.All())
+                {
+                    if (!Word().IsMatch(name) || Reserved(name)) Error($"{flags.Pointer}/{name}", "bad_value", $"'{name}' is not a usable flag name.");
+                    else if (!_words.Add(name)) Error($"{flags.Pointer}/{name}", "duplicate_id", $"The name '{name}' is used twice in the file.");
+                    else if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var n) || n is < 0 or > 1000) Error($"{flags.Pointer}/{name}", "over_limit", "A flag set at the start is a whole number from 0 to 1000.");
+                    else started.Add((name, n));
+                }
+
+                if (started.Count > 4) Error(flags.Pointer, "over_limit", "A quest sets at most 4 flags at its start.");
+            }
+
             o.End();
-            return new StartDef([.. npcs], min, max, tooLow, [.. after], pages, daily, rest);
+            return new StartDef([.. npcs], min, max, tooLow, [.. after], pages, daily, rest, [.. started]);
         }
 
         private StepDef? Step(JsonElement element, string pointer, bool top)
@@ -554,10 +571,33 @@ internal static partial class QuestDefinitionReader
             }
 
             var pages = Pages(o, "pages");
+            var serverFlag = o.Str("serverFlag");
+            if (serverFlag is not null && !ServerFlagName().IsMatch(serverFlag)) Error($"{o.Pointer}/serverFlag", "bad_value", "'serverFlag' is lower case letters, digits and _, up to 32, and may end in {empire} (the kingdom of the player, 1 to 3).");
+            NoticeDef? notice = null;
+            if (o.Object("notice") is { } n)
+            {
+                var text = TextKey(n.Str("text", true), $"{n.Pointer}/text");
+                var with = new List<string>();
+                if (n.Array("with") is { } words)
+                {
+                    foreach (var word in words.EnumerateArray())
+                    {
+                        if (word.ValueKind != JsonValueKind.String) { Error($"{n.Pointer}/with", "bad_value", "'with' holds text keys."); continue; }
+                        var key = word.GetString() ?? "";
+                        if (!key.Contains("{empire}", StringComparison.Ordinal)) TextKey(key, $"{n.Pointer}/with");
+                        else for (var empire = 1; empire <= 3; empire++) TextKey(key.Replace("{empire}", empire.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{n.Pointer}/with");
+                        with.Add(key);
+                    }
+                }
+
+                n.End();
+                if (text is not null) notice = new NoticeDef(text, [.. with]);
+            }
+
             var full = TextKey(o.Str("full", true), $"{o.Pointer}/full") ?? "";
             var busy = TextKey(o.Str("busy", true), $"{o.Pointer}/busy") ?? "";
             o.End();
-            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent);
+            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent, serverFlag, notice);
         }
     }
 }

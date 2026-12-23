@@ -142,4 +142,29 @@ public class QuestDefinitionReaderTests
         d.Should().BeNull();
         faults.Should().NotBeEmpty();
     }
+
+    [Fact]
+    public void TheStartFlagsTheServerFlagAndTheNotice_AreReadAndTheirKeysAreChecked()
+    {
+        var json = Good.Replace("\"start\": {", "\"start\": { \"flags\": { \"given\": 1 },", StringComparison.Ordinal)
+            .Replace("\"yang\": 50,", "\"yang\": 50, \"serverFlag\": \"bell_{empire}\", \"notice\": { \"text\": \"note\", \"with\": [\"where.{empire}\"] },", StringComparison.Ordinal);
+
+        var (d, faults) = Read(json);
+
+        faults.Should().BeEmpty();
+        d!.Start.Flags.Should().Equal(("given", 1));
+        d.Reward!.ServerFlag.Should().Be("bell_{empire}");
+        d.TextKeys.Should().Contain(["note", "where.1", "where.2", "where.3"]);
+    }
+
+    [Theory]
+    [InlineData("\"flags\": { \"done\": 1 },", "bad_value")]
+    [InlineData("\"flags\": { \"wolves\": 1 },", "duplicate_id")]
+    [InlineData("\"flags\": { \"a\": 1, \"b\": 1, \"c\": 1, \"d\": 1, \"e\": 1 },", "over_limit")]
+    public void ABadStartFlag_IsAFault(string flags, string code)
+    {
+        var (_, faults) = Read(Good.Replace("\"start\": {", "\"start\": { " + flags, StringComparison.Ordinal));
+
+        faults.Should().Contain(f => f.Code == code);
+    }
 }

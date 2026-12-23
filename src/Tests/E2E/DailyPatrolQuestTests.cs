@@ -33,13 +33,14 @@ public sealed class DailyPatrolQuestTests
         return new TestServer
         {
             ExtraExperience = string.Concat(Enumerable.Range(6, 14).Select(i => $"{i * 1000}\n")),
-            Npcs = [DailyPatrol.Captain, BellRingsQuest.Smith],
+            Npcs = [DailyPatrol.Captain, BellRings.Smith],
             Copies = [DailyPatrol.GreyAlpha, 105, 106, 109],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_d1.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.json")),
                 ["shipped/sino_d1.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_d1.quest.json")),
-                ["shipped/sino_07.json"] = "{}", // M7 must be on to be done
+                ["shipped/sino_07.json"] = "{}", // M7 must be on to be done: a quest of its own id, the smallest that is valid
+                ["shipped/sino_07.quest.json"] = """{ "format": 1, "id": "sino_07", "npcs": { "captain": 20355 }, "start": { "npc": "captain" }, "steps": [{ "id": "run", "kind": "all", "turnIn": { "npc": "captain" }, "steps": [{ "id": "wolves", "kind": "kill", "monsters": [107], "count": 1 }] }] }""",
                 ["shipped/sino_06.json"] = "{}",
                 ["shipped/sino_05.json"] = "{}",
             },
@@ -64,7 +65,7 @@ public sealed class DailyPatrolQuestTests
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, 16);
-            player.QuestOf(BellRingsQuest.Id).State.SetName("done");
+            player.QuestOf(BellRings.Id).State.SetName("done");
         });
         var quest = player.QuestOf(DailyPatrol.Id);
 
@@ -151,7 +152,7 @@ public sealed class DailyPatrolQuestTests
         await server.OnTheTickAsync(() =>
         {
             player.SetPoint(EPoint.LEVEL, (uint)level);
-            player.QuestOf(BellRingsQuest.Id).State.SetName("done");
+            player.QuestOf(BellRings.Id).State.SetName("done");
         });
         return (server, bot, player, captain);
     }
