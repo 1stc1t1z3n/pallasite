@@ -805,7 +805,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             var duel = _pvp.Died(this, killer);
             var war = !duel && _pvp.WarKill(killer, this);
             PunishMurder(killer, duel: duel || war);
-            if (war) Restart = _pvp.WarRestart(Restart);
+            // a copy's own rule wins wholly (a dungeon's limit on deaths); the war's holds in the open world
+            if (war && CopyPlace?.Restart is null) Restart = _pvp.WarRestart(Restart);
         }
 
         return dealt;

@@ -213,6 +213,31 @@ public sealed class RestartRulesTests : IDisposable
         victim.GetPoint(EPoint.MAX_HP).Should().Be(maxHp, "the buff is gone");
     }
 
+    /// <summary>A copy's own rule wins over the war's: a war kill does not lift a dungeon's "no restart here"</summary>
+    [Fact]
+    public void KilledInAWar_InsideACopy_TheCopysRuleHolds()
+    {
+        var wars = Substitute.For<IGuildWarRules>();
+        wars.AreEnemies(default!, default!).ReturnsForAnyArgs(true);
+        wars.Killed(default!, default!).ReturnsForAnyArgs(true);
+        wars.Restart(default).ReturnsForAnyArgs(c => c.Arg<RestartRule>() with { HereAllowed = true, HereFull = true });
+        var pvp = new PvpManager(_tick.World, _tick.Get<EventSystem>(), _tick.Get<TimeProvider>(), wars);
+        var (victim, connection) = NewDeadPlayer(dead: false, pvp: pvp);
+        var (killer, _) = NewDeadPlayer(dead: false, pvp: pvp);
+        var copy = _tick.World.MakeCopy("test_map", 9)!;
+        _tick.World.Enter(victim.Player.Id, copy, (50_000, 50_000), (60_000, 60_000));
+        victim.CopyPlace!.Restart = new RestartRule(TimeSpan.Zero, TimeSpan.Zero, HereAllowed: false);
+
+        victim.Damage(killer, EDamageType.POISON, 1_000_000);
+        victim.Dead.Should().BeTrue();
+        wars.ReceivedWithAnyArgs(1).Killed(default!, default!); // the kill still scores for the war
+        victim.Respawn(false);
+
+        victim.Dead.Should().BeTrue("the copy allows no restart here");
+        LastText(connection).Should().Contain("restart in town");
+        wars.DidNotReceiveWithAnyArgs().Restart(default);
+    }
+
     /// <summary>Killed by a monster, or by a player outside a war: the usual restart in place, 50 and 50</summary>
     [Theory]
     [InlineData(true)]
