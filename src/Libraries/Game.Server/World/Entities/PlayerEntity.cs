@@ -3078,9 +3078,18 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         entity.HideEntity(Connection);
     }
 
+    /// <summary>In an arena match nothing changes hands (a drop, gold, a pick up): fighters bring their own equipment and take nothing out</summary>
+    private bool RefuseInMatch()
+    {
+        if (!InMatch) return false;
+        this.SendText(Texts.Match.NoTransfer);
+        return true;
+    }
+
     public async Task DropItemAsync(ItemInstance item, byte count)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (RefuseInMatch()) return;
         using var move = MoveScope.Begin(MoveReason.Dropped);
         if (count > item.Count)
         {
@@ -3233,6 +3242,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groundItem);
         if (Map is null) return;
+        if (RefuseInMatch()) return;
 
         if (this.DistanceTo(groundItem) > PICKUP_MAX_DISTANCE)
         {
@@ -3352,6 +3362,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task DropGoldAsync(uint amount)
     {
+        if (RefuseInMatch()) return;
         if (YangBusy)
         {
             this.SendText(Texts.Market.Busy);
