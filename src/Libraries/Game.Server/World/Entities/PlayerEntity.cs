@@ -2321,6 +2321,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        SendPointsIfThePartyBonusChanged();
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
 
         _lastSnapshot ??= ctx.Timestamp;
@@ -2818,6 +2819,19 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
+    /// <summary>
+    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at on each tick
+    /// (nothing is done for a player outside a party that never had it), and the points go out when it is not what the window last showed
+    /// </summary>
+    private void SendPointsIfThePartyBonusChanged()
+    {
+        if (Party is null && _shownPartyBonus == 0) return;
+        var bonus = PartyAttackBonus();
+        if (bonus == _shownPartyBonus) return;
+        _shownPartyBonus = bonus;
+        this.SendPoints();
+    }
+
     private void Inventory_OnSlotChanged(object? sender, SlotChangedEventArgs args)
     {
         RecalculateEquipmentBonus();
@@ -2841,15 +2855,13 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// The attack the character window shows (points 29 and 30, from and to): a hit of the weapon's lowest or highest roll as
-    /// <c>MeleeAttackValue</c> works it out, with a hit rate of 1 and no victim, so no defence, no bonus against a race
+    /// The attack the character window shows (points 29 and 30, from and to): <see cref="Entity.AttackBeforeVictim"/> at the weapon's lowest
+    /// and highest roll and a hit rate of 1, so no victim, no defence, no bonus against a race. With a bell or a fan it is the normal hit, not the magic of the skills
     /// </summary>
-    private uint ShownAttack(int weaponRoll)
-    {
-        var attack = (int)GetPoint(EPoint.ATTACK_GRADE) + weaponRoll * 2 + GetBonusDamage() * 2;
-        attack = (int)(attack * (100L + GetPoint(EPoint.ATTACK_BONUS) + GetPoint(EPoint.MAGIC_ATTACK_BONUS)) / 100);
-        return (uint)Math.Max(attack, 0);
-    }
+    private uint ShownAttack(int weaponRoll) => (uint)Math.Max(AttackBeforeVictim(weaponRoll, 1), 0);
+
+    /// <summary>The party's attacker bonus the window last showed (it is part of every hit, so of the attack shown)</summary>
+    private int _shownPartyBonus;
 
     public override uint GetPoint(EPoint point)
     {

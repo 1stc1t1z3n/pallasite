@@ -338,6 +338,10 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
         this[EPoint.MIN_ATTACK_DAMAGE].Should().Be(grade + 2 * 10 + 2 * 5);
         this[EPoint.MAX_ATTACK_DAMAGE].Should().Be(grade + 2 * 20 + 2 * 5);
 
+        // not fixed numbers only: it is the part of the hit before the victim, at the lowest and the highest roll of the weapon
+        this[EPoint.MIN_ATTACK_DAMAGE].Should().Be((uint)_player.AttackBeforeVictim(10, 1));
+        this[EPoint.MAX_ATTACK_DAMAGE].Should().Be((uint)_player.AttackBeforeVictim(20, 1));
+
         var connection = (IGameConnection)_player.Connection;
         connection.ClearReceivedCalls();
         _player.AddAffect(7, EApplyType.ATT_GRADE_BONUS, 30, 0, 600, 0);

@@ -79,10 +79,10 @@ public abstract class Quest : IQuest
 
     /// <summary>NPC click event for this quest's player only</summary>
     protected void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
-        Func<IPlayerEntity, bool>? condition = null) =>
+        Func<IPlayerEntity, bool>? condition = null, Pallasite.API.Text? label = null) =>
         NpcClickEvents.Add(new GameEventManager.NpcClickEvent
         {
-            Name = name, NpcId = npcId, Callback = callback, Condition = condition
+            Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label
         });
 
     /// <summary>NPC give event for this quest's player only; the count is how many of the stack were given</summary>
