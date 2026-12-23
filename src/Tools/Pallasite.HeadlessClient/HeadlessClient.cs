@@ -115,10 +115,12 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// <summary>
     /// Walks <paramref name="steps"/> short steps east from <see cref="Position"/>, as a client does after it was put somewhere: each report is a
     /// step of <paramref name="step"/> units from the last, paced as a walk (a step every 250 ms). Waits for the server to have run them.
-    /// Returns false if the server put the character back (it told the client its own position again)
+    /// Returns false if the server put the character back (it told the client its own position again). Synced first: what the server sent
+    /// before (the own character shown after the entry's game phase) is read before the count, not taken for a put back
     /// </summary>
     public async Task<bool> WalkAsync(int steps = 4, int step = 100, CancellationToken cancellationToken = default)
     {
+        await SyncAsync(cancellationToken);
         var (x, y) = Position ?? throw new InvalidOperationException("The server never told this client where it stands");
         var before = Told().Count;
         for (var i = 1; i <= steps; i++)
@@ -288,9 +290,13 @@ public sealed class HeadlessClient : IAsyncDisposable
     /// Waits for the <see cref="Warp"/> and answers it as the client does: it connects to the game server again with the key the login
     /// gave (the server issued it again before the Warp), takes the same character and enters the game. Returns the Warp.
     /// </summary>
-    public async Task<Warp> FollowWarpAsync(CancellationToken cancellationToken = default)
+    public async Task<Warp> FollowWarpAsync(CancellationToken cancellationToken = default) =>
+        await FollowWarpAsync(_timeout, cancellationToken);
+
+    /// <summary>As <see cref="FollowWarpAsync(CancellationToken)"/>, waiting up to <paramref name="timeout"/> for the Warp</summary>
+    public async Task<Warp> FollowWarpAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        var warp = await WaitForAsync<Warp>(null, _timeout, cancellationToken);
+        var warp = await WaitForAsync<Warp>(null, timeout, cancellationToken);
         await ReconnectAsync(cancellationToken);
         return warp;
     }
