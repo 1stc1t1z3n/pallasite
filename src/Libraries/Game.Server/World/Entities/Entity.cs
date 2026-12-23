@@ -769,6 +769,11 @@ public abstract partial class Entity : IEntity
         }
 
         (this as PlayerEntity)?.NoteFight();
+        if (attacker is PlayerEntity pvpHitter && this is PlayerEntity pvpStruck)
+        {
+            pvpHitter.NotePvpHit();
+            pvpStruck.NotePvpHit();
+        }
         // S2-68: a hit given to a monster or a stone, or taken from one (also a blocked or dodged one), is taking part in a fight
         if (attacker is PlayerEntity hitter && this is MonsterEntity)
         {

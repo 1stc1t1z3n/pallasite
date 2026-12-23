@@ -25,7 +25,7 @@ public class HorseTests
         await server.OnTheTickAsync(() => ((PlayerEntity)server.Player("Horse1")).GiveHorse(25));
 
         var comes = b.WaitForAsync<CharacterUpdate>(p => p.Vid == vid && p.MountVnum == 20107u, TimeSpan.FromSeconds(15), ct);
-        var state = a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state 2", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
+        var state = a.WaitForAsync<ChatOutcoming>(m => m.Message.StartsWith("horse_state 25", StringComparison.Ordinal), TimeSpan.FromSeconds(15), ct);
         await a.ChatAsync("/user_horse_ride", ct);
         await comes;
         await state;
@@ -83,6 +83,8 @@ public class HorseTests
         await walker.SendAsync(Step(2, fx + 4000, fy), ct);
         await Task.Delay(1500, ct);
         foot.PositionX.Should().BeLessThan(fx + 4000, "on foot the second step is above the speed");
+        walker.PacketLog.Where(e => !e.Sent && e.Connection == "game").Select(e => e.Packet).OfType<RemoveCharacter>()
+            .Should().Contain(r => r.Vid == foot.Vid, "he was put back, not only late");
 
         // after getting off and the grace: the same steps are refused too
         await Task.Delay(2200, ct);
