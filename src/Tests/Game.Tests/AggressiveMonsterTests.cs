@@ -141,6 +141,70 @@ public class AggressiveMonsterTests
     }
 
     /// <summary>
+    /// It saw the first player (no hit from him yet) and the second hits it: the hit threw (no damage of its target to
+    /// compare with), which skipped its group and the change of target. The one who hurt it is its target now
+    /// </summary>
+    [Fact]
+    public void ItSawOne_AndAnotherHitsIt_TheHitterIsTheTarget()
+    {
+        var (world, mob, seen) = Setup(players: 2);
+        using var _w = world;
+        var hitter = world.Players[1];
+        seen.Move(mob.PositionX + 500, mob.PositionY);
+        hitter.Move(mob.PositionX + 600, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(seen);
+
+        var hit = () => mob.Damage(hitter, EDamageType.NORMAL, 100);
+
+        hit.Should().NotThrow();
+        mob.Target.Should().Be(hitter);
+    }
+
+    /// <summary>
+    /// A target given without a hit, as a metin stone gives the monsters it calls (StoneBehaviour) its attacker: another
+    /// player's hit takes it
+    /// </summary>
+    [Fact]
+    public void GivenATargetWithoutAHit_AnotherPlayersHitTakesIt()
+    {
+        var (world, mob, given) = Setup(players: 2, aggressive: false);
+        using var _w = world;
+        var hitter = world.Players[1];
+        given.Move(mob.PositionX + 500, mob.PositionY);
+        hitter.Move(mob.PositionX + 600, mob.PositionY);
+        Run(world, 20);
+        mob.Target = given;
+
+        var hit = () => mob.Damage(hitter, EDamageType.NORMAL, 100);
+
+        hit.Should().NotThrow();
+        mob.Target.Should().Be(hitter);
+    }
+
+    /// <summary>
+    /// The target's line of 0 goes with it: a monster that forgets the player it only saw (a command) sees him again,
+    /// and is not left awake by a line that nobody fills
+    /// </summary>
+    [Fact]
+    public void ATargetOnlySeen_Forgotten_IsSeenAgain()
+    {
+        var (world, mob, player) = Setup();
+        using var _w = world;
+        player.Move(mob.PositionX + 500, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(player);
+
+        mob.Target = null;
+        player.Move(mob.PositionX + FAR, mob.PositionY);
+        Run(world, 3000);
+        mob.Asleep.Should().BeTrue("nobody it remembers");
+        player.Move(mob.PositionX + 500, mob.PositionY);
+        Run(world, 20);
+        mob.Target.Should().Be(player);
+    }
+
+    /// <summary>
     /// A target given up (more than 4000 away) with the sight wider than that: not taken again on every tick, and a
     /// player who stays outside 3999 is never a target
     /// </summary>

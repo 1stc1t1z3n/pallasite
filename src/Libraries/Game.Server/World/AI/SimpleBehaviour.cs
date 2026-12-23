@@ -38,11 +38,23 @@ public class SimpleBehaviour : IBehaviour
     private ServerTimestamp? _lastAttackTime;
     private ServerTimestamp? _lastChangeAttackPositionTime;
 
+    /// <summary>
+    /// The target always has a line in the damage map, 0 when it never hit (seen, given by a metin stone, a command), so
+    /// a hit compares its damage with the target's whoever set it. A line of 0 goes with the target it was made for:
+    /// the next one is chosen by the damage, and a monster that forgot it sees whoever comes again
+    /// </summary>
     public IEntity? Target
     {
         get => _target;
         set
         {
+            if (_target is { } old && !ReferenceEquals(old, value) && _damageMap.TryGetValue(old.Vid, out var hurt) &&
+                hurt == 0)
+            {
+                _damageMap.Remove(old.Vid);
+            }
+
+            if (value is not null) _damageMap.TryAdd(value.Vid, 0);
             _target = value;
             (_entity as MonsterEntity)?.Wake();
         }
