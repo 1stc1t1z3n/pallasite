@@ -41,8 +41,13 @@ internal static class PartyFinderHost
                 ? PartyRules.Admit(l, a, parties, world.Value)
                 : PartyJoinError.AlreadyInParty,
             Drops = (monster, level) => monsters.GetMonster(monster) is { } data ? DropChances.Rows(dropProvider, gameOptions, data, level) : [],
+            DungeonDrops = (id, level) => services.GetService<Dungeons.DungeonManager>()?.Get(id) is { } file
+                ? FinderDungeonDrops.Rows(file, world.Value.GetGroup, monster =>
+                    monsters.GetMonster(monster) is { } data ? DropChances.Rows(dropProvider, gameOptions, data, level) : [])
+                : [],
             Item = items.GetItem,
-            Targets = () => fixedTargets ?? BossesOf(world.Value, services, log),
+            Targets = () => fixedTargets ?? FinderCatalogue.Join(
+                FinderCatalogue.Dungeons(services.GetService<Dungeons.DungeonManager>()?.EnabledByName() ?? []), BossesOf(world.Value, services, log)),
             AskEnded = (pid, code) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.AskEnded(player, code);

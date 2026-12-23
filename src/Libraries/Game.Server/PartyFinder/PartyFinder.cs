@@ -461,16 +461,18 @@ internal sealed class PartyFinder
 
     /// <summary>
     /// The drops of a target at the level of this player, worked out now from the tables in memory (never a file): the level is the character's, never a
-    /// field of a packet. Bosses only: a dungeon's drops come with its file. A target with more rows than fit is cut from the end, with one warning.
+    /// field of a packet. A boss's rows come from the tables of its monster, a dungeon's from its prize and its monsters (<see cref="FinderDungeonDrops"/>). A target with more rows than fit is cut from the end, with one warning.
     /// The window asks at most 60 times a minute (<see cref="AllowGet"/>). The last 64 are kept ready: one worked out takes about 0.1 ms and 90 KB for 150 rows.
     /// </summary>
     public (FinderCode Code, FinderDrops? Drops) DropsOf(FinderPlayer me, ushort target)
     {
         if (!Enabled) return (FinderCode.Closed, null);
         var targets = _targets;
-        if (target >= targets.Count || targets[target].Kind != TargetKind.Boss) return (FinderCode.NoTarget, null);
+        if (target >= targets.Count) return (FinderCode.NoTarget, null);
         if (_readyDrops.TryGetValue((target, me.Level, me.Class), out var ready)) return (FinderCode.Ok, ready);
-        var drops = FinderDropList.Build(target, me.Level, me.Class, _host.Drops(targets[target].Monster, me.Level), _host.Item);
+        var found = targets[target];
+        var rows = found.Kind == TargetKind.Dungeon ? _host.DungeonDrops(found.Id, me.Level) : _host.Drops(found.Monster, me.Level);
+        var drops = FinderDropList.Build(target, me.Level, me.Class, rows, _host.Item);
         DropsWorkedOut++;
         if (_readyDrops.Count >= MaxReadyDrops) _readyDrops.Clear();
         _readyDrops[(target, me.Level, me.Class)] = drops;

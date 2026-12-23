@@ -22,6 +22,7 @@ internal sealed class QuestStepsAskHandler(Features.GameEvents events) : IGamePa
         player.QuestStepsAsked = true;
         player.FlushQuestSteps(all: true);
         player.Duels.TellBlock(player, line: false); // the notices open with whether he takes duels
+        player.TellDungeon(force: true); // in or out, once after the ask
         events.PlayerAskedNotices.Raise(new(player)); // the features tell what they own
         return Task.CompletedTask;
     }
