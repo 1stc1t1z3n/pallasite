@@ -41,6 +41,10 @@ the server needs to answer `Range` requests, which nginx, Caddy and object stora
 Renew the manifest before it expires (14 days at most) with a higher `--version` and `--previous` set to the current release folder:
 nothing new is stored, only a new manifest and, if the index changed, the index.
 
+## Progress and the offline start
+
+`UpdaterOptions.Progress` gets `UpdateProgress` in four phases: `finish` (a commit that an earlier run left half done is finished first: files moved, of the total), `check` (files looked at, of the total; the total is 0 until the manifest is read), `download` (bytes of packs, of the total) and `replace` (files moved into place, of the total). `ReleaseUpdater.ReadInstalled()` says what the folder holds without the network: the version, and whether the stored manifest still holds (trusted signature, not expired). A launcher lets the player start the installed game while offline only when `Holds` is true. It vouches for the record of the release (a signed manifest that is not expired, not older than the one stored, read with a clock that is not behind the last run, no update running), not for the files on the disk: a file that the player deleted or changed is found only by an update with repair.
+
 ## Where the game goes
 
 The updater needs no administrator rights and refuses to run with them (a link in the folder that changes between two steps could only matter to a process that can write anywhere). So the game goes into a folder that the player can write to, such as `%LOCALAPPDATA%\Programs\<name>`, not `Program Files`. A launcher proposes such a folder and, if it is started with raised rights, tells the player to start it again the usual way.

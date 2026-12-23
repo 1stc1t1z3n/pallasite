@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1026 // the provider of a theory is read by InitializeAsync (TestDatabases.CurrentProvider)
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,6 +7,8 @@ using Pallasite.API.Core.Models;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
 using Pallasite.Game.World.Entities;
+using Core.Persistence;
+using Pallasite.Tests;
 using Xunit;
 
 namespace Game.Tests;
@@ -32,9 +35,13 @@ public partial class ItemDropPersistenceTests
     /// <summary>One listing by the seller, visible to others (past the first minute)</summary>
     private async Task<MarketListing> ListedAsync(long price)
     {
+        // the clock of the test is the real one, since MySQL and PostgreSQL judge a listing by their own clock; the first minute is skipped by
+        // moving the listing's start into the past, which is the same on every provider
+        _time.SetUtcNow(DateTimeOffset.UtcNow);
         var item = await BagItemAsync(MARKET_OK);
         await SellAsync(item, price);
-        _time.Advance(TimeSpan.FromSeconds(61));
+        var visible = _time.GetUtcNow().UtcDateTime.AddMinutes(-1);
+        await _db.MarketListings.ExecuteUpdateAsync(x => x.SetProperty(l => l.VisibleAt, visible), TestContext.Current.CancellationToken);
         return (await ListingsAsync()).Single();
     }
 
@@ -60,8 +67,9 @@ public partial class ItemDropPersistenceTests
             .SingleOrDefaultAsync(TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task Buy_MovesTheItem_TheYang_TheFeeIsDestroyed_AndTheSaleIsWritten()
+    [Theory] // on the three providers: the claim of a listing, the box and the sales table are what differs
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Buy_MovesTheItem_TheYang_TheFeeIsDestroyed_AndTheSaleIsWritten(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         using var buyer = await BuyerAsync();
@@ -98,8 +106,9 @@ public partial class ItemDropPersistenceTests
         buyer.Inventory.Items.Should().ContainSingle(x => x.Id == listing.ItemId);
     }
 
-    [Fact]
-    public async Task Buy_Refusals_ChangeNothing()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Buy_Refusals_ChangeNothing(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         using var buyer = await BuyerAsync(900_000);
@@ -130,8 +139,9 @@ public partial class ItemDropPersistenceTests
         buyer.Player.Gold.Should().Be(5_000_000);
     }
 
-    [Fact]
-    public async Task Buy_WithAFullBag_SendsTheItemToTheBox_ButTheBoxAtFortyThingsRefusesBeforeTheHold()
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Buy_WithAFullBag_SendsTheItemToTheBox_ButTheBoxAtFortyThingsRefusesBeforeTheHold(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         using var buyer = await BuyerAsync();
@@ -155,8 +165,9 @@ public partial class ItemDropPersistenceTests
         buyer.Player.Gold.Should().Be(5_000_000 - 1_000);
     }
 
-    [Fact]
-    public async Task Buy_ByTwoBuyersAtOnce_GivesTheItemToOne_AndChargesOne()
+    [Theory] // on the three providers: the claim of a listing, the box and the sales table are what differs
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task Buy_ByTwoBuyersAtOnce_GivesTheItemToOne_AndChargesOne(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         using var buyer = await BuyerAsync();
@@ -187,8 +198,9 @@ public partial class ItemDropPersistenceTests
         (await GoldInDatabaseAsync()).Should().Be(1_999_999_999);
     }
 
-    [Fact]
-    public async Task CollectYang_ByTwoCharactersOfTheAccount_PaysItOnce()
+    [Theory] // on the three providers: the claim of a listing, the box and the sales table are what differs
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task CollectYang_ByTwoCharactersOfTheAccount_PaysItOnce(DatabaseProvider provider)
     {
         await MarketSceneAsync();
         using var other = await BuyerAsync(0);

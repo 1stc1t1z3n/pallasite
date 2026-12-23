@@ -30,9 +30,7 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         await KillAsync(bot, player, dog, first.Damage, ct);
 
         // the kill sends the new points; 15 XP of a level 1 dog at level 1
-        var points = await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0,
-            HeadlessClient.DefaultTimeout, ct);
-        var experience = points.Points[(int)EPoint.EXPERIENCE];
+        var experience = await TestServer.WaitForExperienceAsync(bot, HeadlessClient.DefaultTimeout, ct);
         experience.Should().Be(dog.Proto.Experience);
         player.GetPoint(EPoint.EXPERIENCE).Should().Be(experience);
     }
@@ -75,8 +73,7 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         var player = server.Player("Necro");
         var dog = await SpawnDogNextToAsync(bot, player, ct);
         await KillAsync(bot, player, dog, 0, ct);
-        await bot.WaitForAsync<CharacterPoints>(p => p.Points[(int)EPoint.EXPERIENCE] > 0,
-            HeadlessClient.DefaultTimeout, ct);
+        await TestServer.WaitForExperienceAsync(bot, HeadlessClient.DefaultTimeout, ct);
         var experience = player.GetPoint(EPoint.EXPERIENCE);
 
         await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);

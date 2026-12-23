@@ -69,6 +69,7 @@ in `base`. Three things to know:
   a task is awaited, outside what is measured, so its benchmarks are cases like any other.
 - A name that finds no case stops the run, with every such name and the list of the cases; CI checks the default names of the workflow (`probe find`).
 - One that repeats itself after some calls (a crowd that hits every 140 ticks) says so with `[ProbePeriod]`, to be measured in whole periods.
+- `MarketTick` has the market off beside the market busy (20,000 listings, the searches, quotes and purchases that its limits allow for 240 accounts): the modes `Off`, `Idle`, `Search`, `Full`. At its setup it also runs ten seconds at 100 Hz and prints what one tick costs (mean, p50, p99, max) and how the requests were answered, so that a run of refusals cannot pass for a fast one. The cost of the database in it is the in-memory SQLite's, on the tick thread: a ceiling for `Full`.
 - The background collector and the profile of the compiler are off, because they make two runs of the same code different. A server has them on, so these numbers compare
   two builds and are not the speed of a server.
 
