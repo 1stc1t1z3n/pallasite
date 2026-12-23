@@ -314,34 +314,13 @@ public class SimpleBehaviour : IBehaviour
                 }
             }
 
-            // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it), at
-            // steps on the clock whatever the tick rate: the steps of the time that passed at once, then one look for
-            // the heaviest. The distance to the target is worked out once, for this and for the attack below
-            var moving = _entity.State == EEntityState.MOVING;
-            var outOfReach = false;
-            if (Target is { } chased)
-            {
-                outOfReach = !moving && _proto.AttackRange < _entity.DistanceTo(chased);
-                if (moving || outOfReach)
-                {
-                    _stepIn -= ctx.Delta;
-                    if (_stepIn <= TimeSpan.Zero)
-                    {
-                        var step = TimeSpan.FromMilliseconds(_aggro.StepMs);
-                        var steps = 1 + (-_stepIn).Ticks / step.Ticks;
-                        _stepIn += step * steps;
-                        Step(steps);
-                        // the step may have given the monster to another
-                        if (!moving && Target is { } taken && !ReferenceEquals(taken, chased))
-                            outOfReach = _proto.AttackRange < _entity.DistanceTo(taken);
-                    }
-                }
-            }
-
+            // the target's weight falls only while the monster goes after it (or wants to and cannot: no way to it):
+            // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             if (Target is not null)
             {
                 if (_entity.State == EEntityState.MOVING)
                 {
+                    Chase(ctx);
                     // Check if current movement goal is in attack range of our target
                     var movementDistance = MathUtils.Distance(_entity.TargetPositionX, _entity.TargetPositionY,
                         Target.PositionX, Target.PositionY);
@@ -352,7 +331,9 @@ public class SimpleBehaviour : IBehaviour
                 }
                 else
                 {
-                    // Check if we can potentially attack or not
+                    // Check if we can potentially attack or not; the step may give the monster to one in reach
+                    var outOfReach = _proto.AttackRange < _entity.DistanceTo(Target);
+                    if (outOfReach && Chase(ctx)) outOfReach = _proto.AttackRange < _entity.DistanceTo(Target);
                     if (outOfReach)
                     {
                         MoveTo(Target, ctx);
@@ -680,17 +661,31 @@ public class SimpleBehaviour : IBehaviour
     }
 
     /// <summary>
+    /// The clock of the chase: the steps of the time that passed at once, whatever the tick rate, then one look for the
+    /// heaviest. True when it gave the monster to another
+    /// </summary>
+    private bool Chase(TickContext ctx)
+    {
+        _stepIn -= ctx.Delta;
+        if (_stepIn > TimeSpan.Zero) return false;
+        var step = TimeSpan.FromMilliseconds(_aggro.StepMs);
+        var steps = 1 + (-_stepIn).Ticks / step.Ticks;
+        _stepIn += step * steps;
+        return Step(steps);
+    }
+
+    /// <summary>
     /// Steps of a chase: at each the target's weight falls by its level / <see cref="AggroOptions.DecayLevelDivisor"/> +
     /// <see cref="AggroOptions.DecayFlat"/>, never under 0; when it fell under another's who is alive and near, the
     /// heaviest of them takes the monster
     /// </summary>
-    private void Step(long steps)
+    private bool Step(long steps)
     {
-        if (_target is not { } target || _entity?.Map is not Map map) return;
+        if (_target is not { } target || _entity?.Map is not Map map) return false;
         var weight = Math.Max(0, _weights.GetValueOrDefault(target.Vid) -
                                  steps * ((int)target.GetPoint(EPoint.LEVEL) / _aggro.DecayLevelDivisor + _aggro.DecayFlat));
         _weights[target.Vid] = weight;
-        if (Held) return;
+        if (Held) return false;
 
         IEntity? heaviest = null;
         foreach (var (vid, other) in _weights)
@@ -713,7 +708,9 @@ public class SimpleBehaviour : IBehaviour
             weight = other;
         }
 
-        if (heaviest is not null) Target = heaviest;
+        if (heaviest is null) return false;
+        Target = heaviest;
+        return true;
     }
 
     /// <summary>
