@@ -216,4 +216,59 @@ public sealed class BellRingsQuestTests
         await watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
         await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(1));
     }
+
+    /// <summary>Every state the class saved (a name and its flag) is read by the file and played on from</summary>
+    [Theory]
+    [InlineData("hunt", 0, "Faltam 15")]
+    [InlineData("hunt", 7, "Faltam 8")]
+    [InlineData("hunt", 15, "É este")]
+    [InlineData("done", 15, null)]
+    public async Task ASavedRun_PlaysOnFromItsFlagsAsync(string name, int wolves, string? expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
+        await using var a = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.TryTransition("", name, ("wolves", wolves), ("new_clapper", 1)));
+
+        if (expected is null)
+        {
+            await s.Bot.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
+            var silent = async () => await s.Bot.ReadQuestAsync(TimeSpan.FromSeconds(1), ct);
+            await silent.Should().ThrowAsync<TimeoutException>();
+            s.Player.Inventory.Items.Where(i => i.ItemId == BellRings.RedPotion).Should().BeEmpty("a done quest pays nothing again");
+            return;
+        }
+
+        await TalkAsync(s, s.Captain, expected, ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        if (wolves < BellRings.Wolves)
+        {
+            s.Quest.State.Name.Should().Be("hunt");
+            s.Quest.State.GetFlag("wolves").Should().Be(wolves, "what he had stays");
+            return;
+        }
+
+        await s.Bot.ReadQuestAsync(Timeout, ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the saved run is paid", ct);
+    }
+
+    [Fact]
+    public async Task AnAnswerOfAccept_AsksAgainTheLevel_WhichFellWhileHeRead()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRings.MinimumLevel, ct);
+        await using var a = s.Bot;
+
+        (await TalkAsync(s, s.Smith, "Aqui está", ct)).Choices.Should().NotBeEmpty();
+        await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRings.MinimumLevel - 1)); // while he read
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await Task.Delay(500, ct);
+
+        s.Quest.State.Name.Should().BeEmpty("the level the offer asked is asked again");
+    }
 }

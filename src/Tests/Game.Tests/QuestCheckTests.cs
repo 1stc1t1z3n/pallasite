@@ -128,4 +128,17 @@ public sealed class QuestCheckTests : IDisposable
         (await QuestCheck.RunAsync(["--other"], output, TestContext.Current.CancellationToken)).Should().BeNull();
         (await QuestCheck.RunAsync(["--check-quests"], output, TestContext.Current.CancellationToken)).Should().Be(1);
     }
+
+    [Fact]
+    public async Task TwoQuestsThatSetTheSameServerFlag_AreAWarning_ForTheKingdomsToo()
+    {
+        Write("q_one.quest.json", Definition("q_one", extra: ", \"serverFlag\": \"bell_{empire}\"").Replace("\"npc\": \"boss\", \"level\"", "\"npc\": \"boss\", \"ask\": false, \"level\""));
+        Write("q_one.json", Texts);
+        Write("q_two.quest.json", Definition("q_two", after: ", \"after\": [\"q_one\"]", extra: ", \"serverFlag\": \"bell_2\""));
+        Write("q_two.json", Texts);
+
+        var (_, faults) = await RunAsync(_folder);
+
+        faults.EnumerateArray().Select(f => (f.GetProperty("code").GetString(), f.GetProperty("pointer").GetString())).Should().Contain(("bad_value", "/reward/serverFlag"));
+    }
 }

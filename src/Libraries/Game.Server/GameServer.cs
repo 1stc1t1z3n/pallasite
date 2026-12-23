@@ -130,6 +130,7 @@ public class GameServer : ServerBase<GameConnection>, IGameServer
 
         // what the quests from files need from the realm (its items, monsters, texts, teleporters and dungeons are read by now): a fault stops the start
         (Scope.ServiceProvider.GetService<IQuestManager>() as Quest.QuestManager)?.ValidateDefinitions();
+        Scope.ServiceProvider.GetService<Quest.QuestBinding>()?.Set(); // the market's end job looks at the bound items from now on
 
         await _world.InitAsync();
 
