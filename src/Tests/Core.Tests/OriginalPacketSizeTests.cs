@@ -154,6 +154,24 @@ public class OriginalPacketSizeTests
         I32(bytes, 13).Should().Be(0x0A0B0C0D);
     }
 
+    /// <summary>
+    /// A kill sends the experience in a point change (TPacketGCPointChange's value, a long of 4 bytes) and not in all the
+    /// points (TPacketGCPoints, long[255]): the same 4 bytes in both, above int's range too (the experience is unsigned)
+    /// </summary>
+    [Fact]
+    public void TheExperience_HasTheSameBytes_InThePointChangeAndInAllThePoints()
+    {
+        const uint experience = 3_000_000_000;
+        var points = new CharacterPoints();
+        points.Points[(int)EPoint.EXPERIENCE] = experience;
+        var all = Serialize(points, 1 + 255 * 4, header: 0x10, sequence: false);
+        var one = Serialize(new CharacterPointChange { Type = (byte)EPoint.EXPERIENCE, Value = unchecked((int)experience) }, 17,
+            header: 0x11, sequence: false);
+
+        one[13..17].Should().Equal(all[(1 + 4 * (int)EPoint.EXPERIENCE)..(5 + 4 * (int)EPoint.EXPERIENCE)]);
+        U32(one, 13).Should().Be(experience);
+    }
+
     // TPacketGCAffectRemove: header, Type (4), ApplyOn (1)
     [Fact]
     public void AffectRemove_Is6()

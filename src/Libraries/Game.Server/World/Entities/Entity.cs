@@ -669,8 +669,19 @@ public abstract partial class Entity : IEntity
         var members = killer.NearBuffer;
         for (var i = 0; i < count; i++)
         {
-            members[i]!.AddPoint(EPoint.EXPERIENCE, members[i]!.ScaleAndCapExperience(shares[i], this));
-            members[i]!.SendPoints();
+            var member = members[i]!;
+            var (level, before) = (member.GetPoint(EPoint.LEVEL), member.GetPoint(EPoint.EXPERIENCE));
+            member.AddPoint(EPoint.EXPERIENCE, member.ScaleAndCapExperience(shares[i], this));
+            var after = member.GetPoint(EPoint.EXPERIENCE);
+            // a level: its CheckLevelUp sent all the points. A quarter of one moved the life, the SP and the status
+            // points: all of them. Otherwise only the experience moved: its own packet, not 1 KB of points
+            if (member.GetPoint(EPoint.LEVEL) == level)
+            {
+                if (PlayerEntity.CalcPartialLevelUps(before, after, member.GetPoint(EPoint.NEEDED_EXPERIENCE)) > 0)
+                    member.SendPoints();
+                else if (after != before) member.SendPointChange(EPoint.EXPERIENCE, (long)after - before);
+            }
+
             members[i] = null; // the buffer keeps no player
         }
     }
