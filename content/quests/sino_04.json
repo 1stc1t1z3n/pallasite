@@ -18,5 +18,6 @@
   "smith.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
   "title": { "pt": "O Badalo Rachado", "en": "The Cracked Clapper" },
   "counter": { "pt": "Garras de Lobo", "en": "Wolf Claws" },
-  "letter.gather": { "pt": "Leva Garras de Lobo ao Ferreiro.", "en": "Bring Wolf Claws to the Smith." }
+  "letter.gather": { "pt": "Leva Garras de Lobo ao Ferreiro.", "en": "Bring Wolf Claws to the Smith." },
+  "claws.step": { "pt": "Garras de Lobo", "en": "Wolf Claws" }
 }

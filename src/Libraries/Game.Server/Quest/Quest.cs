@@ -244,9 +244,61 @@ public abstract class Quest : IQuest
 
     /// <summary>
     /// What is left of what the quest counts (monsters, items) for the counter of its line, or null for no counter. It is what is left,
-    /// as the classic's hunts do: 10 of 10 becomes 9, 8, ... and 0 when it is done. The counter's name is the text <c>counter</c> of the quest
+    /// as the classic's hunts do: 10 of 10 becomes 9, 8, ... and 0 when it is done. It comes from the first of the <see cref="Steps"/> that
+    /// asks for more than one. The counter's name is the text <c>counter</c> of the quest
     /// </summary>
-    protected virtual int? Left => null;
+    protected virtual int? Left
+    {
+        get
+        {
+            if (Steps is not { } steps) return null;
+            foreach (var step in steps) if (step.Total > 1) return Math.Max(0, step.Total - step.Done);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// QM-12: the things the quest asks for in the step the player is in, at most 6, for the quest panel of our client (<see cref="QuestSteps"/>): a monster
+    /// count, an item count, a person to talk to, a duel, a place. What is done stays in the list until the step ends. Null or empty: none. The
+    /// text of each is the quest's <c>&lt;key&gt;</c> (the key ends in <c>.step</c>, 32 characters at most). Built on each change: keep it small
+    /// </summary>
+    protected virtual IReadOnlyList<QuestStep>? Steps => null;
+
+    private QuestStep[]? _stepsSent;
+
+    /// <summary>The client's panel will be sent everything again (it asked, or the player came into a map)</summary>
+    internal void ForgetSteps() => _stepsSent = null;
+
+    /// <summary>
+    /// Sends <see cref="QuestSteps"/> when what it holds has changed since the last time, to a client that asked for it. Called by the player's tick,
+    /// so that several changes of one tick make one packet. A quest that ended sends nothing: its <see cref="QuestInfo"/> ended it
+    /// </summary>
+    internal void FlushSteps()
+    {
+        if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is null) return;
+        var steps = HasLetter && Files.Find(State.QuestId, "title") is not null ? Steps ?? [] : null; // a step with nothing asked: the empty list, so the panel drops the old one
+        if (steps is null)
+        {
+            _stepsSent = null;
+            return;
+        }
+
+        var shown = steps.Take(QuestSteps.MaxSteps).ToArray();
+        if (_stepsSent is not null && shown.SequenceEqual(_stepsSent)) return;
+        if (_stepsSent is null && shown.Length == 0) return; // nothing was shown and nothing is asked
+        _stepsSent = shown;
+        steps = shown;
+        var entries = new QuestStepEntry[shown.Length];
+        for (var i = 0; i < shown.Length; i++)
+        {
+            var total = (ushort)Math.Clamp(steps[i].Total, 1, ushort.MaxValue);
+            var text = Say(steps[i].Key);
+            entries[i] = new QuestStepEntry((byte)steps[i].Kind, (ushort)Math.Clamp(steps[i].Done, 0, total), total, text.Length > QuestTexts.StepMax ? text[..QuestTexts.StepMax] : text);
+        }
+
+        var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
+        connection.Send(new QuestSteps { Index = index, Steps = entries });
+    }
 
     /// <summary>
     /// Brings the quest's line in the client's quest page up to date (GC 81): creates it when the quest begins (the title is the text
@@ -255,6 +307,7 @@ public abstract class Quest : IQuest
     /// </summary>
     internal void SendLetter()
     {
+        if (Player is PlayerEntity { QuestStepsAsked: true } asked) asked.QuestStepsDirty = true;
         SendLetterLine();
         SendArrow();
     }

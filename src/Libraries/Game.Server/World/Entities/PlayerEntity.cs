@@ -2801,6 +2801,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (Map is null) return; // We don't have a map yet so we aren't spawned
 
         base.Update(ctx);
+        if (QuestStepsDirty) FlushQuestSteps();
         CheckPartyBonus(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
@@ -3783,8 +3784,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
     internal void SendQuestLetters(string? questId = null)
     {
+        if (questId is null) QuestStepsAnswered = false; // a login or a warp begins anew: the client may ask again
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
+            if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again
             if (questId is null) quest.ForgetArrows(); // the whole list is sent at login and after a warp
             if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
         }

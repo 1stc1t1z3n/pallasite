@@ -28,7 +28,7 @@ public sealed class BellRingsQuest(QuestState state, IPlayerEntity player) : Que
 
     public static string BellFlag(EEmpire empire) => $"sino_tocado_{(byte)empire}";
 
-    protected override int? Left => State.Name == "hunt" ? Math.Max(0, Wolves - State.GetFlag("wolves")) : null;
+    protected override IReadOnlyList<QuestStep>? Steps => State.Name == "hunt" ? [new(QuestStepKind.Monster, "wolves.step", Math.Min(Wolves, State.GetFlag("wolves")), Wolves)] : null;
 
     private bool CanStart => Player.Quests.Values.OfType<CaptainsTrialQuest>().Any(q => q.State.Name == "done");
 

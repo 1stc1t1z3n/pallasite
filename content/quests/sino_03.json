@@ -33,5 +33,6 @@
   "title": { "pt": "Os Dois Caminhos", "en": "The Two Paths" },
   "counter": { "pt": "Lobos", "en": "Wolves" },
   "letter.skill": { "pt": "Põe um ponto numa habilidade.", "en": "Put a point in a skill." },
-  "letter.hunt": { "pt": "Abate Lobos e volta à Idosa.", "en": "Slay Wolves and go back to the Old Woman." }
+  "letter.hunt": { "pt": "Abate Lobos e volta à Idosa.", "en": "Slay Wolves and go back to the Old Woman." },
+  "wolves.step": { "pt": "Lobos", "en": "Wolves" }
 }

@@ -19,5 +19,7 @@
   "trial.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
   "letter.run": { "pt": "Acaba um duelo e abate vinte Lobos Cinza.", "en": "Finish a duel and slay twenty Grey Wolves." },
   "title": { "pt": "A Prova do Capitão", "en": "The Captain's Trial" },
-  "counter": { "pt": "Lobos Cinza", "en": "Grey Wolves" }
+  "counter": { "pt": "Lobos Cinza", "en": "Grey Wolves" },
+  "duel.step": { "pt": "Acabar um duelo", "en": "Finish a duel" },
+  "wolves.step": { "pt": "Lobos Cinza", "en": "Grey Wolves" }
 }
