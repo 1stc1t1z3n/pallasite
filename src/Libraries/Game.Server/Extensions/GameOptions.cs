@@ -1276,9 +1276,15 @@ public class QuestLimits
     /// <summary>Yang of one reward</summary>
     public uint MaxYang { get; set; } = 100_000;
 
-    /// <summary>Count of one item in one reward</summary>
-    public int MaxItemCount { get; set; } = 20;
+    /// <summary>Count of one item in one reward, and the most of an item a quest drop holds: one full stack (200 arrows)</summary>
+    public int MaxItemCount { get; set; } = 200;
 
     /// <summary>Items in one reward</summary>
     public int MaxItemsPerReward { get; set; } = 6;
+
+    /// <summary>The chance, in percent, of one quest drop</summary>
+    public int MaxDropPercent { get; set; } = 25;
+
+    /// <summary>Drops on one step</summary>
+    public int MaxDropsPerStep { get; set; } = 4;
 }

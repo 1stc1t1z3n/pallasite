@@ -6,7 +6,7 @@ internal sealed record QuestFault(string File, string Pointer, string Code, stri
     public bool IsError => Severity == "error";
 }
 
-internal enum StepKind { Kill, Duel, All }
+internal enum StepKind { Kill, Duel, Deliver, All }
 
 /// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
 internal sealed class StepDef
@@ -34,14 +34,29 @@ internal sealed class StepDef
     public string? Missing { get; init; }
 
     public StepDef[] Steps { get; init; } = [];
+
+    /// <summary><c>deliver</c>: the NPC (a name in <see cref="QuestDefinition.Npcs"/>) the item is dragged onto, and the item</summary>
+    public string? Npc { get; init; }
+
+    public uint Item { get; init; }
+
+    /// <summary>Items that drop for the player who has this step, while it runs</summary>
+    public DropDef[] Drops { get; init; } = [];
+
+    /// <summary>What the step is done by: its inner steps for <c>all</c>, itself otherwise</summary>
+    public StepDef[] Parts => _parts ??= Kind == StepKind.All ? Steps : [this];
+
+    private StepDef[]? _parts;
 }
+
+internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max);
 
 /// <summary>What a step shows in the quest panel: its text (<c>.step</c>), its kind, and the total (0: the step's count)</summary>
 internal sealed record ShowDef(string Text, QuestStepKind Kind, int Total);
 
 internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages);
 
-internal sealed record ItemDef(uint Item, byte Count);
+internal sealed record ItemDef(uint Item, byte Count, string[] Classes, string[] Paths);
 
 internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[][] Pages, string Full, string Busy);
 

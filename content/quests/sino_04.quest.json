@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "sino_04",
+  "npcs": { "smith": 20016 },
+  "start": {
+    "npc": "smith",
+    "level": { "min": 6 },
+    "after": ["sino_03"],
+    "pages": [
+      ["smith.1", "smith.2", "smith.3", "smith.4", "smith.5", "smith.6"],
+      ["smith.7", "smith.8", "smith.9"]
+    ]
+  },
+  "steps": [
+    {
+      "id": "gather",
+      "kind": "deliver",
+      "flag": "claws",
+      "npc": "smith",
+      "item": 30028,
+      "count": 5,
+      "turnIn": { "npc": "smith" },
+      "left": "smith.left",
+      "shows": { "text": "claws.step", "kind": "item" },
+      "drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }]
+    }
+  ],
+  "reward": {
+    "xp": { "amount": 8000 },
+    "yang": 5000,
+    "items": [
+      { "item": 20, "classes": ["warrior", "sura"] },
+      { "item": 1001, "classes": ["ninja"], "paths": ["a", "none"] },
+      { "item": 2010, "classes": ["ninja"], "paths": ["b"] },
+      { "item": 8000, "count": 200, "classes": ["ninja"], "paths": ["b"] },
+      { "item": 7010, "classes": ["shaman"] }
+    ],
+    "pages": [["smith.rewarded.1", "smith.rewarded.2", "smith.rewarded.3", "smith.rewarded.4", "smith.rewarded.5"]],
+    "full": "smith.full",
+    "busy": "smith.busy"
+  }
+}

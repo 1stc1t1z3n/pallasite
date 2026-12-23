@@ -135,6 +135,25 @@ internal sealed partial class QuestManager
             foreach (var monster in d.KillIds.Order()) if (monsters.GetMonster(monster) is null) Fault("/steps", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
         }
 
+        foreach (var step in d.Steps)
+        {
+            var at = $"/steps/{Array.IndexOf(d.Steps, step)}";
+            foreach (var part in step.Parts)
+            {
+                if (part.Kind == StepKind.Deliver && items is not null && items.GetItem(part.Item) is null) Fault(at, "unknown_item", $"Item {part.Item} is not in the items' table.");
+            }
+
+            if (step.Drops.Length > limits.MaxDropsPerStep) Fault($"{at}/drops", "over_limit", $"{step.Drops.Length} drops on one step; Game:Quests:Limits:MaxDropsPerStep is {limits.MaxDropsPerStep}.");
+            for (var i = 0; i < step.Drops.Length; i++)
+            {
+                var drop = step.Drops[i];
+                if (drop.Percent > limits.MaxDropPercent) Fault($"{at}/drops/{i}/percent", "over_limit", $"A drop of {drop.Percent} %; Game:Quests:Limits:MaxDropPercent is {limits.MaxDropPercent}.");
+                if (drop.Max > limits.MaxItemCount) Fault($"{at}/drops/{i}/max", "over_limit", $"A drop up to {drop.Max} of an item; Game:Quests:Limits:MaxItemCount is {limits.MaxItemCount}.");
+                if (items is not null && items.GetItem(drop.Item) is null) Fault($"{at}/drops/{i}/item", "unknown_item", $"Item {drop.Item} is not in the items' table.");
+                if (monsters is not null) foreach (var monster in drop.Monsters) if (monsters.GetMonster(monster) is null) Fault($"{at}/drops/{i}/monsters", "unknown_monster", $"Monster {monster} is not in the monsters' table.");
+            }
+        }
+
         if (d.Reward is { } reward)
         {
             if (reward.Yang > limits.MaxYang) Fault("/reward/yang", "over_limit", $"The reward gives {reward.Yang} yang; Game:Quests:Limits:MaxYang is {limits.MaxYang}.");

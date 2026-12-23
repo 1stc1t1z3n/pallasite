@@ -28,7 +28,7 @@ public sealed class CaptainsTrialQuestTests
         return new TestServer
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n12000\n13000\n",
-            Npcs = [CaptainsTrial.Captain, CrackedClapperQuest.Smith],
+            Npcs = [CaptainsTrial.Captain, CrackedClapper.Smith],
             Copies = [CaptainsTrial.GreyWolf, SecondKind],
             QuestTexts = new Dictionary<string, string>
             {

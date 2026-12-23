@@ -10,7 +10,7 @@ namespace Pallasite.Game.Quest.Files;
 /// </summary>
 internal static partial class QuestDefinitionReader
 {
-    public const int MaxBytes = 64 * 1024, MaxSteps = 12, MaxInnerSteps = 6, MaxDepth = 16;
+    public const int MaxBytes = 64 * 1024, MaxSteps = 12, MaxInnerSteps = 6, MaxDepth = 16, MaxDrops = 4;
 
     [GeneratedRegex("^[a-z0-9_]{1,24}$", RegexOptions.CultureInvariant)]
     private static partial Regex Word();
@@ -210,7 +210,7 @@ internal static partial class QuestDefinitionReader
             if (id is null || start is null || (steps.Count == 0)) return null;
 
             var kill = new HashSet<uint>();
-            foreach (var step in steps) foreach (var inner in step.Steps) foreach (var m in inner.Monsters) kill.Add(m);
+            foreach (var step in steps) foreach (var part in step.Parts) foreach (var m in part.Monsters) kill.Add(m);
             return new QuestDefinition
             {
                 Id = id, Enabled = enabled, Npcs = _npcs, Start = start, Steps = [.. steps], Reward = reward, Source = file, TextKeys = _keys, KillIds = kill,
@@ -325,42 +325,42 @@ internal static partial class QuestDefinitionReader
                 turnIn.End();
             }
 
-            if (top && npc is null && turnIn is null) Error(pointer, "missing_field", "A top-level step needs 'turnIn'.");
+            if (top && turnIn is null) Error(pointer, "missing_field", "A top-level step needs 'turnIn'.");
             if (!top && turnIn is not null) Error($"{pointer}/turnIn", "unknown_field", "Only a top-level step has 'turnIn'.");
             var left = TextKey(o.Str("left"), $"{pointer}/left");
             var missing = TextKey(o.Str("missing"), $"{pointer}/missing");
 
             StepDef? result = null;
+            var drops = Drops(o);
+            var usable = id is not null && flag is not null;
             switch (kindName)
             {
                 case "kill":
-                    if (top) Error(pointer, "bad_value", "A top-level step is 'all' in this version.");
-                    var monsters = new List<uint>();
-                    if (o.Array("monsters", true) is { } list)
-                    {
-                        if (list.GetArrayLength() is 0 or > 20) Error($"{pointer}/monsters", "over_limit", $"A kill step lists 1 to 20 monsters; found {list.GetArrayLength()}.");
-                        foreach (var m in list.EnumerateArray())
-                        {
-                            if (m.ValueKind == JsonValueKind.Number && m.TryGetUInt32(out var vnum) && vnum > 0) monsters.Add(vnum);
-                            else Error($"{pointer}/monsters", "bad_value", "A monster is its number in the monsters' table.");
-                        }
-                    }
-
+                    var monsters = Monsters(o, pointer);
                     var count = o.Int("count", 1, 1000, true) ?? 1;
                     var called = o.Flag("called", false);
-                    if (id is not null && flag is not null && !top)
+                    if (usable)
                     {
-                        result = new StepDef { Id = id, Kind = StepKind.Kill, Flag = flag, Monsters = [.. monsters], Count = count, Called = called, Shows = shows, Left = left, Missing = missing };
+                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Monsters = monsters, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
                 case "duel":
-                    if (top) Error(pointer, "bad_value", "A top-level step is 'all' in this version.");
                     var level = o.Int("opponentLevel", 1, 255) ?? 1;
                     var other = o.Flag("otherAccount", false);
-                    if (id is not null && flag is not null && !top)
+                    if (usable)
                     {
-                        result = new StepDef { Id = id, Kind = StepKind.Duel, Flag = flag, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing };
+                        result = new StepDef { Id = id!, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
+                    }
+
+                    break;
+                case "deliver":
+                    var receiver = NpcName(o.Str("npc", true), $"{pointer}/npc");
+                    var item = o.Int("item", 1, int.MaxValue, true) ?? 0;
+                    var wanted = o.Int("count", 1, 1000, true) ?? 1;
+                    if (usable && receiver is not null)
+                    {
+                        result = new StepDef { Id = id!, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
                     }
 
                     break;
@@ -371,28 +371,74 @@ internal static partial class QuestDefinitionReader
                     {
                         if (innerList.GetArrayLength() is 0 or > MaxInnerSteps) Error($"{pointer}/steps", "over_limit", $"A step holds 1 to {MaxInnerSteps} steps; found {innerList.GetArrayLength()}.");
                         var i = 0;
-                        foreach (var item in innerList.EnumerateArray())
+                        foreach (var part in innerList.EnumerateArray())
                         {
-                            if (i < MaxInnerSteps && Step(item, $"{pointer}/steps/{i}", top: false) is { } step) inner.Add(step);
+                            if (i < MaxInnerSteps && Step(part, $"{pointer}/steps/{i}", top: false) is { } step) inner.Add(step);
                             i++;
                         }
                     }
 
-                    if (id is not null && flag is not null && top)
+                    if (usable && top)
                     {
-                        result = new StepDef { Id = id, Kind = StepKind.All, Flag = flag, TurnIn = npc, Steps = [.. inner] };
+                        result = new StepDef { Id = id!, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Steps = [.. inner], Drops = drops };
                     }
 
                     break;
                 case null:
                     break;
                 default:
-                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, duel and all are).");
+                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, duel, deliver and all are).");
                     break;
             }
 
             o.End();
             return result;
+        }
+
+        private uint[] Monsters(Obj o, string pointer)
+        {
+            var monsters = new List<uint>();
+            if (o.Array("monsters", true) is { } list)
+            {
+                if (list.GetArrayLength() is 0 or > 20) Error($"{pointer}/monsters", "over_limit", $"A step lists 1 to 20 monsters; found {list.GetArrayLength()}.");
+                foreach (var m in list.EnumerateArray())
+                {
+                    if (m.ValueKind == JsonValueKind.Number && m.TryGetUInt32(out var vnum) && vnum > 0) monsters.Add(vnum);
+                    else Error($"{pointer}/monsters", "bad_value", "A monster is its number in the monsters' table.");
+                }
+            }
+
+            return [.. monsters];
+        }
+
+        /// <summary>The items that only the player who has the step gets from certain monsters, while it runs</summary>
+        private DropDef[] Drops(Obj o)
+        {
+            var drops = new List<DropDef>();
+            if (o.Array("drops") is not { } list) return [];
+            if (list.GetArrayLength() > MaxDrops) Error($"{o.Pointer}/drops", "over_limit", $"A step has at most {MaxDrops} drops; found {list.GetArrayLength()}.");
+            var i = 0;
+            foreach (var entry in list.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object)
+                {
+                    Error($"{o.Pointer}/drops/{i}", "bad_value", "A drop is an object.");
+                }
+                else if (i < MaxDrops)
+                {
+                    var d = new Obj(this, entry, $"{o.Pointer}/drops/{i}");
+                    var monsters = Monsters(d, d.Pointer);
+                    var item = d.Int("item", 1, int.MaxValue, true);
+                    var percent = d.Int("percent", 1, 100, true);
+                    var max = d.Int("max", 1, 200, true);
+                    d.End();
+                    if (item is { } v && percent is { } p && max is { } m) drops.Add(new DropDef(monsters, (uint)v, p, m));
+                }
+
+                i++;
+            }
+
+            return [.. drops];
         }
 
         private ShowDef? Shows(Obj? o)
@@ -421,6 +467,21 @@ internal static partial class QuestDefinitionReader
             return QuestStepKind.None;
         }
 
+        /// <summary>A list of words of a closed set (the classes an item is for, the paths of a class)</summary>
+        private string[] Words(Obj o, string name, params string[] allowed)
+        {
+            var words = new List<string>();
+            if (o.Array(name) is not { } list) return [];
+            foreach (var w in list.EnumerateArray())
+            {
+                var word = w.ValueKind == JsonValueKind.String ? w.GetString() : null;
+                if (word is not null && allowed.Contains(word)) words.Add(word);
+                else Error($"{o.Pointer}/{name}", "bad_value", $"'{name}' holds only: {string.Join(", ", allowed)}.");
+            }
+
+            return [.. words];
+        }
+
         private RewardDef? Reward(Obj? o)
         {
             if (o is null) return null;
@@ -443,8 +504,10 @@ internal static partial class QuestDefinitionReader
                         var io = new Obj(this, item, $"{o.Pointer}/items/{i}");
                         var vnum = io.Int("item", 1, int.MaxValue, true);
                         var count = io.Int("count", 1, 200) ?? 1;
+                        var classes = Words(io, "classes", "warrior", "ninja", "sura", "shaman");
+                        var paths = Words(io, "paths", "a", "b", "none");
                         io.End();
-                        if (vnum is { } v) items.Add(new ItemDef((uint)v, (byte)count));
+                        if (vnum is { } v) items.Add(new ItemDef((uint)v, (byte)count, classes, paths));
                     }
                     else Error($"{o.Pointer}/items/{i}", "bad_value", "An item of a reward is an object.");
                     i++;

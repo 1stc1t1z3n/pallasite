@@ -31,7 +31,7 @@ public class QuestDefinitionReaderTests
         d.Steps.Single().Steps.Single().Monsters.Should().Equal(106u, 107u);
         d.KillIds.Should().BeEquivalentTo([106u, 107u]);
         d.Start.Pages.Select(p => p.Length).Should().Equal(2, 1);
-        d.Reward!.Items.Single().Should().Be(new ItemDef(70038, 5));
+        d.Reward!.Items.Single().Should().BeEquivalentTo(new ItemDef(70038, 5, [], []));
         d.TextKeys.Should().Contain(["a", "b", "c", "low", "w.step", "full", "busy"]);
         d.Hash.Should().MatchRegex("^[0-9a-f]{12}$");
     }
@@ -100,5 +100,36 @@ public class QuestDefinitionReaderTests
             var faults = new List<QuestFault>();
             QuestDefinitionReader.Read(Path.GetFileName(path), File.ReadAllBytes(path), faults).Should().NotBeNull(string.Join("; ", faults.Select(f => f.Pointer + " " + f.Message)));
         }
+    }
+
+    private const string Gather = """
+        { "format": 1, "id": "q_two", "npcs": { "smith": 20016 }, "start": { "npc": "smith", "level": { "min": 6 } },
+          "steps": [{ "id": "gather", "kind": "deliver", "flag": "claws", "npc": "smith", "item": 30028, "count": 5, "turnIn": { "npc": "smith" },
+            "drops": [{ "monsters": [103, 104], "item": 30028, "percent": 20, "max": 5 }] }],
+          "reward": { "items": [{ "item": 1001, "classes": ["ninja"], "paths": ["a", "none"] }, { "item": 20, "classes": ["warrior", "sura"] }], "full": "f", "busy": "b" } }
+        """;
+
+    [Fact]
+    public void ADeliverStep_HasItsFlagItsDropsAndItsClassItems()
+    {
+        var (d, faults) = Read(Gather, "q_two.quest.json");
+
+        faults.Should().BeEmpty();
+        var step = d!.Steps.Single();
+        (step.Kind, step.Flag, step.Item, step.Count, step.Npc).Should().Be((StepKind.Deliver, "claws", 30028u, 5, "smith"));
+        step.Drops.Single().Should().BeEquivalentTo(new DropDef([103, 104], 30028, 20, 5));
+        d.Reward!.Items.Select(i => (i.Item, string.Join(",", i.Classes), string.Join(",", i.Paths))).Should().Equal((1001u, "ninja", "a,none"), (20u, "warrior,sura", ""));
+    }
+
+    [Theory]
+    [InlineData("\"classes\": [\"ninja\"]", "\"classes\": [\"bard\"]")]
+    [InlineData("\"percent\": 20", "\"percent\": 200")]
+    [InlineData("\"npc\": \"smith\", \"item\"", "\"npc\": \"nobody\", \"item\"")]
+    public void ABadDeliverOrDropOrClass_IsAFault(string from, string to)
+    {
+        var (d, faults) = Read(Gather.Replace(from, to), "q_two.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().NotBeEmpty();
     }
 }
