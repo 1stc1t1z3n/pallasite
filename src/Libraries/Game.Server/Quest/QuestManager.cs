@@ -225,7 +225,11 @@ internal sealed class QuestManager : IQuestManager, ILoadable
             return; // not a real player (tests): the state lives in memory
         }
 
-        state.Changed += changed => entity.SaveQuestState(changed.ToData(replaces));
+        state.Changed += changed =>
+        {
+            entity.SaveQuestState(changed.ToData(replaces));
+            entity.SendQuestLetters(changed.QuestId);
+        };
         if (renamed)
         {
             entity.SaveQuestState(state.ToData(replaces));

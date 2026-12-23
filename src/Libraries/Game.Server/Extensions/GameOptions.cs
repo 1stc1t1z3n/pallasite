@@ -440,6 +440,14 @@ public class BattleOptions
     /// </summary>
     public bool MobAttackSpeed { get; set; } = true;
 
+    /// <summary>
+    /// The classic's pace of the monsters: the wait between two blows is the longer of this many milliseconds scaled by the table's attack speed
+    /// (at 100 or more <c>this x 100 / speed</c>, under 100 <c>this x (200 - speed) / 100</c>) and the length of the attack motion, which the speed does not scale. The
+    /// motion alone let the monsters hit about 1.4 times as often as the classic. 0: only the motion at the speed, as before. Monsters' skills keep their own
+    /// times. A change applies from each monster's next blow; the wait stays between 0.25 and 5 s
+    /// </summary>
+    public int MinAttackIntervalMs { get; set; } = 2000;
+
     /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
     public int MaxKnockbackUnits { get; set; } = 1000;
 

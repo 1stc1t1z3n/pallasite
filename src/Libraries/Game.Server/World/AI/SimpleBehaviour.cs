@@ -32,7 +32,8 @@ public class SimpleBehaviour : IBehaviour
     private int _spawnX;
     private int _spawnY;
 
-    private TimeSpan _attackCooldown;
+    // when the next normal blow may land, on the world's clock: the wait runs by it, in a stun, on the way and with no target
+    private TimeSpan _nextBlowAt;
     private int _lastAttackX;
     private int _lastAttackY;
     private ServerTimestamp? _lastAttackTime;
@@ -107,6 +108,7 @@ public class SimpleBehaviour : IBehaviour
     private const double CHANGE_ATTACK_POSITION_DISTANCE = 100;
 
     private const double PREFERRED_ATTACK_RANGE_PERCENTAGE_RANGED = 0.8;
+    private const double MAGIC_HIT_RANGE_PERCENTAGE = 1.15;
     private const double PREFERRED_ATTACK_RANGE_PERCENTAGE = 0.9;
 
     public SimpleBehaviour(IMonsterManager monsterManager, Random? random = null, AggroOptions? aggro = null)
@@ -278,7 +280,7 @@ public class SimpleBehaviour : IBehaviour
             {
                 if (ctx.ElapsedSince(_lastAttackTime.Value) > TimeSpan.FromMilliseconds(RETURN_TIMEOUT_MS))
                 {
-                    if (_proto.AttackRange < _entity.DistanceTo(Target))
+                    if (HitRange < _entity.DistanceTo(Target))
                     {
                         targetLost = true;
                         tooLong = true;
@@ -332,8 +334,8 @@ public class SimpleBehaviour : IBehaviour
                 else
                 {
                     // Check if we can potentially attack or not; the step may give the monster to one in reach
-                    var outOfReach = _proto.AttackRange < _entity.DistanceTo(Target);
-                    if (outOfReach && Chase(ctx)) outOfReach = _proto.AttackRange < _entity.DistanceTo(Target);
+                    var outOfReach = HitRange < _entity.DistanceTo(Target);
+                    if (outOfReach && Chase(ctx)) outOfReach = HitRange < _entity.DistanceTo(Target);
                     if (outOfReach)
                     {
                         MoveTo(Target, ctx);
@@ -341,18 +343,18 @@ public class SimpleBehaviour : IBehaviour
                     else if (_entity is MonsterEntity { Skills: { } skill } && skill.TryStart(ctx))
                     {
                         // a skill is cast or being cast: the next normal hit waits a whole interval after it
-                        _attackCooldown = ((MonsterEntity)_entity).AttackInterval;
+                        _nextBlowAt = ctx.TotalElapsed + ((MonsterEntity)_entity).AttackInterval;
                     }
                     else
                     {
-                        _attackCooldown -= ctx.Delta;
-                        if (_attackCooldown <= TimeSpan.Zero)
+                        var now = ctx.TotalElapsed;
+                        if (_nextBlowAt <= now)
                         {
                             Attack(Target, ctx);
                             var interval = (_entity as MonsterEntity)?.AttackInterval ?? MonsterEntity.DefaultAttackInterval;
                             // a late tick keeps the pace; a stall longer than a whole interval gives one hit, not a burst
-                            _attackCooldown += interval;
-                            if (_attackCooldown <= TimeSpan.Zero) _attackCooldown = interval;
+                            _nextBlowAt += interval;
+                            if (_nextBlowAt <= now) _nextBlowAt = now + interval;
                         }
                     }
                 }
@@ -498,6 +500,12 @@ public class SimpleBehaviour : IBehaviour
 
         return ctx.ElapsedSince(_lastChangeAttackPositionTime) > changeInterval;
     }
+
+    /// <summary>
+    /// How far from its target the monster hits: its range, and for a magic one 115 % of it (it walks in to 80 %, <see cref="GetPreferredApproachDistance"/>,
+    /// and hits from where it stands up to this). The other battle types hit at their range as before
+    /// </summary>
+    private double HitRange => _proto is { BattleType: EBattleType.MAGIC } p ? p.AttackRange * MAGIC_HIT_RANGE_PERCENTAGE : _proto?.AttackRange ?? 0;
 
     private double GetPreferredApproachDistance()
     {
