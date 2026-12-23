@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.Game.Persistence;
+using Pallasite.Game.Persistence.Entities;
 
 namespace Pallasite.Game;
 
@@ -8,7 +9,9 @@ namespace Pallasite.Game;
 /// The flags of the whole server or of a kingdom (QM-09): a name and a number, like <c>sino_tocado_1</c>, for what concerns
 /// everybody (a bell rung so many times, an event that is on). The database is the truth: the memory is a copy read once at the
 /// start, changed only on the tick, and every change is queued as an addition (or a new value) for the write-behind queue, which
-/// adds in the database, so nothing is lost if a batch is retried or another core adds meanwhile (this core sees the sum after a restart).
+/// adds in the database, so nothing is lost if a batch is retried or another core adds meanwhile (this core sees the sum after a restart). A name is
+/// lower case letters, digits, <c>_</c> and <c>-</c>; a value stays within plus and minus <see cref="GameFlag.MaxValue"/>. If the outcome of a commit is not
+/// known, the batch is written again and an addition may count twice.
 /// </summary>
 internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue? queue = null) : ILoadable
 {
@@ -28,7 +31,8 @@ internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue?
     /// <summary>Adds to a flag and returns the new value. On the tick</summary>
     public long Add(string name, long delta = 1)
     {
-        var value = Get(name) + delta;
+        GameFlag.Check(name, delta);
+        var value = Math.Clamp(Get(name) + delta, -GameFlag.MaxValue, GameFlag.MaxValue);
         _values[name] = value;
         queue?.AddFlag(name, delta);
         return value;
@@ -52,6 +56,7 @@ internal sealed class ServerFlags(IServiceScopeFactory scopes, WriteBehindQueue?
     /// <summary>Sets a flag (a GM's command). On the tick</summary>
     public void Set(string name, long value)
     {
+        GameFlag.Check(name, value);
         _values[name] = value;
         queue?.SetFlag(name, value);
     }

@@ -172,4 +172,46 @@ public sealed class BellRingsQuestTests
         notices.Should().Be(1);
         await server.OnTheTickAsync(() => flags.Get(BellRingsQuest.BellFlag(one.Player.Empire)).Should().Be(2));
     }
+
+    [Fact]
+    public async Task AFullBag_RingsNothing_AndWithRoomOneClickRingsOnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "alfa", "Alfa", BellRingsQuest.MinimumLevel, ct);
+        await using var a = s.Bot;
+        var (watcher, _) = await server.EnterGameAsync("beta", "Beta", ct);
+        await using var b = watcher;
+        var flags = server.Services.GetRequiredService<ServerFlags>();
+        var flag = BellRingsQuest.BellFlag(s.Player.Empire);
+        await server.OnTheTickAsync(() => { s.Quest.State.SetName("hunt"); s.Quest.State.SetFlag("wolves", BellRingsQuest.Wolves); });
+        var filler = new List<Pallasite.API.Core.Models.ItemInstance>();
+        foreach (var kind in new[] { TestServer.Sword, TestServer.RedPotion }) // the big ones first, then single cells until none is left
+        {
+            while (true)
+            {
+                try { filler.Add(await server.GiveItemAsync(s.Player, kind)); }
+                catch (InvalidOperationException) { break; } // no place left for another one
+            }
+        }
+
+        (await TalkAsync(s, s.Captain, "espaço", ct)).Should().NotBeNull();
+        await s.Bot.ContinueQuestAsync(ct);
+        await Task.Delay(300, ct);
+        s.Quest.State.Name.Should().Be("hunt");
+        await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(0));
+        watcher.TryTake<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE, out var heard).Should().BeFalse("a refused reward rings nothing");
+
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var item in filler) s.Player.Inventory.RemoveItem(item);
+        });
+        (await TalkAsync(s, s.Captain, "É este", ct)).Should().NotBeNull();
+        await s.Bot.ContinueQuestAsync(ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Ouviste");
+        await s.Bot.ContinueQuestAsync(ct);
+        await watcher.WaitForAsync<ChatOutcoming>(m => m.MessageType == ChatMessageType.NOTICE && m.Message.Contains("voltou a tocar", StringComparison.Ordinal), Timeout, ct);
+        await server.OnTheTickAsync(() => flags.Get(flag).Should().Be(1));
+    }
 }
