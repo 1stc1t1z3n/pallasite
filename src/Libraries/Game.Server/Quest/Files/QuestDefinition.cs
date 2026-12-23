@@ -1,0 +1,74 @@
+namespace Pallasite.Game.Quest.Files;
+
+/// <summary>One fault of a definition file (the shape of the content checks: file, JSON pointer, a stable code, a severity and a message in English)</summary>
+internal sealed record QuestFault(string File, string Pointer, string Code, string Severity, string Message)
+{
+    public bool IsError => Severity == "error";
+}
+
+internal enum StepKind { Kill, Duel, All }
+
+/// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
+internal sealed class StepDef
+{
+    public required string Id { get; init; }
+    public required StepKind Kind { get; init; }
+
+    /// <summary>The flag that counts it: the step's id unless the file names another</summary>
+    public required string Flag { get; init; }
+
+    /// <summary>Top-level steps: the name (in <see cref="QuestDefinition.Npcs"/>) of the NPC that takes the step in</summary>
+    public string? TurnIn { get; init; }
+
+    public uint[] Monsters { get; init; } = [];
+    public int Count { get; init; } = 1;
+    public bool Called { get; init; }
+    public int OpponentLevel { get; init; }
+    public bool OtherAccount { get; init; }
+    public ShowDef? Shows { get; init; }
+
+    /// <summary>The text said at the turn-in while a count is not done, with the number left as <c>{0}</c></summary>
+    public string? Left { get; init; }
+
+    /// <summary>The text said at the turn-in while a step without a count (a duel) is not done</summary>
+    public string? Missing { get; init; }
+
+    public StepDef[] Steps { get; init; } = [];
+}
+
+/// <summary>What a step shows in the quest panel: its text (<c>.step</c>), its kind, and the total (0: the step's count)</summary>
+internal sealed record ShowDef(string Text, QuestStepKind Kind, int Total);
+
+internal sealed record StartDef(string[] Npcs, int MinLevel, int MaxLevel, string? TooLow, string[] After, string[][] Pages);
+
+internal sealed record ItemDef(uint Item, byte Count);
+
+internal sealed record RewardDef(uint Yang, uint Experience, ItemDef[] Items, string[] Pages, string Full, string Busy);
+
+internal sealed class QuestDefinition
+{
+    public required string Id { get; init; }
+    public bool Enabled { get; init; } = true;
+    public required IReadOnlyDictionary<string, uint> Npcs { get; init; }
+    public required StartDef Start { get; init; }
+    public required StepDef[] Steps { get; init; }
+    public required RewardDef? Reward { get; init; }
+
+    /// <summary>Where it was read from, for the log: <c>quests/shipped/sino_06.quest.json</c></summary>
+    public string Source { get; init; } = "";
+
+    /// <summary>The first 12 hex characters of the SHA-256 of the file, for the log</summary>
+    public string Hash { get; init; } = "";
+
+    /// <summary>Every text key the file names: they must be in the texts file, in both languages</summary>
+    public required IReadOnlyCollection<string> TextKeys { get; init; }
+
+    /// <summary>The monsters that any kill step asks for (the first test of a kill event)</summary>
+    public required HashSet<uint> KillIds { get; init; }
+
+    public StepDef? StepNamed(string name)
+    {
+        foreach (var step in Steps) if (step.Id == name) return step;
+        return null;
+    }
+}

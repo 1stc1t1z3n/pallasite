@@ -28,11 +28,12 @@ public sealed class CaptainsTrialQuestTests
         return new TestServer
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n12000\n13000\n",
-            Npcs = [CaptainsTrialQuest.Captain, CrackedClapperQuest.Smith],
-            Copies = [CaptainsTrialQuest.GreyWolf, SecondKind],
+            Npcs = [CaptainsTrial.Captain, CrackedClapperQuest.Smith],
+            Copies = [CaptainsTrial.GreyWolf, SecondKind],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_06.json"] = File.ReadAllText(Path.Combine(root, "sino_06.json")),
+                ["shipped/sino_06.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_06.quest.json")),
                 ["shipped/sino_05.json"] = "{}", // M5 must be on to be done
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
@@ -40,7 +41,7 @@ public sealed class CaptainsTrialQuestTests
     }
 #pragma warning restore CA1849, VSTHRD103
 
-    private sealed record Scene(HeadlessClient A, PlayerEntity PlayerA, HeadlessClient B, PlayerEntity PlayerB, MonsterEntity Captain, CaptainsTrialQuest Quest);
+    private sealed record Scene(HeadlessClient A, PlayerEntity PlayerA, HeadlessClient B, PlayerEntity PlayerB, MonsterEntity Captain, Pallasite.Game.Quest.Quest Quest);
 
     private static async Task<Scene> EnterAsync(TestServer server, CancellationToken ct)
     {
@@ -48,15 +49,15 @@ public sealed class CaptainsTrialQuestTests
         var (b, _) = await server.EnterGameAsync("beta", "Beta", ct);
         var pa = (PlayerEntity)server.Player("Alfa");
         var pb = (PlayerEntity)server.Player("Beta");
-        var captain = server.SpawnGuard(TestServer.WildDog, pa.PositionX + 100, pa.PositionY, CaptainsTrialQuest.Captain);
+        var captain = server.SpawnGuard(TestServer.WildDog, pa.PositionX + 100, pa.PositionY, CaptainsTrial.Captain);
         await a.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
         {
-            pa.SetPoint(EPoint.LEVEL, CaptainsTrialQuest.MinimumLevel);
-            pb.SetPoint(EPoint.LEVEL, CaptainsTrialQuest.MinimumLevel);
+            pa.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel);
+            pb.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel);
             pa.Quests.Values.OfType<FallenStoneQuest>().Single().State.SetName("done");
         });
-        return new Scene(a, pa, b, pb, captain, pa.Quests.Values.OfType<CaptainsTrialQuest>().Single());
+        return new Scene(a, pa, b, pb, captain, pa.QuestOf(CaptainsTrial.Id));
     }
 
     private static async Task<QuestPage> TalkAsync(Scene s, string expected, CancellationToken ct)
@@ -108,7 +109,7 @@ public sealed class CaptainsTrialQuestTests
         s.Quest.State.Name.Should().Be("run");
 
         await server.OnTheTickAsync(() => s.Quest.State.SetFlag("wolves", 17));
-        await KillAsync(server, s, CaptainsTrialQuest.GreyWolf, ct);
+        await KillAsync(server, s, CaptainsTrial.GreyWolf, ct);
         await KillAsync(server, s, SecondKind, ct);
         await KillAsync(server, s, SecondKind, ct);
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("wolves") == 20), "twenty wolves", ct);
@@ -121,7 +122,7 @@ public sealed class CaptainsTrialQuestTests
         (await TalkAsync(s, "Não caíste", ct)).Should().NotBeNull();
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().Be("done");
-        s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrialQuest.Cape).Sum(i => (int)i.Count).Should().Be(5);
+        s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Sum(i => (int)i.Count).Should().Be(5);
     }
 
     [Fact]
@@ -153,14 +154,58 @@ public sealed class CaptainsTrialQuestTests
         var s = await EnterAsync(server, ct);
         await using var a = s.A;
         await using var b = s.B;
-        await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrialQuest.MinimumLevel - 1));
+        await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel - 1));
 
         (await TalkAsync(s, "verde", ct)).Text.Should().Contain("nível 12");
         await s.A.ContinueQuestAsync(ct);
         s.Quest.State.Name.Should().BeEmpty("nothing started");
 
-        await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrialQuest.MinimumLevel));
+        await server.OnTheTickAsync(() => s.PlayerA.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel));
         await TalkAsync(s, "duelo", ct);
         s.Quest.State.Name.Should().Be("run");
+    }
+
+    /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from: the step he was in, the count and the duel kept</summary>
+    [Theory]
+    [InlineData(0, 0, "run")]
+    [InlineData(1, 19, "run")]
+    [InlineData(0, 20, "run")]
+    [InlineData(1, 20, "done")]
+    public async Task ASavedRun_PlaysOnFromItsFlagsAsync(int duel, int wolves, string after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var a = s.A;
+        await using var b = s.B;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName("run");
+            s.Quest.State.SetFlag("duel", duel);
+            s.Quest.State.SetFlag("wolves", wolves);
+        });
+
+        await TalkAsync(s, after == "done" ? "Não caíste" : duel == 0 ? "Ainda não acabaste" : "Faltam", ct);
+        await s.A.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be(after);
+        (s.Quest.State.GetFlag("duel"), s.Quest.State.GetFlag("wolves")).Should().Be((duel, wolves), "what he had stays");
+    }
+
+    [Fact]
+    public async Task ADoneQuest_IsSilent_AndPaysNothingAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var a = s.A;
+        await using var b = s.B;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("done"));
+
+        await s.A.SendAsync(new ClickNpc { Vid = s.Captain.Vid }, ct);
+        var silent = async () => await s.A.ReadQuestAsync(TimeSpan.FromSeconds(1), ct);
+        await silent.Should().ThrowAsync<TimeoutException>();
+        s.PlayerA.Inventory.Items.Where(i => i.ItemId == CaptainsTrial.Cape).Should().BeEmpty();
     }
 }

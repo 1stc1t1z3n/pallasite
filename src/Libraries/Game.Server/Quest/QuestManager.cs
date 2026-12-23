@@ -8,14 +8,17 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.World;
 using Pallasite.Game.Extensions;
+using Pallasite.Game.Quest.Files;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest;
 
-internal sealed class QuestManager : IQuestManager, ILoadable
+internal sealed partial class QuestManager : IQuestManager, ILoadable
 {
     /// <param name="Id">The stable id the state is saved under; null: the state is not saved</param>
-    private sealed record Registered(Type Type, string? Id, string[] Aliases);
+    /// <param name="Definition">A quest from a file runs this (<see cref="FileQuest"/>) instead of a class</param>
+    /// <param name="Fallback">The shipped definition of the same id, which runs if the realm's turns out faulty</param>
+    private sealed record Registered(Type? Type, string? Id, string[] Aliases, QuestDefinition? Definition = null, QuestDefinition? Fallback = null);
 
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<QuestManager> _logger;
@@ -28,13 +31,13 @@ internal sealed class QuestManager : IQuestManager, ILoadable
         _logger = logger;
     }
 
-    public Task LoadAsync(CancellationToken token = default)
+    public async Task LoadAsync(CancellationToken token = default)
     {
         // Scan for all available quests
         var assembly = Assembly.GetAssembly(typeof(QuestManager));
         if (assembly is null)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         foreach (var questType in assembly.GetTypes()
@@ -50,7 +53,7 @@ internal sealed class QuestManager : IQuestManager, ILoadable
             }
         }
 
-        return Task.CompletedTask;
+        await LoadDefinitionsAsync(token);
     }
 
     public void InitializePlayer(IPlayerEntity player) => InitializePlayer(player, null);
@@ -80,7 +83,9 @@ internal sealed class QuestManager : IQuestManager, ILoadable
             Quest quest;
             try
             {
-                quest = (Quest)ActivatorUtilities.CreateInstance(_serviceProvider, registered.Type, state, player);
+                quest = registered.Definition is { } definition
+                    ? new FileQuest(state, player, definition)
+                    : (Quest)ActivatorUtilities.CreateInstance(_serviceProvider, registered.Type!, state, player);
             }
             catch (Exception e)
             {
@@ -163,10 +168,11 @@ internal sealed class QuestManager : IQuestManager, ILoadable
             var monsters = _serviceProvider.GetService<IMonsterManager>();
             foreach (var (key, registered) in _quests.ToArray())
             {
-                var attribute = registered.Type.GetCustomAttribute<QuestAttribute>();
+                var attribute = registered.Type?.GetCustomAttribute<QuestAttribute>();
                 var why = registered.Id is { } id && off.Contains(id, StringComparer.Ordinal) ? "the realm lists it in Game:Quests:Off"
                     : attribute is { Texts: true } && registered.Id is { } file && texts is not null && !texts.HasFile(file) ? $"quests/{file}.json is missing"
                     : null;
+                if (why is null && registered.Definition is not null) why = CheckDefinition(key, registered);
                 if (why is null && monsters is not null)
                 {
                     foreach (var npc in attribute?.Npcs ?? [])

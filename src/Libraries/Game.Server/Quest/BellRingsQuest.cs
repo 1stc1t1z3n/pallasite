@@ -30,7 +30,7 @@ public sealed class BellRingsQuest(QuestState state, IPlayerEntity player) : Que
 
     protected override IReadOnlyList<QuestStep>? Steps => State.Name == "hunt" ? [new(QuestStepKind.Monster, "wolves.step", Math.Min(Wolves, State.GetFlag("wolves")), Wolves)] : null;
 
-    private bool CanStart => Player.Quests.Values.OfType<CaptainsTrialQuest>().Any(q => q.State.Name == "done");
+    private bool CanStart => QuestDone("sino_06");
 
     public override void Init()
     {

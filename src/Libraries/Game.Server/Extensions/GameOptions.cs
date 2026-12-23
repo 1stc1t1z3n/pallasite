@@ -1232,6 +1232,9 @@ public class QuestOptions
     public string[] Off { get; set; } = [];
 #pragma warning restore CA1819
 
+    /// <summary>What a quest from a file may give (<c>Game:Quests:Limits</c>): a file over a limit is off, with a line that names the field and the limit</summary>
+    public QuestLimits Limits { get; set; } = new();
+
     /// <summary>The time of day the daily quests open again (<c>Game:Quests:DailyResetTime</c>), as hours and minutes in <see cref="DailyResetZone"/></summary>
     public string DailyResetTime { get; set; } = "06:00";
 
@@ -1265,4 +1268,17 @@ public class QuestOptions
 
     /// <summary>The kind a quest names: the id itself, or the first kind when it is the second of a pair</summary>
     public uint KindOf(uint monster) => SameMonster.TryGetValue(monster, out var first) ? first : monster;
+}
+
+/// <summary>The most a quest from a file may give; a missing option is the safe default, to give more the realm raises it on purpose</summary>
+public class QuestLimits
+{
+    /// <summary>Yang of one reward</summary>
+    public uint MaxYang { get; set; } = 100_000;
+
+    /// <summary>Count of one item in one reward</summary>
+    public int MaxItemCount { get; set; } = 20;
+
+    /// <summary>Items in one reward</summary>
+    public int MaxItemsPerReward { get; set; } = 6;
 }
