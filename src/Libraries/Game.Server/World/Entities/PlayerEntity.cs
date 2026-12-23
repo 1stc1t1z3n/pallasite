@@ -4516,7 +4516,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (existing.ExpiryEventId >= 0) _events.CancelEvent(existing.ExpiryEventId);
             _activeAffects.Remove(existing);
             _affectBonus[(byte)existing.ApplyOn] -= existing.Value;
-            if (!isPassive) Connection.Send(new AffectRemove { Type = type, ApplyOn = (byte)applyOn });
+            if (!isPassive) Connection.Send(new AffectRemove { Type = type, ApplyOn = ItemEffects.PointOf(applyOn) });
         }
 
         var affect = new ActiveAffect
@@ -4558,7 +4558,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         Connection.Send(new AffectAdd
         {
             Type = type,
-            PointApplyOn = (byte)applyOn,
+            PointApplyOn = ItemEffects.PointOf(applyOn),
             ApplyValue = value,
             Flag = flag,
             Duration = duration <= 0 ? -1 : duration,
@@ -4876,7 +4876,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         if (affect.ExpiryEventId >= 0) _events.CancelEvent(affect.ExpiryEventId);
-        Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = (byte)affect.ApplyOn });
+        Connection.Send(new AffectRemove { Type = affect.Type, ApplyOn = ItemEffects.PointOf(affect.ApplyOn) });
 
         var pointsSent = AffectChanged(affect.ApplyOn);
         if (!affect.IsPassive) SaveAffects(); // ended, used up or removed: not back at the next login

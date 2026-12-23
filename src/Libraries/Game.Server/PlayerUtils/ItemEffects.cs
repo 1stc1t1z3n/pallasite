@@ -1,3 +1,4 @@
+using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 
 namespace Pallasite.Game.PlayerUtils;
@@ -23,4 +24,32 @@ internal static class ItemEffects
         apply is EApplyType.ATTACK_SPEED or EApplyType.CRITICAL_PCT or EApplyType.PENETRATE_PCT or EApplyType.MALL_ATTACK_BONUS
             or EApplyType.MALL_DEF_BONUS or EApplyType.MALL_EXP_BONUS or EApplyType.MALL_ITEM_BONUS or EApplyType.MALL_GOLD_BONUS
             or EApplyType.MAX_HP_PCT or EApplyType.MAX_SP_PCT;
+
+    /// <summary>
+    /// The number the client's affect row asks for: the number of the POINT the apply changes, not the apply's own (the shop's bonus of attack is apply 64
+    /// and point 114). The client finds the icon and the text of a lasting potion (affect 510) by it; for the older affects (below 500) it ignores the row and takes
+    /// the icon from the affect bits. An apply with no point of its own that is known here gives 0: nothing to find, and no wrong text. What the database keeps is the apply
+    /// </summary>
+    public static byte PointOf(EApplyType apply) => apply switch
+    {
+        EApplyType.MAX_HP => (byte)EPoint.MAX_HP,
+        EApplyType.MAX_SP => (byte)EPoint.MAX_SP,
+        EApplyType.CON => (byte)EPoint.HT,
+        EApplyType.INT => (byte)EPoint.IQ,
+        EApplyType.STR => (byte)EPoint.ST,
+        EApplyType.DEX => (byte)EPoint.DX,
+        EApplyType.ATTACK_SPEED => (byte)EPoint.ATTACK_SPEED,
+        EApplyType.MOV_SPEED => (byte)EPoint.MOVE_SPEED,
+        EApplyType.CRITICAL_PCT => (byte)EPoint.CRITICAL_PERCENTAGE,
+        EApplyType.PENETRATE_PCT => (byte)EPoint.PENETRATE_PERCENTAGE,
+        EApplyType.RESIST_MAGIC => (byte)EPoint.RESIST_MAGIC,
+        EApplyType.MALL_ATTACK_BONUS => (byte)EPoint.MALL_ATT_BONUS,
+        EApplyType.MALL_DEF_BONUS => (byte)EPoint.MALL_DEF_BONUS,
+        EApplyType.MALL_EXP_BONUS => (byte)EPoint.MALL_EXP_BONUS,
+        EApplyType.MALL_ITEM_BONUS => (byte)EPoint.MALL_ITEM_BONUS,
+        EApplyType.MALL_GOLD_BONUS => (byte)EPoint.MALL_GOLD_BONUS,
+        EApplyType.MAX_HP_PCT => 119, // the points of the share of max life and SP, after the shop's five (114 to 118); the point enum does not list them
+        EApplyType.MAX_SP_PCT => 120,
+        _ => 0,
+    };
 }

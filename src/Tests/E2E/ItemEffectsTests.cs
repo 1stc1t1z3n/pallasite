@@ -37,10 +37,10 @@ public sealed class ItemEffectsTests
             await server.OnTheTickAsync(() => before = player.GetPoint(EPoint.ST));
             var food = await GiveAsync(server, bot, player, TestServer.StrengthFood, ct);
             await bot.SendAsync(new ItemUse { Window = food.Window, Position = food.Position }, ct);
-            await bot.WaitForAsync<AffectAdd>(a => a.PointApplyOn == (byte)EApplyType.STR && a.ApplyValue == 10, HeadlessClient.DefaultTimeout, ct);
+            await bot.WaitForAsync<AffectAdd>(a => a.PointApplyOn == (byte)EPoint.ST && a.ApplyValue == 10, HeadlessClient.DefaultTimeout, ct);
             var potion = await GiveAsync(server, bot, player, TestServer.ExperiencePotion, ct);
             await bot.SendAsync(new ItemUse { Window = potion.Window, Position = potion.Position }, ct);
-            await bot.WaitForAsync<AffectAdd>(a => a.Type == 510 && a.PointApplyOn == (byte)EApplyType.MALL_EXP_BONUS, HeadlessClient.DefaultTimeout, ct);
+            await bot.WaitForAsync<AffectAdd>(a => a.Type == 510 && a.PointApplyOn == (byte)EPoint.MALL_EXP_BONUS, HeadlessClient.DefaultTimeout, ct);
 
             await server.OnTheTickAsync(() =>
             {
@@ -61,7 +61,7 @@ public sealed class ItemEffectsTests
 
         var (again, _) = await server.EnterGameAsync("comida", "Comida", ct);
         await using var _a = again;
-        var food2 = await again.WaitForAsync<AffectAdd>(a => a.PointApplyOn == (byte)EApplyType.STR, HeadlessClient.DefaultTimeout, ct);
+        var food2 = await again.WaitForAsync<AffectAdd>(a => a.PointApplyOn == (byte)EPoint.ST, HeadlessClient.DefaultTimeout, ct);
         food2.Duration.Should().BeInRange(1, 600, "the time left");
         var back = (PlayerEntity)server.Player("Comida");
         await server.OnTheTickAsync(() =>
