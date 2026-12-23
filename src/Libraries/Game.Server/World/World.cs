@@ -697,6 +697,7 @@ public partial class World : IWorld
             // the features last: the party, the friends and the wars of the core do not wait for them
             _events.PlayerEntered.Raise(new(player));
             (player as PlayerEntity)?.RaiseQuestEvent(new(QuestEventKind.Login));
+            (player as PlayerEntity)?.SendQuestLetters();
         }
     }
 

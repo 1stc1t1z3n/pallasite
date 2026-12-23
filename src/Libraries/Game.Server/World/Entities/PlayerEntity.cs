@@ -3629,6 +3629,15 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>Queues the state of a quest (no I/O): inside <see cref="BeginWriteUnit"/> it goes with the unit</summary>
+    /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
+    internal void SendQuestLetters(string? questId = null)
+    {
+        foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
+        {
+            if (questId is null || quest.State.QuestId == questId) quest.SendLetter();
+        }
+    }
+
     internal void SaveQuestState(QuestStateData state)
     {
         if (!_deadLettered) _writeBehind?.SaveQuestState(Player.Id, state, _session);

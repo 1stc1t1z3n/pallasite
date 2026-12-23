@@ -16,5 +16,7 @@
   "trial.rewarded.3": { "pt": "Vai ao Ferreiro: o badalo novo", "en": "Go to the Smith: the new clapper" },
   "trial.rewarded.4": { "pt": "já deve estar a arrefecer.", "en": "must be cooling by now." },
   "trial.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
-  "trial.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." }
+  "trial.busy": { "pt": "Estou ocupado. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
+  "title": { "pt": "A Prova do Capitão", "en": "The Captain's Trial" },
+  "counter": { "pt": "Lobos Cinza", "en": "Grey Wolves" }
 }

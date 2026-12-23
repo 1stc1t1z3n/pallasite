@@ -38,6 +38,8 @@ public sealed class CrackedClapperQuest(QuestState state, IPlayerEntity player) 
 
     private bool Gathering() => State.Name == "gather" && State.GetFlag("claws") < Needed;
 
+    protected override int? Left => State.Name == "gather" ? Math.Max(0, Needed - State.GetFlag("claws")) : null;
+
     public override void Init()
     {
         RegisterNpcClickEvent("Smith", Smith, (_, _) => TalkAsync(), _ => !string.IsNullOrEmpty(State.Name) || CanStart);

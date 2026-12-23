@@ -23,6 +23,8 @@ public sealed class CaptainsTrialQuest(QuestState state, IPlayerEntity player) :
     private const uint ExperienceReward = 30_000, GoldReward = 12_000;
     private const byte Capes = 5;
 
+    protected override int? Left => State.Name == "run" ? Math.Max(0, Wolves - State.GetFlag("wolves")) : null;
+
     private bool CanStart => Player.Quests.Values.OfType<FallenStoneQuest>().Any(q => q.State.Name == "done");
 
     public override void Init()
