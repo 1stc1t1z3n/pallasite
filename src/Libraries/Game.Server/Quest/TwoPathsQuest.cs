@@ -4,6 +4,9 @@ using Pallasite.API.Extensions;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest;
 
@@ -13,7 +16,7 @@ namespace Pallasite.Game.Quest;
 /// </summary>
 /// <remarks>
 /// States: none, <c>skill</c> (the path is chosen: put a point), <c>hunt</c> (the skill was raised; flag <c>wolves</c> counts), <c>done</c>.
-/// The step out of none is taken before the group is set, so two answers of one dialog choose once. Only wolves that nobody called count.
+/// The group is set after the last answer looked again at the player, and the step is taken only when it holds (a refusal leaves him where he was; in "skill" with no group he can choose again). Only wolves that nobody called count.
 /// The first step of the design, the letter at level 5, is not built (QM-06).
 /// </remarks>
 [Quest(Id, Texts = true, Npcs = [OldWoman])]
@@ -38,7 +41,7 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
 
     public override void Init()
     {
-        RegisterNpcClickEvent("OldWoman", OldWoman, (_, _) => TalkAsync(), _ => !string.IsNullOrEmpty(State.Name) || CanStart);
+        RegisterNpcClickEvent("OldWoman", OldWoman, (_, vid) => TalkAsync(vid), _ => !string.IsNullOrEmpty(State.Name) || CanStart);
         RegisterEvent(QuestEventKind.SkillUp, _ => RaisedAsync());
         RegisterEvent(QuestEventKind.Kill, _ => CountAsync(), e => e is { Id: Wolf, Called: false });
     }
@@ -55,12 +58,15 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
         return Task.CompletedTask;
     }
 
-    private async Task TalkAsync()
+    private async Task TalkAsync(uint vid)
     {
         switch (State.Name)
         {
             case "":
-                await ChooseAsync();
+                await ChooseAsync(vid);
+                return;
+            case "skill" when (byte)Player.Player.SkillGroup == 0: // the step was taken but no group is set: he chooses again
+                await ChooseAsync(vid);
                 return;
             case "skill":
                 Skill();
@@ -81,7 +87,16 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
         for (var i = 1; i <= 4; i++) Line($"idosa.skill.{i}");
     }
 
-    private async Task ChooseAsync()
+    /// <summary>
+    /// What the answers of the dialog took time to change, looked at again after the last one (as the founding of a guild does): alive, no trade,
+    /// shop or warp, near the Old Woman, the level, and no group yet
+    /// </summary>
+    private bool Holds(uint vid) =>
+        Player is PlayerEntity p && p.WhyNot(Activity.Found) is null or { Reason: Reason.Dialog } && p.WarpTo is null &&
+        p.Map?.GetEntity(vid) is { } npc && npc.Map == p.Map && Player.DistanceTo(npc) <= SashWindow.MAX_DISTANCE &&
+        p.Player.Level >= MinimumLevel && (byte)p.Player.SkillGroup == 0;
+
+    private async Task ChooseAsync(uint vid)
     {
         if ((byte)Player.Player.SkillGroup != 0) // chose already, with /skillgroup
         {
@@ -110,13 +125,20 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
             return;
         }
 
-        // the step first, then the group: another answer of this dialog finds the state moved and chooses nothing
-        if (State.TryTransition("", "skill") && (byte)Player.Player.SkillGroup == 0)
+        // after the last answer: the group first, the step only when it holds. A refusal leaves the step where it was
+        if (Holds(vid))
         {
             Player.Skills.SetSkillGroup(group == 0 ? ESkillGroup.BRANCH_A : ESkillGroup.BRANCH_B);
-            Skill();
+            if ((byte)Player.Player.SkillGroup != 0)
+            {
+                if (string.IsNullOrEmpty(State.Name)) State.TryTransition("", "skill");
+                Skill();
+                Done();
+                return;
+            }
         }
 
+        Line("idosa.busy");
         Done();
     }
 

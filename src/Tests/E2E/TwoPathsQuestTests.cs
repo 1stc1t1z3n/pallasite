@@ -153,4 +153,54 @@ public sealed class TwoPathsQuestTests
         s.Quest.State.Name.Should().Be("skill");
         s.Player.Player.SkillGroup.Should().Be(ESkillGroup.BRANCH_A, "the quest does not change a path that was chosen");
     }
+
+    /// <summary>Talks to the Old Woman and answers the first choice with <paramref name="path"/>; returns the confirmation page</summary>
+    private static async Task<QuestPage> ToTheConfirmationAsync(Scene s, byte path, CancellationToken ct)
+    {
+        await TalkAsync(s, "Capitão", ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        await s.Bot.ReadQuestAsync(Timeout, ct);
+        await s.Bot.AnswerQuestAsync(path, ct);
+        return await s.Bot.ReadQuestAsync(Timeout, ct);
+    }
+
+    [Fact]
+    public async Task ARefusalAfterTheLastAnswer_ChangesNothing_AndHeChoosesAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+
+        await ToTheConfirmationAsync(s, 0, ct);
+        await server.OnTheTickAsync(() => s.Player.PositionX += 10_000); // he walked away while the dialog waited
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Estou ocupada");
+        s.Quest.State.Name.Should().BeEmpty("the step stays");
+        s.Player.Player.SkillGroup.Should().Be(ESkillGroup.UNKNOWN);
+
+        await server.OnTheTickAsync(() => s.Player.PositionX -= 10_000);
+        await ToTheConfirmationAsync(s, 0, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        (await s.Bot.WaitForAsync<ChangeSkillGroup>(null, Timeout, ct)).SkillGroup.Should().Be(ESkillGroup.BRANCH_A);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "skill"), "the step", ct);
+    }
+
+    [Fact]
+    public async Task APlayerInSkillWithNoGroup_ChoosesAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("skill")); // the step was taken, the group was not
+
+        await ToTheConfirmationAsync(s, 1, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+
+        (await s.Bot.WaitForAsync<ChangeSkillGroup>(null, Timeout, ct)).SkillGroup.Should().Be(ESkillGroup.BRANCH_B);
+        s.Quest.State.Name.Should().Be("skill");
+    }
 }
