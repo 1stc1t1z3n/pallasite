@@ -5,7 +5,9 @@ using Pallasite.Game;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Skills;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
+using Pallasite.API.Game.Types.Monsters;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Packets;
 using Pallasite.Game.World.Entities;
@@ -23,12 +25,19 @@ public class MobAttackSpeedTests
     private const int Seconds = 12;
 
     private static (TickWorld World, MonsterEntity Mob, FakeConnection Seen) Fight(Animation? attack, short speed = 100,
-        bool option = true)
+        bool option = true, int floorMs = 0, EBattleType battle = EBattleType.MELEE, int range = 150)
     {
         var world = new TickWorld(mobs: 1, players: 1, spreadMobs: true, dice: new Random(1), mobAttack: attack,
             mobAttackSpeed: speed,
-            settings: new Dictionary<string, string?> { ["Game:Battle:MobAttackSpeed"] = option ? "true" : "false" });
+            // the motion's own pace is under test here: the classic's floor is off unless a test asks for it
+            settings: new Dictionary<string, string?>
+            {
+                ["Game:Battle:MobAttackSpeed"] = option ? "true" : "false",
+                ["Game:Battle:MinAttackIntervalMs"] = floorMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
         var mob = world.Monsters[0];
+        mob.Proto.BattleType = battle;
+        mob.Proto.AttackRange = (ushort)range;
         var player = world.Players[0];
         player.Health = int.MaxValue;
         player.Move(mob.PositionX + 100, mob.PositionY); // inside its reach (150): it hits without walking
@@ -102,6 +111,88 @@ public class MobAttackSpeedTests
         Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds / 2 + 1);
     }
 
+    /// <summary>The classic's wait: the longer of 2 s scaled by the attack speed and the attack motion (which the speed does not scale)</summary>
+    [Theory]
+    [InlineData(0.5f, 100, 2000)] // a short motion waits the floor
+    [InlineData(3.0f, 100, 3000)] // a long one, its length
+    [InlineData(0.5f, 200, 1000)] // the attack speed shortens the floor
+    [InlineData(1.5f, 200, 1500)] // ... and not the motion: 1.5 s over the 1 s floor
+    [InlineData(4.0f, 200, 4000)]
+    [InlineData(0.5f, 150, 1333)]
+    [InlineData(0.5f, 60, 2800)] // under 100: 2000 x (200 - 60) / 100, not 3333
+    [InlineData(0.5f, 50, 3000)]
+    [InlineData(0.5f, 1000, 800)] // the speed is limited to 250: 2000 x 100 / 250
+    [InlineData(9.0f, 100, 5000)] // a bad file is kept at 5 s
+    public void TheFloor_IsTheClassics(float motion, short speed, int intervalMs)
+    {
+        var (world, mob, seen) = Fight(new Animation(motion, 0, 0, 0), speed, floorMs: 2000);
+        using var _w = world;
+
+        mob.AttackInterval.TotalMilliseconds.Should().BeApproximately(intervalMs, 1);
+        Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds * 1000 / intervalMs + 1);
+    }
+
+    [Theory]
+    [InlineData(EBattleType.RANGE, 600)] // an archer
+    [InlineData(EBattleType.MAGIC, 600)]
+    [InlineData(EBattleType.MELEE, 150)]
+    [InlineData(EBattleType.POWER, 150)] // the stronger ranks of melee, a boss among them
+    public void EveryBattleType_WaitsTheFloor(EBattleType battle, int range)
+    {
+        var (world, mob, seen) = Fight(new Animation(0.5f, 0, 0, 0), 100, floorMs: 2000, battle: battle, range: range);
+        using var _w = world;
+        // every kind of monster alike: the first at once, then one each 2 s
+        Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds / 2 + 1);
+    }
+
+    [Fact]
+    public void AStrongRank_WaitsTheFloorToo()
+    {
+        var (world, mob, seen) = Fight(new Animation(0.5f, 0, 0, 0), 100, floorMs: 2000);
+        using var _w = world;
+        mob.Proto.Rank = (byte)EMonsterLevel.BOSS;
+        mob.IsBoss.Should().BeTrue();
+
+        Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds / 2 + 1);
+    }
+
+    /// <summary>The wait runs by the clock from the last blow, also while the monster walks: on arriving it hits at once if the time is up</summary>
+    [Fact]
+    public void TheWaitRunsWhileItWalks_SoItHitsAtOnceOnArriving()
+    {
+        var (world, mob, seen) = Fight(new Animation(0.5f, 0, 0, 0), 100, floorMs: 2000);
+        using var _w = world;
+        var player = world.Players[0];
+        Hits(world, mob, seen, 10).Should().Be(1, "the first at once");
+
+        player.Move(mob.PositionX + 1500, mob.PositionY); // far: it walks
+        var walked = 0;
+        for (; walked < 20_000 && mob.DistanceTo(player) > 150; walked += 10) world.Tick(10);
+        walked.Should().BeGreaterThan(2100, "the walk is longer than the wait, or the test says nothing");
+
+        Hits(world, mob, seen, 100).Should().BeGreaterThan(0, "no new wait of 2 s after arriving");
+    }
+
+    [Fact]
+    public void WithTheFloorAtZero_OnlyTheMotionCounts()
+    {
+        var (world, mob, seen) = Fight(new Animation(0.5f, 0, 0, 0), 100, floorMs: 0);
+        using var _w = world;
+
+        mob.AttackInterval.TotalMilliseconds.Should().BeApproximately(500, 1);
+        Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds * 2 + 1);
+    }
+
+    [Fact]
+    public void ASlow_LeavesTheFloorAsItIs()
+    {
+        var (world, mob, seen) = Fight(new Animation(0.5f, 0, 0, 0), 100, floorMs: 2000);
+        using var _w = world;
+        mob.StartSlow(TimeSpan.FromSeconds(30), 30);
+
+        Hits(world, mob, seen, Seconds * 1000).Should().Be(Seconds / 2 + 1, "a slow takes movement speed only");
+    }
+
     [Fact]
     public void WithTheOptionOff_EveryMonsterHitsEvery2s()
     {
@@ -145,7 +236,7 @@ public class MobAttackSpeedTests
         using var files = new PhysicalFileProvider(root.FullName);
         using var world = new TickWorld(mobs: 1, players: 1, spreadMobs: true, dice: new Random(1), mobAttack: new Animation(1, 0, 0, 0),
             mobAttackSpeed: 200, data: files,
-            settings: new Dictionary<string, string?> { ["Game:Battle:MobAttackSpeed"] = "true" });
+            settings: new Dictionary<string, string?> { ["Game:Battle:MobAttackSpeed"] = "true", ["Game:Battle:MinAttackIntervalMs"] = "0" });
         await ((SkillManager)world.Get<ISkillManager>()).LoadAsync(TestContext.Current.CancellationToken);
         var mob = world.Monsters[0];
         mob.Skills = new MonsterSkillCaster(mob, world.Get<ISkillManager>().GetMonsterSkill(900)!, 27,

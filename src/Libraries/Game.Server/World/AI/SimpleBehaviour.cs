@@ -319,6 +319,8 @@ public class SimpleBehaviour : IBehaviour
             // the step is in those two branches only, and a monster that stands in reach goes the way it always did
             if (Target is not null)
             {
+                // the wait between two blows runs by the clock from the last one, also while the monster walks (the first blow on arriving is at once)
+                _attackCooldown -= ctx.Delta;
                 if (_entity.State == EEntityState.MOVING)
                 {
                     Chase(ctx);
@@ -346,7 +348,6 @@ public class SimpleBehaviour : IBehaviour
                     }
                     else
                     {
-                        _attackCooldown -= ctx.Delta;
                         if (_attackCooldown <= TimeSpan.Zero)
                         {
                             Attack(Target, ctx);

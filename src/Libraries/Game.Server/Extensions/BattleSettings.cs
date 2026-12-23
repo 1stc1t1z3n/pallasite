@@ -17,6 +17,7 @@ public sealed class BattleSettings : IDisposable
     private readonly IDisposable[] _registrations;
     private volatile int _mobDamageRate;
     private volatile bool _mobAttackSpeed;
+    private volatile int _minAttackIntervalMs;
 
     public BattleSettings(IOptions<GameOptions> options, IOptionsFactory<GameOptions> factory,
         IEnumerable<IOptionsChangeTokenSource<GameOptions>> sources, ILogger<BattleSettings> logger)
@@ -26,6 +27,7 @@ public sealed class BattleSettings : IDisposable
         _logger = logger;
         _mobDamageRate = options.Value.Battle.MobDamageRate;
         _mobAttackSpeed = options.Value.Battle.MobAttackSpeed;
+        _minAttackIntervalMs = options.Value.Battle.MinAttackIntervalMs;
         // the configuration's own change tokens, not the monitor's OnChange: the monitor never calls its listeners
         // with a value that failed validation, so a refused reload would go unseen
         _registrations = [.. sources.Select(x => ChangeToken.OnChange(x.GetChangeToken, Reload))];
@@ -37,6 +39,9 @@ public sealed class BattleSettings : IDisposable
     /// <summary>Monsters hit at their attack motion's pace (<see cref="BattleOptions.MobAttackSpeed"/>)</summary>
     public bool MobAttackSpeed => _mobAttackSpeed;
 
+    /// <summary>The least time between two blows of a monster at attack speed 100 (<see cref="BattleOptions.MinAttackIntervalMs"/>)</summary>
+    public int MinAttackIntervalMs => _minAttackIntervalMs;
+
     private void Reload()
     {
         try
@@ -44,6 +49,7 @@ public sealed class BattleSettings : IDisposable
             var battle = _factory.Create(Options.DefaultName).Battle;
             _mobDamageRate = battle.MobDamageRate;
             _mobAttackSpeed = battle.MobAttackSpeed;
+            _minAttackIntervalMs = battle.MinAttackIntervalMs;
         }
         catch (OptionsValidationException e)
         {

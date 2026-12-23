@@ -60,7 +60,31 @@ public sealed class MonsterEntity : Entity
     /// The time between two of its hits: its attack motion played at its attack speed, as the client plays it
     /// (<see cref="BattleOptions.MobAttackSpeed"/>)
     /// </summary>
-    internal TimeSpan AttackInterval => _battle is { MobAttackSpeed: false } ? DefaultAttackInterval : _attackInterval;
+    internal TimeSpan AttackInterval
+    {
+        get
+        {
+            if (_battle is { MobAttackSpeed: false }) return DefaultAttackInterval;
+            var floorMs = _battle?.MinAttackIntervalMs ?? 0;
+            if (floorMs <= 0 || _attackSpeed == 0) return _attackInterval; // the motion's pace alone, as before the classic's floor
+            return ClassicInterval(floorMs, _attackSpeed, _motionSeconds);
+        }
+    }
+
+    private readonly int _attackSpeed;
+    private readonly double _motionSeconds;
+
+    /// <summary>
+    /// The classic's wait between two blows: the longer of the floor scaled by the attack speed (at 100 or more <c>floor x 100 / speed</c>, under 100
+    /// <c>floor x (200 - speed) / 100</c>: 2 s at 100, 1.33 s at 150, 2.8 s at 60) and the length of the attack motion, which the speed does not scale.
+    /// Kept between <see cref="MinAttackInterval"/> and <see cref="MaxAttackInterval"/>
+    /// </summary>
+    internal static TimeSpan ClassicInterval(int floorMs, int attackSpeed, double motionSeconds)
+    {
+        var floor = attackSpeed >= 100 ? floorMs * 100d / attackSpeed : floorMs * (200d - attackSpeed) / 100;
+        var seconds = Math.Max(floor / 1000, motionSeconds);
+        return TimeSpan.FromSeconds(Math.Clamp(seconds, MinAttackInterval.TotalSeconds, MaxAttackInterval.TotalSeconds));
+    }
     public EMonsterLevel Rank => (EMonsterLevel)Proto.Rank;
 
     public override IEntity? Target
@@ -165,8 +189,10 @@ public sealed class MonsterEntity : Entity
         Rotation = rotation;
 
         MovementSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT);
-        _attackInterval = AttackIntervalOf(animationManager.GetAnimation(id, AnimationType.ATTACK,
-            AnimationSubType.GENERAL), Proto.AttackSpeed, out _);
+        _attackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT);
+        var motion = animationManager.GetAnimation(id, AnimationType.ATTACK, AnimationSubType.GENERAL);
+        _motionSeconds = motion?.MotionDuration ?? 0;
+        _attackInterval = AttackIntervalOf(motion, Proto.AttackSpeed, out _);
 
         Health = Proto.Hp;
         EntityClass = id;
