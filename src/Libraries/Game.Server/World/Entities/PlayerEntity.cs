@@ -70,6 +70,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal Shops.ShopPace LetterClickPace { get; } = new();
     internal Shops.ShopPace LetterInfoPace { get; } = new();
 
+    /// <summary>The key that feeds the horse: asked at most so often, so nobody floods the tick with item writes</summary>
+    internal Shops.ShopPace FeedPace { get; } = new();
     internal TimeProvider Time => _time;
 
     /// <summary>Until when the next leave, expel or rank command of the guild window is refused as too soon (<see cref="GuildMembership"/>)</summary>
@@ -1012,6 +1014,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private TimeSpan _rideSpeedUntil = TimeSpan.MinValue;
     private TimeSpan _throwAt = TimeSpan.MaxValue;
 
+    /// <summary>When the called horse starves, on the player's clock: one event, not a count on the tick</summary>
+    private TimeSpan _horseDiesAt = TimeSpan.MaxValue;
+
     private readonly Quest.QuestTimers? _questTimers;
     private readonly Quest.DailyReset? _dailyReset;
 
@@ -1091,6 +1096,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             PositionX = PositionX + HorseEntity.StopDistance, PositionY = PositionY, Rotation = Rotation,
         };
         CalledHorse = horse;
+        HorseRules.Mount(Player, UtcNow.UtcDateTime, _horse); // outside, the hours of its life run, ridden or following
+        _horseDiesAt = HitClock + TimeSpan.FromMilliseconds(HorseRules.LifeMs(Player, UtcNow.UtcDateTime, _horse));
+        SavePlayerSnapshot(); // queued: the clock is on the row from now, as it is when he mounts
         _callAgainAt = HitClock + TimeSpan.FromSeconds(_horse.CallPauseSeconds);
         horse.Asked = Map;
         Map.SpawnEntity(horse);
@@ -1103,6 +1111,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         if (CalledHorse is not { } horse) return;
         CalledHorse = null;
+        _horseDiesAt = TimeSpan.MaxValue;
+        if (MountVnum == 0) HorseRules.Dismount(Player, UtcNow.UtcDateTime, _horse, riding: false); // home: the bars as they are, no time counts there
         (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
@@ -2827,6 +2837,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             // a warp (the horse is still on the map he left), a copy or a match takes it away; else it follows
             if (called.Map != Map || Map is Pallasite.Game.World.Map { IsCopy: true } || InMatch) DismissHorse();
+            else if (HitClock >= _horseDiesAt)
+            {
+                var starved = HorseRules.Health(Player, UtcNow.UtcDateTime, _horse) == 0;
+                DismissHorse();
+                if (starved) this.SendText(Texts.Horse.Died);
+            }
             else called.Follow(HitClock, ctx.Timestamp);
         }
 
@@ -3702,7 +3718,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     // (the exit of a copy, first) and the life of a restart
     private void SyncRow()
     {
-        if (MountVnum != 0) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse);
+        if (MountVnum != 0 || CalledHorse is not null) HorseRules.Checkpoint(Player, UtcNow.UtcDateTime, _horse, riding: MountVnum != 0); // outside, ridden or beside him: a crash gives no life back
         (Player.PositionX, Player.PositionY) = CopyPlace?.Exit ?? WarpTo ??
             (Dead ? Restart.Town ?? TownPoint() : null) ?? (PositionX, PositionY);
         (Player.Health, Player.Mana) = (CopyPlace?.Restore is not null ? RestoredLife(CopyPlace) : ((long, long)?)null) ?? (Dead

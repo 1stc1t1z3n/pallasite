@@ -95,4 +95,31 @@ public sealed class HorseTicketTests(HorseTicketServer fixture) : IClassFixture<
         player.Player.Gold.Should().Be(5_000u);
         player.MountVnum.Should().Be(0u);
     }
+
+    /// <summary>Horse piece 7: a dead horse is not called, the Stable Boy revives it for the herb of its kind, once</summary>
+    [Fact]
+    public async Task ADeadHorse_IsRevivedByTheStableBoyForTheHerb_OnceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player, npc) = await ArriveAsync("Reviver", 20, 0, ct);
+        await using var _b = bot;
+        await Server.OnTheTickAsync(() =>
+        {
+            player.GiveHorse(5);
+            player.Player.HorseHealth = 0; // starved
+            player.RollInclusive = (_, _) => 1;
+        });
+        var herb = await Server.GiveItemAsync(player, TestServer.HorseHerb);
+        await Server.OnTheTickAsync(() => player.CallHorse(out _).Should().Be(Texts.Horse.Dead, "a dead horse is not called"));
+
+        await bot.SendAsync(new ClickNpc { Vid = npc }, ct);
+        await bot.WaitForAsync<QuestScript>(s => s.Source.Contains("[QUESTION", StringComparison.Ordinal), HeadlessClient.DefaultTimeout, ct);
+        var told = bot.WaitForAsync<ChatOutcoming>(m => m.Message == Texts.Horse.Revived.Format(Language.Pt), HeadlessClient.DefaultTimeout, ct);
+        await bot.SendAsync(new QuestAnswer { Answer = 1 }, ct);
+        await told;
+
+        player.Player.HorseHealth.Should().Be(HorseRules.MaxHealth(5));
+        player.Inventory.Items.Should().NotContain(i => i.ItemId == TestServer.HorseHerb, "the herb is used up");
+        _ = herb;
+    }
 }
