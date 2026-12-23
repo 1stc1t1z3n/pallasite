@@ -64,6 +64,10 @@ public partial class ItemDropPersistenceTests
 
         public void Clear() { lock (_seen) _seen.Clear(); }
 
+        /// <summary>How many claims of a listing (the UPDATE that holds it) the database still refuses as busy, and how many it refused</summary>
+        public int RefuseHolds;
+        public int Refused;
+
         private void Note(DbCommand command, CommandEventData data)
         {
             if (data.Context is { } context && command.CommandText.Contains("MarketListings", StringComparison.Ordinal))
@@ -81,6 +85,13 @@ public partial class ItemDropPersistenceTests
             InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
             Note(command, eventData);
+            if (command.CommandText.Contains("MarketListings", StringComparison.Ordinal) && command.CommandText.Contains("HeldBy", StringComparison.Ordinal) &&
+                command.CommandText.StartsWith("UPDATE", StringComparison.Ordinal) && Interlocked.Decrement(ref RefuseHolds) >= 0)
+            {
+                Interlocked.Increment(ref Refused);
+                throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
+            }
+
             return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
