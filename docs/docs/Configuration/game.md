@@ -181,6 +181,14 @@ Section: `Game:Portals`. How portals work: `docs/design/portals.md`. A portal wh
 |`GotoSeconds`|`int`|`1`|`false`|`1`|seconds between two portals inside one map. 0 to 600|
 |`MinLevel:<map>`|`byte`|none|`false`|`30`|the lowest level that may travel to that map, by a portal or an NPC, for example `Game:Portals:MinLevel:metin2_map_n_snowm_01`. A name that no map has gives a warning at the start|
 
+### Maps
+
+A realm opens its maps one by one: the client may not have them all yet, or an event opens one.
+
+|Name|Type|Default|Required|Example|Description|
+|---|---|---|---|---|---|
+|`Closed:<index>`|`string`|none|`false`|`Game:Maps:Closed:0=metin2_map_n_snowm_01`|a map that nobody but the staff (a player with a permission group) enters. A portal or a dungeon guide answers "This map is not open yet." and leaves the player where he is, a teleporter does not offer it, and nothing is taken. A character saved on one logs in where a new character of his kingdom starts. A name that no map has stops the start. Read at start: opening a map is a restart|
+
 ### Channels
 
 Section: `Game:Channels` (a list). A realm with one channel writes nothing: the process is channel 1 and everything works as before. With

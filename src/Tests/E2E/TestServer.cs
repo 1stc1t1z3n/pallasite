@@ -176,6 +176,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
     internal string[] MoreMaps { get; init; } = [];
+
+    /// <summary>Files of the data folder besides the seed, by their path in it (the town of a map, for one)</summary>
+    internal Dictionary<string, string> MoreFiles { get; init; } = [];
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
     internal IReadOnlyDictionary<string, string> Dungeons { get; init; } = new Dictionary<string, string>();
 
@@ -223,6 +226,12 @@ public sealed class TestServer : IAsyncLifetime
             Directory.CreateDirectory(Path.Combine(_dataDir, "dungeons"));
             foreach (var (name, content) in Dungeons) await File.WriteAllTextAsync(Path.Combine(_dataDir, "dungeons", name), content);
         }
+        foreach (var (path, content) in MoreFiles)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_dataDir, path))!);
+            await File.WriteAllTextAsync(Path.Combine(_dataDir, path), content);
+        }
+
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "skilltable.txt"), SkillTable);
         foreach (var proto in new[] { "item_proto", "mob_proto" })
         {
