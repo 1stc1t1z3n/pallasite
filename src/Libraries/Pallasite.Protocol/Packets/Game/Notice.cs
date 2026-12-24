@@ -18,7 +18,7 @@ namespace Pallasite.API.Packets;
 [Packet(0xEF, EDirection.OUTGOING)]
 public class Notice : IPacketSerializable
 {
-    /// <summary>The kinds; 5 and up are free</summary>
+    /// <summary>The kinds; 8 and up are free</summary>
     public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4, KindPartyPlaces = 5, KindArenaInfo = 6, KindArenaRanking = 7;
 
     private const int Fixed = 4; // header, size, kind

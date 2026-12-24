@@ -3373,16 +3373,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
     private ServerTimestamp? _lastPartyBonusCheck;
 
-    /// <summary>
-    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
-    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
-    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
-    /// at the edge of the distance costs one packet a second at most
-    /// </summary>
     private static readonly TimeSpan PartyPlacesEvery = TimeSpan.FromSeconds(2);
     private ServerTimestamp? _partyPlacesAt;
     private PartyPlacesTold _partyPlacesTold;
-    private readonly PlaceView[] _partyPlacesBuffer = new PlaceView[Notice.PartyPlacesMax];
+    private PlaceView[]? _partyPlacesBuffer;
     private PlaceView[]? _partyPlacesParty;
 
     /// <summary>
@@ -3404,19 +3398,26 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             var mates = MatesOf(party.Members);
             var view = _partyPlacesParty ??= new PlaceView[PartyData.MaxMembers];
+            var buffer = _partyPlacesBuffer ??= new PlaceView[Notice.PartyPlacesMax];
             var n = Math.Min(mates.Length, view.Length);
             for (var i = 0; i < n; i++) view[i] = mates[i] is { } m ? ViewOfPlace(m) : new PlaceView(0, null, 0, 0, true, false);
-            count = PartyPlaces.Far(ViewOfPlace(this), view.AsSpan(0, n), VIEW_DISTANCE, _partyPlacesBuffer, out hash);
+            count = PartyPlaces.Far(ViewOfPlace(this), view.AsSpan(0, n), VIEW_DISTANCE, buffer, out hash);
         }
 
         if (!_partyPlacesTold.Changed(count, hash)) return;
         var payload = Notice.PartyPlacesBuffer(count);
-        for (var i = 0; i < count; i++) Notice.SetPartyPlace(payload, i, _partyPlacesBuffer[i].Id, _partyPlacesBuffer[i].X, _partyPlacesBuffer[i].Y);
+        for (var i = 0; i < count; i++) Notice.SetPartyPlace(payload, i, _partyPlacesBuffer![i].Id, _partyPlacesBuffer[i].X, _partyPlacesBuffer[i].Y);
         this.SendNotice(Notice.PartyPlaces(payload));
     }
 
     private static PlaceView ViewOfPlace(PlayerEntity p) => new(p.Player.Id, p.Map, p.PositionX, p.PositionY, p.LeftTheGame, p.InMatch || p.InDuel || p.InWarFight);
 
+    /// <summary>
+    /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
+    /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
+    /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
+    /// at the edge of the distance costs one packet a second at most
+    /// </summary>
     internal void CheckPartyBonus(TickContext ctx)
     {
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
