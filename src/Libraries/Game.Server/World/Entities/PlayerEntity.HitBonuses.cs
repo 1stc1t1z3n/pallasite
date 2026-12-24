@@ -66,6 +66,18 @@ public partial class PlayerEntity
         if (chance <= 0 || Random.Next(1, 101) > chance) return;
         var back = (int)((long)damage * _reflectPercent / 100);
         if (back > 0) attacker.Damage(this, EDamageType.SPECIAL, back);
+    /// The dark protection: the bonus in percent of the damage of a hit is taken from the spirit one for one, as far as it lasts; the rest hits the life. Our own
+    /// rule (the percent is the skill's value). Returns what the spirit took
+    /// </summary>
+    internal int ShieldedByMana(int damage)
+    {
+        var share = Math.Clamp(GetBonus(EApplyType.MANASHIELD), 0, 100);
+        if (share == 0 || Mana == 0) return 0;
+        var taken = (int)Math.Min(Mana, (long)damage * share / 100);
+        if (taken <= 0) return 0;
+        Mana -= taken;
+        this.SendPointChange(EPoint.SP, -taken);
+        return taken;
     }
 
     private void Restore(EPoint point, long amount)

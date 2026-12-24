@@ -165,6 +165,24 @@ public sealed class HitBonusTests : IDisposable
         var life = _target.Health;
         _hitter.Damage(_target, EDamageType.NORMAL, 100);
         _target.Health.Should().Be(life);
+    public void DarkProtection_TakesItsShareOfAHitFromTheSpirit_AndTheRestHitsTheLife()
+    {
+        Give(_target, EApplyType.MANASHIELD, 40);
+        var (life, spirit) = (_target.Health, _target.Mana);
+        _target.Damage(_hitter, EDamageType.NORMAL, 200);
+        (spirit - _target.Mana).Should().Be(80);
+        (life - _target.Health).Should().Be(120);
+    }
+
+    [Fact]
+    public void DarkProtection_StopsWhenTheSpiritIsGone_AndNeverGoesAbove100()
+    {
+        Give(_target, EApplyType.MANASHIELD, 250);
+        _target.Mana = 30;
+        var life = _target.Health;
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+        _target.Mana.Should().Be(0);
+        (life - _target.Health).Should().Be(70);
     }
 
     [Fact]

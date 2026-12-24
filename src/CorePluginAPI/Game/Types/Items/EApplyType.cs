@@ -101,5 +101,8 @@ public enum EApplyType : byte
     ATTACK_BONUS_ICE = 96,
     ATTACK_BONUS_WIND = 97,
     ATTACK_BONUS_EARTH = 98,
-    ATTACK_BONUS_DARK = 99
+    ATTACK_BONUS_DARK = 99,
+
+    /// <summary>The share of each hit, in percent, that the spirit takes instead of the life (the dark protection skill). Ours: the client has no point for it, so it is never sent</summary>
+    MANASHIELD = 100
 }
