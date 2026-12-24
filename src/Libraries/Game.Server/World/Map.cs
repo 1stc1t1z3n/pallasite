@@ -122,6 +122,9 @@ public class Map : IMap, IMovementTerrain
     private readonly RepeatedErrors<string> _entityErrors = new(); // tick thread only
     private readonly IServerBase _server;
     private readonly IServiceProvider _serviceProvider;
+
+    /// <summary>What the map was made with: lives as long as the server, not as a scope</summary>
+    internal IServiceProvider Services => _serviceProvider;
     private readonly Random _random;
     private IMapAttributeSet? _attributes;
 
