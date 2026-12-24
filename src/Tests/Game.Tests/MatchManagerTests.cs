@@ -386,10 +386,11 @@ public class MatchManagerTests
         waiting.Run(2);
         round.Run(2); // warmed up: the first calls compile and fill the sets
 
+        // the probe may run it up to 10 times: 2 + 10 x 5 stays inside the waiting limit (60 s), 2 + 10 x 8 inside the round's (90 s)
         var bytes = AllocationProbe.Bytes(() =>
         {
-            waiting.Run(20);
-            round.Run(60);
+            waiting.Run(5);
+            round.Run(8);
         });
 
         waiting.Match.State.Should().Be(MatchState.Waiting);
