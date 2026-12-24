@@ -1,4 +1,4 @@
-using AwesomeAssertions;
+﻿using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Combat;
@@ -312,5 +312,117 @@ public sealed class HiddenPlayerTests(TestServer server) : IClassFixture<TestSer
         await HiddenFromAsync(s, ct);
 
         await server.OnTheTickAsync(() => s.PlayerA.AffectsToSave().Should().NotContain(a => a.Type == (uint)ESkill.STEALTH));
+    }
+
+    [Fact]
+    public async Task HisCalledHorse_FollowsTheSameQuestion_WhenHeHidesComesOutAndChangesPartyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("horse", ct);
+        await server.OnTheTickAsync(() =>
+        {
+            s.PlayerA.GiveHorse(5);
+            s.PlayerA.Mana = 500;
+            s.PlayerA.RollInclusive = (_, _) => 1;
+            s.PlayerA.CallHorse(out _);
+        });
+        var horse = await s.B.WaitForAsync<SpawnCharacter>(c => c.CharacterType == Pallasite.API.Game.Types.Entities.EEntityType.HORSE, Timeout, ct);
+
+        await HideAsync(s.PlayerA);
+        await s.B.WaitForAsync<RemoveCharacter>(r => r.Vid == horse.Vid, Timeout, ct);
+        var mark = s.B.PacketLog.Count;
+        await s.A.MoveToAsync(s.PlayerA.PositionX + 900, s.PlayerA.PositionY, ct);
+        await Task.Delay(1500, ct);
+        await s.B.SyncAsync(ct);
+        Naming(s.B, mark, horse.Vid).Should().BeEmpty("his horse is as hidden as he is");
+
+        await s.A.SendAsync(new PartyInviteRequest { Vid = s.PlayerB.Vid }, ct);
+        await s.B.WaitForAsync<PartyInvite>(p => p.LeaderVid == s.PlayerA.Vid, Timeout, ct);
+        await s.B.SendAsync(new PartyInviteAnswer { LeaderVid = s.PlayerA.Vid, Accept = 1 }, ct);
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == horse.Vid, Timeout, ct);
+        await server.OnTheTickAsync(() => s.PlayerB.SetParty(null));
+        await s.B.WaitForAsync<RemoveCharacter>(r => r.Vid == horse.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == horse.Vid, Timeout, ct);
+    }
+
+    [Fact]
+    public async Task EveryAffectThatCarriesTheFlag_EndsWithHisHitAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("two", ct);
+        await HiddenFromAsync(s, ct);
+        await server.OnTheTickAsync(() => s.PlayerA.AddAffect(9999, EApplyType.NONE, 0, (uint)EAffectFlags.EUNHYUNG, 60, 0, evenIfZero: true));
+
+        await server.OnTheTickAsync(() => s.PlayerA.EndStealth());
+
+        s.PlayerA.Hidden.Should().BeFalse("not the stealth skill's affect alone");
+    }
+
+    [Fact]
+    public async Task AHiddenPlayer_CannotDropAnItemOrYang_ButMayPickUpAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("drop", ct);
+        var item = await server.GiveItemAsync(s.PlayerA, TestServer.UselessItem);
+        await server.OnTheTickAsync(() => s.PlayerA.Player.Gold = 100);
+        await HiddenFromAsync(s, ct);
+        var refusal = Texts.Refusal.Hidden.Format(Language.Pt);
+
+        await s.A.SendAsync(new ItemDrop { Window = item.Window, Position = (ushort)item.Position, Count = 1 }, ct);
+        await s.A.WaitForAsync<ChatOutcoming>(c => c.Message == refusal, Timeout, ct);
+        await s.A.SendAsync(new ItemDrop { Gold = 5 }, ct);
+        await s.A.SyncAsync(ct);
+
+        s.A.PacketLog.Select(e => e.Packet).OfType<ChatOutcoming>().Count(c => c.Message == refusal).Should().Be(2, "an item and yang");
+        s.PlayerA.Player.Gold.Should().Be(100);
+
+        // picking up stays allowed: what falls or disappears is sent as always, with nothing of him
+        var mark = s.B.PacketLog.Count;
+        await server.OnTheTickAsync(() =>
+        {
+            var items = s.PlayerA.ItemManager;
+            s.PlayerA.Map!.AddGroundItem(items.CreateItem(items.GetItem(TestServer.UselessItem)!), s.PlayerA.PositionX, s.PlayerA.PositionY);
+        });
+        var ground = await s.B.WaitForAsync<GroundItemAdd>(g => g.ItemId == TestServer.UselessItem, Timeout, ct);
+        await s.A.SendAsync(new ItemPickup { Vid = ground.Vid }, ct);
+        await s.B.WaitForAsync<GroundItemRemove>(g => g.Vid == ground.Vid, Timeout, ct);
+        Naming(s.B, mark, s.PlayerA.Vid).Should().BeEmpty("the item goes, nothing of him is told");
+    }
+
+    [Fact]
+    public async Task ABlockedHit_DoesNotShowHim_AndDyingWhileHiddenShowsHimDeadAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("block", ct);
+        await DuelAsync(s, ct);
+        await HiddenFromAsync(s, ct);
+        await server.OnTheTickAsync(() => s.PlayerA.AddAffect(9998, EApplyType.BLOCK, 100, 0, 60, 0));
+
+        await server.OnTheTickAsync(() => s.PlayerA.Damage(s.PlayerB, EDamageType.NORMAL, 5));
+        s.PlayerA.Hidden.Should().BeTrue("a blocked hit does not land");
+        await server.OnTheTickAsync(() => s.PlayerA.RemoveAffect(9998, EApplyType.BLOCK));
+
+        var mark = s.B.PacketLog.Count;
+        await server.OnTheTickAsync(s.PlayerA.Die);
+        await s.B.WaitForAsync<CharacterDead>(d => d.Vid == s.PlayerA.Vid, Timeout, ct);
+        s.PlayerA.Hidden.Should().BeFalse();
+        var after = s.B.PacketLog.Skip(mark).Select(e => e.Packet).ToList();
+        after.FindIndex(p => p is SpawnCharacter c && c.Vid == s.PlayerA.Vid).Should().BeInRange(0, after.FindIndex(p => p is CharacterDead),
+            "he is shown, then he lies");
+    }
+
+    [Fact]
+    public async Task TheListsOfAGuild_KeepSayingOnlineWhileHeHidesAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var s = await SceneAsync("guild", ct);
+        await server.OnTheTickAsync(() => (s.PlayerA.Player.GuildId, s.PlayerB.Player.GuildId) = (7, 7));
+        var mark = await HiddenFromAsync(s, ct);
+        await server.OnTheTickAsync(() => s.PlayerA.RemoveGoodAffects());
+        await s.B.WaitForAsync<SpawnCharacter>(c => c.Vid == s.PlayerA.Vid, Timeout, ct);
+
+        s.B.PacketLog.Skip(mark - 1).Select(e => e.Packet).OfType<Pallasite.API.Packets.Guild.GuildMemberOfflinePacket>().Should().BeEmpty("he is not offline: he is hidden");
     }
 }

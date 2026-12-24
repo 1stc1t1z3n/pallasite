@@ -1284,7 +1284,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity other && other != this && _pvp.InDuel(this, other)) return true;
+            if (entity is PlayerEntity other && other != this && !other.IsHiddenFrom(this) && _pvp.InDuel(this, other)) return true;
         }
 
         return false;
@@ -2649,16 +2649,16 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>
     /// His own act against somebody (a plain hit, a shot, an offensive skill, whether it lands or not) takes the stealth off, and the ones
-    /// around are told at once that the flag is gone. A buff on himself does not, and neither does a hit he takes (no source says it does).
+    /// around are told at once that the flag is gone. A buff on himself does not; a hit that lands on him does (Entity.Damage).
     /// A loop, not a lookup with a lambda: the hit path allocates nothing.
     /// </summary>
     internal void EndStealth()
     {
-        for (var i = 0; i < _activeAffects.Count; i++)
+        for (var i = _activeAffects.Count - 1; i >= 0; i--)
         {
-            if (_activeAffects[i].Type != (uint)ESkill.STEALTH) continue;
-            RemoveAffect(_activeAffects[i]);
-            return;
+            var affect = _activeAffects[i];
+            if (affect.Type != (uint)ESkill.STEALTH && (affect.IsPassive || (affect.Flag & HidingFlag) == 0)) continue;
+            RemoveAffect(affect); // every one that hides, not the skill's alone
         }
     }
 
@@ -4125,7 +4125,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public async Task DropItemAsync(ItemInstance item, byte count)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (RefuseInMatch()) return;
+        if (RefuseInMatch() || RefuseHidden()) return;
         using var move = MoveScope.Begin(MoveReason.Dropped);
         if (count > item.Count)
         {
@@ -4406,7 +4406,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public async Task DropGoldAsync(uint amount)
     {
-        if (RefuseInMatch()) return;
+        if (RefuseInMatch() || RefuseHidden()) return;
         if (YangBusy)
         {
             this.SendText(Texts.Market.Busy);
@@ -4902,10 +4902,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    public override void ShowEntity(IConnection connection)
+    public override void ShowEntity(IConnection connection) => ShowEntity(connection, withGuild: true);
+
+    private void ShowEntity(IConnection connection, bool withGuild)
     {
         if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // nothing of him, not even his guild
-        SendGuildInfo();
+        if (withGuild) SendGuildInfo();
         this.SendCharacter(connection);
         this.SendCharacterAdditional(connection);
         OwnShop?.SendSign(connection); // whoever comes into view sees the sign

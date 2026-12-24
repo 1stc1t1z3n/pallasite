@@ -206,7 +206,7 @@ public partial class PlayerEntity
         if (Player.GuildId is null) return false;
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity { Dead: false } other && _pvp.AtWar(this, other)) return true;
+            if (entity is PlayerEntity { Dead: false } other && !other.IsHiddenFrom(this) && _pvp.AtWar(this, other)) return true;
         }
 
         return false;

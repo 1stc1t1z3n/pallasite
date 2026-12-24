@@ -33,8 +33,20 @@ public partial class PlayerEntity
         viewer is IPlayerEntity { Party: { } theirs } && Party is { } mine && theirs.Id == mine.Id;
 
     /// <summary>The entity with this vid as <paramref name="viewer"/> may know it: a hidden player he may not see is not there for him</summary>
-    internal static IEntity? Known(IEntity? found, IEntity viewer) =>
-        found is PlayerEntity { Hidden: true } hidden && !hidden.IsSeenBy(viewer) ? null : found;
+    internal static IEntity? Known(IEntity? found, IEntity viewer) => found switch
+    {
+        PlayerEntity { Hidden: true } hidden when !hidden.IsSeenBy(viewer) => null,
+        HorseEntity { Owner: { Hidden: true } owner } when !owner.IsSeenBy(viewer) => null, // his called horse follows him
+        _ => found,
+    };
+
+    /// <summary>A hidden player cannot drop an item or yang: refused with a text (picking up stays allowed)</summary>
+    private bool RefuseHidden()
+    {
+        if (!Hidden) return false;
+        this.SendText(Texts.Refusal.Hidden);
+        return true;
+    }
 
     /// <summary>The entity with this vid on his map, as he may know it (the same answer as for a vid that does not exist)</summary>
     internal IEntity? Look(uint vid) => Known(Map?.GetEntity(vid), this);
@@ -58,6 +70,15 @@ public partial class PlayerEntity
             if (entity is PlayerEntity viewer && !IsSeenBy(viewer)) viewer.Connection.Send(remove);
         }
 
+        if (CalledHorse is { } horse)
+        {
+            var gone = new RemoveCharacter { Vid = horse.Vid };
+            foreach (var entity in NearbyEntities)
+            {
+                if (entity is PlayerEntity viewer && !IsSeenBy(viewer)) viewer.Connection.Send(gone);
+            }
+        }
+
         for (var i = TargetedBy.Count - 1; i >= 0; i--)
         {
             var viewer = TargetedBy[i];
@@ -75,9 +96,18 @@ public partial class PlayerEntity
     private void CameOut()
     {
         PositionChanged = true;
+        var guildSent = false;
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity viewer && !InMyParty(viewer)) ShowEntity(viewer.Connection);
+            if (entity is not PlayerEntity viewer || InMyParty(viewer)) continue;
+            if (!guildSent)
+            {
+                guildSent = true;
+                SendGuildInfo(); // to his own connection, once and not once a viewer
+            }
+
+            ShowEntity(viewer.Connection, withGuild: false);
+            CalledHorse?.ShowEntity(viewer.Connection);
         }
     }
 
@@ -96,12 +126,22 @@ public partial class PlayerEntity
             {
                 if (now) ShowEntity(other.Connection);
                 else other.Connection.Send(new RemoveCharacter { Vid = Vid });
+                if (CalledHorse is { } mount)
+                {
+                    if (now) mount.ShowEntity(other.Connection);
+                    else other.Connection.Send(new RemoveCharacter { Vid = mount.Vid });
+                }
             }
 
             if (other.Hidden) // the other is hidden: his party was what showed him to this one
             {
                 if (now) other.ShowEntity(Connection);
                 else Connection.Send(new RemoveCharacter { Vid = other.Vid });
+                if (other.CalledHorse is { } theirs)
+                {
+                    if (now) theirs.ShowEntity(Connection);
+                    else Connection.Send(new RemoveCharacter { Vid = theirs.Vid });
+                }
             }
         }
     }

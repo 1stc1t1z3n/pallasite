@@ -797,10 +797,6 @@ public abstract partial class Entity : IEntity
             return -1;
         }
 
-        // a hit that lands on a hidden player shows him before the damage goes out: an area, or a monster that strikes around itself. Poison
-        // and burning go on without it
-        if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
-
         if (attacker is PlayerEntity striker)
         {
             striker.NoteFight();
@@ -845,6 +841,10 @@ public abstract partial class Entity : IEntity
                 return 0;
             }
         }
+
+        // a hit that lands (not one blocked or dodged) on a hidden player shows him before the damage goes out: an area, or a monster that strikes
+        // around itself. Poison and burning go on without it
+        if (this is PlayerEntity { Hidden: true } found && damageType is not (EDamageType.POISON or EDamageType.FIRE)) found.EndStealth();
 
         // todo handle berserk, fear, blessing skill
 
