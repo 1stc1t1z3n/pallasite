@@ -35,7 +35,7 @@ public class BonusRegenTests
     [Fact]
     public void TheRegeneration_StepIsBiggerByTheItemBonus_ForTheLifeAndForTheSp()
     {
-        using var world = new TickWorld(mobs: 0, players: 2);
+        using var world = new TickWorld(mobs: 0, players: 2, firstPlayerId: 1000);
         var (boosted, plain) = (world.Players[0], world.Players[1]);
         foreach (var p in world.Players)
         {
@@ -55,13 +55,14 @@ public class BonusRegenTests
         plainHp.Should().BeGreaterThan(15);
         Step(0, EPoint.HP).Should().Be(plainHp * 130 / 100, "30 % more life each step");
         Step(0, EPoint.SP).Should().Be(plainSp * 120 / 100, "20 % more SP each step");
+        world.LoggedErrors.Should().Be(0, string.Join(" | ", world.FirstErrors));
     }
 
     [Fact]
     public void TheExperienceOfAKill_IsDoubled_ByTheChanceOfTheItems()
     {
-        using var lucky = new TickWorld(mobs: 0, players: 1, dice: FixedRandom.Lowest);
-        using var unlucky = new TickWorld(mobs: 0, players: 1, dice: FixedRandom.Highest);
+        using var lucky = new TickWorld(mobs: 0, players: 1, dice: FixedRandom.Lowest, firstPlayerId: 1000);
+        using var unlucky = new TickWorld(mobs: 0, players: 1, dice: FixedRandom.Highest, firstPlayerId: 1000);
         lucky.Players[0].ScaleExperience(100).Should().Be(100, "no bonus, no change");
 
         foreach (var world in new[] { lucky, unlucky }) world.Players[0].AddAffect(300, EApplyType.EXP_DOUBLE_BONUS, 20, 0, 0, 0);
@@ -73,7 +74,7 @@ public class BonusRegenTests
     [Fact]
     public void AFallImmunePlayer_IsNotThrown_AndOneWithoutIsAsync()
     {
-        using var world = new TickWorld(mobs: 0, players: 2, dice: FixedRandom.Lowest, ground: _ => EMapAttributes.NONE);
+        using var world = new TickWorld(mobs: 0, players: 2, dice: FixedRandom.Lowest, ground: _ => EMapAttributes.NONE, firstPlayerId: 1000);
         var (immune, plain) = (world.Players[0], world.Players[1]);
         immune.AddAffect(300, EApplyType.IMMUNE_FALL, 1, 0, 0, 0);
         var (ix, px) = (immune.PositionX, plain.PositionX);
