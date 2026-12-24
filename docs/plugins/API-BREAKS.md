@@ -56,6 +56,13 @@ check off). Nothing else changes.
 
 - `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
 
+## The shared NPC events belong to the host: `GameEventManager` is no longer static
+
+`Pallasite.Game.GameEventManager` was a static class holding the click and give events every player shares (the shops). It is now a sealed class, one instance for each host,
+registered as a singleton in the services. A plugin that called `GameEventManager.RegisterNpcClickEvent(...)` or `RegisterNpcGiveEvent(...)` takes the instance from its services
+(`GetRequiredService<GameEventManager>()`) and calls the same methods on it. `OnNpcClickAsync` and `OnNpcGiveAsync` are instance methods too. The events of a quest, which live on the
+player's quest instances, are not changed. A plugin compiled against the old static class has to be recompiled.
+
 ## A quest names the button of its NPC event in the player's language
 
 `Quest.RegisterNpcClickEvent` (the base class of the quests of the game server) takes one more optional parameter, `Pallasite.API.Text? label`. When an NPC has
