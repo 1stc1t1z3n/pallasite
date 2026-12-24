@@ -107,6 +107,29 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         gave.Amount.Should().Be((int)taken, "all of the damage comes back as life at 100 %");
     }
 
+    /// <summary>The dark protection: a hit on a bot that has it takes the share from the spirit, and the client is told of the spirit that went</summary>
+    [Fact]
+    public async Task ADarkProtectedPlayerHit_LosesSpiritAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("sombra", "Sombra", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Sombra");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        int life = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Stop();
+            player.AddAffect(9101, Pallasite.API.Game.Types.Items.EApplyType.MANASHIELD, 50, 0, 600, 0);
+            life = (int)player.Health;
+            player.Damage(dog, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 40);
+        });
+
+        var gone = await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.SP && p.Amount < 0, HeadlessClient.DefaultTimeout, ct);
+        gone.Amount.Should().Be(-20);
+        (life - (int)player.Health).Should().Be(20);
+    }
+
     /// <summary>
     /// S2-04: a hit on a dog 2000 units away (the reach is 300) does nothing, and the same bot hits a dog next to it
     /// </summary>

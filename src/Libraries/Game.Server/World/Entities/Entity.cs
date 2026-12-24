@@ -904,6 +904,7 @@ public abstract partial class Entity : IEntity
 
         var victimPlayer = this as PlayerEntity;
         var attackerPlayer = attacker as PlayerEntity;
+        if (damage > 0 && victimPlayer is not null) damage -= victimPlayer.ShieldedByMana(damage); // the spirit takes its share (dark protection)
         SendDamageInfo(attackerPlayer, damage, damageFlags);
         if (attackerPlayer is not null)
         {

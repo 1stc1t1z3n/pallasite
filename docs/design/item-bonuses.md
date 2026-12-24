@@ -224,6 +224,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `IMMUNE_FALL` | n/a | n/a | n/a | n/a | yes | `Entity.Push`: every push (crush skills, boss pushes, the synced knockback) is refused, 9 times in 10 as the stun and slow immunities; players only, a monster's flag is not read there. The attacker is told the true place of the victim |
 | `HP_REGEN`, `SP_REGEN` | n/a | n/a | n/a | n/a | yes | `PlayerEntity` regeneration: each natural step (every 3 s) is bigger by the bonus in percent, counted at `Game:Battle:RegenBonusScalePercent` (100). The way it is counted is our choice, the public sources give only the values |
 | `EXP_DOUBLE_BONUS` | kills | kills | kills | yes | n/a | `PlayerEntity.ScaleExperience`: a chance in percent, per kill, of `Game:Battle:ExpDoubleFactor` (2) times the experience; the cut of the level comes after it. No cap of ours |
+| `MANASHIELD` (dark protection, skill 79) | yes | yes | yes | n/a | yes | `PlayerEntity.ShieldedByMana`, called first in `Entity.Damage`: the bonus in % of each hit is taken from the SP one for one, as far as it lasts, and the rest hits the life. Our own rule and our own apply number (100): the client has no point for it, so the affect row sends point 0 |
 | `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |
 
 ### Does nothing today
