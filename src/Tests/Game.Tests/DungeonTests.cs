@@ -160,6 +160,53 @@ public sealed class DungeonTests : IDisposable
         }
     }
 
+    /// <summary>The guard is put by a spawn point of a group (as leader or member), or of a collection of groups: the start does not stop; a group without it does</summary>
+    [Theory]
+    [InlineData("group-leader", 9000, false)]
+    [InlineData("group-member", 9000, false)]
+    [InlineData("collection", 9000, false)]
+    [InlineData("group-other", 9999, true)]
+    [InlineData("collection-other", 9999, true)]
+    public void AGuardInAGroupOrACollection_IsOnItsMap_AndAGroupWithoutHimIsNot(string how, uint guard, bool refused)
+    {
+        var world = (Pallasite.Game.World.World)_tick.World;
+        var worldType = typeof(Pallasite.Game.World.World);
+        var groups = (Dictionary<uint, Pallasite.API.Game.World.SpawnGroup>)worldType.GetField("_groups", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(world)!;
+        var collections = (Dictionary<uint, Pallasite.API.Game.World.SpawnGroupCollection>)worldType.GetField("_groupCollections", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(world)!;
+        var map = (Pallasite.Game.World.Map)world.GetMapByName("test_map")!;
+        var spawns = (List<Pallasite.Game.World.SpawnPoint>)typeof(Pallasite.Game.World.Map)
+            .GetField("_spawnPoints", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(map)!;
+        ArgumentNullException.ThrowIfNull(how);
+        var asLeader = how == "group-leader";
+        groups[777] = new Pallasite.API.Game.World.SpawnGroup
+        {
+            Id = 777, Leader = asLeader ? guard : 1, Members = [new Pallasite.API.Game.World.SpawnMember { Id = asLeader ? 2u : guard }],
+        };
+        var type = Pallasite.API.Game.Types.Monsters.ESpawnPointType.GROUP;
+        if (how.StartsWith("collection", StringComparison.Ordinal))
+        {
+            collections[888] = new Pallasite.API.Game.World.SpawnGroupCollection { Id = 888, Groups = [new Pallasite.API.Game.World.SpawnGroupCollectionMember { Id = 777, Probability = 1f }] };
+            type = Pallasite.API.Game.Types.Monsters.ESpawnPointType.GROUP_COLLECTION;
+        }
+
+        spawns.Add(new Pallasite.Game.World.SpawnPoint { Type = type, Monster = type == Pallasite.API.Game.Types.Monsters.ESpawnPointType.GROUP ? 777u : 888u });
+        try
+        {
+            Manager.Set([DungeonFile.Parse("cave.json", Good)]);
+
+            var act = () => Validated(Manager, _tick.World);
+
+            if (refused) act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("guard 9000").And.Contain("does not stand");
+            else act.Should().NotThrow();
+        }
+        finally
+        {
+            spawns.Clear();
+            groups.Remove(777);
+            collections.Remove(888);
+        }
+    }
+
     [Theory]
     [InlineData(300, 300, false)] // the whole square around the point is a wall
     [InlineData(330, 300, true)]  // free ground a little way off: the draw finds it
