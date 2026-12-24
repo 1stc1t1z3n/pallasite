@@ -224,7 +224,7 @@ public class QuestEventTests
         });
         quests.InitializePlayer(player);
 
-        var dialog = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99);
+        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99);
         var finished = await Task.WhenAny(dialog, Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
 
         finished.Should().BeSameAs(dialog, "an answer that is not lost lets the dialog go on");
@@ -240,7 +240,7 @@ public class QuestEventTests
         player.Connection.When(c => c.Send(Arg.Any<QuestScript>())).Do(_ => throw new InvalidOperationException("the connection is closed"));
         quests.InitializePlayer(player);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => GameEventManager.OnNpcClickAsync(ClickNpc, player, 99));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _events.OnNpcClickAsync(ClickNpc, player, 99));
         player.CurrentQuest.Should().BeNull("nothing waits for an answer that cannot come");
     }
 
