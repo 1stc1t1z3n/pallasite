@@ -871,7 +871,14 @@ public abstract partial class Entity : IEntity
             }
         }
 
-        // todo calculate hp steal, sp steal, hp recovery, sp recovery and mana burn
+        if (normal)
+        {
+            // the bonuses of the plain hit and the shot, as the skills' (below): the attacker's after the critical and the piercing, the victim's cap at 99
+            var plain = attacker.GetPoint(EPoint.NORMAL_HIT_DAMAGE_BONUS);
+            if (plain != 0) damage = (int)(damage * (100 + (long)plain) / 100);
+            var defend = GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS);
+            if (defend != 0) damage = (int)(damage * (100 - Math.Min(99, (long)defend)) / 100);
+        }
 
         if (skill)
         {
@@ -903,6 +910,7 @@ public abstract partial class Entity : IEntity
             RecordHit(attackerPlayer);
             if (damage > 0 && this is MonsterEntity) attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
             OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
+            if (damage > 0) attackerPlayer.BonusesOfAHit(this, (int)Math.Min(damage, Health));
         }
 
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
@@ -918,6 +926,8 @@ public abstract partial class Entity : IEntity
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
+        if (damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
+
         foreach (var playerEntity in TargetedBy)
         {
             playerEntity.SendTarget();
@@ -928,6 +938,7 @@ public abstract partial class Entity : IEntity
             Die();
             if (Type != EEntityType.PLAYER && attackerPlayer is not null)
             {
+                attackerPlayer.BonusesOfAKill();
                 // a stone is hit by several groups at once: the kill is told to each of them (before the damage table is freed)
                 if (this is MonsterEntity { IsStone: true } stone) stone.RaiseKillToDamagers(attackerPlayer);
                 GiveKillExperience(attackerPlayer);

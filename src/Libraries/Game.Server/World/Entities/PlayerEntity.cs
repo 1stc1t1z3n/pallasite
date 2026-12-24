@@ -467,6 +467,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var battle = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Battle;
         _refusedAttackScore = MovementValidator.DisconnectScore / (battle?.RefusedAttacksToKick ?? 10);
         _attackAbuseMargin = battle?.AttackAbuseMargin ?? 500;
+        (_manaBurnPercent, _killRecoverPercent, _hitSpRecover) = (battle?.ManaBurnPercent ?? 100, battle?.KillRecoverPercent ?? 10, battle?.HitSpRecover ?? 5);
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;

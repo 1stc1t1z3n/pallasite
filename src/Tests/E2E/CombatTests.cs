@@ -82,6 +82,31 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         player.GetPoint(EPoint.EXPERIENCE).Should().Be(experience);
     }
 
+    /// <summary>The bonus of the life taken back: a bot with it hits a dog with the real attack packet and has life back from what the hit took</summary>
+    [Fact]
+    public async Task AHitWithStealHp_GivesBackLifeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("sugador", "Sugador", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Sugador");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        var before = dog.Health;
+        await server.OnTheTickAsync(() =>
+        {
+            player.AddAffect(9100, Pallasite.API.Game.Types.Items.EApplyType.STEAL_HP, 100, 0, 600, 0);
+            dog.Stop(); // it does not hit back: the life is what the steal gave
+            player.Health = 100;
+        });
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        var gave = await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.HP && p.Amount > 0, HeadlessClient.DefaultTimeout, ct);
+
+        var taken = before - dog.Health;
+        taken.Should().BeGreaterThan(0);
+        gave.Amount.Should().Be((int)taken, "all of the damage comes back as life at 100 %");
+    }
+
     /// <summary>
     /// S2-04: a hit on a dog 2000 units away (the reach is 300) does nothing, and the same bot hits a dog next to it
     /// </summary>

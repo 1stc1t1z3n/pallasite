@@ -514,6 +514,23 @@ public class BattleOptions
     public int AttackAbuseMargin { get; set; } = 500;
 
     /// <summary>
+    /// Mana burn (the item bonus): when it fires, the percent of the damage the hit does that is taken from the victim's SP (a player; a monster has none).
+    /// Our own choice: no public source gives the amount. Cannot be negative
+    /// </summary>
+    public int ManaBurnPercent { get; set; } = 100;
+
+    /// <summary>
+    /// Life and spirit recovery on a kill (the item bonuses): when the bonus fires, the percent of the maximum given back. Our own choice: no public source
+    /// gives the amount. Cannot be negative
+    /// </summary>
+    public int KillRecoverPercent { get; set; } = 10;
+
+    /// <summary>
+    /// Spirit recovery when hit (the item bonus): the SP given back when it fires. Our own choice: no public source gives the amount. Cannot be negative
+    /// </summary>
+    public int HitSpRecover { get; set; } = 5;
+
+    /// <summary>
     /// S2-04: hits refused as too fast (the original's attack speed check) that close the connection, on the movement's
     /// abuse counter: each is worth 1/this of what closes it. 50, as the original's limit (50 in a
     /// minute); here the counter loses a correction's worth every 10 s instead of starting over every minute.
