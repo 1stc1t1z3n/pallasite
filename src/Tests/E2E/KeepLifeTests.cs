@@ -144,6 +144,31 @@ public sealed class KeepLifeTests(TestServer server) : IClassFixture<TestServer>
         back.Health.Should().Be(player.Health).And.Be(back.GetPoint(EPoint.MAX_HP) - 10);
     }
 
+    /// <summary>The maximum of a vitality bonus holds the life across a relog, and what the bonus adds is real life, not a display</summary>
+    [Fact]
+    public async Task SavedUnderAVitalityBonus_TheMaximumAndTheLifeComeBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const uint buff = 95;
+        var (bot, _) = await server.EnterGameAsync("vital", "Vital", ct);
+        var player = (PlayerEntity)server.Player("Vital");
+        uint plain, raised;
+        await using (bot)
+        {
+            plain = player.GetPoint(EPoint.MAX_HP);
+            await server.OnTheTickAsync(() => player.AddAffect(buff, EApplyType.CON, 10, 0, 600, 0));
+            player.GetPoint(EPoint.MAX_HP).Should().BeGreaterThan(plain, "ten points of vitality are life");
+            raised = player.GetPoint(EPoint.MAX_HP);
+            await server.OnTheTickAsync(() => player.Health = raised);
+        }
+
+        var (again, _) = await server.EnterGameAsync("vital", "Vital", ct);
+        await using var __ = again;
+        var back = (PlayerEntity)server.Player("Vital");
+        back.GetPoint(EPoint.MAX_HP).Should().Be(raised);
+        back.Health.Should().Be(back.GetPoint(EPoint.MAX_HP)).And.BeGreaterThan(plain);
+    }
+
     /// <summary>Hits from a dog that is on no map: it hits when told, and no AI of its own hits again</summary>
     private async Task HitAsync(IPlayerEntity player, int hits)
     {

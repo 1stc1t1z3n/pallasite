@@ -758,6 +758,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var mob = Mob(world, player);
         Use(player, ESkill.REPETITIVE_SHOT, 20);
         player.Player.MaxHp = 1000;
+        player.MaxChanged();
         player.Health = 100;
         player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
 

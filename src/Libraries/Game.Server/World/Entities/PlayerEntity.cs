@@ -529,6 +529,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         Player.MaxHp = job.StartHp + Player.RandomHp + job.HpPerHt * Player.Ht;
         Player.MaxSp = job.StartSp + Player.RandomSp + job.SpPerIq * Player.Iq;
+        _maxDirty = true;
 
         ClampHpSp();
     }
@@ -543,10 +544,51 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// Max HP/SP as the original (when the max HP/SP point changes): the real value, plus its percentage
     /// bonus (at most 3500 HP / 800 SP), plus the flat bonus.
     /// </summary>
-    private uint MaxWithBonus(uint real, EApplyType flat, EApplyType percent, long percentCap)
+    private uint MaxWithBonus(uint stored, EApplyType flat, EApplyType percent, long percentCap, long fromStat)
     {
-        var add = Math.Min(percentCap, real * (long)GetBonus(percent) / 100) + GetBonus(flat);
+        var real = Math.Max(0, stored + fromStat);
+        var add = Math.Min(percentCap, real * GetBonus(percent) / 100) + GetBonus(flat);
         return (uint)Math.Max(0, real + add);
+    }
+
+    /// <summary>
+    /// The life or spirit the points of a stat bonus (CON, INT) add or take: as many as the stat moved (up to its 255), times the job's life per
+    /// HT or spirit per IQ, so a bonus point is worth what a point of the stat is. 0 without a bonus: nothing looked up on the common path
+    /// </summary>
+    private long StatPointsMax(bool life)
+    {
+        if (_jobManager.Get(Player.PlayerClass) is not { } job) return 0;
+        var (own, bonus) = life ? (Player.Ht, GetBonus(EApplyType.CON)) : (Player.Iq, GetBonus(EApplyType.INT));
+        return bonus == 0 ? 0 : ((long)BodyStat(own, bonus, 0, withHorse: false) - own) * (life ? job.HpPerHt : job.SpPerIq);
+    }
+
+    // The final maximum of life and of spirit, bonuses of every kind included, kept: the regeneration, the hits and the points read it all the time. It is worked out again
+    // when something it depends on changes, and every writer sets the flag: the bonuses of the equipment and of the affects (where they are rebuilt), the stored
+    // maximum and the stats (RecalculateMaxHpSp: level, HT, IQ, reset, load) and the commands that set it by hand (MaxChanged). A test that writes
+    // Player.MaxHp, MaxSp, Ht, Iq or PlayerClass directly calls MaxChanged after it; a Debug build checks the kept value on every read
+    private bool _maxDirty = true;
+    private uint _maxHp, _maxSp;
+
+    /// <summary>The stored maximum, the stats or the class were written directly: the final maximum is worked out again at the next read</summary>
+    internal void MaxChanged() => _maxDirty = true;
+
+    private void RefreshMax()
+    {
+        _maxHp = MaxWithBonus(Player.MaxHp, EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, 3500, StatPointsMax(life: true));
+        _maxSp = MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800, StatPointsMax(life: false));
+        _maxDirty = false;
+    }
+
+    private uint KeptMax(bool life)
+    {
+        if (_maxDirty) RefreshMax();
+#if DEBUG
+        var fresh = life
+            ? MaxWithBonus(Player.MaxHp, EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, 3500, StatPointsMax(life: true))
+            : MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800, StatPointsMax(life: false));
+        System.Diagnostics.Debug.Assert(fresh == (life ? _maxHp : _maxSp), "the kept maximum is stale: a writer did not call MaxChanged");
+#endif
+        return life ? _maxHp : _maxSp;
     }
 
     /// <summary>Equipment bonus plus affect bonus for one apply type</summary>
@@ -559,6 +601,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private void RecalculateEquipmentBonus()
     {
         Array.Clear(_equipmentBonus);
+        _maxDirty = true;
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
         {
             var item = Inventory.EquipmentWindow.GetItem(slot);
@@ -590,6 +633,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
+        _maxDirty = true; // the bonuses are final now
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -3483,17 +3527,17 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.SP:
                 return (uint)Mana;
             case EPoint.MAX_HP:
-                return MaxWithBonus(Player.MaxHp, EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, 3500);
+                return KeptMax(life: true);
             case EPoint.MAX_SP:
-                return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800);
+                return KeptMax(life: false);
             case EPoint.ST:
                 return BodyStat(Player.St, GetBonus(EApplyType.STR), HorseRules.Stats(RidingLevel).Str); // the food and the worn items that give strength
             case EPoint.HT:
-                return RidingLevel == 0 ? Player.Ht : (uint)Math.Max(Player.Ht, HorseRules.Stats(RidingLevel).Vit); // the defence only: the life is worked out from the own VIT
+                return BodyStat(Player.Ht, GetBonus(EApplyType.CON), HorseRules.Stats(RidingLevel).Vit); // the defence: the horse's VIT and the bonus count; the life is worked out from the own VIT and the bonus
             case EPoint.DX:
                 return BodyStat(Player.Dx, GetBonus(EApplyType.DEX), HorseRules.Stats(RidingLevel).Dex);
             case EPoint.IQ:
-                return RidingLevel == 0 ? Player.Iq : (uint)Math.Max(Player.Iq, HorseRules.Stats(RidingLevel).Int);
+                return BodyStat(Player.Iq, GetBonus(EApplyType.INT), HorseRules.Stats(RidingLevel).Int);
             case EPoint.ATTACK_SPEED: // the speed the server counts (170 at most): the client paces its swings by this point
                 return AttackSpeed;
             case EPoint.MOVE_SPEED: // the speed the server counts (200 at most): the client paces its steps by this point
@@ -4570,8 +4614,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 ELimitType.LEVEL => Player.Level,
                 ELimitType.STR => BodyStat(Player.St, GetBonus(EApplyType.STR), 0, withHorse: false), // what he wears and eats counts, the horse's stats do not wear a piece
                 ELimitType.DEX => BodyStat(Player.Dx, GetBonus(EApplyType.DEX), 0, withHorse: false),
-                ELimitType.INT => Player.Iq,
-                ELimitType.CON => Player.Ht,
+                ELimitType.INT => BodyStat(Player.Iq, GetBonus(EApplyType.INT), 0, withHorse: false),
+                ELimitType.CON => BodyStat(Player.Ht, GetBonus(EApplyType.CON), 0, withHorse: false),
                 _ => long.MaxValue,
             };
             if (have < limit.Value)
@@ -4870,6 +4914,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _activeAffects.RemoveAll(a => a.IsPassive);
         Array.Clear(_affectBonus);
+        _maxDirty = true;
         foreach (var affect in _activeAffects) _affectBonus[(byte)affect.ApplyOn] += affect.Value;
     }
 
@@ -4904,6 +4949,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (existing.ExpiryEventId >= 0) _events.CancelEvent(existing.ExpiryEventId);
             _activeAffects.Remove(existing);
             _affectBonus[(byte)existing.ApplyOn] -= existing.Value;
+            _maxDirty = true;
             if (!isPassive) Connection.Send(new AffectRemove { Type = type, ApplyOn = ItemEffects.PointOf(applyOn) });
         }
 
@@ -4941,6 +4987,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Add(affect);
         _affectBonus[(byte)applyOn] += value;
+        _maxDirty = true;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
         if (type == PolymorphAffect) FormChanged();
 
@@ -4996,6 +5043,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 break;
             case EApplyType.MAX_HP_PCT or EApplyType.MAX_SP_PCT or EApplyType.MAX_HP or EApplyType.MAX_SP:
                 ClampHpSp(); // when it ends (or is taken away) life and SP are cut to the lower maximum, as the equipment does
+                this.SendPoints();
+                return true;
+            case EApplyType.CON or EApplyType.INT:
+                if (applyOn == EApplyType.CON) CalculateDefence(); // the defence is of the vitality
+                ClampHpSp(); // the maximum moved: the life and spirit above a lower one are cut
                 this.SendPoints();
                 return true;
             case EApplyType.STR or EApplyType.DEX or EApplyType.ATT_GRADE_BONUS or EApplyType.RESIST_MAGIC
@@ -5275,6 +5327,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var seen = Seen;
         if (!_activeAffects.Remove(affect)) return;
         _affectBonus[(byte)affect.ApplyOn] -= affect.Value;
+        _maxDirty = true;
         if (affect.Type == ReviveInvisibleAffect)
         {
             ReviveProtected = false;
@@ -5304,6 +5357,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Clear();
         Array.Clear(_affectBonus);
+        _maxDirty = true;
         ReviveProtected = false;
     }
 
