@@ -275,6 +275,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private int _dropsInWindow;
     private ServerTimestamp? _lastHealthRegenTime;
     private ServerTimestamp? _lastManaRegenTime;
+    private readonly int _regenScale = 100, _expDoubleFactor = 2; // Game:Battle:RegenBonusScalePercent and ExpDoubleFactor
     private ServerTimestamp? _lastRecovery;
 
     /// <summary>What the potions drunk still have to heal, a second at a time</summary>
@@ -470,6 +471,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
+        (_regenScale, _expDoubleFactor) = (battle?.RegenBonusScalePercent ?? 100, battle?.ExpDoubleFactor ?? 2);
         _budgetSize = battle?.HitBudgetSwings ?? (int)HitBudgetSize;
         _budgetRate = 1 + (battle?.HitBudgetMarginPercent ?? 15) / 100.0;
         _budget = _budgetSize;
@@ -2915,7 +2917,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             else if (ctx.ElapsedSince(_lastHealthRegenTime.Value) >= HealthRegenInterval)
             {
                 var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
-                Health = Math.Min((int)maxHp, Health + 15 + (int)(maxHp * factor));
+                Health = Math.Min((int)maxHp, Health + PlayerUtils.BonusRules.Regen(15 + (int)(maxHp * factor), GetBonus(EApplyType.HP_REGEN), _regenScale));
                 hpChanged = true;
 
                 _lastHealthRegenTime = RegenDue(ctx, _lastHealthRegenTime.Value, HealthRegenInterval);
@@ -2933,7 +2935,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             else if (ctx.ElapsedSince(_lastManaRegenTime.Value) >= ManaRegenInterval)
             {
                 var factor = State == EEntityState.IDLE ? 0.05 : 0.01;
-                Mana = Math.Min((int)maxSp, Mana + 15 + (int)(maxSp * factor));
+                Mana = Math.Min((int)maxSp, Mana + PlayerUtils.BonusRules.Regen(15 + (int)(maxSp * factor), GetBonus(EApplyType.SP_REGEN), _regenScale));
                 spChanged = true;
 
                 _lastManaRegenTime = RegenDue(ctx, _lastManaRegenTime.Value, ManaRegenInterval);
@@ -3880,8 +3882,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal IItemManager ItemManager => _itemManager;
 
     /// <summary>The experience of a kill after the server rate (BAL-01) of this character's level</summary>
-    internal int ScaleExperience(int exp) =>
-        (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
+    internal int ScaleExperience(int exp)
+    {
+        var scaled = (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
+        var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
+        // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
+        // no chance, no roll
+        return chance > 0 ? PlayerUtils.BonusRules.Experience(scaled, chance, RollInclusive(1, 100), _expDoubleFactor) : scaled;
+    }
 
     /// <summary>
     /// The share of a kill after the server rate of this level and what the features add (ADR-008), then cut to a tenth
