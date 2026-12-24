@@ -172,10 +172,12 @@ public class ClientPacketTests
         ["Notice (dungeon in)"] = new(Notice.Dungeon(true, "cave", 2), "EF 27 00 04 01 63 61 76 65 z29 02", false),
         ["Notice (dungeon out)"] = new(Notice.Dungeon(false, "", 0), "EF 27 00 04 00 z33 00", false),
         ["Notice (arena info)"] = new(Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 0, 0, 0, 2, (1260, 1410), (840, 1140)),
-            "EF 29 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 00 00 00 02 EC 04 82 05 48 03 74 04 00", false),
+            "EF 2A 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 00 00 00 02 EC 04 82 05 48 03 74 04 00 00", false),
+        ["Notice (arena info, season closed, no last match)"] = new(Notice.ArenaInfo(1, 0, 0, 65535, 0, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (1260, 1410), (840, 1140), null, 2),
+            "EF 2A 00 06 01 00 00 00 FF FF 00 E8 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 EC 04 82 05 48 03 74 04 00 02", false),
         ["Notice (arena info, a streak and one last match)"] = new(
-            Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 3, 5, 0, 2, (1260, 1410), (840, 1140), [("Bruno", 70, 1, -16, 1000)]),
-            "EF 4B 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 03 05 00 02 EC 04 82 05 48 03 74 04 01 21 42 72 75 6E 6F z20 46 01 F0 FF E8 03 00 00", false),
+            Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 3, 5, 0, 2, (1260, 1410), (840, 1140), [("Bruno", 70, 1, -16, 1000)], 1),
+            "EF 4C 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 03 05 00 02 EC 04 82 05 48 03 74 04 01 21 42 72 75 6E 6F z20 46 01 F0 FF E8 03 00 00 01", false),
         ["Notice (arena ranking, one row)"] = new(Notice.ArenaRanking(2, 1, 0, 1, 1, 0, 1000, [(1, "Ana", 80, 1500, 3, "Guild")]),
             "EF 3D 00 07 02 01 00 01 01 2D 00 00 E8 03 00 00 01 00 41 6E 61 z22 50 DC 05 00 00 03 47 75 69 6C 64 z7", false),
         ["Notice (a kind of no payload)"] = new(new Notice { Kind = Notice.KindSkillPathOpen }, "EF 04 00 02", false),
@@ -372,7 +374,23 @@ public class ClientPacketTests
     {
         var last = Enumerable.Range(0, 10).Select(i => (new string('M', 24), (byte)99, (byte)2, (short)-1000, 4_000_000_000u)).ToList();
         var info = Notice.ArenaInfo(2, 1, 0, 65535, 6, 4_000_000_000u, 100, 0, 0, 65535, 65535, 65535, 65535, 255, 255, 2, 2, (1439, 1439), (1439, 1439), last);
-        info.GetSize().Should().Be(4 + Notice.ArenaInfoPayloadSize + 1 + 10 * 33).And.BeLessThan(512);
+        info.GetSize().Should().Be(4 + Notice.ArenaInfoPayloadSize + 1 + 10 * 33 + 1).And.BeLessThan(512);
+    }
+
+    /// <summary>The season state is the last byte: at 37 with no last match, after the rows with some; an older client that reads the fields it knows reads the same bytes as before</summary>
+    [Fact]
+    public void TheArenaInfo_SeasonStateIsTheLastByte_AndTheFieldsBeforeItAreThoseOfTheOlderFrame()
+    {
+        Notice Info(byte state, IReadOnlyList<(string, byte, byte, short, uint)>? last) =>
+            Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 3, 5, 0, 2, (1260, 1410), (840, 1140), last, state);
+        var none = Info(2, null).Payload.ToArray();
+        none.Length.Should().Be(Notice.ArenaInfoPayloadSize + 1);
+        (none[36], none[37]).Should().Be(((byte)0, (byte)2), "no last match: the state is at 37");
+        var some = Info(1, [("Bruno", 70, 1, -16, 1000)]).Payload.ToArray();
+        (some[36], some[37], some[38 + 33]).Should().Be(((byte)1, (byte)33, (byte)1), "one last match: the state is after the row, at 38 + 33");
+        some.Length.Should().Be(38 + 33 + 1);
+        some.AsSpan(0, 36).ToArray().Should().Equal(none.AsSpan(0, 36).ToArray(), "what an older client reads is the same");
+        Info(0, null).Payload.ToArray()[37].Should().Be(0, "not told");
     }
 
     [Fact]

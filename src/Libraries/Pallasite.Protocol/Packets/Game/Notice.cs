@@ -97,15 +97,15 @@ public class Notice : IPacketSerializable
     /// Kind 6, the arena's information for the list of <paramref name="mode"/> (1 or 2) and <paramref name="range"/> (0 lower, 1 upper), in this order, all little endian:
     /// mode 1, range 1, season 2 (0: none told), days left 2 (65535: none told), rank 1 (0 unproven to 6), points 4, place 2 (0: not listed), points to the next rank 2
     /// (0: none), next rank 1 (0: none), matches 2, wins 2, losses 2, draws 2, streak 1, best streak 1, queue class of mode 1 and of mode 2 (1 each: 0 few, 1 some, 2 many),
-    /// the hours of a day: start 2 and end 2 (minutes of the day), the weekend's: start 2 and end 2 (0 and 0: none), last matches: count 1, and, when it is more than 0, row size 1 and the rows, the newest first: opponent name 25, opponent level 1, result 1 (0 won, 1 lost, 2 drawn), points 2 (signed), when 4 (seconds since 1970) = 33 bytes
+    /// the hours of a day: start 2 and end 2 (minutes of the day), the weekend's: start 2 and end 2 (0 and 0: none), last matches: count 1, and, when it is more than 0, row size 1 and the rows, the newest first: opponent name 25, opponent level 1, result 1 (0 won, 1 lost, 2 drawn), points 2 (signed), when 4 (seconds since 1970) = 33 bytes; then the season state 1 (0 not told, 1 open, 2 closed), always the last byte: at 37 with no last match, else at 38 + count x 33
     /// </summary>
     public static Notice ArenaInfo(byte mode, byte range, ushort season, ushort daysLeft, byte rank, uint points, ushort place, ushort toNext, byte nextRank,
         ushort matches, ushort wins, ushort losses, ushort draws, byte streak, byte best, byte queueOne, byte queueTwo,
         (ushort Start, ushort End) hours, (ushort Start, ushort End) weekend,
-        IReadOnlyList<(string Name, byte Level, byte Result, short Points, uint At)>? last = null)
+        IReadOnlyList<(string Name, byte Level, byte Result, short Points, uint At)>? last = null, byte seasonState = 0)
     {
         var count = Math.Min(last?.Count ?? 0, 10);
-        var p = new byte[ArenaInfoPayloadSize + (count == 0 ? 0 : 1 + count * ArenaLastRowSize)];
+        var p = new byte[ArenaInfoPayloadSize + (count == 0 ? 0 : 1 + count * ArenaLastRowSize) + 1];
         (p[0], p[1]) = (mode, range);
         BitConverter.TryWriteBytes(p.AsSpan(2, 2), season);
         BitConverter.TryWriteBytes(p.AsSpan(4, 2), daysLeft);
@@ -137,6 +137,7 @@ public class Notice : IPacketSerializable
             }
         }
 
+        p[^1] = seasonState; // after the last matches: at 37 with none, else at 38 + count x 33
         return Create(KindArenaInfo, p);
     }
 

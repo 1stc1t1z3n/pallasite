@@ -70,7 +70,8 @@ public sealed class ArenaPointsTests
         await a.ChatAsync("/arena info 1", ct);
         var info = (await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaInfo, TimeSpan.FromSeconds(20), ct)).Payload.ToArray();
 
-        info.Length.Should().Be(Notice.ArenaInfoPayloadSize);
+        info.Length.Should().Be(Notice.ArenaInfoPayloadSize + 1);
+        info[37].Should().Be(1, "the season is open");
         info[0].Should().Be(1, "the mode");
         BitConverter.ToUInt32(info, 7).Should().Be(1000u, "the start points");
         info[6].Should().Be(0, "unproven: no match yet");
@@ -106,7 +107,8 @@ public sealed class ArenaPointsTests
 
         await a.ChatAsync("/arena info 1", ct);
         var info = (await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaInfo, TimeSpan.FromSeconds(20), ct)).Payload.ToArray();
-        info.Length.Should().Be(Notice.ArenaInfoPayloadSize, "no last matches yet");
+        info.Length.Should().Be(Notice.ArenaInfoPayloadSize + 1, "no last matches yet");
+        info[37].Should().Be(2, "the season is closed");
         (BitConverter.ToUInt16(info, 2), BitConverter.ToUInt16(info, 4)).Should().Be(((ushort)0, ushort.MaxValue), "no season told");
         (info[6], BitConverter.ToUInt32(info, 7), BitConverter.ToUInt16(info, 11)).Should().Be(((byte)0, 1000u, (ushort)0), "rank 0, the start points, no place");
 
@@ -254,7 +256,7 @@ public sealed class ArenaPointsTests
 
         static string Name(byte[] info) => System.Text.Encoding.ASCII.GetString(info, 38, 25).TrimEnd('\0');
         var won = await InfoAsync(b, i => BitConverter.ToUInt16(i, 16) == 1 && i[36] == 1, ct);
-        (won[24], won[25]).Should().Be(((byte)1, (byte)1), "streak and best of the winner");
+        (won[24], won[25], won[38 + 33]).Should().Be(((byte)1, (byte)1, (byte)1), "streak and best of the winner, and the season state after the row");
         (won[37], Name(won), won[38 + 26], BitConverter.ToInt16(won, 38 + 27)).Should().Be(((byte)Notice.ArenaLastRowSize, nameA, (byte)0, (short)16), "the row size, who he beat, a win, the points");
         BitConverter.ToUInt32(won, 38 + 29).Should().BeGreaterThan(1_700_000_000u, "the time is in seconds since 1970");
 
