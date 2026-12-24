@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Quest;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Shop;
@@ -40,6 +41,8 @@ public sealed class WellEquippedQuestTests
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
+
+    private const string StoreMenu = "E2E store|Bem Equipado";
 
     private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Store, MonsterEntity Armor, Pallasite.Game.Quest.Quest Quest);
 
@@ -78,13 +81,17 @@ public sealed class WellEquippedQuestTests
         }
     }
 
-    /// <summary>The next page with <paramref name="expected"/>, skipping the empty ones</summary>
-    private static async Task<QuestPage> TalkReadAsync(Scene s, string expected, CancellationToken ct)
+    /// <summary>
+    /// The next page that has a window. A page with the no-window skin is what a window that closes sends, and the client shows nothing for it, so it is the only kind
+    /// skipped; anything else that comes is what the player would see, and is kept in <paramref name="seen"/> for the failure message
+    /// </summary>
+    private static async Task<QuestPage> NextWindowAsync(Scene s, List<string> seen, CancellationToken ct)
     {
         while (true)
         {
             var page = await s.Bot.ReadQuestAsync(Timeout, ct);
-            if (page.Text.Contains(expected, StringComparison.Ordinal)) return page;
+            seen.Add($"skin {page.Skin}: [{page.Text}] buttons: {string.Join("|", page.Choices)}");
+            if (page.Skin != (byte)QuestSkin.NO_WINDOW) return page;
         }
     }
 
@@ -196,11 +203,14 @@ public sealed class WellEquippedQuestTests
 
         if (saved == "buy")
         {
-            // the menu is the page with buttons: an empty page that a window closed earlier left in the queue is skipped, as the client does
+            // the store has two people to answer for it: the shop and the quest, in a menu; the quest is the second button
+            var seen = new List<string>();
             await s.Bot.SendAsync(new ClickNpc { Vid = s.Store.Vid }, ct);
-            while ((await s.Bot.ReadQuestAsync(Timeout, ct)).Choices.Count == 0) { }
-            await s.Bot.AnswerQuestAsync(1, ct); // the errand's button, not the shop
-            (await TalkReadAsync(s, said, ct)).Text.Should().Contain(said);
+            var menu = await NextWindowAsync(s, seen, ct);
+            string.Join("|", menu.Choices).Should().Be(StoreMenu, $"the first page with a window is the menu; seen: {string.Join(" ;; ", seen)}");
+            await s.Bot.AnswerQuestAsync(1, ct);
+            var page = await NextWindowAsync(s, seen, ct);
+            page.Text.Should().Contain(said, $"the page after the answer is the errand's; seen: {string.Join(" ;; ", seen)}");
         }
         else
         {
