@@ -23,7 +23,7 @@ public abstract partial class Entity
     }
 
     /// <summary>What a victim is immune to (the original's immune flags of its prototype or its points)</summary>
-    internal const uint ImmuneStun = 1 << 0, ImmuneSlow = 1 << 1;
+    internal const uint ImmuneStun = 1 << 0, ImmuneSlow = 1 << 1, ImmuneFall = 1 << 2;
 
     internal virtual uint ImmuneFlags => 0;
 
