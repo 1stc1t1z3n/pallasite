@@ -23,7 +23,7 @@ public static partial class Texts
 
         public static readonly Text Died = new("horse.died", "O teu cavalo morreu de fome.", "Your horse died of hunger.");
 
-        public static readonly Text NotHere = new("horse.not-here", "Não podes montar numa masmorra nem num combate de arena.", "You cannot ride in a dungeon or an arena match.");
+        public static readonly Text NotHere = new("horse.not-here", "Não podes montar numa dungeon nem num combate de arena.", "You cannot ride in a dungeon or an arena match.");
 
         public static readonly Text AfterPvp = new("horse.after-pvp", "Não podes montar logo depois de um combate contra jogadores.", "You cannot mount right after fighting players.");
 

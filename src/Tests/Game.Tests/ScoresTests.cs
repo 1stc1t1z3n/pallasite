@@ -226,7 +226,7 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
         await Mine.AddAsync([], [new ScoreEntry("last", _players[1], _players[0], 5, 0)], ct); // another character's list is not trimmed by this one
         var recent = await Mine.RecentAsync(_players[0], "last", ct);
         recent.Select(x => x.Points).Should().Equal(11, 10, 9, 8, 7, 6, 5, 4, 3, 2);
-        recent[0].Should().Match<ScoreRecord>(x => x.OtherName == "Player2" && x.OtherLevel == 80 && x.Result == 2 && x.At > DateTime.UtcNow.AddMinutes(-5));
+        recent[0].Should().Match<ScoreRecord>(x => x.OtherName == "Player2" && x.OtherLevel == 80 && x.Outcome == 2 && x.At > DateTime.UtcNow.AddMinutes(-5));
         (await _db.PlayerScoreEntries.CountAsync(x => x.PlayerId == _players[0], ct)).Should().Be(ScoreEntry.Keep, "the oldest are deleted, not just hidden");
         (await Mine.RecentAsync(_players[1], "last", ct)).Should().ContainSingle().Which.OtherName.Should().Be("Player0");
 

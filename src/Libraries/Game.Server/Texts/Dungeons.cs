@@ -52,7 +52,7 @@ public static partial class Texts
             "Sem mortes restantes: já não podes recomeçar aqui. Sai pelo guarda.", "No deaths left: you cannot restart here. Leave through the guard.");
 
         public static readonly Text NextFloor = new("dungeon.next-floor",
-            "O piso seguinte começa.", "The next floor begins.");
+            "O andar seguinte começa.", "The next floor begins.");
 
         public static readonly Text ClosesIn = new("dungeon.closes-in",
             "Esta cópia fecha em {0} segundos.", "This copy closes in {0} seconds.");
@@ -105,13 +105,13 @@ public static partial class Texts
             "{0} tem um prémio por receber. Faz espaço no inventário e fala com o guarda.", "{0} has a prize waiting. Make room in the bag and talk to the guard.");
 
         public static readonly Text PrizeReminder = new("dungeon.prize-reminder",
-            "Tens um prémio de outro calabouço por receber: faz espaço no inventário e fala com o guarda dele.", "You have a prize from another dungeon waiting: make room in the bag and talk to its guard.");
+            "Tens um prémio de outra dungeon por receber: faz espaço no inventário e fala com o guarda dela.", "You have a prize from another dungeon waiting: make room in the bag and talk to its guard.");
 
         public static readonly Text PrizeNoRoom = new("dungeon.prize-no-room",
-            "O prémio do calabouço espera por ti: faz espaço no inventário e fala com o guarda.", "Your dungeon prize waits: make room in the bag and talk to the guard.");
+            "O prémio da dungeon espera por ti: faz espaço no inventário e fala com o guarda.", "Your dungeon prize waits: make room in the bag and talk to the guard.");
 
         public static readonly Text PrizeGiven = new("dungeon.prize-given",
-            "Recebeste o prémio do calabouço.", "You received the dungeon prize.");
+            "Recebeste o prémio da dungeon.", "You received the dungeon prize.");
 
         public static readonly Text PrizeCapped = new("dungeon.prize-capped",
             "Já recebeste o prémio de hoje: só ganhas a experiência.", "You already got today's prize: you only get the experience.");
@@ -124,7 +124,7 @@ public static partial class Texts
             "A cópia fechou: ninguém combateu durante muito tempo.", "The copy closed: nobody fought for a long time.");
 
         public static readonly Text Broken = new("dungeon.broken",
-            "O calabouço não pôde ser montado e fecha. Nada foi perdido.", "The dungeon could not be built and closes. Nothing was lost.");
+            "A dungeon não pôde ser montada e fecha. Nada foi perdido.", "The dungeon could not be built and closes. Nothing was lost.");
 
         public static readonly Text PrizeOutOfDeaths = new("dungeon.prize-out-of-deaths",
             "Sem mortes restantes: sem prémio nem experiência da vitória.", "No deaths left: no prize and no experience from the win.");

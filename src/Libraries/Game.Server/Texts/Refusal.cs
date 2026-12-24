@@ -14,7 +14,7 @@ public static partial class Texts
             "Não podes fazer isso durante um combate de arena.", "You cannot do that during an arena match.");
 
         public static readonly Text Copy = new("refusal.copy",
-            "Não podes fazer isso dentro de uma masmorra ou a caminho de uma.", "You cannot do that inside a dungeon or on the way to one.");
+            "Não podes fazer isso dentro de uma dungeon ou a caminho de uma.", "You cannot do that inside a dungeon or on the way to one.");
 
         public static readonly Text Duel = new("refusal.duel",
             "Não podes fazer isso durante um duelo.", "You cannot do that during a duel.");

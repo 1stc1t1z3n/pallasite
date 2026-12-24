@@ -18,8 +18,8 @@ namespace Pallasite.API.Packets;
 [Packet(0xEF, EDirection.OUTGOING)]
 public class Notice : IPacketSerializable
 {
-    /// <summary>The kinds; 5 and up are free</summary>
-    public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4, KindArenaInfo = 6, KindArenaRanking = 7;
+    /// <summary>The kinds; 8 and up are free</summary>
+    public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4, KindPartyPlaces = 5, KindArenaInfo = 6, KindArenaRanking = 7;
 
     private const int Fixed = 4; // header, size, kind
     public const int MaxSize = 512;
@@ -87,6 +87,33 @@ public class Notice : IPacketSerializable
         return Create(KindArenaState, payload);
     }
 
+    /// <summary>The party places kind (B2-39): count 1, row size 1 (12 today: a row may grow at its end), then for each member id 4, x 4 and y 4 (world units, little endian); at most 8 members</summary>
+    public const int PartyPlaceSize = 12, PartyPlacesMax = 8, PartyPlacesFixed = 2;
+
+    /// <summary>A notice of kind 5 over a payload of <see cref="PartyPlacesBuffer"/></summary>
+    public static Notice PartyPlaces(byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        return Create(KindPartyPlaces, payload);
+    }
+
+    /// <summary>The payload of <paramref name="count"/> members, to be filled with <see cref="SetPartyPlace"/></summary>
+    public static byte[] PartyPlacesBuffer(int count)
+    {
+        var p = new byte[PartyPlacesFixed + count * PartyPlaceSize];
+        (p[0], p[1]) = ((byte)count, PartyPlaceSize);
+        return p;
+    }
+
+    public static void SetPartyPlace(byte[] payload, int index, uint id, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        var at = PartyPlacesFixed + index * PartyPlaceSize;
+        BitConverter.TryWriteBytes(payload.AsSpan(at, 4), id);
+        BitConverter.TryWriteBytes(payload.AsSpan(at + 4, 4), x);
+        BitConverter.TryWriteBytes(payload.AsSpan(at + 8, 4), y);
+    }
+
     /// <summary>The arena info kind (B2-40): the fixed part, 37 bytes, see <see cref="ArenaInfo"/></summary>
     public const int ArenaInfoPayloadSize = 37;
 
@@ -102,7 +129,7 @@ public class Notice : IPacketSerializable
     public static Notice ArenaInfo(byte mode, byte range, ushort season, ushort daysLeft, byte rank, uint points, ushort place, ushort toNext, byte nextRank,
         ushort matches, ushort wins, ushort losses, ushort draws, byte streak, byte best, byte queueOne, byte queueTwo,
         (ushort Start, ushort End) hours, (ushort Start, ushort End) weekend,
-        IReadOnlyList<(string Name, byte Level, byte Result, short Points, uint At)>? last = null, byte seasonState = 0)
+        IReadOnlyList<(string Name, byte Level, byte Outcome, short Points, uint At)>? last = null, byte seasonState = 0)
     {
         var count = Math.Min(last?.Count ?? 0, 10);
         var p = new byte[ArenaInfoPayloadSize + (count == 0 ? 0 : 1 + count * ArenaLastRowSize) + 1];
@@ -131,7 +158,7 @@ public class Notice : IPacketSerializable
             {
                 var at = ArenaInfoPayloadSize + 1 + i * ArenaLastRowSize;
                 p.WriteString(last![i].Name, at, NameSize);
-                (p[at + 25], p[at + 26]) = (last[i].Level, last[i].Result);
+                (p[at + 25], p[at + 26]) = (last[i].Level, last[i].Outcome);
                 BitConverter.TryWriteBytes(p.AsSpan(at + 27, 2), last[i].Points);
                 BitConverter.TryWriteBytes(p.AsSpan(at + 29, 4), last[i].At);
             }

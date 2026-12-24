@@ -19,7 +19,7 @@ public class PlayerScoreEntry
     public uint OtherId { get; set; }
     public DateTime At { get; set; }
     public int Points { get; set; }
-    public byte Result { get; set; }
+    public byte Outcome { get; set; }
 
     internal static void Configure(EntityTypeBuilder<PlayerScoreEntry> builder, DatabaseFacade database)
     {

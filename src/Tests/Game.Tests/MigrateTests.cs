@@ -292,7 +292,7 @@ public class MigrateTests(TestDatabases databases)
 
         await migrator.MigrateAsync(null, ct);
         Assert.Equal(1016, await db.PlayerScores.Select(x => x.Value).SingleAsync(ct));
-        db.PlayerScoreEntries.Add(new PlayerScoreEntry { Feature = "arena", List = "last-50-1", PlayerId = 1, OtherId = 99, At = DateTime.UtcNow, Points = 16, Result = 0 });
+        db.PlayerScoreEntries.Add(new PlayerScoreEntry { Feature = "arena", List = "last-50-1", PlayerId = 1, OtherId = 99, At = DateTime.UtcNow, Points = 16, Outcome = 0 });
         await db.SaveChangesAsync(ct); // the other character (99) does not exist: an entry outlives it
         db.ChangeTracker.Clear();
 
@@ -303,7 +303,7 @@ public class MigrateTests(TestDatabases databases)
         Assert.Equal(0, await db.PlayerScoreEntries.CountAsync(ct));
         Assert.False(db.Database.HasPendingModelChanges(), $"the {provider} migrations do not match the model");
 
-        db.PlayerScoreEntries.Add(new PlayerScoreEntry { Feature = "arena", List = "last-50-1", PlayerId = 1, OtherId = 2, At = DateTime.UtcNow, Points = -16, Result = 1 });
+        db.PlayerScoreEntries.Add(new PlayerScoreEntry { Feature = "arena", List = "last-50-1", PlayerId = 1, OtherId = 2, At = DateTime.UtcNow, Points = -16, Outcome = 1 });
         await db.SaveChangesAsync(ct);
         await db.PermissionUsers.Where(x => x.PlayerId == 1).ExecuteDeleteAsync(ct);
         await db.Players.Where(x => x.Id == 1).ExecuteDeleteAsync(ct);
