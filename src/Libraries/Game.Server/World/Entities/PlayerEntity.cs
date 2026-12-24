@@ -2844,7 +2844,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         base.Update(ctx);
         if (QuestStepsDirty) FlushQuestSteps();
         CheckPartyBonus(ctx);
-        TellPartyPlaces(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
 
@@ -3373,8 +3372,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
     private ServerTimestamp? _lastPartyBonusCheck;
 
-    private static readonly TimeSpan PartyPlacesEvery = TimeSpan.FromSeconds(2);
-    private ServerTimestamp? _partyPlacesAt;
+    private bool _partyPlacesTurn; // every second look of CheckPartyBonus (every 2 s) tells the places: nothing of its own runs in the tick
     private PartyPlacesTold _partyPlacesTold;
     private PlaceView[]? _partyPlacesBuffer;
     private PlaceView[]? _partyPlacesParty;
@@ -3384,12 +3382,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// that asked for notices. Sent only when something changed, and an empty one, once, when nobody is out of sight any more. Nothing in an arena match, a duel
     /// or a guild war, where a position told is a position seen. A packet waits in the connection's queue and is written later, so a payload is not reused (a 13 to 97 byte array, only when something changed)
     /// </summary>
-    internal void TellPartyPlaces(TickContext ctx)
+    private void TellPartyPlaces()
     {
         if (!NoticesAsked) return;
-        _partyPlacesAt ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 20 * 100));
-        if (ctx.ElapsedSince(_partyPlacesAt.Value) < PartyPlacesEvery) return;
-        _partyPlacesAt = ctx.Timestamp;
         var party = Party;
         if (party is null && !_partyPlacesTold.Holds) return;
         var count = 0;
@@ -3424,6 +3419,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
+        if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
         if (Party is null && _shownPartyBonus == 0) return;
         var bonus = PartyAttackBonus();
         if (bonus == _shownPartyBonus) return;
