@@ -43,10 +43,10 @@ internal sealed class TickPacketHandlers(
                 TargetChangeHandler.Apply(connection, target, targetLogger);
                 break;
             case FlyTargeting fly:
-                FlyTargetingHandler.Apply(connection, fly);
+                FlyTargetingHandler.Apply(connection, fly, pvp);
                 break;
             case AddFlyTargeting fly:
-                AddFlyTargetingHandler.Apply(connection, fly);
+                AddFlyTargetingHandler.Apply(connection, fly, pvp);
                 break;
             case Shoot shoot:
                 ShootHandler.Apply(connection, shoot, pvp);

@@ -192,12 +192,12 @@ public class BowTests
 
     /// <summary>
     /// Past the reach the arrow is refused with nothing spent (the original spent it for no damage); past the reach
-    /// by the margin (500) it counts as a hit out of reach: 10 close the connection
+    /// by the margin (500) the target is not named at all, so nothing is shot and nothing counts
     /// </summary>
     [Theory]
     [InlineData(1500, true, false)]
     [InlineData(2999, false, false)]
-    [InlineData(3000, false, true)]
+    [InlineData(3000, false, false)]
     public void Shot_PastTheReach_IsRefused(int dx, bool lands, bool closes)
     {
         using var world = World();
@@ -294,7 +294,7 @@ public class BowTests
 
         void Shot()
         {
-            FlyTargetingHandler.Apply(connection, fly);
+            FlyTargetingHandler.Apply(connection, fly, pvp);
             ShootHandler.Apply(connection, shoot, pvp);
         }
 
@@ -359,6 +359,142 @@ public class BowTests
 
     private static void Queue(PlayerEntity player, IPacketSerializable packet) =>
         player.QueueForTheTick(new PlayerInbox.Item(packet, 0, 0)).Should().BeTrue();
+
+    // ---- the naming of the target is asked what a shot is asked ----
+
+    private static int Shown(TickWorld world, PlayerEntity player, uint vid, bool add = false, List<object>? seen = null)
+    {
+        var count = seen?.Count ?? 0;
+        player.FlyTarget(vid, 0, 0, add, world.Get<PvpManager>());
+        return (seen?.Count ?? 0) - count;
+    }
+
+    private static (TickWorld World, PlayerEntity Player, MonsterEntity Mob, List<object> Seen) Watched(byte arrows = 10, uint weapon = BOW)
+    {
+        var world = World(players: 2, paced: true);
+        var (player, mob) = Archer(world, arrows, weapon);
+        var seen = new List<object>();
+        world.Connections[1].Packets = seen;
+        world.Players[1].PositionX = player.PositionX;
+        world.Players[1].PositionY = player.PositionY;
+        world.Tick(1000); // they see each other
+        seen.Clear();
+        return (world, player, mob, seen);
+    }
+
+    [Fact]
+    public void TheNaming_OfAnArcherWithABowAndArrows_IsShown()
+    {
+        var (world, player, mob, seen) = Watched();
+        using var _ = world;
+
+        Shown(world, player, mob.Vid, seen: seen).Should().Be(1);
+        player.NamedFlyTarget.Should().Be(mob.Vid);
+    }
+
+    [Theory]
+    [InlineData(SWORD, 10)] // not a bow
+    [InlineData(BOW, 0)] // no arrows
+    public void TheNaming_WithNoBowOrNoArrows_IsDroppedAndNotShown(uint weapon, byte arrows)
+    {
+        var (world, player, mob, seen) = Watched(arrows, weapon);
+        using var _ = world;
+
+        Shown(world, player, mob.Vid, seen: seen).Should().Be(0);
+        player.NamedFlyTarget.Should().Be(0);
+        world.Connections[0].Closed.Should().BeFalse("a dropped naming never closes the connection by itself");
+    }
+
+    [Fact]
+    public void TheNaming_OfATargetFarOffDeadOrNotOnTheMap_IsDropped()
+    {
+        var (world, player, mob, seen) = Watched();
+        using var _ = world;
+
+        Shown(world, player, 0xFFFFFF, seen: seen).Should().Be(0, "nobody of that number on the map");
+        mob.PositionX = player.PositionX + BowReach(0) + 600;
+        for (var i = 0; i < 3; i++) Shown(world, player, mob.Vid, seen: seen).Should().Be(0, "past the reach with the margin");
+        CombatTickTests.NextTo(mob, player);
+        mob.Die();
+        Shown(world, player, mob.Vid, seen: seen).Should().Be(0, "dead");
+
+        player.NamedFlyTarget.Should().Be(0);
+        world.Connections[0].Closed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheNaming_NextToTheEdgeOfTheReach_IsShown()
+    {
+        var (world, player, mob, seen) = Watched();
+        using var _ = world;
+        mob.PositionX = player.PositionX + BowReach(0) + 100; // inside the margin
+
+        Shown(world, player, mob.Vid, seen: seen).Should().Be(1);
+    }
+
+    private static int BowReach(int bonus) => PlayerEntity.BowReach(bonus);
+
+    [Fact]
+    public void TheNaming_WhileStunned_IsDropped()
+    {
+        var (world, player, mob, seen) = Watched();
+        using var _ = world;
+        player.AddAffect(PlayerEntity.StunAffect, EApplyType.NONE, 0, 0, 10, 0, evenIfZero: true);
+
+        Shown(world, player, mob.Vid, seen: seen).Should().Be(0);
+    }
+
+    /// <summary>A real client names one main target and up to 8 extra ones for each shot: at the honest pace of a bow (one shot in 400 ms) none is ever dropped</summary>
+    [Fact]
+    public void TheNaming_OfARealClient_AtTheHonestPaceOfABow_IsNeverDropped()
+    {
+        var (world, player, mob, seen) = Watched();
+        using var _ = world;
+
+        var shown = 0;
+        for (var shot = 0; shot < 150; shot++)
+        {
+            shown += Shown(world, player, mob.Vid, seen: seen);
+            for (var extra = 0; extra < 8; extra++) shown += Shown(world, player, mob.Vid, add: true, seen: seen);
+            world.Tick(400);
+        }
+
+        shown.Should().Be(150 * 9);
+    }
+
+    /// <summary>Past that, the namings are dropped and the budget fills over time</summary>
+    [Fact]
+    public void TheNaming_PastTheBudget_IsDropped_AndTheBudgetFillsOverTime()
+    {
+        var (world, player, mob, seen) = Watched();
+        using var _ = world;
+
+        var shown = 0;
+        for (var i = 0; i < 100; i++) shown += Shown(world, player, mob.Vid, seen: seen);
+        shown.Should().Be(20, "what the budget holds");
+        world.Connections[0].Closed.Should().BeFalse();
+
+        world.Tick(1000);
+        var later = 0;
+        for (var i = 0; i < 100; i++) later += Shown(world, player, mob.Vid, seen: seen);
+        later.Should().BeInRange(15, 20, "a second at the honest rate of nine for each blow");
+    }
+
+    /// <summary>The names of a shot that is dropped allocate nothing (rule 5)</summary>
+    [Fact]
+    public void TheNaming_PastTheBudget_AllocatesNothing()
+    {
+        var (world, player, mob, _) = Watched();
+        using var _ = world;
+        var pvp = world.Get<PvpManager>();
+        for (var i = 0; i < 100; i++) player.FlyTarget(mob.Vid, 0, 0, add: false, pvp);
+        world.Connections[1].Packets = null;
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++) player.FlyTarget(mob.Vid, 0, 0, add: false, pvp);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(1000);
+    }
 
     /// <summary>The target, then the arrow, as the client sends them; the monster stopped next to the player first</summary>
     private static void Shoot(TickWorld world, PlayerEntity player, MonsterEntity mob, bool nextTo = true)
