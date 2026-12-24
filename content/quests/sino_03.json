@@ -14,6 +14,8 @@
   "idosa.skill.2": { "pt": "e põe um ponto na primeira que te agradar.", "en": "and put a point in the first that pleases you." },
   "idosa.skill.3": { "pt": "Depois vai à caça de {monster:102|Lobos} e usa-a.", "en": "Then hunt {monster:102|Wolves} and use it." },
   "idosa.skill.4": { "pt": "Quero ver que aprendeste alguma coisa.", "en": "I want to see that you learned something." },
+  "idosa.counted.1": { "pt": "Já puseste um ponto numa habilidade: conta.", "en": "You already put a point in a skill: it counts." },
+  "idosa.counted.2": { "pt": "Vai à caça de {monster:102|Lobos} e usa-a.", "en": "Hunt {monster:102|Wolves} and use it." },
   "idosa.left": { "pt": "Ainda faltam *{0}* {monster:102|Lobos}.", "en": "*{0}* {monster:102|Wolves} still remain." },
   "idosa.full": { "pt": "Arranja espaço no inventário e volta.", "en": "Make room in your bag and come back." },
   "idosa.busy": { "pt": "Estou ocupada. Volta a falar comigo.", "en": "I am busy. Talk to me again." },
