@@ -2216,6 +2216,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (InSafeZone(this, victim)) return;
         if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;
 
+        EndStealth(); // a shot at somebody shows him, whether it lands or not
         var equipment = Inventory.EquipmentWindow;
         var arrows = equipment.GetItem(EquipmentSlot.ARROW);
         var bow = equipment.Weapon is { } weapon ? _itemManager.GetItem(weapon.ItemId) : null;
@@ -2588,6 +2589,21 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// says it to the client, so a monster's look costs one read
     /// </summary>
     internal bool ReviveProtected { get; private set; }
+
+    /// <summary>
+    /// His own act against somebody (a plain hit, a shot, an offensive skill, whether it lands or not) takes the stealth off, and the ones
+    /// around are told at once that the flag is gone. A buff on himself does not, and neither does a hit he takes (no source says it does).
+    /// A loop, not a lookup with a lambda: the hit path allocates nothing.
+    /// </summary>
+    internal void EndStealth()
+    {
+        for (var i = 0; i < _activeAffects.Count; i++)
+        {
+            if (_activeAffects[i].Type != (uint)ESkill.STEALTH) continue;
+            RemoveAffect(_activeAffects[i]);
+            return;
+        }
+    }
 
     /// <summary>His own hit or skill ends the protection of the restart; a step does not</summary>
     internal void EndReviveProtection()

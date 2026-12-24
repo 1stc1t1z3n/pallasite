@@ -75,4 +75,25 @@ public sealed class SkillPointNamesTests(TestServer server) : IClassFixture<Test
         await server.OnTheTickAsync(() => player.RemoveGoodAffects());
         player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("a dispel takes it off as it does the other buffs");
     }
+
+    [Fact]
+    public async Task Stealth_EndsWithAnOffensiveSkill_AndWhoIsAroundIsToldAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, player) = await CasterAsync("Espreita", EPlayerClassGendered.NINJA_MALE, ESkillGroup.BRANCH_A, ESkill.STEALTH, ct);
+        await using var _ = bot;
+        await server.OnTheTickAsync(() => player.Skills.SetLevel(ESkill.FAST_ATTACK, ESkillLevel.NORMAL17));
+        var (viewer, _) = await server.EnterGameAsync("olheiro2", "Olheiro2", ct);
+        await using var __ = viewer;
+        await viewer.WaitForAsync<SpawnCharacter>(s => s.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
+        const ulong flag = (ulong)EAffectFlags.EUNHYUNG;
+
+        await CastAsync(bot, ESkill.STEALTH, ct);
+        await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && (u.Affects & flag) != 0, HeadlessClient.DefaultTimeout, ct);
+
+        await CastAsync(bot, ESkill.FAST_ATTACK, ct);
+
+        player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("his own attack shows him");
+        await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && (u.Affects & flag) == 0, HeadlessClient.DefaultTimeout, ct);
+    }
 }

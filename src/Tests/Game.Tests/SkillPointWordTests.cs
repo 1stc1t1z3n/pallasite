@@ -112,7 +112,7 @@ public sealed class SkillPointWordTests
             var file = Path.Combine(root.FullName, "skilltable.txt");
             await File.WriteAllTextAsync(file, Row("NONE"), TestContext.Current.CancellationToken);
             using var files = new PhysicalFileProvider(root.FullName);
-            using var world = new TickWorld(mobs: 0, players: 1, data: files);
+            using var world = new TickWorld(mobs: 0, players: 1, data: files, firstPlayerId: 1000);
             var skills = (SkillManager)world.Get<ISkillManager>();
             await skills.LoadAsync(TestContext.Current.CancellationToken);
             var player = world.Players[0];

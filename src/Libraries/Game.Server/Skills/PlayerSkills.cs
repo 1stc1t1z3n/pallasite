@@ -686,6 +686,7 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         _player.EndReviveProtection(); // a skill he used, paid for: the monsters may take him again
+        if ((proto.Flags & DamageFlags) != 0) _player.EndStealth(); // an offensive one shows him; a buff does not
 
         // S2-68: what helps a member of the party takes part in its fight: a heal that had life to give, a blessing for its time, a cleansing
         // that had something to take off. On oneself, or on somebody outside the party, it counts for nothing
