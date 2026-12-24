@@ -102,6 +102,9 @@ public sealed class ArenaPointsTests
         await using var _a = a;
         var (old, _) = await JoinAsync(server, "fechada2", ct); // never asked for notices
         await using var _o = old;
+        // points of an earlier season stay stored: the closed one still tells the start value, in both notices
+        var scores = new Pallasite.Game.Features.FeatureServices("arena", server.Services).GetRequiredService<Pallasite.API.Features.IScores>();
+        (await scores.AddAsync([Pallasite.API.Features.ScoreChange.SetTo("points-1-1", ((PlayerEntity)server.Player("Fechada1")).Player.Id, 1400)], ct)).Should().BeTrue();
         await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
         await StateAsync(a, 0, ct);
 

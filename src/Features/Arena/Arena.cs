@@ -431,7 +431,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         var all = await ReadMineAsync(id);
         if (_world.GetPlayerByPid(id) is not { } player) return;
         var own = lines.FirstOrDefault(l => l.PlayerId == id).Rank;
-        var ownPoints = (uint)Math.Max(0, all.GetValueOrDefault(ArenaLedger.List(_options, "points", range, size), StartPoints));
+        var ownPoints = !_options.Season.Open ? (uint)StartPoints : (uint)Math.Max(0, all.GetValueOrDefault(ArenaLedger.List(_options, "points", range, size), StartPoints));
         var pages = Math.Max(1, (lines.Count + Notice.ArenaRowsPerFrame - 1) / Notice.ArenaRowsPerFrame);
         for (var page = 0; page < pages; page++)
         {
