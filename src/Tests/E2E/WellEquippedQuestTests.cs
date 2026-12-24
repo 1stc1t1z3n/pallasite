@@ -42,7 +42,15 @@ public sealed class WellEquippedQuestTests
         };
     }
 
-    private const string StoreMenu = "E2E store|Bem Equipado";
+    /// <summary>
+    /// The button of a person's menu is pressed by its text, not by its place: the click events of a shop are process-wide and every test server alive in the process
+    /// adds its own to the same person, so the shop buttons come in any number before the quest's one
+    /// </summary>
+    private static byte ButtonOf(QuestPage menu, string text, string because = "")
+    {
+        menu.Choices.Count(c => c == text).Should().Be(1, $"the menu has the button once; buttons: {string.Join("|", menu.Choices)} {because}");
+        return (byte)menu.Choices.ToList().IndexOf(text);
+    }
 
     private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Store, MonsterEntity Armor, Pallasite.Game.Quest.Quest Quest);
 
@@ -107,8 +115,7 @@ public sealed class WellEquippedQuestTests
 
         // the store: the shop and the errand; the errand starts it
         var page = await TalkAsync(s, s.Store, "", ct);
-        page.Choices.Should().Equal("E2E store", "Bem Equipado");
-        await s.Bot.AnswerQuestAsync(1, ct);
+        await s.Bot.AnswerQuestAsync(ButtonOf(page, "Bem Equipado"), ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poção Vermelha");
         await s.Bot.AnswerQuestAsync(0, ct); // the offer asks: accepted
         await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "buy"), "the errand is accepted", ct);
@@ -207,8 +214,7 @@ public sealed class WellEquippedQuestTests
             var seen = new List<string>();
             await s.Bot.SendAsync(new ClickNpc { Vid = s.Store.Vid }, ct);
             var menu = await NextWindowAsync(s, seen, ct);
-            string.Join("|", menu.Choices).Should().Be(StoreMenu, $"the first page with a window is the menu; seen: {string.Join(" ;; ", seen)}");
-            await s.Bot.AnswerQuestAsync(1, ct);
+            await s.Bot.AnswerQuestAsync(ButtonOf(menu, "Bem Equipado", $"seen: {string.Join(" ;; ", seen)}"), ct);
             var page = await NextWindowAsync(s, seen, ct);
             page.Text.Should().Contain(said, $"the page after the answer is the errand's; seen: {string.Join(" ;; ", seen)}; server said: {string.Join(" ;; ", server.Logs.Where(l => l.Contains("quest answer", StringComparison.OrdinalIgnoreCase) || l.Contains("NPC event failed", StringComparison.Ordinal)))}");
         }
