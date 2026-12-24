@@ -83,8 +83,11 @@ public class ArenaPointsTests
         plan.Changes.Should().BeEquivalentTo(new[]
         {
             new ScoreChange("points-50-1", 1, 16, 1000), new ScoreChange("matches-50-1", 1, 1), new ScoreChange("wins-50-1", 1, 1),
+            new ScoreChange("streak-50-1", 1, 1), ScoreChange.RaiseTo("best-50-1", 1, "streak-50-1"),
             new ScoreChange("points-50-1", 2, -16, 1000), new ScoreChange("matches-50-1", 2, 1), new ScoreChange("losses-50-1", 2, 1),
+            ScoreChange.SetTo("streak-50-1", 2, 0), ScoreChange.RaiseTo("best-50-1", 2, "streak-50-1"),
         });
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, 16, 0), new ScoreEntry("last-50-1", 2, 1, -16, 1) });
         plan.Waits.Should().BeEmpty();
     }
 
@@ -95,6 +98,8 @@ public class ArenaPointsTests
 
         plan.Changes.Should().Contain(new ScoreChange("points-50-1", 1, -8, 1000)).And.Contain(new ScoreChange("points-50-1", 2, 8, 1000));
         plan.Changes.Should().NotContain(c => c.List.StartsWith("wins", StringComparison.Ordinal) || c.List.StartsWith("losses", StringComparison.Ordinal));
+        plan.Changes.Should().Contain(ScoreChange.SetTo("streak-50-1", 1, 0)).And.Contain(ScoreChange.SetTo("streak-50-1", 2, 0), "a draw ends a streak");
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, -8, 2), new ScoreEntry("last-50-1", 2, 1, 8, 2) });
     }
 
     [Fact]
@@ -126,9 +131,13 @@ public class ArenaPointsTests
     }
 
     [Fact]
-    public void TheOtherRankingMatch_MovesNoPoints()
+    public void TheOtherRankingMatch_MovesNoPoints_ButIsInTheRecordTheStreakAndTheLastMatches()
     {
-        Ledger().Plan(Ended(1, 0), OneAgainstOne(noPoints: true), Evening).Changes.Should().BeEmpty();
+        var plan = Ledger().Plan(Ended(1, 0), OneAgainstOne(noPoints: true), Evening);
+        plan.Changes.Should().NotContain(c => c.List.StartsWith("points", StringComparison.Ordinal));
+        plan.Changes.Should().Contain(new ScoreChange("matches-50-1", 1, 1)).And.Contain(new ScoreChange("wins-50-1", 1, 1))
+            .And.Contain(new ScoreChange("losses-50-1", 2, 1)).And.Contain(new ScoreChange("streak-50-1", 1, 1));
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, 0, 0), new ScoreEntry("last-50-1", 2, 1, 0, 1) });
     }
 
     [Fact]

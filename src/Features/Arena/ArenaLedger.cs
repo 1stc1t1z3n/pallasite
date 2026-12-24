@@ -8,10 +8,11 @@ internal sealed record ArenaSide(uint[] Ids, Guid[] Accounts, int Points, int Ra
 /// <summary>What the queue knows of a match that started, kept until its result comes</summary>
 internal sealed record ArenaMatchInfo(int Size, bool NoPoints, ArenaSide A, ArenaSide B);
 
-/// <summary>What a result does: the changes of the table (one write), who waits before queueing again, and who goes back to the head of the queue</summary>
-internal sealed record ArenaPlan(IReadOnlyList<ScoreChange> Changes, IReadOnlyList<(Guid Account, uint Id, int Minutes)> Waits, IReadOnlyList<ArenaSide> Requeue)
+/// <summary>What a result does: the changes of the table and the entries of the last matches (one write), who waits before queueing again, and who goes back to the head of the queue</summary>
+internal sealed record ArenaPlan(IReadOnlyList<ScoreChange> Changes, IReadOnlyList<(Guid Account, uint Id, int Minutes)> Waits, IReadOnlyList<ArenaSide> Requeue,
+    IReadOnlyList<ScoreEntry> Entries)
 {
-    public static readonly ArenaPlan Nothing = new([], [], []);
+    public static readonly ArenaPlan Nothing = new([], [], [], []);
 }
 
 /// <summary>
@@ -39,7 +40,6 @@ internal sealed class ArenaLedger(ArenaOptions options, TimeZoneInfo zone)
         var day = Day(now);
         NewDay(day);
         if (!e.Fought) return EarlyLeave(e, info, day);
-        if (info.NoPoints) return ArenaPlan.Nothing;
 
         var earlier = 0;
         foreach (var a in info.A.Accounts)
@@ -59,20 +59,29 @@ internal sealed class ArenaLedger(ArenaOptions options, TimeZoneInfo zone)
         var size = info.Size;
         var range = info.A.Range;
         var scoreA = e.Winner switch { 0 => 1.0, 1 => 0.0, _ => 0.5 };
-        var gain = ArenaRating.Change(info.A.Points, info.B.Points, scoreA, share); // what A gains and B loses (the table keeps it from below 0)
-        var changes = new List<ScoreChange>(info.A.Ids.Length * 8);
-        Side(changes, info.A, gain, e.Winner == 0 ? "wins" : e.Winner == 1 ? "losses" : null, o, range, size);
-        Side(changes, info.B, -gain, e.Winner == 1 ? "wins" : e.Winner == 0 ? "losses" : null, o, range, size);
-        return new ArenaPlan(changes, [], []);
+        // the match of the other ranking moves no points, but it is a match: the record, the streak and the last matches have it
+        var gain = info.NoPoints ? 0 : ArenaRating.Change(info.A.Points, info.B.Points, scoreA, share); // what A gains and B loses (the table keeps it from below 0)
+        var changes = new List<ScoreChange>(info.A.Ids.Length * 10);
+        var entries = new List<ScoreEntry>(info.A.Ids.Length * 2);
+        Side(changes, entries, info.A, info.B, gain, e.Winner == 0 ? (byte)0 : e.Winner == 1 ? (byte)1 : (byte)2, info.NoPoints, o, range, size);
+        Side(changes, entries, info.B, info.A, -gain, e.Winner == 1 ? (byte)0 : e.Winner == 0 ? (byte)1 : (byte)2, info.NoPoints, o, range, size);
+        return new ArenaPlan(changes, [], [], entries);
     }
 
-    private static void Side(List<ScoreChange> changes, ArenaSide side, int add, string? result, ArenaOptions o, int range, int size)
+    /// <summary>Result 0 won, 1 lost, 2 drawn: a win adds to the streak, anything else ends it, and the best streak follows it. A match with no points writes no points</summary>
+    private static void Side(List<ScoreChange> changes, List<ScoreEntry> entries, ArenaSide side, ArenaSide other, int add, byte result, bool noPoints, ArenaOptions o,
+        int range, int size)
     {
         foreach (var id in side.Ids)
         {
-            changes.Add(new ScoreChange(List(o, "points", range, size), id, add, ArenaRating.Start));
+            if (!noPoints) changes.Add(new ScoreChange(List(o, "points", range, size), id, add, ArenaRating.Start));
             changes.Add(new ScoreChange(List(o, "matches", range, size), id, 1));
-            if (result is not null) changes.Add(new ScoreChange(List(o, result, range, size), id, 1));
+            if (result == 0) changes.Add(new ScoreChange(List(o, "wins", range, size), id, 1));
+            else if (result == 1) changes.Add(new ScoreChange(List(o, "losses", range, size), id, 1));
+            var streak = List(o, "streak", range, size);
+            changes.Add(result == 0 ? new ScoreChange(streak, id, 1) : ScoreChange.SetTo(streak, id, 0));
+            changes.Add(ScoreChange.RaiseTo(List(o, "best", range, size), id, streak));
+            entries.Add(new ScoreEntry(List(o, "last", range, size), id, other.Ids[0], noPoints ? 0 : add, result));
         }
     }
 
@@ -97,7 +106,7 @@ internal sealed class ArenaLedger(ArenaOptions options, TimeZoneInfo zone)
             if (!gone) requeue.Add(side);
         }
 
-        return new ArenaPlan([], waits, requeue);
+        return new ArenaPlan([], waits, requeue, []);
     }
 
     private static (DateOnly, Guid, Guid) Key(DateOnly day, Guid a, Guid b) => a.CompareTo(b) <= 0 ? (day, a, b) : (day, b, a);

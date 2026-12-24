@@ -15,7 +15,7 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223155050_GameFlags";
+    public override string LastMigrationId => "20261224030407_AddPlayerScoreEntries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1262,6 +1262,46 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PlayerScores");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScoreEntry", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER");
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Feature")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("List")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<uint>("OtherId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Points")
+                    .HasColumnType("INTEGER");
+
+                b.Property<byte>("Result")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("Feature", "List", "PlayerId", "Id");
+
+                b.ToTable("PlayerScoreEntries");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerSkill", b =>
             {
                 b.Property<Guid>("Id")
@@ -1623,6 +1663,17 @@ partial class SqliteGameDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScoreEntry", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
                     .WithMany()

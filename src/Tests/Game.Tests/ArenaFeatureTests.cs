@@ -81,7 +81,7 @@ public class ArenaFeatureTests
     {
         Online(1, 2);
         var write = new TaskCompletionSource<bool>();
-        _scores.AddAsync(Arg.Any<IReadOnlyList<ScoreChange>>(), Arg.Any<CancellationToken>()).Returns(write.Task);
+        _scores.AddAsync(Arg.Any<IReadOnlyCollection<ScoreChange>>(), Arg.Any<IReadOnlyCollection<ScoreEntry>>(), Arg.Any<CancellationToken>()).Returns(write.Task);
         await _arena.MeAsync(1);
         _arena.MatchStarted(1, Info());
         _arena.On(Ended(1));

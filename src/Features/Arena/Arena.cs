@@ -278,15 +278,15 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         if (plan.Changes.Count > 0)
         {
             _writing++;
-            _ = WriteAsync(e.Number, e.Teams, plan.Changes);
+            _ = WriteAsync(e.Number, e.Teams, plan.Changes, plan.Entries);
         }
     }
 
-    private async Task WriteAsync(int number, IReadOnlyList<IReadOnlyList<uint>> teams, IReadOnlyList<ScoreChange> changes)
+    private async Task WriteAsync(int number, IReadOnlyList<IReadOnlyList<uint>> teams, IReadOnlyList<ScoreChange> changes, IReadOnlyList<ScoreEntry> entries)
     {
         try
         {
-            if (!await _scores.AddAsync(changes)) _logger.LogError("Arena match {Number}: the points could not be written; the log has them", number);
+            if (!await _scores.AddAsync(changes, entries)) _logger.LogError("Arena match {Number}: the points could not be written; the log has them", number);
         }
 #pragma warning disable CA1031 // a failed write is logged with the match; the tick goes on
         catch (Exception ex)
@@ -360,6 +360,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         var range = RangeOf(id);
         var all = await ReadMineAsync(id);
         var lines = await ReadListAsync(range, size);
+        var recent = await _scores.RecentAsync(id, ArenaLedger.List(_options, "last", range, size));
         if (_world.GetPlayerByPid(id) is not { } player) return; // he left while it was read
         int Get(string kind, int fallback = 0) => all.GetValueOrDefault(ArenaLedger.List(_options, kind, range, size), fallback);
         var (matches, points, wins, losses) = (Get("matches"), Get("points", StartPoints), Get("wins"), Get("losses"));
@@ -372,10 +373,12 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         int Waiting(int s) => _slots.Count(x => x.Size == s && !x.Called);
         var (day, weekend) = Schedule.Hours();
         static ushort U(int v) => (ushort)Math.Clamp(v, 0, ushort.MaxValue);
-        // the season number, its days left, the streaks and the last matches are not kept by the server yet: told as "none" (0, 65535, 0, 0)
+        // the season number and its days left are not kept by the server yet (the owner has not chosen): told as "none" (0, 65535)
+        static byte B(int v) => (byte)Math.Clamp(v, 0, byte.MaxValue);
         player.SendNotice(Notice.ArenaInfo((byte)size, (byte)range, 0, ushort.MaxValue, (byte)rank, (uint)Math.Max(0, points), U(place),
-            next == 0 ? (ushort)0 : U(ranks[next - 1].From - points), (byte)next, U(matches), U(wins), U(losses), U(matches - wins - losses), 0, 0,
-            QueueClass(Waiting(1)), QueueClass(Waiting(2)), day, weekend));
+            next == 0 ? (ushort)0 : U(ranks[next - 1].From - points), (byte)next, U(matches), U(wins), U(losses), U(matches - wins - losses), B(Get("streak")), B(Get("best")),
+            QueueClass(Waiting(1)), QueueClass(Waiting(2)), day, weekend,
+            [.. recent.Select(r => (r.OtherName, r.OtherLevel, r.Result, (short)Math.Clamp(r.Points, short.MinValue, short.MaxValue), (uint)new DateTimeOffset(r.At).ToUnixTimeSeconds()))]));
     }
 
     /// <summary><c>/arena top [1|2]</c>: the first ten of the ranking he is in. The list is read at most every 30 seconds for everybody</summary>
@@ -415,7 +418,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         for (var page = 0; page < pages; page++)
         {
             var rows = lines.Skip(page * Notice.ArenaRowsPerFrame).Take(Notice.ArenaRowsPerFrame)
-                .Select(l => ((ushort)Math.Min(l.Rank, ushort.MaxValue), l.Name, l.Level, (uint)Math.Max(0, l.Value))).ToList();
+                .Select(l => ((ushort)Math.Min(l.Rank, ushort.MaxValue), l.Name, l.Level, (uint)Math.Max(0, l.Value), l.Class, l.Guild)).ToList();
             player.SendNotice(Notice.ArenaRanking((byte)size, (byte)range, (byte)page, (byte)pages, (byte)lines.Count, (ushort)Math.Min(own, ushort.MaxValue), ownPoints, rows));
         }
     }

@@ -14,6 +14,7 @@ using Pallasite.API.Features;
 using Pallasite.Game.Features;
 using Pallasite.Game.Persistence;
 using Pallasite.Game.Persistence.Entities;
+using Pallasite.Game.Persistence.Entities.Guilds;
 using Pallasite.Game.Persistence.Extensions;
 using Pallasite.Tests;
 
@@ -188,6 +189,92 @@ public class ScoresTests(TestDatabases databases) : IAsyncLifetime
         (await Mine.AddAsync([.. _players.Select(x => Points(x, 5))], ct)).Should().BeTrue();
 
         (await _db.PlayerScores.AsNoTracking().Select(x => x.Value).ToListAsync(ct)).Should().Equal(1005, 1005, 1005);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task SetTo_EndsAStreak_AndRaiseTo_KeepsTheBestAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var p = _players[0];
+        async Task<(int Streak, int Best)> AfterAsync(params ScoreChange[] changes)
+        {
+            (await Mine.AddAsync(changes, ct)).Should().BeTrue();
+            var all = await OfAsync(0);
+            return (all["streak"], all["best"]);
+        }
+
+        (await AfterAsync(new ScoreChange("streak", p, 1), ScoreChange.RaiseTo("best", p, "streak"))).Should().Be((1, 1));
+        (await AfterAsync(new ScoreChange("streak", p, 1), ScoreChange.RaiseTo("best", p, "streak"))).Should().Be((2, 2));
+        (await AfterAsync(new ScoreChange("streak", p, 1), ScoreChange.RaiseTo("best", p, "streak"))).Should().Be((3, 3));
+        (await AfterAsync(ScoreChange.SetTo("streak", p, 0), ScoreChange.RaiseTo("best", p, "streak"))).Should().Be((0, 3), "a loss ends the streak, the best stays");
+        (await AfterAsync(new ScoreChange("streak", p, 1), ScoreChange.RaiseTo("best", p, "streak"))).Should().Be((1, 3));
+        (await Mine.AddAsync([ScoreChange.SetTo("streak", _players[1], 0), ScoreChange.RaiseTo("best", _players[1], "streak")], ct)).Should().BeTrue();
+        (await OfAsync(1)).Should().Equal(new Dictionary<string, int> { ["streak"] = 0, ["best"] = 0 }, "a first result that is a loss has a row of zero");
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheRecentEntries_KeepTheNewestTen_NewestFirst_WithTheOtherNameFromTheCharactersAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        for (var i = 0; i < ScoreEntry.Keep + 2; i++)
+        {
+            (await Mine.AddAsync([], [new ScoreEntry("last", _players[0], _players[1 + i % 2], i, (byte)(i % 3))], ct)).Should().BeTrue();
+        }
+
+        await Mine.AddAsync([], [new ScoreEntry("last", _players[1], _players[0], 5, 0)], ct); // another character's list is not trimmed by this one
+        var recent = await Mine.RecentAsync(_players[0], "last", ct);
+        recent.Select(x => x.Points).Should().Equal(11, 10, 9, 8, 7, 6, 5, 4, 3, 2);
+        recent[0].Should().Match<ScoreRecord>(x => x.OtherName == "Player2" && x.OtherLevel == 80 && x.Result == 2 && x.At > DateTime.UtcNow.AddMinutes(-5));
+        (await _db.PlayerScoreEntries.CountAsync(x => x.PlayerId == _players[0], ct)).Should().Be(ScoreEntry.Keep, "the oldest are deleted, not just hidden");
+        (await Mine.RecentAsync(_players[1], "last", ct)).Should().ContainSingle().Which.OtherName.Should().Be("Player0");
+
+        // the opponent's character is deleted: the row stays, with no name
+        await _db.Players.Where(x => x.Id == _players[2]).ExecuteDeleteAsync(ct);
+        var after = await Mine.RecentAsync(_players[0], "last", ct);
+        after.Should().HaveCount(ScoreEntry.Keep);
+        after[0].Should().Match<ScoreRecord>(x => x.OtherName == "" && x.OtherLevel == 0 && x.OtherId == _players[2]);
+        (await Mine.RecentAsync(_players[0], "other-list", ct)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task AResultWithItsEntry_IsOneUnit_NoHalfWhenTheEntryCannotBeWrittenAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([Points(_players[0], 0)], ct);
+        _writeFailures.On("INSERT", "PlayerScoreEntries");
+
+        var change = new[] { Points(_players[0], 16), new ScoreChange("streak", _players[0], 1) };
+        (await Mine.AddAsync(change, [new ScoreEntry("last", _players[0], _players[1], 16, 0)], ct)).Should().BeFalse("it is told, not thrown");
+        (await OfAsync(0)).Should().Equal(new Dictionary<string, int> { ["points"] = 1000 }, "neither the points nor the streak were written");
+        (await _db.PlayerScoreEntries.CountAsync(ct)).Should().Be(0);
+
+        _writeFailures.Stop();
+        (await Mine.AddAsync(change, [new ScoreEntry("last", _players[0], _players[1], 16, 0)], ct)).Should().BeTrue();
+        ((await OfAsync(0))["points"], await _db.PlayerScoreEntries.CountAsync(ct)).Should().Be((1016, 1));
+    }
+
+    [Theory]
+    [MemberData(nameof(TestDatabases.All), MemberType = typeof(TestDatabases))]
+    public async Task TheBest_CarryTheClassAndTheGuildName_FromTheirTablesAsync(DatabaseProvider provider)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await Mine.AddAsync([.. _players.Select((x, i) => Points(x, i * 10))], ct);
+        var now = DateTime.UtcNow;
+        var guild = new Guild { Name = "Alpha", OwnerId = _players[3], MaxMemberCount = 10, CreatedAt = now, UpdatedAt = now };
+        _db.Guilds.Add(guild);
+        await _db.SaveChangesAsync(ct);
+        _db.GuildRanks.Add(new GuildRank { GuildId = guild.Id, Position = 0, Name = "Chief" });
+        await _db.SaveChangesAsync(ct);
+        _db.GuildMembers.Add(new GuildMember { GuildId = guild.Id, PlayerId = _players[3], RankPosition = 0, IsLeader = true });
+        await _db.SaveChangesAsync(ct);
+        await _db.Players.Where(x => x.Id == _players[2]).ExecuteUpdateAsync(x => x.SetProperty(p => p.PlayerClass, (byte)5), ct);
+
+        var top = await Mine.TopAsync(new ScoreQuery("points", 4), ct);
+
+        top.Select(x => (x.Name, x.Guild, x.Class)).Should().Equal(("Player3", "Alpha", (byte)0), ("Player2", "", (byte)5), ("Player1", "", (byte)0), ("Player0", "", (byte)0));
     }
 
     [Theory]

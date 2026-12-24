@@ -185,6 +185,12 @@ the game, or is in another process. So they are **never kept in memory**. One ta
 `PlayerScores`: feature, list, character, value. The key is the first three; an index on feature, list and value (highest first). A real foreign key to the
 character, with cascade, so that deleting a character or an account takes them.
 
+The record of a player lives in the same table, in lists named by kind, range and size (`points-50-1`, `matches`, `wins`, `losses`, `streak`, `best`): a win adds 1 to
+`streak`, a loss or a draw sets it to 0, and `best` is raised to `streak` in the same transaction. The last matches are the table `PlayerScoreEntries` (feature, list
+`last-...`, character, id, the other character, time, points change, result), the newest 10 of each character; the write that adds one deletes the older ones by the
+index (feature, list, character, id). A match's points, record, streak and entry are one write. A match of the other ranking moves no points and is in the record
+and in the last matches with 0 points. The ranking row's class and guild name are read from the character and guild tables in the same query as the list.
+
 - Read outside the tick, when entering the queue and for the list. The formula uses the points read when entering.
 - Changed only by adding (`Value + x`, not below 0), all the players of a match in **one transaction**, outside the tick. A crash before it: that match gave nothing to anybody.
 - The first change of a character makes his row, from the start value that the change carries (1000 for points, 0 for wins).
