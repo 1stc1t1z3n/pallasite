@@ -16,6 +16,18 @@ internal sealed class ArenaSchedule(ArenaOptions options)
         return [evening, weekend];
     }
 
+    /// <summary>
+    /// The hours the window shows: a day of the week and a day of the weekend, as minutes of the day (start, end); (0, 0) when none. The first window that
+    /// holds a Monday and the first that holds a Saturday and not a Monday
+    /// </summary>
+    public ((ushort Start, ushort End) Day, (ushort Start, ushort End) Weekend) Hours()
+    {
+        static (ushort, ushort) Of(ArenaWindow? w) => w is null ? ((ushort)0, (ushort)0) : ((ushort)(w.Start.Hour * 60 + w.Start.Minute), (ushort)(w.End.Hour * 60 + w.End.Minute));
+        var all = Windows.ToList();
+        return (Of(all.FirstOrDefault(w => w.Days.Count == 0 || w.Days.Contains(DayOfWeek.Monday))),
+            Of(all.FirstOrDefault(w => w.Days.Count > 0 && w.Days.Contains(DayOfWeek.Saturday) && !w.Days.Contains(DayOfWeek.Monday))));
+    }
+
     public bool IsOpen(DateTimeOffset now)
     {
         var local = TimeZoneInfo.ConvertTime(now, _zone);

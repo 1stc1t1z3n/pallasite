@@ -26,7 +26,10 @@ internal sealed class ArenaCommand(Arena arena) : ICommandHandler<ArenaCommandOp
                 player.SendText(arena.GiveUp(id, out var over) ? (over ? ArenaTexts.GaveUpAfterResult : ArenaTexts.GaveUp) : arena.Queue.Leave(id) ? ArenaTexts.Left : ArenaTexts.NotQueued);
                 break;
             case "top":
-                await arena.TopAsync(id, context.Arguments.Argument == "2" ? 2 : 1);
+                await arena.TopAsync(id, context.Arguments.Argument == "2" ? 2 : 1, context.Arguments.Range == "2" ? 2 : context.Arguments.Range == "1" ? 1 : 0);
+                break;
+            case "info":
+                await arena.InfoAsync(id, context.Arguments.Argument == "2" ? 2 : 1);
                 break;
             case "me":
                 await arena.MeAsync(id);
@@ -46,4 +49,7 @@ internal sealed class ArenaCommandOptions
     [Value(0)] public string? Action { get; set; }
 
     [Value(1)] public string? Argument { get; set; }
+
+    /// <summary>For <c>top</c>: 1 the lower ranking, 2 the upper; none: the one the player is in</summary>
+    [Value(2)] public string? Range { get; set; }
 }
