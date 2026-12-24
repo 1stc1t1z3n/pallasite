@@ -447,7 +447,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Use(player, ESkill.REPETITIVE_SHOT, level);
         var loops = (int)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(level, 1)));
 
-        player.FlyTarget(mob.Vid, 0, 0, add: false); // once for the cast, as the client does
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>()); // once for the cast, as the client does
         Fired(world, player, mob, 15).Should().Be(loops, "one hit for each projectile the level has, and no more");
     }
 
@@ -458,7 +458,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var player = Archer(world, ESkill.REPETITIVE_SHOT);
         var mob = Mob(world, player);
         Use(player, ESkill.REPETITIVE_SHOT);
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         Fired(world, player, mob, 1).Should().Be(1);
 
         mob.PositionX = player.PositionX + 100_000; // it ran off: the next projectile is out of the skill's reach
@@ -479,7 +479,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var player = Archer(world, ESkill.REPETITIVE_SHOT);
         var mob = Mob(world, player);
         Use(player, ESkill.REPETITIVE_SHOT, 1); // two projectiles
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         if (byWindow)
         {
             Fired(world, player, mob, 1).Should().Be(1);
@@ -504,7 +504,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var mob = Mob(world, player);
         Use(player, ESkill.REPETITIVE_SHOT, 1); // two projectiles
         for (var i = 0; i < 5; i++) player.Shoot((byte)ESkill.REPETITIVE_SHOT, world.Get<PvpManager>()); // nobody named
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         Fired(world, player, mob, 5).Should().Be(2, "the empty packets took none of the two");
     }
 
@@ -515,10 +515,10 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var player = Archer(world, ESkill.ARROW_SHOWER);
         for (var i = 0; i < 3; i++) Mob(world, player, i);
         Use(player, ESkill.ARROW_SHOWER);
-        player.FlyTarget(world.Monsters[1].Vid, 0, 0, add: true); // named, but the shot never came
+        player.FlyTarget(world.Monsters[1].Vid, 0, 0, add: true, world.Get<Pallasite.Game.PvpManager>()); // named, but the shot never came
         Use(player, ESkill.ARROW_SHOWER);
         var before = world.Monsters[1].Health;
-        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false);
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         player.Shoot((byte)ESkill.ARROW_SHOWER, world.Get<PvpManager>());
         world.Monsters[1].Health.Should().Be(before);
     }
@@ -530,7 +530,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var player = Archer(world, ESkill.REPETITIVE_SHOT);
         var mob = Mob(world, player);
         Use(player, ESkill.REPETITIVE_SHOT);
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         Fired(world, player, mob, 1).Should().Be(1);
 
         Use(player, ESkill.REPETITIVE_SHOT);
@@ -545,7 +545,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var player = Archer(world, ESkill.REPETITIVE_SHOT);
         var mob = Mob(world, player);
 
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         Use(player, ESkill.REPETITIVE_SHOT, 1);
 
         Fired(world, player, mob, 3).Should().Be(2, "the two projectiles of the level, at the target named before the use");
@@ -559,8 +559,8 @@ public sealed class SkillHitsInTimeTests : IDisposable
         for (var i = 0; i < 4; i++) Mob(world, player, i);
         var before = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
 
-        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false);
-        for (var i = 1; i < 4; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true);
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
+        for (var i = 1; i < 4; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true, world.Get<Pallasite.Game.PvpManager>());
         Use(player, ESkill.ARROW_SHOWER);
         player.Shoot((byte)ESkill.ARROW_SHOWER, world.Get<PvpManager>());
 
@@ -591,7 +591,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var before = mob.Health;
         var arrowsBefore = player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count;
 
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
         var landed = Fired(world, player, mob, arrows + 3);
 
         landed.Should().Be(arrows, "all the arrows of the level, and not one more");
@@ -616,7 +616,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Use(player, ESkill.REPETITIVE_SHOT, level);
         var before = mob.Health;
 
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
         Fired(world, player, mob, 15).Should().Be(arrows);
 
         (before - mob.Health).Should().Be(50, "the total of a full volley is the table's one hit (50)");
@@ -636,7 +636,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var player = Archer(world, ESkill.REPETITIVE_SHOT);
         var mob = Mob(world, player);
         var total = -int.Parse(hit, System.Globalization.CultureInfo.InvariantCulture);
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
 
         for (var level = 1; level <= 40; level++)
         {
@@ -644,7 +644,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
             var before = mob.Health;
             Fired(world, player, mob, 15);
             (before - mob.Health).Should().Be(total, $"level {level}: {ArrowsAt(level)} arrows");
-            player.FlyTarget(mob.Vid, 0, 0, add: false);
+            player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
         }
     }
 
@@ -667,7 +667,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
             });
             var mob = Mob(world, player);
             Use(player, ESkill.REPETITIVE_SHOT, level);
-            player.FlyTarget(mob.Vid, 0, 0, add: false);
+            player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
             Fired(world, player, mob, 15).Should().Be(ArrowsAt(level));
             return polls;
         }
@@ -691,7 +691,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Use(player, ESkill.REPETITIVE_SHOT, 20);
         player.Player.MaxHp = 1000;
         player.Health = 100;
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
 
         Fired(world, player, mob, 15).Should().Be(5);
 
@@ -731,10 +731,62 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var level = Enumerable.Range(1, 40).First(l => ArrowsAt(l) == 5);
         Use(player, ESkill.REPETITIVE_SHOT, level);
 
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
         Fired(world, player, mob, 5);
 
         player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count.Should().Be(197, "three arrows did their share and killed it: no more are spent");
+    }
+
+    [Fact]
+    public void NamingTheMainTargetAgain_ClearsTheExtraOnesOfTheNamingBefore()
+    {
+        var world = World(Rows, mobs: 4);
+        var player = Archer(world, ESkill.ARROW_SHOWER);
+        for (var i = 0; i < 4; i++) Mob(world, player, i);
+        var before = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
+        var pvp = world.Get<PvpManager>();
+
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false, pvp);
+        for (var i = 1; i < 4; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true, pvp);
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false, pvp);
+        Use(player, ESkill.ARROW_SHOWER);
+        player.Shoot((byte)ESkill.ARROW_SHOWER, pvp);
+
+        world.Monsters.Count(m => m.Health < before[m.Vid]).Should().Be(1, "only the main target: the extra ones went with the new naming");
+    }
+
+    [Theory]
+    [InlineData(1900, 4)]
+    [InlineData(2100, 0)]
+    public void ANameOlderThanTwoSeconds_WhenTheSkillIsUsed_IsNotTaken(int ageMs, int hurt)
+    {
+        var world = World(Rows, mobs: 4);
+        var player = Archer(world, ESkill.ARROW_SHOWER);
+        for (var i = 0; i < 4; i++) Mob(world, player, i);
+        var before = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
+        var pvp = world.Get<PvpManager>();
+
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false, pvp);
+        for (var i = 1; i < 4; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true, pvp);
+        _ = world.NextContext(ageMs);
+        Use(player, ESkill.ARROW_SHOWER);
+        player.Shoot((byte)ESkill.ARROW_SHOWER, pvp);
+
+        world.Monsters.Count(m => m.Health < before[m.Vid]).Should().Be(hurt);
+    }
+
+    [Fact]
+    public void ADeath_ClearsTheNames()
+    {
+        var world = World(Rows, mobs: 2);
+        var player = Archer(world, ESkill.ARROW_SHOWER);
+        Mob(world, player, 0);
+        player.FlyTarget(world.Monsters[0].Vid, 0, 0, add: false, world.Get<PvpManager>());
+        player.NamedFlyTarget.Should().Be(world.Monsters[0].Vid);
+
+        player.Die();
+
+        player.NamedFlyTarget.Should().Be(0);
     }
 
     // ---- the extra targets of a shot ----
@@ -752,8 +804,8 @@ public sealed class SkillHitsInTimeTests : IDisposable
 
         var before = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
         var main = world.Monsters[0];
-        player.FlyTarget(main.Vid, 0, 0, add: false);
-        for (var i = 1; i < 12; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true);
+        player.FlyTarget(main.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
+        for (var i = 1; i < 12; i++) player.FlyTarget(world.Monsters[i].Vid, 0, 0, add: true, world.Get<Pallasite.Game.PvpManager>());
         player.Shoot((byte)skill, world.Get<PvpManager>());
 
         var hit = world.Monsters.Count(m => m.Health < before[m.Vid]);

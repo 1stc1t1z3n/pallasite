@@ -1552,6 +1552,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
 
         _logger.LogInformation("Warp!");
+        ClearFlyTargets();
         var packet = new Warp
         {
             PositionX = x,
@@ -2124,20 +2125,23 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     /// <summary>
     /// The arrow's target, as the original's fly target: shown to the players around (not the shooter, who
-    /// draws it already). Only <see cref="FlyTargeting"/> sets the target of the next <see cref="Shoot"/>.
+    /// draws it already). Only <see cref="FlyTargeting"/> sets the target of the next <see cref="Shoot"/>; a new one clears the extras of the one before.
+    /// A naming is asked what a shot is asked before anybody sees it (<see cref="MayNameFlyTarget"/>) and is dropped silently when it fails.
     /// </summary>
-    internal void FlyTarget(uint targetVid, int x, int y, bool add)
+    internal void FlyTarget(uint targetVid, int x, int y, bool add, PvpManager pvp)
     {
         var target = targetVid == 0 ? null : Map?.GetEntity(targetVid);
-        if (target is not null)
+        if (target is null || !MayNameFlyTarget(target, pvp)) return;
+        (x, y) = (target.PositionX, target.PositionY);
+        // AddFlyTargeting's targets are the extra ones of a skill that shoots at several (arrow shower)
+        if (add) AddFlyTarget(targetVid);
+        else
         {
-            (x, y) = (target.PositionX, target.PositionY);
-            // AddFlyTargeting's targets are the extra ones of a skill that shoots at several (arrow shower)
-            if (add) AddFlyTarget(targetVid);
-            else (_flyTarget, _flyTargetKept) = (targetVid, false);
+            (_flyTarget, _flyTargetKept) = (targetVid, false);
+            _addedFlyTargets.Clear(); // the client names the main target first
         }
 
-        var shown = target?.Vid ?? 0;
+        var shown = target.Vid;
         foreach (var nearby in NearbyEntities)
         {
             if (nearby is not IPlayerEntity player || player == this) continue;
@@ -2158,10 +2162,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void ForgetFlyTarget()
     {
-        if (!_flyTargetKept && _flyTarget != 0) return;
-        _flyTarget = 0;
-        _flyTargetKept = false;
-        _addedFlyTargets.Clear();
+        if (!_flyTargetKept && _flyTarget != 0 && FlyNameIsFresh()) return;
+        ClearFlyTargets();
     }
 
     /// <summary>
@@ -2438,6 +2440,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         CloseWindows(TradeEnd.Died, Shops.ShopEndReason.Died);
         EndReviveProtection(); // dead, also in a match (which keeps the affects): the next restart gives its own
         Unmark();
+        ClearFlyTargets();
         base.Die();
         _diedAt = HitClock;
         Restart = CopyPlace?.Restart ?? _standardRestart; // the war that killed it decides after this (Damage)

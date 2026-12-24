@@ -24,6 +24,10 @@ internal static class DungeonCheck
             var file = DungeonFile.Read(name, text, limits, report);
             if (file is null) continue;
 
+            // the name is what players read in the party's question and in the search: without it they read the id made readable
+            if (file.Name is null)
+                report.Warn(name, "/name", ContentCodes.MissingField, $"name is missing: players will read \"{file.NameIn(Pallasite.API.Language.En)}\", made from the id; give the name in pt and en");
+
             if (good.FirstOrDefault(g => g.File.Id == file.Id) is { File: not null } sameId)
             {
                 report.Error(name, "/id", ContentCodes.DuplicateId, $"the id {file.Id} is in {sameId.Name} already: this file is left out");

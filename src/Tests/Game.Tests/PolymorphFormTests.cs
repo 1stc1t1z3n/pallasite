@@ -242,7 +242,7 @@ public class PolymorphFormTests
     private static long Shoot(TickWorld world, PlayerEntity player, MonsterEntity mob)
     {
         var before = mob.Health;
-        player.FlyTarget(mob.Vid, 0, 0, add: false);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         player.Shoot(0, world.Get<Pallasite.Game.PvpManager>());
         return before - mob.Health;
     }
@@ -291,7 +291,7 @@ public class PolymorphFormTests
         other.PositionY = player.PositionY;
         var before = other.Health;
 
-        player.FlyTarget(other.Vid, 0, 0, add: false);
+        player.FlyTarget(other.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>());
         player.Shoot(0, world.Get<Pallasite.Game.PvpManager>());
 
         other.Health.Should().Be(before);

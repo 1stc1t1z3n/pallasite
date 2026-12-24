@@ -267,8 +267,9 @@ public sealed class BellRingsQuestTests
         (await TalkAsync(s, s.Smith, "Aqui está", ct)).Choices.Should().NotBeEmpty();
         await server.OnTheTickAsync(() => s.Player.SetPoint(EPoint.LEVEL, BellRings.MinimumLevel - 1)); // while he read
         await s.Bot.AnswerQuestAsync(0, ct);
-        await Task.Delay(500, ct);
+        var said = await s.Bot.ReadQuestAsync(Timeout, ct);
 
+        said.Text.Should().NotBeEmpty("he reads why the offer is gone, not silence");
         s.Quest.State.Name.Should().BeEmpty("the level the offer asked is asked again");
     }
 }

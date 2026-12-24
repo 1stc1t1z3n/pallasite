@@ -19,6 +19,10 @@ public static partial class Texts
             "Volta quando quiseres.",
             "Come back whenever you like.");
 
+        public static readonly Text NoLongerOffered = new("quests.no-longer-offered",
+            "Isto já não está disponível para ti.",
+            "This is no longer available to you.");
+
         public static readonly Text Close = new("quests.close",
             "Fechar",
             "Close");

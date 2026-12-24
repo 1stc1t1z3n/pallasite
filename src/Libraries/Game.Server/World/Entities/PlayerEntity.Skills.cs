@@ -201,4 +201,11 @@ public partial class PlayerEntity
     {
         if (_addedFlyTargets.Count < MaxFlyTargets) _addedFlyTargets.Add(vid);
     }
+
+    private void ClearFlyTargets()
+    {
+        _flyTarget = 0;
+        _flyTargetKept = false;
+        _addedFlyTargets.Clear();
+    }
 }
