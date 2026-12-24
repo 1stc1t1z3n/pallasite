@@ -177,6 +177,108 @@ The server counts all of these in the same point without a limit, so the only wa
 its own `item_proto`, stones and skill data. The `/state` command shows the sum of a character. A report that lists the sum of the
 three points over the protos of a pack is a small tool to write when a pack is chosen.
 
+## What each bonus does today (audit of 24 Dec 2026)
+
+Reading of `main` after PR 324. Nothing here changes code. "Reads" means a server place consumes the bonus; `GetBonus` sums the worn
+items, the stones and the affects (so a skill's buff is the same bonus as an item's). The skill and item data of a real pack are not in
+the repository: where a pack may or may not use a bonus, the last column says what we know from our own tables.
+
+Test world (a throwaway test, not committed): a bare-handed player hits a monster, and a monster hits a player, with a bonus added as an
+affect. A monster's hit on a player with `DEF_GRADE_BONUS` 50 went from 61 to 10; with `NORMAL_HIT_DEFEND_BONUS`, `REFLECT_MELEE`,
+`SKILL_DEFEND_BONUS`, `RESIST_SWORD` or `HP_REGEN` it stayed 61, and the monster lost nothing from the reflect. On the attacker's side the
+bare hand does 5 (the scratch rule of a hit under 3), so the test could not show a percentage change, not even for
+`ATTACK_BONUS_MONSTER` which is known to work; `CRITICAL_PCT` doubled it, and `STEAL_HP`, `STEAL_SP`, `MANA_BURN_PCT`,
+`KILL_HP_RECOVER` and `DAMAGE_SP_RECOVER` moved no HP or SP of the player. For the attacker's percentages the grep of the consumers is the evidence.
+
+### Done (reads the bonus)
+
+| Bonus | Plain hit | Shot | Skill | Monster | Player | Where |
+|---|---|---|---|---|---|---|
+| `MAX_HP`, `MAX_SP`, `MAX_HP_PCT`, `MAX_SP_PCT` | yes | yes | yes | n/a | yes | `PlayerEntity.GetPoint` (`MaxWithBonus`, caps 3500 and 800 on the percentage) |
+| `STR`, `DEX` | yes | yes | yes | n/a | yes | `GetPoint` (`BodyStat`) |
+| `ATT_GRADE_BONUS`, `DEF_GRADE_BONUS`, `DEF_GRADE` | yes | yes | yes (formula `atk`, `def`) | n/a | yes | `GetPoint` ATTACK_GRADE and DEFENCE_GRADE |
+| `ATTACK_SPEED`, `MOV_SPEED` | yes | yes | yes | n/a | yes | counted speeds (`CalculateAttackSpeed`, `CalculateMovement`), swing budget |
+| `CAST_SPEED` | n/a | n/a | cooldown only | n/a | n/a | `PlayerSkills.cs` (cooldown) |
+| `CRITICAL_PCT`, `PENETRATE_PCT` | yes | yes | yes (soft cap) | yes | yes | `Entity.Damage` |
+| `ANTI_CRITICAL_PCT`, `ANTI_PENETRATE_PCT` | yes | yes | yes | n/a (victim player) | yes | `Entity.Damage` |
+| `BLOCK`, `DODGE` | block | dodge | no (as the rule) | n/a | yes | `Entity.Damage` |
+| `ATTACK_BONUS_*` race, class, monster, stone, boss, elements | yes | yes | yes (not in a magic hit from the monster side) | yes | human and classes only | `Entity.CalculateAttackBonus` |
+| `RESIST_SWORD/TWO_HAND/DAGGER/BELL/FAN/BOW` | yes | yes (bow) | melee and bow skills | monster side from proto | yes | `WeaponResistPoint`, `SkillDamage.Mitigate` |
+| `RESIST_WARRIOR/ASSASSIN/SURA/SHAMAN` | yes | yes | yes | n/a | yes | `CalculateAttackBonus` (the attacker's job) |
+| `RESIST_FIRE/ELEC/WIND/ICE/EARTH/DARK` | monster elements only | no | monster elements only | n/a | a monster's hit only; no elements in PvP (our rule) | `CalculateAttackBonus`, `SkillElementResist` |
+| `RESIST_MAGIC`, `MAGIC_ATTACK_BONUS_PER` | magic hits | n/a | yes | yes | yes | `MagicAttack`, `SkillDamage` |
+| `SKILL_DAMAGE_BONUS`, `SKILL_DEFEND_BONUS` | no (skills only) | no | yes | yes | yes | `Entity.Damage` |
+| `ATTACK_BONUS` (the point of a form) | yes | yes | yes | n/a | n/a | `AttackBeforeVictim` |
+| `BOW_DISTANCE`, `SKILL` | n/a | reach | skill level | n/a | n/a | `FlyTarget`, `PlayerEntity` |
+| `GOLD_DOUBLE_BONUS`, `ITEM_DROP_BONUS`, `MALL_GOLD/ITEM/EXP_BONUS` | kills | kills | kills | yes | n/a | `DropProvider`, `PlayerEntity` (experience) |
+| `MALL_ATTACK_BONUS`, `MALL_DEF_BONUS` | yes | yes | yes (attack) | yes | yes | `CalculateAttackBonus`, defence |
+| `POTION_BONUS` | quick potion | | | | | `ItemUseHandler.DrinkAsync` (check the slow potion's pool: it reads the bonus only in the quick branch) |
+| `POISON_REDUCE` | n/a | n/a | poison from skills | n/a | yes | `PlayerSkills.Attack` |
+| `IMMUNE_STUN`, `IMMUNE_SLOW` | n/a | n/a | stun and slow from skills | n/a | yes | `PlayerEntity.Skills` (`ImmuneFlags`) |
+| `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |
+
+### Does nothing today
+
+"Pack" = whether our own tables (`item_attr*.txt`) can draw it (share of the draw weight of bonuses 1-5, and of the rare ones 6-7).
+
+| Bonus | Classic rule, in our words | Size | Used by |
+|---|---|---|---|
+| `CON`, `INT` | Add to the vitality and intelligence of the wearer: HT feeds defence (`level + 0.8 * HT`) and the life per point, IQ feeds the spirit and the magic attack. Today `GetPoint(HT)` and `GetPoint(IQ)` read only the stored stat, so the bonus is shown in the window and counts for nothing. Read the bonus in both points, redo `CalculateDefence` and the maximum on an equipment change. | M | tables 1-5 (5.2 % of the weight); stat potions and food too |
+| `HP_REGEN`, `SP_REGEN` | A percentage on top of the life and spirit the regeneration gives each 3 seconds, resting and not. | S | tables 1-5 (5.2 %) |
+| `STEAL_HP`, `STEAL_SP` | On a hit that does damage, a chance (the bonus, in %) to give the attacker back a tenth of the damage as life or spirit; only from a plain hit or a shot, not from a monster that holds the bonus. The skill flags `HP_ABSORB` and `SP_ABSORB` already do the same for a skill. | S | tables 1-5 (3.3 %), rare 6-7 (9.5 %) |
+| `MANA_BURN_PCT` | On a plain hit on a player, a chance to take spirit from the victim, as much as the damage dealt (never below 0). Skip against monsters (they have no SP). | S | tables 1-5 (2 %) |
+| `DAMAGE_SP_RECOVER` | When the wearer is hit, a chance to recover a small amount of spirit. | S | not drawn by our tables |
+| `KILL_HP_RECOVER`, `KILL_SP_RECOVER` | When the wearer kills a monster, a chance to recover a tenth of the maximum life or spirit. | S | not drawn by our tables |
+| `EXP_DOUBLE_BONUS` | A chance, per kill, that the experience of the kill is doubled (as the gold and drop bonuses already roll per kill). | S | tables 1-5 (2 %) |
+| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | On a plain hit or a shot (a skill has its own table), a chance in % to poison, stun or slow the victim for a few seconds, with the same durations and the same immunities as the skill versions (`POISON_REDUCE`, `IMMUNE_*`, the monster's own flags). | M (the three share one hook) | tables 1-5 (6.6 %), rare (4.8 % poison) |
+| `REFLECT_MELEE` | When a melee hit lands on the wearer, a chance in % to return part of its damage to the attacker; a reflected hit is never reflected again, and it cannot kill a player in a safe zone. | M (a damage path from the victim to the attacker, with the tick order and the death of the attacker) | tables 1-5 (1.7 %) |
+| `REFLECT_CURSE` | The same for the damage of a skill (curse) hit. | M | not drawn |
+| `NORMAL_HIT_DAMAGE_BONUS`, `NORMAL_HIT_DEFEND_BONUS` | The same two lines the skill versions already have, for plain hits and shots: attack +percent on the damage after the critical, defence -percent (cap 99). | S | not drawn by our tables; costumes of a pack may |
+| `MELEE_MAGIC_ATTACK_BONUS_PER` | A percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS`. | S | not drawn |
+| `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The magic attack and magic defence grades: the first raises the weapon's magic value in the formulas (`mwep`), the second is taken off a magic hit as the defence is off a melee one. Today the sash adds them and nothing reads them (the player's `MAGIC_ATTACK_GRADE` point is 0). | S | sashes |
+| `IMMUNE_FALL` | The wearer is not thrown by a crush skill: skip `Slide` for the victim. | S | rare 6-7 (4.8 %) |
+| `CURSE_PCT`, `MAX_STAMINA`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | No known use in a pack and no system behind them (stamina, energy). Leave them. | n/a | none |
+
+### Buffs and debuffs of the skills
+
+The data of a skill says what it changes (`PointOnType` and a second one) and which affect flag it shows. A buff therefore works as far
+as the bonus it names is consumed above: attack and defence grades, speeds, critical and piercing, resistances, maximum life and spirit
+all work; a buff that names one of the bonuses in the table above does nothing. The flag only changes what the client draws: the server reads
+`POISON`, `SLOW`, `STUN`, `FIRE`, the speed potions, `MUYEONG` (the invisibility of the stealth skill) and `REVIVE_INVISIBLE`, and
+nothing else.
+
+| Skill | What is built | What is missing | Size |
+|---|---|---|---|
+| Berserker fury, Aura of the Sword, Strong Body, Enchanted Blade, Enchanted Armor, Swiftness, Attack Up, Feather Walk | their applies (grades, speeds), flag for the client | nothing found; check each against the client's own text | n/a |
+| Blessing | the heal and the buff on a member, taking part in a fight | the todo in `Entity.Damage` names it: with a table that gives it defence it already works, so the todo is probably stale | S (check) |
+| Dark Protection (flag `MANASHIELD`) | the flag and the affect | while on, a share of every damage taken is paid with spirit instead of life (the share grows with the skill level; with no spirit left the shield ends). Nothing reads the flag | M |
+| Reflect (shaman) | the affect | the same hook as `REFLECT_MELEE`; the chance and the share by level | M with the bonus |
+| Fear | the affect and the flag | the rule is in the skill's text in the client: it works on the hits the wearer takes (the todo names it), not decided here. Ask the client engineer for the approved text | M |
+| Berserker fury | the affect | the same: the todo names it with fear and blessing; read the client's text before building | S to M |
+| Dispel, Cure, Life, Add HP | built | | n/a |
+
+The comment `todo handle berserk, fear, blessing skill` and `todo handle reflect melee` in `Entity.Damage` stay true for fear, berserk,
+and reflect; `todo calculate hp steal, sp steal, hp recovery, sp recovery and mana burn` stays true for all five. The
+`todo reduce damage by weapon type resist` in `RangeAttack` (a monster's shot) is stale: a monster holds no weapon, and a player's bow already
+uses `RESIST_BOW` through `WeaponResistPoint`. It can go with the next change to that file.
+
+### Worth building first
+
+1. `CON` and `INT` (M): the only gap that touches a stat people read in the window every day, and a bonus of the tables (5 % of the draw
+   weight) and of the potions.
+2. `STEAL_HP`, `STEAL_SP`, `MANA_BURN_PCT` (S, one hook in `Entity.Damage` where the todo is): 5 % of the draw (more in the rare ones), a plain Metin2
+   bonus players expect, and it lands in one place. Also gives the `KILL_*` and `DAMAGE_SP_RECOVER` hooks next to it.
+3. `HP_REGEN`, `SP_REGEN` (S): 5 % of the draw; the regeneration code is one function.
+4. `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` (M): 6.6 % of the draw, and the skill side already has the durations and immunities to reuse.
+5. `EXP_DOUBLE_BONUS` (S) and `IMMUNE_FALL` (S): cheap and visible; the first changes the economy, so the balance designer sets its size.
+6. `NORMAL_HIT_DAMAGE_BONUS` and `NORMAL_HIT_DEFEND_BONUS` (S): not drawn by our tables, but a pack's costumes and
+   rings may use them; two lines, no new state.
+7. `REFLECT_MELEE` (M) with Dark Protection and Reflect (M): the first damage path that goes from the victim back to the attacker; build it
+   last, with its own review (a death inside a damage call). Fear and berserk wait for the client's text.
+
+Until these exist, 26 % of the draw weight of bonuses 1-5 and 19 % of the rare ones gives a bonus that does nothing; the two ways to
+avoid handing those out meanwhile are to remove the lines from `item_attr.txt` and `item_attr_rare.txt` (a data change, no code), or to build 1-4 first.
+
 ## Sources
 
 - Official Metin2 wiki (Gameforge), page "Bonuses", consulted on 20 Dec 2026:
