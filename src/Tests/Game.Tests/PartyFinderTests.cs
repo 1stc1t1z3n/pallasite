@@ -52,10 +52,13 @@ public sealed class PartyFinderTests
             Item = _ => null,
             Tell = (pid, note) => _told.Add((pid, note)),
             AskEnded = (pid, code) => _asksEnded.Add((pid, code)),
+            Mine = (pid, mine) => _pushedMine.Add((pid, mine)),
         };
         _finder = new PartyFinder(_time, _parties, host, _options, numbers: () => _next++);
         _finder.Load();
     }
+
+    private readonly List<(uint Pid, MineView Mine)> _pushedMine = [];
 
     private FinderPlayer Add(uint pid, byte level = 40, EEmpire empire = EEmpire.CHUNJO, uint? guild = null, bool visible = true)
     {
@@ -564,6 +567,35 @@ public sealed class PartyFinderTests
         _finder.Accept(Me(1), ask.Number).Code.Should().Be(FinderCode.Ok);
         _told.Should().ContainSingle(t => t.Pid == 4 && t.Note.Kind == FinderNoteKind.Listed);
     }
+
+    [Fact]
+    public void AnAskThatComesLapsesOrIsTakenBack_IsPushedToTheLeaderAndTheAsker_JoinedAndOnlyOnChange()
+    {
+        Add(1);
+        Add(2);
+        Add(3);
+        var number = List(1);
+        Seconds(1);
+        _pushedMine.Clear();
+
+        _finder.AskToJoin(Me(2), number).Code.Should().Be(FinderCode.Ok);
+        _finder.AskToJoin(Me(3), number).Code.Should().Be(FinderCode.Ok);
+        Seconds(0.1); // both came in one tick: one push to the leader, with both
+        _pushedMine.Where(p => p.Pid == 1).Should().ContainSingle().Which.Mine.Lines.Count(l => l.Kind == 2).Should().Be(2);
+        _pushedMine.Where(p => p.Pid == 2).Should().ContainSingle().Which.Mine.OwnAsk.Should().Be(number);
+
+        Seconds(0.1); // nothing changed since: nothing is sent
+        _pushedMine.Should().HaveCount(3);
+
+        Seconds(AskLifeSeconds); // both lapse: the leader reads none, the askers their own gone
+        Seconds(1);
+        Seconds(1);
+        _pushedMine.Where(p => p.Pid == 1).Last().Mine.Lines.Count(l => l.Kind == 2).Should().Be(0);
+        _pushedMine.Where(p => p.Pid == 2).Last().Mine.OwnAsk.Should().Be(0);
+        _pushedMine.Where(p => p.Pid == 3).Last().Mine.OwnAsk.Should().Be(0);
+    }
+
+    private static double AskLifeSeconds => PartyFinder.AskLife.TotalSeconds + 2;
 
     [Fact]
     public void ADungeonTarget_CarriesItsNameInBothLanguages_ForTheLineOfTheChat()
