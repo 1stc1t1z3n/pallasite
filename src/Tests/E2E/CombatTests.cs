@@ -82,6 +82,92 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         player.GetPoint(EPoint.EXPERIENCE).Should().Be(experience);
     }
 
+    /// <summary>The bonus of the life taken back: a bot with it hits a dog with the real attack packet and has life back from what the hit took</summary>
+    [Fact]
+    public async Task AHitWithStealHp_GivesBackLifeAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("sugador", "Sugador", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Sugador");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        var before = dog.Health;
+        await server.OnTheTickAsync(() =>
+        {
+            player.AddAffect(9100, Pallasite.API.Game.Types.Items.EApplyType.STEAL_HP, 100, 0, 600, 0);
+            dog.Stop(); // it does not hit back: the life is what the steal gave
+            player.Health = 100;
+        });
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        var gave = await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.HP && p.Amount > 0, HeadlessClient.DefaultTimeout, ct);
+
+        var taken = before - dog.Health;
+        taken.Should().BeGreaterThan(0);
+        gave.Amount.Should().Be((int)taken, "all of the damage comes back as life at 100 %");
+    }
+
+    /// <summary>The bonus of the stun chance: a bot with it hits a dog with the real attack packet and the dog is stunned</summary>
+    [Fact]
+    public async Task AHitWithAStunChance_StunsTheDogAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("atordoa", "Atordoa", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Atordoa");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        await server.OnTheTickAsync(() => player.AddAffect(9102, Pallasite.API.Game.Types.Items.EApplyType.STUN_PCT, 100, 0, 600, 0));
+
+        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
+        await bot.SyncAsync(ct);
+        dog.IsStunned.Should().BeTrue("a chance of 100 % always fires");
+    }
+
+    /// <summary>The reflect bonus: a dog's plain hit on a bot that has it comes back on the dog</summary>
+    [Fact]
+    public async Task AReflectingPlayerHit_HurtsTheDogBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("espelho", "Espelho", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Espelho");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        long before = 0, after = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Stop();
+            player.AddAffect(9103, Pallasite.API.Game.Types.Items.EApplyType.REFLECT_MELEE, 100, 0, 600, 0);
+            player.Random = new Random(); // the chance of 100 % does not depend on the dice
+            before = dog.Health;
+            player.Damage(dog, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 30);
+            after = dog.Health;
+        });
+        (before - after).Should().Be(30, "the whole hit comes back");
+    }
+
+    /// <summary>The dark protection: a hit on a bot that has it takes the share from the spirit, and the client is told of the spirit that went</summary>
+    [Fact]
+    public async Task ADarkProtectedPlayerHit_LosesSpiritAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("sombra", "Sombra", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Sombra");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        int life = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Stop();
+            player.AddAffect(9101, Pallasite.API.Game.Types.Items.EApplyType.MANASHIELD, 50, 0, 600, 0);
+            life = (int)player.Health;
+            player.Damage(dog, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 40);
+        });
+
+        var gone = await bot.WaitForAsync<CharacterPointChange>(p => p.Type == (byte)EPoint.SP && p.Amount < 0, HeadlessClient.DefaultTimeout, ct);
+        gone.Amount.Should().Be(-20);
+        (life - (int)player.Health).Should().Be(20);
+    }
+
     /// <summary>
     /// S2-04: a hit on a dog 2000 units away (the reach is 300) does nothing, and the same bot hits a dog next to it
     /// </summary>

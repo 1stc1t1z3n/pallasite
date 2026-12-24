@@ -258,6 +258,38 @@ public sealed class SkillHitsInTimeTests : IDisposable
         Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeFalse("4.2 s after the use");
     }
 
+    /// <summary>A splash whose first victim reflects a killing share kills its user in the middle of his skill: the next victims take nothing and he gets no kill</summary>
+    [Fact]
+    public void ASplashSkill_StopsWhenItsUserDiedOfAReflection()
+    {
+        var world = World(mobs: 1, players: 2);
+        _table[ESkill.ARROW_SHOWER].Flags |= ESkillFlags.SPLASH;
+        _table[ESkill.ARROW_SHOWER].SplashRange = 10_000;
+        _table[ESkill.ARROW_SHOWER].SkillType = ESkillType.MAGIC; // the kind the curse bonus reflects
+        var player = Archer(world, ESkill.ARROW_SHOWER);
+        var other = world.Players[1];
+        (other.PositionX, other.PositionY) = (player.PositionX + 100, player.PositionY);
+        other.Player.PlayerClass = EPlayerClassGendered.WARRIOR_MALE;
+        other.Health = int.MaxValue;
+        var mob = Mob(world, player, dx: 200);
+        world.Tick(1000);
+        var pvp = world.Get<PvpManager>();
+        pvp.Request(player, other);
+        pvp.Request(other, player);
+        pvp.InDuel(player, other).Should().BeTrue();
+        other.AddAffect(9000 + (uint)EApplyType.REFLECT_MELEE, EApplyType.REFLECT_MELEE, 100, 0, 3600, 0);
+        other.AddAffect(9000 + (uint)EApplyType.REFLECT_CURSE, EApplyType.REFLECT_CURSE, 100, 0, 3600, 0);
+        other.Random = FixedRandom.Lowest;
+        Use(player, ESkill.ARROW_SHOWER);
+        player.Health = 1;
+        var health = mob.Health;
+
+        Skills(player).HitWithSkill(ESkill.ARROW_SHOWER, other, byShot: true);
+
+        player.Dead.Should().BeTrue("the reflected share of the hit killed him");
+        mob.Health.Should().Be(health, "a dead user hits nobody else");
+    }
+
     // ---- the reach of the bow skills ----
 
     [Theory]

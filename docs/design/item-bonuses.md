@@ -215,10 +215,34 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `POTION_BONUS` | quick and normal potion | | | | | `ItemUseHandler.DrinkAsync` (the normal potion's pool, `Potions.Pool`, reads it too) |
 | `POISON_REDUCE` | n/a | n/a | poison from skills | n/a | yes | `PlayerSkills.Attack` |
 | `IMMUNE_STUN`, `IMMUNE_SLOW` | n/a | n/a | stun and slow from skills | n/a | yes | `PlayerEntity.Skills` (`ImmuneFlags`) |
+| `CON`, `INT` | yes | yes | yes | n/a | yes | a bonus point counts as a point of HT or IQ: `GetPoint` (HT, IQ), the defence, the life per HT and the spirit per IQ (kept in fields, `StatPointsMax`), the item limits; the stat stops at 0 and 255 |
+| `STEAL_HP`, `STEAL_SP` | yes | yes | yes | yes | yes | `PlayerEntity.BonusesOfAHit`: the bonus in % of the damage the hit did (at most the life the victim had) comes back as life or spirit, as the public description of the bonus says |
+| `MANA_BURN_PCT` | yes | yes | yes | n/a | yes | `BonusesOfAHit`: a chance of the bonus in %; takes `Game:Battle:ManaBurnPercent` (100) % of the damage from a player's SP. Our own amount |
+| `DAMAGE_SP_RECOVER` | yes | yes | yes | n/a | yes | `BonusesOfBeingHit`: a chance of the bonus in %; gives back `Game:Battle:HitSpRecover` (5) SP. Our own amount |
+| `KILL_HP_RECOVER`, `KILL_SP_RECOVER` | kills | kills | kills | yes | n/a | `BonusesOfAKill`: a chance of the bonus in %; gives back `Game:Battle:KillRecoverPercent` (10) % of the maximum. Our own amount |
+| `NORMAL_HIT_DAMAGE_BONUS`, `NORMAL_HIT_DEFEND_BONUS` | yes | yes | no (the skill pair) | yes | yes | `Entity.Damage`, after the critical and the piercing; the defence is capped at 99 % like the skill's |
 | `IMMUNE_FALL` | n/a | n/a | n/a | n/a | yes | `Entity.Push`: every push (crush skills, boss pushes, the synced knockback) is refused, 9 times in 10 as the stun and slow immunities; players only, a monster's flag is not read there. The attacker is told the true place of the victim |
 | `HP_REGEN`, `SP_REGEN` | n/a | n/a | n/a | n/a | yes | `PlayerEntity` regeneration: each natural step (every 3 s) is bigger by the bonus in percent, counted at `Game:Battle:RegenBonusScalePercent` (100). The way it is counted is our choice, the public sources give only the values |
 | `EXP_DOUBLE_BONUS` | kills | kills | kills | yes | n/a | `PlayerEntity.ScaleExperience`: a chance in percent, per kill, of `Game:Battle:ExpDoubleFactor` (2) times the experience; the cut of the level comes after it. No cap of ours |
+| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | yes | yes | no (a skill has its own table) | yes | yes | `PlayerSkills.AfflictByBonus`, after a plain hit that left the victim alive: a chance of the bonus in %, then the skills' own rules: the poison's level rule, once for a monster and the victim's reduction; the immunity flags; nothing starts over a status already on. Stun and slow last `Game:Skills:BonusStunSeconds` (2) and `BonusSlowSeconds` (4): our own choice |
+| `REFLECT_MELEE`, `REFLECT_CURSE` | yes | yes | yes (a skill's magic hit for the curse) | n/a | yes | `PlayerEntity.BonusesOfReflect`, after a hit that left the wearer alive: a chance of the bonus in %, then `Game:Battle:ReflectPercent` (100) % of the damage goes back as a hit of its own kind (never reflected, stolen from or afflicted again). Melee is for a plain melee hit, curse for a magic one. The amount is our own choice |
+| `MANASHIELD` (dark protection, skill 79) | yes | yes | yes | n/a | yes | `PlayerEntity.ShieldedByMana`, called first in `Entity.Damage`: the bonus in % of each hit is taken from the SP one for one, as far as it lasts, and the rest hits the life. Our own rule and our own apply number (100): the client has no point for it, so the affect row sends point 0 |
 | `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |
+
+### One plain hit: the order of everything
+
+`Entity.Damage` runs a plain hit (and the part that applies to a skill's) in this order, and `HitOrderTests` pins it with every bonus on one hit:
+
+1. Block or dodge: the hit may end here with nothing else.
+2. Critical (x2), then piercing (adds the victim's defence).
+3. The plain-hit pair: the attacker's attack bonus, then the victim's defence bonus (capped at 99 %). A skill's hit has its own pair here.
+4. Dark protection: the victim's spirit takes its share of the hit; the life takes the rest. From here on "the damage" is what the life took.
+5. The damage: the life goes down and the client is told.
+6. The attacker's steal of life and spirit, then mana burn. Steps 6 and 7 come from **plain hits and shots only**: not from a skill's hit, from a tick of poison or fire, nor from a reflected hit. Steal counts **the damage the life took**, not the whole hit: the part the dark protection moved to the spirit gives nothing back (a decision: the shield is a defence, not extra damage to feed on).
+7. The spirit the victim gets back when hit (after the burn, so a burn cannot be undone by it).
+8. The attacker's poison, stun and slow.
+9. Reflect, last, so a reflected kill finds everything of the hit done. The reflected hit is of its own kind (never reflected, stolen from or afflicted again) and goes through the same gates as any hit: a safe zone refuses it, and a death by it ends a duel or a match as any kill does.
+10. If the life reached 0: the death, and the attacker's kill recovery, experience and drops.
 
 ### Does nothing today
 
@@ -226,15 +250,6 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 
 | Bonus | Classic rule, in our words | Size | Used by |
 |---|---|---|---|
-| `CON`, `INT` | Add to the vitality and intelligence of the wearer: HT feeds defence (`level + 0.8 * HT`) and the life per point, IQ feeds the spirit and the magic attack. Today `GetPoint(HT)` and `GetPoint(IQ)` read only the stored stat, so the bonus is shown in the window and counts for nothing. Read the bonus in both points, redo `CalculateDefence` and the maximum on an equipment change. | M | tables 1-5 (5.2 % of the weight); stat potions and food too |
-| `STEAL_HP`, `STEAL_SP` | On a hit that does damage, a chance (the bonus, in %) to give the attacker back a tenth of the damage as life or spirit; only from a plain hit or a shot, not from a monster that holds the bonus. The skill flags `HP_ABSORB` and `SP_ABSORB` already do the same for a skill. | S | tables 1-5 (3.3 %), rare 6-7 (9.5 %) |
-| `MANA_BURN_PCT` | On a plain hit on a player, a chance to take spirit from the victim, as much as the damage dealt (never below 0). Skip against monsters (they have no SP). | S | tables 1-5 (2 %) |
-| `DAMAGE_SP_RECOVER` | When the wearer is hit, a chance to recover a small amount of spirit. | S | not drawn by our tables |
-| `KILL_HP_RECOVER`, `KILL_SP_RECOVER` | When the wearer kills a monster, a chance to recover a tenth of the maximum life or spirit. | S | not drawn by our tables |
-| `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` | On a plain hit or a shot (a skill has its own table), a chance in % to poison, stun or slow the victim for a few seconds, with the same durations and the same immunities as the skill versions (`POISON_REDUCE`, `IMMUNE_*`, the monster's own flags). | M (the three share one hook) | tables 1-5 (6.6 %), rare (4.8 % poison) |
-| `REFLECT_MELEE` | When a melee hit lands on the wearer, a chance in % to return part of its damage to the attacker; a reflected hit is never reflected again, and it cannot kill a player in a safe zone. | M (a damage path from the victim to the attacker, with the tick order and the death of the attacker) | tables 1-5 (1.7 %) |
-| `REFLECT_CURSE` | The same for the damage of a skill (curse) hit. | M | not drawn |
-| `NORMAL_HIT_DAMAGE_BONUS`, `NORMAL_HIT_DEFEND_BONUS` | The same two lines the skill versions already have, for plain hits and shots: attack +percent on the damage after the critical, defence -percent (cap 99). | S | not drawn by our tables; costumes of a pack may |
 | `MELEE_MAGIC_ATTACK_BONUS_PER` | A percentage on the whole hit, melee and magic: the same slot as `ATTACK_BONUS`. | S | not drawn |
 | `MAGIC_ATT_GRADE`, `MAGIC_DEF_GRADE` | The magic attack and magic defence grades: the first raises the weapon's magic value in the formulas (`mwep`), the second is taken off a magic hit as the defence is off a melee one. Today the sash adds them and nothing reads them (the player's `MAGIC_ATTACK_GRADE` point is 0). | S | sashes |
 | `CURSE_PCT`, `MAX_STAMINA`, `ENERGY`, `EXTRACT_HP_PCT`, `PC_BANG_*` | No known use in a pack and no system behind them (stamina, energy). Leave them. | n/a | none |
@@ -264,16 +279,16 @@ uses `RESIST_BOW` through `WeaponResistPoint`. It can go with the next change to
 
 ### Worth building first
 
-1. `CON` and `INT` (M): the only gap that touches a stat people read in the window every day, and a bonus of the tables (5 % of the draw
+1. Done: `CON` and `INT` (M): the only gap that touches a stat people read in the window every day, and a bonus of the tables (5 % of the draw
    weight) and of the potions.
-2. `STEAL_HP`, `STEAL_SP`, `MANA_BURN_PCT` (S, one hook in `Entity.Damage` where the todo is): 5 % of the draw (more in the rare ones), a plain Metin2
+2. Done: `STEAL_HP`, `STEAL_SP`, `MANA_BURN_PCT` (S, one hook in `Entity.Damage` where the todo is): 5 % of the draw (more in the rare ones), a plain Metin2
    bonus players expect, and it lands in one place. Also gives the `KILL_*` and `DAMAGE_SP_RECOVER` hooks next to it.
 3. `HP_REGEN`, `SP_REGEN` (S): done.
-4. `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` (M): 6.6 % of the draw, and the skill side already has the durations and immunities to reuse.
+4. Done: `POISON_PCT`, `STUN_PCT`, `SLOW_PCT` (M): 6.6 % of the draw, and the skill side already has the durations and immunities to reuse.
 5. `EXP_DOUBLE_BONUS` (S) and `IMMUNE_FALL` (S): done (the factor of the first is an option, the balance designer may change it).
-6. `NORMAL_HIT_DAMAGE_BONUS` and `NORMAL_HIT_DEFEND_BONUS` (S): not drawn by our tables, but a pack's costumes and
+6. Done: `NORMAL_HIT_DAMAGE_BONUS` and `NORMAL_HIT_DEFEND_BONUS` (S): not drawn by our tables, but a pack's costumes and
    rings may use them; two lines, no new state.
-7. `REFLECT_MELEE` (M) with Dark Protection and Reflect (M): the first damage path that goes from the victim back to the attacker; build it
+7. Done: `REFLECT_MELEE` (M) with Dark Protection and Reflect (M): the first damage path that goes from the victim back to the attacker; build it
    last, with its own review (a death inside a damage call). Fear and berserk wait for the client's text.
 
 Until these exist, 19 % of the draw weight of bonuses 1-5 and 14 % of the rare ones gives a bonus that does nothing; the two ways to

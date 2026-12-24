@@ -392,7 +392,7 @@ public partial class PlayerSkills
             }
         }
 
-        for (var i = 0; i < _victims.Count && cast.HitsLeft > 0; i++)
+        for (var i = 0; i < _victims.Count && cast.HitsLeft > 0 && !_player.Dead; i++)
         {
             var victim = _victims[i];
             if (victim != center && !_player.CanHurt(victim)) continue;
@@ -446,8 +446,8 @@ public partial class PlayerSkills
         var flags = proto.Flags;
         var player = _player;
         var random = player.Random;
+        if (victim.Dead || program.Point is null || player.Dead) return false; // a user killed in the middle of his skill (a reflection) neither hits nor kills any more
         player.EndStealth(); // each hit of a cast shows him, also the later shots, the leaps of a chain and the second use of a charge
-        if (victim.Dead || program.Point is null) return false;
 
         // the budget over all, and the packets on this victim and the victims of the cast: also the ones around the
         // victim of a packet (the cast's count, not the packet's)
@@ -706,6 +706,36 @@ public partial class PlayerSkills
     private void Slide(Entity victim, bool longOne) =>
         victim.Push(_player.PositionX, _player.PositionY,
             _skillsOptions.CrushSlideLength * (longOne ? _skillsOptions.CrushLongMultiplier : 1), alsoTell: _player);
+
+    /// <summary>
+    /// The bonuses of the worn items that poison, stun or slow the victim of a plain hit that left it alive: each is a chance (the bonus, in percent), and the
+    /// effect is the skills' own (the poison of a skill: the level rule, once for a monster, the victim's reduction; the immunity flags of stun and slow; a stun or slow
+    /// already on is not started again). Called on the hit only
+    /// </summary>
+    internal void AfflictByBonus(Entity victim)
+    {
+        var poison = _player.GetBonus(EApplyType.POISON_PCT);
+        var stun = _player.GetBonus(EApplyType.STUN_PCT);
+        var slow = _player.GetBonus(EApplyType.SLOW_PCT);
+        if ((poison | stun | slow) == 0) return;
+
+        var random = _player.Random;
+        var options = _skillsOptions;
+        if (poison > 0 && random.Next(1, 101) <= poison && PoisonTakes(victim))
+        {
+            victim.StartDamageOverTime(EDamageType.POISON, _player, PoisonDamage(victim), options.PoisonTicks, TimeSpan.FromSeconds(options.StatusIntervalSeconds));
+        }
+
+        if (stun > 0 && !victim.IsStunned && random.Next(1, 101) <= stun && !victim.IsImmune(Entity.ImmuneStun))
+        {
+            victim.StartStun(TimeSpan.FromSeconds(options.BonusStunSeconds));
+        }
+
+        if (slow > 0 && !victim.IsSlowed && random.Next(1, 101) <= slow && !victim.IsImmune(Entity.ImmuneSlow))
+        {
+            victim.StartSlow(TimeSpan.FromSeconds(options.BonusSlowSeconds), options.SlowPoints);
+        }
+    }
 
     private bool PoisonTakes(Entity victim) =>
         !victim.IsPoisoned && !victim.PoisonedBefore &&
