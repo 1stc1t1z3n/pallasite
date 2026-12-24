@@ -30,17 +30,20 @@ internal sealed class GameMarkNames(IItemManager? items, IMonsterManager? monste
 internal static class QuestWindow
 {
     /// <summary>The texts of a page's lines in one body, a paragraph between the lines; a text with marks keeps them, any other is plain</summary>
-    public static byte[] BodyOf(QuestTexts texts, string quest, IReadOnlyList<string> keys, Language language, IMarkNames names)
+    public static byte[] BodyOf(QuestTexts texts, string quest, IReadOnlyList<string> keys, Language language, IMarkNames names, object?[]? args = null)
     {
+        args ??= [];
+        var cleaned = new object?[args.Length];
+        for (var i = 0; i < args.Length; i++) cleaned[i] = QuestTexts.Arg(args[i], language);
         var pieces = new List<MarkPiece>();
         foreach (var key in keys)
         {
             if (pieces.Count > 0) pieces.Add(new MarkPiece(PieceKind.Paragraph));
             if (texts.Pieces(quest, key, language) is { } rich) pieces.AddRange(rich);
-            else pieces.Add(new MarkPiece(PieceKind.Text, texts.Say(quest, key, language, [])));
+            else pieces.Add(new MarkPiece(PieceKind.Text, texts.Say(quest, key, language, args)));
         }
 
-        return QuestMarks.RenderBody(pieces, names, []);
+        return QuestMarks.RenderBody(pieces, names, cleaned);
     }
 
     /// <summary>

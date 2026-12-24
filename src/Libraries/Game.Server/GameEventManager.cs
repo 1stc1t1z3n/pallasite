@@ -46,10 +46,10 @@ public sealed class GameEventManager
     public async Task OnNpcClickAsync(uint npcId, IPlayerEntity player, uint entityVid)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.CurrentQuest is not null)
-        {
-            return; // a dialog still waits for this player's answer (see Quest.WaitAsync)
-        }
+
+        // a click on a person ends an old dialog that still waits (the client may have closed its window with an answer the server could not use)
+        // and begins the new one. Nothing is paid twice: a prize is paid in one step that moves the quest on, and no dialog waits while it is paid
+        player.CurrentQuest?.Cancel();
 
         var events = new List<NpcClickEvent>();
         if (_npcClickEvents.TryGetValue(npcId, out var shared))

@@ -373,7 +373,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         {
             if (i > 0) await NextAsync();
             var keys = pages[i].Select(Mapped).ToArray();
-            ShowPage(state, i + 1, pages.Length, keys, reward, definition.Start.MinLevel);
+            ShowPage(state, i + 1, pages.Length, keys, reward, definition.Start.MinLevel, args: args);
             foreach (var key in keys) Line(key, args);
         }
     }

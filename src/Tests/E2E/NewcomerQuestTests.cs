@@ -80,6 +80,33 @@ public sealed class NewcomerQuestTests
         return saved?.Flags.FirstOrDefault(f => f.Key == "dogs").Value ?? -1;
     }
 
+    /// <summary>
+    /// Esc on the first page of an offer: the client sends the refusal (answer 1) while the server waits for Next. The talk ends there, and the
+    /// same person (and another) answers the next click, not only after a new login.
+    /// </summary>
+    [Fact]
+    public async Task ARefusalOnTheFirstPage_EndsTheTalk_AndThePeopleAnswerAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, captain, guard) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Recem");
+
+        (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue();
+        await bot.AnswerQuestAsync(1, ct); // Esc on page 1: "not now"
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is closed", Timeout, ct);
+
+        (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue("the same person answers again");
+        await bot.AnswerQuestAsync(1, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is closed again", Timeout, ct);
+
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct); // another person: not the Captain's quest, a click must not be refused for a dead talk
+        await Task.Delay(300, ct);
+        player.CurrentQuest.Should().BeNull();
+    }
+
     [Fact]
     public async Task FromTheCaptainToTheReward_LeavingInTheMiddleKeepsTheCounterAsync()
     {

@@ -252,6 +252,42 @@ public class QuestTextsTests
         load.Should().NotThrow("a broken line of a shipped quest fails here, not in a realm");
     }
 
+    private sealed class NoNames : IMarkNames
+    {
+        public string? NameOf(MarkKind kind, string arg) => null;
+        public uint IdOf(MarkKind kind, string arg) => 0;
+    }
+
+    /// <summary>The page of the quest window gets the same words as the plain line: no "{0}" is left in a page of any shipped quest, in both languages</summary>
+    [Theory]
+    [InlineData(Language.Pt)]
+    [InlineData(Language.En)]
+    public void NoPageOfTheWindow_IsSentWithAPlaceholderLeft(Language language)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "content", "quests"))) dir = dir.Parent;
+        var folder = Path.Combine(dir?.FullName ?? throw new DirectoryNotFoundException("content/quests"), "content", "quests");
+        var files = Directory.GetFiles(folder, "*.json").Where(f => !f.EndsWith(".quest.json", StringComparison.Ordinal)).ToArray();
+        var texts = Texts(strict: false);
+        texts.Load([], files.Select(f => (Path.GetFileName(f), System.IO.File.ReadAllText(f))).ToArray());
+        var holes = new System.Text.RegularExpressions.Regex(@"\{\d\}");
+        var checkedKeys = 0;
+        foreach (var f in files)
+        {
+            var quest = Path.GetFileNameWithoutExtension(f);
+            using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(f));
+            foreach (var key in doc.RootElement.EnumerateObject().Select(k => k.Name))
+            {
+                object?[] args = ["x", "x", "x"];
+                var body = System.Text.Encoding.UTF8.GetString(QuestWindow.BodyOf(texts, quest, [key], language, new NoNames(), args));
+                holes.IsMatch(body).Should().BeFalse($"{quest}.{key} in {language} has a placeholder left when the page is built with the words");
+                checkedKeys++;
+            }
+        }
+
+        checkedKeys.Should().BeGreaterThan(50);
+    }
+
     [Theory]
     [InlineData("Escreve /pvp no chat.", "Open the window.")]
     [InlineData("Abre a janela.", "Type /pvp.")]
