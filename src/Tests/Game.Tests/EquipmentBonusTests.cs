@@ -260,6 +260,53 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
         (this[EPoint.MAX_HP], this[EPoint.MAX_SP]).Should().Be((1000u, 200u));
     }
 
+    /// <summary>The maximum worked out anew from what is worn and affecting now: the stored value, plus the points the CON and INT bonuses move, times the job's life and spirit per point</summary>
+    private (uint Hp, uint Sp) Fresh()
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        var (ht, iq) = (_player.Player.Ht, _player.Player.Iq);
+        var con = Math.Clamp(ht + _player.GetBonus(EApplyType.CON), 0, 255) - ht;
+        var spirit = Math.Clamp(iq + _player.GetBonus(EApplyType.INT), 0, 255) - iq;
+        var hp = _player.Player.MaxHp + _player.GetBonus(EApplyType.MAX_HP) + con * (long)job.HpPerHt;
+        var sp = _player.Player.MaxSp + _player.GetBonus(EApplyType.MAX_SP) + spirit * (long)job.SpPerIq;
+        return ((uint)hp, (uint)sp);
+    }
+
+    private void Same() => ((this[EPoint.MAX_HP], this[EPoint.MAX_SP])).Should().Be(Fresh());
+
+    /// <summary>
+    /// The life and spirit the CON and INT bonuses add are kept, not worked out on each read: after every writer (wearing, taking off, an affect added, replaced and
+    /// removed, the passives cleared, the own HT and IQ, the class) the kept value is the one worked out anew
+    /// </summary>
+    [Fact]
+    public void TheKeptLifeAndSpiritOfConAndInt_FollowEveryWriter()
+    {
+        Same();
+        var armour = Piece(ARMOR, (EApplyType.CON, 10), (EApplyType.INT, 7));
+        Wear(armour);
+        Same();
+        _player.AddAffect(9001, EApplyType.CON, 5, 0, 600, 0);
+        Same();
+        _player.AddAffect(9001, EApplyType.CON, 12, 0, 600, 0); // replaces the one of the same kind
+        Same();
+        _player.AddAffect(9002, EApplyType.INT, -30, 0, 600, 0); // below 0: the stat stops there
+        Same();
+        _player.Player.Ht = 250; // the points of the level
+        Same();
+        _player.Player.Iq = 3;
+        Same();
+        _player.Player.PlayerClass = EPlayerClassGendered.SHAMAN_FEMALE;
+        Same();
+        _player.ClearPassiveAffects();
+        Same();
+        _player.RemoveAffects(9001);
+        Same();
+        TakeOff(armour);
+        Same();
+        _player.RemoveAffects(9002);
+        Same();
+    }
+
     private void TakeOffAll()
     {
         foreach (var slot in Enum.GetValues<EquipmentSlot>())

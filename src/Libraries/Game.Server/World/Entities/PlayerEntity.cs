@@ -552,12 +552,29 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// The life or spirit the points of a stat bonus (CON, INT) add or take: as many as the stat moved (up to its 255), times the job's life per
     /// HT or spirit per IQ, so a bonus point is worth what a point of the stat is. 0 without a bonus: nothing looked up on the common path
     /// </summary>
-    private long StatPointsMax(EApplyType stat, byte own, bool life)
+    private long StatPointsMax(bool life)
     {
-        var bonus = GetBonus(stat);
-        if (bonus == 0 || _jobManager.Get(Player.PlayerClass) is not { } job) return 0;
-        return ((long)BodyStat(own, bonus, 0, withHorse: false) - own) * (life ? job.HpPerHt : job.SpPerIq);
+        // kept: worked out again only when a bonus changed (equipment, an affect: every writer sets the flag) or the own HT, IQ or class did (compared here, so a
+        // writer of those that is forgotten cannot leave it stale); the read is two compares and an addition
+        if (_statMaxDirty || _statHt != Player.Ht || _statIq != Player.Iq || _statClass != Player.PlayerClass) RefreshStatMax();
+        return life ? _conLife : _intSpirit;
     }
+
+    private void RefreshStatMax()
+    {
+        (_statMaxDirty, _statHt, _statIq, _statClass) = (false, Player.Ht, Player.Iq, Player.PlayerClass);
+        (_conLife, _intSpirit) = (0, 0);
+        if (_jobManager.Get(Player.PlayerClass) is not { } job) return;
+        var con = GetBonus(EApplyType.CON);
+        var intelligence = GetBonus(EApplyType.INT);
+        if (con != 0) _conLife = ((long)BodyStat(Player.Ht, con, 0, withHorse: false) - Player.Ht) * job.HpPerHt;
+        if (intelligence != 0) _intSpirit = ((long)BodyStat(Player.Iq, intelligence, 0, withHorse: false) - Player.Iq) * job.SpPerIq;
+    }
+
+    private bool _statMaxDirty = true;
+    private byte _statHt, _statIq;
+    private EPlayerClassGendered _statClass;
+    private long _conLife, _intSpirit;
 
     /// <summary>Equipment bonus plus affect bonus for one apply type</summary>
     internal int GetBonus(EApplyType applyOn) => _equipmentBonus[(byte)applyOn] + GetAffectBonus(applyOn);
@@ -569,6 +586,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private void RecalculateEquipmentBonus()
     {
         Array.Clear(_equipmentBonus);
+        _statMaxDirty = true;
         foreach (var slot in Enum.GetValues<EquipmentSlot>())
         {
             var item = Inventory.EquipmentWindow.GetItem(slot);
@@ -600,6 +618,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // EApplyType.SKILL packs a skill vnum and a value (not a sum), and EApplyType.NONE is nothing: neither is a bonus here
         _equipmentBonus[(byte)EApplyType.NONE] = 0;
         _equipmentBonus[(byte)EApplyType.SKILL] = 0;
+        _statMaxDirty = true; // the bonuses are final now
         CalculateDefence();
         CalculateMovement();
         CalculateAttackSpeed();
@@ -3448,9 +3467,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             case EPoint.SP:
                 return (uint)Mana;
             case EPoint.MAX_HP:
-                return MaxWithBonus(Player.MaxHp, EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, 3500, StatPointsMax(EApplyType.CON, Player.Ht, life: true));
+                return MaxWithBonus(Player.MaxHp, EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, 3500, StatPointsMax(life: true));
             case EPoint.MAX_SP:
-                return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800, StatPointsMax(EApplyType.INT, Player.Iq, life: false));
+                return MaxWithBonus(Player.MaxSp, EApplyType.MAX_SP, EApplyType.MAX_SP_PCT, 800, StatPointsMax(life: false));
             case EPoint.ST:
                 return BodyStat(Player.St, GetBonus(EApplyType.STR), HorseRules.Stats(RidingLevel).Str); // the food and the worn items that give strength
             case EPoint.HT:
@@ -4829,6 +4848,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     {
         _activeAffects.RemoveAll(a => a.IsPassive);
         Array.Clear(_affectBonus);
+        _statMaxDirty = true;
         foreach (var affect in _activeAffects) _affectBonus[(byte)affect.ApplyOn] += affect.Value;
     }
 
@@ -4863,6 +4883,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
             if (existing.ExpiryEventId >= 0) _events.CancelEvent(existing.ExpiryEventId);
             _activeAffects.Remove(existing);
             _affectBonus[(byte)existing.ApplyOn] -= existing.Value;
+            _statMaxDirty = true;
             if (!isPassive) Connection.Send(new AffectRemove { Type = type, ApplyOn = ItemEffects.PointOf(applyOn) });
         }
 
@@ -4900,6 +4921,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Add(affect);
         _affectBonus[(byte)applyOn] += value;
+        _statMaxDirty = true;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
         if (type == PolymorphAffect) FormChanged();
 
@@ -5239,6 +5261,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var seen = Seen;
         if (!_activeAffects.Remove(affect)) return;
         _affectBonus[(byte)affect.ApplyOn] -= affect.Value;
+        _statMaxDirty = true;
         if (affect.Type == ReviveInvisibleAffect)
         {
             ReviveProtected = false;
@@ -5268,6 +5291,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         _activeAffects.Clear();
         Array.Clear(_affectBonus);
+        _statMaxDirty = true;
         ReviveProtected = false;
     }
 
