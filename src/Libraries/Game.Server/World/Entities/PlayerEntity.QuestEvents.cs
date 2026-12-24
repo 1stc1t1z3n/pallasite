@@ -47,7 +47,7 @@ public partial class PlayerEntity
     internal bool QuestStepsAsked { get; set; }
 
     /// <inheritdoc />
-    public bool NoticesAsked => QuestStepsAsked && Connection is GameConnection { KnowsNewerPackets: true };
+    public bool NoticesAsked => QuestStepsAsked && Connection is IKnowsNewerPackets { KnowsNewerPackets: true };
 
     /// <summary>The vid of the NPC whose talk opened the window of the skill path for this player (0: none). The choice is accepted only while it holds</summary>
     internal uint SkillPathOfferedBy { get; private set; }
