@@ -349,9 +349,9 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     /// </summary>
     public async Task InfoAsync(uint id, int size)
     {
-        if (_world.GetPlayerByPid(id) is not { NoticesAsked: true } || !_options.Season.Open)
+        if (_world.GetPlayerByPid(id) is not { NoticesAsked: true })
         {
-            await MeAsync(id);
+            await MeAsync(id); // the original client reads chat
             return;
         }
 
@@ -359,12 +359,13 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         size = size == 2 ? 2 : 1;
         var range = RangeOf(id);
         var all = await ReadMineAsync(id);
-        var lines = await ReadListAsync(range, size);
+        var open = _options.Season.Open; // closed: no list, no points, no rank, no place; the record is told all the same
+        IReadOnlyList<ScoreLine> lines = open ? await ReadListAsync(range, size) : [];
         var recent = await _scores.RecentAsync(id, ArenaLedger.List(_options, "last", range, size));
         if (_world.GetPlayerByPid(id) is not { } player) return; // he left while it was read
         int Get(string kind, int fallback = 0) => all.GetValueOrDefault(ArenaLedger.List(_options, kind, range, size), fallback);
-        var (matches, points, wins, losses) = (Get("matches"), Get("points", StartPoints), Get("wins"), Get("losses"));
-        var rank = _options.Season.RankOf(points, matches);
+        var (matches, points, wins, losses) = (Get("matches"), open ? Get("points", StartPoints) : StartPoints, Get("wins"), Get("losses"));
+        var rank = open ? _options.Season.RankOf(points, matches) : 0;
         var ranks = _options.Season.Effective;
         var next = rank >= 1 && rank < ranks.Count ? rank + 1 : 0;
         var place = lines.FirstOrDefault(l => l.PlayerId == id).Rank;
@@ -384,7 +385,8 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     /// <summary><c>/arena top [1|2]</c>: the first ten of the ranking he is in. The list is read at most every 30 seconds for everybody</summary>
     public async Task TopAsync(uint id, int size, int rangeAsked = 0)
     {
-        if (!_options.Season.Open)
+        var asked = _world.GetPlayerByPid(id) is { NoticesAsked: true };
+        if (!_options.Season.Open && !asked)
         {
             Tell(id, ArenaTexts.SeasonClosed);
             return;
@@ -409,7 +411,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     private async Task SendRankingAsync(uint id, int size, int range)
     {
         if (TooSoon(id, Notice.KindArenaRanking)) return;
-        var lines = await ReadListAsync(range, size);
+        IReadOnlyList<ScoreLine> lines = _options.Season.Open ? await ReadListAsync(range, size) : []; // closed: an empty list
         var all = await ReadMineAsync(id);
         if (_world.GetPlayerByPid(id) is not { } player) return;
         var own = lines.FirstOrDefault(l => l.PlayerId == id).Rank;

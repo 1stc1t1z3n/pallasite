@@ -90,6 +90,39 @@ public sealed class ArenaPointsTests
         old.PacketLog.Any(e => !e.Sent && e.Packet is Notice { Kind: Notice.KindArenaInfo or Notice.KindArenaRanking }).Should().BeFalse();
     }
 
+    /// <summary>A closed season (a beta): a client that asked gets the notices, with no season, the start points, no rank, no place and an empty list; the original client keeps its chat lines</summary>
+    [Fact]
+    public async Task WhileTheSeasonIsClosed_TheWindowGetsItsNotices_AndTheOriginalClientKeepsChatAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { Configuration = Config(seasonOpen: false) };
+        await server.InitializeAsync();
+        var (a, _) = await JoinAsync(server, "fechada1", ct);
+        await using var _a = a;
+        var (old, _) = await JoinAsync(server, "fechada2", ct); // never asked for notices
+        await using var _o = old;
+        await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await StateAsync(a, 0, ct);
+
+        await a.ChatAsync("/arena info 1", ct);
+        var info = (await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaInfo, TimeSpan.FromSeconds(20), ct)).Payload.ToArray();
+        info.Length.Should().Be(Notice.ArenaInfoPayloadSize, "no last matches yet");
+        (BitConverter.ToUInt16(info, 2), BitConverter.ToUInt16(info, 4)).Should().Be(((ushort)0, ushort.MaxValue), "no season told");
+        (info[6], BitConverter.ToUInt32(info, 7), BitConverter.ToUInt16(info, 11)).Should().Be(((byte)0, 1000u, (ushort)0), "rank 0, the start points, no place");
+
+        await a.ChatAsync("/arena top 1", ct);
+        var top = (await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaRanking, TimeSpan.FromSeconds(20), ct)).Payload.ToArray();
+        (top[2], top[3], top[4], top[5]).Should().Be(((byte)0, (byte)1, (byte)0, (byte)Notice.ArenaRowSize), "one page, no row");
+        top.Length.Should().Be(Notice.ArenaRankingFixed);
+        (BitConverter.ToUInt16(top, 6), BitConverter.ToUInt32(top, 8)).Should().Be(((ushort)0, 1000u), "no place, the start points");
+
+        await old.ChatAsync("/arena info 1", ct);
+        await old.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("ainda não abriu", StringComparison.Ordinal), TimeSpan.FromSeconds(20), ct);
+        await old.ChatAsync("/arena top 1", ct);
+        await old.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("ainda não abriu", StringComparison.Ordinal), TimeSpan.FromSeconds(20), ct);
+        old.PacketLog.Any(e => !e.Sent && e.Packet is Notice { Kind: Notice.KindArenaInfo or Notice.KindArenaRanking }).Should().BeFalse();
+    }
+
     [Fact]
     public async Task TheStates_OfTheQueueTheCallAndTheMatch_AreToldToAClientThatAskedAsync()
     {
