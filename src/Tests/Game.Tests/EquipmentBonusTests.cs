@@ -386,6 +386,7 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
             EApplyType.MAX_HP, EApplyType.MAX_HP_PCT, EApplyType.MAX_SP, EApplyType.ATT_GRADE_BONUS,
             EApplyType.DEF_GRADE_BONUS, EApplyType.CRITICAL_PCT, EApplyType.PENETRATE_PCT, EApplyType.ATTACK_SPEED,
             EApplyType.MOV_SPEED, EApplyType.RESIST_FIRE, EApplyType.ATTACK_BONUS_ORC, EApplyType.SKILL,
+            EApplyType.STR, EApplyType.DEX, EApplyType.CON, EApplyType.INT,
         };
         var genBonus = Gen.Select(Gen.Int[0, bonusTypes.Length - 1], Gen.Short[0, 50],
             (t, v) => (bonusTypes[t], v));

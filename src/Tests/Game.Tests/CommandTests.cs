@@ -1224,6 +1224,51 @@ public class CommandTests : IAsyncLifetime
         _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(15);
     }
 
+    /// <summary>A worn armour that gives 10 strength (the item and not an affect)</summary>
+    private void WearStrength()
+    {
+        const uint armour = 77_701;
+        _itemManager.GetItem(armour).Returns(new ItemData
+        {
+            Id = armour, Size = 1, Type = (byte)EItemType.ARMOR, WearFlags = (uint)EWearFlags.BODY, Values = [0, 0, 0, 0, 0, 0],
+            Applies = [new ItemApplyData { Type = (byte)EApplyType.STR, Value = 10 }],
+        });
+        var item = new ItemInstance { Id = Guid.NewGuid(), ItemId = armour, Count = 1 };
+        item.Position = (uint)_player.Inventory.EquipmentWindow.GetWearPosition(_itemManager, armour);
+        _player.Inventory.SetEquipment(item, (ushort)item.Position);
+    }
+
+    [Fact]
+    public async Task StatMinus_StopsAtTheJobsStartValue_WhateverTheWornItemGivesAsync()
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        job.St = 5;
+        _player.Player.StatResetCount = 1;
+        _player.Player.AvailableStatusPoints = 0;
+        _player.Player.St = 5;
+        WearStrength();
+        _player.GetPoint(EPoint.ST).Should().Be(15u, "5 of his own and the 10 of the armour");
+
+        await _commandManager.HandleAsync(_connection, "/stat- st");
+
+        _player.Player.St.Should().Be(5, "the 10 of strength he wears are not points he can take back");
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(0);
+        _player.GetPoint(EPoint.STAT_RESET_COUNT).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task StatVal_CapsTheOwnValue_NotWhatTheWornItemGivesAsync()
+    {
+        _player.Player.AvailableStatusPoints = 20;
+        _player.Player.St = 85;
+        WearStrength();
+
+        await _commandManager.HandleAsync(_connection, "/stat_val st 10");
+
+        _player.Player.St.Should().Be(90, "5 points up to 90 of his own");
+        _player.GetPoint(EPoint.STATUS_POINTS).Should().Be(15);
+    }
+
     // horse piece 5: from the saddle the commands still count his own points, not the horse's
     [Theory]
     [InlineData(11)]
