@@ -3372,6 +3372,42 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private static readonly TimeSpan PartyBonusCheckInterval = TimeSpan.FromSeconds(1);
     private ServerTimestamp? _lastPartyBonusCheck;
 
+    private bool _partyPlacesTurn; // every second look of CheckPartyBonus (every 2 s) tells the places: nothing of its own runs in the tick
+    private PartyPlacesTold _partyPlacesTold;
+    private PlaceView[]? _partyPlacesBuffer;
+    private PlaceView[]? _partyPlacesParty;
+
+    /// <summary>
+    /// B2-39, kind 5: every 2 seconds, where the party's members are who are on this map (the same copy) and out of sight (beyond the view distance), to a client
+    /// that asked for notices. Sent only when something changed, and an empty one, once, when nobody is out of sight any more. Nothing in an arena match, a duel
+    /// or a guild war, where a position told is a position seen. A packet waits in the connection's queue and is written later, so a payload is not reused (a 13 to 97 byte array, only when something changed)
+    /// </summary>
+    private void TellPartyPlaces()
+    {
+        if (!NoticesAsked) return;
+        var party = Party;
+        if (party is null && !_partyPlacesTold.Holds) return;
+        var count = 0;
+        var hash = 0;
+        if (party is not null)
+        {
+            var mates = MatesOf(party.Members);
+            var view = _partyPlacesParty ??= new PlaceView[PartyData.MaxMembers];
+            var buffer = _partyPlacesBuffer ??= new PlaceView[Notice.PartyPlacesMax];
+            var n = Math.Min(mates.Length, view.Length);
+            for (var i = 0; i < n; i++) view[i] = mates[i] is { } m ? ViewOfPlace(m) : new PlaceView(0, null, 0, 0, true, false);
+            count = PartyPlaces.Far(ViewOfPlace(this), view.AsSpan(0, n), VIEW_DISTANCE, buffer, out hash);
+        }
+
+        if (!_partyPlacesTold.Changed(count, hash)) return;
+        var payload = Notice.PartyPlacesBuffer(count);
+        for (var i = 0; i < count; i++) Notice.SetPartyPlace(payload, i, _partyPlacesBuffer![i].Id, _partyPlacesBuffer[i].X, _partyPlacesBuffer[i].Y);
+        this.SendNotice(Notice.PartyPlaces(payload));
+    }
+
+    // Guarded: every later state that hides a player, and every later kind of war, must be added to this flag
+    private static PlaceView ViewOfPlace(PlayerEntity p) => new(p.Player.Id, p.Map, p.PositionX, p.PositionY, p.LeftTheGame, p.InMatch || p.InDuel || p.InWarFight);
+
     /// <summary>
     /// The party's attacker bonus comes and goes with the role, the party, the leader's leadership and the distance to him: looked at once a second for
     /// each player, from a different start for each (a tenth of a second apart by character id, so not all in one tick), and the points go out when it
@@ -3383,6 +3419,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
         if (ctx.ElapsedSince(_lastPartyBonusCheck.Value) < PartyBonusCheckInterval) return;
         _lastPartyBonusCheck = ctx.Timestamp;
+        if (_partyPlacesTurn = !_partyPlacesTurn) TellPartyPlaces();
         if (Party is null && _shownPartyBonus == 0) return;
         var bonus = PartyAttackBonus();
         if (bonus == _shownPartyBonus) return;
@@ -3826,7 +3863,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
     internal void SendQuestLetters(string? questId = null)
     {
-        if (questId is null) { QuestStepsAnswered = false; ForgetSkillPathOffer(); } // a login or a warp begins anew: the client may ask again
+        if (questId is null) { QuestStepsAnswered = false; ForgetSkillPathOffer(); _partyPlacesTold.Forget(); } // a login or a warp begins anew: the client may ask again
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
             if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again

@@ -173,10 +173,34 @@ public partial class PlayerSkills
     /// The skills the client fires with a shot (the Shoot packet) and not with an attack packet, as the original
     /// tells them: the archer's (each also spends an arrow) and the magic ones that fly
     /// </summary>
-    private static bool IsShotSkill(ESkill skill) => skill is ESkill.REPETITIVE_SHOT or ESkill.ARROW_SHOWER
+    internal static bool IsShotSkill(ESkill skill) => skill is ESkill.REPETITIVE_SHOT or ESkill.ARROW_SHOWER
         or ESkill.FIRE_ARROW or ESkill.POISON_ARROW or ESkill.HORSE_WILD_ATTACK_RANGE or ESkill.DARK_STRIKE
         or ESkill.SPIRIT_STRIKE or ESkill.FLYING_TALISMAN or ESkill.LIGHTNING_THROW or ESkill.SWORD_STRIKE
         or ESkill.POISONOUS_CLOUD or ESkill.DARK_ORB or ESkill.DISPEL or ESkill.LIGHTNING_CLAW;
+
+    /// <summary>The shot skills that are not the archer's: thrown by hand or by magic, with no bow and no arrow (the sura's, the shaman's, the warrior's sword strike and the ninja's poisonous cloud)</summary>
+    private static readonly ESkill[] ThrownSkills =
+    [
+        ESkill.DARK_STRIKE, ESkill.SPIRIT_STRIKE, ESkill.FLYING_TALISMAN, ESkill.LIGHTNING_THROW, ESkill.SWORD_STRIKE, ESkill.POISONOUS_CLOUD,
+        ESkill.DARK_ORB, ESkill.DISPEL, ESkill.LIGHTNING_CLAW,
+    ];
+
+    /// <summary>
+    /// How far the widest thrown skill he knows reaches (what <see cref="PlayerEntity.AcceptSkillTarget"/> accepts: its range and the margin of 49, or the view
+    /// for a range of 0), 0 when he knows none. The client names the target before it uses the skill, so the skill is not known yet: the widest of those he
+    /// knows is the bound, and the use asks the exact one again. A walk over nine skills, no allocation, only when a target is named
+    /// </summary>
+    internal int ThrownReach()
+    {
+        var reach = 0;
+        foreach (var id in ThrownSkills)
+        {
+            if (!_skills.TryGetValue(id, out var known) || known.Level == ESkillLevel.UNLEARNED || _skillManager.GetSkill(id) is not { } proto) continue;
+            reach = Math.Max(reach, proto.TargetRange > 0 ? proto.TargetRange + 49 : Entity.VIEW_DISTANCE);
+        }
+
+        return reach;
+    }
 
     internal static bool UsesArrow(ESkill skill) => skill is ESkill.REPETITIVE_SHOT or ESkill.ARROW_SHOWER
         or ESkill.FIRE_ARROW or ESkill.POISON_ARROW or ESkill.HORSE_WILD_ATTACK_RANGE;

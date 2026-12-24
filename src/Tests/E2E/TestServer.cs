@@ -160,6 +160,9 @@ public sealed class TestServer : IAsyncLifetime
         // 47: the arrow shower, a bow skill of the ninja (12 hits) with a small hit
         // 46: the double shot, a bow skill of the ninja whose table gives ONE hit (60) for the whole volley
         "46\tRepetitiveShot\t2\t1\t1\t0\tHP\t-60\t0\t0\t0\t0\t-60\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t1\t1\t2000\t0\n" +
+        // 76 (sura) and 91 (shaman): skills that are thrown, named with FlyTargeting and shot with Shoot like the archer's
+        "76\tDarkStrike\t3\t1\t1\t0\tHP\t-60\t0\t0\t0\t0\t-60\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t1\t1\t2000\t0\n" +
+        "91\tFlyingTalisman\t4\t1\t1\t0\tHP\t-60\t0\t0\t0\t0\t-60\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tMAGIC\t1\t1\t2000\t0\n" +
         "47\tArrowShower\t2\t1\t40\t0\tHP\t-5\t0\t0\t0\t0\t-5\t0\tATTACK\t\tNONE\t0\t0\t\t0\t0\tRANGE\t12\t1\t2000\t0\n" +
         // 107: the shaman's summoned lightning, a magic skill with a splash of 400 and a stun, as the realm's table has it
         "107\tSummonLightning\t4\t1\t1\t0\tHP\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t50+150*k\t\t\t15\t-(40 + 4*lv + (13*iq+7*mwep+number(iq*5,iq*16))*ar*k)\t\tATTACK,SPLASH,ATTACK_STUN\t\tNONE\t50+1000*k/6\t5\t\t0\t0\tMAGIC\t15\t0.8\t1500\t400\t50+150*k\n" +
