@@ -1,6 +1,7 @@
 #pragma warning disable CA2000, CA1832 // tests: the sessions and keys live for the test, and the slices are of small arrays
 using System.Security.Cryptography;
 using AwesomeAssertions;
+using Game.Tests;
 using Pallasite.Networking;
 using Pallasite.Networking.Cipher;
 using Xunit;
@@ -337,14 +338,15 @@ public class CipherTests
         }
 
         var ok = true;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        var allocated = AllocationProbe.Bytes(() =>
         {
-            ok &= server.TrySeal(plain, record, out _);
-            ok &= client.TryOpen(record, open, out _);
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            ok = true;
+            for (var i = 0; i < 1000; i++)
+            {
+                ok &= server.TrySeal(plain, record, out _);
+                ok &= client.TryOpen(record, open, out _);
+            }
+        });
         ok.Should().BeTrue();
         allocated.Should().Be(0);
     }

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Game.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -77,11 +78,11 @@ public class EventSystemTests
         for (var i = 0; i < 100; i++) _events.EnqueueEvent(() => Due, Due);
         Tick(); // JIT, and the list of the due ones at its size
         var ctx = new TickContext(_clock, Due, _clock.Now);
-        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (var i = 0; i < 100; i++) _events.Update(ctx);
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        AllocationProbe.Bytes(() =>
+        {
+            for (var i = 0; i < 100; i++) _events.Update(ctx);
+        }).Should().Be(0);
     }
 
     [Fact]

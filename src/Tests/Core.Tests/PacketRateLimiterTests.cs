@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
 using AwesomeAssertions;
+using Game.Tests;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -143,14 +144,15 @@ public class PacketRateLimiterTests
         object packet = new Attack();
         CheckAll(limiter, reader, packet); // JIT
 
-        long allocated = 0;
-        for (var second = 0; second < 5; second++)
+        // counted the way the other allocation tests do: in a no GC region, the lowest of several runs (a GC beside it only adds)
+        var allocated = AllocationProbe.Bytes(() =>
         {
-            time.Advance(Second); // a new window: the counters are cleared, not allocated
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            CheckAll(limiter, reader, packet);
-            allocated += GC.GetAllocatedBytesForCurrentThread() - before;
-        }
+            for (var second = 0; second < 5; second++)
+            {
+                time.Advance(Second); // a new window: the counters are cleared, not allocated
+                CheckAll(limiter, reader, packet);
+            }
+        });
 
         allocated.Should().Be(0);
     }

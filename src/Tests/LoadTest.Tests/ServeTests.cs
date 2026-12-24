@@ -44,16 +44,23 @@ public class ServeTests
             // queues are drained: a click drained in the same tick as the move still sees the player at the start, and
             // the shop stays shut. The server says when it has the bot there.
             var game = server.Host.Services.GetRequiredService<IGameServer>();
+            // Near is enough (the shop opens from 1000 units, the bot waits 100 from the dog): the exact cell may never
+            // come, because a walk can end short of it (a push, a hit, a refused step). The walk is asked again
+            // each second the bot is not there, and a busy machine gets time: the tick it is on is slow, not the walk.
             using var arrived = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            arrived.CancelAfter(Client.DefaultTimeout);
+            arrived.CancelAfter(Client.DefaultTimeout * 6);
+            var asked = Environment.TickCount64;
             while (!game.Connections.Any(c => c.Player is { Name: "Lt0" } p &&
-                                             p.PositionX == dog.PositionX + 100 && p.PositionY == dog.PositionY))
+                                             Math.Abs(p.PositionX - (dog.PositionX + 100)) <= 150 && Math.Abs(p.PositionY - dog.PositionY) <= 150))
             {
                 await Task.Delay(10, arrived.Token);
+                if (Environment.TickCount64 - asked < 1000) continue;
+                asked = Environment.TickCount64;
+                await bot.MoveToAsync(dog.PositionX + 100, dog.PositionY, arrived.Token);
             }
 
             await bot.SendAsync(new ClickNpc { Vid = dog.Vid }, ct);
-            var open = await bot.WaitForAsync<ShopOpen>(s => s.Vid == dog.Vid, Client.DefaultTimeout, ct);
+            var open = await bot.WaitForAsync<ShopOpen>(s => s.Vid == dog.Vid, Client.DefaultTimeout * 3, ct);
             var offer = open.Items.First(i => i is { ItemId: not 0 });
             offer.ItemId.Should().Be(Serve.Sword);
 

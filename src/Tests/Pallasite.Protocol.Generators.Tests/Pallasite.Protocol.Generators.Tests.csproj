@@ -12,6 +12,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <Compile Include="..\Shared\AllocationProbe.cs" Link="AllocationProbe.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
       <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
       <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

@@ -613,17 +613,23 @@ public sealed class DungeonPhaseTests : IDisposable
         Player(copy);
         Step(run);
         for (var i = 0; i < 50; i++) Step(run); // warm: the jitter and the first calls allocate
-        long allocated = 0;
-
-        for (var i = 0; i < 100; i++)
+        // the step alone is counted, inside a no GC region; the lowest of the runs is the answer (a GC beside it only adds)
+        var allocated = long.MaxValue;
+        AllocationProbe.Bytes(() =>
         {
-            _tick.Tick(100, ctx =>
+            long sum = 0;
+            for (var i = 0; i < 100; i++)
             {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                run.Step(ctx);
-                allocated += GC.GetAllocatedBytesForCurrentThread() - before;
-            });
-        }
+                _tick.Tick(100, ctx =>
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    run.Step(ctx);
+                    sum += GC.GetAllocatedBytesForCurrentThread() - before;
+                });
+            }
+
+            allocated = Math.Min(allocated, sum);
+        });
 
         allocated.Should().Be(0, "the step of a copy where nothing happens costs no garbage");
     }
