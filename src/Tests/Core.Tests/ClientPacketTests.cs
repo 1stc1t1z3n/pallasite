@@ -43,6 +43,13 @@ public class ClientPacketTests
 
     private const string ShopItemBytes = "64 00 00 00 E8 03 00 00 01 00 00 00 02 03 z12 z21"; // 47 bytes
 
+    private static byte[] PlacesOf(uint id, int x, int y)
+    {
+        var payload = Notice.PartyPlacesBuffer(1);
+        Notice.SetPartyPlace(payload, 0, id, x, y);
+        return payload;
+    }
+
     private static ShopItem AShopItem() => new()
     {
         ItemId = 100, Price = 1000, Cheque = 1, Count = 2, Position = 3,
@@ -171,6 +178,7 @@ public class ClientPacketTests
             "EF 12 00 03 03 01 00 00 00 00 00 00 00 00 02 01 00 03", false),
         ["Notice (dungeon in)"] = new(Notice.Dungeon(true, "cave", 2), "EF 27 00 04 01 63 61 76 65 z29 02", false),
         ["Notice (dungeon out)"] = new(Notice.Dungeon(false, "", 0), "EF 27 00 04 00 z33 00", false),
+        ["Notice (party places, one member)"] = new(Notice.PartyPlaces(PlacesOf(5, 100, 200)), "EF 12 00 05 01 0C 05 00 00 00 64 00 00 00 C8 00 00 00", false),
         ["Notice (arena info)"] = new(Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 0, 0, 0, 2, (1260, 1410), (840, 1140)),
             "EF 29 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 00 00 00 02 EC 04 82 05 48 03 74 04 00", false),
         ["Notice (arena ranking, one row)"] = new(Notice.ArenaRanking(2, 1, 0, 1, 1, 0, 1000, [(1, "Ana", 80, 1500)]),

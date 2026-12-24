@@ -425,8 +425,9 @@ internal sealed class FakeServer(ServerClock clock) : IServerBase
 }
 
 /// <summary>Drops every packet: the broadcast is measured up to the connection, not the socket.</summary>
-internal sealed class FakeConnection(IServerBase server) : IGameConnection
+internal sealed class FakeConnection(IServerBase server) : IGameConnection, IKnowsNewerPackets
 {
+    public bool KnowsNewerPackets { get; set; }
     public Guid Id { get; } = Guid.NewGuid();
     public EPhase Phase { get; set; }
     public IPAddress RemoteIpAddress => IPAddress.Loopback;
