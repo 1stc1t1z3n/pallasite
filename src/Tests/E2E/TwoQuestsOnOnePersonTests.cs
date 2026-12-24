@@ -46,7 +46,7 @@ public sealed class TwoQuestsOnOnePersonTests
         await bot.SendAsync(new ClickNpc { Vid = person.Vid }, ct);
 
         var page = await bot.ReadQuestAsync(Timeout, ct);
-        page.Choices.Should().Equal("A primeira", "A segunda");
+        page.Choices.Should().Equal("A primeira", "A segunda", "Fechar"); // and the way out
     }
 
     [Fact]
