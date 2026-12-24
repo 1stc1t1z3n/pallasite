@@ -1090,6 +1090,7 @@ public class CommandTests : IAsyncLifetime
     {
         _player.Player.AvailableStatusPoints = 20;
         _player.Player.Ht = 85;
+        ((Pallasite.Game.World.Entities.PlayerEntity)_player).MaxChanged();
 
         await _commandManager.HandleAsync(_connection, "/stat_val ht 10");
         await _commandManager.HandleAsync(_connection, "/stat ht");
@@ -1121,6 +1122,7 @@ public class CommandTests : IAsyncLifetime
         _player.Player.AvailableStatusPoints = 5;
         _player.Player.StatResetCount = 1;
         _player.Player.Ht = 10;
+        ((Pallasite.Game.World.Entities.PlayerEntity)_player).MaxChanged();
         ((PlayerEntity)_player).AddAffect(PlayerEntity.PolymorphAffect, EApplyType.NONE, 0, 0, 10, 0, evenIfZero: true);
 
         await _commandManager.HandleAsync(_connection, command);
@@ -2506,6 +2508,7 @@ public class CommandTests : IAsyncLifetime
     {
         _player.Player.StatResetCount = 3;
         _player.Player.Ht = 10;
+        ((Pallasite.Game.World.Entities.PlayerEntity)_player).MaxChanged();
         _player.Player.AvailableStatusPoints = 0;
 
         await _commandManager.HandleAsync(_connection, "/stat_reset");

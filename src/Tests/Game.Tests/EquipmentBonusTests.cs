@@ -227,6 +227,7 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
     public void ConBonus_StopsAt255AndAt0(byte own, short bonus, uint point, int lifePoints)
     {
         _player.Player.Ht = own;
+        _player.MaxChanged();
         Wear(Piece(ARMOR, (EApplyType.CON, bonus)));
 
         this[EPoint.HT].Should().Be(point);
@@ -292,10 +293,13 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
         _player.AddAffect(9002, EApplyType.INT, -30, 0, 600, 0); // below 0: the stat stops there
         Same();
         _player.Player.Ht = 250; // the points of the level
+        _player.MaxChanged();
         Same();
         _player.Player.Iq = 3;
+        _player.MaxChanged();
         Same();
         _player.Player.PlayerClass = EPlayerClassGendered.SHAMAN_FEMALE;
+        _player.MaxChanged();
         Same();
         _player.ClearPassiveAffects();
         Same();
@@ -319,7 +323,9 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
     public void MaxHpAndSpPercentage_Capped()
     {
         _player.Player.MaxHp = 40_000;
+        _player.MaxChanged();
         _player.Player.MaxSp = 10_000;
+        _player.MaxChanged();
 
         Wear(Piece(ARMOR, (EApplyType.MAX_HP_PCT, 10), (EApplyType.MAX_SP_PCT, 10)));
 
