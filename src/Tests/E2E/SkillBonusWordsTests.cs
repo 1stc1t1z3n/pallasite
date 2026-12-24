@@ -58,9 +58,15 @@ public sealed class SkillBonusWordsTests(TestServer server) : IClassFixture<Test
         var ct = TestContext.Current.CancellationToken;
         var (bot, player, dog) = await ReadyAsync("Lamina2", EPlayerClassGendered.SURA_MALE, ESkillGroup.BRANCH_A, ESkill.ENCHANTED_BLADE, ct);
         await using var _ = bot;
-        await server.OnTheTickAsync(() => dog.Damage(player, EDamageType.NORMAL, 100));
+        long health = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            player.Health = 500; // set, hit and read in one tick: a bite of the dog between the ticks cannot move the number
+            dog.Damage(player, EDamageType.NORMAL, 100);
+            health = player.Health;
+        });
 
-        player.Health.Should().Be(500 + 20, "the table's 20 % of the 100 the dog lost comes back as life");
+        health.Should().Be(500 + 20, "the table's 20 % of the 100 the dog lost comes back as life");
     }
 
     [Fact]

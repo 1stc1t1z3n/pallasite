@@ -80,6 +80,54 @@ public sealed class NewcomerQuestTests
         return saved?.Flags.FirstOrDefault(f => f.Key == "dogs").Value ?? -1;
     }
 
+    /// <summary>
+    /// Esc on the first page of an offer: the client sends the refusal (answer 1) while the server waits for Next. The talk ends there, and the
+    /// same person (and another) answers the next click, not only after a new login.
+    /// </summary>
+    [Fact]
+    public async Task ARefusalOnTheFirstPage_EndsTheTalk_AndThePeopleAnswerAgainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, captain, guard) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Recem");
+
+        (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue();
+        await bot.AnswerQuestAsync(1, ct); // Esc on page 1: "not now"
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is closed", Timeout, ct);
+
+        (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue("the same person answers again");
+        await bot.AnswerQuestAsync(1, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk is closed again", Timeout, ct);
+
+        await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct); // another person: not the Captain's quest, a click must not be refused for a dead talk
+        await Task.Delay(300, ct);
+        player.CurrentQuest.Should().BeNull();
+    }
+
+    /// <summary>Two clicks in a row on the same person at a Next page: the second begins a new talk, and the first one that ends late does not clear it</summary>
+    [Fact]
+    public async Task TwoClicksInARowOnTheSamePerson_TheTalkIsAnsweredNormallyAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, captain, _) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Recem");
+
+        (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue();
+        (await TalkAsync(bot, captain, ct)).HasNext.Should().BeTrue("the second click begins the talk again");
+        await Task.Delay(300, ct); // the end of the first wait has come by now
+        player.CurrentQuest.Should().NotBeNull("the new talk is still open");
+        await bot.ContinueQuestAsync(ct);
+        await bot.ReadQuestAsync(Timeout, ct);
+        await bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.QuestOf(Newcomer.Id).State.Name == "talk_guard"), "the quest is accepted", Timeout, ct);
+    }
+
     [Fact]
     public async Task FromTheCaptainToTheReward_LeavingInTheMiddleKeepsTheCounterAsync()
     {

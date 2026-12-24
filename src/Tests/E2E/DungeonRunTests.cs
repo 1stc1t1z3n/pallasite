@@ -149,6 +149,43 @@ public sealed class DungeonRunTests
             (p.PositionX, p.PositionY).Should().Be((409600 + 654 * 100, 896000 + 701 * 100), name);
         }
     }
+    /// <summary>The entry question is the server's own: a click on a person, or an option that does not exist, does not end it; the member says yes and the party goes in</summary>
+    [Fact]
+    public async Task AMemberWhoClicksAPersonDuringTheEntryQuestion_KeepsTheQuest_AndTheyGoInAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            Dungeons = new Dictionary<string, string> { ["test_cave.json"] = File },
+            GameSettings = o => (o.Dungeons.EntryEverySeconds, o.Dungeons.WonSeconds, o.Dungeons.ConsentSeconds, o.Restart.HereSeconds, o.Portals.FightSeconds, o.Portals.WarpSeconds) = (0, 2, 30, 0, 0, 0),
+        };
+        await server.InitializeAsync();
+        var guard = server.SpawnGuard(101, TestServer.StartX + 300, TestServer.StartY);
+        var person = server.SpawnGuard(TestServer.WildDog, TestServer.StartX + 200, TestServer.StartY, 20355);
+        var (a, _) = await server.EnterGameAsync("consent1", "Consent1", ct);
+        await using var _a = a;
+        var (b, _) = await server.EnterGameAsync("consent2", "Consent2", ct);
+        await using var _b = b;
+        await TestServer.WaitUntilAsync(async () => await OnTheTickAsync(server, () => server.Player("Consent1").Map?.GetEntity(guard.Vid) is not null && server.Player("Consent1").Map?.GetEntity(person.Vid) is not null), "the people", ct);
+        var (pa, pb) = ((PlayerEntity)server.Player("Consent1"), (PlayerEntity)server.Player("Consent2"));
+        await a.SendAsync(new PartyInviteRequest { Vid = pb.Vid }, ct);
+        await b.WaitForAsync<PartyInvite>(p => p.LeaderVid == pa.Vid, Timeout, ct);
+        await b.SendAsync(new PartyInviteAnswer { LeaderVid = pa.Vid, Accept = 1 }, ct);
+        await a.WaitForAsync<PartyLink>(p => p.Pid == pb.Player.Id, Timeout, ct);
+
+        await a.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+        await b.ReadQuestAsync(Timeout, ct); // the question
+
+        await b.AnswerQuestAsync(7, ct); // an option that is not there
+        await b.SendAsync(new ClickNpc { Vid = person.Vid }, ct); // a person
+        await Task.Delay(500, ct);
+        (await OnTheTickAsync(server, () => pb.CurrentQuest is not null)).Should().BeTrue("the question of the server stays open");
+
+        await b.AnswerQuestAsync(0, ct); // the leader said yes by asking
+        await Task.WhenAll(server.FollowWarpAsync("consent1", a, "Consent1", ct), server.FollowWarpAsync("consent2", b, "Consent2", ct));
+        ((PlayerEntity)server.Player("Consent2")).CopyPlace.Should().NotBeNull("the party went in");
+    }
+
     private const string PrizeFile = """
         {
           "id": "prize_cave", "map": "metin2_map_a1",

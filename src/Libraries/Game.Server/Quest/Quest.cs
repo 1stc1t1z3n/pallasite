@@ -21,6 +21,10 @@ public abstract class Quest : IQuest
 
     private TaskCompletionSource<bool>? _currentNextTask;
     private TaskCompletionSource<byte>? _currentChoiceTask;
+    private int _waitId; // which wait owns CurrentQuest: a wait that ends late must not clear the talk that came after it
+
+    /// <summary>The choice that waits for its answer now, if any</summary>
+    internal TaskCompletionSource<byte>? PendingChoice => _currentChoiceTask is { Task.IsCompleted: false } c ? c : null;
     private TaskCompletionSource<string>? _currentInputTask;
     private int _currentChoiceCount;
 
@@ -214,7 +218,7 @@ public abstract class Quest : IQuest
     /// <see cref="CompleteAsync"/> is given (at most 6 prizes are shown; the reader keeps a file's reward within 6); <paramref name="fits"/> is the question the
     /// payment asks of each item (his class and path), so that the window and the payment agree; none: every prize is his. Tick only
     /// </summary>
-    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null)
+    protected void ShowPage(QuestPageState state, int page, int pages, IReadOnlyList<string> keys, QuestReward? reward = null, int level = 0, string speaker = "", bool choose = false, Func<QuestRewardItem, bool>? fits = null, object?[]? args = null)
     {
         ArgumentNullException.ThrowIfNull(keys);
         if (Player is not PlayerEntity { Connection: GameConnection { KnowsNewerPackets: true } connection, QuestStepsAsked: true } player || Files is not { } files) return;
@@ -223,7 +227,7 @@ public abstract class Quest : IQuest
         var steps = (Steps ?? []).Select(s => new QuestPageStep((byte)s.Kind, (ushort)Math.Clamp(s.Done, 0, ushort.MaxValue), (ushort)Math.Clamp(s.Total, 1, ushort.MaxValue), s.Arg is null ? Say(s.Key) : Say(s.Key, s.Arg), ""));
         var index = (ushort)(player.Quests.Values.TakeWhile(q => !ReferenceEquals(q, this)).Count() + 1);
         connection.Send(QuestWindow.Build(index, state, page, pages, State.QuestId, level, Say("title"), speaker,
-            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names), steps, reward, choose, fits));
+            QuestWindow.BodyOf(files, State.QuestId, keys, Player.Language, names, args), steps, reward, choose, fits));
     }
 
     /// <summary>The names of a quest's marks: the game's for items and monsters, and a count by the step it names (<c>{count:wolves}</c> is the step <c>wolves.step</c>)</summary>
@@ -470,12 +474,20 @@ public abstract class Quest : IQuest
         }
 
         // The answer comes from the client: an option that was not offered (or a second answer) is ignored
-        if (answer >= _currentChoiceCount)
+        if (_currentChoiceTask is { Task.IsCompleted: false } && answer < _currentChoiceCount)
         {
-            return false;
+            return _currentChoiceTask.TrySetResult(answer);
         }
 
-        return _currentChoiceTask?.TrySetResult(answer) ?? false;
+        // a page with no options (a [NEXT] or a text box) that gets an option's answer: the client closed its window (Esc sends the refusal of the
+        // offer, "not now") and nothing is left to answer. The talk ends as a refusal does; keeping it open would keep the player from every person
+        if (_currentNextTask is { Task.IsCompleted: false } || _currentInputTask is { Task.IsCompleted: false })
+        {
+            Cancel();
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -489,6 +501,7 @@ public abstract class Quest : IQuest
         _currentNextTask?.TrySetCanceled();
         _currentChoiceTask?.TrySetCanceled();
         _currentInputTask?.TrySetCanceled();
+        _questScript = ""; // what was written for a page that never left does not go into the next dialog
         EndWait();
     }
 
@@ -501,6 +514,7 @@ public abstract class Quest : IQuest
         // the dialog is ready for its answer before the page leaves: an answer that comes back at once (inside the send, or on another thread before
         // the line after it) finds the dialog waiting, and one that cannot be sent leaves nothing waiting
         Player.CurrentQuest = this;
+        var mine = ++_waitId;
         try
         {
             send();
@@ -510,7 +524,7 @@ public abstract class Quest : IQuest
         }
         finally
         {
-            EndWait();
+            if (mine == _waitId) EndWait();
         }
     }
 
