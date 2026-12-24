@@ -927,6 +927,7 @@ public abstract partial class Entity : IEntity
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
         if (damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
+        if (damage > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, damage);
         if (normal && damage > 0 && Health > 0 && attackerPlayer is not null) (attackerPlayer.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this); // poison, stun and slow of the worn items
 
         foreach (var playerEntity in TargetedBy)

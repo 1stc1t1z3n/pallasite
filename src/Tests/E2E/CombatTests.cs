@@ -123,6 +123,28 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
         dog.IsStunned.Should().BeTrue("a chance of 100 % always fires");
     }
 
+    /// <summary>The reflect bonus: a dog's plain hit on a bot that has it comes back on the dog</summary>
+    [Fact]
+    public async Task AReflectingPlayerHit_HurtsTheDogBackAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (bot, _) = await server.EnterGameAsync("espelho", "Espelho", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Espelho");
+        var dog = await SpawnDogNextToAsync(bot, player, ct);
+        long before = 0, after = 0;
+        await server.OnTheTickAsync(() =>
+        {
+            dog.Stop();
+            player.AddAffect(9103, Pallasite.API.Game.Types.Items.EApplyType.REFLECT_MELEE, 100, 0, 600, 0);
+            player.Random = new Random(); // the chance of 100 % does not depend on the dice
+            before = dog.Health;
+            player.Damage(dog, Pallasite.API.Game.Types.Combat.EDamageType.NORMAL, 30);
+            after = dog.Health;
+        });
+        (before - after).Should().Be(30, "the whole hit comes back");
+    }
+
     /// <summary>
     /// S2-04: a hit on a dog 2000 units away (the reach is 300) does nothing, and the same bot hits a dog next to it
     /// </summary>

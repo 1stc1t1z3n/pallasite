@@ -129,6 +129,45 @@ public sealed class HitBonusTests : IDisposable
     }
 
     [Fact]
+    public void ReflectMelee_SendsAPlainMeleeHitBack_AndNotACursesOrAKillingOne()
+    {
+        Give(_hitter, EApplyType.REFLECT_MELEE, 100);
+        Give(_target, EApplyType.REFLECT_MELEE, 100); // the reflected hit is not reflected again
+        var (life, hitterLife) = (_target.Health, _hitter.Health);
+        _hitter.Damage(_target, EDamageType.NORMAL, 100);
+        (life - _target.Health).Should().Be(100, "the whole hit comes back at the default share");
+        (hitterLife - _hitter.Health).Should().Be(100, "and the hit itself still landed");
+
+        life = _target.Health;
+        _hitter.Damage(_target, EDamageType.MAGIC, 100);
+        (life - _target.Health).Should().Be(0, "the melee bonus is not for a curse");
+
+        _hitter.Health = 50;
+        _hitter.Damage(_target, EDamageType.NORMAL, 100);
+        (life - _target.Health).Should().Be(0, "a hit that kills reflects nothing");
+    }
+
+    [Fact]
+    public void ReflectCurse_SendsAMagicHitBack_AndNotAPlainOne()
+    {
+        Give(_hitter, EApplyType.REFLECT_CURSE, 100);
+        var life = _target.Health;
+        _hitter.Damage(_target, EDamageType.NORMAL, 100);
+        (life - _target.Health).Should().Be(0);
+        _hitter.Damage(_target, EDamageType.MAGIC, 100);
+        (life - _target.Health).Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public void Reflect_NeedsTheChance()
+    {
+        Give(_hitter, EApplyType.REFLECT_MELEE, 5); // 100 of 100 does not fall within 5
+        var life = _target.Health;
+        _hitter.Damage(_target, EDamageType.NORMAL, 100);
+        _target.Health.Should().Be(life);
+    }
+
+    [Fact]
     public void DamageSpRecover_GivesSpiritBackToTheOneHit()
     {
         Give(_target, EApplyType.DAMAGE_SP_RECOVER, 100);

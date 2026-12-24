@@ -543,6 +543,12 @@ public class BattleOptions
     public int HitSpRecover { get; set; } = 5;
 
     /// <summary>
+    /// The reflect bonuses (melee and curse): when one fires, this percent of the damage of the hit goes back to the attacker. Our own choice: the public
+    /// description gives the chance and not the amount
+    /// </summary>
+    public int ReflectPercent { get; set; } = 100;
+
+    /// <summary>
     /// S2-04: hits refused as too fast (the original's attack speed check) that close the connection, on the movement's
     /// abuse counter: each is worth 1/this of what closes it. 50, as the original's limit (50 in a
     /// minute); here the counter loses a correction's worth every 10 s instead of starting over every minute.

@@ -1,4 +1,5 @@
 using Pallasite.API.Extensions;
+using Pallasite.API.Game.Types.Combat;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 
@@ -12,7 +13,7 @@ namespace Pallasite.Game.World.Entities;
 /// </summary>
 public partial class PlayerEntity
 {
-    private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover;
+    private readonly int _manaBurnPercent, _killRecoverPercent, _hitSpRecover, _reflectPercent;
 
     /// <summary>
     /// This player's hit on <paramref name="victim"/> did <paramref name="dealt"/> (the life it had, at most): the bonus is the percent of it that comes back
@@ -51,6 +52,20 @@ public partial class PlayerEntity
         if (hp > 0 && Random.Next(1, 101) <= hp) Restore(EPoint.HP, GetPoint(EPoint.MAX_HP) * (long)_killRecoverPercent / 100);
         var sp = GetBonus(EApplyType.KILL_SP_RECOVER);
         if (sp > 0 && Random.Next(1, 101) <= sp) Restore(EPoint.SP, GetPoint(EPoint.MAX_SP) * (long)_killRecoverPercent / 100);
+    }
+
+    /// <summary>
+    /// The reflect bonuses: a plain melee hit (reflect melee) or a magic one (reflect curse) that left this player alive comes back on the attacker with a chance of the
+    /// bonus in percent, <see cref="_reflectPercent"/> of its damage. The reflected hit is of its own kind, so it is never reflected, stolen from or afflicted again
+    /// </summary>
+    internal void BonusesOfReflect(Entity attacker, EDamageType type, int damage)
+    {
+        var apply = type switch { EDamageType.NORMAL => EApplyType.REFLECT_MELEE, EDamageType.MAGIC => EApplyType.REFLECT_CURSE, _ => EApplyType.NONE };
+        if (apply == EApplyType.NONE || attacker == this || attacker.Dead) return;
+        var chance = GetBonus(apply);
+        if (chance <= 0 || Random.Next(1, 101) > chance) return;
+        var back = (int)((long)damage * _reflectPercent / 100);
+        if (back > 0) attacker.Damage(this, EDamageType.SPECIAL, back);
     }
 
     private void Restore(EPoint point, long amount)
