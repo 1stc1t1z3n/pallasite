@@ -21,6 +21,16 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Scores: set, raise, recent entries, class and guild: `ScoreChange`, `ScoreEntry`, `ScoreLine`, `IScores`
+
+- `ScoreChange` has two new optional members, `Op` (`ScoreOp.Add` by default, `Set`, `RaiseTo`) and `From`, with the factories `ScoreChange.SetTo(list, player, value)`
+  (a streak ends with 0) and `ScoreChange.RaiseTo(list, player, from)` (a best streak: the number becomes the one of the list `from` when that is more, after the
+  other changes of the call). A plugin compiled against the old constructor must be recompiled.
+- `IScores` has two new members, which a plugin that implements it (a test double) adds: `AddAsync(changes, entries, token)` writes `ScoreEntry` rows in the same
+  transaction as the changes (the newest `ScoreEntry.Keep` = 10 of each character and list stay), and `RecentAsync(player, list, token)` reads them, newest first, as
+  `ScoreRecord` (the other character's name and level are read from the characters and are empty when it was deleted).
+- `ScoreLine` has two new optional members at its end, `Class` and `Guild`, read from the character and the guilds in the same query as the best.
+
 ## Characters keep their slot: `SlotInUseException`, `IPlayerManager.CreateAsync`
 
 - `SlotInUseException` is new: a create whose slot another create of the account took at the same moment. Nothing to change in a plugin.

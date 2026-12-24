@@ -33,6 +33,7 @@ public abstract class GameDbContext : DbContext
     public DbSet<PlayerQuestFlag> PlayerQuestFlags { get; set; } = null!;
     public DbSet<GameFlag> GameFlags { get; set; } = null!;
     public DbSet<PlayerScore> PlayerScores { get; set; } = null!;
+    public DbSet<PlayerScoreEntry> PlayerScoreEntries { get; set; } = null!;
     public DbSet<DeletedPlayer> DeletedPlayers { get; set; } = null!;
     public DbSet<Item> Items { get; set; } = null!;
     public DbSet<ItemMovement> ItemMovements { get; set; } = null!;
@@ -69,6 +70,7 @@ public abstract class GameDbContext : DbContext
         PlayerQuestFlag.Configure(modelBuilder.Entity<PlayerQuestFlag>(), Database);
         GameFlag.Configure(modelBuilder.Entity<GameFlag>(), Database);
         PlayerScore.Configure(modelBuilder.Entity<PlayerScore>(), Database);
+        PlayerScoreEntry.Configure(modelBuilder.Entity<PlayerScoreEntry>(), Database);
         Item.Configure(modelBuilder.Entity<Item>(), Database);
         ItemMovement.Configure(modelBuilder.Entity<ItemMovement>(), Database);
         AccountStorage.Configure(modelBuilder.Entity<AccountStorage>(), Database);

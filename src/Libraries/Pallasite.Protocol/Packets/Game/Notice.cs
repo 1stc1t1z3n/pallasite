@@ -117,20 +117,22 @@ public class Notice : IPacketSerializable
     /// <summary>The arena info kind (B2-40): the fixed part, 37 bytes, see <see cref="ArenaInfo"/></summary>
     public const int ArenaInfoPayloadSize = 37;
 
-    /// <summary>The ranking kind: a fixed part of 12 bytes and rows of <see cref="ArenaRowSize"/> (the row size is in the fixed part: a row may grow at its end)</summary>
-    public const int ArenaRankingFixed = 12, ArenaRowSize = 32, ArenaRowsPerFrame = (MaxSize - Fixed - ArenaRankingFixed) / ArenaRowSize;
+    /// <summary>The ranking kind: a fixed part of 12 bytes and rows (32 bytes of place, name, level and points, then class 1 and guild name 12, zero filled and not ended) of <see cref="ArenaRowSize"/> (the row size is in the fixed part: a row may grow at its end)</summary>
+    public const int ArenaRankingFixed = 12, ArenaRowSize = 45, ArenaGuildSize = 12, ArenaLastRowSize = 33, ArenaRowsPerFrame = (MaxSize - Fixed - ArenaRankingFixed) / ArenaRowSize;
 
     /// <summary>
     /// Kind 6, the arena's information for the list of <paramref name="mode"/> (1 or 2) and <paramref name="range"/> (0 lower, 1 upper), in this order, all little endian:
     /// mode 1, range 1, season 2 (0: none told), days left 2 (65535: none told), rank 1 (0 unproven to 6), points 4, place 2 (0: not listed), points to the next rank 2
     /// (0: none), next rank 1 (0: none), matches 2, wins 2, losses 2, draws 2, streak 1, best streak 1, queue class of mode 1 and of mode 2 (1 each: 0 few, 1 some, 2 many),
-    /// the hours of a day: start 2 and end 2 (minutes of the day), the weekend's: start 2 and end 2 (0 and 0: none), last matches 1 (the count, then rows: not sent yet)
+    /// the hours of a day: start 2 and end 2 (minutes of the day), the weekend's: start 2 and end 2 (0 and 0: none), last matches: count 1, and, when it is more than 0, row size 1 and the rows, the newest first: opponent name 25, opponent level 1, result 1 (0 won, 1 lost, 2 drawn), points 2 (signed), when 4 (seconds since 1970) = 33 bytes
     /// </summary>
     public static Notice ArenaInfo(byte mode, byte range, ushort season, ushort daysLeft, byte rank, uint points, ushort place, ushort toNext, byte nextRank,
         ushort matches, ushort wins, ushort losses, ushort draws, byte streak, byte best, byte queueOne, byte queueTwo,
-        (ushort Start, ushort End) hours, (ushort Start, ushort End) weekend)
+        (ushort Start, ushort End) hours, (ushort Start, ushort End) weekend,
+        IReadOnlyList<(string Name, byte Level, byte Outcome, short Points, uint At)>? last = null)
     {
-        var p = new byte[ArenaInfoPayloadSize];
+        var count = Math.Min(last?.Count ?? 0, 10);
+        var p = new byte[ArenaInfoPayloadSize + (count == 0 ? 0 : 1 + count * ArenaLastRowSize)];
         (p[0], p[1]) = (mode, range);
         BitConverter.TryWriteBytes(p.AsSpan(2, 2), season);
         BitConverter.TryWriteBytes(p.AsSpan(4, 2), daysLeft);
@@ -148,16 +150,29 @@ public class Notice : IPacketSerializable
         BitConverter.TryWriteBytes(p.AsSpan(30, 2), hours.End);
         BitConverter.TryWriteBytes(p.AsSpan(32, 2), weekend.Start);
         BitConverter.TryWriteBytes(p.AsSpan(34, 2), weekend.End);
-        p[36] = 0;
+        p[36] = (byte)count;
+        if (count > 0)
+        {
+            p[37] = ArenaLastRowSize;
+            for (var i = 0; i < count; i++)
+            {
+                var at = ArenaInfoPayloadSize + 1 + i * ArenaLastRowSize;
+                p.WriteString(last![i].Name, at, NameSize);
+                (p[at + 25], p[at + 26]) = (last[i].Level, last[i].Outcome);
+                BitConverter.TryWriteBytes(p.AsSpan(at + 27, 2), last[i].Points);
+                BitConverter.TryWriteBytes(p.AsSpan(at + 29, 4), last[i].At);
+            }
+        }
+
         return Create(KindArenaInfo, p);
     }
 
     /// <summary>
     /// Kind 7, a page of a ranking: mode 1, range 1, page 1 (from 0), pages 1, total rows 1, row size 1, own place 2 (0: none), own points 4, then rows of
-    /// place 2, name 25, level 1, points 4. The own place and points come in every frame. At most <see cref="ArenaRowsPerFrame"/> rows
+    /// place 2, name 25, level 1, points 4, class 1, guild name 12 (a longer one is cut on a character; zero filled, no end mark). The own place and points come in every frame. At most <see cref="ArenaRowsPerFrame"/> rows
     /// </summary>
     public static Notice ArenaRanking(byte mode, byte range, byte page, byte pages, byte total, ushort ownPlace, uint ownPoints,
-        IReadOnlyList<(ushort Place, string Name, byte Level, uint Points)> rows)
+        IReadOnlyList<(ushort Place, string Name, byte Level, uint Points, byte Class, string Guild)> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var p = new byte[ArenaRankingFixed + rows.Count * ArenaRowSize];
@@ -171,9 +186,24 @@ public class Notice : IPacketSerializable
             p.WriteString(rows[i].Name, at + 2, NameSize);
             p[at + 27] = rows[i].Level;
             BitConverter.TryWriteBytes(p.AsSpan(at + 28, 4), rows[i].Points);
+            p[at + 32] = rows[i].Class;
+            WriteGuild(p.AsSpan(at + 33, ArenaGuildSize), rows[i].Guild);
         }
 
         return Create(KindArenaRanking, p);
+    }
+
+    /// <summary>A guild name in 12 bytes, one for each character (the text of the client's code page), cut on a whole character, zero filled, with no end mark</summary>
+    private static void WriteGuild(Span<byte> field, string? name)
+    {
+        field.Clear();
+        if (string.IsNullOrEmpty(name)) return;
+        var at = 0;
+        foreach (var rune in name.EnumerateRunes())
+        {
+            if (at >= field.Length) break;
+            field[at++] = rune.Value is < 0x80 or (>= 0xA0 and < 0x100) ? (byte)rune.Value : (byte)'?';
+        }
     }
 
     /// <summary>The dungeon kind (B2-38): <c>in</c> (1, 0 or 1), the id of the dungeon (33, empty when out) and the floor (1, from 1; 0 when out)</summary>

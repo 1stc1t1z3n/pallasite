@@ -83,8 +83,11 @@ public class ArenaPointsTests
         plan.Changes.Should().BeEquivalentTo(new[]
         {
             new ScoreChange("points-50-1", 1, 16, 1000), new ScoreChange("matches-50-1", 1, 1), new ScoreChange("wins-50-1", 1, 1),
+            new ScoreChange("streak-50-1", 1, 1), ScoreChange.RaiseTo("best-50-1", 1, "streak-50-1"),
             new ScoreChange("points-50-1", 2, -16, 1000), new ScoreChange("matches-50-1", 2, 1), new ScoreChange("losses-50-1", 2, 1),
+            ScoreChange.SetTo("streak-50-1", 2, 0), ScoreChange.RaiseTo("best-50-1", 2, "streak-50-1"),
         });
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, 16, 0), new ScoreEntry("last-50-1", 2, 1, -16, 1) });
         plan.Waits.Should().BeEmpty();
     }
 
@@ -95,6 +98,8 @@ public class ArenaPointsTests
 
         plan.Changes.Should().Contain(new ScoreChange("points-50-1", 1, -8, 1000)).And.Contain(new ScoreChange("points-50-1", 2, 8, 1000));
         plan.Changes.Should().NotContain(c => c.List.StartsWith("wins", StringComparison.Ordinal) || c.List.StartsWith("losses", StringComparison.Ordinal));
+        plan.Changes.Should().Contain(ScoreChange.SetTo("streak-50-1", 1, 0)).And.Contain(ScoreChange.SetTo("streak-50-1", 2, 0), "a draw ends a streak");
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, -8, 2), new ScoreEntry("last-50-1", 2, 1, 8, 2) });
     }
 
     [Fact]
@@ -109,11 +114,16 @@ public class ArenaPointsTests
     }
 
     [Fact]
-    public void WhileTheSeasonIsClosed_Nothing_IsCounted_Not_ALeaveEither()
+    public void WhileTheSeasonIsClosed_TheMatchesCountForTheRecordWithNoPoints_AndALeaveIsNotCounted()
     {
         var ledger = Ledger(open: false);
-        ledger.Plan(Ended(1, 0), OneAgainstOne(), Evening).Should().Be(ArenaPlan.Nothing);
-        ledger.Plan(Ended(2, 0, fought: false, left: 1), OneAgainstOne(), Evening).Should().Be(ArenaPlan.Nothing);
+        var plan = ledger.Plan(Ended(1, 0), OneAgainstOne(), Evening);
+        plan.Changes.Should().NotContain(c => c.List.StartsWith("points", StringComparison.Ordinal), "the points are off");
+        plan.Changes.Should().Contain(new ScoreChange("matches-50-1", 1, 1)).And.Contain(new ScoreChange("wins-50-1", 1, 1))
+            .And.Contain(new ScoreChange("losses-50-1", 2, 1)).And.Contain(new ScoreChange("streak-50-1", 1, 1))
+            .And.Contain(ScoreChange.RaiseTo("best-50-1", 1, "streak-50-1")).And.Contain(ScoreChange.SetTo("streak-50-1", 2, 0));
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, 0, 0), new ScoreEntry("last-50-1", 2, 1, 0, 1) });
+        ledger.Plan(Ended(2, 0, fought: false, left: 1), OneAgainstOne(), Evening).Should().Be(ArenaPlan.Nothing, "no waits while the season is closed");
     }
 
     [Fact]
@@ -126,9 +136,41 @@ public class ArenaPointsTests
     }
 
     [Fact]
-    public void TheOtherRankingMatch_MovesNoPoints()
+    public void AMatchBetweenTwoRankings_MovesNoPoints_CountsForNoRecordAndNoStreak_AndIsInTheLastMatchesOfBothEachInItsOwnRanking()
     {
-        Ledger().Plan(Ended(1, 0), OneAgainstOne(noPoints: true), Evening).Changes.Should().BeEmpty();
+        var info = new ArenaMatchInfo(1, true, Side(1000, 0, (1, Ana)), Side(1000, 1, (2, Bruno))); // a lower and an upper player
+        var plan = Ledger().Plan(Ended(1, 0), info, Evening);
+        plan.Changes.Should().BeEmpty();
+        plan.Entries.Should().BeEquivalentTo(new[] { new ScoreEntry("last-50-1", 1, 2, 0, 0), new ScoreEntry("last-75-1", 2, 1, 0, 1) });
+    }
+
+    [Fact]
+    public void EachSideWritesToItsOwnRankingList()
+    {
+        var info = new ArenaMatchInfo(1, false, Side(1000, 0, (1, Ana)), Side(1000, 1, (2, Bruno)));
+        var plan = Ledger().Plan(Ended(1, 0), info, Evening);
+        plan.Changes.Where(c => c.PlayerId == 1).Should().OnlyContain(c => c.List.EndsWith("-50-1", StringComparison.Ordinal));
+        plan.Changes.Where(c => c.PlayerId == 2).Should().OnlyContain(c => c.List.EndsWith("-75-1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheStreakCountsAtTheFirstMeetingOfTheDay_TheSecondGivesHalfThePointsAndTheLastMatch_AndALossEndsItAtAny()
+    {
+        var ledger = Ledger();
+        var second = (Plan: ledger.Plan(Ended(1, 0), OneAgainstOne(), Evening), Again: ledger.Plan(Ended(2, 0), OneAgainstOne(), Evening));
+        second.Plan.Changes.Should().Contain(new ScoreChange("streak-50-1", 1, 1));
+        second.Again.Changes.Should().Contain(new ScoreChange("points-50-1", 1, 8, 1000), "half the points");
+        second.Again.Changes.Should().Contain(new ScoreChange("wins-50-1", 1, 1)).And.Contain(new ScoreChange("matches-50-1", 1, 1));
+        second.Again.Changes.Should().NotContain(c => c.PlayerId == 1 && (c.List.StartsWith("streak", StringComparison.Ordinal) && c.Op == ScoreOp.Add || c.List.StartsWith("best", StringComparison.Ordinal)),
+            "a win at the second meeting leaves the streak and the best as they are");
+        second.Again.Changes.Should().Contain(ScoreChange.SetTo("streak-50-1", 2, 0), "the loser's streak ends");
+        second.Again.Entries.Should().Contain(new ScoreEntry("last-50-1", 1, 2, 8, 0));
+
+        var loss = ledger.Plan(Ended(3, 1), OneAgainstOne(), Evening); // the third meeting counts for nothing at all
+        loss.Should().Be(ArenaPlan.Nothing);
+        var other = Ledger();
+        other.Plan(Ended(1, 0), OneAgainstOne(), Evening);
+        other.Plan(Ended(2, 1), OneAgainstOne(), Evening).Changes.Should().Contain(ScoreChange.SetTo("streak-50-1", 1, 0), "a loss at the second meeting ends the streak");
     }
 
     [Fact]
