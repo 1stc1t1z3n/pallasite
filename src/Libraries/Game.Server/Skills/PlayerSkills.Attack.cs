@@ -464,14 +464,13 @@ public partial class PlayerSkills
         var ignoreRating = (flags & ESkillFlags.IGNORE_TARGET_RATING) != 0 && RollsWithin(program.Point2, variables, 100);
 
         var weapon = player.WornWeapon();
-        double wep = 0, magicWep = 0;
+        double wep = 0;
         if (weapon is not null && weapon.IsType(EItemType.WEAPON))
         {
             wep = Between(random, weapon.Values[3], weapon.Values[4]) + weapon.Values[5];
-            magicWep = Between(random, weapon.Values[1], weapon.Values[2]) + weapon.Values[5];
         }
 
-        variables = variables with { Ar = player.AttackRating(victim, ignoreRating), Wep = wep, Mwep = magicWep };
+        variables = variables with { Ar = player.AttackRating(victim, ignoreRating), Wep = wep }; // Mwep comes with BuildVariables
         if ((flags & ESkillFlags.USE_MELEE_DAMAGE) != 0)
         {
             variables = variables with { Atk = CanHitInMelee(weapon) ? player.MeleeSkillBase(victim, ignoreRating) : 0 };
