@@ -99,8 +99,8 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
     internal DungeonFile? Get(string id) => _byId.GetValueOrDefault(id);
 
-    /// <summary>The dungeons that are on, by id: the party finder's catalogue</summary>
-    internal IReadOnlyList<DungeonFile> EnabledByName() => [.. _byId.Values.OrderBy(d => d.Id, StringComparer.Ordinal)];
+    /// <summary>The dungeons that are on, ordered by id: the party finder's catalogue</summary>
+    internal IReadOnlyList<DungeonFile> EnabledById() => [.. _byId.Values.OrderBy(d => d.Id, StringComparer.Ordinal)];
 
     internal int RunningCount => _running.Count;
 
@@ -252,7 +252,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         }
 
         {
-            Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
+            var guardMap = Local(loaded, dungeon.GuardMap, dungeon, "entry.map");
+            // a map with no spawn data at all (a test map) is not judged; one that has spawns and does not put the guard is refused
+            if (loaded is Pallasite.Game.World.World world && guardMap.SpawnPoints.Count > 0 && !guardMap.SpawnPoints.Any(s => PartyFinding.FinderCatalogue.Spawned(s, world.GetGroup, world.GetGroupCollection).Contains(dungeon.Entry.Npc)))
+                throw new FatalLoadException($"dungeons/{dungeon.Id}: the guard {dungeon.Entry.Npc} does not stand on {dungeon.GuardMap} (entry.map): no spawn point of that map puts it, so nobody can enter");
             var map = Local(loaded, dungeon.Map, dungeon, "map");
             if (dungeon.ExperiencePercent > 100) logger.LogWarning("dungeons/{Dungeon}: experiencePercent {Percent} is above 100: a dungeon that is faster than the open field is farmed", dungeon.Id, dungeon.ExperiencePercent);
             CheckPrizeItems(dungeon);

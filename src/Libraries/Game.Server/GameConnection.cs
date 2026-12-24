@@ -17,7 +17,7 @@ using Pallasite.Game.PacketHandlers.Game;
 
 namespace Pallasite.Game;
 
-public class GameConnection : Connection, IGameConnection
+public class GameConnection : Connection, IGameConnection, IKnowsNewerPackets
 {
     private readonly IWorld _world;
     private readonly ILogger<GameConnection> _log;
@@ -42,6 +42,8 @@ public class GameConnection : Connection, IGameConnection
     /// one (the original client never is). Also what <see cref="AttackBroadcastMode.NewerClients"/> asks for.
     /// </summary>
     internal bool KnowsNewerPackets { get; set; }
+
+    bool IKnowsNewerPackets.KnowsNewerPackets => KnowsNewerPackets;
 
     /// <summary>A packet that is not valid counts on the abuse counter of the connection, as a dropped packet does (S2-35)</summary>
     internal void CountInvalidPacket() => OnPacketDropped(null);

@@ -331,4 +331,63 @@ public partial class ItemDropPersistenceTests
         await Queue.FlushAsync();
         (await DbGoldAsync()).Should().Be(gold);
     }
+
+    private Task<PlayerEntity.Granted> HandOverAsync(RewardQuest quest, ItemInstance item, byte take) =>
+        _player.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: take, InUnit: () => quest.State.AddFlag("claws", take)));
+
+    /// <summary>A hand-over is one unit: the counter and the item leave in the same write, so a stop never leaves one without the other</summary>
+    [Fact]
+    public async Task HandOver_TheCounterAndTheStackAreWrittenInOneUnitAsync()
+    {
+        var quest = NewRewardQuest();
+        var item = await GiveStackAsync(5);
+        await Queue.FlushAsync();
+
+        (await HandOverAsync(quest, item, 3)).Done.Should().BeTrue();
+        (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(2);
+        (await SavedQuestsAsync()).Should().ContainSingle().Which.Flags.Should().ContainKey("claws").WhoseValue.Should().Be(3);
+        item.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task HandOver_DatabaseRefuses_TheStackIsWholeAndNothingIsWrittenAsync()
+    {
+        var quest = NewRewardQuest();
+        var item = await GiveStackAsync(5);
+        await Queue.FlushAsync();
+        await FailOnAsync("UPDATE Items");
+
+        await FluentActions.Awaiting(() => HandOverAsync(quest, item, 3)).Should().ThrowAsync<DeadLetterException>();
+        await Queue.FlushAsync();
+
+        item.Count.Should().Be(5, "the take was undone in memory");
+        (await RowsAsync()).Should().ContainSingle().Which.Count.Should().Be(5);
+        (await SavedQuestsAsync()).Should().NotContain(q => q.Flags.Any(f => f.Key == "claws"));
+    }
+
+    [Fact]
+    public async Task HandOver_OfMoreThanTheStackHolds_ChangesNothingAsync()
+    {
+        var quest = NewRewardQuest();
+        var item = await GiveStackAsync(2);
+
+        (await HandOverAsync(quest, item, 3)).Done.Should().BeFalse();
+
+        item.Count.Should().Be(2);
+        quest.State.GetFlag("claws").Should().Be(0);
+    }
+
+    [Fact]
+    public async Task HandOver_TwoAtOnce_TheSecondWaitsAndTheStackIsTakenOnceAsync()
+    {
+        var quest = NewRewardQuest();
+        var item = await GiveStackAsync(5);
+
+        var first = HandOverAsync(quest, item, 3);
+        var second = HandOverAsync(quest, item, 3);
+
+        (await Task.WhenAll(first, second)).Count(g => g.Done).Should().Be(1);
+        item.Count.Should().Be(2);
+        quest.State.GetFlag("claws").Should().Be(3);
+    }
 }

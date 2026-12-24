@@ -47,7 +47,11 @@ internal static class PartyFinderHost
                 : [],
             Item = items.GetItem,
             Targets = () => fixedTargets ?? FinderCatalogue.Join(
-                FinderCatalogue.Dungeons(services.GetService<Dungeons.DungeonManager>()?.EnabledByName() ?? []), BossesOf(world.Value, services, log)),
+                FinderCatalogue.Dungeons(services.GetService<Dungeons.DungeonManager>()?.EnabledById() ?? []), BossesOf(world.Value, services, log)),
+            Mine = (pid, mine) =>
+            {
+                if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.SendMine(player, mine, 0);
+            },
             AskEnded = (pid, code) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.AskEnded(player, code);
@@ -55,8 +59,9 @@ internal static class PartyFinderHost
             Tell = (pid, note) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is not { } player) return;
-                if (note.Kind == FinderNoteKind.Listed) player.SendText(Texts.PartyFinder.Listed, note.Target, note.Leader);
-                else player.SendText(Texts.PartyFinder.Ended, note.Target);
+                var target = player.Language == Pallasite.API.Language.En && note.TargetEn.Length > 0 ? note.TargetEn : note.Target; // in his language
+                if (note.Kind == FinderNoteKind.Listed) player.SendText(Texts.PartyFinder.Listed, target, note.Leader);
+                else player.SendText(Texts.PartyFinder.Ended, target);
             },
         };
         return new PartyFinder(services.GetRequiredService<TimeProvider>(), parties, host, options, log);

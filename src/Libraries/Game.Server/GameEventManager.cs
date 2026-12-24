@@ -8,10 +8,10 @@ using Pallasite.Game.Quest;
 namespace Pallasite.Game;
 
 /// <summary>
-/// Process-wide NPC events (shops) are registered once at startup; per-player events (quests) live on the
-/// player's quest instances (<see cref="Quest.Quest.RegisterNpcClickEvent"/>) and go away with the player.
+/// The NPC events every player of a host shares (shops), registered at startup: one registry for each host, owned by its services, so the
+/// servers of one process (tests) do not pile their shops on one person. Per-player events (quests) live on the player's quest instances (<see cref="Quest.Quest.RegisterNpcClickEvent"/>) and go away with the player.
 /// </summary>
-public static class GameEventManager
+public sealed class GameEventManager
 {
     internal struct NpcClickEvent
     {
@@ -34,18 +34,16 @@ public static class GameEventManager
         public Func<IPlayerEntity, ItemInstance, byte, bool>? Condition { get; set; }
     }
 
-    // ponytail: the shared registry (shops) is still static, so several hosts in one process (E2E) pile their
-    // shops together and a shop click shows N choices. Make GameEventManager a singleton per host if that matters.
     // Copy-on-write arrays: lock-free reads from any connection thread, atomic registration.
-    private static readonly ConcurrentDictionary<uint, NpcClickEvent[]> NpcClickEvents = new();
-    private static readonly ConcurrentDictionary<uint, NpcGiveEvent[]> NpcGiveEvents = new();
+    private readonly ConcurrentDictionary<uint, NpcClickEvent[]> _npcClickEvents = new();
+    private readonly ConcurrentDictionary<uint, NpcGiveEvent[]> _npcGiveEvents = new();
 
-    /// <summary>Process-wide click + give events registered for an NPC (tests)</summary>
-    internal static int CountNpcEvents(uint npcId) =>
-        (NpcClickEvents.TryGetValue(npcId, out var click) ? click.Length : 0) +
-        (NpcGiveEvents.TryGetValue(npcId, out var give) ? give.Length : 0);
+    /// <summary>The click + give events of this host registered for an NPC (tests)</summary>
+    internal int CountNpcEvents(uint npcId) =>
+        (_npcClickEvents.TryGetValue(npcId, out var click) ? click.Length : 0) +
+        (_npcGiveEvents.TryGetValue(npcId, out var give) ? give.Length : 0);
 
-    public static async Task OnNpcClickAsync(uint npcId, IPlayerEntity player, uint entityVid)
+    public async Task OnNpcClickAsync(uint npcId, IPlayerEntity player, uint entityVid)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.CurrentQuest is not null)
@@ -54,7 +52,7 @@ public static class GameEventManager
         }
 
         var events = new List<NpcClickEvent>();
-        if (NpcClickEvents.TryGetValue(npcId, out var shared))
+        if (_npcClickEvents.TryGetValue(npcId, out var shared))
         {
             events.AddRange(shared);
         }
@@ -116,7 +114,7 @@ public static class GameEventManager
     }
 
     /// <param name="count">How many of the stack the player gave (CG 83; 1 up to the stack's count)</param>
-    public static async Task OnNpcGiveAsync(uint npcId, IPlayerEntity player, ItemInstance item, byte count)
+    public async Task OnNpcGiveAsync(uint npcId, IPlayerEntity player, ItemInstance item, byte count)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.CurrentQuest is not null)
@@ -125,7 +123,7 @@ public static class GameEventManager
         }
 
         var events = new List<NpcGiveEvent>();
-        if (NpcGiveEvents.TryGetValue(npcId, out var shared))
+        if (_npcGiveEvents.TryGetValue(npcId, out var shared))
         {
             events.AddRange(shared);
         }
@@ -201,19 +199,19 @@ public static class GameEventManager
         }
     }
 
-    /// <summary>Process-wide event for every player (e.g. a shop). Per-player events belong on a quest.</summary>
-    public static void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
+    /// <summary>An event of this host for every player (e.g. a shop). Per-player events belong on a quest.</summary>
+    public void RegisterNpcClickEvent(string name, uint npcId, Func<IPlayerEntity, uint, Task> callback,
         Func<IPlayerEntity, bool>? condition = null, Text? label = null)
     {
         var e = new NpcClickEvent { Name = name, NpcId = npcId, Callback = callback, Condition = condition, Label = label };
-        NpcClickEvents.AddOrUpdate(npcId, _ => [e], (_, old) => [..old, e]);
+        _npcClickEvents.AddOrUpdate(npcId, _ => [e], (_, old) => [..old, e]);
     }
 
-    /// <summary>Process-wide event for every player. Per-player events belong on a quest.</summary>
-    public static void RegisterNpcGiveEvent(string name, uint npcId,
+    /// <summary>An event of this host for every player. Per-player events belong on a quest.</summary>
+    public void RegisterNpcGiveEvent(string name, uint npcId,
         Func<IPlayerEntity, ItemInstance, byte, Task> callback, Func<IPlayerEntity, ItemInstance, byte, bool>? condition = null)
     {
         var e = new NpcGiveEvent { Name = name, NpcId = npcId, Callback = callback, Condition = condition };
-        NpcGiveEvents.AddOrUpdate(npcId, _ => [e], (_, old) => [..old, e]);
+        _npcGiveEvents.AddOrUpdate(npcId, _ => [e], (_, old) => [..old, e]);
     }
 }

@@ -27,6 +27,7 @@ public abstract partial class Entity
     {
         if (Map is not Map map || units <= 0) return false;
         if (this is PlayerEntity { Trade: not null } or PlayerEntity { OwnShop: not null } or PlayerEntity { Visiting: not null }) return false;
+        if (this is PlayerEntity && IsImmune(ImmuneFall)) return false; // a player with fall immunity stays on his feet (a monster's flag is not read here yet)
         if (_pushedTick == map.Ticks) return false;
         if (cooldown is { } wait && now is { } at && _pushedAt is { } last && map.Clock.ElapsedBetween(last, at) < wait) return false;
 

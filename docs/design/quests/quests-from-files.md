@@ -87,6 +87,9 @@ There are no other branches: a choice in a dialog sets a flag, and a later step 
 | `talk` | `npc`, `pages`, optional `choices` | the pages were read (and the choice made) |
 | `kill` | `monsters` (kinds that count together, on top of `Game:Quests:SameMonster`), `count`, `own` (only his own kills; default: party mates in range count), `called` (count the monsters a boss called; default false), `party` (`{ "min": 2 }`: at least so many take part) | `count` kills |
 | `deliver` | `npc`, `item`, `count` | that many of the item were dragged onto the NPC. The client drags a stack with a count of 1, so the server takes **what the step still lacks from that stack**, `min(stack, lacking)`, whatever count the packet carried; the amount is reserved in the counter before the first await and given back if the take is refused (one write unit) |
+| `partyKill` | `monsters`, `members` (2 to 8) | the monster fell with the player in a group of at least `members` that are online, alive, near it and took part (a kill alone counts nothing; a group that hit it counts, so groups do not queue for one stone) |
+| `buy` | `item`, optional `tell` | the item was bought at any shop (the event comes after the shop took the yang). With `auto`, `tell` is a chat line said when the quest moves on |
+| `equip` | `gives` (the item for each class), `missing`, `lost`, `pages`, `full`, `busy`, `flag` | the item of his class was put on. While it is not: `missing` if he holds it, once more the item (the `flag` marks it, in the unit of the gift) if he has none, then `lost` (buy one) |
 | `duel` | `opponentLevel`, `otherAccount` | a duel ended against such a player (won or lost) |
 | `arrive` | `place`, `radius` | he stands at the place (a name, see below) |
 | `level` | `min` | he reached it |
@@ -252,3 +255,10 @@ one by one, with their E2E tests unchanged (that is the proof), after a saved st
 - Accept asks again what the offer asked (the level, the quests before, and for a daily quest that the day is still open) before the quest begins.
 - The market's look at the bound pieces waits until the quests bound their items (`QuestBinding`), and is marked done only after it succeeded.
 - Two files that set the same `reward.serverFlag` (a name with `{empire}` counts for each kingdom) are a warning at the start and in `--check-quests`. No class quest uses a server flag today, so there is nothing to compare with.
+
+## Steps that move on alone, and what an NPC repeats
+
+- `auto: true` on a top-level step (not the last) moves the quest to the next step as soon as the step's own events are done, with no NPC to turn it in to (a purchase, a kill by a group, an item put on). The state names are the step ids, so a player saved by a class that wrote the same names plays on.
+- `where` on a step is one text key or a list of them (up to 6): said by the NPC after `left`/`missing` while the step is not done. A key ending `.{map}` has a line for each map.
+- `reward.late` is `{ "below": 5, "text": key }`: one more line after the paid pages for a player under that level.
+- M2 (`buy`, `talk`, `equip`, `talk`) and M5 (`partyKill`, `talk`) are files; their classes are gone. Once a file quest is done its NPC is silent for it (the classes said one more line).

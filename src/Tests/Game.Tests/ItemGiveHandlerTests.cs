@@ -28,6 +28,7 @@ public class ItemGiveHandlerTests
     private readonly ItemInstance _item = new() { ItemId = 27001, Count = 5 };
     private int _given;
     private byte _givenCount;
+    private readonly GameEventManager _events = new();
 
     public ItemGiveHandlerTests()
     {
@@ -38,7 +39,7 @@ public class ItemGiveHandlerTests
         _player.PositionY.Returns(1000);
         _player.GetItem(WindowType.INVENTORY, SLOT).Returns(_item);
         _connection.Player.Returns(_player);
-        GameEventManager.RegisterNpcGiveEvent("test", _npcClass, (_, _, count) =>
+        _events.RegisterNpcGiveEvent("test", _npcClass, (_, _, count) =>
         {
             _given++;
             _givenCount = count;
@@ -59,7 +60,7 @@ public class ItemGiveHandlerTests
     }
 
     private Task GiveAsync(byte count = 1, ushort slot = SLOT) =>
-        new ItemGiveHandler(NullLogger<ItemGiveHandler>.Instance).ExecuteAsync(
+        new ItemGiveHandler(NullLogger<ItemGiveHandler>.Instance, _events).ExecuteAsync(
             new GamePacketContext<ItemGive>(
                 new ItemGive { TargetVid = NPC_VID, Window = WindowType.INVENTORY, Position = slot, Count = count },
                 _connection));

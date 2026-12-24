@@ -266,6 +266,8 @@ What the way in and out needs, written once for dungeons and arenas, which know 
 | the options | `IdleSeconds` and `AbsentSeconds` from 10 s, `MaxCopies` up to 500: the start refuses the rest |
 
 ### DG-03b. The file, the guard, in and out (done in `pf/dungeon-entry`)
+**The guard has to come from the spawn data of the entry map** (`entry.map`, else `map`): the start refuses a file whose guard is put by no spawn point of that map, alone, in a group (leader or member) or in a collection of groups. A map with no spawn data at all is not judged (a test map). `--check-dungeons` cannot see it: it runs without the maps.
+
 Off by default: with no `dungeons/*.json` nothing of this exists for a player. The file of this step (`docs/design/instances.md` section 5 without the
 phases, which come with DG-05):
 

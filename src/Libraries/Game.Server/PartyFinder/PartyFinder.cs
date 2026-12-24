@@ -54,6 +54,41 @@ internal sealed class PartyFinder
     private IReadOnlyList<FinderTarget> _targets = [];
     private long _nextUpdate, _nextPurge;
 
+    // The players whose "mine" changed (the leader of a listing whose asks changed, the asker whose ask ended), pushed to them in the tick: at most
+    // one push a PushEvery for a player, the changes of that time joined; what he was last sent is kept so that nothing changed sends nothing
+    private readonly Dictionary<uint, Guid> _touched = [];
+    private readonly Dictionary<uint, (long At, int Hash)> _pushed = [];
+    private readonly List<uint> _due = [];
+
+    /// <summary>The shortest time between two pushes to one player: 4 a second at most</summary>
+    public static readonly TimeSpan PushEvery = TimeSpan.FromMilliseconds(250);
+
+    private void Touch(uint pid, Guid account)
+    {
+        if (_host.Mine is not null && _touched.Count < 2 * MaxListings) _touched[pid] = account;
+    }
+
+    private void Push()
+    {
+        if (_touched.Count == 0 || _host.Mine is null) return;
+        var now = Now;
+        _due.Clear();
+        foreach (var (pid, _) in _touched)
+            if (!_pushed.TryGetValue(pid, out var last) || now - last.At >= Ms(PushEvery)) _due.Add(pid);
+        foreach (var pid in _due)
+        {
+            var account = _touched[pid];
+            _touched.Remove(pid);
+            var mine = MineOf(pid, account);
+            var hash = HashCode.Combine(mine.Listing, mine.Target, mine.OwnAsk, mine.Lines.Count);
+            foreach (var line in mine.Lines) hash = HashCode.Combine(hash, line.Kind, line.Number, line.Name, line.Class, line.Level);
+            if (_pushed.TryGetValue(pid, out var before) && before.Hash == hash) continue; // nothing changed since the last
+            if (_pushed.Count >= 4096) _pushed.Clear(); // a ceiling: a few repeats are better than a table that grows
+            _pushed[pid] = (now, hash);
+            _host.Mine(pid, mine);
+        }
+    }
+
     private sealed class Listing(uint number, uint leader, Guid account, EEmpire empire, FinderTarget target, long at)
     {
         public readonly uint Number = number, Leader = leader;
@@ -98,7 +133,7 @@ internal sealed class PartyFinder
         public bool Pending;
         public FinderNoteKind Kind;
         public uint Listing;
-        public string Target = "", Leader = "";
+        public string Target = "", TargetEn = "", Leader = "";
     }
 
     /// <param name="numbers">The numbers of listings and asks: random, never a counter. None: 32 bits from the system's random generator</param>
@@ -269,6 +304,8 @@ internal sealed class PartyFinder
         var ask = new Ask(NewNumber(), me.Pid, me.Account, listing, now);
         _asks.Add(ask.Number, ask);
         listing.Asks.Add(ask);
+        Touch(listing.Leader, listing.Account);
+        Touch(me.Pid, me.Account);
         limits.Open = ask;
         limits.AskTimes.Enqueue(now);
         return new(FinderCode.Ok, ask.Number);
@@ -616,6 +653,8 @@ internal sealed class PartyFinder
     {
         _asks.Remove(ask.Number);
         ask.Listing.Asks.Remove(ask);
+        Touch(ask.Listing.Leader, ask.Listing.Account);
+        Touch(ask.Pid, ask.Account);
         var ended = Now;
         if (_ended.Count < MaxEnded) _ended[ask.Number] = ended; // a late click on it is gone, for a minute, as for a listing
         if (_accounts.TryGetValue(ask.Account, out var limits) && limits.Open == ask)
@@ -648,6 +687,7 @@ internal sealed class PartyFinder
     /// </summary>
     public void Update()
     {
+        Push();
         if (!_inRound)
         {
             if (!Enabled && _listings.Count == 0) return;
@@ -729,6 +769,7 @@ internal sealed class PartyFinder
 
         var leader = listing.Lines.Length > 0 ? listing.Lines[0].Name : "";
         (tell.Pending, tell.Kind, tell.Listing, tell.Target, tell.Leader) = (true, kind, listing.Number, listing.Target.Name, leader);
+        tell.TargetEn = listing.Target.NameEn ?? listing.Target.Name;
     }
 
     private readonly List<uint> _idle = [];
@@ -751,7 +792,7 @@ internal sealed class PartyFinder
                     Changed(listing);
                 }
 
-                _host.Tell(pid, new FinderNote(tell.Kind, tell.Target, tell.Leader));
+                _host.Tell(pid, new FinderNote(tell.Kind, tell.Target, tell.Leader, tell.TargetEn));
             }
             else if (!tell.Pending && tell.NextAt <= now) _idle.Add(pid);
         }

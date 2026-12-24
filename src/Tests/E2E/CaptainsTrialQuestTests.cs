@@ -29,12 +29,15 @@ public sealed class CaptainsTrialQuestTests
         {
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n12000\n13000\n",
             Npcs = [CaptainsTrial.Captain, CrackedClapper.Smith],
-            Copies = [CaptainsTrial.GreyWolf, SecondKind],
+            Copies = [CaptainsTrial.GreyWolf, SecondKind, FallenStone.Stone],
             QuestTexts = new Dictionary<string, string>
             {
                 ["shipped/sino_06.json"] = File.ReadAllText(Path.Combine(root, "sino_06.json")),
                 ["shipped/sino_06.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_06.quest.json")),
-                ["shipped/sino_05.json"] = "{}", // M5 must be on to be done
+                ["shipped/sino_05.json"] = File.ReadAllText(Path.Combine(root, "sino_05.json")), // M5 must be on to be done
+                ["shipped/sino_05.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_05.quest.json")),
+                ["shipped/sino_04.json"] = """{ "back": { "pt": "Volta.", "en": "Back." }, "w.step": { "pt": "Pedras", "en": "Stones" } }""", // M4 must be on to be done: a quest of its own id, the smallest that is valid
+                ["shipped/sino_04.quest.json"] = $$"""{ "format": 1, "id": "sino_04", "npcs": { "smith": 20016 }, "start": { "npc": "smith" }, "steps": [{ "id": "gather", "kind": "kill", "monsters": [{{FallenStone.Stone}}], "count": 1, "shows": { "text": "w.step", "kind": "monster" }, "turnIn": { "npc": "smith", "text": "back" } }] }""",
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
@@ -55,7 +58,7 @@ public sealed class CaptainsTrialQuestTests
         {
             pa.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel);
             pb.SetPoint(EPoint.LEVEL, CaptainsTrial.MinimumLevel);
-            pa.Quests.Values.OfType<FallenStoneQuest>().Single().State.SetName("done");
+            pa.QuestOf(FallenStone.Id).State.SetName("done");
         });
         return new Scene(a, pa, b, pb, captain, pa.QuestOf(CaptainsTrial.Id));
     }

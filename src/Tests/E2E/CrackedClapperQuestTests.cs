@@ -32,15 +32,17 @@ public sealed class CrackedClapperQuestTests
             {
                 ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
                 ["shipped/sino_04.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_04.quest.json")),
-                ["shipped/sino_03.json"] = "{}", // M3 must be on to be done
-                ["shipped/sino_02.json"] = "{}",
+                ["shipped/sino_03.json"] = TwoPaths.StubTexts, // M3 must be on to be done
+                ["shipped/sino_03.quest.json"] = TwoPaths.StubFile,
+                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
+                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             ReplaceServices = services =>
             {
                 if (beforeItemRepository is not null) CloseSaveTests.Decorate<Pallasite.API.IItemRepository>(services, beforeItemRepository);
             },
-            Npcs = [CrackedClapper.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
+            Npcs = [CrackedClapper.Smith, TwoPaths.OldWoman, WellEquipped.Store, WellEquipped.ArmorSeller],
             Copies = [CrackedClapper.AlphaWolf, CrackedClapper.BlueWolf, 173, 174],
         };
     }
@@ -58,7 +60,7 @@ public sealed class CrackedClapperQuestTests
         {
             player.SetPoint(EPoint.LEVEL, CrackedClapper.MinimumLevel);
             player.Player.SkillGroup = path;
-            player.Quests.Values.OfType<TwoPathsQuest>().Single().State.SetName("done");
+            player.QuestOf(TwoPaths.Id).State.SetName("done");
         });
         player.Player.Level.Should().Be(CrackedClapper.MinimumLevel);
         return new Scene(bot, player, smith, player.QuestOf(CrackedClapper.Id));
@@ -181,6 +183,28 @@ public sealed class CrackedClapperQuestTests
         Claws(s.Player).Should().Be(3, "of the eight, five were lacking and the stack keeps the rest");
     }
 
+    [Fact]
+    public async Task TwoHandOversOfTheSameStackAtOnce_TakeNoMoreThanTheStepAsksAndTheCounterMatchesTheBagAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
+
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 8);
+        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 8, Timeout, ct);
+        var give = new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 8 };
+        await s.Bot.SendAsync(give, ct);
+        await s.Bot.SendAsync(give, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "done"), "the step is finished", ct);
+        await Task.Delay(300, ct);
+
+        s.Quest.State.GetFlag("claws").Should().Be(5);
+        Claws(s.Player).Should().Be(3, "what was credited is exactly what left the bag");
+    }
+
     [Theory]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_A, CrackedClapper.Dagger, false)]
     [InlineData(Pallasite.API.Game.Types.Skills.ESkillGroup.BRANCH_B, CrackedClapper.LongBow, true)]
@@ -221,26 +245,6 @@ public sealed class CrackedClapperQuestTests
 
         Claws(s.Player).Should().Be(5, "ten were given to hold, five were taken and five stay");
         s.Quest.State.GetFlag("claws").Should().Be(5);
-    }
-
-    [Fact]
-    public async Task WhenTheWriteOfTheStackFails_TheClawsAreNotCountedAsHandedOverAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var fail = false;
-        await using var server = NewServer(_ => fail ? throw new IOException("the database is down") : Task.CompletedTask);
-        await server.InitializeAsync();
-        var s = await EnterAsync(server, ct);
-        await using var bot = s.Bot;
-        await server.OnTheTickAsync(() => s.Quest.State.SetName("gather"));
-
-        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 4);
-        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 4, Timeout, ct);
-        fail = true;
-        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 2 }, ct);
-        await Task.Delay(500, ct);
-
-        s.Quest.State.GetFlag("claws").Should().Be(0, "the take did not happen, so nothing may stay counted");
     }
 
     /// <summary>Every state the class saved (a name and its flags) is read by the file and played on from</summary>

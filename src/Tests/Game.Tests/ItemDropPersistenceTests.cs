@@ -618,7 +618,7 @@ public partial class ItemDropPersistenceTests(TestDatabases databases) : IAsyncL
         _player.Map = Substitute.For<IMap>();
         _player.Map.GetEntity(999).Returns((IEntity?)null);
 
-        await new ClickNpcHandler(NullLogger<ClickNpcHandler>.Instance).ExecuteAsync(
+        await new ClickNpcHandler(NullLogger<ClickNpcHandler>.Instance, new GameEventManager()).ExecuteAsync(
             new GamePacketContext<ClickNpc>(new ClickNpc { Vid = 999 }, _connection),
             TestContext.Current.CancellationToken);
 

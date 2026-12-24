@@ -1,8 +1,11 @@
+using Pallasite.API.Extensions;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Extensions;
+using Pallasite.Game.PlayerUtils;
 using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Quest.Files;
@@ -22,7 +25,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         foreach (var step in definition.Steps) if (step.TurnIn is not null) npcs.Add(step.TurnIn);
         foreach (var name in npcs)
         {
-            RegisterNpcClickEvent(name, definition.Npcs[name], (_, _) => TalkAsync(), _ => Answers(name));
+            RegisterNpcClickEvent(name, definition.Npcs[name], (_, vid) => TalkAsync(vid), _ => Answers(name));
         }
 
         foreach (var step in definition.Steps)
@@ -38,6 +41,121 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     }
 
     internal QuestState Progress => State;
+
+    /// <summary>The events of a step changed its flags: a step that is <c>auto</c> and done passes the quest to the next one, with no NPC to turn it in to</summary>
+    internal void Raised(StepDef step)
+    {
+        if (!step.Auto || State.Name != step.Id || !Finished(step)) return;
+        var index = Array.IndexOf(definition.Steps, step);
+        if (index + 1 < definition.Steps.Length && State.TryTransition(step.Id, definition.Steps[index + 1].Id) && step.Tell is { } tell) Player.SendChatInfo(Say(tell)); // nothing else says where to go next
+    }
+
+    /// <summary>The events of a step that is left by them (<c>equip</c>) move the quest to the next step</summary>
+    internal void MoveOn(StepDef step)
+    {
+        var index = Array.IndexOf(definition.Steps, step);
+        if (State.Name == step.Id && index + 1 < definition.Steps.Length) State.TryTransition(step.Id, definition.Steps[index + 1].Id);
+    }
+
+    /// <summary>The step is done by the answer of the dialog: the quest moves on and the NPC says what the next step asks (its <c>where</c>)</summary>
+    internal void Chosen(StepDef step, bool chat = false, bool say = true)
+    {
+        var index = Array.IndexOf(definition.Steps, step);
+        if (State.Name != step.Id || index + 1 >= definition.Steps.Length || !State.TryTransition(step.Id, definition.Steps[index + 1].Id)) return;
+        var next = definition.Steps[index + 1];
+        if (say) SayWhere(next, chat);
+        // a point already spent in a skill of the path counts at once: the player may have raised it before the choice
+        if (next.Kind == StepKind.SkillUp && HasPathPoint())
+        {
+            State.SetFlag(next.Flag, 1);
+            Raised(next);
+        }
+    }
+
+    /// <summary>The lines of the step's <c>where</c>: in the dialog, or as chat lines when nobody talks to the player (the choice was made in the window)</summary>
+    internal void SayWhere(StepDef step, bool chat)
+    {
+        foreach (var key in step.Where)
+        {
+            if (chat) Player.SendChatInfo(Say(Mapped(key)));
+            else Line(Mapped(key));
+        }
+    }
+
+    /// <summary>The step after <paramref name="step"/></summary>
+    internal StepDef? Next(StepDef step)
+    {
+        var index = Array.IndexOf(definition.Steps, step);
+        return index + 1 < definition.Steps.Length ? definition.Steps[index + 1] : null;
+    }
+
+    /// <summary>The choice is being made in the dialog now: the event of the group does not speak, the dialog does</summary>
+    internal bool Choosing { get; set; }
+
+    /// <summary>A skill of the path of the player has at least one point (the six skills of his class and group)</summary>
+    internal bool HasPathPoint()
+    {
+        var group = (byte)Player.Player.SkillGroup;
+        if (group is not (1 or 2)) return false;
+        var first = ClassKey switch { "warrior" => 0, "ninja" => 30, "sura" => 60, _ => 90 } + (group == 1 ? 1 : 16);
+        for (var id = first; id < first + 6; id++) if (Player.Skills[(ESkill)id] is { Level: > 0 }) return true;
+        return false;
+    }
+
+    /// <summary>A step that cannot hold (the player has no skill path any more) goes back to the one before; the step it went back to, or null</summary>
+    internal StepDef? MoveBack(StepDef step)
+    {
+        var index = Array.IndexOf(definition.Steps, step);
+        return index > 0 && State.Name == step.Id && State.TryTransition(step.Id, definition.Steps[index - 1].Id) ? definition.Steps[index - 1] : null;
+    }
+
+    /// <summary>The vid of the NPC the player clicked last</summary>
+    internal uint TalkingTo { get; private set; }
+
+    /// <summary>The class of the player as the files name it</summary>
+    internal string ClassKey => ClassName(Player.Player.PlayerClass.GetClass());
+
+    internal bool IsFinished(StepDef step) => Finished(step);
+
+    internal Task SayAsync(string[][] pages, params object[] args) => SayPagesAsync(pages, QuestPageState.Running, args);
+
+    internal string Said(string key) => Say(key);
+
+    internal async Task<int> AskAsync(params string[] options) => await ChoiceAsync(false, options);
+
+    /// <summary>
+    /// What the answers of the dialog took time to change, looked at again after the last one (as the founding of a guild does): alive, no trade, shop or warp,
+    /// near the person who asked, the level of the quest, and no skill path yet
+    /// </summary>
+    internal bool StillThere() =>
+        Player is PlayerEntity p && p.WhyNot(Activity.Found) is null or { Reason: Reason.Dialog } && p.WarpTo is null &&
+        p.Map?.GetEntity(TalkingTo) is { } npc && npc.Map == p.Map && Player.DistanceTo(npc) <= SashWindow.MAX_DISTANCE &&
+        p.Player.Level >= definition.Start.MinLevel && (byte)p.Player.SkillGroup == 0;
+
+    /// <summary>One line of the file to the player (the dialog's page)</summary>
+    internal void Speak(string key, params object[] args) => Line(key, args);
+
+    /// <summary>The items the step's <c>gives</c> names for the class of this player</summary>
+    internal IEnumerable<uint> Wanted(StepDef step) => GivenOf(step.Gives).Select(i => i.Vnum);
+
+    /// <summary>The player has one of them, in the bag or on his head</summary>
+    internal bool Holds(StepDef step)
+    {
+        var wanted = Wanted(step).ToArray();
+        return Player.Inventory.Items.Any(i => Array.IndexOf(wanted, i.ItemId) >= 0) || Player.Inventory.EquipmentWindow.Head is { } head && Array.IndexOf(wanted, head.ItemId) >= 0;
+    }
+
+    /// <summary>The item is given once more (it was sold or thrown away): the step's flag says it was, in the same unit as the gift</summary>
+    internal async Task GiveAgainAsync(StepDef step)
+    {
+        var paid = await CompleteAsync(step.Id, step.Id, new QuestReward(Items: GivenOf(step.Gives)), () => State.SetFlag(step.Flag, 1));
+        if (paid == QuestRewardResult.Granted) await SayPagesAsync(step.Pages, QuestPageState.Running, NamesOf(step.Gives));
+        else if (step.Full is { } full && step.Busy is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy);
+    }
+
+    /// <summary>The names of the items a step gives for this player's class, in his language, for <c>{0}</c> of the pages</summary>
+    private object[] NamesOf(ItemDef[] gives) =>
+        [.. GivenOf(gives).Select(i => (object)(Files?.Names?.NameOf(MarkKind.Item, i.Vnum.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? ""))];
 
     internal IPlayerEntity Who => Player;
 
@@ -56,7 +174,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         {
             // offered: the giver (when the level allows); counting: nobody, so that he does not walk home too early; all done: the person who takes the step in
             if (State.Name.Length == 0) return definition.Start.Npcs.FirstOrDefault(Answers) is { } giver && Player.Player.Level >= definition.Start.MinLevel ? definition.Npcs[giver] : null;
-            return Active is { TurnIn: { } name } step && Finished(step) ? definition.Npcs[name] : null;
+            return Active is { TurnIn: { } name } step && StepKinds.Of(step.Kind).Points(this, step) ? definition.Npcs[name] : null;
         }
     }
 
@@ -118,7 +236,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
     private bool Open(StepDef part) => part.Kind != StepKind.Talk && Done(part) < Total(part);
 
-    private int Done(StepDef part) => Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
+    private static bool Manual(StepDef part) => StepKinds.Of(part.Kind).Manual;
+
+    private int Done(StepDef part) => Manual(part) ? 0 : Counts(part) ? Math.Min(part.Count, State.GetFlag(part.Flag)) : State.GetFlag(part.Flag) != 0 ? 1 : 0;
 
     private bool Finished(StepDef step)
     {
@@ -128,8 +248,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     /// <summary>
     /// An item dragged onto the NPC. The client drags a stack with a count of 1, so what is taken is what the step still lacks from that stack, whatever count the
-    /// packet carried. It is reserved in the counter before the first await, so two handovers at one instant cannot take more than the step asks, and given
-    /// back if the take is refused. What was not needed stays in the bag
+    /// packet carried. The counter and the item go in one unit (<see cref="PlayerEntity.GrantAsync"/>), decided in one step with no await, so two handovers at one instant
+    /// cannot take more than the step asks, and a refused write leaves both as they were. What was not needed stays in the bag
     /// </summary>
     internal async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
     {
@@ -140,17 +260,26 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
-        _taking += take;
-        State.AddFlag(part.Flag, take);
+        _taking += take; // the claws are counted by the step and still in the bag until the unit is done: the letter counts them once
+        // the counter and the item go in one unit (the way a reward is paid): a stop between them cannot leave the credit without the item, or the item without the credit
+        var credited = false;
         var taken = false;
         try
         {
-            taken = await Player.TakeItemAsync(item, (byte)take);
+            taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () =>
+            {
+                State.AddFlag(part.Flag, take);
+                credited = true;
+            }))).Done;
+        }
+        catch
+        {
+            if (credited) State.AddFlag(part.Flag, -take); // the unit was refused: nothing was taken, so nothing stays counted
+            throw;
         }
         finally
         {
             _taking -= take;
-            if (!taken) State.AddFlag(part.Flag, -take);
         }
 
         if (taken)
@@ -161,8 +290,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         Done();
     }
 
-    private async Task TalkAsync()
+    private async Task TalkAsync(uint vid)
     {
+        TalkingTo = vid;
         if (Resting)
         {
             // a player saved as done before the quest was daily is open again tomorrow: his day is today, saved at once
@@ -171,8 +301,14 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             else Line(definition.Start.Rest!);
         }
         else if (State.Name.Length == 0) await BeginAsync();
-        else if (Active is { } step) await TurnInAsync(step);
+        else await ContinueAsync();
         Done();
+    }
+
+    /// <summary>What the person of the step now in says to the player: the kind's own talk, or the turn in</summary>
+    internal async Task ContinueAsync()
+    {
+        if (Active is { } step && !await StepKinds.Of(step.Kind).TalkAsync(this, step)) await TurnInAsync(step);
     }
 
     /// <summary>The conditions of the offer, as the NPC asked them when he began to speak: for a daily quest that the day is still open, for the others the level and the quests before</summary>
@@ -201,7 +337,9 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         object[] words = level is null ? [] : [Say(level.Text)];
         if (start.Ask is not { } ask)
         {
-            if (State.TryTransition(State.Name, first.Id, flags)) await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
+            if (!State.TryTransition(State.Name, first.Id, flags)) return;
+            await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
+            await StepKinds.Of(first.Kind).BegunAsync(this, first);
             return;
         }
 
@@ -209,7 +347,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
         var answer = await ChoiceAsync(false, ask.Accept is null ? Say(Texts.Quests.Accept) : Say(ask.Accept), ask.NotNow is null ? Say(Texts.Quests.NotNow) : Say(ask.NotNow));
         if (answer != 0) Text(ask.Declined is null ? Say(Texts.Quests.Declined) : Say(ask.Declined));
-        else if (StillOffered()) State.TryTransition(State.Name, first.Id, flags); // what the offer asked is asked again: the reading took time
+        else if (StillOffered()) // what the offer asked is asked again: the reading took time
+        {
+            if (State.TryTransition(State.Name, first.Id, flags)) await StepKinds.Of(first.Kind).BegunAsync(this, first);
+        }
+        else if (Player.Player.Level < start.MinLevel && start.TooLow is { } low) Line(low); // he reads why
+        else Text(Say(Texts.Quests.NoLongerOffered));
     }
 
     /// <summary>A key ending in <c>.{map}</c> is the text of the map the player is on, or the key without it where the map has none</summary>
@@ -247,7 +390,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
         if (undone)
         {
-            if (step.Where is { } where) Line(Mapped(where));
+            foreach (var key in step.Where) Line(Mapped(key));
             return;
         }
 
@@ -267,8 +410,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         if (paid == QuestRewardResult.Granted)
         {
             if (last && definition.Reward?.Notice is { } notice) Ring(notice);
-            if (last && definition.Reward is { } done) await SayPagesAsync(done.Pages, QuestPageState.Ready);
-            else if (!last) await SayPagesAsync(step.Pages, QuestPageState.Running);
+            if (last && definition.Reward is { } done)
+            {
+                await SayPagesAsync(done.Pages, QuestPageState.Ready);
+                if (done.Late is { } late && Player.Player.Level < done.LateBelow) Line(late);
+            }
+            else if (!last) await SayPagesAsync(step.Pages, QuestPageState.Running, NamesOf(step.Gives));
         }
         else if (paid != QuestRewardResult.WrongState && (last ? definition.Reward?.Full : step.Full) is { } full && (last ? definition.Reward?.Busy : step.Busy) is { } busy) Line(paid == QuestRewardResult.NoSpace ? full : busy); // a second click after the paid reward says nothing
     }
