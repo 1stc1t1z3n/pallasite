@@ -436,7 +436,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return false;
         }
 
-        var address = leader.Connection.RemoteIpAddress?.ToString();
+        var address = AddressOf(leader.Connection.RemoteIpAddress);
         var perAddress = options.Value.Dungeons.MaxLivePerAddress;
         if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
         {
@@ -493,7 +493,7 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         {
             OnWon = Won,
             WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
-            Address = leader.Groups.Count > 0 ? null : leader.Connection.RemoteIpAddress?.ToString(), // not kept anywhere but in memory, for this count
+            Address = leader.Groups.Count > 0 ? null : AddressOf(leader.Connection.RemoteIpAddress), // not kept anywhere but in memory, for this count
         };
         copy.Rules = run;
         _running.Add(run);
@@ -598,6 +598,10 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         return false;
     }
+
+    /// <summary>The address as one text for the limit of copies: an IPv4 address and the same one mapped to IPv6 are one; null when there is none</summary>
+    internal static string? AddressOf(System.Net.IPAddress? address) =>
+        address is null ? null : (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
 
     private bool Begin(PlayerEntity leader, DungeonFile dungeon, List<PlayerEntity> members, ServerTimestamp now)
     {

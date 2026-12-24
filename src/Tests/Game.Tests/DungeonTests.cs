@@ -690,6 +690,15 @@ public sealed class DungeonTests : IDisposable
 
     // DG-10: this was not tested by name; the code was right when the test was written
     [Fact]
+    public void AnAddress_IsOneWhetherItIsIpv4OrTheSameMappedToIpv6_AndNoAddressIsNoLimit()
+    {
+        var plain = System.Net.IPAddress.Parse("203.0.113.9");
+        DungeonManager.AddressOf(plain).Should().Be(DungeonManager.AddressOf(plain.MapToIPv6()));
+        DungeonManager.AddressOf(plain).Should().NotBe(DungeonManager.AddressOf(System.Net.IPAddress.Parse("203.0.113.10")));
+        DungeonManager.AddressOf(null).Should().BeNull();
+    }
+
+    [Fact]
     public void AMemberTooFarFromTheLeader_StopsTheParty_AndNothingIsMade()
     {
         var file = DungeonFile.Parse("cave.json", Good);

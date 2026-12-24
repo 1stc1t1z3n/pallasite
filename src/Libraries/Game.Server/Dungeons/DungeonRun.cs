@@ -181,7 +181,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
             if (place.Entered)
             {
                 place.PhasesRan++;
-                if (place.Work + place.Casts * (need / 2) >= need) place.PhasesActed++;
+                if (2 * place.Work + place.Casts * need >= 2 * need) place.PhasesActed++; // a cast is half of the share, counted in halves so that nothing rounds
             }
 
             (place.Work, place.Casts) = (0, 0);

@@ -53,11 +53,11 @@ public sealed class DungeonPhaseTests : IDisposable
 
     private static string Spawn(int count, int x = 500, int y = 500) => $"{{ \"monster\": 42, \"x\": {x}, \"y\": {y}, \"count\": {count} }}";
 
-    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null)
+    private (DungeonRun Run, Map Copy) Make(string json, int seed = 1, TimeSpan? noAct = null, int workPercent = 1)
     {
         var file = DungeonFile.Parse("cave.json", json);
         var copy = _tick.World.MakeCopy("test_map", 1)!;
-        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct);
+        var run = new DungeonRun(copy, file, _tick.Now, Guid.NewGuid(), _tick.World, new Random(seed), TimeSpan.FromSeconds(60), noAct) { WorkPercent = workPercent };
         copy.Rules = run;
         return (run, copy);
     }
@@ -375,7 +375,7 @@ public sealed class DungeonPhaseTests : IDisposable
     }
 
     /// <summary>One phase with one monster of 1000 life (a phase asks 10: 1 percent), won with <paramref name="work"/> done by one character: whether the prize is owed to him</summary>
-    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10)
+    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10, int workPercent = 1)
     {
         var json = File($$"""
             "timeLimitSeconds": 600,
@@ -384,7 +384,7 @@ public sealed class DungeonPhaseTests : IDisposable
             """);
         var manager = _tick.Get<DungeonManager>();
         manager.Set([DungeonFile.Parse("cave.json", json)]);
-        var (run, copy) = Make(json);
+        var (run, copy) = Make(json, workPercent: workPercent);
         run.OnWon = manager.Won;
         var player = Player(copy, level);
         Step(run);
@@ -453,7 +453,7 @@ public sealed class DungeonPhaseTests : IDisposable
     [Fact]
     public void WhoHoldsTheBlows_TakesPart_WithoutDealingDamage()
     {
-        OwedAfter((p, m) => p.Damage(m, EDamageType.NORMAL, 100)).Should().BeTrue("the damage the monsters dealt to him counts");
+        OwedAfter((p, m) => { p.Health = 1000; p.Damage(m, EDamageType.NORMAL, 100); }).Should().BeTrue("the damage the monsters dealt to him counts");
     }
 
     [Fact]
@@ -462,6 +462,27 @@ public sealed class DungeonPhaseTests : IDisposable
         OwedAfter((p, _) => p.Cast()).Should().BeFalse("one cast is half of what a phase asks");
         OwedAfter((p, _) => { p.Cast(); p.Cast(); }).Should().BeTrue();
         OwedAfter((p, _) => p.Worked(40)).Should().BeTrue("life given back to members counts in points of life");
+    }
+
+    [Fact]
+    public void ACastIsHalfTheShare_CountedInHalves_AnOddShareAndAShareOfOneIncluded()
+    {
+        // 0 percent: a phase asks 1 point, so a cast is half a point: two casts pass and one does not, with nothing rounded to 0
+        OwedAfter((p, _) => p.Cast(), workPercent: 0).Should().BeFalse("half a point is not a point");
+        OwedAfter((p, _) => { p.Cast(); p.Cast(); }, workPercent: 0).Should().BeTrue();
+        // 1 percent of 1000 is 10: a cast and 5 points make 10 in halves (2 * 5 + 10 = 20)
+        OwedAfter((p, _) => { p.Cast(); p.Worked(5); }).Should().BeTrue();
+        OwedAfter((p, _) => { p.Cast(); p.Worked(4); }).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TheDamageTaken_CountsAtMostTheLifeTheVictimHad()
+    {
+        OwedAfter((p, m) =>
+        {
+            p.Health = 5; // a hit of 100 on 5 points of life is 5 points of work: under the 10 a phase asks
+            p.Damage(m, EDamageType.NORMAL, 100);
+        }).Should().BeFalse("5 points of life is all that the blow could take");
     }
 
     [Fact]
