@@ -4,6 +4,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Game.Types.Players;
 using Pallasite.API.Game.World;
+using Pallasite.Game.Skills;
 
 namespace Pallasite.Game.World.Entities;
 
@@ -33,7 +34,7 @@ public partial class PlayerEntity
     private bool FlyNameIsFresh() => Connection.Server.Clock.Elapsed.TotalMilliseconds - _flyNamedAt <= FlyNameLifeMs;
 
     /// <summary>
-    /// True when <paramref name="target"/> may be named now: a bow with arrows in the hands of a ninja, or a form that shoots; not stunned, not dead, not in the saddle of a
+    /// True when <paramref name="target"/> may be named now: a bow with arrows in the hands of a ninja, a form that shoots, or a thrown skill he knows (the sura's, the shaman's, the warrior's sword strike, the ninja's cloud); not stunned, not dead, not in the saddle of a
     /// horse that cannot hit; the target alive on this map, outside a safe zone, allowed by the PvP rules and within the reach of the shot (with the margin of
     /// <see cref="BattleOptions.AttackAbuseMargin"/>); and a naming left in the budget. No allocation (rule 5)
     /// </summary>
@@ -63,7 +64,8 @@ public partial class PlayerEntity
             return true;
         }
 
-        if (Job != EPlayerClass.NINJA) return false;
+        // a skill that is thrown and not an archer's (the sura's, the shaman's, the warrior's sword strike, the ninja's cloud): the reach of the widest he knows
+        if (Job != EPlayerClass.NINJA) return ThrownReach(out reach);
         var equipment = Inventory.EquipmentWindow;
         var arrows = equipment.GetItem(EquipmentSlot.ARROW);
         var bow = equipment.Weapon is { } weapon ? _itemManager.GetItem(weapon.ItemId) : null;
@@ -71,11 +73,17 @@ public partial class PlayerEntity
         if (arrows is not { Count: > 0 } || bow is null || !bow.IsType(EItemType.WEAPON) || bow.Subtype != (byte)EWeaponType.BOW ||
             arrow is null || !arrow.IsType(EItemType.WEAPON) || arrow.Subtype != (byte)EWeaponType.ARROW)
         {
-            return false;
+            return ThrownReach(out reach);
         }
 
         reach = BowReach(GetBonus(EApplyType.BOW_DISTANCE));
         return true;
+    }
+
+    private bool ThrownReach(out int reach)
+    {
+        reach = Skills is PlayerSkills own ? own.ThrownReach() : 0;
+        return reach > 0;
     }
 
     /// <summary>
