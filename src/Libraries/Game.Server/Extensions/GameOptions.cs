@@ -933,6 +933,14 @@ public class SkillsOptions
     public int CrushStunSeconds { get; set; } = 4;
 
     /// <summary>
+    /// How many seconds the stun and the slow of the item bonuses (stun and slow chance) last. Our own choice: the public description of the bonuses gives the
+    /// chance and not the time
+    /// </summary>
+    public int BonusStunSeconds { get; set; } = 2;
+
+    public int BonusSlowSeconds { get; set; } = 4;
+
+    /// <summary>
     /// The chain lightning: how many victims one use may strike, by skill level (the lowest level of each step and its
     /// count). Below the first step it strikes none. The wait between two victims and how far from the last one the
     /// next is looked for are the other two.

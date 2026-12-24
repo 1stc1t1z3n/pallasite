@@ -90,6 +90,45 @@ public sealed class HitBonusTests : IDisposable
     }
 
     [Fact]
+    public void PoisonStunSlowChance_AfflictTheVictimOfAPlainHit()
+    {
+        Give(_hitter, EApplyType.POISON_PCT, 100);
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+        Give(_hitter, EApplyType.SLOW_PCT, 100);
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+        (_target.IsPoisoned, _target.IsStunned, _target.IsSlowed).Should().Be((true, true, true));
+    }
+
+    [Fact]
+    public void PoisonStunSlowChance_AreNotRolledByASkillsHit_NorByAHitThatKills_NorBelowTheChance()
+    {
+        Give(_hitter, EApplyType.POISON_PCT, 100);
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+        _target.Damage(_hitter, EDamageType.MAGIC, 100);
+        (_target.IsPoisoned, _target.IsStunned).Should().Be((false, false), "a skill has its own table");
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 100_000);
+        _target.IsStunned.Should().BeFalse("a victim that died is not afflicted");
+
+        _target.Health = 5000;
+        Give(_hitter, EApplyType.SLOW_PCT, 5); // 100 of 100 does not fall within 5
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+        _target.IsSlowed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void StunAndSlowChance_AreStoppedByTheImmunityOfThePlayerHit()
+    {
+        Give(_hitter, EApplyType.STUN_PCT, 100);
+        Give(_hitter, EApplyType.SLOW_PCT, 100);
+        Give(_target, EApplyType.IMMUNE_STUN, 1);
+        Give(_target, EApplyType.IMMUNE_SLOW, 1);
+        _target.Random = FixedRandom.Lowest; // the immunity holds 9 times in 10: this roll is one of them
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+        (_target.IsStunned, _target.IsSlowed).Should().Be((false, false));
+    }
+
+    [Fact]
     public void DamageSpRecover_GivesSpiritBackToTheOneHit()
     {
         Give(_target, EApplyType.DAMAGE_SP_RECOVER, 100);
