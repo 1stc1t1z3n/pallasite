@@ -164,6 +164,36 @@ public sealed class SkillHitsInTimeTests : IDisposable
 
     // ---- the window: the hits at their real moments ----
 
+    /// <summary>
+    /// The double shot as the client really shoots it (its motion throws the first arrow at 1377 ms and loops every 175.2 ms) with the realm's row
+    /// (last_hit_ms 1377, the time of one pass): every arrow of the level must land
+    /// </summary>
+    [Theory]
+    [InlineData(17)]
+    [InlineData(20)]
+    [InlineData(30)]
+    [InlineData(40)]
+    public async Task TheDoubleShot_AtTheClientsRealTimes_LandsEveryArrowAsync(int level)
+    {
+        var world = World("46,0,16,1377\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT, level);
+        var arrows = 2 + (int)Math.Floor(6 * SkillFormula.ClassSkillK(level, 1));
+        var trace = "";
+        var landed = 0;
+        for (var arrow = 0; arrow < arrows; arrow++)
+        {
+            _ = world.NextContext(arrow == 0 ? 1377 : 175.2);
+            var ok = Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true);
+            if (ok) landed++;
+            trace += $"{1377 + arrow * 175.2:F0}{(ok ? "+" : "-")} ";
+            await world.Get<WriteBehindQueue>().FlushAsync(); // the arrow's row is written before the next arrow can be used
+        }
+
+        landed.Should().Be(arrows, trace);
+    }
+
     /// <summary>The double shot: eight arrows in two seconds, the last at 2.0 s; with the file's numbers it lands them all and refuses the one after the window</summary>
     [Fact]
     public async Task TheDoubleShot_LandsEightArrowsInTwoSeconds_AndRefusesTheOneAfterTheWindowAsync()
@@ -222,10 +252,10 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var mob = Mob(world, player);
         Use(player, ESkill.REPETITIVE_SHOT);
 
-        _ = world.NextContext(3400); // only the clock moves
+        _ = world.NextContext(3900); // only the clock moves: the generous 3.5 s and the 3 passes of the 4 arrows
         Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeTrue();
-        _ = world.NextContext(200); // only the clock moves
-        Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeFalse("3.6 s after the use");
+        _ = world.NextContext(300); // only the clock moves
+        Skills(player).HitWithSkill(ESkill.REPETITIVE_SHOT, mob, byShot: true).Should().BeFalse("4.2 s after the use");
     }
 
     // ---- the reach of the bow skills ----
@@ -466,7 +496,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
 
         mob.PositionX = player.PositionX;
         Fired(world, player, mob, 1).Should().Be(1, "back in reach, the same cast goes on");
-        _ = world.NextContext(3000); // 3 s after the use: past the window of 2 s and its margin
+        _ = world.NextContext(3200); // 3.2 s after the use: past the window of 2 s, its margin and the passes of the arrows (3.0 s)
         Fired(world, player, mob, 1).Should().Be(0);
     }
 
