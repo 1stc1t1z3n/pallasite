@@ -42,7 +42,7 @@ public partial class ItemDropPersistenceTests
 
     private MyShopHandler Opens => new(Options.Create(_shopOptions));
     private static ShopCloseHandler Closes => new();
-    private ClickNpcHandler Clicks => new(NullLogger<ClickNpcHandler>.Instance, Options.Create(_shopOptions));
+    private ClickNpcHandler Clicks => new(NullLogger<ClickNpcHandler>.Instance, new GameEventManager(), Options.Create(_shopOptions));
 
     private async Task GetReadyToSellAsync(uint gold = 0, uint otherGold = 0)
     {

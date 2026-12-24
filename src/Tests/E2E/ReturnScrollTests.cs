@@ -97,7 +97,7 @@ public sealed class ReturnScrollTests
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer();
         await server.InitializeAsync();
-        GameEventManager.RegisterNpcClickEvent("E2E storage of the mark", TestServer.WildDog, (p, vid) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E storage of the mark", TestServer.WildDog, (p, vid) =>
         {
             if (p is PlayerEntity player && player.Map?.GetEntity(vid) is { } npc) player.Storage.Open(player, npc);
             return Task.CompletedTask;

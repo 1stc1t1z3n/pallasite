@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using AwesomeAssertions;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
@@ -11,8 +12,8 @@ namespace E2E;
 
 /// <summary>
 /// S2-60: the storage of the account. A bot checks an item in, logs out, and another character of the same account
-/// takes it out. The seed has no storekeeper: a dog plays it (the click event is process-wide, so it only answers
-/// the two characters of this test).
+/// takes it out. The seed has no storekeeper: a dog plays it (the click event only answers the two characters
+/// of this test).
 /// </summary>
 public sealed class StorageTests(TestServer server) : IClassFixture<TestServer>
 {
@@ -22,7 +23,7 @@ public sealed class StorageTests(TestServer server) : IClassFixture<TestServer>
     public async Task ABotStoresAnItem_LogsOut_AndAnotherCharacterOfTheAccountTakesItOutAsync()
     {
         var ct = TestContext.Current.CancellationToken;
-        GameEventManager.RegisterNpcClickEvent("E2E storage", TestServer.WildDog, (p, vid) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E storage", TestServer.WildDog, (p, vid) =>
         {
             if (p is PlayerEntity player && player.Map?.GetEntity(vid) is { } npc) player.Storage.Open(player, npc);
             return Task.CompletedTask;
