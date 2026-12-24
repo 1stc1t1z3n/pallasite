@@ -48,6 +48,10 @@ internal static class PartyFinderHost
             Item = items.GetItem,
             Targets = () => fixedTargets ?? FinderCatalogue.Join(
                 FinderCatalogue.Dungeons(services.GetService<Dungeons.DungeonManager>()?.EnabledByName() ?? []), BossesOf(world.Value, services, log)),
+            Mine = (pid, mine) =>
+            {
+                if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.SendMine(player, mine, 0);
+            },
             AskEnded = (pid, code) =>
             {
                 if (world.Value.GetPlayerByPid(pid) is PlayerEntity player) FinderPackets.AskEnded(player, code);

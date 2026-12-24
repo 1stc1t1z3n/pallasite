@@ -122,4 +122,7 @@ internal sealed class FinderHost
 
     /// <summary>An ask ended: who asked is told why (a <c>Reply</c> with request 0, with the packets)</summary>
     public Action<uint, FinderCode>? AskEnded { get; init; }
+
+    /// <summary>What a player now reads of his party's listing and his own ask, pushed to him without his asking (the leader: a request came, was taken back or lapsed; the asker: it was answered). A client that does not know the finder's packets gets nothing</summary>
+    public Action<uint, MineView>? Mine { get; init; }
 }
