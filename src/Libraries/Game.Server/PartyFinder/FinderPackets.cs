@@ -95,7 +95,11 @@ internal static class FinderPackets
 
     public static void SendMine(PlayerEntity player, PartyFinder finder, FinderPlayer me, uint request)
     {
-        var mine = finder.MineOf(me.Pid, me.Account);
+        SendMine(player, finder.MineOf(me.Pid, me.Account), request);
+    }
+
+    public static void SendMine(PlayerEntity player, MineView mine, uint request)
+    {
         Send(player, new PartyFinderMine
         {
             Request = request, Listing = mine.Listing, Target = mine.Target, OwnAsk = mine.OwnAsk,

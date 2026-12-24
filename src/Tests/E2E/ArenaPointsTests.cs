@@ -55,6 +55,42 @@ public sealed class ArenaPointsTests
         bot.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaState && n.Payload[0] == state, TimeSpan.FromSeconds(40), ct);
 
     [Fact]
+    public async Task TheWindowAsks_AndGetsItsInfoAndTheRanking_AsNoticesAndNotAsChatAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer { Configuration = Config(seasonOpen: true) };
+        await server.InitializeAsync();
+        var (a, _) = await JoinAsync(server, "janela1", ct);
+        await using var _a = a;
+        var (old, _) = await JoinAsync(server, "janela2", ct); // never asked for notices
+        await using var _o = old;
+        await a.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await StateAsync(a, 0, ct);
+
+        await a.ChatAsync("/arena info 1", ct);
+        var info = (await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaInfo, TimeSpan.FromSeconds(20), ct)).Payload.ToArray();
+
+        info.Length.Should().Be(Notice.ArenaInfoPayloadSize);
+        info[0].Should().Be(1, "the mode");
+        BitConverter.ToUInt32(info, 7).Should().Be(1000u, "the start points");
+        info[6].Should().Be(0, "unproven: no match yet");
+        BitConverter.ToUInt16(info, 11).Should().Be(0, "not listed");
+        BitConverter.ToUInt16(info, 16).Should().Be(0, "matches");
+        (info[26], info[27]).Should().Be(((byte)0, (byte)0), "nobody is queued");
+        (BitConverter.ToUInt16(info, 28), BitConverter.ToUInt16(info, 30)).Should().Be(((ushort)0, (ushort)1439), "the hours of the test: 00:00 to 23:59");
+
+        await a.ChatAsync("/arena top 1", ct);
+        var rows = (await a.WaitForAsync<Notice>(n => n.Kind == Notice.KindArenaRanking, TimeSpan.FromSeconds(20), ct)).Payload.ToArray();
+        (rows[0], rows[2], rows[3], rows[4], rows[5]).Should().Be(((byte)1, (byte)0, (byte)1, (byte)0, (byte)Notice.ArenaRowSize), "mode 1, page 0 of 1, no row, the row size");
+        rows.Length.Should().Be(Notice.ArenaRankingFixed, "no rows: nobody has the 10 matches to be listed");
+
+        // a client that never asked is told in chat, and gets no notice
+        await old.ChatAsync("/arena info 1", ct);
+        await old.WaitForAsync<ChatOutcoming>(m => m.Message.Contains("1000", StringComparison.Ordinal), TimeSpan.FromSeconds(20), ct);
+        old.PacketLog.Any(e => !e.Sent && e.Packet is Notice { Kind: Notice.KindArenaInfo or Notice.KindArenaRanking }).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task TheStates_OfTheQueueTheCallAndTheMatch_AreToldToAClientThatAskedAsync()
     {
         var ct = TestContext.Current.CancellationToken;

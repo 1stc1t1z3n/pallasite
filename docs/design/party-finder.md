@@ -157,9 +157,9 @@ The repo has no negotiation of what a client knows, only of the cipher. What exi
 - **A new category is a new kind, not a new packet.** A client that does not know a kind shows the entry with the others, by its monster or its `id`, and everything else works.
 - A map whose name has more than 32 characters has no bosses in the catalogue, with a warning at the start. That the client finds its maps by that name is to confirm in PF-03.
 - **State**, for who asks: 0 open to me (always, for a boss), 1 I am too low, 2 it is below me, 3 not yet: the level is right but he has to wait, for the time between two entries or after a refusal at the guard (`may enter in`), or has a prize to collect (0 s). A day with no prizes left does not close it: entering is free.
-- **Open** is answered by `Targets` and `Mine`; the others by theirs; an **act** by a `Reply`, and by `Mine` when something changed. The server sends only one thing without a question: a `Reply` with request 0 to who asked, when his ask ended, and why.
+- **Open** is answered by `Targets` and `Mine`; the others by theirs; an **act** by a `Reply`, and by `Mine` when something changed. The server sends two things without a question, both with request 0: a `Reply` to who asked, when his ask ended, and why; and `Mine` to the leader and to who asked, when an ask comes, is taken back, lapses, is accepted or is refused (joined: one every 250 ms for each player at most, and none when it would say the same as the last).
 - A member who does not lead gets `Mine` with the listing and the members, without the asks. The members are the online ones, as in the list; in his own party everybody sees the names.
-- The window asks for the tab in view every 10 s, except the drops. **Who has a listing or an open ask** asks for `Mine` every 10 s with the window closed too, or a leader would not see who asks him. The server keeps no list of open windows.
+- The window asks for the tab in view every 10 s, except the drops. **Who has a listing or an open ask** asks for `Mine` every 10 s with the window closed too: the server tells him at once by itself, and the ask is the way back when that packet was lost or came before a login. The server keeps no list of open windows.
 - The target number is good for one connection. The client has the texts of each dungeon `id`: its name, and the guard and his map.
 - `code` is a closed list, like `MarketCode`: below 100 done, 100 closed, then one for each refusal. Numbers are never reused.
 - **The pages are ready:** a page is built when it is asked for the first time after a change of its listings (a member, a level, online, a name, a war), and then the same bytes go to everybody of that kingdom. It has nothing of who looks. No request builds anything twice.
@@ -261,7 +261,7 @@ No question is open for the owner.
 ## PF-02 as built
 
 - Packets in `Packets/Game/Finder` (`Pallasite.API.Packets.Finder`); sizes as in section 6. They have no struct in the original client (no TPacketCG/TPacketGC). `part` and `page` count from 0.
-- `PartyFinderHandler` answers both client packets; `FinderPackets` builds the answers. A connection that never sent one is never sent one (`GameConnection.UsesPartyFinder`); the one thing sent unasked is the `Reply` with request 0 when an ask ended (`FinderHost.AskEnded`).
+- `PartyFinderHandler` answers both client packets; `FinderPackets` builds the answers. A connection that never sent one is never sent one (`GameConnection.UsesPartyFinder`); sent unasked, with request 0: the `Reply` when an ask ended (`FinderHost.AskEnded`) and `Mine` when an ask changed (`FinderHost.Mine`).
 - **A refusal is the code only.** `Reply` has no field for a name: the window says which rule failed, never whom (`FinderResult.Name` stays for the logs). Whatever is of the leader is already one answer ("try again later"), and the reasons about a member of the asker's own party need no name for the asker to know.
 - Invalid packets (a kind, target or page that does not exist: `NotFound`, `NoTarget`, `BadRequest`) count on the abuse counter of the connection: `GameConnection.CountInvalidPacket`, the one a dropped packet feeds (`PacketLimits.DroppedToKick`, `PlayerEntity.AddDroppedPacketAbuse`). `Gone` and the refusals by the rules do not. E2E: 120 invalid acts close the connection; 120 clicks on a listing that ended do not.
 - Header limits of the connection: 0xE8 5 a second, 0xE9 3 a second (`PacketLimitOptions.Headers`).
@@ -291,7 +291,7 @@ What the window sends, when, and what each answer means to a player. Packets and
 | Recusar / Recusar todos | 5 refuse | the number of the ask; 0 for all |
 | Esconder / mostrar o meu nome | 6 / 7 | |
 
-**6. What the server tells without being asked.** One thing: a `Reply` with request 0, when the player's own ask ended, with the reason (codes 130, 131, 109, 102 below). Show it as a line and clear the ask in the window.
+**6. What the server tells without being asked.** Two things, both with request 0. `Mine`, when an ask of the player or for his listing came, went or was answered: take it as news and draw it, it is no answer to a question of the client; keep asking every 10 seconds as before, a lost one is not sent again. And a `Reply`, when the player's own ask ended, with the reason (codes 130, 131, 109, 102 below). Show it as a line and clear the ask in the window.
 
 **7. How often.** At most 5 `Get` and 3 `Act` a second on one connection, and 60 `Get` a minute for an account. The 10-second refresh of one tab is far below that. A `Reply` with code 103 to a `Get` means "too fast": wait a minute before asking again.
 

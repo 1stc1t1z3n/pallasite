@@ -888,3 +888,13 @@ BAL-12 (map or dungeon of ~75, before the open beta)
 - The skill formulas come from the client's skill table (read-only, evaluated by an evaluator
   with an allow list in the script). The server's `skill_proto` may have different cooldowns (see the note
   on Berserk in `docs/qa/reference-client-validation.md`).
+
+## Double shot (skill 46)
+
+The table's one hit is the damage of the whole volley. Every arrow of the level lands (2 + floor(6 * k) of them: 2 at level 1, 3 at 10, 5 at 20, 6 at 30, 9 at 40, the same count the client fires)
+and each carries its share of that hit. The one hit is rolled on the first arrow that lands on each victim, with the formula, the victim's own defence, resistance and element and the scratch rule
+asked once for it (the arrows on another victim take shares of that victim's hit, not of the first one's); it is divided by the arrows and the remainder goes one point at a time to the first arrows, so a full volley on one target adds up to the
+table's one hit exactly, at every level. A hit smaller than the arrows leaves the last arrows with 0: they land and do nothing. An arrow that does not
+land (the target is dead or out of reach) loses its share: the share is not given to another arrow. The skill's own effect (poison, stun, ...) is rolled once for the volley,
+on the first arrow that lands; the life and spirit taken follow the damage of each arrow; a critical hit is rolled on each arrow and doubles its share
+only, and a piercing arrow adds its share of the victim's defence (1/N of it). Arrows still come from the quiver one by one.

@@ -127,6 +127,57 @@ public sealed class PartyFinderPacketTests : IAsyncLifetime
         Saw(bystander).Should().BeFalse();
     }
 
+    /// <summary>The leader is told of a request that comes and of one that is taken back, and the asker of the answer, without asking for them</summary>
+    [Fact]
+    public async Task TheLeaderAndTheAsker_AreToldWhatChangedWithoutAskingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, lead) = await BotAsync("FinderP", ct);
+        await using var _ = leader;
+        var (guest, one) = await BotAsync("FinderQ", ct);
+        await using var __ = guest;
+        var listed = await ActAsync(leader, FinderActKind.List, 0, 0, ct);
+
+        // a request comes: the leader reads it at once
+        await ActAsync(guest, FinderActKind.Ask, listed.Number, 0, ct);
+        var came = await leader.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.Entries.Any(e => e.Kind == 2), Timeout, ct);
+        came.Entries.Single(e => e.Kind == 2).Name.Should().Be("FinderQ");
+        came.Listing.Should().Be(listed.Number);
+        (await guest.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.OwnAsk == listed.Number, Timeout, ct)).Should().NotBeNull("the asker reads his own ask");
+
+        // taken back: the leader reads that it is gone
+        await ActAsync(guest, FinderActKind.Withdraw, 0, 0, ct);
+        await leader.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.Listing == listed.Number && m.Entries.All(e => e.Kind != 2), Timeout, ct);
+
+        // asked again and accepted: the asker has his party and no open ask, told without asking
+        await Task.Delay(PartyFinder.PushEvery + TimeSpan.FromMilliseconds(100), ct);
+        await ActAsync(guest, FinderActKind.Ask, listed.Number, 0, ct);
+        var number = (await leader.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.Entries.Any(e => e.Kind == 2), Timeout, ct)).Entries.Single(e => e.Kind == 2).Number;
+        (await ActAsync(leader, FinderActKind.Accept, number, 0, ct)).Ok.Should().Be(1);
+        var joined = await guest.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.OwnAsk == 0 && m.Entries.Any(e => e.Name == "FinderP"), Timeout, ct);
+        joined.Entries.Select(e => e.Name).Should().Contain("FinderQ");
+        one.Party.Should().BeSameAs(lead.Party);
+    }
+
+    [Fact]
+    public async Task ARefusedAsker_IsToldHisAskIsGoneWithoutAskingAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (leader, _) = await BotAsync("FinderR", ct);
+        await using var _ = leader;
+        var (guest, _) = await BotAsync("FinderS", ct);
+        await using var __ = guest;
+        var listed = await ActAsync(leader, FinderActKind.List, 0, 0, ct);
+        await ActAsync(guest, FinderActKind.Ask, listed.Number, 0, ct);
+        var number = (await leader.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.Entries.Any(e => e.Kind == 2), Timeout, ct)).Entries.Single(e => e.Kind == 2).Number;
+        await guest.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.OwnAsk == listed.Number, Timeout, ct);
+
+        await ActAsync(leader, FinderActKind.Refuse, number, 0, ct);
+
+        await guest.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.OwnAsk == 0, Timeout, ct);
+        await leader.WaitForAsync<PartyFinderMine>(m => m.Request == 0 && m.Entries.All(e => e.Kind != 2), Timeout, ct);
+    }
+
     [Fact]
     public async Task AskRefused_TheAskerIsToldAndStaysAloneAsync()
     {

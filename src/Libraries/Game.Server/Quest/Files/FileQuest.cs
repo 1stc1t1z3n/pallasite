@@ -244,8 +244,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     /// <summary>
     /// An item dragged onto the NPC. The client drags a stack with a count of 1, so what is taken is what the step still lacks from that stack, whatever count the
-    /// packet carried. It is reserved in the counter before the first await, so two handovers at one instant cannot take more than the step asks, and given
-    /// back if the take is refused. What was not needed stays in the bag
+    /// packet carried. The counter and the item go in one unit (<see cref="PlayerEntity.GrantAsync"/>), decided in one step with no await, so two handovers at one instant
+    /// cannot take more than the step asks, and a refused write leaves both as they were. What was not needed stays in the bag
     /// </summary>
     internal async Task HandOverAsync(StepDef step, StepDef part, ItemInstance item)
     {
@@ -256,15 +256,21 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
-        State.AddFlag(part.Flag, take);
+        // the counter and the item go in one unit (the way a reward is paid): a stop between them cannot leave the credit without the item, or the item without the credit
+        var credited = false;
         var taken = false;
         try
         {
-            taken = await Player.TakeItemAsync(item, (byte)take);
+            taken = Player is PlayerEntity p && (await p.GrantAsync(new PlayerEntity.Grant([], Spend: item, SpendCount: (byte)take, InUnit: () =>
+            {
+                State.AddFlag(part.Flag, take);
+                credited = true;
+            }))).Done;
         }
-        finally
+        catch
         {
-            if (!taken) State.AddFlag(part.Flag, -take);
+            if (credited) State.AddFlag(part.Flag, -take); // the unit was refused: nothing was taken, so nothing stays counted
+            throw;
         }
 
         if (taken) await TurnInAsync(step);
@@ -328,7 +334,12 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
         var answer = await ChoiceAsync(false, ask.Accept is null ? Say(Texts.Quests.Accept) : Say(ask.Accept), ask.NotNow is null ? Say(Texts.Quests.NotNow) : Say(ask.NotNow));
         if (answer != 0) Text(ask.Declined is null ? Say(Texts.Quests.Declined) : Say(ask.Declined));
-        else if (StillOffered() && State.TryTransition(State.Name, first.Id, flags)) await StepKinds.Of(first.Kind).BegunAsync(this, first); // what the offer asked is asked again: the reading took time
+        else if (StillOffered()) // what the offer asked is asked again: the reading took time
+        {
+            if (State.TryTransition(State.Name, first.Id, flags)) await StepKinds.Of(first.Kind).BegunAsync(this, first);
+        }
+        else if (Player.Player.Level < start.MinLevel && start.TooLow is { } low) Line(low); // he reads why
+        else Text(Say(Texts.Quests.NoLongerOffered));
     }
 
     /// <summary>A key ending in <c>.{map}</c> is the text of the map the player is on, or the key without it where the map has none</summary>

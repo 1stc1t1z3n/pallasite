@@ -79,7 +79,7 @@ internal enum FinderNoteKind : byte
 }
 
 /// <summary>The line of chat a member reads</summary>
-internal readonly record struct FinderNote(FinderNoteKind Kind, string Target, string Leader);
+internal readonly record struct FinderNote(FinderNoteKind Kind, string Target, string Leader, string TargetEn = "");
 
 /// <summary>A line of <see cref="MineView"/>: kind 0 leader, 1 member, 2 asks to join, 3 member with the name hidden. The number is the ask's, 0 for a member</summary>
 internal readonly record struct MineLine(byte Kind, uint Number, string Name, byte Class, byte Level);
@@ -122,4 +122,7 @@ internal sealed class FinderHost
 
     /// <summary>An ask ended: who asked is told why (a <c>Reply</c> with request 0, with the packets)</summary>
     public Action<uint, FinderCode>? AskEnded { get; init; }
+
+    /// <summary>What a player now reads of his party's listing and his own ask, pushed to him without his asking (the leader: a request came, was taken back or lapsed; the asker: it was answered). A client that does not know the finder's packets gets nothing</summary>
+    public Action<uint, MineView>? Mine { get; init; }
 }

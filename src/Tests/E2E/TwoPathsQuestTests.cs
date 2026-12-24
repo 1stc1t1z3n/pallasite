@@ -196,6 +196,29 @@ public sealed class TwoPathsQuestTests
         s.Quest.State.Name.Should().Be("hunt");
     }
 
+    [Fact]
+    public async Task WalkingAwayFromHer_AfterTheWindowOpened_RefusesTheChoiceAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        await s.Bot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.NoticesAsked), "the ask", Timeout, ct);
+        var opened = s.Bot.WaitForAsync<Notice>(n => n.Kind == Notice.KindSkillPathOpen, Timeout, ct);
+        await TalkAsync(s, "Capitão", ct); // the offer
+        await s.Bot.AnswerQuestAsync(0, ct); // accepted: the choice comes at once
+        await opened;
+
+        // she stays where she is; the player is taken beyond the reach of the window
+        await server.OnTheTickAsync(() => s.Player.Move(s.Player.PositionX + Pallasite.Game.PlayerUtils.SashWindow.MAX_DISTANCE + 500, s.Player.PositionY));
+        await s.Bot.ChatAsync("/skillgroup 1", ct);
+
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Commands.SkillGroupNotOffered.Format(Language.Pt), Timeout, ct);
+        s.Player.Player.SkillGroup.Should().Be(ESkillGroup.UNKNOWN);
+    }
+
     /// <summary>Talks to the Old Woman and answers the first choice with <paramref name="path"/>; returns the confirmation page</summary>
     private static async Task<QuestPage> ToTheConfirmationAsync(Scene s, byte path, CancellationToken ct)
     {

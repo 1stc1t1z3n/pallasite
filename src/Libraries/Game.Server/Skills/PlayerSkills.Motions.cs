@@ -83,11 +83,17 @@ public partial class PlayerSkills
     }
 
     /// <summary>The projectiles one cast of <paramref name="skill"/> fires at power <paramref name="k"/>: the loops its formula gives, no limit but the hits' budget when it has none</summary>
-    private int ProjectilesAt(ESkill skill, double k) =>
-        _skillsOptions.MotionRepeats.TryGetValue((byte)skill, out var formula) &&
-        SkillFormula.TryEvaluate(formula, BuildVariables(k), out var most, _player.Random)
-            ? (int)Math.Clamp(Math.Floor(most), 1, 15)
-            : int.MaxValue;
+    private int ProjectilesAt(ESkill skill, double k)
+    {
+        // the double shot always has its count: the formula of the settings, or this one when the settings have none
+        var formula = _skillsOptions.MotionRepeats.TryGetValue((byte)skill, out var set) ? set : SharesDamage(skill) ? DoubleShotArrows : null;
+        return formula is not null && SkillFormula.TryEvaluate(formula, BuildVariables(k), out var most, _player.Random)
+            ? (int)Math.Clamp(Math.Floor(most), 1, MaxLoops)
+            : SharesDamage(skill) ? 2 : int.MaxValue; // a formula that does not evaluate leaves the double shot its two arrows
+    }
+
+    /// <summary>The most loops (projectiles) one use can have: the 4 bits of the move packet's argument that carry them</summary>
+    internal const int MaxLoops = 15;
 
     /// <summary>The last cast of <paramref name="skill"/> may still shoot: used, inside its window, a projectile left</summary>
     internal bool CanShoot(ESkill skill)

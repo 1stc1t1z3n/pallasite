@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
 using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
@@ -778,6 +779,16 @@ public partial class PlayerSkills : IPlayerSkills
         return (int)((long)milliseconds * percent / 100);
     }
 
+    /// <summary>
+    /// The worn weapon's magic value for the formulas, as the damage of a skill works it out: a roll between its two magic values plus its
+    /// refine bonus, one roll for each set of variables (a use of a skill builds them once). 0 with no weapon: no roll is taken then.
+    /// Heals and buffs use it too (the cure's amount grows with the weapon)
+    /// </summary>
+    private double MagicWeaponValue() =>
+        _player.WornWeapon() is { } weapon && weapon.IsType(EItemType.WEAPON)
+            ? Between(_player.Random, weapon.Values[1], weapon.Values[2]) + weapon.Values[5]
+            : 0;
+
     private SkillFormulaVariables BuildVariables(double k) => new()
     {
         K = k,
@@ -789,8 +800,7 @@ public partial class PlayerSkills : IPlayerSkills
         // ponytail: the original uses the computed melee/magic damage against self here; attack grade is
         // close enough for buffs, switch to the real damage formula when skill damage lands on the server
         Atk = _player.GetPoint(EPoint.ATTACK_GRADE),
-        // ponytail: the original uses the weapon's magic value; only damage formulas use it
-        Mwep = _player.GetPoint(EPoint.MAGIC_ATTACK_GRADE),
+        Mwep = MagicWeaponValue(),
         // ponytail: the original computes the attack rating against self; only damage formulas use it
         Ar = 1,
         Def = _player.GetPoint(EPoint.DEFENCE_GRADE),

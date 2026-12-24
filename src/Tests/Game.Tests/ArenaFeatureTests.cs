@@ -128,4 +128,29 @@ public class ArenaFeatureTests
         _arena.GiveUp(1, out over);
         over.Should().BeFalse("a character who left the game is forgotten");
     }
+
+    [Fact]
+    public void TheResultState_KeepsTheFinalScore_OfTheLastRoundPlayed()
+    {
+        var told = new List<Pallasite.API.Packets.Notice>();
+        Online(1);
+        var player = _world.GetPlayerByPid(1)!;
+        player.NoticesAsked.Returns(true);
+        var connection = Substitute.For<Pallasite.API.IGameConnection>();
+        connection.When(c => c.Send(Arg.Any<Pallasite.API.Packets.Notice>())).Do(c => told.Add(c.Arg<Pallasite.API.Packets.Notice>()));
+        player.Connection.Returns(connection);
+
+        _arena.MatchStarted(1, Info());
+        _matches.ViewOf(1).Returns(new ArenaMatchView(2, 1, 0, 3, false));
+        _everySecond();
+        told.Last().Payload.ToArray()[0].Should().Be(3, "in the match, round 2 and 1 to 0");
+
+        _matches.ViewOf(1).Returns((ArenaMatchView?)null); // the result is heard: the match is gone from the table
+        _arena.On(Ended(1)); // 2 to 0 in two rounds
+        _everySecond();
+
+        var result = told.Last().Payload.ToArray();
+        result[0].Should().Be(4);
+        (result[10], result[11], result[12], result[13]).Should().Be(((byte)2, (byte)2, (byte)0, (byte)3), "round 2, 2 : 0, of at most 3 rounds");
+    }
 }
