@@ -137,6 +137,30 @@ public sealed class DungeonTests : IDisposable
     }
 
     [Theory]
+    [InlineData(9000, false)] // the spawns of the map put the guard: nobody is stopped
+    [InlineData(9999, true)]  // the map has spawns and none puts the guard: nobody can enter
+    public void AGuardThatTheSpawnsOfItsMapDoNotPut_StopsTheStart(uint spawned, bool refused)
+    {
+        var map = (Pallasite.Game.World.Map)_tick.World.GetMapByName("test_map")!;
+        var spawns = (List<Pallasite.Game.World.SpawnPoint>)typeof(Pallasite.Game.World.Map)
+            .GetField("_spawnPoints", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(map)!;
+        spawns.Add(new Pallasite.Game.World.SpawnPoint { Type = Pallasite.API.Game.Types.Monsters.ESpawnPointType.MONSTER, Monster = spawned });
+        try
+        {
+            Manager.Set([DungeonFile.Parse("cave.json", Good.Replace("\"npc\": 9000", "\"npc\": 9000"))]);
+
+            var act = () => Validated(Manager, _tick.World);
+
+            if (refused) act.Should().Throw<FatalLoadException>().Which.Message.Should().Contain("dungeons/cave").And.Contain("guard 9000").And.Contain("does not stand");
+            else act.Should().NotThrow();
+        }
+        finally
+        {
+            spawns.Clear();
+        }
+    }
+
+    [Theory]
     [InlineData(300, 300, false)] // the whole square around the point is a wall
     [InlineData(330, 300, true)]  // free ground a little way off: the draw finds it
     public void ASpawnPointWithNoFreeGround_StopsTheStart_NotTheMiddleOfARun(int x, int y, bool fine)

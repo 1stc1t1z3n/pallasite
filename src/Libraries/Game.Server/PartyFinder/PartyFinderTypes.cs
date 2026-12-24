@@ -79,7 +79,7 @@ internal enum FinderNoteKind : byte
 }
 
 /// <summary>The line of chat a member reads</summary>
-internal readonly record struct FinderNote(FinderNoteKind Kind, string Target, string Leader);
+internal readonly record struct FinderNote(FinderNoteKind Kind, string Target, string Leader, string TargetEn = "");
 
 /// <summary>A line of <see cref="MineView"/>: kind 0 leader, 1 member, 2 asks to join, 3 member with the name hidden. The number is the ask's, 0 for a member</summary>
 internal readonly record struct MineLine(byte Kind, uint Number, string Name, byte Class, byte Level);

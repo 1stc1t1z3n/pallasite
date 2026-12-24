@@ -2,6 +2,7 @@
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Pallasite.API;
 using Pallasite.Game.Content;
 using Pallasite.Game.Dungeons;
 using Pallasite.Game.Extensions;
@@ -17,12 +18,25 @@ public sealed class DungeonCheckTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, true);
 
     private static string Dungeon(string id = "cave", uint guard = 9000, string extra = "") => $$"""
-        { "id": "{{id}}", "map": "test_map", {{extra}}
+        { "id": "{{id}}", "map": "test_map", "name": { "pt": "A Gruta", "en": "The Grotto" }, {{extra}}
           "entry": { "npc": {{guard}}, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 500, "y": 500 },
           "exit": { "map": "test_map", "x": 600, "y": 600 }, "timeLimitSeconds": 600 }
         """;
 
     private static (string, byte[]) F(string name, string json) => (name, System.Text.Encoding.UTF8.GetBytes(json));
+
+    [Fact]
+    public void ADungeonWithoutAName_IsKept_WarnsAndIsReadAsItsIdMadeReadable_NeverTheRawId()
+    {
+        var report = new ContentReport();
+
+        var good = DungeonCheck.Run([F("a.json", Dungeon("monkeys_easy", 9000).Replace("\"name\": { \"pt\": \"A Gruta\", \"en\": \"The Grotto\" },", ""))], new DungeonLimits(), report);
+
+        good.Should().ContainSingle();
+        report.Faults.Should().ContainSingle(f => f.Severity == ContentFault.Warning && f.Pointer == "/name");
+        good[0].File.NameIn(Language.En).Should().Be("Monkeys easy").And.NotContain("_");
+        good[0].File.NameIn(Language.Pt).Should().Be("Monkeys easy");
+    }
 
     [Fact]
     public void EveryFaultOfAFile_IsReported_WithItsPointer_NotOnlyTheFirst()
