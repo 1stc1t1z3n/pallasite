@@ -306,7 +306,7 @@ public sealed class TestServer : IAsyncLifetime
                 await WaitForListeningAsync(auth: false, cts.Token);
                 break;
             }
-            catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < 3)
+            catch (Exception e) when (IsAddressInUse(e) && attempt < 6)
             {
                 // a free port was taken before the server bound it (by another server or a bot connection
                 // of another test class): try again with other ports
@@ -336,7 +336,7 @@ public sealed class TestServer : IAsyncLifetime
         {
             await host.StopAsync(cancellationToken);
         }
-        catch (Exception e) when (e is SocketException ||
+        catch (Exception e) when (IsAddressInUse(e) || e is SocketException ||
                                   e is AggregateException { InnerExceptions: var inner } &&
                                   inner.All(x => x is SocketException))
         {
@@ -1005,12 +1005,35 @@ public sealed class TestServer : IAsyncLifetime
     // retries); Port = 0 needs ServerBase to expose the bound endpoint.
     internal static (ushort Auth, ushort Game) GetFreePorts()
     {
-        using var auth = new TcpListener(IPAddress.Loopback, 0);
-        using var game = new TcpListener(IPAddress.Loopback, 0);
-        auth.Start();
-        game.Start();
-        return ((ushort)((IPEndPoint)auth.LocalEndpoint).Port, (ushort)((IPEndPoint)game.LocalEndpoint).Port);
+        // one caller at a time, and no port twice in this process: servers that start together each released theirs before binding,
+        // and the system could give the same one to the next caller
+        lock (HandedPorts)
+        {
+            return (Free(), Free());
+        }
+
+        static ushort Free()
+        {
+            for (var tries = 0; ; tries++)
+            {
+                using var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                var port = (ushort)((IPEndPoint)listener.LocalEndpoint).Port;
+                if (HandedPorts.Add(port) || tries >= 50) return port;
+            }
+        }
     }
+
+    private static readonly HashSet<ushort> HandedPorts = [];
+
+    /// <summary>A bind error, also inside the exception a host or a task wraps it in</summary>
+    private static bool IsAddressInUse(Exception? e) => e switch
+    {
+        null => false,
+        SocketException s => s.SocketErrorCode == SocketError.AddressAlreadyInUse,
+        AggregateException a => a.InnerExceptions.Any(IsAddressInUse),
+        _ => IsAddressInUse(e.InnerException)
+    };
 
     /// <summary>The auth server, its ExecuteAsync (the bind) <paramref name="delay"/> late (<see cref="AuthBindDelay"/>)</summary>
     private sealed class LateAuthServer(
