@@ -64,8 +64,8 @@ public static class ServiceExtensions
                 "Game:Battle:MaxKnockbackUnits and MaxKnockbackMonsterUnits must be between 100 and 2500")
             .Validate(o => o.Battle.AttackAbuseMargin >= 0, "Game:Battle:AttackAbuseMargin cannot be negative")
             .Validate(o => o.Battle.FastAttacksToKick >= 0, "Game:Battle:FastAttacksToKick cannot be negative")
-            .Validate(o => o.Battle.SpeedHackLimitBonus is > 0 and <= 10_000_000,
-                "Game:Battle:SpeedHackLimitBonus must be between 1 and 10000000")
+            .Validate(o => o.Battle.HitBudgetSwings is >= 0 and <= 1000 && o.Battle.HitBudgetMarginPercent is >= 0 and <= 1000,
+                "Game:Battle:HitBudgetSwings and HitBudgetMarginPercent must be between 0 and 1000")
             .Validate(o => o.Chat.FloodLinesPerWindow >= 0 && o.Chat.CommandsPerWindow >= 0 && o.Chat.ShoutCooldownSeconds >= 0 &&
                            o.Chat.ShoutMinLevel >= 0,
                 "Game:Chat:FloodLinesPerWindow, CommandsPerWindow, ShoutCooldownSeconds and ShoutMinLevel cannot be negative")
@@ -176,6 +176,7 @@ public static class ServiceExtensions
         services.AddSingleton<Market.MarketService>();
         // the market's database work runs on the pool: a request starts on the tick (the first wait of a provider, and the rows into objects, would too)
         services.Replace(ServiceDescriptor.Scoped<Pallasite.Game.Persistence.IMarketRepository>(provider => new Market.PooledMarketRepository(provider.GetRequiredService<Pallasite.Game.Persistence.MarketRepository>())));
+        services.AddSingleton<Quest.QuestBinding>();
         services.AddHostedService<Market.MarketEndJob>();
         services.AddSingleton<ILoadable>(provider => provider.GetRequiredService<Friends.FriendsManager>());
         services.AddSingleton<EventSystem>();

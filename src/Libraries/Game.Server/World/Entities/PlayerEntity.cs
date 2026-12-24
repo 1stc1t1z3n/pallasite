@@ -297,15 +297,11 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     internal AttackBroadcastMode AttackBroadcast { get; }
     private readonly double _fastAttackScore; // 0: only logged (Game:Battle:FastAttacksToKick = 0)
     private int _fastAttacks;
-    private readonly int _speedHackBonus;
     private readonly ComboSpeeds? _comboSpeeds;
 
     // the original's fly target: the target of the next arrow (FlyTargeting, then Shoot)
     private uint _flyTarget;
 
-    // S2-04, the original's attack log: the last target hit and when (ms of the server clock)
-    private uint _attackLogVid;
-    private double _attackLogMs = double.NegativeInfinity;
     private ServerTimestamp? _lastSnapshot;
     private ServerTimestamp? _alignmentMinuteStart; // the minute of play the alignment has not counted yet
 
@@ -474,7 +470,9 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AttackBroadcast = battle?.AttackBroadcast ?? AttackBroadcastMode.All;
         var fastToKick = battle?.FastAttacksToKick ?? 50;
         _fastAttackScore = fastToKick > 0 ? MovementValidator.DisconnectScore / fastToKick : 0;
-        _speedHackBonus = 3 * (battle?.SpeedHackLimitBonus ?? 80);
+        _budgetSize = battle?.HitBudgetSwings ?? (int)HitBudgetSize;
+        _budgetRate = 1 + (battle?.HitBudgetMarginPercent ?? 15) / 100.0;
+        _budget = _budgetSize;
         _comboSpeeds = _scope.ServiceProvider.GetService<ComboSpeeds>();
         _onlyCopied = _scope.ServiceProvider.GetService<IOnlyCopied>();
         _travel = _scope.ServiceProvider.GetService<IOptions<GameOptions>>()?.Value.Portals ?? new PortalOptions();
@@ -2025,9 +2023,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _lastWhisperMs = Connection.Server.Clock.Elapsed.TotalMilliseconds;
     }
 
-    /// <summary>The classic's 50 points of attack speed in the saddle, added to the pace check, or it refuses honest hits (horse-numbers.md)</summary>
-    internal const int RIDING_SPEED_BONUS = 50;
-
     /// <summary>
     /// A stat with the horse: the larger of his own base and the horse's (the horse is a floor for the body), then the bonuses of what he
     /// wears and eats on top, up to 255. On foot the base alone
@@ -2302,63 +2297,34 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>
-    /// S2-04: the shortest time between two hits on the same target, in ms, as the original works it out: the
-    /// fastest combo step of the race and the weapon worn (<see cref="ComboSpeeds"/>; 1000 bare-handed) × 100 /
-    /// (3 × <see cref="BattleOptions.SpeedHackLimitBonus"/> (240) + the attack speed), halved with a dagger: the 240
-    /// leaves legit combos a wide margin. No horses yet, so never the original's +50 when riding.
-    /// </summary>
-    internal int AttackInterval()
-    {
-        // in a form the client plays the monster's one attack motion at the form's attack speed, whatever the player wears: the same margin on that
-        if (Form is not null && _animationManager.GetAnimation(Form.Id, AnimationType.ATTACK, AnimationSubType.GENERAL) is { MotionDuration: > 0 } motion)
-        {
-            return (int)(motion.MotionDuration * 1000 * 100 / (_speedHackBonus + AttackSpeed));
-        }
-
-        var weapon = Inventory.EquipmentWindow.Weapon;
-        var proto = weapon is null ? null : _itemManager.GetItem(weapon.ItemId);
-        var combo = proto is not null && proto.IsType(EItemType.WEAPON)
-            ? _comboSpeeds?.Fastest(Player.PlayerClass, (EWeaponType)proto.Subtype, MountVnum != 0) ?? ComboSpeeds.Unloaded
-            : 1000;
-        var interval = combo * 100 / (_speedHackBonus + AttackSpeed + (MountVnum != 0 ? RIDING_SPEED_BONUS : 0));
-        return proto?.Subtype == (byte)EWeaponType.DAGGER ? interval / 2 : interval;
-    }
-
-    /// <summary>
-    /// S2-04, the original's attack speed check: true (the hit is refused) if this player hits the same target again, or a
-    /// target it was the last to hit, sooner than <see cref="AttackInterval"/>. A refused hit counts on the movement's
-    /// abuse counter (<see cref="BattleOptions.FastAttacksToKick"/>). No allocation: this runs on every hit (rule 5).
+    /// The pace of the normal hits and shots: true (the hit is refused) when the swing it belongs to has no budget (<see cref="SwingAllows"/>). A refused hit counts on the
+    /// movement's abuse counter (<see cref="BattleOptions.FastAttacksToKick"/>). No allocation: this runs on every hit (rule 5).
     /// </summary>
     internal bool IsSpeedHack(IEntity victim)
     {
-        var target = (Entity)victim;
         var now = Connection.Server.Clock.Elapsed.TotalMilliseconds;
-        var limit = AttackInterval();
-        var fast = _attackLogVid == target.Vid && now - _attackLogMs < limit;
-        _attackLogVid = target.Vid;
-        _attackLogMs = now;
-        // the original's second check, skipped when the first refused: it also catches two targets in turns
-        fast = fast || target.AttackedByPid == Player.Id && now - target.AttackedAtMs < limit;
-        target.AttackedByPid = Player.Id;
-        target.AttackedAtMs = now;
-        if (!fast) return false;
+        return !SwingAllows(((Entity)victim).Vid, now) && CountFastAttack(now, ((Entity)victim).Vid);
+    }
 
+    /// <summary>A refused hit (no swing left): the log, and the abuse score that closes the connection; always true</summary>
+    private bool CountFastAttack(double now, uint vid)
+    {
         if (_logger.IsEnabled(LogLevel.Debug))
         {
-            _logger.LogDebug("Attack of {Name} on {Vid} refused: faster than {Limit} ms", Name, target.Vid, limit);
+            _logger.LogDebug("Attack of {Name} on {Vid} refused: no swing left", Name, vid);
         }
 
         if (_fastAttackScore == 0)
         {
-            // as the original's European locales: the speed hack log, no kick
+            // no kick: only the log
             if (++_fastAttacks % 50 == 0)
             {
-                _logger.LogWarning("{Name} sent {Count} attacks too fast", Name, _fastAttacks);
+                _logger.LogWarning("{Name} sent {Count} attacks with no swing left", Name, _fastAttacks);
             }
         }
         else if (_movement.AddAbuse(now, _fastAttackScore))
         {
-            _logger.LogWarning("Closing the connection of {Name}: attacks too fast too often", Name);
+            _logger.LogWarning("Closing the connection of {Name}: attacks with no swing left too often", Name);
             CloseConnection();
         }
 
@@ -2418,24 +2384,21 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         // todo add defence bonus from quests
     }
 
-    // the speeds as the original's points, the whole sum (GetPoint reads it, the character window shows it); the
-    // byte properties get them limited, as the original limits them for the packets and the movement
-    private int _movementSpeedPoint = PlayerConstants.DEFAULT_MOVEMENT_SPEED;
-    private int _attackSpeedPoint = PlayerConstants.DEFAULT_ATTACK_SPEED;
+    // the speeds are added up as points; the byte properties carry them limited, and those are what the points packet sends and the server counts
 
     private void CalculateMovement()
     {
         // as the original adds up the points: 100, and the bonuses (EApplyType.MOV_SPEED) added as points, not a percentage
         // in a form the speed is the monster's, not his gear's
-        _movementSpeedPoint = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
-        MovementSpeed = LimitPoint(_movementSpeedPoint, PLAYER_MOVEMENT_SPEED_LIMIT);
+        var point = Form is { MoveSpeed: > 0 } form ? form.MoveSpeed : PlayerConstants.DEFAULT_MOVEMENT_SPEED + GetBonus(EApplyType.MOV_SPEED);
+        MovementSpeed = LimitPoint(point, PLAYER_MOVEMENT_SPEED_LIMIT);
         _logger.LogDebug("Calculate Movement value for {Name}, result: {MovementSpeed}", Name, MovementSpeed);
     }
 
     private void CalculateAttackSpeed()
     {
-        _attackSpeedPoint = Form is { AttackSpeed: > 0 } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
-        AttackSpeed = LimitPoint(_attackSpeedPoint, PLAYER_ATTACK_SPEED_LIMIT);
+        var point = Form is { AttackSpeed: > 0 } form ? form.AttackSpeed : PlayerConstants.DEFAULT_ATTACK_SPEED + GetBonus(EApplyType.ATTACK_SPEED);
+        AttackSpeed = LimitPoint(point, PLAYER_ATTACK_SPEED_LIMIT);
     }
 
     /// <summary>What a player must not keep open when something moves or ends him: the dialog, the sash, the storage, the trade, the shops</summary>
@@ -3481,10 +3444,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
                 return BodyStat(Player.Dx, GetBonus(EApplyType.DEX), HorseRules.Stats(RidingLevel).Dex);
             case EPoint.IQ:
                 return RidingLevel == 0 ? Player.Iq : (uint)Math.Max(Player.Iq, HorseRules.Stats(RidingLevel).Int);
-            case EPoint.ATTACK_SPEED: // the whole sum, as the original reads it (a point is unsigned here)
-                return (uint)Math.Max(_attackSpeedPoint, 0);
-            case EPoint.MOVE_SPEED:
-                return (uint)Math.Max(_movementSpeedPoint, 0);
+            case EPoint.ATTACK_SPEED: // the speed the server counts (170 at most): the client paces its swings by this point
+                return AttackSpeed;
+            case EPoint.MOVE_SPEED: // the speed the server counts (200 at most): the client paces its steps by this point
+                return MovementSpeed;
             case EPoint.GOLD:
                 return Player.Gold;
             case EPoint.MIN_WEAPON_DAMAGE:
@@ -3860,7 +3823,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
     internal void SendQuestLetters(string? questId = null)
     {
-        if (questId is null) QuestStepsAnswered = false; // a login or a warp begins anew: the client may ask again
+        if (questId is null) { QuestStepsAnswered = false; ForgetSkillPathOffer(); } // a login or a warp begins anew: the client may ask again
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
             if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again

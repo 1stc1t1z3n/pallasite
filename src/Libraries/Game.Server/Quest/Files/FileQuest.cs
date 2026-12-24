@@ -208,6 +208,15 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         Done();
     }
 
+    /// <summary>The conditions of the offer, as the NPC asked them when he began to speak: for a daily quest that the day is still open, for the others the level and the quests before</summary>
+    private bool StillOffered()
+    {
+        var start = definition.Start;
+        if (Resting ? !OpenAgain("day") : !BeginsHere) return false;
+        var level = Player.Player.Level;
+        return (start.MinLevel == 0 || level >= start.MinLevel) && (start.MaxLevel == 0 || level <= start.MaxLevel);
+    }
+
     private async Task BeginAsync()
     {
         var start = definition.Start;
@@ -233,7 +242,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         await SayPagesAsync(start.Pages, QuestPageState.Offered, words);
         var answer = await ChoiceAsync(false, ask.Accept is null ? Say(Texts.Quests.Accept) : Say(ask.Accept), ask.NotNow is null ? Say(Texts.Quests.NotNow) : Say(ask.NotNow));
         if (answer != 0) Text(ask.Declined is null ? Say(Texts.Quests.Declined) : Say(ask.Declined));
-        else State.TryTransition(State.Name, first.Id, flags);
+        else if (StillOffered()) State.TryTransition(State.Name, first.Id, flags); // what the offer asked is asked again: the reading took time
     }
 
     /// <summary>A key ending in <c>.{map}</c> is the text of the map the player is on, or the key without it where the map has none</summary>

@@ -200,4 +200,52 @@ public sealed class NewcomerQuestTests
         running.Pages.Should().Be(2, "the Guard's two pages, with the next step on the panel");
         await bot.ReadQuestAsync(Timeout, ct);
     }
+
+    /// <summary>Every state the class saved (a name and the flag <c>dogs</c>) is read by the file and played on from</summary>
+    [Theory]
+    [InlineData("talk_guard", 0, "Procura-os")]
+    [InlineData("hunting", 0, "Ainda faltam 10")]
+    [InlineData("hunting", 5, "Ainda faltam 5")]
+    [InlineData("hunting", 10, "10 a menos")]
+    [InlineData("done", 10, null)]
+    public async Task ASavedRun_PlaysOnFromItsFlagsAsync(string name, int dogs, string? expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _, guard) = await EnterAsync(server, ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Recem");
+        await server.OnTheTickAsync(() => player.QuestOf(Newcomer.Id).State.TryTransition("", name, ("dogs", dogs)));
+
+        if (expected is null)
+        {
+            await bot.SendAsync(new ClickNpc { Vid = guard.Vid }, ct);
+            await Task.Delay(300, ct);
+            bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out var extra).Should().BeFalse("a quest that is done says nothing");
+            return;
+        }
+
+        var gold = player.Player.Gold;
+        (await TalkAsync(bot, guard, ct)).Text.Should().Contain(expected);
+        await bot.ContinueQuestAsync(ct);
+        var after = player.QuestOf(Newcomer.Id).State;
+        switch (name)
+        {
+            case "talk_guard":
+                await bot.ReadQuestAsync(Timeout, ct);
+                await bot.ContinueQuestAsync(ct);
+                await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "hunting"), "the potions are given and the hunt begins", ct);
+                player.Inventory.Items.Where(i => i.ItemId == TestServer.NewcomerPotion).Sum(i => i.Count).Should().Be(5);
+                break;
+            case "hunting" when dogs < Newcomer.Dogs:
+                after.Name.Should().Be("hunting");
+                after.GetFlag("dogs").Should().Be(dogs, "what he had stays");
+                break;
+            default:
+                await TestServer.WaitUntilAsync(() => Task.FromResult(after.Name == "done"), "the saved hunt is paid", ct);
+                player.Player.Gold.Should().Be(gold + 1_000);
+                break;
+        }
+    }
 }

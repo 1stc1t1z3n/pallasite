@@ -127,6 +127,7 @@ public sealed class DailyPatrolQuestTests
     [InlineData("run", 0, 0, "Faltam 30")]
     [InlineData("run", 29, 0, "Faltam 1")]
     [InlineData("rest", 0, 0, "30 Lobos")] // never done: open
+    [InlineData("rest", 0, -1, "Já fizeste a ronda de hoje")] // done today (-1: the day of the server's today)
     [InlineData("done", 0, 0, "Já fizeste a ronda de hoje")] // saved as done before it was daily: his day is today
     public async Task ASavedPatrol_PlaysOnFromItsStateAsync(string name, int kills, int day, string expected)
     {
@@ -135,7 +136,7 @@ public sealed class DailyPatrolQuestTests
         await using var _ = server;
         await using var __ = bot;
         var quest = player.QuestOf(DailyPatrol.Id);
-        await server.OnTheTickAsync(() => quest.State.TryTransition("", name, ("kills", kills), ("kind", 107), ("day", day)));
+        await server.OnTheTickAsync(() => quest.State.TryTransition("", name, ("kills", kills), ("kind", 107), ("day", day < 0 ? player.QuestDay : day)));
         await bot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         (await bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(expected);
         if (name == "done") quest.State.Name.Should().Be("rest");
@@ -155,5 +156,22 @@ public sealed class DailyPatrolQuestTests
             player.QuestOf(BellRings.Id).State.SetName("done");
         });
         return (server, bot, player, captain);
+    }
+
+    [Fact]
+    public async Task ARunSavedWithTheKindOfTheLevel_CountsAnotherMonsterOfThatEntryAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (server, bot, player, _) = await EnterAsync(new Clock(), 10, ct);
+        await using var _s = server;
+        await using var __ = bot;
+        var quest = player.QuestOf(DailyPatrol.Id);
+        await server.OnTheTickAsync(() => quest.State.TryTransition("", "run", ("kills", 0), ("kind", 105), ("day", 0)));
+        var wolf = server.SpawnMonster(109, player.PositionX, player.PositionY + 80);
+        await bot.WaitForAsync<SpawnCharacter>(c => c.Vid == wolf.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => wolf.Damage(player, EDamageType.NORMAL, int.MaxValue));
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(quest.State.GetFlag("kills") == 1), "a 109 counts for the kind 105", ct);
     }
 }

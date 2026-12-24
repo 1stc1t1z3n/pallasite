@@ -4,6 +4,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Skills;
+using Pallasite.Game;
 using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
@@ -153,6 +154,36 @@ public sealed class TwoPathsQuestTests
         page.Choices.Should().BeEmpty();
         s.Quest.State.Name.Should().Be("skill");
         s.Player.Player.SkillGroup.Should().Be(ESkillGroup.BRANCH_A, "the quest does not change a path that was chosen");
+    }
+
+    [Fact]
+    public async Task ANoticedClient_IsOfferedTheWindow_AndOnlyThenDoesTheCommandSetThePathAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        await s.Bot.SendAsync(new Pallasite.API.Packets.Quest.QuestStepsAsk(), ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.NoticesAsked), "the ask", Timeout, ct);
+
+        await s.Bot.ChatAsync("/skillgroup 1", ct);
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Commands.SkillGroupNotOffered.Format(Language.Pt), Timeout, ct);
+        s.Player.Player.SkillGroup.Should().Be(ESkillGroup.UNKNOWN, "nobody offered the choice");
+
+        var opened = s.Bot.WaitForAsync<Notice>(n => n.Kind == Notice.KindSkillPathOpen && n.Payload.Count == 0, Timeout, ct);
+        await TalkAsync(s, "Capitão", ct);
+        await s.Bot.ContinueQuestAsync(ct);
+        await opened;
+        s.Player.Player.SkillGroup.Should().Be(ESkillGroup.UNKNOWN, "the window asks: the dialog set nothing");
+
+        await s.Bot.ChatAsync("/skillgroup 2", ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Player.Player.SkillGroup == ESkillGroup.BRANCH_B), "the path", Timeout, ct);
+        await s.Bot.ChatAsync("/skillgroup 1", ct);
+        await s.Bot.WaitForAsync<ChatOutcoming>(c => c.Message == Texts.Commands.SkillGroupChosen.Format(Language.Pt), Timeout, ct);
+        s.Player.Player.SkillGroup.Should().Be(ESkillGroup.BRANCH_B, "once");
+        await TalkAsync(s, "janela das habilidades", ct);
+        s.Quest.State.Name.Should().Be("skill");
     }
 
     /// <summary>Talks to the Old Woman and answers the first choice with <paramref name="path"/>; returns the confirmation page</summary>

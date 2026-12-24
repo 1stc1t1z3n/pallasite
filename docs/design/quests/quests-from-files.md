@@ -246,3 +246,9 @@ one by one, with their E2E tests unchanged (that is the proof), after a saved st
 - `start.ask` (default true): the first pages end with "Accept" / "Not now" and the quest begins only on Accept. `"ask": false` begins it at once. `accept`, `notNow` and `declined` name the texts of the two answers and of the refusal; without them the server's own (`Texts.Quests`) are used.
 - A client that asked for the quest window gets a page before the lines of each page: Offered (with the prizes) for the start pages, Running for a step's pages, Ready (with what was paid) for the reward pages.
 - The arrow: over the giver while the quest is offered and the level allows; nothing while a step still counts; over the `turnIn` person when the step is done.
+
+## Review round on the start and the market
+
+- Accept asks again what the offer asked (the level, the quests before, and for a daily quest that the day is still open) before the quest begins.
+- The market's look at the bound pieces waits until the quests bound their items (`QuestBinding`), and is marked done only after it succeeded.
+- Two files that set the same `reward.serverFlag` (a name with `{empire}` counts for each kingdom) are a warning at the start and in `--check-quests`. No class quest uses a server flag today, so there is nothing to compare with.

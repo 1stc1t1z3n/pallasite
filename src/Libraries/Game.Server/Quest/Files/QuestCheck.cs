@@ -177,6 +177,7 @@ public static class QuestCheck
     /// <summary>What only the whole folder shows: an <c>after</c> that names a quest that is not there, a circle of <c>after</c>, two quests that begin on one person with the same levels</summary>
     private static void FolderFaults(List<QuestDefinition> definitions, ContentReport report)
     {
+        ServerFlagClashes(definitions, report);
         var byId = definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
         foreach (var d in definitions)
         {
@@ -197,6 +198,22 @@ public static class QuestCheck
                 if (!a.Start.Npcs.Any(n => b.Start.Npcs.Any(m => a.Npcs[n] == b.Npcs[m]))) continue;
                 if (Reaches(a, b, byId, []) || Reaches(b, a, byId, [])) continue; // one comes after the other: the person answers the earlier one only until it is done
                 if (Overlap(a.Start, b.Start)) report.Warn(a.Source, "/start", "same_npc_overlap", $"'{a.Id}' and '{b.Id}' begin on the same person with overlapping levels; the person will list both.");
+            }
+        }
+    }
+
+    /// <summary>Two quests that set the same server flag (a name with <c>{empire}</c> is each of the three kingdoms') are one flag to everything that reads it: a warning for each pair</summary>
+    internal static void ServerFlagClashes(IEnumerable<QuestDefinition> definitions, ContentReport report)
+    {
+        var owner = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var d in definitions)
+        {
+            if (d.Reward?.ServerFlag is not { } flag) continue;
+            for (var empire = 1; empire <= 3; empire++)
+            {
+                var name = flag.Replace("{empire}", empire.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                if (owner.TryGetValue(name, out var other) && other != d.Id) report.Warn(d.Source, "/reward/serverFlag", ContentCodes.BadValue, $"'{d.Id}' and '{other}' set the same server flag '{name}'.");
+                else owner[name] = d.Id;
             }
         }
     }

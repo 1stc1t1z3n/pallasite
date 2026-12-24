@@ -4,6 +4,7 @@ using Pallasite.API.Game;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Skills;
 using Pallasite.Game.Skills;
+using Pallasite.Game.World.Entities;
 
 namespace Pallasite.Game.Commands;
 
@@ -27,6 +28,12 @@ public class SkillGroupCommand : ICommandHandler<SkillGroupCommandOptions>
             return Task.CompletedTask;
         }
 
+        if (player is not PlayerEntity { } self || !self.MaySetSkillPath())
+        {
+            player.SendText(Texts.Commands.SkillGroupNotOffered);
+            return Task.CompletedTask;
+        }
+
         if (!Enums.TryToObject<ESkillGroup>(context.Arguments.Group, out var group, EnumValidation.IsDefined))
         {
             player.SendText(Texts.Commands.SkillGroupUsage);
@@ -34,6 +41,7 @@ public class SkillGroupCommand : ICommandHandler<SkillGroupCommandOptions>
         }
 
         player.Skills.SetSkillGroup(group);
+        self.ForgetSkillPathOffer();
         player.SendText(Texts.Commands.SkillGroupDone);
 
         return Task.CompletedTask;

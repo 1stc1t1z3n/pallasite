@@ -104,31 +104,6 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
     }
 
     /// <summary>
-    /// S2-04, part 2: a second hit on the same dog sent at once after the first (a speed hack) does nothing; at a
-    /// player's pace (the bot's AttackInterval, over the 294 ms of a bare-handed hit) the next one lands
-    /// </summary>
-    [Fact]
-    public async Task AttackTooFast_SecondHitDoesNothingAsync()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var (bot, _) = await server.EnterGameAsync("rapido", "Rapido", ct);
-        await using var _ = bot;
-        var player = server.Player("Rapido");
-        var dog = await SpawnDogNextToAsync(bot, player, ct);
-
-        var first = await bot.AttackAsync(dog.Vid, ct);
-        first.Damage.Should().BePositive();
-        var pace = bot.AttackInterval;
-        bot.AttackInterval = TimeSpan.Zero;
-        await bot.SendAsync(new Attack { Vid = dog.Vid }, ct);
-        await bot.SyncAsync(ct);
-        dog.Health.Should().Be((int)dog.Proto.Hp - first.Damage, "the second hit came too soon");
-
-        bot.AttackInterval = pace;
-        (await bot.AttackAsync(dog.Vid, ct)).Damage.Should().BePositive("at a player's pace");
-    }
-
-    /// <summary>
     /// The bot paces its hits from the server's reply, not from its own send: the server times a hit when the tick
     /// runs it, so a hit the tick ran late (here held 300 ms; in CI the first hit of a process, while the combat code
     /// compiles) made the next one, sent 400 ms after the first, look too fast (CI of #171 and #176)

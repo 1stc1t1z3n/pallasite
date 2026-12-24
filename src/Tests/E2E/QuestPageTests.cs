@@ -243,4 +243,53 @@ public sealed class QuestPageTests
 
         (await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(person.Vid);
     }
+
+    [Fact]
+    public async Task AfterAWarp_TheArrowIsSentAgainOnceThePlayerIsOnTheNewMapAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("seta4", "Seta4", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Seta4");
+        var guard = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, Newcomer.Guard);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == guard.Vid, Timeout, ct);
+        var quest = player.QuestOf(Newcomer.Id);
+        await server.OnTheTickAsync(() => quest.State.SetName("talk_guard"));
+        var first = await bot.WaitForAsync<TargetCreate>(t => t.Type == TargetCreate.Character, Timeout, ct);
+
+        // a warp or a login: the client forgot every target, the server forgets what it sent (the same call), and the tick sends the arrow again
+        await server.OnTheTickAsync(quest.ForgetArrows);
+        (await bot.WaitForAsync<TargetCreate>(t => t.Id == first.Id && t.Type == TargetCreate.Character, Timeout, ct)).Vid.Should().Be(guard.Vid);
+    }
+
+    [Fact]
+    public async Task TheHorseTest_HasALineInTheQuestPage_ThatNamesTheMonsterAndCountsTheKillsAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            QuestTexts = new Dictionary<string, string> { ["shipped/horse.json"] = TextsOf("horse") },
+            GameSettings = o => { o.Quests.RefuseBadTexts = true; o.Horse.FirstTestMonster = TestServer.WildDog; },
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("cavalo", "Cavalo", ct);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Cavalo");
+        var quest = player.QuestOf("horse");
+        await bot.SendAsync(new QuestStepsAsk(), ct);
+        await server.OnTheTickAsync(() =>
+        {
+            quest.State.SetName("testing");
+            quest.State.SetFlag("kills", 2);
+        });
+
+        var begin = await bot.WaitForAsync<QuestInfo>(q => q.Begin == true, Timeout, ct);
+        begin.Title.Should().Be("O Teste do Cavalo");
+        var steps = await bot.WaitForAsync<QuestSteps>(s => s.Steps.Length == 1, Timeout, ct);
+        steps.Steps[0].Kind.Should().Be(QuestSteps.Monster);
+        steps.Steps[0].Done.Should().Be(2);
+        steps.Steps[0].Text.Should().StartWith("Abater ").And.NotContain("{").And.NotContain("?");
+    }
 }

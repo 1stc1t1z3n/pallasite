@@ -49,6 +49,28 @@ public partial class PlayerEntity
     /// <inheritdoc />
     public bool NoticesAsked => QuestStepsAsked && Connection is GameConnection { KnowsNewerPackets: true };
 
+    /// <summary>The vid of the NPC whose talk opened the window of the skill path for this player (0: none). The choice is accepted only while it holds</summary>
+    internal uint SkillPathOfferedBy { get; private set; }
+
+    /// <summary>
+    /// Opens the window of the skill path at this player's client (notice kind 2) and remembers who asked for it. False when his client did not ask for
+    /// notices: the quest then asks in its dialog, as before.
+    /// </summary>
+    internal bool OfferSkillPath(uint npcVid)
+    {
+        if ((byte)Player.SkillGroup != 0 || !NoticesAsked) return false;
+        SkillPathOfferedBy = npcVid;
+        return this.SendNotice(Pallasite.API.Packets.Notice.SkillPathOpen());
+    }
+
+    /// <summary>The path may be chosen now: a window was opened by an NPC who is still near, and no path is chosen</summary>
+    internal bool MaySetSkillPath() =>
+        SkillPathOfferedBy != 0 && (byte)Player.SkillGroup == 0 && Map?.GetEntity(SkillPathOfferedBy) is { } npc && npc.Map == Map &&
+        DistanceTo(npc) <= PlayerUtils.SashWindow.MAX_DISTANCE;
+
+    internal void ForgetSkillPathOffer() => SkillPathOfferedBy = 0;
+
+
     private (bool In, string Id, int Floor) _dungeonTold;
 
     /// <summary>
