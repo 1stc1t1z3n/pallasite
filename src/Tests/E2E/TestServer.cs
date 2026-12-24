@@ -177,7 +177,10 @@ public sealed class TestServer : IAsyncLifetime
         // 4, 94 and 34 as the client's table words them: a buff of an old name (ATT_GRADE, RESIST_NORMAL) and a flag with no point
         "4\tAuraOfTheSword\t1\t1\t40\t0\tATT_GRADE\t30\t0\t60\t0\t0\t30\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
         "94\tBlessing\t4\t1\t40\t0\tRESIST_NORMAL\t12\t0\t60\t0\t0\t12\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
-        "34\tStealth\t2\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\t\tEUNHYUNG\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
+        "34\tStealth\t2\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\t\tEUNHYUNG\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        // 63 (enchanted blade) and 79 (dark protection) as the table words them: the steal of life, and the share the spirit takes
+        "63\tEnchantedBlade\t3\t1\t40\t0\tHIT_HP_RECOVER\t20\t0\t60\t0\t0\t20\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        "79\tDarkProtection\t3\t1\t40\t0\tMANASHIELD\t40\t0\t60\t0\t0\t40\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
 
     private const string MobDropItems = "Group\tDog\n{\n\tMob\t101\n\tType\tdrop\n\t1\t99999\t3\t0.0001\n}\n";
 
