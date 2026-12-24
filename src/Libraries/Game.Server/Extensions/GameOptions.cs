@@ -487,6 +487,18 @@ public class BattleOptions
     /// </summary>
     public int MinAttackIntervalMs { get; set; } = 2000;
 
+    /// <summary>
+    /// How much of an item's HP_REGEN and SP_REGEN bonus counts, in percent: at 100 an item of 30 % makes each natural regeneration step 30 % bigger. The public
+    /// sources give the bonus values, not the way it is counted: this is the server's own choice. Applies from a player's next login
+    /// </summary>
+    public int RegenBonusScalePercent { get; set; } = 100;
+
+    /// <summary>
+    /// How many times the experience of a kill a lucky one gives, for a player whose items give EXP_DOUBLE_BONUS (its value is the chance in percent). 2 is
+    /// "double", the name of the bonus; the public sources say it is a chance to double, and no more. The server's own reading. Applies from a player's next login
+    /// </summary>
+    public int ExpDoubleFactor { get; set; } = 2;
+
     /// <summary>The longest knockback of a player the server takes from a client's claim, in game units: the end is the server's own march along the free ground, never farther than this or than the claim; a longer claim is cut (debug log). Read at start</summary>
     public int MaxKnockbackUnits { get; set; } = 1000;
 
@@ -902,6 +914,12 @@ public class SkillsOptions
 
     /// <summary>How many seconds the stun of a skill that sends its target flying lasts, on the target it was used on</summary>
     public int CrushStunSeconds { get; set; } = 4;
+
+    /// <summary>
+    /// Milliseconds one pass of a looped motion takes (the double shot's arrows leave one pass apart, 175 ms in the client's motion): the window of such a skill
+    /// is its row's time plus this for each arrow after the first, so the last arrow of the level lands and a single hit's window stays as short as before
+    /// </summary>
+    public int ShotPassMs { get; set; } = 175;
 
     /// <summary>
     /// The chain lightning: how many victims one use may strike, by skill level (the lowest level of each step and its

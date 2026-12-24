@@ -120,6 +120,17 @@ internal static partial class QuestDefinitionReader
                 return null;
             }
 
+            /// <summary>A text key or a list of text keys (the lines are said one after the other)</summary>
+            public string[] Keys(string name)
+            {
+                _read.Add(name);
+                if (!element.TryGetProperty(name, out var v)) return [];
+                if (v.ValueKind == JsonValueKind.String) return [v.GetString() ?? ""];
+                if (v.ValueKind == JsonValueKind.Array && v.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String)) return [.. v.EnumerateArray().Select(x => x.GetString() ?? "")];
+                run.Error($"{pointer}/{name}", "bad_value", $"'{name}' is a text key or a list of text keys.");
+                return [];
+            }
+
             public bool Flag(string name, bool fallback)
             {
                 _read.Add(name);
@@ -201,6 +212,7 @@ internal static partial class QuestDefinitionReader
             o.End();
             if (steps.Count > 0 && steps[^1] is { } lastStep && (lastStep.Gives.Length > 0 || lastStep.Pages.Length > 0)) Error("/steps", "bad_value", "The last step has no 'gives' or 'pages': the reward of the quest says and gives those.");
             if (id is null || start is null || (steps.Count == 0)) return null;
+            if (steps[^1].Auto) Error($"/steps/{steps.Count - 1}/auto", "bad_value", "The last step is turned in to its NPC for the reward: it cannot be 'auto'.");
 
             var kill = new HashSet<uint>();
             foreach (var step in steps) foreach (var part in step.Parts) foreach (var m in part.Monsters) kill.Add(m);
@@ -355,7 +367,8 @@ internal static partial class QuestDefinitionReader
 
             if (top && turnIn is null) Error(pointer, "missing_field", "A top-level step needs 'turnIn'.");
             if (!top && turnIn is not null) Error($"{pointer}/turnIn", "unknown_field", "Only a top-level step has 'turnIn'.");
-            var where = TextKey(o.Str("where"), $"{pointer}/where");
+            var where = o.Keys("where").Select(k => TextKey(k, $"{pointer}/where")!).ToArray();
+            if (where.Length > 6) Error($"{pointer}/where", "over_limit", $"'where' has 1 to 6 lines; found {where.Length}.");
             var gives = top ? ItemDefs(o, "gives").ToArray() : [];
             var stepPages = top ? Pages(o, "pages") : [];
             var stepFull = top ? TextKey(o.Str("full"), $"{pointer}/full") : null;
@@ -363,6 +376,10 @@ internal static partial class QuestDefinitionReader
             if (gives.Length > 0 && (stepFull is null || stepBusy is null)) Error(pointer, "missing_field", "A step that gives items needs 'full' and 'busy'.");
             var left = TextKey(o.Str("left"), $"{pointer}/left");
             var missing = TextKey(o.Str("missing"), $"{pointer}/missing");
+            var auto = o.Flag("auto", false);
+            var tell = TextKey(o.Str("tell"), $"{pointer}/tell");
+            var lost = TextKey(o.Str("lost"), $"{pointer}/lost");
+            if (auto && !top) Error($"{pointer}/auto", "bad_value", "'auto' is for a top-level step.");
 
             StepDef? result = null;
             var drops = Drops(o);
@@ -376,7 +393,7 @@ internal static partial class QuestDefinitionReader
                     var called = o.Flag("called", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Kill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = monsters, Levels = levels, Count = count, Called = called, Shows = shows, Left = left, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -385,7 +402,7 @@ internal static partial class QuestDefinitionReader
                     var other = o.Flag("otherAccount", false);
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Duel, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, OpponentLevel = level, OtherAccount = other, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -395,7 +412,7 @@ internal static partial class QuestDefinitionReader
                     var wanted = o.Int("count", 1, 1000, true) ?? 1;
                     if (usable && receiver is not null)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Deliver, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Npc = receiver, Item = (uint)item, Count = wanted, Shows = shows, Left = left, Drops = drops };
                     }
 
                     break;
@@ -415,7 +432,50 @@ internal static partial class QuestDefinitionReader
 
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Steps = [.. inner], Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.All, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Steps = [.. inner], Drops = drops };
+                    }
+
+                    break;
+                case "buy":
+                    var bought = o.Int("item", 1, int.MaxValue, true) ?? 0;
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Buy, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Item = (uint)bought, Shows = shows, Drops = drops };
+                    }
+
+                    break;
+                case "equip":
+                    if (!top) Error(pointer, "bad_value", "'equip' is a top-level step: it is left by what the player wears, not counted inside 'all'.");
+                    if (gives.Length == 0) Error($"{pointer}/gives", "missing_field", "'equip' names the item worn in 'gives' (one for each class).");
+                    if (usable && gives.Length > 0)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Equip, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Missing = missing, Lost = lost, Drops = drops };
+                    }
+
+                    break;
+                case "skillUp":
+                    if (!top) Error(pointer, "bad_value", "'skillUp' is a top-level step: it is left by the player's own act, not counted inside 'all'.");
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.SkillUp, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                    }
+
+                    break;
+                case "choose":
+                    if (!top) Error(pointer, "bad_value", "'choose' is a top-level step: it is answered in a dialog, not counted inside 'all'.");
+                    var choose = Choose(o, pointer);
+                    if (usable && choose is not null)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Choose, Flag = flag!, TurnIn = npc, Back = back, Choose = choose, Pages = stepPages, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                    }
+
+                    break;
+                case "partyKill":
+                    var partyMonsters = Monsters(o, pointer);
+                    var members = o.Int("members", 2, Pallasite.API.Game.Party.PartyData.MaxMembers) ?? 2;
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
                     }
 
                     break;
@@ -423,19 +483,46 @@ internal static partial class QuestDefinitionReader
                     if (!top) Error(pointer, "bad_value", "'talk' is a top-level step.");
                     if (usable && top)
                     {
-                        result = new StepDef { Id = id!, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Talk, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
                     }
 
                     break;
                 case null:
                     break;
                 default:
-                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, duel, deliver, talk and all are).");
+                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, partyKill, duel, deliver, buy, equip, skillUp, choose, talk and all are).");
                     break;
             }
 
             o.End();
             return result;
+        }
+
+        private static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"];
+
+        /// <summary><c>choose</c>: the skill path. <c>options</c> has the two paths of each class, <c>unsure</c>, <c>sure</c> and <c>think</c> are the answers, and the rest what is said</summary>
+        private ChooseDef? Choose(Obj o, string pointer)
+        {
+            var confirm = TextKey(o.Str("confirm", true), $"{pointer}/confirm");
+            var sure = TextKey(o.Str("sure", true), $"{pointer}/sure");
+            var think = TextKey(o.Str("think", true), $"{pointer}/think");
+            var unsure = TextKey(o.Str("unsure", true), $"{pointer}/unsure");
+            var wait = TextKey(o.Str("wait", true), $"{pointer}/wait");
+            var options = new Dictionary<string, string[]>();
+            if (o.Object("options", true) is { } list)
+            {
+                foreach (var (name, value) in list.All())
+                {
+                    var keys = value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : null).ToArray() : [];
+                    if (Array.IndexOf(ClassNames, name) < 0) Error($"{list.Pointer}/{name}", "unknown_field", "A class is warrior, ninja, sura or shaman.");
+                    else if (keys.Length != 2 || keys.Any(k => k is null)) Error($"{list.Pointer}/{name}", "bad_value", "A class has 2 paths: a list of 2 text keys.");
+                    else options[name] = [TextKey(keys[0], $"{list.Pointer}/{name}")!, TextKey(keys[1], $"{list.Pointer}/{name}")!];
+                }
+
+                foreach (var name in ClassNames) if (!options.ContainsKey(name)) Error(list.Pointer, "missing_field", $"'{name}' needs its 2 paths.");
+            }
+
+            return confirm is null || sure is null || think is null || unsure is null || wait is null || options.Count != ClassNames.Length ? null : new ChooseDef(confirm, sure, think, unsure, wait, options);
         }
 
         private int _levelSteps;
@@ -626,10 +713,19 @@ internal static partial class QuestDefinitionReader
                 if (text is not null) notice = new NoticeDef(text, [.. with]);
             }
 
+            int lateBelow = 0;
+            string? late = null;
+            if (o.Object("late") is { } l)
+            {
+                lateBelow = l.Int("below", 2, 255, true) ?? 0;
+                late = TextKey(l.Str("text", true), $"{l.Pointer}/text");
+                l.End();
+            }
+
             var full = TextKey(o.Str("full", true), $"{o.Pointer}/full") ?? "";
             var busy = TextKey(o.Str("busy", true), $"{o.Pointer}/busy") ?? "";
             o.End();
-            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent, serverFlag, notice);
+            return new RewardDef(yang, xp, [.. items], pages, full, busy, percent, serverFlag, notice, lateBelow, late);
         }
     }
 }

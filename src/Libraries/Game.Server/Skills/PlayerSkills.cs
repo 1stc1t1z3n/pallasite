@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pallasite.API;
 using Pallasite.API.Core.Models;
+using Pallasite.API.Extensions;
 using Pallasite.API.Game.Skills;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
@@ -174,6 +175,7 @@ public partial class PlayerSkills : IPlayerSkills
         AssignDefaultActiveSkills();
 
         _player.Connection.Send(new ChangeSkillGroup { SkillGroup = skillGroup });
+        if ((byte)skillGroup != 0) _player.RaiseQuestEvent(new(QuestEventKind.SkillGroup, (uint)skillGroup, 0));
     }
 
     public void ClearSkills()
@@ -648,6 +650,16 @@ public partial class PlayerSkills : IPlayerSkills
         var put2 = proto.PointOnType2 != EApplyType.NONE &&
                    (recipient == _player || !recipient.HasAtLeast((uint)skillId, proto.PointOnType2, value2, duration2));
         var givesAffect = proto.PointOnType != EApplyType.NONE || proto.PointOnType2 != EApplyType.NONE;
+
+        // a buff with a flag and no point (the stealth): its affect only says it is on, for its time and at its cost per second
+        var flagOnly = !givesAffect && proto.AffectFlag != EAffectFlags.NONE && skillId != ESkill.FLAME_SPIRIT &&
+                       (proto.Flags & (DamageFlags | ESkillFlags.REMOVE_BAD_AFFECT)) == 0 && heal == 0 && !healsHp && !healsSp;
+        int flagTime = 0, flagDrain = 0;
+        if (flagOnly && (!TryEvaluate(proto.DurationPoly, vars, out flagTime) ||
+                         !TryEvaluate(proto.DurationSpCostPoly, vars, out flagDrain)))
+            return false;
+        // as for the point buffs: another player's stealth is not replaced by one that is shorter, and the cast is refused before it is paid
+        if (flagOnly && recipient != _player && recipient.HasAtLeast((uint)skillId, EApplyType.NONE, 0, flagTime)) return false;
         if (givesAffect && !put1 && !put2 && heal == 0) return false;
 
         var isBuff = (proto.Flags & ESkillFlags.ATTACK) == 0 &&
@@ -677,6 +689,7 @@ public partial class PlayerSkills : IPlayerSkills
         }
 
         _player.EndReviveProtection(); // a skill he used, paid for: the monsters may take him again
+        if ((proto.Flags & DamageFlags) != 0) _player.EndStealth(); // an offensive one shows him; a buff does not
 
         // S2-68: what helps a member of the party takes part in its fight: a heal that had life to give, a blessing for its time, a cleansing
         // that had something to take off. On oneself, or on somebody outside the party, it counts for nothing
@@ -691,6 +704,9 @@ public partial class PlayerSkills : IPlayerSkills
                 recipient == _player ? drain : 0);
         if (put2)
             recipient.AddAffect((uint)skillId, proto.PointOnType2, value2, (uint)proto.AffectFlag2, duration2, 0);
+        if (flagOnly)
+            recipient.AddAffect((uint)skillId, EApplyType.NONE, 0, (uint)proto.AffectFlag, flagTime,
+                recipient == _player ? flagDrain : 0, evenIfZero: true);
         if (skillId == ESkill.FLAME_SPIRIT)
         {
             _player.AddAffect((uint)skillId, EApplyType.NONE, 0, (uint)EAffectFlags.MUYEONG, muyeongTime, muyeongDrain,
@@ -777,6 +793,16 @@ public partial class PlayerSkills : IPlayerSkills
         return (int)((long)milliseconds * percent / 100);
     }
 
+    /// <summary>
+    /// The worn weapon's magic value for the formulas, as the damage of a skill works it out: a roll between its two magic values plus its
+    /// refine bonus, one roll for each set of variables (a use of a skill builds them once). 0 with no weapon: no roll is taken then.
+    /// Heals and buffs use it too (the cure's amount grows with the weapon)
+    /// </summary>
+    private double MagicWeaponValue() =>
+        _player.WornWeapon() is { } weapon && weapon.IsType(EItemType.WEAPON)
+            ? Between(_player.Random, weapon.Values[1], weapon.Values[2]) + weapon.Values[5]
+            : 0;
+
     private SkillFormulaVariables BuildVariables(double k) => new()
     {
         K = k,
@@ -788,8 +814,7 @@ public partial class PlayerSkills : IPlayerSkills
         // ponytail: the original uses the computed melee/magic damage against self here; attack grade is
         // close enough for buffs, switch to the real damage formula when skill damage lands on the server
         Atk = _player.GetPoint(EPoint.ATTACK_GRADE),
-        // ponytail: the original uses the weapon's magic value; only damage formulas use it
-        Mwep = _player.GetPoint(EPoint.MAGIC_ATTACK_GRADE),
+        Mwep = MagicWeaponValue(),
         // ponytail: the original computes the attack rating against self; only damage formulas use it
         Ar = 1,
         Def = _player.GetPoint(EPoint.DEFENCE_GRADE),

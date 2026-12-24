@@ -67,6 +67,7 @@ Section: `Game:Skills`
 |`PoisonLevelChance`|`int[]`|`[100,90,80,70,50,30,10,5,0]`|`false`||Percent chance a poison takes on a victim of a higher level, by levels of difference (the last entry for more). The same level or lower always takes|
 |`SlowPoints`|`int`|`30`|`false`|`30`|Movement speed points a slow takes away|
 |`CrushStunSeconds`|`int`|`4`|`false`|`4`|Seconds a skill that throws its victim stuns the one it was aimed at|
+|`ShotPassMs`|`int`|`175`|`false`|`200`|milliseconds between two arrows of a looped motion (the double shot): the window of the cast grows by this for each arrow after the first. 0 keeps the window at the row's time|
 |`ChainLightningSteps`|`map int to int`|`{1:2, 9:3, 19:4, 24:5}`|`false`|`{"1": 2}`|How many victims one use of the chain lightning strikes, by skill level: the lowest level of each step and its count. Below the first step: none|
 |`ChainLightningDelayMs`|`int`|`200`|`false`|`200`|Wait between one victim of the chain lightning and the next, in milliseconds|
 |`ChainLightningRange`|`int`|`1000`|`false`|`1000`|How far from the last victim the chain lightning looks for the next, in units|
@@ -146,6 +147,8 @@ Section: `Game:Battle`
 |`MaxKnockbackUnits`|`int`|`1000`|`false`|`1000`|The longest knockback of a player victim the server takes from the client's claim, in game units (100 to 2500). The end is always the server's: it marches the free ground from its own place of the victim along the line, and stops at the claim, at this length, at a wall, a safe zone or the entry of a copy. A longer claim is cut (debug log). Read at start|
 |`MaxKnockbackMonsterUnits`|`int`|`1300`|`false`|`1300`|The same for a monster victim (100 to 2500). Read at start|
 |`ElementApplyCap`|`int`|`20`|`false`|`15`|Highest element apply (attack bonus against an element, applies 94 to 99, or one of the six element resistances) an item proto should have. At startup, each proto above it logs one warning. The original's protos go up to 10. Cannot be negative|
+|`RegenBonusScalePercent`|`int`|`100`|`false`|`100`|How much of an item's `HP_REGEN` and `SP_REGEN` bonus counts, in percent: at 100 an item of 30 % makes each natural regeneration step 30 % bigger. The public sources give the bonus values and not the way it is counted: this is the server's own choice. Applies from a player's next login|
+|`ExpDoubleFactor`|`int`|`2`|`false`|`2`|How many times the experience of a kill a lucky one gives, for a player whose items give `EXP_DOUBLE_BONUS` (its value is the chance in percent). The server's own reading of a bonus the public sources only call a chance to double. Applies from a player's next login|
 |`MonsterRegen`|`bool`|`false`|`false`|`true`|Monsters recover life by their data (`RegenDelay` seconds, `RegenPercentage` of the life) after `MonsterRegenIdleSeconds` with no hit from either side. Off: nothing recovers. Read at start (`docs/design/monster-regeneration.md`)|
 |`MonsterRegenIdleSeconds`|`int`|`10`|`false`|`10`|Seconds without a hit taken or dealt after which a hurt monster is out of combat and starts to recover|
 |`MonsterRegenStones`|`bool`|`false`|`false`|`false`|Whether metin stones recover too. The data gives them 1 to 2 %, but the stones are broken in shifts by many groups, so by default the damage stays until they break|

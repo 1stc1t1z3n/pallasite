@@ -37,6 +37,9 @@ public enum QuestEventKind
 
     /// <summary>The player's validated movement came into a place a quest asked for (<see cref="Quest.RegisterArrival"/>). <see cref="QuestEventArgs.Id"/>: the place's number</summary>
     Arrive,
+
+    /// <summary>The player's skill path was set (the window, the dialog or a command). <see cref="QuestEventArgs.Id"/>: the group</summary>
+    SkillGroup,
 }
 
 /// <summary>What a quest event carries; a struct, so raising an event allocates nothing</summary>

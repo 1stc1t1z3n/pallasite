@@ -48,6 +48,8 @@ public class AttackHandler : IGamePacketHandler<Attack>
             return;
         }
 
+        (attacker as PlayerEntity)?.EndStealth(); // a swing at somebody shows him, whether it lands or not
+
         // S2-04, in the original's order (whether it can be attacked, then the distance): a dead target is not an abuse,
         // and both stay out of the attack broadcast. Only a normal hit: a skill's (SkillMotion != 0, one packet per
         // splash victim) goes through the original's skill range check, without the 300. Then the pace (the attack speed check),

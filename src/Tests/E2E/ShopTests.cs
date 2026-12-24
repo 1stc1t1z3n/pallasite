@@ -29,12 +29,12 @@ public sealed class ShopTests(TestServer server) : IClassFixture<TestServer>
         var player = server.Player("Comprador");
         await server.OnTheTickAsync(() => player.SetPoint(EPoint.GOLD, 0));
 
-        // The seed has no NPC: a dog keeps the shop. The click event is process-wide (GameEventManager) and the
-        // other test servers run in the same process, so it only answers this test's player.
+        // The seed has no NPC: a dog keeps the shop. The click event is this server's (its GameEventManager); the condition keeps it
+        // to this test's player.
         var shop = new Shop(server.Services.GetRequiredService<IItemManager>(),
             server.Services.GetRequiredService<ILogger<ShopTests>>());
         shop.AddItem(TestServer.Sword, 1, Price);
-        GameEventManager.RegisterNpcClickEvent("E2E shop", TestServer.WildDog, (p, vid) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E shop", TestServer.WildDog, (p, vid) =>
         {
             shop.Open(p, vid);
             return Task.CompletedTask;

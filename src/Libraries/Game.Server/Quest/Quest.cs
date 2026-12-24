@@ -409,7 +409,14 @@ public abstract class Quest : IQuest
     }
 
     /// <summary>Runs once a second from the player's tick: the arrow reaches a player who was not on a map when it was first asked for, and changes over with the view</summary>
-    internal void TickArrow() => SendArrow();
+    internal void TickArrow()
+    {
+        if (CountsWhatIsCarried) SendLetter(); // the counter follows the bag: nothing tells the quest that an item came or went
+        else SendArrow();
+    }
+
+    /// <summary>The step he is in counts what he carries (a hand-over), so its line is looked at again every second: a pickup changes it with no event of the quest</summary>
+    protected virtual bool CountsWhatIsCarried => false;
 
     private void SendLetterLine()
     {
@@ -489,11 +496,14 @@ public abstract class Quest : IQuest
     /// The player waits for one dialog at a time (GameEventManager ignores NPC clicks and gives meanwhile, like
     /// the original's quest IsRunning): set while a page waits for the answer, cleared when the wait ends.
     /// </summary>
-    private async Task<T> WaitAsync<T>(Task<T> answer)
+    private async Task<T> WaitAsync<T>(Task<T> answer, Action send)
     {
+        // the dialog is ready for its answer before the page leaves: an answer that comes back at once (inside the send, or on another thread before
+        // the line after it) finds the dialog waiting, and one that cannot be sent leaves nothing waiting
         Player.CurrentQuest = this;
         try
         {
+            send();
 #pragma warning disable VSTHRD003 // avoid awaiting foreign tasks - is ok here
             return await answer;
 #pragma warning restore VSTHRD003
@@ -549,10 +559,9 @@ public abstract class Quest : IQuest
         _currentNextTask = new TaskCompletionSource<bool>();
 
         _questScript += "[NEXT]";
-        SendScript();
 
 #pragma warning disable VSTHRD003 // avoid awaiting foreign tasks - is ok here
-        await WaitAsync(_currentNextTask.Task);
+        await WaitAsync(_currentNextTask.Task, SendScript);
 #pragma warning restore VSTHRD003
     }
 
@@ -566,10 +575,9 @@ public abstract class Quest : IQuest
         _currentInputTask = new TaskCompletionSource<string>();
 
         _questScript += "[INPUT]";
-        SendScript();
 
 #pragma warning disable VSTHRD003 // avoid awaiting foreign tasks - is ok here
-        return await WaitAsync(_currentInputTask.Task);
+        return await WaitAsync(_currentInputTask.Task, SendScript);
 #pragma warning restore VSTHRD003
     }
 
@@ -608,10 +616,9 @@ public abstract class Quest : IQuest
             _questScript += "[DONE]";
         }
 
-        SendScript();
 
 #pragma warning disable VSTHRD003 // avoid awaiting foreign tasks - is ok here
-        return await WaitAsync(_currentChoiceTask.Task);
+        return await WaitAsync(_currentChoiceTask.Task, SendScript);
 #pragma warning restore VSTHRD003
     }
 

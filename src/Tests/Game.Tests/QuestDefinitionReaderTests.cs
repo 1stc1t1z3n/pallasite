@@ -37,6 +37,147 @@ public class QuestDefinitionReaderTests
         d.Hash.Should().MatchRegex("^[0-9a-f]{12}$");
     }
 
+    private const string Stone = """
+        { "format": 1, "id": "q_stone", "npcs": { "boss": 20355 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "stone", "kind": "partyKill", "monsters": [8002], "members": 3, "auto": true, "shows": { "text": "s.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" }, "where": ["r1", "r2"] },
+            { "id": "fell", "kind": "talk", "shows": { "text": "f.step", "kind": "person" }, "turnIn": { "npc": "boss", "text": "back" } }],
+          "reward": { "xp": { "amount": 100 }, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void APartyKillThenATalk_AreReadWithTheirMembersAutoAndWhere()
+    {
+        var (d, faults) = Read(Stone, "q_stone.quest.json");
+
+        faults.Should().BeEmpty();
+        var stone = d!.Steps[0];
+        (stone.Kind, stone.Members, stone.Auto).Should().Be((StepKind.PartyKill, 3, true));
+        stone.Monsters.Should().Equal(8002u);
+        stone.Where.Should().Equal("r1", "r2");
+        d.Steps[1].Kind.Should().Be(StepKind.Talk);
+        d.KillIds.Should().BeEquivalentTo([8002u]);
+        d.TextKeys.Should().Contain(["r1", "r2"]);
+    }
+
+    [Fact]
+    public void TheLastStepCannotBeAuto_ItIsTurnedInForTheReward()
+    {
+        var (d, faults) = Read(Stone.Replace("\"kind\": \"talk\"", "\"kind\": \"talk\", \"auto\": true"), "q_stone.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/1/auto");
+    }
+
+    private const string Helmet = """
+        { "format": 1, "id": "q_helmet", "npcs": { "boss": 9002 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "buy", "kind": "buy", "item": 27001, "auto": true, "tell": "t", "shows": { "text": "b.step", "kind": "item" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "equip", "kind": "equip", "flag": "again", "gives": [{ "item": 12200, "classes": ["warrior"] }], "pages": [["p"]], "missing": "wear", "lost": "buy",
+              "full": "full", "busy": "busy", "shows": { "text": "e.step", "kind": "item" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "report", "kind": "talk", "shows": { "text": "r.step", "kind": "person" }, "turnIn": { "npc": "boss" } }],
+          "reward": { "xp": { "amount": 100 }, "late": { "below": 5, "text": "late" }, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void ABuyAndAnEquipStep_AreReadWithTheirItemTellAndLostLines()
+    {
+        var (d, faults) = Read(Helmet, "q_helmet.quest.json");
+
+        faults.Should().BeEmpty();
+        d!.Steps[0].Item.Should().Be(27001u);
+        d.Steps[0].Tell.Should().Be("t");
+        (d.Steps[1].Kind, d.Steps[1].Lost, d.Steps[1].Missing).Should().Be((StepKind.Equip, "buy", "wear"));
+        d.Steps[1].Gives.Single().Item.Should().Be(12200u);
+        d.Reward!.LateBelow.Should().Be(5);
+        d.TextKeys.Should().Contain(["t", "wear", "buy", "late"]);
+    }
+
+    [Fact]
+    public void AnEquipWithNoItem_IsRefused()
+    {
+        var (d, faults) = Read(Helmet.Replace("\"gives\": [{ \"item\": 12200, \"classes\": [\"warrior\"] }], ", ""), "q_helmet.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == "missing_field" && f.Pointer == "/steps/1/gives");
+    }
+
+    [Fact]
+    public void AnEquipInsideAll_IsRefused()
+    {
+        var inside = Good.Replace("""{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }""",
+            """{ "id": "helmet", "kind": "equip", "flag": "again", "gives": [{ "item": 12200, "classes": ["warrior"] }], "pages": [["p"]], "missing": "wear", "lost": "buy", "full": "full", "busy": "busy", "shows": { "text": "e.step", "kind": "item" } }""");
+
+        var (d, faults) = Read(inside);
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
+    }
+
+    private const string ChooseFile = """
+        { "format": 1, "id": "q_path", "npcs": { "boss": 9006 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "path", "kind": "choose", "pages": [["ask"]], "unsure": "u", "confirm": "c", "sure": "s", "think": "t", "wait": "w", "busy": "b",
+              "options": { "warrior": ["w1", "w2"], "ninja": ["n1", "n2"], "sura": ["s1", "s2"], "shaman": ["m1", "m2"] },
+              "shows": { "text": "p.step", "kind": "person" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "skill", "kind": "skillUp", "auto": true, "where": ["k1"], "shows": { "text": "k.step", "kind": "item" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "hunt", "kind": "kill", "monsters": [102], "count": 15, "shows": { "text": "h.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" } }],
+          "reward": { "xp": { "amount": 100 }, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void AChooseAndASkillUp_AreReadWithTheOptionsOfEachClass()
+    {
+        var (d, faults) = Read(ChooseFile, "q_path.quest.json");
+
+        faults.Should().BeEmpty();
+        d!.Steps.Select(s => s.Kind).Should().Equal(StepKind.Choose, StepKind.SkillUp, StepKind.Kill);
+        d.Steps[0].Choose!.Options["sura"].Should().Equal("s1", "s2");
+        d.Steps[1].Auto.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("\"warrior\": [\"w1\", \"w2\"]", "\"monk\": [\"w1\", \"w2\"]", "unknown_field")] // a class that does not exist (and the warrior is then missing)
+    [InlineData("\"ninja\": [\"n1\", \"n2\"]", "\"ninja\": [\"n1\"]", "bad_value")] // 2 paths for each class
+    [InlineData("\"ninja\": [\"n1\", \"n2\"]", "\"ninja\": [\"n1\", 2]", "bad_value")] // a key is text
+    [InlineData("\"shaman\": [\"m1\", \"m2\"]", "\"x\": 1", "missing_field")] // a class with no paths
+    [InlineData("\"confirm\": \"c\", ", "", "missing_field")] // a line missing
+    [InlineData("\"wait\": \"w\", ", "", "missing_field")]
+    public void AChooseThatIsWrong_IsRefusedWithItsPointer(string from, string to, string code)
+    {
+        var (d, faults) = Read(ChooseFile.Replace(from, to), "q_path.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == code && f.Pointer.StartsWith("/steps/0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AChooseAndASkillUpInsideAll_AreRefused()
+    {
+        var choose = Good.Replace("""{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }""",
+            """{ "id": "path", "kind": "choose", "unsure": "u", "confirm": "c", "sure": "s", "think": "t", "wait": "w", "options": { "warrior": ["a", "b"], "ninja": ["a", "b"], "sura": ["a", "b"], "shaman": ["a", "b"] }, "shows": { "text": "p.step", "kind": "person" } }""");
+        var skill = Good.Replace("""{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }""",
+            """{ "id": "skill", "kind": "skillUp", "shows": { "text": "k.step", "kind": "item" } }""");
+
+        Read(choose).Faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
+        Read(skill).Faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
+    }
+
+    [Fact]
+    public void AGroupLargerThanAParty_IsNotAGroup()
+    {
+        Read(Stone.Replace("\"members\": 3", "\"members\": 9"), "q_stone.quest.json").Faults.Should().Contain(f => f.Pointer == "/steps/0/members");
+    }
+
+    [Fact]
+    public void AGroupOfOne_IsNotAGroup()
+    {
+        Read(Stone.Replace("\"members\": 3", "\"members\": 1"), "q_stone.quest.json").Faults.Should().Contain(f => f.Pointer == "/steps/0/members");
+    }
+
     [Fact]
     public void EveryFaultComesAtOnce_EachWithItsPointerAndCode()
     {
@@ -197,7 +338,7 @@ public class QuestDefinitionReaderTests
         faults.Should().BeEmpty();
         var meet = d!.Steps[0];
         (meet.Kind, meet.Gives.Single().Item, meet.Gives.Single().Count, meet.Pages.Single().Length).Should().Be((StepKind.Talk, 27001u, (byte)5, 2));
-        d.Steps[1].Where.Should().Be("where.{map}");
+        d.Steps[1].Where.Should().Equal("where.{map}");
         d.TextKeys.Should().Contain(["where", "g.1"]).And.NotContain("where.{map}");
     }
 

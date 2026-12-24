@@ -458,10 +458,13 @@ public class MigrateTests(TestDatabases databases)
         await db.SaveChangesAsync(ct);
 
         var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
-        Assert.NotNull(await repo.TryHoldAsync(listing.Number, a, MarketHoldKind.Withdraw, seller, 1));
-        Assert.Null(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 1));
+        // a long hold: a slow machine cannot let it end between the two refusals
+        Assert.NotNull(await repo.TryHoldAsync(listing.Number, a, MarketHoldKind.Withdraw, seller, 60));
+        Assert.Null(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 60));
         Assert.Null(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, Guid.NewGuid(), 60)); // not the seller
-        await Task.Delay(TimeSpan.FromSeconds(2), ct); // the hold of one second is over, by the clock of the database
+        // the hold ends: its end is put in the past by the clock of the database, instead of waiting for it
+        var past = (await repo.NowAsync()).AddSeconds(-1);
+        await db.MarketListings.Where(x => x.Number == listing.Number).ExecuteUpdateAsync(x => x.SetProperty(l => l.HeldUntil, (DateTime?)past), ct);
         Assert.NotNull(await repo.TryHoldAsync(listing.Number, b, MarketHoldKind.Withdraw, seller, 60));
     }
 

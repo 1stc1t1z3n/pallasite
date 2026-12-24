@@ -67,6 +67,39 @@ public sealed class SafeZoneTests
         });
 
     [Fact]
+    public async Task Duel_CannotBeAsked_NorAccepted_WhileEitherStandsInTheZoneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var server = new TestServer
+        {
+            ReplaceServices = services =>
+            {
+                services.RemoveAll<IMapAttributeProvider>();
+                services.AddSingleton<IMapAttributeProvider, Zone>();
+            }
+        };
+        await server.InitializeAsync();
+        await using var _ = server;
+        var (red, _) = await server.EnterGameAsync("zr9", "Zr9", ct);
+        var (blue, _) = await server.EnterGameAsync("zb9", "Zb9", ct);
+        await using var __ = red;
+        await using var ___ = blue;
+        var refusal = Texts.Duels.SafeZone.Format(Language.Pt);
+
+        await PlaceAsync(server, (PlayerEntity)server.Player("Zb9"), ZoneStartX + 50);
+        await red.ChatAsync("/pvp Zb9", ct);
+        await red.WaitForAsync<ChatOutcoming>(m => m.Message == refusal, HeadlessClient.DefaultTimeout, ct);
+
+        await PlaceAsync(server, (PlayerEntity)server.Player("Zb9"), TestServer.StartX + 50);
+        await red.ChatAsync("/pvp Zb9", ct);
+        await blue.WaitForAsync<Pvp>(p => p.Mode == 1, HeadlessClient.DefaultTimeout, ct);
+        await PlaceAsync(server, (PlayerEntity)server.Player("Zb9"), ZoneStartX + 50); // he walks in before answering
+        await blue.ChatAsync("/pvp Zr9", ct);
+        await blue.WaitForAsync<ChatOutcoming>(m => m.Message == refusal, HeadlessClient.DefaultTimeout, ct);
+        red.PacketLog.Select(p => p.Packet).OfType<Pvp>().Should().NotContain(p => p.Mode == 2, "the duel never started");
+    }
+
+    [Fact]
     public async Task Duel_OutsideTheZone_Hits_ButNotWhenTheVictimIsInsideAsync()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -9,6 +9,7 @@ using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
+using QuestPage = Pallasite.HeadlessClient.QuestPage;
 
 namespace E2E;
 

@@ -32,15 +32,17 @@ public sealed class CrackedClapperQuestTests
             {
                 ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
                 ["shipped/sino_04.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_04.quest.json")),
-                ["shipped/sino_03.json"] = "{}", // M3 must be on to be done
-                ["shipped/sino_02.json"] = "{}",
+                ["shipped/sino_03.json"] = TwoPaths.StubTexts, // M3 must be on to be done
+                ["shipped/sino_03.quest.json"] = TwoPaths.StubFile,
+                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
+                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             ReplaceServices = services =>
             {
                 if (beforeItemRepository is not null) CloseSaveTests.Decorate<Pallasite.API.IItemRepository>(services, beforeItemRepository);
             },
-            Npcs = [CrackedClapper.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
+            Npcs = [CrackedClapper.Smith, TwoPaths.OldWoman, WellEquipped.Store, WellEquipped.ArmorSeller],
             Copies = [CrackedClapper.AlphaWolf, CrackedClapper.BlueWolf, 173, 174],
         };
     }
@@ -58,13 +60,13 @@ public sealed class CrackedClapperQuestTests
         {
             player.SetPoint(EPoint.LEVEL, CrackedClapper.MinimumLevel);
             player.Player.SkillGroup = path;
-            player.Quests.Values.OfType<TwoPathsQuest>().Single().State.SetName("done");
+            player.QuestOf(TwoPaths.Id).State.SetName("done");
         });
         player.Player.Level.Should().Be(CrackedClapper.MinimumLevel);
         return new Scene(bot, player, smith, player.QuestOf(CrackedClapper.Id));
     }
 
-    private static async Task<QuestPage> TalkAsync(Scene s, string expected, CancellationToken ct)
+    private static async Task<Pallasite.HeadlessClient.QuestPage> TalkAsync(Scene s, string expected, CancellationToken ct)
     {
         await s.Bot.SendAsync(new ClickNpc { Vid = s.Smith.Vid }, ct);
         var seen = new List<string>();
@@ -118,7 +120,7 @@ public sealed class CrackedClapperQuestTests
 
         // three, then a stack of four of which one is left over
         await HandOverAsync(server, s, 3, 3, ct);
-        QuestPage left;
+        Pallasite.HeadlessClient.QuestPage left;
         do left = await s.Bot.ReadQuestAsync(Timeout, ct); // the empty page of the accepted offer may come first
         while (left.Text.Length == 0);
         left.Text.Should().Contain("Faltam 2");
@@ -131,6 +133,36 @@ public sealed class CrackedClapperQuestTests
         s.Quest.State.Name.Should().Be("done");
         Claws(s.Player).Should().Be(2, "of the four given, two were needed and the stack keeps what was not");
         s.Player.Inventory.Items.Should().Contain(i => i.ItemId == CrackedClapper.LongSword);
+    }
+
+    [Fact]
+    public async Task TheCounterOfTheLetter_FollowsTheBag_AndIsRightAfterAPartialHandOverAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var bot = s.Bot;
+
+        (await TalkAsync(s, "badalo", ct)).HasNext.Should().BeTrue();
+        await s.Bot.ContinueQuestAsync(ct);
+        await s.Bot.ReadQuestAsync(Timeout, ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await s.Bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestInfo>(q => q.CounterValue == 5, Timeout, ct);
+
+        // two claws are picked up and not handed over: nothing tells the quest, the once-a-second look does
+        await server.GiveItemAsync(s.Player, TestServer.QuestClaw, i => i.Count = 2);
+        await s.Bot.WaitForAsync<Pallasite.API.Packets.Quest.QuestInfo>(q => q.CounterValue == 3, Timeout, ct);
+
+        // handed over: the claws leave the bag and are counted by the quest instead, so the line says 3 and never 1 (counted twice) or 5
+        var set = await s.Bot.WaitForAsync<SetItem>(i => i.ItemId == TestServer.QuestClaw && i.Count == 2, Timeout, ct);
+        await s.Bot.SendAsync(new ItemGive { TargetVid = s.Smith.Vid, Window = set.Window, Position = (ushort)set.Position, Count = 2 }, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.GetFlag("claws") == 2 && Claws(s.Player) == 0), "the claws are handed over", ct);
+        await Task.Delay(1500, ct); // the look of a second runs on top
+        await s.Bot.SyncAsync(ct);
+        var counters = new List<int?>();
+        while (s.Bot.TryTake<Pallasite.API.Packets.Quest.QuestInfo>(null, out var info)) counters.Add(info.CounterValue);
+        counters.Should().NotContain(c => c != null && c != 3, "the counter of the letter is 3 after 2 of 5 were handed over, and no other value was shown on the way");
     }
 
     [Fact]

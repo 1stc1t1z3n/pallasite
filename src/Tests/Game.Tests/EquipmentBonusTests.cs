@@ -203,11 +203,129 @@ public sealed class EquipmentBonusTests : IAsyncDisposable
     }
 
     /// <summary>The percentage of max HP/SP adds at most 3500 HP and 800 SP (as the original)</summary>
+    /// <summary>
+    /// A bonus point counts as a point of the stat, where the server uses the stat: CON feeds the defence (level + 0.8 HT) and the life per HT of the job
+    /// (40 here), INT the spirit per IQ (20) and the IQ point. HT 10 and IQ 5 with +10 each: defence 18 + 8, life 1000 + 400, spirit 200 + 200
+    /// </summary>
+    [Fact]
+    public void ConAndInt_CountAsPointsOfTheStat_InTheDefenceTheLifeAndTheSpirit()
+    {
+        Wear(Piece(ARMOR, (EApplyType.CON, 10), (EApplyType.INT, 10)));
+
+        (this[EPoint.HT], this[EPoint.IQ]).Should().Be((20u, 15u));
+        this[EPoint.DEFENCE_GRADE].Should().Be(18 + 8 + 40 + 4, "the armour's own 44 as well");
+        (this[EPoint.MAX_HP], this[EPoint.MAX_SP]).Should().Be((1400u, 400u));
+
+        TakeOffAll();
+        (this[EPoint.HT], this[EPoint.IQ], this[EPoint.MAX_HP], this[EPoint.MAX_SP]).Should().Be((10u, 5u, 1000u, 200u));
+    }
+
+    /// <summary>A bonus takes the stat up to 255 only (as the other stats), and a negative one takes it down to 0</summary>
+    [Theory]
+    [InlineData(250, 20, 255u, 5)]
+    [InlineData(10, -30, 0u, -10)]
+    public void ConBonus_StopsAt255AndAt0(byte own, short bonus, uint point, int lifePoints)
+    {
+        _player.Player.Ht = own;
+        _player.MaxChanged();
+        Wear(Piece(ARMOR, (EApplyType.CON, bonus)));
+
+        this[EPoint.HT].Should().Be(point);
+        this[EPoint.MAX_HP].Should().Be((uint)(1000 + lifePoints * 40));
+    }
+
+    /// <summary>Taking off what gave the maximum cuts the life and the spirit to the lower one, and what is below stays</summary>
+    [Fact]
+    public void TakingOffConAndInt_CutsTheLifeAndSpiritAboveTheNewMaximum()
+    {
+        var armour = Piece(ARMOR, (EApplyType.CON, 10), (EApplyType.INT, 10));
+        Wear(armour);
+        (_player.Health, _player.Mana) = (1400, 400);
+
+        TakeOff(armour);
+
+        (_player.Health, _player.Mana).Should().Be((1000, 200));
+    }
+
+    /// <summary>A potion or a skill gives the same bonus as an item, as an affect: the points follow when it comes and when it ends</summary>
+    [Fact]
+    public void ConAndInt_FromAnAffect_MoveTheMaximumToo()
+    {
+        _player.AddAffect(9001, EApplyType.CON, 10, 0, 600, 0);
+        _player.AddAffect(9002, EApplyType.INT, 10, 0, 600, 0);
+        (this[EPoint.MAX_HP], this[EPoint.MAX_SP]).Should().Be((1400u, 400u));
+        _player.Connection.Received().Send(Arg.Any<CharacterPoints>());
+
+        _player.RemoveAffects(9001);
+        _player.RemoveAffects(9002);
+        (this[EPoint.MAX_HP], this[EPoint.MAX_SP]).Should().Be((1000u, 200u));
+    }
+
+    /// <summary>The maximum worked out anew from what is worn and affecting now: the stored value, plus the points the CON and INT bonuses move, times the job's life and spirit per point</summary>
+    private (uint Hp, uint Sp) Fresh()
+    {
+        var job = _services.GetRequiredService<IJobManager>().Get(_player.Player.PlayerClass)!;
+        var (ht, iq) = (_player.Player.Ht, _player.Player.Iq);
+        var con = Math.Clamp(ht + _player.GetBonus(EApplyType.CON), 0, 255) - ht;
+        var spirit = Math.Clamp(iq + _player.GetBonus(EApplyType.INT), 0, 255) - iq;
+        var hp = _player.Player.MaxHp + _player.GetBonus(EApplyType.MAX_HP) + con * (long)job.HpPerHt;
+        var sp = _player.Player.MaxSp + _player.GetBonus(EApplyType.MAX_SP) + spirit * (long)job.SpPerIq;
+        return ((uint)hp, (uint)sp);
+    }
+
+    private void Same() => ((this[EPoint.MAX_HP], this[EPoint.MAX_SP])).Should().Be(Fresh());
+
+    /// <summary>
+    /// The life and spirit the CON and INT bonuses add are kept, not worked out on each read: after every writer (wearing, taking off, an affect added, replaced and
+    /// removed, the passives cleared, the own HT and IQ, the class) the kept value is the one worked out anew
+    /// </summary>
+    [Fact]
+    public void TheKeptLifeAndSpiritOfConAndInt_FollowEveryWriter()
+    {
+        Same();
+        var armour = Piece(ARMOR, (EApplyType.CON, 10), (EApplyType.INT, 7));
+        Wear(armour);
+        Same();
+        _player.AddAffect(9001, EApplyType.CON, 5, 0, 600, 0);
+        Same();
+        _player.AddAffect(9001, EApplyType.CON, 12, 0, 600, 0); // replaces the one of the same kind
+        Same();
+        _player.AddAffect(9002, EApplyType.INT, -30, 0, 600, 0); // below 0: the stat stops there
+        Same();
+        _player.Player.Ht = 250; // the points of the level
+        _player.MaxChanged();
+        Same();
+        _player.Player.Iq = 3;
+        _player.MaxChanged();
+        Same();
+        _player.Player.PlayerClass = EPlayerClassGendered.SHAMAN_FEMALE;
+        _player.MaxChanged();
+        Same();
+        _player.ClearPassiveAffects();
+        Same();
+        _player.RemoveAffects(9001);
+        Same();
+        TakeOff(armour);
+        Same();
+        _player.RemoveAffects(9002);
+        Same();
+    }
+
+    private void TakeOffAll()
+    {
+        foreach (var slot in Enum.GetValues<EquipmentSlot>())
+        {
+            if (_player.Inventory.EquipmentWindow.GetItem(slot) is { } item) TakeOff(item);
+        }
+    }
+
     [Fact]
     public void MaxHpAndSpPercentage_Capped()
     {
         _player.Player.MaxHp = 40_000;
+        _player.MaxChanged();
         _player.Player.MaxSp = 10_000;
+        _player.MaxChanged();
 
         Wear(Piece(ARMOR, (EApplyType.MAX_HP_PCT, 10), (EApplyType.MAX_SP_PCT, 10)));
 

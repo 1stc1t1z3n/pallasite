@@ -1,4 +1,5 @@
 using Pallasite.API;
+using Pallasite.API.Game.Types;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
@@ -147,6 +148,13 @@ public sealed class PvpManager
         if (!InReach(from, to))
         {
             Deny(from, typed, DuelReason.TooFar, Texts.Duels.TooFar, typed);
+            return;
+        }
+
+        // Asking and answering are the same call: a duel that nobody can strike in is refused on either side, not left to start
+        if (from.PositionIsAttr(EMapAttributes.NON_PVP) || to.PositionIsAttr(EMapAttributes.NON_PVP))
+        {
+            Deny(from, typed, DuelReason.SafeZone, Texts.Duels.SafeZone);
             return;
         }
 
