@@ -1,4 +1,5 @@
 ﻿using AwesomeAssertions;
+using Game.Tests;
 using Pallasite.API.Game.Types;
 using Pallasite.API.Packets;
 using Pallasite.Networking;
@@ -83,13 +84,13 @@ public class Cp1252StringTests
         bytes.WriteString(text, 0, 32);
         bytes.WriteString(unknown, 32, 32);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
+        AllocationProbe.Bytes(() =>
         {
-            bytes.WriteString(text, 0, 32);
-            bytes.WriteString(unknown, 32, 32);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            for (var i = 0; i < 100; i++)
+            {
+                bytes.WriteString(text, 0, 32);
+                bytes.WriteString(unknown, 32, 32);
+            }
+        }).Should().Be(0);
     }
 }

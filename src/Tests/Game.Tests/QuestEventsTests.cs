@@ -222,13 +222,13 @@ public class QuestEventsTests
             party.Players[0].RaiseKillToQuests(Mob(party));
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1_000; i++)
+        AllocationProbe.Bytes(() =>
         {
-            alone.Players[0].RaiseKillToQuests(Mob(alone));
-            party.Players[0].RaiseKillToQuests(Mob(party));
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+            for (var i = 0; i < 1_000; i++)
+            {
+                alone.Players[0].RaiseKillToQuests(Mob(alone));
+                party.Players[0].RaiseKillToQuests(Mob(party));
+            }
+        }).Should().Be(0);
     }
 }

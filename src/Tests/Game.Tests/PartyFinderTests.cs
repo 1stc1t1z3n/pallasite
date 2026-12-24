@@ -901,9 +901,8 @@ public sealed class PartyFinderTests
 
         // the first round makes the buffers; the second is the one that counts
         Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var ticks = Round();
-        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        var ticks = 0;
+        var bytes = AllocationProbe.Bytes(() => ticks = Round());
 
         ticks.Should().Be(200 / PartyFinder.PerTick, "a slice of each tick looks at PerTick listings, so none of them takes the whole second");
         _finder.Listings.Should().Be(200);
@@ -1037,11 +1036,13 @@ public sealed class PartyFinderTests
         List(1);
         for (uint v = 100; v < 300; v++) Add(v);
         var page = _finder.Parties(Me(100), 0);
-        var before = GC.GetAllocatedBytesForCurrentThread();
         var same = 0;
-        for (uint v = 101; v < 300; v++)
-            if (ReferenceEquals(_finder.Parties(Me(v), 0), page)) same++;
-        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        var bytes = AllocationProbe.Bytes(() =>
+        {
+            same = 0;
+            for (uint v = 101; v < 300; v++)
+                if (ReferenceEquals(_finder.Parties(Me(v), 0), page)) same++;
+        });
         same.Should().Be(199);
         bytes.Should().BeLessThan(1_000);
     }
