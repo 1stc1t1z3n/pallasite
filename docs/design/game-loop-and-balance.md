@@ -888,3 +888,10 @@ BAL-12 (map or dungeon of ~75, before the open beta)
 - The skill formulas come from the client's skill table (read-only, evaluated by an evaluator
   with an allow list in the script). The server's `skill_proto` may have different cooldowns (see the note
   on Berserk in `docs/qa/reference-client-validation.md`).
+
+## Double shot (skill 46)
+
+The table's one hit is the damage of the whole volley. Every arrow of the level lands (2 + floor(6 * k) of them, 2 to 8 at the highest level)
+and each carries its share of that hit: the damage of the one hit, with the resistance and the scratch rule asked once, over the arrows, rounded,
+one at least. A cast on one target adds up to the table's one hit to within the rounding of each arrow; an arrow that does not land (the target is dead or
+out of reach) does not take the share of another. Arrows still come from the quiver one by one.

@@ -184,9 +184,26 @@ public partial class PlayerSkills
         // a new use starts with no target: the target named by the last cast does not carry over
         if (IsShotSkill(skillId)) _player.ForgetFlyTarget();
         cast.MaxShots = ProjectilesAt(skillId, cast.K);
+        // the arrows of the double shot are its own count, whatever the table's hits say (a 1 there is the whole volley's one hit)
+        if (SharesDamage(skillId)) cast.HitsLeft = Math.Max(cast.HitsLeft, cast.MaxShots);
 
         if (HitsAtOnce(proto)) HitAround(cast, _player, _player);
     }
+
+    /// <summary>
+    /// The double shot: the table's one hit is the whole volley, so every arrow of the cast lands and takes its share of it
+    /// (<see cref="SharedShare"/>)
+    /// </summary>
+    private static bool SharesDamage(ESkill skill) => skill == ESkill.REPETITIVE_SHOT;
+
+    /// <summary>The arrows of the double shot when the settings do not say</summary>
+    private const string DoubleShotArrows = "2 + floor(6 * k)";
+
+    /// <summary>
+    /// An arrow's share of the volley's damage: the damage of the one hit (after the table's formula, the resistance and the scratch rule, which
+    /// are asked once for it) over the arrows the level gives, rounded, one at least. The arrows that land do their share only
+    /// </summary>
+    internal static int SharedShare(int damage, int arrows) => arrows <= 1 ? damage : Math.Max(1, (int)Math.Round(damage / (double)arrows));
 
     /// <summary>How many victims the chain lightning of this skill level strikes: the count of the highest step reached</summary>
     private int ChainCount(int level)
@@ -384,7 +401,8 @@ public partial class PlayerSkills
         // the budget over all, and the packets on this victim and the victims of the cast: also the ones around the
         // victim of a packet (the cast's count, not the packet's)
         if (cast.HitsLeft <= 0 ||
-            !cast.CountTarget(victim.Vid, _skillsOptions.HitsPerTarget.GetValueOrDefault((byte)proto.Id, 1)))
+            !cast.CountTarget(victim.Vid, Math.Max(_skillsOptions.HitsPerTarget.GetValueOrDefault((byte)proto.Id, 1),
+                SharesDamage(proto.Id) ? cast.MaxShots : 1)))
         {
             return false;
         }
@@ -436,6 +454,7 @@ public partial class PlayerSkills
 
         damage = Mitigate(proto, damage, victim, weapon, ignoreDefence);
         damage = Entity.SkillElementResist(damage, flags, victim);
+        if (SharesDamage(proto.Id)) damage = SharedShare(damage, cast.MaxShots);
 
         var type = proto.SkillType switch
         {
