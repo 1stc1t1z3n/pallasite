@@ -117,19 +117,27 @@ public class QuestEventTests
     }
 
     [Fact]
-    public void Answer_OptionNotOffered_IsIgnored()
+    public void Answer_OptionNotOffered_IsIgnoredOnAChoice_AndEndsTheTalkWhereANextWaits()
     {
         var quests = Quests();
         var player = Player(1);
         quests.InitializePlayer(player);
-        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then 2 options
-        var quest = player.CurrentQuest!;
-        quest.Answer(0).Should().BeFalse("no choice is waiting yet, only the [NEXT] page");
-        quest.Answer(254).Should().BeTrue();
 
+        // where a [NEXT] page waits, an option answer is the client closing its window (Esc sends the refusal): the talk ends
+        var closed = _events.OnNpcClickAsync(ClickNpc, player, 99);
+        var quest = player.CurrentQuest!;
+        quest.Answer(2).Should().BeTrue("nothing is left to answer");
+        closed.IsCanceled.Should().BeTrue();
+        player.CurrentQuest.Should().BeNull("the player is not locked");
+
+        // where a choice waits, an option that is not offered is ignored and the choice stays
+        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then 2 options
+        quest = player.CurrentQuest!;
+        quest.Answer(254).Should().BeTrue();
         quest.Answer(2).Should().BeFalse("only options 0 and 1 were offered");
         quest.Answer(250).Should().BeFalse();
         dialog.IsCompleted.Should().BeFalse();
+        player.CurrentQuest.Should().BeSameAs(quest);
 
         quest.Answer(1).Should().BeTrue();
         dialog.IsCompletedSuccessfully.Should().BeTrue();
@@ -138,9 +146,9 @@ public class QuestEventTests
         quest.Answer(0).Should().BeFalse();
     }
 
-    // PR #79 review: a second NPC click while a dialog waits would take over the answers of the first one
+    // a second NPC click while a talk with a person waits ends the old talk and begins the new one, once; the old one gets no answer and pays nothing
     [Fact]
-    public void NpcClick_WhileADialogWaits_IsIgnored()
+    public void NpcClick_WhileATalkWaits_EndsTheOldTalkAndBeginsTheNewOne()
     {
         var quests = Quests();
         var player = Player(1);
@@ -150,15 +158,39 @@ public class QuestEventTests
 
         var second = _events.OnNpcClickAsync(ClickNpc, player, 99);
 
-        second.IsCompletedSuccessfully.Should().BeTrue();
-        player.Connection.Received(1).Send(Arg.Any<QuestScript>());
+        first.IsCanceled.Should().BeTrue("the old talk ended and went on with nothing");
+        second.IsCompleted.Should().BeFalse("the new talk waits on its first page");
+        player.Connection.Received(2).Send(Arg.Any<QuestScript>()); // one page of each talk, none twice
+        player.CurrentQuest.Should().BeSameAs(quest);
         quest.Answer(254).Should().BeTrue();
         quest.Answer(0).Should().BeTrue();
-        first.IsCompletedSuccessfully.Should().BeTrue("the first dialog got its own answers");
+        second.IsCompletedSuccessfully.Should().BeTrue("the new talk got the answers, once");
+        first.IsCompletedSuccessfully.Should().BeFalse();
 
         // once it ended the player can talk to an NPC again
         _ = _events.OnNpcClickAsync(ClickNpc, player, 99);
         player.CurrentQuest.Should().BeSameAs(quest);
+    }
+
+    // a question of the server itself (the dungeon's entry) is not a talk with a person: a click is refused while it is open
+    [Fact]
+    public void NpcClick_WhileAQuestionOfTheServerIsOpen_IsRefused()
+    {
+        var quests = Quests();
+        var player = Player(1);
+        quests.InitializePlayer(player);
+        var ask = new InternalQuest(new Pallasite.API.Core.Models.QuestState(), player);
+        var question = ask.AskAsync(["Enter?"], "Yes", "No");
+        player.CurrentQuest.Should().BeSameAs(ask);
+        ask.AskedByServer.Should().BeTrue();
+
+        var click = _events.OnNpcClickAsync(ClickNpc, player, 99);
+
+        click.IsCompletedSuccessfully.Should().BeTrue();
+        player.CurrentQuest.Should().BeSameAs(ask, "the question stays");
+        question.IsCompleted.Should().BeFalse();
+        ask.Answer(0).Should().BeTrue();
+        question.IsCompletedSuccessfully.Should().BeTrue();
     }
 
     [Fact]
