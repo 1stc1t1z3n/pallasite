@@ -186,6 +186,15 @@ public abstract partial class Entity : IEntity
         }
     }
 
+    /// <summary>The race whose run motion a step takes: a player in a form runs with the monster's</summary>
+    protected virtual uint StepRace => EntityClass;
+
+    /// <summary>The movement speed a step is told with</summary>
+    protected virtual byte StepMovementSpeed => MovementSpeed;
+
+    /// <summary>The saddle's speed in percent of the step's own (100 is none), so the time told is the time it takes</summary>
+    protected virtual int StepSpeedPercent => 100;
+
     public virtual void Move(int x, int y)
     {
         if (PositionX == x && PositionY == y) return;
@@ -205,7 +214,8 @@ public abstract partial class Entity : IEntity
         if (TargetPositionX == x && TargetPositionY == y) return;
 
         var animation =
-            _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL);
+            _animationManager.GetAnimation(StepRace, AnimationType.RUN, AnimationSubType.GENERAL) ??
+            _animationManager.GetAnimation(EntityClass, AnimationType.RUN, AnimationSubType.GENERAL); // a form without a motion walks as the race
 
         // a new goal on the way to another: from where it is at that moment, not where the last tick left it. Each new
         // goal cost up to a tick of the walk, so whoever chases (or walks: a goal every 300 ms) fell behind, the more
@@ -230,9 +240,10 @@ public abstract partial class Entity : IEntity
         else
         {
             var animationSpeed = -animation.AccumulationY / animation.MotionDuration;
-            var i = MovementDurationPercent(MovementSpeed);
+            var i = MovementDurationPercent(StepMovementSpeed);
 
             var duration = (int)((distance / animationSpeed) * 1000) * i / 100;
+            if (StepSpeedPercent != 100) duration = duration * 100 / StepSpeedPercent;
             MovementDuration = (uint)duration;
         }
     }
@@ -245,10 +256,8 @@ public abstract partial class Entity : IEntity
 
     internal double? GetRunSpeedPerMs(byte movementSpeed)
     {
-        // a player in a form runs with the monster's motion
-        var race = this is PlayerEntity { PolymorphVnum: not 0 } formed ? formed.PolymorphVnum : EntityClass;
         var animation =
-            _animationManager.GetAnimation(race, AnimationType.RUN, AnimationSubType.GENERAL);
+            _animationManager.GetAnimation(StepRace, AnimationType.RUN, AnimationSubType.GENERAL);
         if (animation is null || animation.MotionDuration <= 0) return null;
 
         var animationSpeed = -animation.AccumulationY / animation.MotionDuration;

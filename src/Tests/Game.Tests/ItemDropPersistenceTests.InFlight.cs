@@ -443,6 +443,7 @@ public partial class ItemDropPersistenceTests
     {
         var potion = await HeldItemAsync(QUICK_POTION, 3);
         _player.Player.MaxHp = 500;
+        _player.MaxChanged();
         _player.Health = 1;
         await FailOnAsync(FAIL_UPDATE);
 
@@ -460,6 +461,7 @@ public partial class ItemDropPersistenceTests
     {
         var potion = await HeldItemAsync(vnum, 3);
         _player.Player.MaxHp = 500;
+        _player.MaxChanged();
         _player.Health = 200;
 
         await UseAsync(potion);
@@ -475,6 +477,7 @@ public partial class ItemDropPersistenceTests
     {
         var potion = await HeldItemAsync(QUICK_POTION, 3);
         _player.Player.MaxHp = 500;
+        _player.MaxChanged();
         _player.Health = 1;
         _player.Bag.Mark(potion);
 

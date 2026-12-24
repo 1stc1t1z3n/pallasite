@@ -173,7 +173,11 @@ public sealed class TestServer : IAsyncLifetime
         // 17: a hit that throws its victim; 109: heals 50 HP and always cures; 110: +20 speed for a minute, on a party member
         "17\tBash\t1\t1\t40\t0\tNONE\t-30\t0\t0\t0\t0\t-30\t0\tATTACK,CRUSH\t\tNONE\t0\t0\t\t0\t0\tMELEE\t1\t1\t500\t0\n" +
         "109\tCure\t1\t1\t40\t0\tHP\t50\t0\t0\t0\t0\t50\t0\tREMOVE_BAD_AFFECT\t\tNONE\t100\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
-        "110\tSwiftness\t1\t1\t40\t0\tMOV_SPEED\t20\t0\t60\t0\t0\t20\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
+        "110\tSwiftness\t1\t1\t40\t0\tMOV_SPEED\t20\t0\t60\t0\t0\t20\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        // 4, 94 and 34 as the client's table words them: a buff of an old name (ATT_GRADE, RESIST_NORMAL) and a flag with no point
+        "4\tAuraOfTheSword\t1\t1\t40\t0\tATT_GRADE\t30\t0\t60\t0\t0\t30\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        "94\tBlessing\t4\t1\t40\t0\tRESIST_NORMAL\t12\t0\t60\t0\t0\t12\t0\t\t\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n" +
+        "34\tStealth\t2\t1\t40\t0\tNONE\t0\t0\t60\t0\t0\t0\t0\t\tEUNHYUNG\tNONE\t0\t0\t\t0\t0\tNORMAL\t1\t1\t1000\t0\n";
 
     private const string MobDropItems = "Group\tDog\n{\n\tMob\t101\n\tType\tdrop\n\t1\t99999\t3\t0.0001\n}\n";
 
@@ -206,6 +210,9 @@ public sealed class TestServer : IAsyncLifetime
 
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
+
+    /// <summary>The name of the map over the start: a village of another empire is the same place with another name</summary>
+    internal string StartMap { get; init; } = MapName;
 
     /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
     internal string[] MoreMaps { get; init; } = [];
@@ -261,11 +268,11 @@ public sealed class TestServer : IAsyncLifetime
         // - an experience table, without which kills give no XP;
         // - one drop group for the dog (target info).
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
-            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
+            $"{StartMap} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
             string.Concat(MoreMaps.Select(x => x + "\n")));
         // one town point for every empire, a little before the start: where a restart in town goes (TownX, TownY)
-        Directory.CreateDirectory(Path.Combine(_dataDir, "maps", MapName));
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", MapName, "Town.txt"), "650 700\n");
+        Directory.CreateDirectory(Path.Combine(_dataDir, "maps", StartMap));
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", StartMap, "Town.txt"), "650 700\n");
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable + ExtraExperience);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
@@ -389,7 +396,13 @@ public sealed class TestServer : IAsyncLifetime
         // are created, so this server hosts a1 alone. Set here so it does not depend on that file.
         // the bots hit every 400 ms with no move before: no budget of swings unless a scenario asks for it (HitBudgetTests)
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Game:Battle:HitBudgetSwings"] = "0" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        // the default list of the single process is a1, b1, c1 (by place): a start on another one of them takes a1's place in it, or the name would be there twice
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["maps:0"] = StartMap,
+            ["maps:1"] = StartMap == "metin2_map_b1" ? MapName : "metin2_map_b1",
+            ["maps:2"] = StartMap == "metin2_map_c1" ? MapName : "metin2_map_c1",
+        });
         builder.Configuration.AddInMemoryCollection(MoreMaps.Select((x, i) => KeyValuePair.Create($"maps:{i + 1}", (string?)x.Split(' ')[0])));
         builder.Configuration.AddInMemoryCollection(Configuration);
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>

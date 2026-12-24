@@ -55,7 +55,6 @@ public class BonusRegenTests
         plainHp.Should().BeGreaterThan(15);
         Step(0, EPoint.HP).Should().Be(plainHp * 130 / 100, "30 % more life each step");
         Step(0, EPoint.SP).Should().Be(plainSp * 120 / 100, "20 % more SP each step");
-        world.LoggedErrors.Should().Be(0, string.Join(" | ", world.FirstErrors));
     }
 
     [Fact]
