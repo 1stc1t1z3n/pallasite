@@ -649,6 +649,14 @@ public partial class PlayerSkills : IPlayerSkills
         var put2 = proto.PointOnType2 != EApplyType.NONE &&
                    (recipient == _player || !recipient.HasAtLeast((uint)skillId, proto.PointOnType2, value2, duration2));
         var givesAffect = proto.PointOnType != EApplyType.NONE || proto.PointOnType2 != EApplyType.NONE;
+
+        // a buff with a flag and no point (the stealth): its affect only says it is on, for its time and at its cost per second
+        var flagOnly = !givesAffect && proto.AffectFlag != EAffectFlags.NONE && skillId != ESkill.FLAME_SPIRIT &&
+                       (proto.Flags & (DamageFlags | ESkillFlags.REMOVE_BAD_AFFECT)) == 0 && heal == 0 && !healsHp && !healsSp;
+        int flagTime = 0, flagDrain = 0;
+        if (flagOnly && (!TryEvaluate(proto.DurationPoly, vars, out flagTime) ||
+                         !TryEvaluate(proto.DurationSpCostPoly, vars, out flagDrain)))
+            return false;
         if (givesAffect && !put1 && !put2 && heal == 0) return false;
 
         var isBuff = (proto.Flags & ESkillFlags.ATTACK) == 0 &&
@@ -692,6 +700,9 @@ public partial class PlayerSkills : IPlayerSkills
                 recipient == _player ? drain : 0);
         if (put2)
             recipient.AddAffect((uint)skillId, proto.PointOnType2, value2, (uint)proto.AffectFlag2, duration2, 0);
+        if (flagOnly)
+            recipient.AddAffect((uint)skillId, EApplyType.NONE, 0, (uint)proto.AffectFlag, flagTime,
+                recipient == _player ? flagDrain : 0, evenIfZero: true);
         if (skillId == ESkill.FLAME_SPIRIT)
         {
             _player.AddAffect((uint)skillId, EApplyType.NONE, 0, (uint)EAffectFlags.MUYEONG, muyeongTime, muyeongDrain,

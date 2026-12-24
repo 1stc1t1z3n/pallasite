@@ -101,5 +101,8 @@ public enum EApplyType : byte
     ATTACK_BONUS_ICE = 96,
     ATTACK_BONUS_WIND = 97,
     ATTACK_BONUS_EARTH = 98,
-    ATTACK_BONUS_DARK = 99
+    ATTACK_BONUS_DARK = 99,
+
+    /// <summary>The share of each hit the spirit takes instead of the life (the table word MANASHIELD); the same member and value as feat/bonus-mana-shield</summary>
+    MANASHIELD = 100
 }

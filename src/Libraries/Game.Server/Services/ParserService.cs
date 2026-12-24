@@ -106,7 +106,7 @@ public partial class ParserService : IParserService
                     MaxLevel = short.Parse(split[4]),
                     LevelLimit = short.Parse(split[5]),
                     PointOn = split[6],
-                    PointOnType = Enum.TryParse<EApplyType>(split[6], true, out var apt) ? apt : EApplyType.NONE,
+                    PointOnType = PointWord(split[6], split[0]),
                     PointPoly = split[7],
                     SpCostPoly = split[8],
                     DurationPoly = split[9],
@@ -117,7 +117,7 @@ public partial class ParserService : IParserService
                     Flags = ExtractSkillFlags(split[14]),
                     AffectFlag = ExtractAffectFlags(split[15]),
                     PointOn2 = split[16],
-                    PointOnType2 = Enum.TryParse<EApplyType>(split[16], true, out var apt2) ? apt2 : EApplyType.NONE,
+                    PointOnType2 = PointWord(split[16], split[0]),
                     PointPoly2 = split[17],
                     DurationPoly2 = split[18],
                     AffectFlag2 = ExtractAffectFlags(split[19]),
@@ -428,6 +428,14 @@ public partial class ParserService : IParserService
         }
 
         return result;
+    }
+
+    /// <summary>What a skill changes, by the word of its table; a word the server does not know changes nothing, and says so</summary>
+    private EApplyType PointWord(string word, string skill)
+    {
+        if (SkillPointWords.TryParse(word, out var apply)) return apply;
+        _logger.LogWarning("Skill {Skill} changes {Word}, a word the server does not know: it changes nothing", skill, word);
+        return EApplyType.NONE;
     }
 
     private static EAffectFlags ExtractAffectFlags(string value)
