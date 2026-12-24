@@ -151,6 +151,10 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
 
     private readonly Dictionary<uint, ArenaState> _told = [];
     private readonly Dictionary<uint, ArenaState> _states = [];
+    private readonly Dictionary<uint, ArenaState> _finals = []; // the state 4 of each fighter of a match that ended, with its last score
+    /// <summary>The result state: the match is over and its final score stays in the row (the rounds played, the wins of each side, the most rounds)</summary>
+    private static ArenaState Result(byte round, byte own, byte other, byte rounds) => new(4, 0, 0, 0, 0, 0, 0, round, own, other, rounds);
+
     private readonly List<ArenaQueue.ArenaSlot> _slots = [];
     private readonly List<uint> _gone = [];
 
@@ -180,14 +184,14 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
             {
                 if (_matches.ViewOf(id) is not { } view) continue;
                 _states[id] = view.Over
-                    ? new ArenaState(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // the match is over, its result not yet heard: not "out" in between
+                    ? Result((byte)view.Round, (byte)view.OwnWins, (byte)view.OtherWins, (byte)view.Rounds) // the match is over, its result not yet heard: not "out" in between
                     : new ArenaState(3, (byte)info.Size, 0, 0, 0, 0, 0, (byte)view.Round, (byte)view.OwnWins, (byte)view.OtherWins, (byte)view.Rounds);
             }
         }
 
         foreach (var id in _resultKnown)
         {
-            if (!_states.ContainsKey(id)) _states[id] = new ArenaState(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            if (!_states.ContainsKey(id)) _states[id] = _finals.GetValueOrDefault(id, Result(0, 0, 0, 0));
         }
 
         foreach (var (id, state) in _states)
@@ -226,6 +230,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     public void On(in PlayerLeft e)
     {
         _told.Remove(e.PlayerId);
+        _finals.Remove(e.PlayerId);
         _resultKnown.Remove(e.PlayerId);
         _me.Remove(e.PlayerId);
         Queue.Gone(e.PlayerId);
@@ -253,7 +258,11 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
 
     public void MatchStarted(int number, ArenaMatchInfo info)
     {
-        foreach (var id in info.A.Ids.Concat(info.B.Ids)) _resultKnown.Remove(id);
+        foreach (var id in info.A.Ids.Concat(info.B.Ids))
+        {
+            _resultKnown.Remove(id);
+            _finals.Remove(id);
+        }
         _matchInfo[number] = (info, _time.GetTimestamp());
     }
 
@@ -261,9 +270,15 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
     public void On(in MatchEnded e)
     {
         var ended = e; // an 'in' parameter cannot be used after an await
-        foreach (var team in e.Teams)
+        for (var side = 0; side < e.Teams.Count; side++)
         {
-            foreach (var id in team) _resultKnown.Add(id);
+            foreach (var id in e.Teams[side])
+            {
+                _resultKnown.Add(id);
+                // the last state told of the match has the most rounds; the wins are the final ones
+                var rounds = _told.TryGetValue(id, out var last) && last.State == 3 ? last.Rounds : (byte)e.Rounds;
+                _finals[id] = Result((byte)Math.Max(1, e.Rounds), (byte)e.Wins.ElementAtOrDefault(side), (byte)e.Wins.ElementAtOrDefault(1 - side), rounds);
+            }
         }
 
         if (!_matchInfo.Remove(e.Number, out var started)) return; // a match of another feature
