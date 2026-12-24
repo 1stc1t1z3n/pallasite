@@ -227,6 +227,7 @@ Kind 1, the duel: `event` (1 asked you, 2 you asked, 3 ended, 4 denied, 5 block 
 | 13 | already asked | 4 |
 | 14 | takes duels | 5 |
 | 15 | takes no duels | 5 |
+| 16 | a safe zone: no duel can be asked or accepted while either stands in one | 4 |
 
 The vid, race and level of the other player are filled only while he is in reach (and the level only in event 1). A denial (event 4) carries the
 reason and the name as the player typed it, and nothing else of the player it names.
