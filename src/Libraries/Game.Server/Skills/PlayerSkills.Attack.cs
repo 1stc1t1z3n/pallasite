@@ -80,8 +80,20 @@ public partial class PlayerSkills
 
         public int MaxShots { get; set; } = int.MaxValue;
 
-        /// <summary>The volley's one hit, rolled on the first arrow that lands (-1: none yet); the arrows take their shares of it</summary>
-        public int VolleyTotal { get; set; } = -1;
+        private readonly List<(uint Vid, int Total)> _volley = new(4);
+
+        /// <summary>The volley's one hit on this victim, rolled on the first arrow that lands on it (-1: none yet): its arrows take their shares of it</summary>
+        public int VolleyOf(uint vid)
+        {
+            foreach (var (victim, total) in _volley)
+            {
+                if (victim == vid) return total;
+            }
+
+            return -1;
+        }
+
+        public void SetVolley(uint vid, int total) => _volley.Add((vid, total));
 
         /// <summary>The skill's own effect (poison, stun, ...) was rolled for this volley already</summary>
         public bool EffectsRolled { get; set; }
@@ -131,7 +143,7 @@ public partial class PlayerSkills
             ChainMax = 0;
             Shots = 0;
             MaxShots = int.MaxValue;
-            VolleyTotal = -1;
+            _volley.Clear();
             EffectsRolled = false;
             Use++;
             _targets.Clear();
@@ -466,10 +478,12 @@ public partial class PlayerSkills
         var shares = 1;
         if (SharesDamage(proto.Id))
         {
-            // the one hit is rolled on the first arrow that lands; each arrow takes the share of its place in the volley
+            // the one hit is rolled on the first arrow that lands on each victim (its own defence, resistance and element); each arrow takes
+            // the share of its place in the volley
             shares = cast.MaxShots;
-            if (cast.VolleyTotal < 0) cast.VolleyTotal = damage;
-            damage = SharedShare(cast.VolleyTotal, shares, Math.Max(0, cast.Shots - 1));
+            var total = cast.VolleyOf(victim.Vid);
+            if (total < 0) cast.SetVolley(victim.Vid, total = damage);
+            damage = SharedShare(total, shares, Math.Max(0, cast.Shots - 1));
             if (damage == 0) return true; // the hit was smaller than the arrows: this one lands and does nothing
         }
 

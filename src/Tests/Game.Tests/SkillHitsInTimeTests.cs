@@ -114,7 +114,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
     private static SkillData Shot(ESkill id, int maxHit) => new()
     {
         Id = id, Number = (int)id, Type = ESkillCategoryType.NINJA_SKILLS, MaxLevel = 1, Flags = ESkillFlags.ATTACK, PointOn = "HP",
-        PointPoly = "-50", MaxHit = (short)maxHit, TargetRange = 2000
+        SkillType = ESkillType.RANGE, PointPoly = "-50", MaxHit = (short)maxHit, TargetRange = 2000
     };
 
     private static ItemData Weapon(uint vnum, EWeaponType type, int[] values) => new()
@@ -646,6 +646,44 @@ public sealed class SkillHitsInTimeTests : IDisposable
             (before - mob.Health).Should().Be(total, $"level {level}: {ArrowsAt(level)} arrows");
             player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
         }
+    }
+
+    /// <summary>
+    /// The one hit of a volley is worked out for each victim (its own resistance): the arrows on the second victim take shares of its total, not of
+    /// the first one's, in either order
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheDoubleShot_AnArrowOnAnotherVictim_TakesSharesOfThatVictimsOwnHit(bool resistantFirst)
+    {
+        _doubleShotMaxHit = 1;
+        var world = World("46,0,16,2000\n", mobs: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var plain = Mob(world, player, 0);
+        var resistant = Mob(world, player, 1);
+        // the second monster has a proto of its own, with 80 % resistance to arrows
+        var proto = (MonsterData)typeof(MonsterData).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(resistant.Proto, null)!;
+        var resists = (byte[])resistant.Proto.Resists.Clone();
+        resists[EPoint.RESIST_BOW - EPoint.RESIST_SWORD] = 80;
+        typeof(MonsterData).GetProperty(nameof(MonsterData.Resists))!.SetValue(proto, resists);
+        typeof(MonsterEntity).GetProperty(nameof(MonsterEntity.Proto))!.SetValue(resistant, proto);
+        resistant.GetPoint(EPoint.RESIST_BOW).Should().Be(80);
+        plain.GetPoint(EPoint.RESIST_BOW).Should().Be(0);
+        var (first, second) = resistantFirst ? (resistant, plain) : (plain, resistant);
+        Use(player, ESkill.REPETITIVE_SHOT, 20); // five arrows
+        var pvp = world.Get<PvpManager>();
+        var health = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
+
+        // the first arrow at one victim, the client names the other, and the four arrows left go to it
+        player.FlyTarget(first.Vid, 0, 0, add: false, pvp);
+        player.Shoot((byte)ESkill.REPETITIVE_SHOT, pvp);
+        player.FlyTarget(second.Vid, 0, 0, add: false, pvp);
+        for (var i = 0; i < 4; i++) player.Shoot((byte)ESkill.REPETITIVE_SHOT, pvp);
+
+        // the plain victim's hit is 50 (10 an arrow), the resistant one's 10 (2 an arrow): each takes the arrows of its own total
+        (health[plain.Vid] - plain.Health).Should().Be(resistantFirst ? 40 : 10);
+        (health[resistant.Vid] - resistant.Health).Should().Be(resistantFirst ? 2 : 8);
     }
 
     [Fact]
