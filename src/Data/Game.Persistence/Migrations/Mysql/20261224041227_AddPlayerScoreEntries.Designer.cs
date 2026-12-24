@@ -12,8 +12,8 @@ using Pallasite.Game.Persistence;
 namespace Pallasite.Game.Persistence.Migrations.Mysql;
 
 [DbContext(typeof(MySqlGameDbContext))]
-[Migration("20261224030640_AddPlayerScoreEntries")]
-partial class _20261224030640_AddPlayerScoreEntries
+[Migration("20261224041227_AddPlayerScoreEntries")]
+partial class _20261224041227_AddPlayerScoreEntries
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1305,14 +1305,14 @@ partial class _20261224030640_AddPlayerScoreEntries
                 b.Property<uint>("OtherId")
                     .HasColumnType("int unsigned");
 
+                b.Property<byte>("Outcome")
+                    .HasColumnType("tinyint unsigned");
+
                 b.Property<uint>("PlayerId")
                     .HasColumnType("int unsigned");
 
                 b.Property<int>("Points")
                     .HasColumnType("int");
-
-                b.Property<byte>("Result")
-                    .HasColumnType("tinyint unsigned");
 
                 b.HasKey("Id");
 

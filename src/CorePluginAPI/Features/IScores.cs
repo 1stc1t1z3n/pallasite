@@ -82,12 +82,12 @@ public sealed record ScoreQuery(string List, int Count, byte MinLevel = 0, byte 
 /// <param name="Guild">The name of his guild, read from the guilds; empty with none</param>
 public readonly record struct ScoreLine(int Rank, uint PlayerId, string Name, byte Level, int Value, byte Class = 0, string Guild = "");
 
-/// <summary>An entry of a list of recent ones: what happened to <paramref name="PlayerId"/> with <paramref name="OtherId"/> (the opponent of a match), its points and its result code (the feature's: the arena has 0 won, 1 lost, 2 drawn)</summary>
-public readonly record struct ScoreEntry(string List, uint PlayerId, uint OtherId, int Points, byte Result)
+/// <summary>An entry of a list of recent ones: what happened to <paramref name="PlayerId"/> with <paramref name="OtherId"/> (the opponent of a match), its points and its outcome code (the feature's: the arena has 0 won, 1 lost, 2 drawn)</summary>
+public readonly record struct ScoreEntry(string List, uint PlayerId, uint OtherId, int Points, byte Outcome)
 {
     /// <summary>How many entries a character keeps in a list: the newest</summary>
     public const int Keep = 10;
 }
 
 /// <summary>A recent entry as <see cref="IScores.RecentAsync"/> gives it; the name and the level of the other character are empty and 0 when it is gone</summary>
-public readonly record struct ScoreRecord(DateTime At, uint OtherId, string OtherName, byte OtherLevel, int Points, byte Result);
+public readonly record struct ScoreRecord(DateTime At, uint OtherId, string OtherName, byte OtherLevel, int Points, byte Outcome);

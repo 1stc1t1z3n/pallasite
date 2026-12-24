@@ -378,7 +378,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         player.SendNotice(Notice.ArenaInfo((byte)size, (byte)range, 0, ushort.MaxValue, (byte)rank, (uint)Math.Max(0, points), U(place),
             next == 0 ? (ushort)0 : U(ranks[next - 1].From - points), (byte)next, U(matches), U(wins), U(losses), U(matches - wins - losses), B(Get("streak")), B(Get("best")),
             QueueClass(Waiting(1)), QueueClass(Waiting(2)), day, weekend,
-            [.. recent.Select(r => (r.OtherName, r.OtherLevel, r.Result, (short)Math.Clamp(r.Points, short.MinValue, short.MaxValue), (uint)new DateTimeOffset(r.At).ToUnixTimeSeconds()))]));
+            [.. recent.Select(r => (r.OtherName, r.OtherLevel, r.Outcome, (short)Math.Clamp(r.Points, short.MinValue, short.MaxValue), (uint)new DateTimeOffset(r.At).ToUnixTimeSeconds()))]));
     }
 
     /// <summary><c>/arena top [1|2]</c>: the first ten of the ranking he is in. The list is read at most every 30 seconds for everybody</summary>

@@ -117,7 +117,7 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
             if (!await db.Players.AnyAsync(x => x.Id == playerId, token)) continue; // deleted meanwhile
             db.PlayerScoreEntries.Add(new PlayerScoreEntry
             {
-                Feature = feature, List = list, PlayerId = playerId, OtherId = otherId, At = now, Points = points, Result = result
+                Feature = feature, List = list, PlayerId = playerId, OtherId = otherId, At = now, Points = points, Outcome = result
             });
             await db.SaveChangesAsync(token);
             // the oldest beyond the newest ones go: one range of the index (feature, list, player, id)
@@ -142,11 +142,11 @@ internal sealed partial class Scores(string feature, IServiceScopeFactory scopes
                 .OrderByDescending(x => x.Id).Take(ScoreEntry.Keep)
                 .Select(x => new
                 {
-                    x.At, x.OtherId, x.Points, x.Result,
+                    x.At, x.OtherId, x.Points, x.Outcome,
                     Name = db.Players.Where(p => p.Id == x.OtherId).Select(p => p.Name).FirstOrDefault(),
                     Level = db.Players.Where(p => p.Id == x.OtherId).Select(p => (byte?)p.Level).FirstOrDefault(),
                 }).ToListAsync(token);
-            return [.. rows.Select(x => new ScoreRecord(DateTime.SpecifyKind(x.At, DateTimeKind.Utc), x.OtherId, x.Name ?? "", x.Level ?? 0, x.Points, x.Result))];
+            return [.. rows.Select(x => new ScoreRecord(DateTime.SpecifyKind(x.At, DateTimeKind.Utc), x.OtherId, x.Name ?? "", x.Level ?? 0, x.Points, x.Outcome))];
         }, token);
     }
 

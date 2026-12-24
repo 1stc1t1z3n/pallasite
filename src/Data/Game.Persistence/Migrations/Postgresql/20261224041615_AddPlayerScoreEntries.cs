@@ -1,13 +1,13 @@
 using System;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace Pallasite.Game.Persistence.Migrations.Mysql;
+namespace Pallasite.Game.Persistence.Migrations.Postgresql;
 
 /// <inheritdoc />
-public partial class _20261224030640_AddPlayerScoreEntries : Migration
+public partial class _20261224041615_AddPlayerScoreEntries : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -17,16 +17,14 @@ public partial class _20261224030640_AddPlayerScoreEntries : Migration
             columns: table => new
             {
                 Id = table.Column<long>(type: "bigint", nullable: false)
-                    .Annotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn),
-                Feature = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false)
-                    .Annotation("MySql:CharSet", "utf8mb4"),
-                List = table.Column<string>(type: "varchar(32)", maxLength: 32, nullable: false)
-                    .Annotation("MySql:CharSet", "utf8mb4"),
-                PlayerId = table.Column<uint>(type: "int unsigned", nullable: false),
-                OtherId = table.Column<uint>(type: "int unsigned", nullable: false),
-                At = table.Column<DateTime>(type: "datetime(6)", nullable: false),
-                Points = table.Column<int>(type: "int", nullable: false),
-                Result = table.Column<byte>(type: "tinyint unsigned", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                Feature = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                List = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                PlayerId = table.Column<long>(type: "bigint", nullable: false),
+                OtherId = table.Column<long>(type: "bigint", nullable: false),
+                At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                Points = table.Column<int>(type: "integer", nullable: false),
+                Outcome = table.Column<byte>(type: "smallint", nullable: false)
             },
             constraints: table =>
             {
@@ -37,8 +35,7 @@ public partial class _20261224030640_AddPlayerScoreEntries : Migration
                     principalTable: "Players",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Cascade);
-            })
-            .Annotation("MySql:CharSet", "utf8mb4");
+            });
 
         migrationBuilder.CreateIndex(
             name: "IX_PlayerScoreEntries_Feature_List_PlayerId_Id",

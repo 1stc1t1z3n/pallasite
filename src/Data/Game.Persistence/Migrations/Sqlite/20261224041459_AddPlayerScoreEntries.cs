@@ -1,13 +1,12 @@
 using System;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace Pallasite.Game.Persistence.Migrations.Postgresql;
+namespace Pallasite.Game.Persistence.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261224030441_AddPlayerScoreEntries : Migration
+public partial class _20261224041459_AddPlayerScoreEntries : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -16,15 +15,15 @@ public partial class _20261224030441_AddPlayerScoreEntries : Migration
             name: "PlayerScoreEntries",
             columns: table => new
             {
-                Id = table.Column<long>(type: "bigint", nullable: false)
-                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
-                Feature = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                List = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
-                PlayerId = table.Column<long>(type: "bigint", nullable: false),
-                OtherId = table.Column<long>(type: "bigint", nullable: false),
-                At = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                Points = table.Column<int>(type: "integer", nullable: false),
-                Result = table.Column<byte>(type: "smallint", nullable: false)
+                Id = table.Column<long>(type: "INTEGER", nullable: false)
+                    .Annotation("Sqlite:Autoincrement", true),
+                Feature = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                List = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                PlayerId = table.Column<uint>(type: "INTEGER", nullable: false),
+                OtherId = table.Column<uint>(type: "INTEGER", nullable: false),
+                At = table.Column<DateTime>(type: "TEXT", nullable: false),
+                Points = table.Column<int>(type: "INTEGER", nullable: false),
+                Outcome = table.Column<byte>(type: "INTEGER", nullable: false)
             },
             constraints: table =>
             {
