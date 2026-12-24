@@ -84,6 +84,7 @@ public partial class PlayerEntity
         if (victim is null || victim == this || victim.Dead || victim is HorseEntity) return;
         if (InSafeZone(this, victim)) return;
         if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;
+        EndStealth(); // a shot at somebody shows him, whether it lands or not
         if (RiderCannotHit) return;
         var distance = DistanceTo(victim);
         if (distance > form.AttackRange)
