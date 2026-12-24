@@ -657,6 +657,8 @@ public partial class PlayerSkills : IPlayerSkills
         if (flagOnly && (!TryEvaluate(proto.DurationPoly, vars, out flagTime) ||
                          !TryEvaluate(proto.DurationSpCostPoly, vars, out flagDrain)))
             return false;
+        // as for the point buffs: another player's stealth is not replaced by one that is shorter, and the cast is refused before it is paid
+        if (flagOnly && recipient != _player && recipient.HasAtLeast((uint)skillId, EApplyType.NONE, 0, flagTime)) return false;
         if (givesAffect && !put1 && !put2 && heal == 0) return false;
 
         var isBuff = (proto.Flags & ESkillFlags.ATTACK) == 0 &&

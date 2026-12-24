@@ -441,6 +441,7 @@ public partial class PlayerSkills
         var flags = proto.Flags;
         var player = _player;
         var random = player.Random;
+        player.EndStealth(); // each hit of a cast shows him, also the later shots, the leaps of a chain and the second use of a charge
         if (victim.Dead || program.Point is null) return false;
 
         // the budget over all, and the packets on this victim and the victims of the cast: also the ones around the
