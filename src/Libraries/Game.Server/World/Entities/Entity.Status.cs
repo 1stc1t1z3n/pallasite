@@ -40,6 +40,9 @@ public abstract partial class Entity
     /// <summary>Stunned: no moving, attacking or casting until it ends</summary>
     internal bool IsStunned => _stunLeft > TimeSpan.Zero;
 
+    /// <summary>How long the stun on it has left</summary>
+    internal TimeSpan StunLeft => _stunLeft;
+
     internal bool IsPoisoned => _poison.Left > 0;
 
     internal bool IsBurning => _fire.Left > 0;
@@ -84,11 +87,16 @@ public abstract partial class Entity
     internal void StartStun(TimeSpan duration)
     {
         if (duration <= _stunLeft || Dead) return;
+        duration = StunAllowed(duration);
+        if (duration <= _stunLeft) return; // refused (nothing) or cut to less than what is already on
         StatusStarted();
         _stunLeft = duration;
         Stop();
         OnStatusStarted(null, (int)Math.Ceiling(duration.TotalSeconds), stun: true);
     }
+
+    /// <summary>What a stun lasts for this entity: its own length; a player in an arena match has the diminishing returns (see <c>PlayerEntity</c>), zero is no stun</summary>
+    private protected virtual TimeSpan StunAllowed(TimeSpan duration) => duration;
 
     /// <summary>Slows by <paramref name="percent"/> points of the movement speed; one slow at a time</summary>
     internal void StartSlow(TimeSpan duration, int percent)

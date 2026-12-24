@@ -2673,6 +2673,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
+        _stunsInWindow = 0; // the count of the stuns starts anew in each round
         var wasDead = Dead;
         if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
         if (wasDead) Revive(false);
@@ -5130,6 +5131,33 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     }
 
     /// <summary>The client draws poison, fire, stun and slow from the affects, so each also goes on as one</summary>
+    /// <summary>In an arena match the stuns have diminishing returns (docs/design/arenas.md, "Stuns")</summary>
+    private const int StunWindowSeconds = 10;
+
+    private TimeSpan _stunWindowStart;
+    private int _stunsInWindow;
+
+    /// <summary>
+    /// Only in an arena match: from the start of the first stun that counted, the next 10 seconds are a window. The second stun in it lasts half as
+    /// long and the third does nothing (a refused stun is not counted and does not move the window). After the window the next stun is a first one.
+    /// Outside a match every stun is whole. Tick only, no allocation.
+    /// </summary>
+    private protected override TimeSpan StunAllowed(TimeSpan duration)
+    {
+        if (!InMatch) return duration;
+        var now = HitClock;
+        if (_stunsInWindow == 0 || now - _stunWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds))
+        {
+            _stunWindowStart = now;
+            _stunsInWindow = 1;
+            return duration;
+        }
+
+        if (_stunsInWindow >= 2) return TimeSpan.Zero;
+        _stunsInWindow++;
+        return duration / 2;
+    }
+
     private protected override void OnStatusStarted(EDamageType? dot, int seconds, bool stun = false, bool slow = false,
         int slowPercent = 0)
     {
