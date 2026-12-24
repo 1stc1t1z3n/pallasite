@@ -2844,6 +2844,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         base.Update(ctx);
         if (QuestStepsDirty) FlushQuestSteps();
         CheckPartyBonus(ctx);
+        TellPartyPlaces(ctx);
         Trade?.CheckDistance(this); // only the two players of a trade do any work here
         UpdateMark(ctx.Timestamp);
 
@@ -3378,6 +3379,58 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// is not what the window last showed. Whatever happened in between, the last value is the one that is sent, so the window ends right and a player
     /// at the edge of the distance costs one packet a second at most
     /// </summary>
+    private static readonly TimeSpan PartyPlacesEvery = TimeSpan.FromSeconds(2);
+    private ServerTimestamp? _partyPlacesAt;
+    private int _partyPlacesHash, _partyPlacesTold;
+
+    /// <summary>
+    /// B2-39, kind 5: every 2 seconds, where the party's members are who are on this map (the same copy) and out of sight (beyond the view distance), to a client
+    /// that asked for notices. Sent only when something changed, and an empty one, once, when nobody is out of sight any more. Nothing in an arena match, a duel
+    /// or a guild war, where a position told is a position seen. A packet waits in the connection's queue and is written later, so a payload is not reused (a 13 to 97 byte array, only when something changed)
+    /// </summary>
+    internal void TellPartyPlaces(TickContext ctx)
+    {
+        if (!NoticesAsked) return;
+        _partyPlacesAt ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 20 * 100));
+        if (ctx.ElapsedSince(_partyPlacesAt.Value) < PartyPlacesEvery) return;
+        _partyPlacesAt = ctx.Timestamp;
+        var party = Party;
+        if (party is null && _partyPlacesTold == 0) return;
+        var count = 0;
+        var hash = 0;
+        PlayerEntity?[]? mates = null;
+        if (party is not null && !InMatch && !InDuel && !InWarFight)
+        {
+            mates = MatesOf(party.Members);
+            foreach (var mate in mates)
+            {
+                if (IsFarMate(mate)) { count++; hash = HashCode.Combine(hash, mate!.Player.Id, mate.PositionX, mate.PositionY); }
+            }
+        }
+
+        if (count == 0 && _partyPlacesTold == 0) return; // nobody out of sight, and the client has been told so
+        if (count == _partyPlacesTold && hash == _partyPlacesHash) return; // nothing moved
+        var payload = Notice.PartyPlacesBuffer(count);
+        var at = 0;
+        if (mates is not null && count > 0)
+        {
+            foreach (var mate in mates)
+            {
+                if (IsFarMate(mate)) Notice.SetPartyPlace(payload, at++, mate!.Player.Id, mate.PositionX, mate.PositionY);
+            }
+        }
+
+        (_partyPlacesTold, _partyPlacesHash) = (count, hash);
+        this.SendNotice(Notice.PartyPlaces(payload));
+    }
+
+    private bool IsFarMate(PlayerEntity? mate)
+    {
+        if (mate is null || ReferenceEquals(mate, this) || mate.LeftTheGame || !ReferenceEquals(mate.Map, Map) || mate.InMatch || mate.InDuel || mate.InWarFight) return false;
+        long dx = mate.PositionX - PositionX, dy = mate.PositionY - PositionY;
+        return dx * dx + dy * dy > (long)VIEW_DISTANCE * VIEW_DISTANCE;
+    }
+
     internal void CheckPartyBonus(TickContext ctx)
     {
         _lastPartyBonusCheck ??= ctx.Rewind(TimeSpan.FromMilliseconds(Player.Id % 10 * 100));
@@ -3826,7 +3879,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// <summary>The lines of the quest page: of the quest with this id, or of all of them (<paramref name="questId"/> null), at login</summary>
     internal void SendQuestLetters(string? questId = null)
     {
-        if (questId is null) { QuestStepsAnswered = false; ForgetSkillPathOffer(); } // a login or a warp begins anew: the client may ask again
+        if (questId is null) { QuestStepsAnswered = false; ForgetSkillPathOffer(); (_partyPlacesTold, _partyPlacesHash) = (0, 0); } // a login or a warp begins anew: the client may ask again
         foreach (var quest in Quests.Values.OfType<Pallasite.Game.Quest.Quest>())
         {
             if (questId is null) quest.ForgetSteps(); // login and a warp: the panel is sent again
