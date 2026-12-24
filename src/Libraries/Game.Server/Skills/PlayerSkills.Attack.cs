@@ -220,14 +220,19 @@ public partial class PlayerSkills
         if (!_casts.TryGetValue(skillId, out var cast)) _casts[skillId] = cast = new SkillCast();
         var now = _player.ClockMs;
         var grade = _skills.TryGetValue(skillId, out var owned) ? (int)owned.MasterType : 0;
-        cast.Start(proto, SkillFormula.ClassSkillK(level, proto.MaxLevel), grandMaster,
+        var power = SkillFormula.ClassSkillK(level, proto.MaxLevel);
+        var shots = ProjectilesAt(skillId, power);
+        // the row's time is of one pass of the motion: a skill that loops it (the double shot) shoots its last arrow one pass later for each arrow after the first
+        var window = _motions?.WindowMs(skillId, grade) ?? _skillsOptions.CastWindowMs;
+        if (window > 0 && shots is > 1 and < int.MaxValue) window += (int)((shots - 1) * Math.Max(0, _skillsOptions.ShotPassMs));
+        cast.Start(proto, power, grandMaster,
             cooldownMs > 0 ? now + cooldownMs : 0, (proto.Flags & ESkillFlags.SELF_ONLY) != 0 ? _player.Vid : target,
             Math.Max(1, _skillsOptions.DefaultMaxHit), Math.Max(1, _skillsOptions.MaxTargetsPerCast),
-            now, _motions?.WindowMs(skillId, grade) ?? _skillsOptions.CastWindowMs);
+            now, window);
         if (skillId == ESkill.LIGHTNING_CLAW) cast.ChainMax = ChainCount(level);
         // a new use starts with no target: the target named by the last cast does not carry over
         if (IsShotSkill(skillId)) _player.ForgetFlyTarget();
-        cast.MaxShots = ProjectilesAt(skillId, cast.K);
+        cast.MaxShots = shots;
         // the arrows of the double shot are its own count, whatever the table's hits say (a 1 there is the whole volley's one hit)
         if (SharesDamage(skillId)) cast.HitsLeft = Math.Max(cast.HitsLeft, cast.MaxShots);
 

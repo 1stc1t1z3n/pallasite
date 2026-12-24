@@ -67,6 +67,7 @@ Section: `Game:Skills`
 |`PoisonLevelChance`|`int[]`|`[100,90,80,70,50,30,10,5,0]`|`false`||Percent chance a poison takes on a victim of a higher level, by levels of difference (the last entry for more). The same level or lower always takes|
 |`SlowPoints`|`int`|`30`|`false`|`30`|Movement speed points a slow takes away|
 |`CrushStunSeconds`|`int`|`4`|`false`|`4`|Seconds a skill that throws its victim stuns the one it was aimed at|
+|`ShotPassMs`|`int`|`175`|`false`|`200`|milliseconds between two arrows of a looped motion (the double shot): the window of the cast grows by this for each arrow after the first. 0 keeps the window at the row's time|
 |`ChainLightningSteps`|`map int to int`|`{1:2, 9:3, 19:4, 24:5}`|`false`|`{"1": 2}`|How many victims one use of the chain lightning strikes, by skill level: the lowest level of each step and its count. Below the first step: none|
 |`ChainLightningDelayMs`|`int`|`200`|`false`|`200`|Wait between one victim of the chain lightning and the next, in milliseconds|
 |`ChainLightningRange`|`int`|`1000`|`false`|`1000`|How far from the last victim the chain lightning looks for the next, in units|
