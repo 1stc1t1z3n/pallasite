@@ -188,8 +188,11 @@ character, with cascade, so that deleting a character or an account takes them.
 The record of a player lives in the same table, in lists named by kind, range and size (`points-50-1`, `matches`, `wins`, `losses`, `streak`, `best`): a win adds 1 to
 `streak`, a loss or a draw sets it to 0, and `best` is raised to `streak` in the same transaction. The last matches are the table `PlayerScoreEntries` (feature, list
 `last-...`, character, id, the other character, time, points change, result), the newest 10 of each character; the write that adds one deletes the older ones by the
-index (feature, list, character, id). A match's points, record, streak and entry are one write. A match of the other ranking moves no points and is in the record
-and in the last matches with 0 points. The ranking row's class and guild name are read from the character and guild tables in the same query as the list.
+index (feature, list, character, id). A match's points, record, streak and entry are one write. Each side writes to its own ranking's lists. A match between two rankings moves no points and
+counts for no matches, wins, losses, streak or best (a high player would get free wins from a low second character, and a new one would reach the listing without
+risk): it is only in the last matches of both, with 0 points. The streak grows only at the first meeting of the same opponents in a day (the second still gives half
+the points and is in the last matches); a loss or a draw ends it at any meeting. While the season is closed (a beta) the points are off, and the matches count for matches,
+wins, losses, streak, best and last matches with 0 points; the waits for leaving are not counted. The ranking row's class and guild name are read from the character and guild tables in the same query as the list.
 
 - Read outside the tick, when entering the queue and for the list. The formula uses the points read when entering.
 - Changed only by adding (`Value + x`, not below 0), all the players of a match in **one transaction**, outside the tick. A crash before it: that match gave nothing to anybody.

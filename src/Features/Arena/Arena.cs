@@ -275,7 +275,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
             foreach (var id in team) _me.Remove(id);
         }
 
-        if (plan.Changes.Count > 0)
+        if (plan.Changes.Count > 0 || plan.Entries.Count > 0)
         {
             _writing++;
             _ = WriteAsync(e.Number, e.Teams, plan.Changes, plan.Entries);
