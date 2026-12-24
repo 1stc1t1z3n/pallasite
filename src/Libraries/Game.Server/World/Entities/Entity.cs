@@ -833,7 +833,6 @@ public abstract partial class Entity : IEntity
         }
 
         // todo handle berserk, fear, blessing skill
-        // todo handle reflect melee
 
         if (TracesDamage(attacker)) SendDebugDamage(attacker, $"{attacker}->{this} Base Damage: {damage}");
 
@@ -911,7 +910,6 @@ public abstract partial class Entity : IEntity
             RecordHit(attackerPlayer);
             if (damage > 0 && this is MonsterEntity) attackerPlayer.Acted(); // a hit that did damage: not a miss, a block or a 0
             OnDamageDealt(attackerPlayer, Math.Min((long)damage, Health), damage >= Health);
-            if (damage > 0) attackerPlayer.BonusesOfAHit(this, (int)Math.Min(damage, Health));
         }
 
         if (isCritical) SendSpecialEffect(ESpecialEffect.CRITICAL);
@@ -927,9 +925,12 @@ public abstract partial class Entity : IEntity
         // only the life moved: its own packet, not all the points (1 KB on each hit)
         victimPlayer?.SendPointChange(EPoint.HP, Health - before);
 
+        // what comes after the damage, in this order (docs/design/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
+        // the victim gets back, the afflictions of the attacker's bonuses, the reflection (last, so a reflected kill finds everything of this hit done)
+        if (damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health));
         if (damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
-        if (damage > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, damage);
         if (normal && damage > 0 && Health > 0 && attackerPlayer is not null) (attackerPlayer.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this); // poison, stun and slow of the worn items
+        if (damage > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, damage);
 
         foreach (var playerEntity in TargetedBy)
         {

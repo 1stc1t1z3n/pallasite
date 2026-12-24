@@ -24,6 +24,7 @@ public sealed class HitBonusTests : IDisposable
         {
             p.Player.MaxHp = 10000;
             p.Player.MaxSp = 5000;
+            p.MaxChanged();
             p.Health = 5000;
             p.Mana = 2000;
             p.Random = FixedRandom.Highest; // 100 of 100: a chance of 100 % always fires
@@ -165,6 +166,9 @@ public sealed class HitBonusTests : IDisposable
         var life = _target.Health;
         _hitter.Damage(_target, EDamageType.NORMAL, 100);
         _target.Health.Should().Be(life);
+    }
+
+    [Fact]
     public void DarkProtection_TakesItsShareOfAHitFromTheSpirit_AndTheRestHitsTheLife()
     {
         Give(_target, EApplyType.MANASHIELD, 40);

@@ -66,6 +66,9 @@ public partial class PlayerEntity
         if (chance <= 0 || Random.Next(1, 101) > chance) return;
         var back = (int)((long)damage * _reflectPercent / 100);
         if (back > 0) attacker.Damage(this, EDamageType.SPECIAL, back);
+    }
+
+    /// <summary>
     /// The dark protection: the bonus in percent of the damage of a hit is taken from the spirit one for one, as far as it lasts; the rest hits the life. Our own
     /// rule (the percent is the skill's value). Returns what the spirit took
     /// </summary>

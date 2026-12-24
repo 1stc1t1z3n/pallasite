@@ -143,6 +143,8 @@ public sealed class CombatTests(TestServer server) : IClassFixture<TestServer>
             after = dog.Health;
         });
         (before - after).Should().Be(30, "the whole hit comes back");
+    }
+
     /// <summary>The dark protection: a hit on a bot that has it takes the share from the spirit, and the client is told of the spirit that went</summary>
     [Fact]
     public async Task ADarkProtectedPlayerHit_LosesSpiritAsync()

@@ -229,6 +229,21 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `MANASHIELD` (dark protection, skill 79) | yes | yes | yes | n/a | yes | `PlayerEntity.ShieldedByMana`, called first in `Entity.Damage`: the bonus in % of each hit is taken from the SP one for one, as far as it lasts, and the rest hits the life. Our own rule and our own apply number (100): the client has no point for it, so the affect row sends point 0 |
 | `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |
 
+### One plain hit: the order of everything
+
+`Entity.Damage` runs a plain hit (and the part that applies to a skill's) in this order, and `HitOrderTests` pins it with every bonus on one hit:
+
+1. Block or dodge: the hit may end here with nothing else.
+2. Critical (x2), then piercing (adds the victim's defence).
+3. The plain-hit pair: the attacker's attack bonus, then the victim's defence bonus (capped at 99 %). A skill's hit has its own pair here.
+4. Dark protection: the victim's spirit takes its share of the hit; the life takes the rest. From here on "the damage" is what the life took.
+5. The damage: the life goes down and the client is told.
+6. The attacker's steal of life and spirit, then mana burn. Steal counts **the damage the life took**, not the whole hit: the part the dark protection moved to the spirit gives nothing back (a decision: the shield is a defence, not extra damage to feed on).
+7. The spirit the victim gets back when hit (after the burn, so a burn cannot be undone by it).
+8. The attacker's poison, stun and slow.
+9. Reflect, last, so a reflected kill finds everything of the hit done. The reflected hit is of its own kind (never reflected, stolen from or afflicted again) and goes through the same gates as any hit: a safe zone refuses it, and a death by it ends a duel or a match as any kill does.
+10. If the life reached 0: the death, and the attacker's kill recovery, experience and drops.
+
 ### Does nothing today
 
 "Pack" = whether our own tables (`item_attr*.txt`) can draw it (share of the draw weight of bonuses 1-5, and of the rare ones 6-7).
