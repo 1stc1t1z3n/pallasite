@@ -709,6 +709,23 @@ public sealed class MonsterEntity : Entity
         }
     }
 
+    private protected override bool ShowsStatusFlags => true;
+
+    /// <summary>A poison, a stun or a slow began or ended: the players in view are told with the flags (a character update), as for a player</summary>
+    private protected override void StatusFlagsChanged()
+    {
+        CharacterUpdate? update = null;
+        foreach (var nearby in NearbyEntities)
+        {
+            if (nearby is not IPlayerEntity player) continue;
+            update ??= new CharacterUpdate
+            {
+                Vid = Vid, MoveSpeed = MovementSpeed, AttackSpeed = AttackSpeed, Affects = StatusFlags, Level = Proto.Level
+            };
+            player.Connection.Send(update);
+        }
+    }
+
     public override void ShowEntity(IConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -728,7 +745,8 @@ public sealed class MonsterEntity : Entity
             PositionY = PositionY,
             Class = (ushort)Proto.Id,
             MoveSpeed = LimitPoint(Proto.MoveSpeed, MONSTER_SPEED_LIMIT),
-            AttackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT)
+            AttackSpeed = LimitPoint(Proto.AttackSpeed, MONSTER_SPEED_LIMIT),
+            Affects = StatusFlags // one that comes into view in the middle of a poison or a stun sees it
         });
 
         if (Proto.Type == EEntityType.NPC)

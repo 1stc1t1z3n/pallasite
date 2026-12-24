@@ -2,6 +2,7 @@ using Pallasite.API.Core.Timekeeping;
 
 #pragma warning disable CA5394 // the DI's Random: SecureRandom (crypto) in production, a fixed one in tests
 using Pallasite.API.Game.Types.Combat;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 
 namespace Pallasite.Game.World.Entities;
@@ -34,6 +35,7 @@ public abstract partial class Entity
     internal bool PoisonedBefore { get; private set; }
 
     private DamageOverTime _poison, _fire;
+    private ulong _shownFlags;
     private TimeSpan _stunLeft, _slowLeft;
     private int _slowedBy;
 
@@ -54,6 +56,29 @@ public abstract partial class Entity
 
     /// <summary>On the list of the map's entities with a status (kept by <see cref="Map"/>)</summary>
     internal bool StatusListed { get; set; }
+
+    /// <summary>The affect flags the clients draw for what is on it: poison, fire, stun, slow</summary>
+    internal ulong StatusFlags =>
+        (_poison.Left > 0 ? (ulong)EAffectFlags.POISON : 0) | (_fire.Left > 0 ? (ulong)EAffectFlags.FIRE : 0) |
+        (_stunLeft > TimeSpan.Zero ? (ulong)EAffectFlags.STUN : 0) | (_slowLeft > TimeSpan.Zero ? (ulong)EAffectFlags.SLOW : 0);
+
+    /// <summary>True for a monster: it has no affects, so its status shows as flags told to the ones in view (a player's is an affect)</summary>
+    private protected virtual bool ShowsStatusFlags => false;
+
+    /// <summary>The flags that are shown changed (a status began or ended): tell the ones in view</summary>
+    private protected virtual void StatusFlagsChanged()
+    {
+    }
+
+    /// <summary>Tells once per change, nothing when the flags are the same (no allocation then)</summary>
+    private void ShowStatus()
+    {
+        if (!ShowsStatusFlags) return;
+        var flags = StatusFlags;
+        if (flags == _shownFlags) return;
+        _shownFlags = flags;
+        if (!Dead) StatusFlagsChanged();
+    }
 
     private void StatusStarted()
     {
@@ -80,6 +105,7 @@ public abstract partial class Entity
         dot = new DamageOverTime { Left = ticks, Amount = amount, Wait = TimeSpan.Zero, Interval = interval, Source = source };
         if (type == EDamageType.POISON && this is not PlayerEntity) PoisonedBefore = true;
         OnStatusStarted(type, (int)Math.Ceiling((ticks - 1) * interval.TotalSeconds) + 1);
+        ShowStatus();
         return true;
     }
 
@@ -94,6 +120,7 @@ public abstract partial class Entity
         _stunLeft = duration;
         Stop();
         OnStatusStarted(null, (int)Math.Ceiling(duration.TotalSeconds), stun: true);
+        ShowStatus();
     }
 
     /// <summary>What a stun lasts for this entity: its own length; a player in an arena match has the diminishing returns (see <c>PlayerEntity</c>), zero is no stun</summary>
@@ -117,6 +144,7 @@ public abstract partial class Entity
         }
 
         OnStatusStarted(null, (int)Math.Ceiling(duration.TotalSeconds), slow: true, slowPercent: percent);
+        ShowStatus();
     }
 
     /// <summary>For the players: the client shows the status as an affect</summary>
@@ -140,6 +168,7 @@ public abstract partial class Entity
         if (_stunLeft > TimeSpan.Zero) _stunLeft -= ctx.Delta;
         if (_slowLeft > TimeSpan.Zero && (_slowLeft -= ctx.Delta) <= TimeSpan.Zero) EndSlow();
         StatusActive = HasStatus;
+        ShowStatus();
     }
 
     private void Tick(ref DamageOverTime dot, EDamageType type, TimeSpan delta)
@@ -186,6 +215,7 @@ public abstract partial class Entity
         _stunLeft = TimeSpan.Zero;
         if (IsSlowed) EndSlow();
         StatusActive = HasStatus;
+        ShowStatus();
         OnBadStatusRemoved();
     }
 
@@ -206,5 +236,6 @@ public abstract partial class Entity
         _stunLeft = TimeSpan.Zero;
         if (IsSlowed) EndSlow();
         StatusActive = false;
+        _shownFlags = 0; // dead: the ones in view see it go; one that spawns again starts clean
     }
 }
