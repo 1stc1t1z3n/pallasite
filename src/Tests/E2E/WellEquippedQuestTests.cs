@@ -210,7 +210,7 @@ public sealed class WellEquippedQuestTests
             string.Join("|", menu.Choices).Should().Be(StoreMenu, $"the first page with a window is the menu; seen: {string.Join(" ;; ", seen)}");
             await s.Bot.AnswerQuestAsync(1, ct);
             var page = await NextWindowAsync(s, seen, ct);
-            page.Text.Should().Contain(said, $"the page after the answer is the errand's; seen: {string.Join(" ;; ", seen)}");
+            page.Text.Should().Contain(said, $"the page after the answer is the errand's; seen: {string.Join(" ;; ", seen)}; server said: {string.Join(" ;; ", server.Logs.Where(l => l.Contains("quest answer", StringComparison.OrdinalIgnoreCase) || l.Contains("NPC event failed", StringComparison.Ordinal)))}");
         }
         else
         {
