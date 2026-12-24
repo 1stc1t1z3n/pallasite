@@ -118,7 +118,7 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | S2-66 | Split `GuildWarManager` in smaller parts (declaration, timers, score and ladder). S2-32 is done (PR 17) | gameplay-engineer | S | No behaviour change: the guild war tests and E2E stay green; no class above 400 lines | to do |
 | S2-95 | Handing over the ownership of a guild to another member, as an item of its own: today the owner can only disband it (PR 153) | gameplay-engineer | M | The owner hands over to a member of the guild; the old owner keeps a rank; one write unit; tests per refusal (offline member, other guild, a war running); an E2E | to do |
 | S2-100 | A `MoveReason` of its own for the mark of the scroll of return, so that the movement log tells it from other moves. It is an addition to the plugin API: an entry in `docs/plugins/API-BREAKS.md` | gameplay-engineer | S | The log of a use of the scroll shows its own reason; the entry is in the page of breaks; the ledger test that reads the source still passes | to do |
-| S2-107 | The second, third and fifth quests as files: today only their texts are files, and the three still run as classes. Same engine as the others (`FileQuest`, `--check-quests`) | gameplay-engineer | S | Each quest is a file; the state names and flags are the same, so a character in the middle of one goes on; the end-to-end test of each passes unchanged | to do |
+| S2-107 | The second, third and fifth quests as files: today only their texts are files, and the three still run as classes. Same engine as the others (`FileQuest`, `--check-quests`). The second and the fifth are in PR 323 (new step kinds `partyKill`, `buy` and `equip`); the third is left | gameplay-engineer | S | Each quest is a file; the state names and flags are the same, so a character in the middle of one goes on: a test for each quest plays it on from every state that the class saved; the end-to-end test of each passes unchanged | in review (PR 323: the second and the fifth); the third is to do |
 | S2-102 | An analyzer that refuses blocking waits in the build, as rule 2 of `CLAUDE.md` asks: `.Wait()`, `Task.WaitAll`, `Task.WaitAny`, `.Result` on `Task<T>` and `ValueTask<T>`, and `GetAwaiter().GetResult()`. Scope: the projects that run on the tick or are called from it (Game.Server, Core, CorePluginAPI); tests and tools are out. The ADR comes first and decides the tool (a new dependency, for example `Microsoft.CodeAnalysis.BannedApiAnalyzers`) and lists the places that may wait (a start, a stop) | tech-lead (with server-core-engineer) | M | An ADR; every such call already on main is either removed or listed in the ADR with its reason; the build fails on a new one in the scope; a CI step builds a scratch file that contains a `.Result` and expects the build to fail | to do |
 | S2-104 | The root `.dockerignore` leaves out `appsettings.*.json` (also `appsettings.Production.json`: right when the image takes its configuration only from the environment), `.vs`, `*.user`, `src/Executables/**/data/` and `**/.env`; and the comment of `ShipQuests.targets` names the right path | devops-sre | S | An image built from a folder with those files does not hold them; the image starts with its configuration from the environment only; the comment is right; the image check of the pipeline passes | to do |
 | S2-96 | A prize owed while a player is away: the dungeon prize (PR 195) and other debts to a character that has no session, when there is more than one process. ADR first, with the design: a named write of the queue for a character without a session, in one transaction with the session number, so an older session can never take it back | persistence-engineer (with gameplay-engineer) | M | An ADR first; tests on two processes: a prize owed to an offline character is paid once at the next login, never twice and never lost; a write of an older session is still refused | to do: the design stands and is written as an ADR first |
@@ -248,11 +248,24 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - Bow skills do damage again: every projectile of a skill hurts, and the target named just before its use is kept (PR 298, 313).
 - The first, the seventh and the daily quest are files (`content/quests/<id>.quest.json`); a realm's file replaces the shipped one, and `--check-quests` checks them (PR 302, 317).
 
+- A realm does not start when no spawn point of a dungeon's entry map puts the dungeon's guard there (PR 320). A map without any spawn data is not judged, and `--check-dungeons` does not see this one, because it runs without a world. A dungeon file without a name reads as its id made readable.
+- A shot at a target past the reach and margin of the shot has no target and does nothing; before, it counted towards closing the connection (PR 322).
+
+### What players notice
+
+- A refused "Accept" of a quest says why: the quest's own line about the level, or that it is not offered any more (PR 319).
+- The finder's chat line for a dungeon is in each player's language, and a dungeon without a name shows its id made readable (PR 320).
+- The arena's window has the player's page (points, rank, place, matches, wins, losses, draws, how busy each queue is, the hours) and the rankings of a mode and level range, 15 rows a frame (notice kinds 6 and 7, PR 325). What the server does not keep yet goes as "none": the season and days left, streaks, last matches, class and guild in the rows. A client that did not ask for notices gets the chat lines as before.
+- **Waiting for its merge (PR 323):** the second and the fifth quest are files, with the same lines and rewards; a finished second quest says nothing more at the armour seller.
+- **Waiting for its merge (PR 324):** every arrow of the double shot lands and shares the damage of one hit; the number of arrows is the skill's own, 2 + floor(6k), 15 at most; a critical is rolled for each arrow.
+- **Waiting for its merge (PR 321):** the finder tells the leader and the asker at once when a request comes, is taken back, lapses, is accepted or is refused (`PartyFinderMine` with request 0, at most one packet a player every 250 ms).
+
 ### Before the next client version goes to players
 
 - The client must have the window of the skill path: a server with PR 314 sends a client that asked for notices no dialog, only the notice.
 - The client must have the duel and arena buttons (notices of PR 304 and 312).
 - One run of a real client at the highest attack speed of each class, on foot and riding, with `HitBudgetDryInLastMinute` at 0.
+- A real client: a polymorphed character that fires a ranged shot; the bow skills, the double shot among them; and the pushed `PartyFinderMine` with request 0 of PR 321 (a client must take a packet that it did not ask for).
 
 ### Before a realm opens
 
@@ -260,6 +273,8 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 
 ### Still owed
 
+- QM-06: the headless client's `ClickLetterAsync` (left from QM-11) is in no merged pull request.
+- Watch: `DungeonRunTests` with two bots failed once locally under load, and was green in three repeats. If it fails in the pipeline, look at the wait for the second bot first.
 - QM-07: the end-to-end criterion.
 - The `AwayQuestsBenchmark` pair (0 against 5) from a quiet run.
 - The rule for a mounted player who takes a form: it stands on `docs/design/polymorph.md`.
@@ -478,8 +493,12 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (protocol) | One frame for notices (0xEF) and duels through it; the arena's state for the client (kind 3); the skill path chosen in a window (kind 2) | 304, 312, 314 |
 | (party finder) | Dungeons in the party finder, with their drops | 311 |
 | (tests) | The PostgreSQL of the tests takes 500 connections; the erasure's own loop does not run beside its tests | 299, 307 |
+| (quests) | What a quest hands over and its counter are one write unit; a refused "Accept" says why | 319 |
+| (dungeons) | A dungeon file without a name reads as its id made readable; the start stops when no spawn point puts the guard on the entry map | 320 |
+| (combat) | The naming of a shot's target asks what the shot asks, with a budget of namings | 322 |
+| (arena) | The player's page and the rankings for the arena's window (notice kinds 6 and 7) | 325 |
 
-Nothing is in review now. In work: the corrections of the review of the dungeons (DG-10).
+In review now: PR 321 (the finder tells the leader and the asker at once), PR 323 (S2-107, the second and the fifth quest as files), PR 324 (every arrow of the double shot lands and shares the damage) and PR 326 (tests: a guard in a group or a collection of groups is on its map). In work: the corrections of the review of the dungeons (DG-10).
 
 ## Done before the move
 
