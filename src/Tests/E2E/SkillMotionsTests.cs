@@ -70,6 +70,42 @@ public sealed class SkillMotionsTests
 
     /// <summary>The double shot: every arrow of the level lands on the target named once, each its share of the table's one hit</summary>
     [Fact]
+    public async Task TheDoubleShotAtMaster_AllFiveArrowsLandOnAStillMonsterAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer
+        {
+            SkillMotions = "skill,grade,motion,last_hit_ms\n46,0,16,2000\n",
+            GameSettings = o => o.Battle.HitBudgetSwings = 0
+        };
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("flechas5", "Flechas5", ct, EPlayerClassGendered.NINJA_FEMALE);
+        await using var _ = bot;
+        var player = (PlayerEntity)server.Player("Flechas5");
+        await WearAsync(server, bot, player, TestServer.Bow, 1, ct);
+        await WearAsync(server, bot, player, TestServer.Arrows, 50, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            player.SetPoint(EPoint.LEVEL, 30);
+            player.Skills.SetSkillGroup(ESkillGroup.BRANCH_B);
+            player.Skills.SetLevel(ESkill.REPETITIVE_SHOT, ESkillLevel.MASTER_M1);
+        });
+        var dog = server.SpawnMonster(TestServer.WildDog, player.PositionX + 300, player.PositionY);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == dog.Vid, Timeout, ct);
+        var full = dog.Health;
+
+        await bot.SendAsync(new PlayerUseSkill { SkillId = (int)ESkill.REPETITIVE_SHOT, TargetVid = (int)dog.Vid }, ct);
+        await bot.SendAsync(new FlyTargeting { TargetVid = dog.Vid, X = dog.PositionX, Y = dog.PositionY }, ct);
+        for (var i = 0; i < 17; i++) await bot.SendAsync(new Shoot { Type = (byte)ESkill.REPETITIVE_SHOT }, ct);
+        await bot.SyncAsync(ct);
+
+        var spent = 50 - player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count;
+        spent.Should().Be(5, "master 1 is a power of 50 %: 2 + floor(6 * 0.5) arrows");
+        (full - dog.Health).Should().Be(60, "the table's one hit (60) shared by the arrows, exactly");
+    }
+
+    /// <summary>The double shot: every arrow of the level lands on the target named once, each its share of the table's one hit</summary>
+    [Fact]
     public async Task TheDoubleShot_EveryArrowOfTheLevelLandsAndSharesTheTablesOneHitAsync()
     {
         var ct = TestContext.Current.CancellationToken;
