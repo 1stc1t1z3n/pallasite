@@ -62,6 +62,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private StepDef? Active => definition.StepNamed(State.Name);
 
+    protected override bool CountsWhatIsCarried => Active is { } step && step.Parts.Any(p => p.Kind == StepKind.Deliver);
+
     private bool BeginsHere => State.Name.Length == 0 && definition.Start.After.All(QuestDone);
 
     /// <summary>A daily quest between its rounds. A player saved as <c>done</c> by a version where it was not daily is read the same way (see <see cref="TalkAsync"/>)</summary>
@@ -147,7 +149,11 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             if (!taken) State.AddFlag(part.Flag, -take);
         }
 
-        if (taken) await TurnInAsync(step);
+        if (taken)
+        {
+            SendLetter(); // the item left the bag after the counter went up: what the line shows is the new count, not both
+            await TurnInAsync(step);
+        }
         Done();
     }
 

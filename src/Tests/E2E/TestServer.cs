@@ -202,6 +202,9 @@ public sealed class TestServer : IAsyncLifetime
     /// <summary>The <c>mob_drop_item.txt</c> of this server</summary>
     internal string MobDrops { get; init; } = MobDropItems;
 
+    /// <summary>The name of the map over the start: a village of another empire is the same place with another name</summary>
+    internal string StartMap { get; init; } = MapName;
+
     /// <summary>More maps of this server, as lines of <c>atlasinfo.txt</c>: name, corner x and y, width and height</summary>
     internal string[] MoreMaps { get; init; } = [];
     /// <summary>The files of <c>dungeons/</c> (name to content): none, as a server with no dungeon</summary>
@@ -256,11 +259,11 @@ public sealed class TestServer : IAsyncLifetime
         // - an experience table, without which kills give no XP;
         // - one drop group for the dog (target info).
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "atlasinfo.txt"),
-            $"{MapName} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
+            $"{StartMap} 409600 896000 4 5\n" + string.Concat(RemoteMaps.Select((name, i) => $"{name} {819200 + i * 409600} 896000 4 5\n")) +
             string.Concat(MoreMaps.Select(x => x + "\n")));
         // one town point for every empire, a little before the start: where a restart in town goes (TownX, TownY)
-        Directory.CreateDirectory(Path.Combine(_dataDir, "maps", MapName));
-        await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", MapName, "Town.txt"), "650 700\n");
+        Directory.CreateDirectory(Path.Combine(_dataDir, "maps", StartMap));
+        await File.WriteAllTextAsync(Path.Combine(_dataDir, "maps", StartMap, "Town.txt"), "650 700\n");
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "exp.csv"), ExperienceTable + ExtraExperience);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "mob_drop_item.txt"), MobDrops);
         await File.WriteAllTextAsync(Path.Combine(_dataDir, "item_attr.txt"), ItemAttr);
@@ -384,7 +387,13 @@ public sealed class TestServer : IAsyncLifetime
         // are created, so this server hosts a1 alone. Set here so it does not depend on that file.
         // the bots hit every 400 ms with no move before: no budget of swings unless a scenario asks for it (HitBudgetTests)
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Game:Battle:HitBudgetSwings"] = "0" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["maps:0"] = MapName });
+        // the default list of the single process is a1, b1, c1 (by place): a start on another one of them takes a1's place in it, or the name would be there twice
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["maps:0"] = StartMap,
+            ["maps:1"] = StartMap == "metin2_map_b1" ? MapName : "metin2_map_b1",
+            ["maps:2"] = StartMap == "metin2_map_c1" ? MapName : "metin2_map_c1",
+        });
         builder.Configuration.AddInMemoryCollection(MoreMaps.Select((x, i) => KeyValuePair.Create($"maps:{i + 1}", (string?)x.Split(' ')[0])));
         builder.Configuration.AddInMemoryCollection(Configuration);
         builder.Services.Configure<HostingOptions>(HostingOptions.MODE_GAME, opts =>
