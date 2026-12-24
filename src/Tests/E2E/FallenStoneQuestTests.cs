@@ -191,6 +191,36 @@ public sealed class FallenStoneQuestTests
     }
 
     [Fact]
+    public async Task AMemberOnAnotherMap_DoesNotMakeAGroupAsync()
+    {
+        const string Elsewhere = "metin2_map_elsewhere";
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer([$"{Elsewhere} 0 0 4 4"]);
+        await server.InitializeAsync();
+        var (aBot, a) = await EnterAsync(server, "Alfa", ct);
+        var (bBot, b) = await EnterAsync(server, "Beta", ct);
+        await using var _ = aBot;
+        await using var _b = bBot;
+        await JoinAsync(aBot, a, bBot, b, ct);
+        await server.OnTheTickAsync(() =>
+        {
+            foreach (var p in new[] { a, b }) p.QuestOf(FallenStone.Id).State.SetName("stone");
+            b.Teleport(50_000, 60_000);
+        });
+        await server.FollowWarpAsync("beta", bBot, "Beta", ct);
+        var beta = (PlayerEntity)server.Player("Beta");
+        beta.Map.Should().NotBeSameAs(a.Map);
+        var stone = server.SpawnMonster(FallenStone.Stone, a.PositionX + 100, a.PositionY);
+        await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == stone.Vid, Timeout, ct);
+
+        await server.OnTheTickAsync(() => stone.Damage(a, EDamageType.NORMAL, int.MaxValue));
+        await Task.Delay(1000, ct);
+
+        StateOf(a).Should().Be("stone", "the member is not on the map of the stone");
+        StateOf(beta).Should().Be("stone");
+    }
+
+    [Fact]
     public async Task AGroupThatHitTheStoneOnce_WithLessThanItsShare_IsNotToldAsync()
     {
         var ct = TestContext.Current.CancellationToken;
