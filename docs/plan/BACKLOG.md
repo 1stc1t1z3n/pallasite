@@ -12,9 +12,9 @@ Goal: finish what is in review, open the way for the first quests and the first 
 
 | # | Items | Owner | Why |
 |---|---|---|---|
-| 1 | Nothing is open for review. First the corrections of the review of the dungeons (DG-10), then what the gates below ask | security-engineer, gameplay-engineer | Stability first |
+| 1 | The corrections of the review of the dungeons (DG-10), then S2-109 (who is told of a player) | security-engineer, code-reviewer, tech-lead | Stability and security first |
 | 2 | CG-02 (what is left of the use items), CG-05 (the levels of the horse) and CG-08 (the polymorph design page) | gameplay-engineer | What a player meets in the first ten hours |
-| 3 | QM-07 (end to end), QC-09 (the letters and arrows of the whole chain), QC-10 (the limit for the first rewards) and S2-107 (the last three quests as files) | gameplay-engineer, protocol-engineer | The first seven quests and the daily one are played; what is left is to check the chain |
+| 3 | QM-07 (end to end), QC-09 (the letters and arrows of the whole chain) and QC-10 (the limit for the first rewards) | gameplay-engineer, protocol-engineer | Quests 1 to 7 and the daily one are files, and a bot plays them in a row on three maps |
 | 4 | DG-04, DG-08 and the corrections of DG-10 | gameplay-engineer, protocol-engineer | Floors, waves, bosses, the prize, names and lines are done; what is left is to play one from the entry to the prize |
 | 5 | CT-01: the ADR of the content format | tech-lead | Every content item after it waits for this decision |
 | 6 | S2-100, S2-102 and S2-104 | gameplay-engineer, tech-lead, devops-sre | Small guards that keep the tick and the image safe |
@@ -32,6 +32,7 @@ Not in the list, but near: CG-04 (waits for the owner), CG-10 to CG-13 (P3), PF-
 - DG-11: the first dungeon's spec, lines and balance; a first design waits for the owner.
 - S2-97: which rule for a player who logs in dead (wait for the rest of the time, or come back at once).
 - CG-04: items lost at death with a negative alignment (it changes what dying costs).
+- S2-108: the first arena season: its length, its end, and whether the record of the closed season is reset.
 - S1-07: keep or drop the proposal to the upstream project.
 - S2-58: the contact address for the documents.
 - S2-59 and S1-59: a time slot with the machine idle.
@@ -118,7 +119,10 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | S2-66 | Split `GuildWarManager` in smaller parts (declaration, timers, score and ladder). S2-32 is done (PR 17) | gameplay-engineer | S | No behaviour change: the guild war tests and E2E stay green; no class above 400 lines | to do |
 | S2-95 | Handing over the ownership of a guild to another member, as an item of its own: today the owner can only disband it (PR 153) | gameplay-engineer | M | The owner hands over to a member of the guild; the old owner keeps a rank; one write unit; tests per refusal (offline member, other guild, a war running); an E2E | to do |
 | S2-100 | A `MoveReason` of its own for the mark of the scroll of return, so that the movement log tells it from other moves. It is an addition to the plugin API: an entry in `docs/plugins/API-BREAKS.md` | gameplay-engineer | S | The log of a use of the scroll shows its own reason; the entry is in the page of breaks; the ledger test that reads the source still passes | to do |
-| S2-107 | The second, third and fifth quests as files: today only their texts are files, and the three still run as classes. Same engine as the others (`FileQuest`, `--check-quests`). The second and the fifth are in PR 323 (new step kinds `partyKill`, `buy` and `equip`); the third is left | gameplay-engineer | S | Each quest is a file; the state names and flags are the same, so a character in the middle of one goes on: a test for each quest plays it on from every state that the class saved; the end-to-end test of each passes unchanged | in review (PR 323: the second and the fifth); the third is to do |
+| S2-108 | The first arena season: its length, its end, and whether the record of the closed season is reset. The owner decides; the server has a closed state and shows the record while it is closed (PR 341) | game-designer (the owner decides) | S | The three answers are in `docs/design/arenas.md`, with the settings that carry them; a test of the end of a season with a fake clock | to do (waits for the owner) |
+| S2-109 | Who is told of a player: the ways in the design (`docs/design/visibility.md`, step of S2-54) | security-engineer (with gameplay-engineer) | M | A test per way to see a player (map entry, view update, party, target, whisper): a player who may not see a hidden one never receives his entity or his name; the 24 cases of the design pass | to do |
+| S2-110 | Slow has no rule in the arena: a second stun lasts half and a third does nothing (PR 347), but slow has no such rule. Decide one, or write that it has none | game-designer (with gameplay-engineer) | S | `docs/design/arenas.md` has the rule or the decision; a test per case of the rule in a match, and none outside a match | to do |
+| S2-111 | Words of the docs that still call item bonuses missing: the pages of the settings and the designs that say a bonus does nothing, now that the bonuses count (PR 333, 334, 345) | gameplay-engineer | S | A search of `docs/` for the old words finds none; each bonus in `docs/design/item-bonuses.md` says what it does today | to do |
 | S2-102 | An analyzer that refuses blocking waits in the build, as rule 2 of `CLAUDE.md` asks: `.Wait()`, `Task.WaitAll`, `Task.WaitAny`, `.Result` on `Task<T>` and `ValueTask<T>`, and `GetAwaiter().GetResult()`. Scope: the projects that run on the tick or are called from it (Game.Server, Core, CorePluginAPI); tests and tools are out. The ADR comes first and decides the tool (a new dependency, for example `Microsoft.CodeAnalysis.BannedApiAnalyzers`) and lists the places that may wait (a start, a stop) | tech-lead (with server-core-engineer) | M | An ADR; every such call already on main is either removed or listed in the ADR with its reason; the build fails on a new one in the scope; a CI step builds a scratch file that contains a `.Result` and expects the build to fail | to do |
 | S2-104 | The root `.dockerignore` leaves out `appsettings.*.json` (also `appsettings.Production.json`: right when the image takes its configuration only from the environment), `.vs`, `*.user`, `src/Executables/**/data/` and `**/.env`; and the comment of `ShipQuests.targets` names the right path | devops-sre | S | An image built from a folder with those files does not hold them; the image starts with its configuration from the environment only; the comment is right; the image check of the pipeline passes | to do |
 | S2-96 | A prize owed while a player is away: the dungeon prize (PR 195) and other debts to a character that has no session, when there is more than one process. ADR first, with the design: a named write of the queue for a character without a session, in one transaction with the session number, so an older session can never take it back | persistence-engineer (with gameplay-engineer) | M | An ADR first; tests on two processes: a prize owed to an offline character is paid once at the next login, never twice and never lost; a write of an older session is still refused | to do: the design stands and is written as an ADR first |
@@ -135,7 +139,7 @@ Phase 2 spec: `docs/design/client-systems.md` (`game-designer`, 20 Dec 2026). Ea
 | F2-12 | Won (cheque): `EPoint.CHEQUE = 145` and a column on the player, maximum 999, exchange at the NPC (1 won = 100,000,000 yang; 3 % yang fee when exchanging to won), won on the ground (item 80020), won in trades (subheaders CG 6, GC 8 and 9). Depends on S2-16 and trades (Phase 2 item 1) | gameplay-engineer | M | Byte-by-byte tests of the `CharacterPointChange` of point 145 and of the trade subheaders; tests per rule (maximum checked before debiting, overflow refused); E2E scenario: exchanging 1 won takes 103,000,000 yang and gives 1 won; the dropped won is picked up by another bot | to do |
 | F2-13 | Energy system: `EPoint` 128, type `BLEND` (27), `blend.txt`, affect 531, "bonus over bonus" in the F2-02 engine (a single path, without the original's double bonus), values limited to `blend.txt`. Depends on F2-02 | gameplay-engineer | M | Byte-by-byte test of `AffectAdd` with affect 531 and point 128; tests per rule (no stacking, forged value refused); E2E scenario: a 5 % crystal raises the equipment bonuses by 5 %, a recalculation in the middle does not double them and after 1800 s they go back to the value | to do |
 | F2-14 | Old pet: quest item → follower mob (map on the server), one pet at a time, item bonuses while summoned through the F2-02 engine, disappears if the item leaves the inventory. Reuses the F2-06 follower | gameplay-engineer | M | Tests per rule (second pet refused, dropped item unsummons in the same tick); E2E scenario: using the item makes the pet appear and raises the points; dropping the item removes the pet and restores the points | to do |
-| F2-18 | **Medium priority (Phase 2).** Rest of F2-02, part 2: accessory subtypes; regenerations, HP/SP steal and immunities; STR/DEX/CON/INT from items (the `/stat` limit uses the real value, without the items). Depends on F2-02 | gameplay-engineer | M | Tests per rule: each bonus has an effect on the server; `/stat` keeps using the real value; equipping and removing restores the points | to do |
+| F2-18 | **Medium priority (Phase 2).** Rest of F2-02, part 2: accessory subtypes; regenerations, HP/SP steal and immunities; STR/DEX/CON/INT from items (the `/stat` limit uses the real value, without the items). Depends on F2-02 | gameplay-engineer | M | Tests per rule: each bonus has an effect on the server; `/stat` keeps using the real value; equipping and removing restores the points | in progress: left is a test that `/stat` uses the real value and that equipping and removing restores the points. Done: vitality and intelligence (PR 333), regeneration, double experience and fall resistance (334) and the bonuses of a plain hit (345) count, with the order in `docs/design/item-bonuses.md` |
 | F2-19 | **Low priority.** `ApplyAddon` of items with `sAddonType`: not done because `ItemData` does not read that field (a gap left from F2-17) | gameplay-engineer | S | `ItemData` reads `sAddonType`; an item with an addon receives its bonuses when created, with a table test and a fixed seed | to do |
 | F2-20 | **Low priority.** Follow-ups of F2-03: startup warning for protos with element applies above the cap; `GetMobDamageRate` (event rate); the marriage bonus in the attack calculation; the skill element resistance is only wired in `Entity.SkillElementResist` (it is still to be used when there is skill damage on the server) | gameplay-engineer | M | Tests per point: the warning shows up with a proto above the cap; the event rate changes the mobs' damage; the marriage bonus adds up as designed; the resistance enters the skill damage | in progress: `GetMobDamageRate`, the warning for applies above the cap and the `BattleSettings` reload (S1-106) are done. The marriage bonus and the element resistance to skills are missing |
 | F2-21 | **Low priority.** Costumes: show the message also on move, drop and destroy of the weapon under the costume (today only on equip). Depends on F2-05 | gameplay-engineer | S | Tests: moving, dropping or destroying the weapon under a weapon costume gives the original's message and does not touch the item | to do |
@@ -256,9 +260,39 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - A refused "Accept" of a quest says why: the quest's own line about the level, or that it is not offered any more (PR 319).
 - The finder's chat line for a dungeon is in each player's language, and a dungeon without a name shows its id made readable (PR 320).
 - The arena's window has the player's page (points, rank, place, matches, wins, losses, draws, how busy each queue is, the hours) and the rankings of a mode and level range, 15 rows a frame (notice kinds 6 and 7, PR 325). What the server does not keep yet goes as "none": the season and days left, streaks, last matches, class and guild in the rows. A client that did not ask for notices gets the chat lines as before.
-- **Waiting for its merge (PR 323):** the second and the fifth quest are files, with the same lines and rewards; a finished second quest says nothing more at the armour seller.
-- **Waiting for its merge (PR 324):** every arrow of the double shot lands and shares the damage of one hit; the number of arrows is the skill's own, 2 + floor(6k), 15 at most; a critical is rolled for each arrow.
-- **Waiting for its merge (PR 321):** the finder tells the leader and the asker at once when a request comes, is taken back, lapses, is accepted or is refused (`PartyFinderMine` with request 0, at most one packet a player every 250 ms).
+- The second, third and fifth quest are files (PR 323, 336), with the same lines and rewards; a finished second quest says nothing more at the armour seller.
+- Every arrow of the double shot lands (PR 324, 340) and shares the damage of one hit; the number of arrows is the skill's own, 2 + floor(6k), 15 at most; a critical is rolled for each arrow.
+- The finder tells the leader and the asker at once when a request comes, is taken back, lapses, is accepted or is refused (`PartyFinderMine` with request 0, at most one packet a player every 250 ms).
+- The strengthening skills give what their table says: six gave nothing and three gave half (PR 342). A word of the table that the server does not know gives one warning at the start.
+- The thrown skills of every class hit again (PR 332); they were broken by the change of PR 322.
+- Vitality and intelligence count (PR 333). Regeneration, double experience and fall resistance count (PR 334). All the bonuses of a plain hit count, in the order of `docs/design/item-bonuses.md` (PR 345).
+- The cure and the buffs count the weapon's magic value (PR 335). Stealth works and ends with the player's own blow (PR 342).
+- A rider is where he is seen: the time of a step counts the saddle's speed (PR 343).
+- No duel begins in a safe zone, and the player reads why (PR 339).
+- In the arena: streaks, the last matches, and class and guild in the ranking (PR 331); the record while the season is closed (341); a second stun lasts half as long and a third does nothing (347); the right final score at the end of a match (330).
+- Party members out of sight are told to a client that asked for notices, for its minimap (PR 329).
+- Quests 1 to 7 are files, and a bot plays them in a row on the three first maps in every pipeline (PR 344).
+
+### The server's own choices
+
+Where the public sources give no number, the server chose its own. Each is an option of `Game:Battle` (`docs/docs/Configuration/game.md`).
+
+| Option | Default | What it sets |
+|---|---|---|
+| `RegenBonusScalePercent` | 100 | how much of a regeneration bonus of the items counts |
+| `ExpDoubleFactor` | 2 | how many times the experience a lucky kill gives |
+| `ManaBurnPercent` | 100 | the share of the damage taken from the victim's SP when the bonus fires |
+| `KillRecoverPercent` | 10 | the share of the maximum that a kill gives back |
+| `HitSpRecover` | 5 | the SP that comes back when a hit lands on the wearer |
+| `ReflectPercent` | 100 | the share of the damage of a reflected hit |
+| `BonusStunSeconds` | 2 | how long a stun of the items lasts |
+| `BonusSlowSeconds` | 4 | how long a slow of the items lasts |
+| `ShotPassMs` | 175 | (`Game:Skills`) the time between two arrows of the double shot |
+
+### Migration and plugin breaks
+
+- Migration `AddPlayerScoreEntries` (SQLite, MySQL, PostgreSQL): the table of the last matches of a player and list. Going down drops it (PR 331).
+- Plugin breaks, in `docs/plugins/API-BREAKS.md`: `IScores` has two new members and `ScoreChange` two new optional ones (PR 331); `GameEventManager` is an instance, no longer static (PR 338).
 
 ### Before the next client version goes to players
 
@@ -497,8 +531,19 @@ Pull request numbers are the ones of this repository. Items still open after the
 | (dungeons) | A dungeon file without a name reads as its id made readable; the start stops when no spawn point puts the guard on the entry map | 320 |
 | (combat) | The naming of a shot's target asks what the shot asks, with a budget of namings | 322 |
 | (arena) | The player's page and the rankings for the arena's window (notice kinds 6 and 7) | 325 |
+| S2-107 | The second, third and fifth quests as files (steps `partyKill`, `buy`, `equip`, `choose`, `skillUp`); a test for each plays it on from every state that the class saved | 323, 336 |
+| (party finder) | The finder tells the leader and the asker at once | 321 |
+| (skills) | Every arrow of the double shot lands, shares the damage and has time to land; the thrown skills of every class hit again; the strengthening skills give what their table says; heals and buffs count the weapon's magic value | 324, 340, 332, 342, 335 |
+| (items) | Vitality and intelligence bonuses; regeneration, double experience and fall resistance; the bonuses of a plain hit; what each bonus does today (`docs/design/item-bonuses.md`) | 333, 334, 345, 328 |
+| (arena) | Streaks, last matches, class and guild in the rankings; the record while the season is closed; a second stun lasts half; the final score | 331, 341, 347, 330 |
+| (movement) | A rider's step takes the time of the saddle | 343 |
+| (pvp) | No duel begins in a safe zone | 339 |
+| (party) | Party members out of sight, for the minimap (notice kind 5) | 329 |
+| (quests) | Quests 1 to 7 played in a row by a bot on three maps; the count of a hand-over; who has spent the point of the quest already is told that it counts | 344, 350 |
+| (refactor) | The shared clicks on a person belong to one server (`GameEventManager`); a stone made by a command calls its monsters | 338, 349 |
+| (tests) | A guard in a group or a collection is on its map; two tests that depended on time; the regeneration test does not judge the background saves; steadier allocation counts and ports | 326, 337, 346, 348 |
 
-In review now: PR 321 (the finder tells the leader and the asker at once), PR 323 (S2-107, the second and the fifth quest as files), PR 324 (every arrow of the double shot lands and shares the damage) and PR 326 (tests: a guard in a group or a collection of groups is on its map). In work: the corrections of the review of the dungeons (DG-10).
+In review now: nothing. In work: the corrections of the review of the dungeons (DG-10).
 
 ## Done before the move
 
