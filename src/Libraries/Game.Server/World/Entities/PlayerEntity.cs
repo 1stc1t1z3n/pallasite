@@ -1125,6 +1125,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
+    protected override uint StepRace => PolymorphVnum != 0 ? PolymorphVnum : base.StepRace;
+
+    // in the saddle the bonus of speed does not count (see the movement check) and the step takes the horse's time: what is
+    // told to the others, and where the server puts him between steps, is what the client does. Not the grace after getting off: that step is on foot
+    protected override byte StepMovementSpeed => StepSpeedPercent > 100 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
+
+    protected override int StepSpeedPercent => MountVnum != 0 ? _horse.SpeedPercent : 100;
+
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
 
     /// <summary>Gets off: the bars as they are now are kept and the horse goes home. Also at a map change and a logout. Tick</summary>
