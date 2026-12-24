@@ -263,7 +263,7 @@ Postponed by ADR-005: the new negotiated cipher took their place.
 - QM-07: the end-to-end criterion.
 - The `AwayQuestsBenchmark` pair (0 against 5) from a quiet run.
 - The rule for a mounted player who takes a form: it stands on `docs/design/polymorph.md`.
-- S2-101 (the teleport scroll) is closed.
+- S2-101 (the teleport scroll) is closed without being built: no item asks for it. A new row if one is ever added.
 
 ## Decisions
 
