@@ -15,6 +15,8 @@ public class InternalQuest : Quest
     {
     }
 
+    private TaskCompletionSource<byte>? _asking;
+
     public async Task<byte> SelectQuestAsync(IEnumerable<string> events)
     {
         return await ChoiceAsync(false, events.ToArray());
@@ -27,7 +29,9 @@ public class InternalQuest : Quest
         foreach (var line in lines) Text(line);
         try
         {
-            return await ChoiceAsync(false, options);
+            var asking = ChoiceAsync(false, options);
+            _asking = PendingChoice; // set by ChoiceAsync before its first await
+            return await asking;
         }
         catch (OperationCanceledException)
         {
@@ -38,6 +42,8 @@ public class InternalQuest : Quest
     /// <summary>Cancels a question that waits, and closes its window</summary>
     public void CloseAsk()
     {
+        // only the question that was asked: it may have been answered, and the menu of several people may be open on this quest by now
+        if (_asking is null || !ReferenceEquals(_asking, PendingChoice)) return;
         Cancel();
         EndQuest();
     }

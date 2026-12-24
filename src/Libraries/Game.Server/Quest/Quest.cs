@@ -21,6 +21,10 @@ public abstract class Quest : IQuest
 
     private TaskCompletionSource<bool>? _currentNextTask;
     private TaskCompletionSource<byte>? _currentChoiceTask;
+    private int _waitId; // which wait owns CurrentQuest: a wait that ends late must not clear the talk that came after it
+
+    /// <summary>The choice that waits for its answer now, if any</summary>
+    internal TaskCompletionSource<byte>? PendingChoice => _currentChoiceTask is { Task.IsCompleted: false } c ? c : null;
     private TaskCompletionSource<string>? _currentInputTask;
     private int _currentChoiceCount;
 
@@ -510,6 +514,7 @@ public abstract class Quest : IQuest
         // the dialog is ready for its answer before the page leaves: an answer that comes back at once (inside the send, or on another thread before
         // the line after it) finds the dialog waiting, and one that cannot be sent leaves nothing waiting
         Player.CurrentQuest = this;
+        var mine = ++_waitId;
         try
         {
             send();
@@ -519,7 +524,7 @@ public abstract class Quest : IQuest
         }
         finally
         {
-            EndWait();
+            if (mine == _waitId) EndWait();
         }
     }
 

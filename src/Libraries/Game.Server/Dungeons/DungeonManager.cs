@@ -632,7 +632,13 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
         var language = asked.Player.Language;
         var answer = await quest.AskAsync([Texts.Dungeons.AskLine.Format(language, waiting.Leader.Name, waiting.Dungeon.NameIn(language))],
             Texts.Dungeons.AskEnter.Format(language), Texts.Dungeons.AskRefuse.Format(language));
-        if (answer is not { } chosen) return; // cancelled: the entry ended already
+        if (answer is not { } chosen)
+        {
+            // cancelled (death, warp, logout, or the end of the entry): the same as a refusal at once, the leader does not wait out the time
+            if (asked.Answer == Answer.Pending) asked.Answer = Answer.No;
+            return;
+        }
+
         asked.Answer = chosen == 0 ? Answer.Yes : Answer.No;
         quest.EndQuest(); // the window goes, and an open dialogue is not a "window" at the entry
     }
