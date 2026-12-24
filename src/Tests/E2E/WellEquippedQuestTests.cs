@@ -78,6 +78,16 @@ public sealed class WellEquippedQuestTests
         }
     }
 
+    /// <summary>The next page with <paramref name="expected"/>, skipping the empty ones</summary>
+    private static async Task<QuestPage> TalkReadAsync(Scene s, string expected, CancellationToken ct)
+    {
+        while (true)
+        {
+            var page = await s.Bot.ReadQuestAsync(Timeout, ct);
+            if (page.Text.Contains(expected, StringComparison.Ordinal)) return page;
+        }
+    }
+
     [Fact]
     public async Task FromTheStoreToTheReward_BuyingAndWearingMoveTheStepsAsync()
     {
@@ -186,9 +196,11 @@ public sealed class WellEquippedQuestTests
 
         if (saved == "buy")
         {
-            await TalkAsync(s, s.Store, "", ct);
+            // the menu is the page with buttons: an empty page that a window closed earlier left in the queue is skipped, as the client does
+            await s.Bot.SendAsync(new ClickNpc { Vid = s.Store.Vid }, ct);
+            while ((await s.Bot.ReadQuestAsync(Timeout, ct)).Choices.Count == 0) { }
             await s.Bot.AnswerQuestAsync(1, ct); // the errand's button, not the shop
-            (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(said);
+            (await TalkReadAsync(s, said, ct)).Text.Should().Contain(said);
         }
         else
         {

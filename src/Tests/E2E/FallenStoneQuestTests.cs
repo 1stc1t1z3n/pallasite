@@ -50,10 +50,11 @@ public sealed class FallenStoneQuestTests
     }
 
 #pragma warning disable CA1849, VSTHRD103 // a test seed read, before the server starts
-    private static TestServer NewServer()
+    private static TestServer NewServer(string[]? moreMaps = null)
     {
         return new TestServer
         {
+            MoreMaps = moreMaps ?? [],
             ExtraExperience = "6000\n8000\n9000\n10000\n11000\n",
             Npcs = [FallenStone.Captain, CrackedClapper.Smith],
             Copies = [FallenStone.Stone],
@@ -141,13 +142,14 @@ public sealed class FallenStoneQuestTests
         StateOf(a).Should().Be("stone");
     }
 
-    public enum Mate { NearAndHitting, Offline, Far, Idle }
+    public enum Mate { NearAndHitting, Offline, Far, Idle, Dead }
 
     [Theory]
     [InlineData(Mate.NearAndHitting)]
     [InlineData(Mate.Offline)]
     [InlineData(Mate.Far)]
     [InlineData(Mate.Idle)]
+    [InlineData(Mate.Dead)]
     public async Task TheStone_NeedsAnotherMemberThatIsNearAndTakingPart_AndCountsOncePerGroupAsync(Mate mate)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -167,6 +169,7 @@ public sealed class FallenStoneQuestTests
         var x = a.PositionX + (mate == Mate.Far ? 0 : 100);
         var stone = server.SpawnMonster(FallenStone.Stone, x, a.PositionY + (mate == Mate.Far ? 6000 : 0));
         await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == stone.Vid, Timeout, ct);
+        if (mate == Mate.Dead) await server.OnTheTickAsync(() => b.Die());
         if (mate == Mate.Offline)
         {
             await bBot.DisposeAsync();
@@ -175,7 +178,7 @@ public sealed class FallenStoneQuestTests
 
         await server.OnTheTickAsync(() =>
         {
-            if (mate is Mate.NearAndHitting or Mate.Far) stone.Damage(b, EDamageType.NORMAL, (int)(stone.Health / 4));
+            if (mate is Mate.NearAndHitting or Mate.Far or Mate.Dead) stone.Damage(b, EDamageType.NORMAL, (int)(stone.Health / 4));
             stone.Damage(a, EDamageType.NORMAL, int.MaxValue);
         });
         await Task.Delay(1000, ct);

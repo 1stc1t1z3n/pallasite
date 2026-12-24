@@ -105,6 +105,24 @@ public class QuestDefinitionReaderTests
     }
 
     [Fact]
+    public void AnEquipInsideAll_IsRefused()
+    {
+        var inside = Good.Replace("""{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }""",
+            """{ "id": "helmet", "kind": "equip", "flag": "again", "gives": [{ "item": 12200, "classes": ["warrior"] }], "pages": [["p"]], "missing": "wear", "lost": "buy", "full": "full", "busy": "busy", "shows": { "text": "e.step", "kind": "item" } }""");
+
+        var (d, faults) = Read(inside);
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
+    }
+
+    [Fact]
+    public void AGroupLargerThanAParty_IsNotAGroup()
+    {
+        Read(Stone.Replace("\"members\": 3", "\"members\": 9"), "q_stone.quest.json").Faults.Should().Contain(f => f.Pointer == "/steps/0/members");
+    }
+
+    [Fact]
     public void AGroupOfOne_IsNotAGroup()
     {
         Read(Stone.Replace("\"members\": 3", "\"members\": 1"), "q_stone.quest.json").Faults.Should().Contain(f => f.Pointer == "/steps/0/members");

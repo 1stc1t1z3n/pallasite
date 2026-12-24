@@ -445,6 +445,7 @@ internal static partial class QuestDefinitionReader
 
                     break;
                 case "equip":
+                    if (!top) Error(pointer, "bad_value", "'equip' is a top-level step: it is left by what the player wears, not counted inside 'all'.");
                     if (gives.Length == 0) Error($"{pointer}/gives", "missing_field", "'equip' names the item worn in 'gives' (one for each class).");
                     if (usable && gives.Length > 0)
                     {
@@ -454,7 +455,7 @@ internal static partial class QuestDefinitionReader
                     break;
                 case "partyKill":
                     var partyMonsters = Monsters(o, pointer);
-                    var members = o.Int("members", 2, 8) ?? 2;
+                    var members = o.Int("members", 2, Pallasite.API.Game.Party.PartyData.MaxMembers) ?? 2;
                     if (usable)
                     {
                         result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.PartyKill, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Monsters = partyMonsters, Members = members, Shows = shows, Missing = missing, Drops = drops };
