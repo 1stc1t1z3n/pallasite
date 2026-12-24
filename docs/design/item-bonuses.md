@@ -212,7 +212,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 | `BOW_DISTANCE`, `SKILL` | n/a | reach | skill level | n/a | n/a | `FlyTarget`, `PlayerEntity` |
 | `GOLD_DOUBLE_BONUS`, `ITEM_DROP_BONUS`, `MALL_GOLD/ITEM/EXP_BONUS` | kills | kills | kills | yes | n/a | `DropProvider`, `PlayerEntity` (experience) |
 | `MALL_ATTACK_BONUS`, `MALL_DEF_BONUS` | yes | yes | yes (attack) | yes | yes | `CalculateAttackBonus`, defence |
-| `POTION_BONUS` | quick potion | | | | | `ItemUseHandler.DrinkAsync` (check the slow potion's pool: it reads the bonus only in the quick branch) |
+| `POTION_BONUS` | quick and normal potion | | | | | `ItemUseHandler.DrinkAsync` (the normal potion's pool, `Potions.Pool`, reads it too) |
 | `POISON_REDUCE` | n/a | n/a | poison from skills | n/a | yes | `PlayerSkills.Attack` |
 | `IMMUNE_STUN`, `IMMUNE_SLOW` | n/a | n/a | stun and slow from skills | n/a | yes | `PlayerEntity.Skills` (`ImmuneFlags`) |
 | `COSTUME_ATTR_BONUS`, `ATTACK_BONUS_*` on sash | by the sash | | | | | `Sash.cs` |
