@@ -15,8 +15,9 @@ public partial class PlayerEntity
     /// <param name="Experience">Experience that comes</param>
     /// <param name="Spend">An item of the bag that goes: one of its stack (all of it if it is one)</param>
     /// <param name="InUnit">What the caller queues in the unit besides (the state of a quest)</param>
+    /// <param name="SpendCount">How many of <paramref name="Spend"/> go (at most its stack): all of the item when it is its whole stack</param>
     internal readonly record struct Grant(IReadOnlyList<ItemInstance> Items, uint Gold = 0, long Experience = 0,
-        ItemInstance? Spend = null, Action? InUnit = null);
+        ItemInstance? Spend = null, Action? InUnit = null, byte SpendCount = 1);
 
     /// <summary>Why a grant was not made (nothing was touched), or that it was</summary>
     internal enum GrantOutcome { Granted, NoSpace, Unavailable, TooMuchYang }
@@ -74,7 +75,7 @@ public partial class PlayerEntity
         var spend = grant.Spend;
         if (!CanReceiveReward || RewardPending || YangBusy ||
             (spend is not null && (IsHeld(spend) || spend.Window != WindowType.INVENTORY || spend.Position >= bag.Size ||
-                                   !ReferenceEquals(bag.GetItem((ushort)spend.Position), spend) || spend.Count == 0)))
+                                   !ReferenceEquals(bag.GetItem((ushort)spend.Position), spend) || spend.Count == 0 || grant.SpendCount == 0 || grant.SpendCount > spend.Count)))
         {
             return new Granted(GrantOutcome.Unavailable, false);
         }
@@ -125,10 +126,10 @@ public partial class PlayerEntity
                 grant.InUnit?.Invoke();
                 if (spend is not null)
                 {
-                    if (spendCount == 1) QueueItemDelete(spend);
+                    if (spendCount == grant.SpendCount) QueueItemDelete(spend);
                     else
                     {
-                        spend.Count--;
+                        spend.Count -= grant.SpendCount;
                         QueueItem(spend);
                     }
                 }
@@ -168,7 +169,7 @@ public partial class PlayerEntity
 
         if (spend is not null)
         {
-            if (spendCount == 1)
+            if (spendCount == grant.SpendCount)
             {
                 RemoveItem(spend);
                 this.SendRemoveItem(spend.Window, (ushort)spend.Position);
