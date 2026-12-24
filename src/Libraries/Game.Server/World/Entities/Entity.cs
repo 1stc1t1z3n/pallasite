@@ -874,7 +874,7 @@ public abstract partial class Entity : IEntity
         {
             // the bonuses of the plain hit and the shot, as the skills' (below): the attacker's after the critical and the piercing, the victim's cap at 99
             var plain = attacker.GetPoint(EPoint.NORMAL_HIT_DAMAGE_BONUS);
-            if (plain != 0) damage = (int)(damage * (100 + (long)plain) / 100);
+            if (plain != 0) damage = (int)Math.Min(int.MaxValue, damage * (100 + (long)plain) / 100); // no caps on bonuses: a large sum is real, and must not wrap
             var defend = GetPoint(EPoint.NORMAL_HIT_DEFEND_BONUS);
             if (defend != 0) damage = (int)(damage * (100 - Math.Min(99, (long)defend)) / 100);
         }
@@ -883,7 +883,7 @@ public abstract partial class Entity : IEntity
         {
             // the bonus of the attacker's skills and the victim's defence against them
             var bonus = attacker.GetPoint(EPoint.SKILL_DAMAGE_BONUS);
-            if (bonus != 0) damage = (int)(damage * (100 + (long)bonus) / 100);
+            if (bonus != 0) damage = (int)Math.Min(int.MaxValue, damage * (100 + (long)bonus) / 100);
             damage = (int)(damage * (100 - Math.Min(99, (long)GetPoint(EPoint.SKILL_DEFEND_BONUS))) / 100);
         }
 
@@ -927,8 +927,9 @@ public abstract partial class Entity : IEntity
 
         // what comes after the damage, in this order (docs/design/item-bonuses.md, "One plain hit"): the attacker's steal and mana burn on the life the hit took, the spirit
         // the victim gets back, the afflictions of the attacker's bonuses, the reflection (last, so a reflected kill finds everything of this hit done)
-        if (damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health));
-        if (damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
+        // steal, burn and the spirit when hit come from plain hits and shots only: not from skills, from the ticks of poison and fire, nor from a reflected hit
+        if (normal && damage > 0 && attackerPlayer is not null) attackerPlayer.BonusesOfAHit(this, (int)(before - Health));
+        if (normal && damage > 0 && Health > 0) victimPlayer?.BonusesOfBeingHit();
         if (normal && damage > 0 && Health > 0 && attackerPlayer is not null) (attackerPlayer.Skills as Pallasite.Game.Skills.PlayerSkills)?.AfflictByBonus(this); // poison, stun and slow of the worn items
         if (damage > 0 && Health > 0 && victimPlayer is not null && attacker is Entity hitBy) victimPlayer.BonusesOfReflect(hitBy, damageType, damage);
 

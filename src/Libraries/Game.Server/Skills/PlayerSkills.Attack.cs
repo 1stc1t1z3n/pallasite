@@ -387,7 +387,7 @@ public partial class PlayerSkills
             }
         }
 
-        for (var i = 0; i < _victims.Count && cast.HitsLeft > 0; i++)
+        for (var i = 0; i < _victims.Count && cast.HitsLeft > 0 && !_player.Dead; i++)
         {
             var victim = _victims[i];
             if (victim != center && !_player.CanHurt(victim)) continue;
@@ -441,7 +441,7 @@ public partial class PlayerSkills
         var flags = proto.Flags;
         var player = _player;
         var random = player.Random;
-        if (victim.Dead || program.Point is null) return false;
+        if (victim.Dead || program.Point is null || player.Dead) return false; // a user killed in the middle of his skill (a reflection) neither hits nor kills any more
 
         // the budget over all, and the packets on this victim and the victims of the cast: also the ones around the
         // victim of a packet (the cast's count, not the packet's)

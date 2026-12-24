@@ -99,6 +99,61 @@ public sealed class HitOrderTests : IDisposable
         _hitter.Health.Should().Be(1100, "50 % of 200 went to the spirit; the life took 100 and 100 % of it came back");
     }
 
+    private void GiveTheHitBonusesToTheOneWhoDoesNotFeedOnThem()
+    {
+        // _hitter has all three bonuses of a hit and a life that is not full; _target would get its spirit back when hit
+        foreach (var apply in new[] { EApplyType.STEAL_HP, EApplyType.STEAL_SP, EApplyType.MANA_BURN_PCT }) Give(_hitter, apply, 100);
+        Give(_target, EApplyType.DAMAGE_SP_RECOVER, 100);
+        _hitter.Health = 1000;
+        _hitter.Mana = 1000;
+    }
+
+    private void NothingWasStolen(int hitterLife, long targetSpirit, long hitterSpirit)
+    {
+        _hitter.Health.Should().Be(hitterLife, "no steal of life");
+        _hitter.Mana.Should().Be(hitterSpirit, "no steal of spirit");
+        _target.Mana.Should().Be(targetSpirit, "no burn and no spirit given back");
+    }
+
+    [Theory]
+    [InlineData(EDamageType.POISON)]
+    [InlineData(EDamageType.FIRE)]
+    [InlineData(EDamageType.MELEE)]
+    [InlineData(EDamageType.RANGE)]
+    [InlineData(EDamageType.MAGIC)]
+    public void ATickOrASkillsHit_GivesNoStealNoBurnAndNoSpiritBack(EDamageType kind)
+    {
+        Start();
+        Duel();
+        GiveTheHitBonusesToTheOneWhoDoesNotFeedOnThem();
+        var targetSpirit = _target.Mana;
+
+        _target.Damage(_hitter, kind, 100);
+
+        NothingWasStolen(1000, targetSpirit, 1000);
+    }
+
+    [Fact]
+    public void AReflectedHit_GivesNoStealNoBurnAndNoSpiritBack()
+    {
+        Start();
+        Duel();
+        // _hitter hits _target, who reflects it: the reflected hit has _target as its attacker and _hitter as its victim
+        foreach (var apply in new[] { EApplyType.STEAL_HP, EApplyType.STEAL_SP, EApplyType.MANA_BURN_PCT }) Give(_target, apply, 100);
+        Give(_target, EApplyType.REFLECT_MELEE, 100);
+        Give(_hitter, EApplyType.DAMAGE_SP_RECOVER, 100);
+        _target.Health = 1000;
+        _target.Mana = 1000;
+        var hitterSpirit = _hitter.Mana;
+
+        _target.Damage(_hitter, EDamageType.NORMAL, 100);
+
+        _hitter.Health.Should().Be(5000 - 100, "the reflected hit landed");
+        _target.Health.Should().Be(1000 - 100, "the hit took the target's life and the reflected hit stole none of it back");
+        _target.Mana.Should().Be(1000, "no steal of spirit");
+        _hitter.Mana.Should().Be(hitterSpirit, "no burn, and no spirit given back by the reflected hit");
+    }
+
     [Fact]
     public void AReflectionThatKillsTheAttacker_EndsTheDuelAsAnyKillDoes()
     {

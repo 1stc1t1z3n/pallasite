@@ -53,10 +53,10 @@ public sealed class HitBonusTests : IDisposable
     }
 
     [Fact]
-    public void StealSp_GivesBackThePercentOfTheDamage_AlsoFromASkillsHit()
+    public void StealSp_GivesBackThePercentOfTheDamage()
     {
         Give(_hitter, EApplyType.STEAL_SP, 25);
-        _mob.Damage(_hitter, EDamageType.MELEE, 1000);
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
         _hitter.Mana.Should().Be(2250);
     }
 
@@ -187,6 +187,14 @@ public sealed class HitBonusTests : IDisposable
         _target.Damage(_hitter, EDamageType.NORMAL, 100);
         _target.Mana.Should().Be(0);
         (life - _target.Health).Should().Be(70);
+    }
+
+    [Fact]
+    public void ALargeBonusOfThePlainHit_DoesNotWrapTheDamage()
+    {
+        Give(_hitter, EApplyType.NORMAL_HIT_DAMAGE_BONUS, 2_000_000_000); // there are no caps: a sum this large is real
+        _mob.Damage(_hitter, EDamageType.NORMAL, 1000);
+        _mob.Dead.Should().BeTrue("the hit is at least as large as the one without the bonus");
     }
 
     [Fact]

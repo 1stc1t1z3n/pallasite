@@ -238,7 +238,7 @@ bare hand does 5 (the scratch rule of a hit under 3), so the test could not show
 3. The plain-hit pair: the attacker's attack bonus, then the victim's defence bonus (capped at 99 %). A skill's hit has its own pair here.
 4. Dark protection: the victim's spirit takes its share of the hit; the life takes the rest. From here on "the damage" is what the life took.
 5. The damage: the life goes down and the client is told.
-6. The attacker's steal of life and spirit, then mana burn. Steal counts **the damage the life took**, not the whole hit: the part the dark protection moved to the spirit gives nothing back (a decision: the shield is a defence, not extra damage to feed on).
+6. The attacker's steal of life and spirit, then mana burn. Steps 6 and 7 come from **plain hits and shots only**: not from a skill's hit, from a tick of poison or fire, nor from a reflected hit. Steal counts **the damage the life took**, not the whole hit: the part the dark protection moved to the spirit gives nothing back (a decision: the shield is a defence, not extra damage to feed on).
 7. The spirit the victim gets back when hit (after the burn, so a burn cannot be undone by it).
 8. The attacker's poison, stun and slow.
 9. Reflect, last, so a reflected kill finds everything of the hit done. The reflected hit is of its own kind (never reflected, stolen from or afflicted again) and goes through the same gates as any hit: a safe zone refuses it, and a death by it ends a duel or a match as any kill does.
