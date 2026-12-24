@@ -158,7 +158,8 @@ public static class PlayerExtensions
                 Class = player.PolymorphVnum != 0 ? (ushort)player.PolymorphVnum : (ushort)player.Player.PlayerClass, // in a form the race is the monster's
                 MoveSpeed = player.MovementSpeed,
                 AttackSpeed = player.AttackSpeed,
-                State = player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0,
+                // who comes into view while he lies dead sees him lie (a corpse is shown on a view update, a warp, a login beside it)
+                State = (player.Marked ? ESpawnStateFlags.HOSTILE_PV_P : 0) | (player.Dead ? ESpawnStateFlags.DEAD : 0),
                 Affects = player.AffectFlags // who comes later sees the effects already on
             });
         }

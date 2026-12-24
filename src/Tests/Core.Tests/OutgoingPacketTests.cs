@@ -90,6 +90,21 @@ public class OutgoingPacketTests
         BitConverter.ToUInt16(bytes, bytes.Length - 8 - 3 - 2).Should().Be(101, "the race is the monster's");
     }
 
+    /// <summary>A player who is dead when another sees him: the state byte (before the 8 of the affects) carries the dead flag</summary>
+    [Fact]
+    public void SpawnCharacter_OfADeadPlayer_CarriesTheDeadFlag()
+    {
+        var bytes = _serializer.Serialize(new SpawnCharacter
+        {
+            Vid = 1, Level = 0, AiFlag = 0, Angle = 0, PositionX = 2, PositionY = 3, PositionZ = 0,
+            CharacterType = Pallasite.API.Game.Types.Entities.EEntityType.PLAYER, Class = 1, MoveSpeed = 120, AttackSpeed = 100,
+            State = Pallasite.API.Game.Types.Entities.ESpawnStateFlags.DEAD | Pallasite.API.Game.Types.Entities.ESpawnStateFlags.HOSTILE_PV_P, Affects = 0
+        });
+
+        bytes.Length.Should().Be(43);
+        bytes[bytes.Length - 8 - 1].Should().Be(1 | 8, "the state byte: dead and hostile");
+    }
+
     [Fact]
     public void RemoveCharacter()
     {
