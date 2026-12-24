@@ -40,7 +40,9 @@ public class QuestEventTests
         return player;
     }
 
-    private static int SharedEvents() => GameEventManager.CountNpcEvents(ClickNpc) + GameEventManager.CountNpcEvents(GiveNpc);
+    private readonly GameEventManager _events = new();
+
+    private int SharedEvents() => _events.CountNpcEvents(ClickNpc) + _events.CountNpcEvents(GiveNpc);
 
     [Fact]
     public void ConcurrentLoads_DoNotThrowNorWriteSharedEvents()
@@ -107,7 +109,7 @@ public class QuestEventTests
         quests.InitializePlayer(b);
 
         // TestQuest then waits for the player's answer, so the task stays pending
-        _ = GameEventManager.OnNpcClickAsync(ClickNpc, a, 99);
+        _ = _events.OnNpcClickAsync(ClickNpc, a, 99);
 
         a.Connection.Received().Send(Arg.Any<QuestScript>());
         b.Connection.DidNotReceive().Send(Arg.Any<QuestScript>());
@@ -120,7 +122,7 @@ public class QuestEventTests
         var quests = Quests();
         var player = Player(1);
         quests.InitializePlayer(player);
-        var dialog = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then 2 options
+        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then 2 options
         var quest = player.CurrentQuest!;
         quest.Answer(0).Should().BeFalse("no choice is waiting yet, only the [NEXT] page");
         quest.Answer(254).Should().BeTrue();
@@ -143,10 +145,10 @@ public class QuestEventTests
         var quests = Quests();
         var player = Player(1);
         quests.InitializePlayer(player);
-        var first = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99); // waits on the [NEXT] page
+        var first = _events.OnNpcClickAsync(ClickNpc, player, 99); // waits on the [NEXT] page
         var quest = player.CurrentQuest!;
 
-        var second = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99);
+        var second = _events.OnNpcClickAsync(ClickNpc, player, 99);
 
         second.IsCompletedSuccessfully.Should().BeTrue();
         player.Connection.Received(1).Send(Arg.Any<QuestScript>());
@@ -155,7 +157,7 @@ public class QuestEventTests
         first.IsCompletedSuccessfully.Should().BeTrue("the first dialog got its own answers");
 
         // once it ended the player can talk to an NPC again
-        _ = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99);
+        _ = _events.OnNpcClickAsync(ClickNpc, player, 99);
         player.CurrentQuest.Should().BeSameAs(quest);
     }
 
@@ -164,13 +166,13 @@ public class QuestEventTests
     {
         var npc = 4_100_000_001u;
         var given = 0;
-        GameEventManager.RegisterNpcGiveEvent("give", npc, (_, _, _) => { given++; return Task.CompletedTask; });
+        _events.RegisterNpcGiveEvent("give", npc, (_, _, _) => { given++; return Task.CompletedTask; });
         var quests = Quests();
         var player = Player(1);
         quests.InitializePlayer(player);
-        _ = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99);
+        _ = _events.OnNpcClickAsync(ClickNpc, player, 99);
 
-        await GameEventManager.OnNpcGiveAsync(npc, player, new Pallasite.API.Core.Models.ItemInstance(), 1);
+        await _events.OnNpcGiveAsync(npc, player, new Pallasite.API.Core.Models.ItemInstance(), 1);
 
         given.Should().Be(0);
     }
@@ -181,7 +183,7 @@ public class QuestEventTests
         var quests = Quests();
         var player = Player(1);
         quests.InitializePlayer(player);
-        var dialog = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99);
+        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99);
         var quest = player.CurrentQuest!;
         quest.Answer(254).Should().BeTrue(); // now in the choice
 
@@ -201,11 +203,45 @@ public class QuestEventTests
         var quests = Quests();
         var player = Player(1);
         quests.InitializePlayer(player);
-        var dialog = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then a choice
+        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99); // a [NEXT] page, then a choice
 
         // as the original: every answer above 250 is "continue", never an option
         player.CurrentQuest!.Answer(answer).Should().BeTrue();
         dialog.IsCompleted.Should().BeFalse("the choice still waits for an option");
+    }
+
+    [Fact]
+    public async Task AnAnswerThatComesBackInsideTheSend_FindsTheDialogWaitingAsync()
+    {
+        var quests = Quests();
+        var player = Player(1);
+        var answers = new Queue<byte>([254, 1]); // Next, then the second option, each given from inside the send of the page
+        var pages = new List<string>();
+        player.Connection.When(c => c.Send(Arg.Any<QuestScript>())).Do(call =>
+        {
+            pages.Add(call.Arg<QuestScript>().Source);
+            if (answers.TryDequeue(out var answer)) player.CurrentQuest?.Answer(answer);
+        });
+        quests.InitializePlayer(player);
+
+        var dialog = _events.OnNpcClickAsync(ClickNpc, player, 99);
+        var finished = await Task.WhenAny(dialog, Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+
+        finished.Should().BeSameAs(dialog, "an answer that is not lost lets the dialog go on");
+        pages.Last().Should().Contain("You've chosen: 1");
+        player.CurrentQuest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ASendThatThrows_LeavesNoDialogWaitingAsync()
+    {
+        var quests = Quests();
+        var player = Player(1);
+        player.Connection.When(c => c.Send(Arg.Any<QuestScript>())).Do(_ => throw new InvalidOperationException("the connection is closed"));
+        quests.InitializePlayer(player);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _events.OnNpcClickAsync(ClickNpc, player, 99));
+        player.CurrentQuest.Should().BeNull("nothing waits for an answer that cannot come");
     }
 
     [Fact]
@@ -214,13 +250,13 @@ public class QuestEventTests
         // Two events on one NPC: GameEventManager asks which one with InternalQuest, then runs events[selected]
         var npc = 4_100_000_000u;
         var ran = new List<string>();
-        GameEventManager.RegisterNpcClickEvent("a", npc, (_, _) => { ran.Add("a"); return Task.CompletedTask; });
-        GameEventManager.RegisterNpcClickEvent("b", npc, (_, _) => { ran.Add("b"); return Task.CompletedTask; });
+        _events.RegisterNpcClickEvent("a", npc, (_, _) => { ran.Add("a"); return Task.CompletedTask; });
+        _events.RegisterNpcClickEvent("b", npc, (_, _) => { ran.Add("b"); return Task.CompletedTask; });
         var player = Player(1);
         var menu = new InternalQuest(new Pallasite.API.Core.Models.QuestState(), player);
         player.GetQuestInstance<InternalQuest>().Returns(menu);
 
-        var click = GameEventManager.OnNpcClickAsync(npc, player, 99);
+        var click = _events.OnNpcClickAsync(npc, player, 99);
         menu.Answer(7).Should().BeFalse();
         click.IsFaulted.Should().BeFalse("events[7] does not exist");
 
@@ -242,7 +278,7 @@ public class QuestEventTests
         var connection = Substitute.For<IGameConnection>();
         connection.Player.Returns(player);
 
-        var handled = new ClickNpcHandler(NullLogger<ClickNpcHandler>.Instance)
+        var handled = new ClickNpcHandler(NullLogger<ClickNpcHandler>.Instance, _events)
             .ExecuteAsync(new GamePacketContext<ClickNpc>(new ClickNpc { Vid = 99 }, connection),
                 TestContext.Current.CancellationToken);
 

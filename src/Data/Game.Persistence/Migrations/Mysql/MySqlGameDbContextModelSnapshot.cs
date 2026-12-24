@@ -16,7 +16,7 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223155358_GameFlags";
+    public override string LastMigrationId => "20261224041227_AddPlayerScoreEntries";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1283,6 +1283,48 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("PlayerScores");
             });
 
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScoreEntry", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<DateTime>("At")
+                    .HasColumnType("datetime(6)");
+
+                b.Property<string>("Feature")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("varchar(32)");
+
+                b.Property<string>("List")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("varchar(32)");
+
+                b.Property<uint>("OtherId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<byte>("Outcome")
+                    .HasColumnType("tinyint unsigned");
+
+                b.Property<uint>("PlayerId")
+                    .HasColumnType("int unsigned");
+
+                b.Property<int>("Points")
+                    .HasColumnType("int");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlayerId");
+
+                b.HasIndex("Feature", "List", "PlayerId", "Id");
+
+                b.ToTable("PlayerScoreEntries");
+            });
+
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerSkill", b =>
             {
                 b.Property<Guid>("Id")
@@ -1646,6 +1688,17 @@ partial class MySqlGameDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScore", b =>
+            {
+                b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
+                    .WithMany()
+                    .HasForeignKey("PlayerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Player");
+            });
+
+        modelBuilder.Entity("Pallasite.Game.Persistence.Entities.PlayerScoreEntry", b =>
             {
                 b.HasOne("Pallasite.Game.Persistence.Entities.Player", "Player")
                     .WithMany()

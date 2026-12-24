@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "sino_05",
+  "npcs": { "captain": 20355 },
+  "start": {
+    "npc": "captain",
+    "level": { "min": 10, "tooLow": "captain.green" },
+    "after": ["sino_04"],
+    "pages": [["captain.1", "captain.2", "captain.3", "captain.4", "captain.5", "captain.6"]]
+  },
+  "steps": [
+    {
+      "id": "stone",
+      "kind": "partyKill",
+      "monsters": [8002],
+      "members": 2,
+      "auto": true,
+      "shows": { "text": "stone.step", "kind": "monster" },
+      "turnIn": { "npc": "captain", "text": "fell.step" },
+      "where": ["captain.4", "captain.5", "captain.6"]
+    },
+    {
+      "id": "fell",
+      "kind": "talk",
+      "shows": { "text": "fell.step", "kind": "person" },
+      "turnIn": { "npc": "captain", "text": "fell.step" }
+    }
+  ],
+  "reward": {
+    "xp": { "amount": 15000 },
+    "yang": 8000,
+    "items": [
+      { "item": 11210, "classes": ["warrior"] },
+      { "item": 11410, "classes": ["ninja"] },
+      { "item": 11610, "classes": ["sura"] },
+      { "item": 11810, "classes": ["shaman"] }
+    ],
+    "pages": [["captain.rewarded.1", "captain.rewarded.2", "captain.rewarded.3", "captain.rewarded.4"]],
+    "full": "captain.full",
+    "busy": "captain.busy"
+  }
+}

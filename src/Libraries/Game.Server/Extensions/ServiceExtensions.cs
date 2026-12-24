@@ -150,6 +150,7 @@ public static class ServiceExtensions
         services.AddHostedService<StaffAccountsPublisher>();
         services.AddSingleton<INpcTranslationManager, NpcTranslationManager>();
         services.AddSingleton<IPartyManager, PartyManager>();
+        services.AddSingleton<GameEventManager>(); // the shops' NPC events of this host
         services.AddSingleton(PartyFinding.PartyFinderHost.Create);
         services.AddSingleton<GuildWars.GuildWarManager>();
         services.AddSingleton<GuildWars.IGuildWarRules>(p => p.GetRequiredService<GuildWars.GuildWarManager>());

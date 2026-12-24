@@ -14,10 +14,12 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
     internal const int GIVE_MAX_DISTANCE = 2000;
 
     private readonly ILogger<ItemGiveHandler> _logger;
+    private readonly GameEventManager _events;
 
-    public ItemGiveHandler(ILogger<ItemGiveHandler> logger)
+    public ItemGiveHandler(ILogger<ItemGiveHandler> logger, GameEventManager events)
     {
         _logger = logger;
+        _events = events;
     }
 
     public Task ExecuteAsync(GamePacketContext<ItemGive> ctx, CancellationToken token = default)
@@ -68,7 +70,7 @@ public class ItemGiveHandler : IGamePacketHandler<ItemGive>
         _logger.LogInformation("Item give to {Entity}", entity);
         // Not awaited, like ClickNpcHandler: the quest may answer with a dialog
         GameEventManager.RunWithoutWaiting(
-            GameEventManager.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);
+            _events.OnNpcGiveAsync(entity.EntityClass, player, item, ctx.Packet.Count), _logger);
         return Task.CompletedTask;
     }
 }

@@ -181,8 +181,11 @@ public class ClientPacketTests
         ["Notice (party places, one member)"] = new(Notice.PartyPlaces(PlacesOf(5, 100, 200)), "EF 12 00 05 01 0C 05 00 00 00 64 00 00 00 C8 00 00 00", false),
         ["Notice (arena info)"] = new(Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 0, 0, 0, 2, (1260, 1410), (840, 1140)),
             "EF 29 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 00 00 00 02 EC 04 82 05 48 03 74 04 00", false),
-        ["Notice (arena ranking, one row)"] = new(Notice.ArenaRanking(2, 1, 0, 1, 1, 0, 1000, [(1, "Ana", 80, 1500)]),
-            "EF 30 00 07 02 01 00 01 01 20 00 00 E8 03 00 00 01 00 41 6E 61 z22 50 DC 05 00 00", false),
+        ["Notice (arena info, a streak and one last match)"] = new(
+            Notice.ArenaInfo(1, 0, 0, 65535, 2, 1210, 7, 90, 3, 12, 8, 3, 1, 3, 5, 0, 2, (1260, 1410), (840, 1140), [("Bruno", 70, 1, -16, 1000)]),
+            "EF 4B 00 06 01 00 00 00 FF FF 02 BA 04 00 00 07 00 5A 00 03 0C 00 08 00 03 00 01 00 03 05 00 02 EC 04 82 05 48 03 74 04 01 21 42 72 75 6E 6F z20 46 01 F0 FF E8 03 00 00", false),
+        ["Notice (arena ranking, one row)"] = new(Notice.ArenaRanking(2, 1, 0, 1, 1, 0, 1000, [(1, "Ana", 80, 1500, 3, "Guild")]),
+            "EF 3D 00 07 02 01 00 01 01 2D 00 00 E8 03 00 00 01 00 41 6E 61 z22 50 DC 05 00 00 03 47 75 69 6C 64 z7", false),
         ["Notice (a kind of no payload)"] = new(new Notice { Kind = Notice.KindSkillPathOpen }, "EF 04 00 02", false),
         ["QuestInfo (end)"] = new(new QuestInfo { Index = 5, Begin = false }, "51 07 00 05 00 01 00", false),
 
@@ -353,6 +356,31 @@ public class ClientPacketTests
         Notice.Create(9, new byte[Notice.MaxSize - 4]).GetSize().Should().Be(Notice.MaxSize);
         var tooBig = () => Notice.Create(9, new byte[Notice.MaxSize - 3]);
         tooBig.Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>The ranking row grew by the class and the guild (45 bytes): 11 full rows are a frame under 512 bytes, a twelfth is refused where it is built</summary>
+    [Fact]
+    public void TheArenaRanking_ElevenFullRowsFit_AGuildNameIsCutOnTwelveCharacters()
+    {
+        Notice.ArenaRowsPerFrame.Should().Be(11);
+        var rows = Enumerable.Range(1, 11).Select(i => ((ushort)i, new string('N', 24), (byte)99, 4_000_000_000u, (byte)7, "A guild name of fourteen")).ToList();
+        var full = Notice.ArenaRanking(1, 0, 0, 1, 11, 5, 1500, rows);
+        full.GetSize().Should().Be(4 + 12 + 11 * 45).And.BeLessThan(512);
+        var bytes = new byte[full.GetSize()];
+        full.Serialize(bytes);
+        bytes.AsSpan(4 + 12 + 33, 12).ToArray().Should().Equal("A guild name"u8.ToArray(), "cut on a character, with no end mark");
+        bytes[4 + 12 + 32].Should().Be(7, "the class");
+        var tooMany = () => Notice.ArenaRanking(1, 0, 0, 1, 12, 5, 1500, [.. rows, rows[0]]);
+        tooMany.Should().Throw<ArgumentException>();
+    }
+
+    /// <summary>The ten last matches and the rest of the info are one frame well under 512 bytes</summary>
+    [Fact]
+    public void TheArenaInfo_WithTenLastMatches_IsOneFrameUnder512()
+    {
+        var last = Enumerable.Range(0, 10).Select(i => (new string('M', 24), (byte)99, (byte)2, (short)-1000, 4_000_000_000u)).ToList();
+        var info = Notice.ArenaInfo(2, 1, 0, 65535, 6, 4_000_000_000u, 100, 0, 0, 65535, 65535, 65535, 65535, 255, 255, 2, 2, (1439, 1439), (1439, 1439), last);
+        info.GetSize().Should().Be(4 + Notice.ArenaInfoPayloadSize + 1 + 10 * 33).And.BeLessThan(512);
     }
 
     [Fact]

@@ -32,15 +32,17 @@ public sealed class CrackedClapperQuestTests
             {
                 ["shipped/sino_04.json"] = File.ReadAllText(Path.Combine(root, "sino_04.json")),
                 ["shipped/sino_04.quest.json"] = File.ReadAllText(Path.Combine(root, "sino_04.quest.json")),
-                ["shipped/sino_03.json"] = "{}", // M3 must be on to be done
-                ["shipped/sino_02.json"] = "{}",
+                ["shipped/sino_03.json"] = TwoPaths.StubTexts, // M3 must be on to be done
+                ["shipped/sino_03.quest.json"] = TwoPaths.StubFile,
+                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
+                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
             },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
             ReplaceServices = services =>
             {
                 if (beforeItemRepository is not null) CloseSaveTests.Decorate<Pallasite.API.IItemRepository>(services, beforeItemRepository);
             },
-            Npcs = [CrackedClapper.Smith, TwoPathsQuest.OldWoman, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller],
+            Npcs = [CrackedClapper.Smith, TwoPaths.OldWoman, WellEquipped.Store, WellEquipped.ArmorSeller],
             Copies = [CrackedClapper.AlphaWolf, CrackedClapper.BlueWolf, 173, 174],
         };
     }
@@ -58,7 +60,7 @@ public sealed class CrackedClapperQuestTests
         {
             player.SetPoint(EPoint.LEVEL, CrackedClapper.MinimumLevel);
             player.Player.SkillGroup = path;
-            player.Quests.Values.OfType<TwoPathsQuest>().Single().State.SetName("done");
+            player.QuestOf(TwoPaths.Id).State.SetName("done");
         });
         player.Player.Level.Should().Be(CrackedClapper.MinimumLevel);
         return new Scene(bot, player, smith, player.QuestOf(CrackedClapper.Id));
