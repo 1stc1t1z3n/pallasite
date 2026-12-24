@@ -108,9 +108,11 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
 
+    private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
+
     /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
     private int Shown(StepDef part) => part.Kind == StepKind.Deliver
-        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count))
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count) - _taking))
         : Done(part);
 
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
@@ -138,6 +140,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
+        _taking += take;
         State.AddFlag(part.Flag, take);
         var taken = false;
         try
@@ -146,6 +149,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
         }
         finally
         {
+            _taking -= take;
             if (!taken) State.AddFlag(part.Flag, -take);
         }
 
