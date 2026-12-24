@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "id": "sino_02",
+  "npcs": { "store": 9003, "armor": 9002 },
+  "start": {
+    "npc": "store",
+    "level": { "min": 2 },
+    "after": ["sino_01"],
+    "pages": [["shop.1", "shop.2", "shop.3", "shop.4", "shop.5"]]
+  },
+  "steps": [
+    {
+      "id": "buy",
+      "kind": "buy",
+      "item": 27001,
+      "auto": true,
+      "tell": "shop.bought",
+      "shows": { "text": "buy.step", "kind": "item" },
+      "turnIn": { "npc": "store", "text": "helmet.step" },
+      "where": ["shop.1", "shop.2", "shop.3", "shop.4", "shop.5"]
+    },
+    {
+      "id": "helmet",
+      "kind": "talk",
+      "turnIn": { "npc": "armor" },
+      "shows": { "text": "helmet.step", "kind": "person" },
+      "gives": [
+        { "item": 12200, "classes": ["warrior"] },
+        { "item": 12340, "classes": ["ninja"] },
+        { "item": 12480, "classes": ["sura"] },
+        { "item": 12620, "classes": ["shaman"] }
+      ],
+      "pages": [["armor.1", "armor.2", "armor.3", "armor.4", "armor.5", "armor.6"]],
+      "full": "armor.full",
+      "busy": "armor.busy"
+    },
+    {
+      "id": "equip",
+      "kind": "equip",
+      "flag": "elmo_reposto",
+      "turnIn": { "npc": "armor", "text": "report.step" },
+      "shows": { "text": "equip.step", "kind": "item" },
+      "gives": [
+        { "item": 12200, "classes": ["warrior"] },
+        { "item": 12340, "classes": ["ninja"] },
+        { "item": 12480, "classes": ["sura"] },
+        { "item": 12620, "classes": ["shaman"] }
+      ],
+      "pages": [["armor.1", "armor.2", "armor.3", "armor.4", "armor.5", "armor.6"]],
+      "missing": "armor.wear",
+      "lost": "armor.buy",
+      "full": "armor.full",
+      "busy": "armor.busy"
+    },
+    {
+      "id": "report",
+      "kind": "talk",
+      "turnIn": { "npc": "armor" },
+      "shows": { "text": "report.step", "kind": "person" }
+    }
+  ],
+  "reward": {
+    "xp": { "amount": 1800 },
+    "yang": 1500,
+    "pages": [["armor.rewarded.1", "armor.rewarded.2", "armor.rewarded.3"]],
+    "late": { "below": 5, "text": "armor.later" },
+    "full": "armor.full",
+    "busy": "armor.busy"
+  }
+}

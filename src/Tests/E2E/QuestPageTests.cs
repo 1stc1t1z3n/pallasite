@@ -168,9 +168,8 @@ public sealed class QuestPageTests
 
     private static string KindOf(string quest) => quest switch
     {
-        "sino_02" => nameof(WellEquippedQuest),
         "sino_03" => nameof(TwoPathsQuest),
-        _ => nameof(FallenStoneQuest),
+        _ => throw new ArgumentOutOfRangeException(nameof(quest)),
     };
 
     [Fact]
@@ -217,10 +216,7 @@ public sealed class QuestPageTests
     }
 
     [Theory]
-    [InlineData("sino_02", "buy", 9003u)]
-    [InlineData("sino_02", "report", 9002u)]
     [InlineData("sino_03", "hunt", 9006u)]
-    [InlineData("sino_05", "fell", 20355u)]
     public async Task TheQuestsThatAreClasses_NameThePersonOfTheirStepAsync(string quest, string step, uint npc)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -228,7 +224,7 @@ public sealed class QuestPageTests
         {
             QuestTexts = new Dictionary<string, string>(Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}")) { ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [Newcomer.Captain, Newcomer.Guard, WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, TwoPathsQuest.OldWoman],
+            Npcs = [Newcomer.Captain, Newcomer.Guard, WellEquipped.Store, WellEquipped.ArmorSeller, TwoPathsQuest.OldWoman],
             Copies = [TwoPathsQuest.Wolf, 172],
         };
         await server.InitializeAsync();
