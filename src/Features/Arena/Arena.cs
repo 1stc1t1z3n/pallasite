@@ -306,8 +306,80 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
 
     private int RangeOf(uint id) => (Find(id)?.Level ?? 0) >= _options.UpperFrom ? 1 : 0;
 
+    /// <summary>The list of a ranking and a size, read at most every 30 seconds for everybody: one read at a time for a list that has expired, the ones who ask meanwhile wait for the same one</summary>
+    private async Task<IReadOnlyList<ScoreLine>> ReadListAsync(int range, int size)
+    {
+        var list = ArenaLedger.List(_options, "points", range, size);
+        if (_top.TryGetValue(list, out var cached) && _time.GetElapsedTime(cached.At) < Remembered) return cached.Lines;
+        if (!_topReading.TryGetValue(list, out var reading))
+        {
+            reading = _scores.TopAsync(new ScoreQuery(list, ScoreQuery.MaxCount, range == 0 ? _options.MinLevel : _options.UpperFrom,
+                range == 0 ? (byte)(_options.UpperFrom - 1) : byte.MaxValue, ArenaLedger.List(_options, "matches", range, size), _options.Season.MatchesToBeListed));
+            _topReading[list] = reading;
+        }
+
+        try
+        {
+            var lines = await reading;
+            _top[list] = (_time.GetTimestamp(), lines);
+            return lines;
+        }
+        finally
+        {
+            _topReading.Remove(list); // a failed read is tried again by the next one
+        }
+    }
+
+    private readonly Dictionary<(uint Id, byte Kind), long> _asked = [];
+
+    /// <summary>One ask of each kind of the window a second for a player: more is left unanswered, the window asks again when it needs</summary>
+    private bool TooSoon(uint id, byte kind)
+    {
+        if (_asked.TryGetValue((id, kind), out var at) && _time.GetElapsedTime(at) < TimeSpan.FromSeconds(1)) return true;
+        if (_asked.Count > 1000) _asked.Clear();
+        _asked[(id, kind)] = _time.GetTimestamp();
+        return false;
+    }
+
+    private static byte QueueClass(int waiting) => waiting <= 2 ? (byte)0 : waiting <= 6 ? (byte)1 : (byte)2;
+
+    /// <summary>
+    /// <c>/arena info [1|2]</c>, what the window of the arena asks when it opens: kind 6 for a client that asked for notices (his numbers in the
+    /// ranking he is in, from the memory of the last 30 seconds), else what <c>/arena me</c> says in chat
+    /// </summary>
+    public async Task InfoAsync(uint id, int size)
+    {
+        if (_world.GetPlayerByPid(id) is not { NoticesAsked: true } || !_options.Season.Open)
+        {
+            await MeAsync(id);
+            return;
+        }
+
+        if (TooSoon(id, Notice.KindArenaInfo)) return;
+        size = size == 2 ? 2 : 1;
+        var range = RangeOf(id);
+        var all = await ReadMineAsync(id);
+        var lines = await ReadListAsync(range, size);
+        if (_world.GetPlayerByPid(id) is not { } player) return; // he left while it was read
+        int Get(string kind, int fallback = 0) => all.GetValueOrDefault(ArenaLedger.List(_options, kind, range, size), fallback);
+        var (matches, points, wins, losses) = (Get("matches"), Get("points", StartPoints), Get("wins"), Get("losses"));
+        var rank = _options.Season.RankOf(points, matches);
+        var ranks = _options.Season.Effective;
+        var next = rank >= 1 && rank < ranks.Count ? rank + 1 : 0;
+        var place = lines.FirstOrDefault(l => l.PlayerId == id).Rank;
+        _slots.Clear();
+        Queue.Slots(_slots);
+        int Waiting(int s) => _slots.Count(x => x.Size == s && !x.Called);
+        var (day, weekend) = Schedule.Hours();
+        static ushort U(int v) => (ushort)Math.Clamp(v, 0, ushort.MaxValue);
+        // the season number, its days left, the streaks and the last matches are not kept by the server yet: told as "none" (0, 65535, 0, 0)
+        player.SendNotice(Notice.ArenaInfo((byte)size, (byte)range, 0, ushort.MaxValue, (byte)rank, (uint)Math.Max(0, points), U(place),
+            next == 0 ? (ushort)0 : U(ranks[next - 1].From - points), (byte)next, U(matches), U(wins), U(losses), U(matches - wins - losses), 0, 0,
+            QueueClass(Waiting(1)), QueueClass(Waiting(2)), day, weekend));
+    }
+
     /// <summary><c>/arena top [1|2]</c>: the first ten of the ranking he is in. The list is read at most every 30 seconds for everybody</summary>
-    public async Task TopAsync(uint id, int size)
+    public async Task TopAsync(uint id, int size, int rangeAsked = 0)
     {
         if (!_options.Season.Open)
         {
@@ -315,35 +387,45 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
             return;
         }
 
-        var range = RangeOf(id);
-        var list = ArenaLedger.List(_options, "points", range, size);
-        if (!_top.TryGetValue(list, out var cached) || _time.GetElapsedTime(cached.At) >= Remembered)
+        var range = rangeAsked is 1 or 2 ? rangeAsked - 1 : RangeOf(id);
+        if (_world.GetPlayerByPid(id) is { NoticesAsked: true })
         {
-            // one read at a time for a list that has expired: the ones who ask meanwhile wait for the same one
-            if (!_topReading.TryGetValue(list, out var reading))
-            {
-                reading = _scores.TopAsync(new ScoreQuery(list, ScoreQuery.MaxCount, range == 0 ? _options.MinLevel : _options.UpperFrom,
-                    range == 0 ? (byte)(_options.UpperFrom - 1) : byte.MaxValue, ArenaLedger.List(_options, "matches", range, size), _options.Season.MatchesToBeListed));
-                _topReading[list] = reading;
-            }
-
-            try
-            {
-                var lines = await reading;
-                cached = (_time.GetTimestamp(), lines);
-                _top[list] = cached;
-            }
-            finally
-            {
-                _topReading.Remove(list); // a failed read is tried again by the next one
-            }
+            await SendRankingAsync(id, size == 2 ? 2 : 1, range);
+            return;
         }
 
+        var cached = (Lines: await ReadListAsync(range, size), At: 0L);
         Tell(id, ArenaTexts.TopHeader, size, range == 0 ? $"{_options.MinLevel}-{_options.UpperFrom - 1}" : $"{_options.UpperFrom}+");
         if (cached.Lines.Count == 0) Tell(id, ArenaTexts.TopEmpty);
         var language = _world.GetPlayerByPid(id)?.Language ?? Language.Pt;
         foreach (var line in cached.Lines.Take(10))
             Tell(id, ArenaTexts.Line, $"{line.Rank}. {line.Name} (nv {line.Level}) - {line.Value} - {_options.Season.RankName(_options.Season.RankOf(line.Value, int.MaxValue), language)}");
+    }
+
+    /// <summary>Kind 7: the whole list of a ranking (at most 100 rows) in frames of <see cref="Notice.ArenaRowsPerFrame"/> rows, with his own place and points in each</summary>
+    private async Task SendRankingAsync(uint id, int size, int range)
+    {
+        if (TooSoon(id, Notice.KindArenaRanking)) return;
+        var lines = await ReadListAsync(range, size);
+        var all = await ReadMineAsync(id);
+        if (_world.GetPlayerByPid(id) is not { } player) return;
+        var own = lines.FirstOrDefault(l => l.PlayerId == id).Rank;
+        var ownPoints = (uint)Math.Max(0, all.GetValueOrDefault(ArenaLedger.List(_options, "points", range, size), StartPoints));
+        var pages = Math.Max(1, (lines.Count + Notice.ArenaRowsPerFrame - 1) / Notice.ArenaRowsPerFrame);
+        for (var page = 0; page < pages; page++)
+        {
+            var rows = lines.Skip(page * Notice.ArenaRowsPerFrame).Take(Notice.ArenaRowsPerFrame)
+                .Select(l => ((ushort)Math.Min(l.Rank, ushort.MaxValue), l.Name, l.Level, (uint)Math.Max(0, l.Value))).ToList();
+            player.SendNotice(Notice.ArenaRanking((byte)size, (byte)range, (byte)page, (byte)pages, (byte)lines.Count, (ushort)Math.Min(own, ushort.MaxValue), ownPoints, rows));
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, int>> ReadMineAsync(uint id)
+    {
+        if (_me.TryGetValue(id, out var mine) && _time.GetElapsedTime(mine.At) < Remembered) return mine.Points;
+        mine = (_time.GetTimestamp(), await _scores.GetAsync(id));
+        if (_world.GetPlayerByPid(id) is not null && _writing == 0) _me[id] = mine; // not for a character who left meanwhile, nor while the points of a match are being written
+        return mine.Points;
     }
 
     /// <summary><c>/arena me</c>: his points, rank and record in both sizes of the ranking he is in</summary>
@@ -356,13 +438,7 @@ internal sealed class Arena : IArenaPeople, IOn<PlayerLeft>, IOn<MatchEnded>, IO
         }
 
         var range = RangeOf(id);
-        if (!_me.TryGetValue(id, out var mine) || _time.GetElapsedTime(mine.At) >= Remembered)
-        {
-            mine = (_time.GetTimestamp(), await _scores.GetAsync(id));
-            if (_world.GetPlayerByPid(id) is not null && _writing == 0) _me[id] = mine; // not for a character who left meanwhile, nor while the points of a match are being written
-        }
-
-        var all = mine.Points;
+        var all = await ReadMineAsync(id);
         var language = _world.GetPlayerByPid(id)?.Language ?? Language.Pt;
         Tell(id, ArenaTexts.MeHeader, range == 0 ? $"{_options.MinLevel}-{_options.UpperFrom - 1}" : $"{_options.UpperFrom}+");
         for (var size = 1; size <= 2; size++)

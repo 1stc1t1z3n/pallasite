@@ -19,7 +19,7 @@ namespace Pallasite.API.Packets;
 public class Notice : IPacketSerializable
 {
     /// <summary>The kinds; 5 and up are free</summary>
-    public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4;
+    public const byte KindDuel = 1, KindSkillPathOpen = 2, KindArenaState = 3, KindDungeonState = 4, KindArenaInfo = 6, KindArenaRanking = 7;
 
     private const int Fixed = 4; // header, size, kind
     public const int MaxSize = 512;
@@ -85,6 +85,68 @@ public class Notice : IPacketSerializable
         BitConverter.TryWriteBytes(payload.AsSpan(8, 2), second.Level);
         (payload[10], payload[11], payload[12], payload[13]) = (round, wonByUs, wonByThem, rounds);
         return Create(KindArenaState, payload);
+    }
+
+    /// <summary>The arena info kind (B2-40): the fixed part, 37 bytes, see <see cref="ArenaInfo"/></summary>
+    public const int ArenaInfoPayloadSize = 37;
+
+    /// <summary>The ranking kind: a fixed part of 12 bytes and rows of <see cref="ArenaRowSize"/> (the row size is in the fixed part: a row may grow at its end)</summary>
+    public const int ArenaRankingFixed = 12, ArenaRowSize = 32, ArenaRowsPerFrame = (MaxSize - Fixed - ArenaRankingFixed) / ArenaRowSize;
+
+    /// <summary>
+    /// Kind 6, the arena's information for the list of <paramref name="mode"/> (1 or 2) and <paramref name="range"/> (0 lower, 1 upper), in this order, all little endian:
+    /// mode 1, range 1, season 2 (0: none told), days left 2 (65535: none told), rank 1 (0 unproven to 6), points 4, place 2 (0: not listed), points to the next rank 2
+    /// (0: none), next rank 1 (0: none), matches 2, wins 2, losses 2, draws 2, streak 1, best streak 1, queue class of mode 1 and of mode 2 (1 each: 0 few, 1 some, 2 many),
+    /// the hours of a day: start 2 and end 2 (minutes of the day), the weekend's: start 2 and end 2 (0 and 0: none), last matches 1 (the count, then rows: not sent yet)
+    /// </summary>
+    public static Notice ArenaInfo(byte mode, byte range, ushort season, ushort daysLeft, byte rank, uint points, ushort place, ushort toNext, byte nextRank,
+        ushort matches, ushort wins, ushort losses, ushort draws, byte streak, byte best, byte queueOne, byte queueTwo,
+        (ushort Start, ushort End) hours, (ushort Start, ushort End) weekend)
+    {
+        var p = new byte[ArenaInfoPayloadSize];
+        (p[0], p[1]) = (mode, range);
+        BitConverter.TryWriteBytes(p.AsSpan(2, 2), season);
+        BitConverter.TryWriteBytes(p.AsSpan(4, 2), daysLeft);
+        p[6] = rank;
+        BitConverter.TryWriteBytes(p.AsSpan(7, 4), points);
+        BitConverter.TryWriteBytes(p.AsSpan(11, 2), place);
+        BitConverter.TryWriteBytes(p.AsSpan(13, 2), toNext);
+        p[15] = nextRank;
+        BitConverter.TryWriteBytes(p.AsSpan(16, 2), matches);
+        BitConverter.TryWriteBytes(p.AsSpan(18, 2), wins);
+        BitConverter.TryWriteBytes(p.AsSpan(20, 2), losses);
+        BitConverter.TryWriteBytes(p.AsSpan(22, 2), draws);
+        (p[24], p[25], p[26], p[27]) = (streak, best, queueOne, queueTwo);
+        BitConverter.TryWriteBytes(p.AsSpan(28, 2), hours.Start);
+        BitConverter.TryWriteBytes(p.AsSpan(30, 2), hours.End);
+        BitConverter.TryWriteBytes(p.AsSpan(32, 2), weekend.Start);
+        BitConverter.TryWriteBytes(p.AsSpan(34, 2), weekend.End);
+        p[36] = 0;
+        return Create(KindArenaInfo, p);
+    }
+
+    /// <summary>
+    /// Kind 7, a page of a ranking: mode 1, range 1, page 1 (from 0), pages 1, total rows 1, row size 1, own place 2 (0: none), own points 4, then rows of
+    /// place 2, name 25, level 1, points 4. The own place and points come in every frame. At most <see cref="ArenaRowsPerFrame"/> rows
+    /// </summary>
+    public static Notice ArenaRanking(byte mode, byte range, byte page, byte pages, byte total, ushort ownPlace, uint ownPoints,
+        IReadOnlyList<(ushort Place, string Name, byte Level, uint Points)> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var p = new byte[ArenaRankingFixed + rows.Count * ArenaRowSize];
+        (p[0], p[1], p[2], p[3], p[4], p[5]) = (mode, range, page, pages, total, ArenaRowSize);
+        BitConverter.TryWriteBytes(p.AsSpan(6, 2), ownPlace);
+        BitConverter.TryWriteBytes(p.AsSpan(8, 4), ownPoints);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var at = ArenaRankingFixed + i * ArenaRowSize;
+            BitConverter.TryWriteBytes(p.AsSpan(at, 2), rows[i].Place);
+            p.WriteString(rows[i].Name, at + 2, NameSize);
+            p[at + 27] = rows[i].Level;
+            BitConverter.TryWriteBytes(p.AsSpan(at + 28, 4), rows[i].Points);
+        }
+
+        return Create(KindArenaRanking, p);
     }
 
     /// <summary>The dungeon kind (B2-38): <c>in</c> (1, 0 or 1), the id of the dungeon (33, empty when out) and the floor (1, from 1; 0 when out)</summary>
