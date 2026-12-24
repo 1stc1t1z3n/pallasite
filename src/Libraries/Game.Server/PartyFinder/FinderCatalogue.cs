@@ -18,8 +18,11 @@ internal enum TargetKind : byte
 /// <paramref name="MinLevel"/> to <paramref name="MaxLevel"/> (0 to 0: none) and by <paramref name="MaxPlayers"/>.
 /// </summary>
 internal sealed record FinderTarget(ushort Number, TargetKind Kind, string Id, string Map, uint Monster, string Name, byte Level, byte MinLevel,
-    byte MaxLevel, byte MinPlayers, byte MaxPlayers, int RespawnMin, int RespawnMax)
+    byte MaxLevel, byte MinPlayers, byte MaxPlayers, int RespawnMin, int RespawnMax, string? NameEn = null)
 {
+    /// <summary>The name a player reads in chat, in his language: English when there is one, else the one name</summary>
+    public string NameIn(Pallasite.API.Language language) => language == Pallasite.API.Language.En && NameEn is { Length: > 0 } en ? en : Name;
+
     /// <summary>How many a party for this target takes: never more than a party does</summary>
     public int Room => Math.Min(Pallasite.API.Game.Party.PartyData.MaxMembers, (int)MaxPlayers);
 
@@ -41,7 +44,7 @@ internal static class FinderCatalogue
         {
             list.Add(new FinderTarget((ushort)list.Count, TargetKind.Dungeon, d.Id, d.GuardMap, 0, d.NameIn(Pallasite.API.Language.Pt), 0,
                 (byte)Math.Clamp(d.Entry.MinLevel, 0, byte.MaxValue), (byte)Math.Clamp(d.Entry.MaxLevel, 0, byte.MaxValue),
-                (byte)d.Entry.MinPlayers, (byte)d.Entry.MaxPlayers, 0, 0));
+                (byte)d.Entry.MinPlayers, (byte)d.Entry.MaxPlayers, 0, 0, d.NameIn(Pallasite.API.Language.En)));
         }
 
         return list;
@@ -92,7 +95,7 @@ internal static class FinderCatalogue
     }
 
     /// <summary>What a spawn point can put in the map, as the map does: a group is its leader and its members, a collection any of its groups</summary>
-    private static IEnumerable<uint> Spawned(SpawnPoint spawn, Func<uint, SpawnGroup?> group, Func<uint, SpawnGroupCollection?> collection)
+    internal static IEnumerable<uint> Spawned(SpawnPoint spawn, Func<uint, SpawnGroup?> group, Func<uint, SpawnGroupCollection?> collection)
     {
         IEnumerable<uint> Members(uint id) => group(id) is { } g ? [g.Leader, .. g.Members.Select(m => m.Id)] : [];
         return spawn.Type switch

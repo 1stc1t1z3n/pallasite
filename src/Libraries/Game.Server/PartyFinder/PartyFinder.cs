@@ -133,7 +133,7 @@ internal sealed class PartyFinder
         public bool Pending;
         public FinderNoteKind Kind;
         public uint Listing;
-        public string Target = "", Leader = "";
+        public string Target = "", TargetEn = "", Leader = "";
     }
 
     /// <param name="numbers">The numbers of listings and asks: random, never a counter. None: 32 bits from the system's random generator</param>
@@ -769,6 +769,7 @@ internal sealed class PartyFinder
 
         var leader = listing.Lines.Length > 0 ? listing.Lines[0].Name : "";
         (tell.Pending, tell.Kind, tell.Listing, tell.Target, tell.Leader) = (true, kind, listing.Number, listing.Target.Name, leader);
+        tell.TargetEn = listing.Target.NameEn ?? listing.Target.Name;
     }
 
     private readonly List<uint> _idle = [];
@@ -791,7 +792,7 @@ internal sealed class PartyFinder
                     Changed(listing);
                 }
 
-                _host.Tell(pid, new FinderNote(tell.Kind, tell.Target, tell.Leader));
+                _host.Tell(pid, new FinderNote(tell.Kind, tell.Target, tell.Leader, tell.TargetEn));
             }
             else if (!tell.Pending && tell.NextAt <= now) _idle.Add(pid);
         }

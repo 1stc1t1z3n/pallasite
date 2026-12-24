@@ -27,8 +27,15 @@ internal sealed record DungeonFile(string Id, string Map, DungeonEntry Entry, Du
     /// <summary>The map where the guard stands and the party gathers: <c>entry.map</c>, else the map that is copied</summary>
     public string GuardMap => Entry.Map ?? Map;
 
-    /// <summary>The name the party reads when it is asked to go in, in the language of each; the id when the file has none</summary>
-    public string NameIn(Language language) => Name?.For(language) ?? Id;
+    /// <summary>The name the party reads when it is asked to go in and in the finder's chat, in the language of each; the id made readable when the file has none</summary>
+    public string NameIn(Language language) => Name?.For(language) ?? Readable(Id);
+
+    /// <summary>An id as a player can read it: <c>monkeys_easy</c> is "Monkeys easy"; never the raw id</summary>
+    internal static string Readable(string id)
+    {
+        var text = id.Replace('_', ' ').Replace('-', ' ').Trim();
+        return text.Length == 0 ? id : char.ToUpperInvariant(text[0]) + text[1..];
+    }
 
     /// <summary>The name stands in the question to the party: a short one</summary>
     public const int NameMaxLength = 40;

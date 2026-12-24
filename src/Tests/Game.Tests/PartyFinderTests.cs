@@ -598,6 +598,22 @@ public sealed class PartyFinderTests
     private static double AskLifeSeconds => PartyFinder.AskLife.TotalSeconds + 2;
 
     [Fact]
+    public void ADungeonTarget_CarriesItsNameInBothLanguages_ForTheLineOfTheChat()
+    {
+        var files = new[] { Pallasite.Game.Dungeons.DungeonFile.Parse("a.json", """
+            { "id": "monkeys_easy", "map": "test_map", "name": { "pt": "Os Macacos", "en": "The Monkeys" },
+              "entry": { "npc": 9000, "minLevel": 5, "maxLevel": 50, "minPlayers": 1, "maxPlayers": 4, "x": 5, "y": 5 },
+              "exit": { "map": "test_map", "x": 6, "y": 6 }, "timeLimitSeconds": 600 }
+            """) };
+
+        var target = FinderCatalogue.Dungeons(files).Single();
+
+        target.NameIn(Pallasite.API.Language.Pt).Should().Be("Os Macacos");
+        target.NameIn(Pallasite.API.Language.En).Should().Be("The Monkeys");
+        target.Name.Should().NotContain("monkeys_easy");
+    }
+
+    [Fact]
     public void WhenAListingEnds_EachMemberIsToldOnce()
     {
         Add(1);
