@@ -129,7 +129,7 @@ public class Notice : IPacketSerializable
     public static Notice ArenaInfo(byte mode, byte range, ushort season, ushort daysLeft, byte rank, uint points, ushort place, ushort toNext, byte nextRank,
         ushort matches, ushort wins, ushort losses, ushort draws, byte streak, byte best, byte queueOne, byte queueTwo,
         (ushort Start, ushort End) hours, (ushort Start, ushort End) weekend,
-        IReadOnlyList<(string Name, byte Level, byte Result, short Points, uint At)>? last = null)
+        IReadOnlyList<(string Name, byte Level, byte Outcome, short Points, uint At)>? last = null)
     {
         var count = Math.Min(last?.Count ?? 0, 10);
         var p = new byte[ArenaInfoPayloadSize + (count == 0 ? 0 : 1 + count * ArenaLastRowSize)];
@@ -158,7 +158,7 @@ public class Notice : IPacketSerializable
             {
                 var at = ArenaInfoPayloadSize + 1 + i * ArenaLastRowSize;
                 p.WriteString(last![i].Name, at, NameSize);
-                (p[at + 25], p[at + 26]) = (last[i].Level, last[i].Result);
+                (p[at + 25], p[at + 26]) = (last[i].Level, last[i].Outcome);
                 BitConverter.TryWriteBytes(p.AsSpan(at + 27, 2), last[i].Points);
                 BitConverter.TryWriteBytes(p.AsSpan(at + 29, 4), last[i].At);
             }
