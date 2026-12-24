@@ -116,6 +116,11 @@ free ground and **out of a safe zone**: there nobody can hit, and the zone is as
 
 **Own equipment:** no bonus is changed, limited or evened out. The one with better equipment has the advantage, as outside.
 
+**Stuns, in a match only.** The first stun on a player is whole and opens a window of 10 seconds, counted from its start. A second stun inside the window lasts half as long and a
+third does nothing. A stun that does nothing is not counted and does not move the window. Once the 10 seconds have passed the next stun is a first one again. The count starts
+anew at the start of each round, and a new match starts with none. Every source follows it (skills and the stun of items), because it is in `Entity.StartStun`. Outside a match
+nothing changes. Slow and the other controls are not in this rule.
+
 ## 4. Who fights whom
 
 One queue. The size (one or two) is what the player asked for; the two sizes never mix.

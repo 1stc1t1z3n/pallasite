@@ -636,7 +636,8 @@ Measurable targets (in the script's simulator and, later, in the fidelity tests)
   −30 % DPS, +40 % time to die) and the support (shamans: −20 % DPS and party buffs).
 - **No skill takes more than 35 % of the HP of a victim of the same level** without a class bonus.
 - Diminishing returns on control: the second stun within 10 s lasts half as long, the third
-  fails.
+  fails. In arena matches only, counted from the start of the first stun, restarted in each round
+  (`arenas.md`, section 3). Slow has no rule yet.
 
 To get there, when the systems are implemented:
 - **Elements (F2-03):** keep out of PvP (as in the original and as the spec proposes). Elements

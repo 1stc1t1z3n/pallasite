@@ -2743,6 +2743,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void StandForRound(int x, int y)
     {
+        _stunsInWindow = 0; // the count of the stuns starts anew in each round
         var wasDead = Dead;
         if (wasDead) PlaceAt(x, y); // dead: not shown; Revive shows him once, there
         if (wasDead) Revive(false);
@@ -5204,6 +5205,41 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             var affect = _activeAffects[i];
             if (!affect.IsPassive && PlayerSkills.IsGoodAffect(affect.Type)) RemoveAffect(affect);
+        }
+    }
+
+    /// <summary>In an arena match the stuns have diminishing returns (docs/design/arenas.md, "Stuns")</summary>
+    private const int StunWindowSeconds = 10;
+
+    private TimeSpan _stunWindowStart;
+    private int _stunsInWindow;
+
+    /// <summary>
+    /// Only in an arena match: from the start of the first stun that counted, the next 10 seconds are a window. The second stun in it lasts half as
+    /// long and the third does nothing (a refused stun is not counted and does not move the window). After the window the next stun is a first one.
+    /// Outside a match every stun is whole. Tick only, no allocation.
+    /// </summary>
+    private protected override TimeSpan StunAllowed(TimeSpan duration)
+    {
+        if (!InMatch) return duration;
+        if (NoStunWindow()) return duration;
+        return _stunsInWindow >= 2 ? TimeSpan.Zero : duration / 2;
+    }
+
+    private bool NoStunWindow() => _stunsInWindow == 0 || HitClock - _stunWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);
+
+    /// <summary>Counted only where the stun really begins: one that does nothing, or that is cut below what is still on, is not</summary>
+    private protected override void StunBegun()
+    {
+        if (!InMatch) return;
+        if (NoStunWindow())
+        {
+            _stunWindowStart = HitClock;
+            _stunsInWindow = 1;
+        }
+        else
+        {
+            _stunsInWindow++;
         }
     }
 
