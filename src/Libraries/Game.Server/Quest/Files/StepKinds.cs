@@ -1,5 +1,6 @@
 using Pallasite.API.Core.Models;
 using Pallasite.API.Game.Party;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Game.World;
 using Pallasite.Game.World.Entities;
 
@@ -22,6 +23,12 @@ internal interface IQuestStepKind
 
     /// <summary>What the NPC does when the player talks to it in this step instead of the turn-in: true when it did it</summary>
     Task<bool> TalkAsync(FileQuest quest, StepDef step) => Task.FromResult(false);
+
+    /// <summary>Whether the arrow points at the NPC of the step now: when all of the step is done, unless the kind says the NPC is the next thing to do</summary>
+    bool Points(FileQuest quest, StepDef step) => quest.IsFinished(step);
+
+    /// <summary>Called when the quest has just begun and this is its first step, after what the offer said: the NPC goes on at once</summary>
+    Task BegunAsync(FileQuest quest, StepDef step) => Task.CompletedTask;
 }
 
 internal static class StepKinds
@@ -33,6 +40,8 @@ internal static class StepKinds
     private static readonly PartyKillStep PartyKill = new();
     private static readonly BuyStep Buy = new();
     private static readonly EquipStep Equip = new();
+    private static readonly SkillUpStep SkillUp = new();
+    private static readonly ChooseStep Choose = new();
 
     public static IQuestStepKind Of(StepKind kind) => kind switch
     {
@@ -42,6 +51,8 @@ internal static class StepKinds
         StepKind.PartyKill => PartyKill,
         StepKind.Buy => Buy,
         StepKind.Equip => Equip,
+        StepKind.SkillUp => SkillUp,
+        StepKind.Choose => Choose,
         _ => All,
     };
 }
@@ -165,6 +176,116 @@ internal sealed class EquipStep : IQuestStepKind
         }
         else if (quest.Progress.GetFlag(step.Flag) == 0) await quest.GiveAgainAsync(step);
         else if (step.Lost is { } lost) quest.Speak(lost);
+        return true;
+    }
+}
+
+/// <summary>
+/// A point put in any skill. If he has no skill path yet (a saved quest after a reset of the path) the NPC takes him back to the step that asks for it
+/// </summary>
+internal sealed class SkillUpStep : IQuestStepKind
+{
+    public bool Counts => false;
+
+    public bool Points(FileQuest quest, StepDef step) => (byte)quest.Who.Player.SkillGroup == 0 || quest.IsFinished(step);
+
+    public void Register(FileQuest quest, StepDef step, StepDef part) =>
+        quest.OnEvent(QuestEventKind.SkillUp, _ => RaisedAsync(quest, step, part), _ => quest.Progress.Name == step.Id);
+
+    private static Task RaisedAsync(FileQuest quest, StepDef step, StepDef part)
+    {
+        quest.Progress.SetFlag(part.Flag, 1);
+        quest.Raised(step);
+        return Task.CompletedTask;
+    }
+
+    public async Task<bool> TalkAsync(FileQuest quest, StepDef step)
+    {
+        if ((byte)quest.Who.Player.SkillGroup != 0)
+        {
+            if (!quest.HasPathPoint()) return false;
+            quest.Progress.SetFlag(step.Flag, 1); // a point spent before the step began (a saved character): it counts
+            quest.Raised(step);
+            await quest.ContinueAsync();
+            return true;
+        }
+
+        return quest.MoveBack(step) is { } before && await StepKinds.Of(before.Kind).TalkAsync(quest, before);
+    }
+}
+
+/// <summary>
+/// The choice of the skill path, once: the question opens the window of the client that takes notices (<c>OfferSkillPath</c>, the quest steps on at the next
+/// talk) and is asked in the dialog of the others, with a confirmation. The group is set after the last answer looked again at the player (alive, no
+/// trade, shop or warp, near the NPC, the level, no group yet) and the step is taken only when it holds. Whoever has a path already skips it
+/// </summary>
+internal sealed class ChooseStep : IQuestStepKind
+{
+    public bool Counts => false;
+
+    public bool Manual => true;
+
+    public bool Points(FileQuest quest, StepDef step) => true;
+
+    /// <summary>The path is set by the window as well (a command of the client): the quest steps on at that moment, with the lines as chat</summary>
+    public void Register(FileQuest quest, StepDef step, StepDef part) =>
+        quest.OnEvent(QuestEventKind.SkillGroup, _ =>
+        {
+            quest.Chosen(step, chat: !quest.Choosing, say: !quest.Choosing);
+            return Task.CompletedTask;
+        }, _ => quest.Progress.Name == step.Id);
+
+    public Task BegunAsync(FileQuest quest, StepDef step) => TalkAsync(quest, step);
+
+    public async Task<bool> TalkAsync(FileQuest quest, StepDef step)
+    {
+        if ((byte)quest.Who.Player.SkillGroup != 0)
+        {
+            quest.Chosen(step);
+            return true;
+        }
+
+        var c = step.Choose!;
+        await quest.SayAsync(step.Pages);
+        if (quest.Who is PlayerEntity client && client.OfferSkillPath(quest.TalkingTo)) return true; // the window takes the choice
+
+        var options = c.Options[quest.ClassKey];
+        var group = await quest.AskAsync(quest.Said(options[0]), quest.Said(options[1]), quest.Said(c.Unsure));
+        if (group > 1)
+        {
+            quest.Speak(c.Wait);
+            return true;
+        }
+
+        quest.Speak(c.Confirm, quest.Said(options[group]));
+        if (await quest.AskAsync(quest.Said(c.Sure), quest.Said(c.Think)) != 0)
+        {
+            quest.Speak(c.Wait);
+            return true;
+        }
+
+        // after the last answer: the group first, the step only when it holds. A refusal leaves the step where it was
+        if (quest.StillThere())
+        {
+            quest.Choosing = true;
+            try
+            {
+                quest.Who.Skills.SetSkillGroup(group == 0 ? ESkillGroup.BRANCH_A : ESkillGroup.BRANCH_B); // the event of the group moves the quest on
+            }
+            finally
+            {
+                quest.Choosing = false;
+            }
+
+            if ((byte)quest.Who.Player.SkillGroup != 0)
+            {
+                if (quest.Progress.Name == step.Id) quest.Chosen(step); // nothing moved it
+                else if (quest.Next(step) is { } next) quest.SayWhere(next, chat: false);
+                return true;
+            }
+        }
+
+        if (step.Busy is { } busy) quest.Speak(busy);
         return true;
     }
 }

@@ -116,6 +116,56 @@ public class QuestDefinitionReaderTests
         faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
     }
 
+    private const string ChooseFile = """
+        { "format": 1, "id": "q_path", "npcs": { "boss": 9006 },
+          "start": { "npc": "boss", "pages": [["a"]] },
+          "steps": [
+            { "id": "path", "kind": "choose", "pages": [["ask"]], "unsure": "u", "confirm": "c", "sure": "s", "think": "t", "wait": "w", "busy": "b",
+              "options": { "warrior": ["w1", "w2"], "ninja": ["n1", "n2"], "sura": ["s1", "s2"], "shaman": ["m1", "m2"] },
+              "shows": { "text": "p.step", "kind": "person" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "skill", "kind": "skillUp", "auto": true, "where": ["k1"], "shows": { "text": "k.step", "kind": "item" }, "turnIn": { "npc": "boss", "text": "back" } },
+            { "id": "hunt", "kind": "kill", "monsters": [102], "count": 15, "shows": { "text": "h.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" } }],
+          "reward": { "xp": { "amount": 100 }, "full": "full", "busy": "busy" } }
+        """;
+
+    [Fact]
+    public void AChooseAndASkillUp_AreReadWithTheOptionsOfEachClass()
+    {
+        var (d, faults) = Read(ChooseFile, "q_path.quest.json");
+
+        faults.Should().BeEmpty();
+        d!.Steps.Select(s => s.Kind).Should().Equal(StepKind.Choose, StepKind.SkillUp, StepKind.Kill);
+        d.Steps[0].Choose!.Options["sura"].Should().Equal("s1", "s2");
+        d.Steps[1].Auto.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("\"warrior\": [\"w1\", \"w2\"]", "\"monk\": [\"w1\", \"w2\"]", "unknown_field")] // a class that does not exist (and the warrior is then missing)
+    [InlineData("\"ninja\": [\"n1\", \"n2\"]", "\"ninja\": [\"n1\"]", "bad_value")] // 2 paths for each class
+    [InlineData("\"ninja\": [\"n1\", \"n2\"]", "\"ninja\": [\"n1\", 2]", "bad_value")] // a key is text
+    [InlineData("\"shaman\": [\"m1\", \"m2\"]", "\"x\": 1", "missing_field")] // a class with no paths
+    [InlineData("\"confirm\": \"c\", ", "", "missing_field")] // a line missing
+    [InlineData("\"wait\": \"w\", ", "", "missing_field")]
+    public void AChooseThatIsWrong_IsRefusedWithItsPointer(string from, string to, string code)
+    {
+        var (d, faults) = Read(ChooseFile.Replace(from, to), "q_path.quest.json");
+
+        d.Should().BeNull();
+        faults.Should().Contain(f => f.Code == code && f.Pointer.StartsWith("/steps/0", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AChooseAndASkillUpInsideAll_AreRefused()
+    {
+        var choose = Good.Replace("""{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }""",
+            """{ "id": "path", "kind": "choose", "unsure": "u", "confirm": "c", "sure": "s", "think": "t", "wait": "w", "options": { "warrior": ["a", "b"], "ninja": ["a", "b"], "sura": ["a", "b"], "shaman": ["a", "b"] }, "shows": { "text": "p.step", "kind": "person" } }""");
+        var skill = Good.Replace("""{ "id": "wolves", "kind": "kill", "monsters": [106, 107], "count": 20, "shows": { "text": "w.step", "kind": "monster" } }""",
+            """{ "id": "skill", "kind": "skillUp", "shows": { "text": "k.step", "kind": "item" } }""");
+
+        Read(choose).Faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
+        Read(skill).Faults.Should().Contain(f => f.Code == "bad_value" && f.Pointer == "/steps/0/steps/0");
+    }
+
     [Fact]
     public void AGroupLargerThanAParty_IsNotAGroup()
     {

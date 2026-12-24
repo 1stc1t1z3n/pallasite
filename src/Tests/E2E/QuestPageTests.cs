@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Pallasite.API.Packets;
+using Pallasite.API.Game.Types.Skills;
 using Pallasite.API.Packets.Quest;
 using Pallasite.Game.Extensions;
 using Pallasite.Game.Quest;
@@ -166,12 +167,6 @@ public sealed class QuestPageTests
 #pragma warning restore CA1849, VSTHRD103
     }
 
-    private static string KindOf(string quest) => quest switch
-    {
-        "sino_03" => nameof(TwoPathsQuest),
-        _ => throw new ArgumentOutOfRangeException(nameof(quest)),
-    };
-
     [Fact]
     public async Task TheArrow_IsOnAPlaceWhileTheGuardIsOutOfView_AndOverHimWhenTheBotWalksIntoViewAsync()
     {
@@ -216,28 +211,37 @@ public sealed class QuestPageTests
     }
 
     [Theory]
-    [InlineData("sino_03", "hunt", 9006u)]
-    public async Task TheQuestsThatAreClasses_NameThePersonOfTheirStepAsync(string quest, string step, uint npc)
+    [InlineData("path", 0, ESkillGroup.UNKNOWN)]
+    [InlineData("skill", 0, ESkillGroup.UNKNOWN)]
+    [InlineData("hunt", 99, ESkillGroup.BRANCH_A)]
+    public async Task TheTwoPaths_PointAtTheOldWomanWhenSheIsTheNextThingToDoAsync(string step, int wolves, ESkillGroup group)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var server = new TestServer
         {
-            QuestTexts = new Dictionary<string, string>(Enumerable.Range(1, 7).Select(n => $"sino_0{n}").ToDictionary(n => $"shipped/{n}.json", n => n == quest || n == "sino_01" ? TextsOf(n) : "{}")) { ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            QuestTexts = new Dictionary<string, string>
+            {
+                ["shipped/sino_03.json"] = TextsOf("sino_03"),
+                ["shipped/sino_03.quest.json"] = Newcomer.Shipped("sino_03.quest.json"),
+                ["shipped/sino_02.json"] = WellEquipped.StubTexts,
+                ["shipped/sino_02.quest.json"] = WellEquipped.StubFile,
+            },
             GameSettings = o => o.Quests.RefuseBadTexts = true,
-            Npcs = [Newcomer.Captain, Newcomer.Guard, WellEquipped.Store, WellEquipped.ArmorSeller, TwoPathsQuest.OldWoman],
-            Copies = [TwoPathsQuest.Wolf, 172],
+            Npcs = [WellEquipped.Store, TwoPaths.OldWoman],
+            Copies = [TwoPaths.Wolf, 172],
         };
         await server.InitializeAsync();
-        var (bot, _) = await server.EnterGameAsync("seta3" + quest[^1], "Seta3" + quest[^1], ct);
+        var (bot, _) = await server.EnterGameAsync("seta3", "Seta3", ct);
         await using var _ = bot;
-        var player = (PlayerEntity)server.Player("Seta3" + quest[^1]);
-        var person = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, npc);
+        var player = (PlayerEntity)server.Player("Seta3");
+        var person = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, TwoPaths.OldWoman);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == person.Vid, Timeout, ct);
 
         await server.OnTheTickAsync(() =>
         {
-            var q = player.Quests.Values.OfType<Pallasite.Game.Quest.Quest>().Single(x => x.GetType().Name == KindOf(quest));
-            if (quest == "sino_03") q.State.SetFlag("wolves", 99);
+            player.Player.SkillGroup = group;
+            var q = player.QuestOf(TwoPaths.Id);
+            if (wolves > 0) q.State.SetFlag("wolves", wolves);
             q.State.SetName(step);
         });
 

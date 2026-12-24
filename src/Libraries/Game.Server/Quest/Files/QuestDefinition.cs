@@ -6,7 +6,7 @@ internal static class MapKey
     public const string Suffix = ".{map}";
 }
 
-internal enum StepKind { Kill, Duel, Deliver, All, Talk, PartyKill, Buy, Equip }
+internal enum StepKind { Kill, Duel, Deliver, All, Talk, PartyKill, Buy, Equip, SkillUp, Choose }
 
 /// <summary>A step of a definition (docs/design/quests/quests-from-files.md, 2.2). Read once at the start, shared by all players, never changed</summary>
 internal sealed class StepDef
@@ -34,6 +34,9 @@ internal sealed class StepDef
 
     /// <summary>The step is left when its events are done, with no NPC to turn it in to: the quest moves on to the next step at once</summary>
     public bool Auto { get; init; }
+
+    /// <summary><c>choose</c>: the question of the skill path, its answers and what is said around them</summary>
+    public ChooseDef? Choose { get; init; }
 
     /// <summary>A chat line told to the player when an <see cref="Auto"/> step has moved the quest on (nothing else says where to go next)</summary>
     public string? Tell { get; init; }
@@ -83,6 +86,9 @@ internal sealed class StepDef
 
 /// <summary>One entry of <c>monstersByLevel</c>: up to <paramref name="Max"/> (the last entry has none: 0), the monsters that count and the text that names them</summary>
 internal sealed record LevelDef(int Max, uint[] Monsters, string Text);
+
+/// <summary>The skill path asked of the player: <paramref name="Options"/> are the two paths of each class (a key by class name), the rest are text keys</summary>
+internal sealed record ChooseDef(string Confirm, string Sure, string Think, string Unsure, string Wait, IReadOnlyDictionary<string, string[]> Options);
 
 internal sealed record DropDef(uint[] Monsters, uint Item, int Percent, int Max);
 

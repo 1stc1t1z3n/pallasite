@@ -453,6 +453,23 @@ internal static partial class QuestDefinitionReader
                     }
 
                     break;
+                case "skillUp":
+                    if (!top) Error(pointer, "bad_value", "'skillUp' is a top-level step: it is left by the player's own act, not counted inside 'all'.");
+                    if (usable)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.SkillUp, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                    }
+
+                    break;
+                case "choose":
+                    if (!top) Error(pointer, "bad_value", "'choose' is a top-level step: it is answered in a dialog, not counted inside 'all'.");
+                    var choose = Choose(o, pointer);
+                    if (usable && choose is not null)
+                    {
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.Choose, Flag = flag!, TurnIn = npc, Back = back, Choose = choose, Pages = stepPages, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                    }
+
+                    break;
                 case "partyKill":
                     var partyMonsters = Monsters(o, pointer);
                     var members = o.Int("members", 2, Pallasite.API.Game.Party.PartyData.MaxMembers) ?? 2;
@@ -473,12 +490,39 @@ internal static partial class QuestDefinitionReader
                 case null:
                     break;
                 default:
-                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, partyKill, duel, deliver, buy, equip, talk and all are).");
+                    Error($"{pointer}/kind", "bad_value", $"The step kind '{kindName}' is not read by this version (kill, partyKill, duel, deliver, buy, equip, skillUp, choose, talk and all are).");
                     break;
             }
 
             o.End();
             return result;
+        }
+
+        private static readonly string[] ClassNames = ["warrior", "ninja", "sura", "shaman"];
+
+        /// <summary><c>choose</c>: the skill path. <c>options</c> has the two paths of each class, <c>unsure</c>, <c>sure</c> and <c>think</c> are the answers, and the rest what is said</summary>
+        private ChooseDef? Choose(Obj o, string pointer)
+        {
+            var confirm = TextKey(o.Str("confirm", true), $"{pointer}/confirm");
+            var sure = TextKey(o.Str("sure", true), $"{pointer}/sure");
+            var think = TextKey(o.Str("think", true), $"{pointer}/think");
+            var unsure = TextKey(o.Str("unsure", true), $"{pointer}/unsure");
+            var wait = TextKey(o.Str("wait", true), $"{pointer}/wait");
+            var options = new Dictionary<string, string[]>();
+            if (o.Object("options", true) is { } list)
+            {
+                foreach (var (name, value) in list.All())
+                {
+                    var keys = value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Select(v => v.ValueKind == JsonValueKind.String ? v.GetString() : null).ToArray() : [];
+                    if (Array.IndexOf(ClassNames, name) < 0) Error($"{list.Pointer}/{name}", "unknown_field", "A class is warrior, ninja, sura or shaman.");
+                    else if (keys.Length != 2 || keys.Any(k => k is null)) Error($"{list.Pointer}/{name}", "bad_value", "A class has 2 paths: a list of 2 text keys.");
+                    else options[name] = [TextKey(keys[0], $"{list.Pointer}/{name}")!, TextKey(keys[1], $"{list.Pointer}/{name}")!];
+                }
+
+                foreach (var name in ClassNames) if (!options.ContainsKey(name)) Error(list.Pointer, "missing_field", $"'{name}' needs its 2 paths.");
+            }
+
+            return confirm is null || sure is null || think is null || unsure is null || wait is null || options.Count != ClassNames.Length ? null : new ChooseDef(confirm, sure, think, unsure, wait, options);
         }
 
         private int _levelSteps;
