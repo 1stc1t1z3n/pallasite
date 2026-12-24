@@ -33,6 +33,7 @@ public sealed class MallBonusTests
         var player = world.Players[0];
         world.Tick(10);
         (player.Player.MaxHp, player.Player.MaxSp) = (1000, 500); // a percentage of nothing is nothing
+        player.MaxChanged();
         var (maxHp, maxSp) = (player.GetPoint(EPoint.MAX_HP), player.GetPoint(EPoint.MAX_SP));
         player.Health = maxHp;
         player.Mana = maxSp;
@@ -57,6 +58,7 @@ public sealed class MallBonusTests
         var player = world.Players[0];
         world.Tick(10);
         player.Player.Ht = 100; // the base defence has a share of it
+        player.MaxChanged();
         player.AddAffect(94, EApplyType.DEF_GRADE_BONUS, 10, 0, 600, 0); // any change of the defence counts it again
         var plain = player.GetPoint(EPoint.DEFENCE);
         plain.Should().BeGreaterThan(50u);

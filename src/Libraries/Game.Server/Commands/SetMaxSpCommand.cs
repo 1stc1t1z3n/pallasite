@@ -9,6 +9,7 @@ public class SetMaxSpCommand : ICommandHandler<SetMaxSpCommandOptions>
     public Task ExecuteAsync(CommandContext<SetMaxSpCommandOptions> context)
     {
         context.Player.Player.MaxSp = context.Arguments.Value;
+        (context.Player as Pallasite.Game.World.Entities.PlayerEntity)?.MaxChanged();
         context.Player.Mana = Math.Min(context.Player.Mana, context.Arguments.Value);
         context.Player.SendPoints();
 
