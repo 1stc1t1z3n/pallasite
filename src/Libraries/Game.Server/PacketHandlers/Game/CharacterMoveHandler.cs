@@ -126,9 +126,11 @@ public class CharacterMoveHandler : IGamePacketHandler<CharacterMove>
                 : 0
         };
 
-        foreach (var entity in ctx.Connection.Player.NearbyEntities)
+        var sender = ctx.Connection.Player;
+        var hidden = sender is PlayerEntity { Hidden: true }; // one read of a flag before the loop
+        foreach (var entity in sender.NearbyEntities)
         {
-            if (entity is PlayerEntity player)
+            if (entity is PlayerEntity player && (!hidden || !sender.IsHiddenFrom(player)))
             {
                 player.Connection.Send(movement);
             }

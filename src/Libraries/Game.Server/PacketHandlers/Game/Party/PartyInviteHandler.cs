@@ -24,7 +24,7 @@ public class PartyInviteHandler : IGamePacketHandler<PartyInviteRequest>
         if (inviter is null) return Task.CompletedTask;
 
         var world = inviter.Map!.World;
-        var target = world.GetPlayerById(ctx.Packet.Vid);
+        var target = world.GetPlayerById(ctx.Packet.Vid) is { } found && !found.IsHiddenFrom(inviter) ? found : null;
         if (target is null)
         {
             inviter.SendText(Texts.Party.NotFound);

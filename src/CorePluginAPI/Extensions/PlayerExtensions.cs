@@ -222,7 +222,7 @@ public static class PlayerExtensions
 
             foreach (var entity in player.NearbyEntities)
             {
-                if (entity is IPlayerEntity p)
+                if (entity is IPlayerEntity p && !player.IsHiddenFrom(p))
                 {
                     p.Connection.Send(packet);
                 }

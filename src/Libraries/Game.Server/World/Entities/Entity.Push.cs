@@ -86,7 +86,7 @@ public abstract partial class Entity
         var packet = new SyncPositionOut { Data = data };
         foreach (var viewer in NearbyEntities) // the ones who see it
         {
-            if (viewer is PlayerEntity player && player != except) player.Connection.Send(packet);
+            if (viewer is PlayerEntity player && player != except && (this is not PlayerEntity moved || moved.IsSeenBy(player))) player.Connection.Send(packet);
         }
 
         if (this is PlayerEntity thrown && thrown != except) thrown.Connection.Send(packet);

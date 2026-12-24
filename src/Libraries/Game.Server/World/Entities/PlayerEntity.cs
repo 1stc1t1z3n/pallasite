@@ -2186,7 +2186,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// </summary>
     internal void FlyTarget(uint targetVid, int x, int y, bool add, PvpManager pvp)
     {
-        var target = targetVid == 0 ? null : Map?.GetEntity(targetVid);
+        var target = targetVid == 0 ? null : Look(targetVid);
         if (target is null || !MayNameFlyTarget(target, pvp)) return;
         (x, y) = (target.PositionX, target.PositionY);
         // AddFlyTargeting's targets are the extra ones of a skill that shoots at several (arrow shower)
@@ -2201,6 +2201,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         foreach (var nearby in NearbyEntities)
         {
             if (nearby is not IPlayerEntity player || player == this) continue;
+            if (Hidden && !IsSeenBy(player) || target is PlayerEntity { Hidden: true } named && !named.IsSeenBy(player)) continue;
             if (add)
             {
                 player.Connection.Send(new AddProjectilePacket { Shooter = Vid, Target = shown, TargetX = x, TargetY = y });
@@ -2265,7 +2266,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         if (type != 0 || vid == 0 || CannotUseSkills || Job != EPlayerClass.NINJA) return;
 
-        var victim = Map?.GetEntity(vid);
+        var victim = Look(vid);
         if (victim is null || victim == this || victim.Dead) return;
         if (InSafeZone(this, victim)) return;
         if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;
@@ -2410,7 +2411,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         ShowEntity(Connection);
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity player)
+            if (entity is PlayerEntity player && IsSeenBy(player))
             {
                 player.Connection.Send(remove);
                 ShowEntity(player.Connection);
@@ -2507,7 +2508,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var dead = new CharacterDead { Vid = Vid };
         foreach (var entity in NearbyEntities)
         {
-            if (entity is PlayerEntity player)
+            if (entity is PlayerEntity player && IsSeenBy(player))
             {
                 player.Connection.Send(dead);
             }
@@ -2571,8 +2572,10 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public void SetParty(PartyData? party)
     {
         if (party is not null && !ReferenceEquals(party, Party)) JustArrived();
+        var old = Party;
         Party = party;
         InvalidateMates();
+        if (!ReferenceEquals(old, party) && Map is not null) PartyChangedWhileNear(old);
     }
 
     // The online entities of the members of the party, by the index of Party.Members (the own entry is this player; null: not online).
@@ -2874,7 +2877,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
         foreach (var entity in NearbyEntities)
         {
-            if (entity is not IPlayerEntity other) continue;
+            if (entity is not IPlayerEntity other || !IsSeenBy(other)) continue;
             this.SendCharacterAdditional(other.Connection);
         }
 
@@ -4901,6 +4904,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
 
     public override void ShowEntity(IConnection connection)
     {
+        if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // nothing of him, not even his guild
         SendGuildInfo();
         this.SendCharacter(connection);
         this.SendCharacterAdditional(connection);
@@ -4910,6 +4914,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     public override void HideEntity(IConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        if (Hidden && !(connection is IGameConnection { Player: { } viewer } && IsSeenBy(viewer))) return; // he was taken from this screen when he hid
         connection.Send(new RemoveCharacter { Vid = Vid });
         SendOfflineNotice(connection);
     }
@@ -4960,6 +4965,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AssertTheTick();
         if (value == 0 && !evenIfZero) return;
         var seen = Seen;
+        var wasHidden = Hidden;
 
         // Replace existing affect with same type+applyOn
         var existing = _activeAffects.FirstOrDefault(a => a.Type == type && a.ApplyOn == applyOn);
@@ -5009,6 +5015,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         _maxDirty = true;
         if (type == ReviveInvisibleAffect) ReviveProtected = true;
         if (type == PolymorphAffect) FormChanged();
+        Hidden = ComputeHidden(); // before the update below: it goes to the ones who may see him
 
         Connection.Send(new AffectAdd
         {
@@ -5024,6 +5031,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (!isPassive) SaveAffects();
 
         SendIfSeenChanged(seen, pointsSent); // the effect starts for whoever is around (a character update)
+        if (Hidden && !wasHidden) WentHidden();
     }
 
     /// <summary>The flags of the affects on; the passive skills show none</summary>
@@ -5169,7 +5177,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         {
             // in a match the saves hold what the exit will have (a logout, an absence that ends): only what he brought
             if (CopyPlace?.Brought is { } brought && !brought.Contains((a.Type, a.ApplyOn))) continue;
-            if (a.IsPassive || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
+            if (a.IsPassive || (a.Flag & HidingFlag) != 0 || a.Type is ReviveInvisibleAffect or WarFlagAffect or (uint)ESkill.FLAME_SPIRIT ||
                 a.Type is >= PremiumAffectFirst and <= PremiumAffectLast)
             {
                 continue;
@@ -5380,6 +5388,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         AssertTheTick();
         var seen = Seen;
         if (!_activeAffects.Remove(affect)) return;
+        var wasHidden = Hidden;
         _affectBonus[(byte)affect.ApplyOn] -= affect.Value;
         _maxDirty = true;
         if (affect.Type == ReviveInvisibleAffect)
@@ -5395,7 +5404,12 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var pointsSent = AffectChanged(affect.ApplyOn);
         if (!affect.IsPassive) SaveAffects(); // ended, used up or removed: not back at the next login
 
-        SendIfSeenChanged(seen, pointsSent); // the effect ends for whoever is around
+        SendIfSeenChanged(seen, pointsSent); // the effect ends for whoever is around (still only the ones who see him, if he was hidden)
+        if (wasHidden && !ComputeHidden())
+        {
+            Hidden = false;
+            CameOut();
+        }
     }
 
     /// <summary>

@@ -1,7 +1,11 @@
 # Hidden players and invisible staff (S2-54)
 
-Status: proposed, waiting for the owner. Nothing of this is built: the stealth skill gives its affect, and everybody still
-gets the player's packets.
+Status: the hidden player is built (S2-109); the invisible staff member is not (the second PR). The hiding follows the affect with the
+stealth flag: `PlayerEntity.Hidden`, asked through `IsSeenBy(viewer)` (himself and his party see him, nobody else). It is kept by the sending code
+(`ShowEntity`/`HideEntity`, the broadcasts that name a vid, the character update, normal chat without the vid), by every handler that finds an
+entity by a vid (`PlayerEntity.Known`), by the monsters' look and by the refusals of trade and private shop (`Reason.Hidden`).
+A hit that lands on him (anything but poison and burning) ends the state before the damage goes out, and the state is not saved, so a warp or a
+logout ends it.
 
 Two states, never mixed:
 

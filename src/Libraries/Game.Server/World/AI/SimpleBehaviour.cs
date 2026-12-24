@@ -267,7 +267,7 @@ public class SimpleBehaviour : IBehaviour
 
         if (Target is not null)
         {
-            var targetLost = Target.Dead || Target.Map != _entity.Map;
+            var targetLost = Target.Dead || Target.Map != _entity.Map || Target is PlayerEntity { Hidden: true }; // a hidden one is lost, as when he is out of sight
             var tooLong = false;
 
             if (!targetLost && GIVE_UP_DISTANCE <= MathUtils.Distance(_entity.PositionX, _entity.PositionY,
@@ -578,7 +578,7 @@ public class SimpleBehaviour : IBehaviour
                     continue;
                 }
 
-                if (attacker is PlayerEntity { ReviveProtected: true }) continue; // just up on the spot: kept, not taken
+                if (attacker is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true }) continue; // just up on the spot, or hidden: kept, not taken
 
                 target = attacker;
                 maxDamage = damage;
@@ -708,7 +708,7 @@ public class SimpleBehaviour : IBehaviour
                 continue;
             }
 
-            if (found is not { Dead: false } entity || entity is PlayerEntity { ReviveProtected: true } ||
+            if (found is not { Dead: false } entity || entity is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true } ||
                 MathUtils.Distance(_entity.PositionX, _entity.PositionY, entity.PositionX, entity.PositionY) > _aggro.SwitchRange)
             {
                 continue;
@@ -750,9 +750,8 @@ public class SimpleBehaviour : IBehaviour
     private bool IsInAggressiveSight(IEntity entity)
     {
         if (_entity is null || _proto is null || entity is not IPlayerEntity || entity.Dead) return false;
-        if (entity is PlayerEntity { ReviveProtected: true }) return false; // just up on the spot (S1-145)
+        if (entity is PlayerEntity { ReviveProtected: true } or PlayerEntity { Hidden: true }) return false; // just up on the spot (S1-145), or hidden: not noticed
 
-        // TODO: respect stealth/invisibility affects
         var sight = SightOf(_proto);
         long dx = entity.PositionX - _entity.PositionX, dy = entity.PositionY - _entity.PositionY;
         return dx * dx + dy * dy <= (long)sight * sight;

@@ -49,6 +49,9 @@ internal enum Reason
     /// <summary>In an arena match: nothing else is done there</summary>
     Match,
 
+    /// <summary>Hidden (the stealth skill): no trade and no private shop, which would show or need others</summary>
+    Hidden,
+
     /// <summary>In the saddle: asked by the trade, the private shops (own and visited) and the storage; the market is allowed there, and a duel, a war and a cave allow the horse</summary>
     Mounted,
 
@@ -101,6 +104,7 @@ internal readonly record struct Refusal(Reason Reason, int Argument = 0)
         Reason.Gone => null,
         Reason.Dead => Texts.Refusal.Dead,
         Reason.Match => Texts.Refusal.Match,
+        Reason.Hidden => Texts.Refusal.Hidden,
         Reason.Mounted => Texts.Horse.NotInTheSaddle,
         Reason.Trade => Texts.Refusal.Trade,
         Reason.Copy => Texts.Refusal.Copy,
@@ -126,6 +130,7 @@ public partial class PlayerEntity
         if (Dead) return new Refusal(Reason.Dead);
         if (Map is null || !CanReceiveReward) return new Refusal(Reason.Gone); // not CanKeepTrade: its YangBusy is a reason with a text
         if (InMatch) return new Refusal(Reason.Match);
+        if (Hidden && what is Activity.Trade) return new Refusal(Reason.Hidden);
         if (MountVnum != 0 && what is Activity.Trade or Activity.Storage or Activity.Visit) return new Refusal(Reason.Mounted);
         if (MarketBusy && !ownMarketRequest) return new Refusal(Reason.MarketBusy);
         if (YangBusy) return new Refusal(Reason.YangBusy);

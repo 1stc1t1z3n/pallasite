@@ -20,7 +20,7 @@ public class MotionCommand : ICommandHandler<MotionOptions>
 
         player.Connection.Send(packet);
         player.SendChatCommand($"dance1 {player.Vid} 0");
-        foreach (var entity in player.NearbyPlayers)
+        foreach (var entity in player.NearbyPlayers.Where(near => !player.IsHiddenFrom(near)))
         {
             entity.Connection.Send(packet);
         }

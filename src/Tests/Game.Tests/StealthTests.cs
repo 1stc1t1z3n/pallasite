@@ -92,7 +92,7 @@ public sealed class StealthTests
     }
 
     [Fact]
-    public async Task ABuffOnHimself_AndAHitHeTakes_LeaveItAsync()
+    public async Task ABuffOnHimself_AndThePoisonHeTakes_LeaveItAsync()
     {
         var (world, player, mob, root) = await HiddenAsync();
         using var _ = world;
@@ -100,8 +100,20 @@ public sealed class StealthTests
         player.Skills.UseActiveSkill(ESkill.POISONOUS_CLOUD).Should().BeTrue();
         Concealed(player).Should().BeTrue("a buff is not an act against somebody");
 
+        player.Damage(mob, EDamageType.POISON, 5);
+        Concealed(player).Should().BeTrue("poison and burning go on without showing him (docs/design/visibility.md)");
+        Directory.Delete(root, true);
+    }
+
+    [Fact]
+    public async Task AHitThatLandsOnHim_EndsItAsync()
+    {
+        var (world, player, mob, root) = await HiddenAsync();
+        using var _ = world;
+
         player.Damage(mob, EDamageType.NORMAL, 5);
-        Concealed(player).Should().BeTrue("no public source says a hit taken ends it, so it does not");
+
+        Concealed(player).Should().BeFalse("a hit that lands on him (an area, a monster that strikes around itself) shows him: no damage without a body");
         Directory.Delete(root, true);
     }
 

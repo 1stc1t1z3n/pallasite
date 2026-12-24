@@ -89,11 +89,12 @@ public sealed class SkillPointNamesTests(TestServer server) : IClassFixture<Test
         const ulong flag = (ulong)EAffectFlags.EUNHYUNG;
 
         await CastAsync(bot, ESkill.STEALTH, ct);
-        await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && (u.Affects & flag) != 0, HeadlessClient.DefaultTimeout, ct);
+        await viewer.WaitForAsync<RemoveCharacter>(r => r.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct); // one who may not see him loses him
 
         await CastAsync(bot, ESkill.FAST_ATTACK, ct);
 
         player.HasAffect((uint)ESkill.STEALTH).Should().BeFalse("his own attack shows him");
-        await viewer.WaitForAsync<CharacterUpdate>(u => u.Vid == player.Vid && (u.Affects & flag) == 0, HeadlessClient.DefaultTimeout, ct);
+        var shown = await viewer.WaitForAsync<SpawnCharacter>(s => s.Vid == player.Vid, HeadlessClient.DefaultTimeout, ct);
+        (shown.Affects & flag).Should().Be(0, "he comes as a player who arrives, with no flag");
     }
 }
