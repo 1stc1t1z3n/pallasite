@@ -49,8 +49,9 @@ public sealed class GameEventManager
 
         // a click on a person ends an old dialog that still waits (the client may have closed its window with an answer the server could not use)
         // and begins the new one. Nothing is paid twice: a prize is paid in one step that moves the quest on, and no dialog waits while it is paid
-        // a question the server asked by itself (the dungeon's entry, the menu of several people) is not a talk with a person: it ends by its own answer or time
-        if (player.CurrentQuest is Quest.InternalQuest) return;
+        // a question the server asked by itself (the dungeon's entry) is not a talk with a person: it ends by its own answer or time. The menu
+        // of a person with several events is an old talk: the click ends it and begins the new one
+        if (player.CurrentQuest is Quest.InternalQuest { AskedByServer: true }) return;
         player.CurrentQuest?.Cancel();
 
         var events = new List<NpcClickEvent>();
