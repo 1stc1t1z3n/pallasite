@@ -360,7 +360,7 @@ public sealed class DungeonPhaseTests : IDisposable
             """));
         run.OnWon = manager.Won;
         var (worked, idle, outOfDeaths, left) = (Player(copy), Player(copy), Player(copy), Player(copy));
-        foreach (var p in new[] { worked, outOfDeaths, left }) p.Acted();
+        foreach (var p in new[] { worked, outOfDeaths, left }) p.Worked(1_000_000);
         run.PlayerDied(outOfDeaths); // the one death it has
         _tick.World.RemovePlace(left.Player.Id); // left the copy before the win
         Step(run);
@@ -372,6 +372,103 @@ public sealed class DungeonPhaseTests : IDisposable
         run.Now.Should().Be(DungeonRun.Stage.Won);
         manager.OwedCharacters.Should().Equal([worked.Player.Id], "who did nothing, who left and who has no deaths left get neither the experience nor the prize");
         idle.CopyPlace.Should().NotBeNull();
+    }
+
+    /// <summary>One phase with one monster of 1000 life (a phase asks 10: 1 percent), won with <paramref name="work"/> done by one character: whether the prize is owed to him</summary>
+    private bool OwedAfter(Action<PlayerEntity, MonsterEntity> work, int level = 10)
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        var player = Player(copy, level);
+        Step(run);
+        work(player, run.AliveMonsters.First());
+        Kill(run, 1);
+        Step(run);
+        run.Now.Should().Be(DungeonRun.Stage.Won);
+        return manager.OwedCharacters.Contains(player.Player.Id);
+    }
+
+    // DG-10: these two were not tested by name; the code was right when the tests were written
+    [Fact]
+    public void ThePhaseBegins_WhenSixtySecondsPassWithAPlaceThatIsNotThere()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ]
+            """);
+        var (run, copy) = Make(json);
+        Player(copy);
+        _tick.World.Enter(9_999u, copy, Corner(copy, 500, 500), (40_000, 40_000)); // a place with nobody in the world
+
+        Step(run, 30_000);
+        run.Now.Should().Be(DungeonRun.Stage.Gathering, "somebody with a place is not here yet");
+        Step(run, 31_000);
+
+        run.Now.Should().Be(DungeonRun.Stage.Fighting, "60 seconds are the most it waits");
+    }
+
+    [Fact]
+    public void TheStopOfTheServer_CountsTheWinsThatWereOwedAndNotCounted()
+    {
+        var json = File($$"""
+            "timeLimitSeconds": 600,
+            "phases": [ { "at": { "x": 500, "y": 500 }, "spawn": [ {{Spawn(1)}} ], "until": { "killed": "all" } } ],
+            "prize": { "perDay": 1, "yang": 10 }
+            """);
+        var manager = _tick.Get<DungeonManager>();
+        manager.Set([DungeonFile.Parse("cave.json", json)]);
+        var (run, copy) = Make(json);
+        run.OnWon = manager.Won;
+        var player = Player(copy);
+        Step(run);
+        player.Worked(1_000_000);
+        Kill(run, 1);
+        Step(run);
+
+        manager.OwedCharacters.Should().Equal([player.Player.Id]);
+        manager.Stop().Should().Be(1, "the list lives in memory: the stop says what it loses");
+    }
+
+    [Fact]
+    public void ATapOnAMonster_DoesNotEarnThePrize_ButAShareOfItsLifeDoes()
+    {
+        OwedAfter((p, _) => p.Worked(9)).Should().BeFalse("9 of 1000 is under the 1 percent a phase asks");
+        OwedAfter((p, _) => p.Worked(10)).Should().BeTrue("10 of 1000 is the share");
+    }
+
+    [Fact]
+    public void AHitOnTheMonster_WithNoWorkBeyondTheTap_IsNotEnough_ARealHitIs()
+    {
+        OwedAfter((p, m) => { p.Acted(); m.Damage(p, EDamageType.NORMAL, 1); }).Should().BeFalse("one point of damage is a tap");
+        OwedAfter((p, m) => m.Damage(p, EDamageType.NORMAL, 100)).Should().BeTrue("a tenth of its life");
+    }
+
+    [Fact]
+    public void WhoHoldsTheBlows_TakesPart_WithoutDealingDamage()
+    {
+        OwedAfter((p, m) => p.Damage(m, EDamageType.NORMAL, 100)).Should().BeTrue("the damage the monsters dealt to him counts");
+    }
+
+    [Fact]
+    public void AHealerOrABuffer_TakesPart_WithTwoCastsOnMembers_NotWithOne()
+    {
+        OwedAfter((p, _) => p.Cast()).Should().BeFalse("one cast is half of what a phase asks");
+        OwedAfter((p, _) => { p.Cast(); p.Cast(); }).Should().BeTrue();
+        OwedAfter((p, _) => p.Worked(40)).Should().BeTrue("life given back to members counts in points of life");
+    }
+
+    [Fact]
+    public void ALowLevel_TakesPartWithTheSameShareAsAHighOne()
+    {
+        OwedAfter((p, _) => p.Worked(10), level: 5).Should().BeTrue();
+        OwedAfter((p, _) => p.Worked(10), level: 50).Should().BeTrue();
     }
 
     private (DungeonManager Manager, DungeonRun Run, Map Copy, PlayerEntity Away) WonWithAnAbsent()
@@ -436,18 +533,18 @@ public sealed class DungeonPhaseTests : IDisposable
         var worker = Player(copy);
         var late = Player(copy);
         Step(run);
-        worker.Acted();
+        worker.Worked(1_000_000);
         Kill(run, 1);
         Step(run); // phase 0 ends with both inside: late did nothing
         late.LeftTheGame = true; // away for the second phase
         Step(run, 5_100);
-        worker.Acted();
+        worker.Worked(1_000_000);
         Kill(run, 1);
         Step(run);
         late.LeftTheGame = false; // back for the last one, where he works
         Step(run, 5_100);
-        worker.Acted();
-        late.Acted();
+        worker.Worked(1_000_000);
+        late.Worked(1_000_000);
         Kill(run, 1);
         Step(run);
 
@@ -478,7 +575,7 @@ public sealed class DungeonPhaseTests : IDisposable
         Step(run);
         sneaky.LeftTheGame = false;
         Step(run, 5_100);
-        sneaky.Acted();
+        sneaky.Worked(1_000_000);
         Kill(run, 1);
         Step(run);
 

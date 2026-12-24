@@ -30,6 +30,13 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     private ServerTimestamp _since = start;
     private ServerTimestamp _lastAct = start; // the last act of a character while a phase was under way (or the start of the phase)
     private bool _acted, _noActWarned;
+    private long _life; // the life of the monsters put in the phase that runs
+
+    /// <summary>The share of a phase's monster life, in percent, that one character must have dealt, taken or healed to have taken part in the phase (<c>Game:Dungeons:PhaseWorkPercent</c>)</summary>
+    public int WorkPercent { get; init; } = 1;
+
+    /// <summary>The address the leader came from, for the limit of copies of one address (null: staff, or none known). Only in memory</summary>
+    public string? Address { get; init; }
     private ServerTimestamp _lastWave = start;
     private int _kills;
     private int _target;
@@ -168,15 +175,16 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
     /// <summary>A phase ends: each character that has entered the copy had it run, also while he is away (a place is a right to be in it), and acted in it or not (the prize asks for half of them)</summary>
     private void ClosePhase()
     {
+        var need = Math.Max(1, _life * WorkPercent / 100); // what a phase asks of one character: a small share of the life of its monsters
         foreach (var place in world.PlacesOn(Copy))
         {
             if (place.Entered)
             {
                 place.PhasesRan++;
-                if (place.ActedNow) place.PhasesActed++;
+                if (place.Work + place.Casts * (need / 2) >= need) place.PhasesActed++;
             }
 
-            place.ActedNow = false;
+            (place.Work, place.Casts) = (0, 0);
         }
     }
 
@@ -259,6 +267,7 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
         Now = Stage.Fighting;
         _since = _lastWave = ctx.Timestamp;
         _kills = 0;
+        _life = 0;
         _called.Clear();
         _calls.Clear();
         _summoned.Clear();
@@ -340,7 +349,9 @@ internal sealed class DungeonRun(Map copy, DungeonFile file, ServerTimestamp sta
 
     private void Track(MonsterEntity monster)
     {
-        if (_alive.Add(monster)) _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
+        if (!_alive.Add(monster)) return;
+        _life += monster.Proto.Hp;
+        _byVnum[monster.Proto.Id] = _byVnum.GetValueOrDefault(monster.Proto.Id) + 1;
     }
 
     private void Untrack(MonsterEntity monster)

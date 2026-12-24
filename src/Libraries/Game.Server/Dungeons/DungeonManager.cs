@@ -436,6 +436,14 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
             return false;
         }
 
+        var address = leader.Connection.RemoteIpAddress?.ToString();
+        var perAddress = options.Value.Dungeons.MaxLivePerAddress;
+        if (perAddress > 0 && address is not null && leader.Groups.Count == 0 && _running.Count(r => r.Address == address && !r.Copy.Closing) >= perAddress)
+        {
+            leader.SendText(Texts.Dungeons.TooManyOpen);
+            return false;
+        }
+
         var every = TimeSpan.FromSeconds(options.Value.Dungeons.EntryEverySeconds);
         if (_lastMade.TryGetValue(account, out var last) && clock.ElapsedBetween(last, now) < every)
         {
@@ -481,7 +489,12 @@ internal sealed class DungeonManager(ILogger<DungeonManager> logger, IFileProvid
 
         _lastMade[account] = now;
         var run = new DungeonRun(copy, dungeon, now, account, real, Dice, TimeSpan.FromSeconds(options.Value.Dungeons.WonSeconds),
-            options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null) { OnWon = Won };
+            options.Value.Dungeons.NoActCloseSeconds > 0 ? TimeSpan.FromSeconds(options.Value.Dungeons.NoActCloseSeconds) : null)
+        {
+            OnWon = Won,
+            WorkPercent = options.Value.Dungeons.PhaseWorkPercent,
+            Address = leader.Groups.Count > 0 ? null : leader.Connection.RemoteIpAddress?.ToString(), // not kept anywhere but in memory, for this count
+        };
         copy.Rules = run;
         _running.Add(run);
         foreach (var member in made)
