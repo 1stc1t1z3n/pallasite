@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Pallasite.API;
 using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Players;
+using Pallasite.API.Game.Types.Quest;
 using Pallasite.API.Game.World;
 using Pallasite.API.Packets;
 using Pallasite.API.Packets.Shop;
@@ -24,7 +25,7 @@ namespace E2E;
 public sealed class WellEquippedQuestTests
 {
     private static readonly TimeSpan Timeout = HeadlessClient.DefaultTimeout;
-    private static readonly uint Helmet = WellEquippedQuest.HelmetOf(EPlayerClass.SURA); // the bot of the tests is a sura
+    private static readonly uint Helmet = WellEquipped.HelmetOf(EPlayerClass.SURA); // the bot of the tests is a sura
 
     private static long Total(PlayerEntity p) => new[] { 0, 300, 1100, 2600, 5100 }[p.Player.Level - 1] + p.Player.Experience;
 
@@ -35,13 +36,23 @@ public sealed class WellEquippedQuestTests
         var file = Path.Combine(dir?.FullName ?? throw new FileNotFoundException("content/quests/sino_02.json"), "content", "quests", "sino_02.json");
         return new TestServer
         {
-            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
-            Npcs = [WellEquippedQuest.Store, WellEquippedQuest.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
+            QuestTexts = new Dictionary<string, string> { ["shipped/sino_02.json"] = File.ReadAllText(file), ["shipped/sino_02.quest.json"] = Newcomer.Shipped("sino_02.quest.json"), ["shipped/sino_01.json"] = Newcomer.Shipped("sino_01.json"), ["shipped/sino_01.quest.json"] = Newcomer.Shipped("sino_01.quest.json") },
+            Npcs = [WellEquipped.Store, WellEquipped.ArmorSeller, Newcomer.Captain, Newcomer.Guard], // M1 must be on to be done
             GameSettings = o => o.Quests.RefuseBadTexts = true,
         };
     }
 
-    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Store, MonsterEntity Armor, WellEquippedQuest Quest);
+    /// <summary>
+    /// The button of a person's menu is pressed by its text, not by its place: the click events of a shop are process-wide and every test server alive in the process
+    /// adds its own to the same person, so the shop buttons come in any number before the quest's one
+    /// </summary>
+    private static byte ButtonOf(QuestPage menu, string text, string because = "")
+    {
+        menu.Choices.Count(c => c == text).Should().Be(1, $"the menu has the button once; buttons: {string.Join("|", menu.Choices)} {because}");
+        return (byte)menu.Choices.ToList().IndexOf(text);
+    }
+
+    private sealed record Scene(HeadlessClient Bot, PlayerEntity Player, MonsterEntity Store, MonsterEntity Armor, Pallasite.Game.Quest.Quest Quest);
 
     private static async Task<Scene> EnterAsync(TestServer server, string name, bool finishedM1, CancellationToken ct)
     {
@@ -49,13 +60,13 @@ public sealed class WellEquippedQuestTests
         var player = (PlayerEntity)server.Player(name);
         var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<WellEquippedQuestTests>>());
         shop.AddItem(Newcomer.RedPotion, 1, 50);
-        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E store", WellEquippedQuest.Store, (p, vid) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E store", WellEquipped.Store, (p, vid) =>
         {
             shop.Open(p, vid);
             return Task.CompletedTask;
         }, p => p.Name == name);
-        var store = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, WellEquippedQuest.Store);
-        var armor = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, WellEquippedQuest.ArmorSeller);
+        var store = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, WellEquipped.Store);
+        var armor = server.SpawnGuard(TestServer.WildDog, player.PositionX - 100, player.PositionY, WellEquipped.ArmorSeller);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == store.Vid, Timeout, ct);
         await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == armor.Vid, Timeout, ct);
         await server.OnTheTickAsync(() =>
@@ -64,7 +75,7 @@ public sealed class WellEquippedQuestTests
             player.Player.Experience = 0;
             if (finishedM1) player.QuestOf(Newcomer.Id).State.SetName("done");
         });
-        return new Scene(bot, player, store, armor, player.Quests.Values.OfType<WellEquippedQuest>().Single());
+        return new Scene(bot, player, store, armor, player.QuestOf(WellEquipped.Id));
     }
 
     /// <summary>Clicks the NPC and reads pages until one has <paramref name="expected"/> (windows that closed earlier may have left an empty one)</summary>
@@ -75,6 +86,20 @@ public sealed class WellEquippedQuestTests
         {
             var page = await s.Bot.ReadQuestAsync(Timeout, ct);
             if (page.Text.Contains(expected, StringComparison.Ordinal)) return page;
+        }
+    }
+
+    /// <summary>
+    /// The next page that has a window. A page with the no-window skin is what a window that closes sends, and the client shows nothing for it, so it is the only kind
+    /// skipped; anything else that comes is what the player would see, and is kept in <paramref name="seen"/> for the failure message
+    /// </summary>
+    private static async Task<QuestPage> NextWindowAsync(Scene s, List<string> seen, CancellationToken ct)
+    {
+        while (true)
+        {
+            var page = await s.Bot.ReadQuestAsync(Timeout, ct);
+            seen.Add($"skin {page.Skin}: [{page.Text}] buttons: {string.Join("|", page.Choices)}");
+            if (page.Skin != (byte)QuestSkin.NO_WINDOW) return page;
         }
     }
 
@@ -90,11 +115,10 @@ public sealed class WellEquippedQuestTests
 
         // the store: the shop and the errand; the errand starts it
         var page = await TalkAsync(s, s.Store, "", ct);
-        page.Choices.Should().Equal("E2E store", "Bem Equipado");
-        await s.Bot.AnswerQuestAsync(1, ct);
+        await s.Bot.AnswerQuestAsync(ButtonOf(page, "Bem Equipado"), ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poção Vermelha");
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("buy");
+        await s.Bot.AnswerQuestAsync(0, ct); // the offer asks: accepted
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "buy"), "the errand is accepted", ct);
 
         // without yang the potion is not bought and the step does not move
         await TalkAsync(s, s.Store, "", ct);
@@ -130,8 +154,8 @@ public sealed class WellEquippedQuestTests
         s.Player.Player.Gold.Should().Be(gold + 1_500);
         (Total(s.Player) - total).Should().Be(1_800);
         s.Quest.State.Name.Should().Be("done");
-        (await TalkAsync(s, s.Armor, "agasalhado", ct)).Text.Should().Contain("agasalhado");
-        await s.Bot.ContinueQuestAsync(ct);
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Armor.Vid }, ct);
+        await Task.Delay(500, ct);
         s.Player.Player.Gold.Should().Be(gold + 1_500, "the reward is given once");
     }
 
@@ -160,5 +184,65 @@ public sealed class WellEquippedQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == Helmet);
         helmet.Should().NotBeNull();
+    }
+
+    /// <summary>A player saved by the class that was here before the file: every state it wrote plays on, with the same flags and lines</summary>
+    [Theory]
+    [InlineData("buy", 0, false, "Poção Vermelha", "buy")]
+    [InlineData("helmet", 0, false, "Test Helmet", "equip")]
+    [InlineData("equip", 0, false, "Test Helmet", "equip")]
+    [InlineData("equip", 1, false, "Compra outro", "equip")]
+    [InlineData("equip", 0, true, "inventário", "equip")]
+    [InlineData("report", 0, false, "Assenta-te bem", "done")]
+    public async Task ASavedState_PlaysOnFromWhereTheClassLeftItAsync(string saved, int again, bool holds, string said, string after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName(saved);
+            if (again != 0) s.Quest.State.SetFlag("elmo_reposto", again);
+        });
+        if (holds) await server.GiveItemAsync(s.Player, Helmet);
+
+        if (saved == "buy")
+        {
+            // the store has two people to answer for it: the shop and the quest, in a menu; the quest is the second button
+            var seen = new List<string>();
+            await s.Bot.SendAsync(new ClickNpc { Vid = s.Store.Vid }, ct);
+            var menu = await NextWindowAsync(s, seen, ct);
+            await s.Bot.AnswerQuestAsync(ButtonOf(menu, "Bem Equipado", $"seen: {string.Join(" ;; ", seen)}"), ct);
+            var page = await NextWindowAsync(s, seen, ct);
+            page.Text.Should().Contain(said, $"the page after the answer is the errand's; seen: {string.Join(" ;; ", seen)}; server said: {string.Join(" ;; ", server.Logs.Where(l => l.Contains("quest answer", StringComparison.OrdinalIgnoreCase) || l.Contains("NPC event failed", StringComparison.Ordinal)))}");
+        }
+        else
+        {
+            (await TalkAsync(s, s.Armor, said, ct)).Text.Should().Contain(said);
+        }
+
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be(after);
+        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("elmo_reposto").Should().Be(1, "the second helmet is the last");
+    }
+
+    [Fact]
+    public async Task ADoneQuest_SaysNothingAtTheArmorSellerAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "Feito", finishedM1: true, ct);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("done"));
+        var gold = s.Player.Player.Gold;
+
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Armor.Vid }, ct);
+        await Task.Delay(500, ct);
+
+        s.Bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out var script).Should().BeFalse();
+        s.Player.Player.Gold.Should().Be(gold);
     }
 }

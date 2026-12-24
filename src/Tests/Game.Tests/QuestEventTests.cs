@@ -211,6 +211,40 @@ public class QuestEventTests
     }
 
     [Fact]
+    public async Task AnAnswerThatComesBackInsideTheSend_FindsTheDialogWaitingAsync()
+    {
+        var quests = Quests();
+        var player = Player(1);
+        var answers = new Queue<byte>([254, 1]); // Next, then the second option, each given from inside the send of the page
+        var pages = new List<string>();
+        player.Connection.When(c => c.Send(Arg.Any<QuestScript>())).Do(call =>
+        {
+            pages.Add(call.Arg<QuestScript>().Source);
+            if (answers.TryDequeue(out var answer)) player.CurrentQuest?.Answer(answer);
+        });
+        quests.InitializePlayer(player);
+
+        var dialog = GameEventManager.OnNpcClickAsync(ClickNpc, player, 99);
+        var finished = await Task.WhenAny(dialog, Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+
+        finished.Should().BeSameAs(dialog, "an answer that is not lost lets the dialog go on");
+        pages.Last().Should().Contain("You've chosen: 1");
+        player.CurrentQuest.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ASendThatThrows_LeavesNoDialogWaitingAsync()
+    {
+        var quests = Quests();
+        var player = Player(1);
+        player.Connection.When(c => c.Send(Arg.Any<QuestScript>())).Do(_ => throw new InvalidOperationException("the connection is closed"));
+        quests.InitializePlayer(player);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => GameEventManager.OnNpcClickAsync(ClickNpc, player, 99));
+        player.CurrentQuest.Should().BeNull("nothing waits for an answer that cannot come");
+    }
+
+    [Fact]
     public async Task NpcMenu_AnswerOutOfRange_IsIgnoredInsteadOfThrowingAsync()
     {
         // Two events on one NPC: GameEventManager asks which one with InternalQuest, then runs events[selected]

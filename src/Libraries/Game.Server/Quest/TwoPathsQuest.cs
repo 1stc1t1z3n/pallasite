@@ -37,7 +37,7 @@ public sealed class TwoPathsQuest(QuestState state, IPlayerEntity player) : Ques
     };
 
     /// <summary>M2 is done and he has the level: only then does the Old Woman speak to a player who has not begun</summary>
-    private bool CanStart => Player.Player.Level >= MinimumLevel && Player.Quests.Values.OfType<WellEquippedQuest>().Any(q => q.State.Name == "done");
+    private bool CanStart => Player.Player.Level >= MinimumLevel && QuestDone("sino_02");
 
     protected override IReadOnlyList<QuestStep>? Steps => State.Name == "hunt" ? [new(QuestStepKind.Monster, "wolves.step", Math.Min(Wolves, State.GetFlag("wolves")), Wolves)] : null;
 

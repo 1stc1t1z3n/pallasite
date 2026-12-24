@@ -12,9 +12,10 @@ namespace Pallasite.Game.World.Entities;
 // What the damage of a skill needs from the player: the weapon and the arrows worn, the clock, who may be hurt.
 public partial class PlayerEntity
 {
-    /// <summary>The immunities the equipment and the affects give: stun and slow</summary>
+    /// <summary>The immunities the equipment and the affects give: stun, slow and the fall (thrown to the ground: see <see cref="Entity.Push"/>)</summary>
     internal override uint ImmuneFlags =>
-        (GetBonus(EApplyType.IMMUNE_STUN) != 0 ? ImmuneStun : 0) | (GetBonus(EApplyType.IMMUNE_SLOW) != 0 ? ImmuneSlow : 0);
+        (GetBonus(EApplyType.IMMUNE_STUN) != 0 ? ImmuneStun : 0) | (GetBonus(EApplyType.IMMUNE_SLOW) != 0 ? ImmuneSlow : 0) |
+        (GetBonus(EApplyType.IMMUNE_FALL) != 0 ? ImmuneFall : 0);
 
     /// <summary>
     /// The leap of a skill that ends behind its victim (the ninja's 32 and 36 in the classic): the server puts the player there, once, and says so to
