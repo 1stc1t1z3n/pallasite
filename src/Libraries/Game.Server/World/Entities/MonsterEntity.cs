@@ -213,7 +213,8 @@ public sealed class MonsterEntity : Entity
         }
         else if (Proto.Type == EEntityType.STONE)
         {
-            _behaviour = ActivatorUtilities.CreateInstance<StoneBehaviour>(serviceProvider);
+            // the map's own provider: the one given may be the scope of a staff command (/m), closed by the time the stone calls its monsters
+            _behaviour = ActivatorUtilities.CreateInstance<StoneBehaviour>((map as Map)?.Services ?? serviceProvider);
         }
     }
 
