@@ -280,8 +280,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
         if (undone)
         {
-            foreach (var key in step.Reminder) Line(key);
-            if (step.Where is { } where) Line(Mapped(where));
+            foreach (var key in step.Where) Line(Mapped(key));
             return;
         }
 

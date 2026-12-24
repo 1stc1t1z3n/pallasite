@@ -10,6 +10,7 @@ using Pallasite.Game.Quest;
 using Pallasite.Game.World.Entities;
 using Pallasite.HeadlessClient;
 using Xunit;
+using QuestPage = Pallasite.HeadlessClient.QuestPage;
 
 namespace E2E;
 
@@ -128,11 +129,14 @@ public sealed class FallenStoneQuestTests
 
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
         (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Metin");
-        await aBot.ContinueQuestAsync(ct);
-        StateOf(a).Should().Be("stone");
+        await aBot.AnswerQuestAsync(0, ct); // the offer asks: accepted
+        await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == "stone"), "the quest is accepted", ct);
 
         await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
-        (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("grupo de pelo menos 2", "the Captain repeats what is asked while the stone stands");
+        QuestPage again;
+        do again = await aBot.ReadQuestAsync(Timeout, ct); // a window that closed earlier may have left an empty page
+        while (again.Text.Length == 0);
+        again.Text.Should().Contain("grupo de pelo menos 2", "the Captain repeats what is asked while the stone stands");
         await aBot.ContinueQuestAsync(ct);
         StateOf(a).Should().Be("stone");
     }
@@ -219,5 +223,46 @@ public sealed class FallenStoneQuestTests
         StateOf(a).Should().Be("fell");
         StateOf(c).Should().Be("stone");
         StateOf(d).Should().Be("stone");
+    }
+
+    /// <summary>A player saved by the class that was here before the file: every state it wrote plays on</summary>
+    [Theory]
+    [InlineData("stone", "grupo de pelo menos 2", "stone")]
+    [InlineData("fell", "Ouvi-a rebentar", "done")]
+    public async Task ASavedState_PlaysOnFromWhereTheClassLeftItAsync(string saved, string said, string after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (aBot, a) = await EnterAsync(server, "Alfa", ct);
+        await using var _ = aBot;
+        await server.OnTheTickAsync(() => a.QuestOf(FallenStone.Id).State.SetName(saved));
+        var captain = server.SpawnGuard(TestServer.WildDog, a.PositionX + 100, a.PositionY + 100, FallenStone.Captain);
+        await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
+
+        await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        (await aBot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(said);
+        await aBot.ContinueQuestAsync(ct);
+
+        await TestServer.WaitUntilAsync(() => Task.FromResult(StateOf(a) == after), "the state after the talk", ct);
+        if (after == "done") a.Inventory.Items.Should().Contain(i => i.ItemId == FallenStone.Storm);
+    }
+
+    [Fact]
+    public async Task ADoneQuest_SaysNothingAtTheCaptainAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var (aBot, a) = await EnterAsync(server, "Alfa", ct);
+        await using var _ = aBot;
+        await server.OnTheTickAsync(() => a.QuestOf(FallenStone.Id).State.SetName("done"));
+        var captain = server.SpawnGuard(TestServer.WildDog, a.PositionX + 100, a.PositionY + 100, FallenStone.Captain);
+        await aBot.WaitForAsync<SpawnCharacter>(s => s.Vid == captain.Vid, Timeout, ct);
+
+        await aBot.SendAsync(new ClickNpc { Vid = captain.Vid }, ct);
+        await Task.Delay(500, ct);
+
+        aBot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out var script).Should().BeFalse();
     }
 }

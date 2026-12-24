@@ -41,8 +41,6 @@ internal sealed class StepDef
     /// <summary><c>equip</c>: what is said when the item was given once more already and the player has none: buy one</summary>
     public string? Lost { get; init; }
 
-    /// <summary>The lines said by the NPC of the step while it is not done, after what <see cref="Left"/> and <see cref="Missing"/> say</summary>
-    public string[] Reminder { get; init; } = [];
     public ShowDef? Shows { get; init; }
 
     /// <summary>The text said at the turn-in while a count is not done, with the number left as <c>{0}</c></summary>
@@ -75,7 +73,7 @@ internal sealed class StepDef
     public string? Busy { get; init; }
 
     /// <summary>A text key said after the <see cref="Left"/> line; a key ending in <c>.{map}</c> has a line for each map and one for the rest</summary>
-    public string? Where { get; init; }
+    public string[] Where { get; init; } = [];
 
     /// <summary>What the step is done by: its inner steps for <c>all</c>, itself otherwise</summary>
     public StepDef[] Parts => _parts ??= Kind == StepKind.All ? Steps : [this];

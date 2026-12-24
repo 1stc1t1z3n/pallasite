@@ -41,13 +41,13 @@ public class QuestDefinitionReaderTests
         { "format": 1, "id": "q_stone", "npcs": { "boss": 20355 },
           "start": { "npc": "boss", "pages": [["a"]] },
           "steps": [
-            { "id": "stone", "kind": "partyKill", "monsters": [8002], "members": 3, "auto": true, "shows": { "text": "s.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" }, "reminder": ["r1", "r2"] },
+            { "id": "stone", "kind": "partyKill", "monsters": [8002], "members": 3, "auto": true, "shows": { "text": "s.step", "kind": "monster" }, "turnIn": { "npc": "boss", "text": "back" }, "where": ["r1", "r2"] },
             { "id": "fell", "kind": "talk", "shows": { "text": "f.step", "kind": "person" }, "turnIn": { "npc": "boss", "text": "back" } }],
           "reward": { "xp": { "amount": 100 }, "full": "full", "busy": "busy" } }
         """;
 
     [Fact]
-    public void APartyKillThenATalk_AreReadWithTheirMembersAutoAndReminder()
+    public void APartyKillThenATalk_AreReadWithTheirMembersAutoAndWhere()
     {
         var (d, faults) = Read(Stone, "q_stone.quest.json");
 
@@ -55,7 +55,7 @@ public class QuestDefinitionReaderTests
         var stone = d!.Steps[0];
         (stone.Kind, stone.Members, stone.Auto).Should().Be((StepKind.PartyKill, 3, true));
         stone.Monsters.Should().Equal(8002u);
-        stone.Reminder.Should().Equal("r1", "r2");
+        stone.Where.Should().Equal("r1", "r2");
         d.Steps[1].Kind.Should().Be(StepKind.Talk);
         d.KillIds.Should().BeEquivalentTo([8002u]);
         d.TextKeys.Should().Contain(["r1", "r2"]);
@@ -270,7 +270,7 @@ public class QuestDefinitionReaderTests
         faults.Should().BeEmpty();
         var meet = d!.Steps[0];
         (meet.Kind, meet.Gives.Single().Item, meet.Gives.Single().Count, meet.Pages.Single().Length).Should().Be((StepKind.Talk, 27001u, (byte)5, 2));
-        d.Steps[1].Where.Should().Be("where.{map}");
+        d.Steps[1].Where.Should().Equal("where.{map}");
         d.TextKeys.Should().Contain(["where", "g.1"]).And.NotContain("where.{map}");
     }
 

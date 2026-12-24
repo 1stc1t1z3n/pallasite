@@ -93,8 +93,8 @@ public sealed class WellEquippedQuestTests
         page.Choices.Should().Equal("E2E store", "Bem Equipado");
         await s.Bot.AnswerQuestAsync(1, ct);
         (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain("Poção Vermelha");
-        await s.Bot.ContinueQuestAsync(ct);
-        s.Quest.State.Name.Should().Be("buy");
+        await s.Bot.AnswerQuestAsync(0, ct); // the offer asks: accepted
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "buy"), "the errand is accepted", ct);
 
         // without yang the potion is not bought and the step does not move
         await TalkAsync(s, s.Store, "", ct);
@@ -160,5 +160,61 @@ public sealed class WellEquippedQuestTests
         await s.Bot.ContinueQuestAsync(ct);
         s.Player.Inventory.Items.Should().NotContain(i => i.ItemId == Helmet);
         helmet.Should().NotBeNull();
+    }
+
+    /// <summary>A player saved by the class that was here before the file: every state it wrote plays on, with the same flags and lines</summary>
+    [Theory]
+    [InlineData("buy", 0, false, "Poção Vermelha", "buy")]
+    [InlineData("helmet", 0, false, "Test Helmet", "equip")]
+    [InlineData("equip", 0, false, "Test Helmet", "equip")]
+    [InlineData("equip", 1, false, "Compra outro", "equip")]
+    [InlineData("equip", 0, true, "inventário", "equip")]
+    [InlineData("report", 0, false, "Assenta-te bem", "done")]
+    public async Task ASavedState_PlaysOnFromWhereTheClassLeftItAsync(string saved, int again, bool holds, string said, string after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "Gravado", finishedM1: true, ct);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Quest.State.SetName(saved);
+            if (again != 0) s.Quest.State.SetFlag("elmo_reposto", again);
+        });
+        if (holds) await server.GiveItemAsync(s.Player, Helmet);
+
+        if (saved == "buy")
+        {
+            await TalkAsync(s, s.Store, "", ct);
+            await s.Bot.AnswerQuestAsync(1, ct); // the errand's button, not the shop
+            (await s.Bot.ReadQuestAsync(Timeout, ct)).Text.Should().Contain(said);
+        }
+        else
+        {
+            (await TalkAsync(s, s.Armor, said, ct)).Text.Should().Contain(said);
+        }
+
+        await s.Bot.ContinueQuestAsync(ct);
+        s.Quest.State.Name.Should().Be(after);
+        if (saved == "equip" && !holds && again == 0) s.Quest.State.GetFlag("elmo_reposto").Should().Be(1, "the second helmet is the last");
+    }
+
+    [Fact]
+    public async Task ADoneQuest_SaysNothingAtTheArmorSellerAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, "Feito", finishedM1: true, ct);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() => s.Quest.State.SetName("done"));
+        var gold = s.Player.Player.Gold;
+
+        await s.Bot.SendAsync(new ClickNpc { Vid = s.Armor.Vid }, ct);
+        await Task.Delay(500, ct);
+
+        s.Bot.TryTake<Pallasite.API.Packets.Quest.QuestScript>(null, out var script).Should().BeFalse();
+        s.Player.Player.Gold.Should().Be(gold);
     }
 }
