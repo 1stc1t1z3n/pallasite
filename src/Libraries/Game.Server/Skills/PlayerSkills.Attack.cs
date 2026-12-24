@@ -80,6 +80,24 @@ public partial class PlayerSkills
 
         public int MaxShots { get; set; } = int.MaxValue;
 
+        private readonly List<(uint Vid, int Total)> _volley = new(4);
+
+        /// <summary>The volley's one hit on this victim, rolled on the first arrow that lands on it (-1: none yet): its arrows take their shares of it</summary>
+        public int VolleyOf(uint vid)
+        {
+            foreach (var (victim, total) in _volley)
+            {
+                if (victim == vid) return total;
+            }
+
+            return -1;
+        }
+
+        public void SetVolley(uint vid, int total) => _volley.Add((vid, total));
+
+        /// <summary>The skill's own effect (poison, stun, ...) was rolled for this volley already</summary>
+        public bool EffectsRolled { get; set; }
+
         /// <summary>Hits it may still land, over every victim</summary>
         public int HitsLeft { get; set; }
 
@@ -125,6 +143,8 @@ public partial class PlayerSkills
             ChainMax = 0;
             Shots = 0;
             MaxShots = int.MaxValue;
+            _volley.Clear();
+            EffectsRolled = false;
             Use++;
             _targets.Clear();
         }
@@ -184,9 +204,27 @@ public partial class PlayerSkills
         // a new use starts with no target: the target named by the last cast does not carry over
         if (IsShotSkill(skillId)) _player.ForgetFlyTarget();
         cast.MaxShots = ProjectilesAt(skillId, cast.K);
+        // the arrows of the double shot are its own count, whatever the table's hits say (a 1 there is the whole volley's one hit)
+        if (SharesDamage(skillId)) cast.HitsLeft = Math.Max(cast.HitsLeft, cast.MaxShots);
 
         if (HitsAtOnce(proto)) HitAround(cast, _player, _player);
     }
+
+    /// <summary>
+    /// The double shot: the table's one hit is the whole volley, so every arrow of the cast lands and takes its share of it
+    /// (<see cref="SharedShare"/>)
+    /// </summary>
+    private static bool SharesDamage(ESkill skill) => skill == ESkill.REPETITIVE_SHOT;
+
+    /// <summary>The arrows of the double shot when the settings do not say</summary>
+    private const string DoubleShotArrows = "2 + floor(6 * k)";
+
+    /// <summary>
+    /// An arrow's share of the volley's one hit (rolled once, with the table's formula, the resistance and the scratch rule): the hit divided by the
+    /// arrows, and the remainder one point at a time to the first arrows, so the shares of a full volley add up to the hit exactly. A hit smaller than
+    /// the arrows leaves the last arrows with 0 (they land and do nothing). An arrow that does not land loses its share
+    /// </summary>
+    internal static int SharedShare(int total, int arrows, int index) => arrows <= 1 ? total : total / arrows + (index < total % arrows ? 1 : 0);
 
     /// <summary>How many victims the chain lightning of this skill level strikes: the count of the highest step reached</summary>
     private int ChainCount(int level)
@@ -384,7 +422,8 @@ public partial class PlayerSkills
         // the budget over all, and the packets on this victim and the victims of the cast: also the ones around the
         // victim of a packet (the cast's count, not the packet's)
         if (cast.HitsLeft <= 0 ||
-            !cast.CountTarget(victim.Vid, _skillsOptions.HitsPerTarget.GetValueOrDefault((byte)proto.Id, 1)))
+            !cast.CountTarget(victim.Vid, Math.Max(_skillsOptions.HitsPerTarget.GetValueOrDefault((byte)proto.Id, 1),
+                SharesDamage(proto.Id) ? cast.MaxShots : 1)))
         {
             return false;
         }
@@ -436,6 +475,17 @@ public partial class PlayerSkills
 
         damage = Mitigate(proto, damage, victim, weapon, ignoreDefence);
         damage = Entity.SkillElementResist(damage, flags, victim);
+        var shares = 1;
+        if (SharesDamage(proto.Id))
+        {
+            // the one hit is rolled on the first arrow that lands on each victim (its own defence, resistance and element); each arrow takes
+            // the share of its place in the volley
+            shares = cast.MaxShots;
+            var total = cast.VolleyOf(victim.Vid);
+            if (total < 0) cast.SetVolley(victim.Vid, total = damage);
+            damage = SharedShare(total, shares, Math.Max(0, cast.Shots - 1));
+            if (damage == 0) return true; // the hit was smaller than the arrows: this one lands and does nothing
+        }
 
         var type = proto.SkillType switch
         {
@@ -446,11 +496,26 @@ public partial class PlayerSkills
         };
         if ((flags & ESkillFlags.COMPUTE_MAGIC_DAMAGE) != 0) type = EDamageType.MAGIC;
 
-        var dealt = victim.Damage(player, type, damage);
+        int dealt;
+        player.HitShares = shares; // a piercing arrow adds its share of the defence only
+        try
+        {
+            dealt = victim.Damage(player, type, damage);
+        }
+        finally
+        {
+            player.HitShares = 1;
+        }
+
         if (dealt < 0) return true; // refused (a zone, a duel): the hit was spent
 
+        // what the hit leaves on the victim is rolled once for a volley: on the first arrow that lands (the life and spirit taken follow the damage of each arrow)
         Absorb(flags, program, variables, dealt);
-        if (!victim.Dead) Afflict(cast, program, variables, victim, main);
+        if (!victim.Dead && (shares == 1 || !cast.EffectsRolled))
+        {
+            cast.EffectsRolled = true;
+            Afflict(cast, program, variables, victim, main);
+        }
         if (proto.Id == ESkill.LIGHTNING_CLAW && cast.Chain < cast.ChainMax) ChainFrom(cast, victim);
         return true;
     }

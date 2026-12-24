@@ -37,6 +37,9 @@ public sealed class SkillHitsInTimeTests : IDisposable
     private readonly string _data = Directory.CreateTempSubdirectory("qc-skill-motions-").FullName;
     private readonly List<IDisposable> _toDispose = [];
     private readonly Dictionary<ESkill, SkillData> _table = new();
+    private int _doubleShotMaxHit = 8; // the hits the table gives the double shot
+    private string _doubleShotHit = "-50", _doubleShotSecond = ""; // its damage, and its second formula (the chance of an effect, the share absorbed)
+    private ESkillFlags _doubleShotFlags = ESkillFlags.ATTACK;
 
     public void Dispose()
     {
@@ -81,7 +84,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         skills.Clear();
         foreach (var entry in new Dictionary<ESkill, SkillData>
         {
-            [ESkill.REPETITIVE_SHOT] = Shot(ESkill.REPETITIVE_SHOT, maxHit: 8),
+            [ESkill.REPETITIVE_SHOT] = Shot(ESkill.REPETITIVE_SHOT, maxHit: _doubleShotMaxHit),
             [ESkill.ARROW_SHOWER] = Shot(ESkill.ARROW_SHOWER, maxHit: 12),
             [ESkill.FIRE_ARROW] = Shot(ESkill.FIRE_ARROW, maxHit: 12),
             [ESkill.THREE_WAY_CUT] = new SkillData
@@ -90,6 +93,9 @@ public sealed class SkillHitsInTimeTests : IDisposable
                 PointPoly = "-50", PointOn = "HP", MaxHit = 5, TargetRange = 500
             },
         }) skills[entry.Key] = entry.Value;
+        skills[ESkill.REPETITIVE_SHOT].PointPoly = _doubleShotHit;
+        skills[ESkill.REPETITIVE_SHOT].PointPoly2 = _doubleShotSecond;
+        skills[ESkill.REPETITIVE_SHOT].Flags = _doubleShotFlags;
         var world = new TickWorld(mobs, players, unpacedAttacks: true, data: files, items: new TickAllocationTests.Protos(
                 Weapon(BOW, EWeaponType.BOW, [0, 0, 0, 10, 20, 0]), Weapon(ARROW, EWeaponType.ARROW, [0, 0, 0, 7, 0, 0])),
             firstPlayerId: 1, configure: services =>
@@ -108,7 +114,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
     private static SkillData Shot(ESkill id, int maxHit) => new()
     {
         Id = id, Number = (int)id, Type = ESkillCategoryType.NINJA_SKILLS, MaxLevel = 1, Flags = ESkillFlags.ATTACK, PointOn = "HP",
-        PointPoly = "-50", MaxHit = (short)maxHit, TargetRange = 2000
+        SkillType = ESkillType.RANGE, PointPoly = "-50", MaxHit = (short)maxHit, TargetRange = 2000
     };
 
     private static ItemData Weapon(uint vnum, EWeaponType type, int[] values) => new()
@@ -431,7 +437,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(17)] // the most the table gives one target (7) is under its 8 loops
+    [InlineData(17)] // the most the level gives: eight arrows, every one lands
     [InlineData(1)] // a low level: fewer loops than that
     public void TheDoubleShot_NamedOnce_HurtsWithEveryProjectile_AndNotMoreThanTheLevelGives(int level)
     {
@@ -442,7 +448,7 @@ public sealed class SkillHitsInTimeTests : IDisposable
         var loops = (int)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(level, 1)));
 
         player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<Pallasite.Game.PvpManager>()); // once for the cast, as the client does
-        Fired(world, player, mob, 15).Should().Be(Math.Min(loops, 7), "one hit for each projectile the level has, and no more");
+        Fired(world, player, mob, 15).Should().Be(loops, "one hit for each projectile the level has, and no more");
     }
 
     [Fact]
@@ -559,6 +565,214 @@ public sealed class SkillHitsInTimeTests : IDisposable
         player.Shoot((byte)ESkill.ARROW_SHOWER, world.Get<PvpManager>());
 
         world.Monsters.Count(m => m.Health < before[m.Vid]).Should().Be(4);
+    }
+
+    private static int ArrowsAt(int level) => (int)(2 + Math.Floor(6 * SkillFormula.ClassSkillK(level, 1)));
+
+    /// <summary>
+    /// The double shot's table gives one hit for the whole volley: all the arrows of the level land (also when the table says 1 hit) and the
+    /// sum of their damage is the one hit's, to within the rounding of each arrow
+    /// </summary>
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(5, 1)]
+    [InlineData(8, 1)]
+    [InlineData(2, 8)]
+    [InlineData(5, 8)]
+    [InlineData(8, 8)]
+    public void TheDoubleShot_EveryArrowLands_AndTheVolleyIsTheTablesOneHit(int arrows, int tableHits)
+    {
+        _doubleShotMaxHit = tableHits;
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        var level = Enumerable.Range(1, 40).First(l => ArrowsAt(l) == arrows);
+        Use(player, ESkill.REPETITIVE_SHOT, level);
+        var before = mob.Health;
+        var arrowsBefore = player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count;
+
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+        var landed = Fired(world, player, mob, arrows + 3);
+
+        landed.Should().Be(arrows, "all the arrows of the level, and not one more");
+        (before - mob.Health).Should().BeInRange(50 - arrows / 2, 50 + arrows / 2, "the one hit of the table (50), shared");
+        player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count.Should().Be((byte)(arrowsBefore - arrows), "an arrow from the quiver for each");
+    }
+
+    /// <summary>A full volley at the levels of the skill, with a table that gives one hit: the arrows of the level, and the sum is the one hit</summary>
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(10, 3)]
+    [InlineData(20, 5)] // the master
+    [InlineData(30, 6)]
+    [InlineData(40, 9)] // the perfect master: more than eight
+    public void TheDoubleShot_AFullVolley_AtEachLevel_IsTheTablesOneHit(int level, int arrows)
+    {
+        _doubleShotMaxHit = 1;
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        ArrowsAt(level).Should().Be(arrows);
+        Use(player, ESkill.REPETITIVE_SHOT, level);
+        var before = mob.Health;
+
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+        Fired(world, player, mob, 15).Should().Be(arrows);
+
+        (before - mob.Health).Should().Be(50, "the total of a full volley is the table's one hit (50)");
+    }
+
+    /// <summary>At every level of the skill, with hits larger and smaller than the arrows, the arrows add up to the hit exactly</summary>
+    [Theory]
+    [InlineData("-50")]
+    [InlineData("-7")]
+    [InlineData("-3")] // smaller than the arrows at most levels: the first arrows do 1 and the rest 0
+    [InlineData("-1234")]
+    public void TheDoubleShot_AFullVolley_AtEveryLevel_AddsUpToTheHitExactly(string hit)
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotHit = hit;
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        var total = -int.Parse(hit, System.Globalization.CultureInfo.InvariantCulture);
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+
+        for (var level = 1; level <= 40; level++)
+        {
+            Use(player, ESkill.REPETITIVE_SHOT, level);
+            var before = mob.Health;
+            Fired(world, player, mob, 15);
+            (before - mob.Health).Should().Be(total, $"level {level}: {ArrowsAt(level)} arrows");
+            player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+        }
+    }
+
+    /// <summary>
+    /// The one hit of a volley is worked out for each victim (its own resistance): the arrows on the second victim take shares of its total, not of
+    /// the first one's, in either order
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheDoubleShot_AnArrowOnAnotherVictim_TakesSharesOfThatVictimsOwnHit(bool resistantFirst)
+    {
+        _doubleShotMaxHit = 1;
+        var world = World("46,0,16,2000\n", mobs: 2);
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var plain = Mob(world, player, 0);
+        var resistant = Mob(world, player, 1);
+        // the second monster has a proto of its own, with 80 % resistance to arrows
+        var proto = (MonsterData)typeof(MonsterData).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(resistant.Proto, null)!;
+        var resists = (byte[])resistant.Proto.Resists.Clone();
+        resists[EPoint.RESIST_BOW - EPoint.RESIST_SWORD] = 80;
+        typeof(MonsterData).GetProperty(nameof(MonsterData.Resists))!.SetValue(proto, resists);
+        typeof(MonsterEntity).GetProperty(nameof(MonsterEntity.Proto))!.SetValue(resistant, proto);
+        resistant.GetPoint(EPoint.RESIST_BOW).Should().Be(80);
+        plain.GetPoint(EPoint.RESIST_BOW).Should().Be(0);
+        var (first, second) = resistantFirst ? (resistant, plain) : (plain, resistant);
+        Use(player, ESkill.REPETITIVE_SHOT, 20); // five arrows
+        var pvp = world.Get<PvpManager>();
+        var health = world.Monsters.ToDictionary(m => m.Vid, m => m.Health);
+
+        // the first arrow at one victim, the client names the other, and the four arrows left go to it
+        player.FlyTarget(first.Vid, 0, 0, add: false, pvp);
+        player.Shoot((byte)ESkill.REPETITIVE_SHOT, pvp);
+        player.FlyTarget(second.Vid, 0, 0, add: false, pvp);
+        for (var i = 0; i < 4; i++) player.Shoot((byte)ESkill.REPETITIVE_SHOT, pvp);
+
+        // the plain victim's hit is 50 (10 an arrow), the resistant one's 10 (2 an arrow): each takes the arrows of its own total
+        (health[plain.Vid] - plain.Health).Should().Be(resistantFirst ? 40 : 10);
+        (health[resistant.Vid] - resistant.Health).Should().Be(resistantFirst ? 2 : 8);
+    }
+
+    [Fact]
+    public void TheDoubleShot_ThePoisonIsRolledOnceForTheVolley_AndTheLifeTakenFollowsTheDamage()
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotSecond = "100"; // the chance, percent
+
+        int Polls(ESkillFlags flags, int level)
+        {
+            _doubleShotFlags = flags;
+            var world = World("46,0,16,2000\n");
+            var player = Archer(world, ESkill.REPETITIVE_SHOT);
+            var polls = 0;
+            player.Random = new FixedRandom((min, max) =>
+            {
+                if (min == 1 && max == 101) polls++; // the roll of a chance in percent
+                return max - 1;
+            });
+            var mob = Mob(world, player);
+            Use(player, ESkill.REPETITIVE_SHOT, level);
+            player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+            Fired(world, player, mob, 15).Should().Be(ArrowsAt(level));
+            return polls;
+        }
+
+        var plain = Polls(ESkillFlags.ATTACK, 20);
+        var poisonFive = Polls(ESkillFlags.ATTACK | ESkillFlags.ATTACK_POISON, 20) - plain;
+        var poisonTwo = Polls(ESkillFlags.ATTACK | ESkillFlags.ATTACK_POISON, 1) - Polls(ESkillFlags.ATTACK, 1);
+        poisonFive.Should().BePositive();
+        poisonFive.Should().Be(poisonTwo, "the poison is asked once for a volley, whatever its arrows: on the first that lands");
+    }
+
+    [Fact]
+    public void TheDoubleShot_TheLifeTaken_IsTheShareOfTheHitOverAllTheArrows()
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotFlags = ESkillFlags.ATTACK | ESkillFlags.HP_ABSORB;
+        _doubleShotSecond = "50"; // percent of the damage
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT, 20);
+        player.Player.MaxHp = 1000;
+        player.Health = 100;
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+
+        Fired(world, player, mob, 15).Should().Be(5);
+
+        player.Health.Should().Be(125, "50 % of the one hit of 50, taken from the five arrows");
+    }
+
+    [Theory]
+    [InlineData(50, 2, 0, 25)]
+    [InlineData(50, 8, 0, 7)] // 50 = 6 * 8 + 2: the first two arrows take the remainder
+    [InlineData(50, 8, 1, 7)]
+    [InlineData(50, 8, 2, 6)]
+    [InlineData(3, 8, 2, 1)] // a hit smaller than the arrows: one point to each of the first
+    [InlineData(3, 8, 3, 0)] // and nothing to the rest
+    [InlineData(40, 1, 0, 40)] // one arrow: the whole hit
+    public void ASharedArrow_IsItsPlaceInTheHitOverTheArrows(int damage, int arrows, int index, int share) =>
+        PlayerSkills.SharedShare(damage, arrows, index).Should().Be(share);
+
+    [Fact]
+    public void TheSharesOfAVolley_AddUpToTheHit_ForEveryHitAndEveryCount()
+    {
+        for (var arrows = 1; arrows <= 15; arrows++)
+        {
+            for (var total = 0; total <= 400; total++)
+            {
+                Enumerable.Range(0, arrows).Sum(i => PlayerSkills.SharedShare(total, arrows, i)).Should().Be(total, $"{total} over {arrows}");
+            }
+        }
+    }
+
+    [Fact]
+    public void TheDoubleShot_ATargetThatDiesMidVolley_TakesNoMoreArrows()
+    {
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        mob.Health = 30; // the volley is 50, 10 an arrow: the fourth kills it
+        var level = Enumerable.Range(1, 40).First(l => ArrowsAt(l) == 5);
+        Use(player, ESkill.REPETITIVE_SHOT, level);
+
+        player.FlyTarget(mob.Vid, 0, 0, add: false, world.Get<PvpManager>());
+        Fired(world, player, mob, 5);
+
+        player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count.Should().Be(197, "three arrows did their share and killed it: no more are spent");
     }
 
     [Fact]
