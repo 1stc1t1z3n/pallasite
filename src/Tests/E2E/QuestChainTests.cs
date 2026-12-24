@@ -86,7 +86,7 @@ public sealed class QuestChainTests
 
         var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<QuestChainTests>>());
         shop.AddItem(Newcomer.RedPotion, 1, 50);
-        GameEventManager.RegisterNpcClickEvent("E2E store", Store, (p, vid) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E store", Store, (p, vid) =>
         {
             shop.Open(p, vid);
             return Task.CompletedTask;
