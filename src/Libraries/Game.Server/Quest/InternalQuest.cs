@@ -20,9 +20,13 @@ public class InternalQuest : Quest
     /// <summary>A question of the server itself (<see cref="AskAsync"/>, the dungeon's entry) is open. The menu of a person's events is not one: a click on a person ends it</summary>
     public bool AskedByServer => _asking is not null && ReferenceEquals(_asking, PendingChoice);
 
+    /// <summary>
+    /// The menu of a person with several events, and a last choice that closes it: the client answers Esc with the last one, so it
+    /// must be a way out. The index of the close is the number of events.
+    /// </summary>
     public async Task<byte> SelectQuestAsync(IEnumerable<string> events)
     {
-        return await ChoiceAsync(false, events.ToArray());
+        return await ChoiceAsync(false, [.. events, Say(Texts.Quests.Close)]);
     }
 
     /// <summary>A question made of lines and options: the index chosen, or null if <see cref="CloseAsk"/> cancelled it</summary>

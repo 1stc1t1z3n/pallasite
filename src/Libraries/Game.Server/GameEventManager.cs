@@ -80,6 +80,12 @@ public sealed class GameEventManager
             }
 
             var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.LabelFor(player)));
+            if (selected >= events.Count)
+            {
+                internalQuest.EndQuest(); // Close: no event runs, nothing is paid, the window shuts
+                return;
+            }
+
             if (events[selected].Callback.Target is not Quest.Quest)
             {
                 internalQuest.EndQuest();
@@ -148,6 +154,12 @@ public sealed class GameEventManager
             if (internalQuest is null) return;
 
             var selected = await internalQuest.SelectQuestAsync(events.Select(e => e.Name));
+            if (selected >= events.Count)
+            {
+                internalQuest.EndQuest(); // Close: nothing is given
+                return;
+            }
+
             if (events[selected].Callback.Target is not Quest.Quest)
             {
                 internalQuest.EndQuest();

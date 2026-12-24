@@ -56,4 +56,33 @@ public sealed class NpcMenuTests
         await TestServer.WaitUntilAsync(() => Task.FromResult(Volatile.Read(ref first) == 1), "the first event runs", Timeout, ct);
         Volatile.Read(ref second).Should().Be(0);
     }
+
+    /// <summary>The client answers Esc with the last choice: it must be a way out that runs nothing</summary>
+    [Fact]
+    public async Task TheLastChoiceOfTheMenu_IsClose_AndItEndsTheTalkWithNoEventAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = new TestServer();
+        await server.InitializeAsync();
+        var (bot, _) = await server.EnterGameAsync("menu2", "Menu2", ct);
+        await using var _b = bot;
+        var player = (PlayerEntity)server.Player("Menu2");
+        var events = server.Services.GetRequiredService<GameEventManager>();
+        var ran = 0;
+        events.RegisterNpcClickEvent("E2E close one", 20356, (_, _) => { Interlocked.Increment(ref ran); return Task.CompletedTask; });
+        events.RegisterNpcClickEvent("E2E close two", 20356, (_, _) => { Interlocked.Increment(ref ran); return Task.CompletedTask; });
+        var many = server.SpawnGuard(TestServer.WildDog, player.PositionX + 100, player.PositionY, 20356);
+        await bot.WaitForAsync<SpawnCharacter>(s => s.Vid == many.Vid, Timeout, ct);
+
+        await bot.SendAsync(new ClickNpc { Vid = many.Vid }, ct);
+        var menu = await bot.ReadQuestAsync(Timeout, ct);
+        menu.Choices.Should().HaveCount(3, "the two events and the way out");
+        menu.Choices[^1].Should().Be(Pallasite.Game.Texts.Quests.Close.Format(player.Language));
+
+        await bot.AnswerQuestAsync((byte)(menu.Choices.Count - 1), ct); // what Esc sends
+        await TestServer.WaitUntilAsync(() => Task.FromResult(player.CurrentQuest is null), "the talk ended", Timeout, ct);
+        await Task.Delay(300, ct);
+        Volatile.Read(ref ran).Should().Be(0, "Close runs no event");
+        player.CurrentQuest.Should().BeNull();
+    }
 }
