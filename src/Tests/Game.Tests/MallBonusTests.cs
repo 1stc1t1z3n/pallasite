@@ -33,6 +33,7 @@ public sealed class MallBonusTests
         var player = world.Players[0];
         world.Tick(10);
         (player.Player.MaxHp, player.Player.MaxSp) = (1000, 500); // a percentage of nothing is nothing
+        player.MaxChanged();
         var (maxHp, maxSp) = (player.GetPoint(EPoint.MAX_HP), player.GetPoint(EPoint.MAX_SP));
         player.Health = maxHp;
         player.Mana = maxSp;
