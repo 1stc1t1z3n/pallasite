@@ -947,6 +947,12 @@ public class SkillsOptions
     public int BonusSlowSeconds { get; set; } = 4;
 
     /// <summary>
+    /// Milliseconds one pass of a looped motion takes (the double shot's arrows leave one pass apart, 175 ms in the client's motion): the window of such a skill
+    /// is its row's time plus this for each arrow after the first, so the last arrow of the level lands and a single hit's window stays as short as before
+    /// </summary>
+    public int ShotPassMs { get; set; } = 175;
+
+    /// <summary>
     /// The chain lightning: how many victims one use may strike, by skill level (the lowest level of each step and its
     /// count). Below the first step it strikes none. The wait between two victims and how far from the last one the
     /// next is looked for are the other two.

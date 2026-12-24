@@ -180,6 +180,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private StepDef? Active => definition.StepNamed(State.Name);
 
+    protected override bool CountsWhatIsCarried => Active is { } step && step.Parts.Any(p => p.Kind == StepKind.Deliver);
+
     private bool BeginsHere => State.Name.Length == 0 && definition.Start.After.All(QuestDone);
 
     /// <summary>A daily quest between its rounds. A player saved as <c>done</c> by a version where it was not daily is read the same way (see <see cref="TalkAsync"/>)</summary>
@@ -224,9 +226,11 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
 
     private static int Total(StepDef part) => Counts(part) ? part.Count : 1;
 
+    private int _taking; // taken by a hand-over that has not left the bag yet: the panel does not count it twice
+
     /// <summary>What the panel counts: for a hand-over, what was handed and what the player carries of the item (the step is done only when it is handed over)</summary>
     private int Shown(StepDef part) => part.Kind == StepKind.Deliver
-        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count))
+        ? Math.Min(part.Count, State.GetFlag(part.Flag) + Math.Max(0, Player.Inventory.Items.Where(i => i.ItemId == part.Item).Sum(i => (int)i.Count) - _taking))
         : Done(part);
 
     /// <summary>A part the player still has to do: a talk is done by the click that takes the step in</summary>
@@ -256,6 +260,7 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             return;
         }
 
+        _taking += take; // the claws are counted by the step and still in the bag until the unit is done: the letter counts them once
         // the counter and the item go in one unit (the way a reward is paid): a stop between them cannot leave the credit without the item, or the item without the credit
         var credited = false;
         var taken = false;
@@ -272,8 +277,16 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
             if (credited) State.AddFlag(part.Flag, -take); // the unit was refused: nothing was taken, so nothing stays counted
             throw;
         }
+        finally
+        {
+            _taking -= take;
+        }
 
-        if (taken) await TurnInAsync(step);
+        if (taken)
+        {
+            SendLetter(); // the item left the bag after the counter went up: what the line shows is the new count, not both
+            await TurnInAsync(step);
+        }
         Done();
     }
 

@@ -1171,6 +1171,14 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         (horse.Map ?? horse.Asked)?.DespawnEntity(horse); // not taken in yet: the map takes in its spawns before its removals, so it enters and leaves in one update
     }
 
+    protected override uint StepRace => PolymorphVnum != 0 ? PolymorphVnum : base.StepRace;
+
+    // in the saddle the bonus of speed does not count (see the movement check) and the step takes the horse's time: what is
+    // told to the others, and where the server puts him between steps, is what the client does. Not the grace after getting off: that step is on foot
+    protected override byte StepMovementSpeed => StepSpeedPercent > 100 ? Math.Min(MovementSpeed, PlayerConstants.DEFAULT_MOVEMENT_SPEED) : MovementSpeed;
+
+    protected override int StepSpeedPercent => MountVnum != 0 ? _horse.SpeedPercent : 100;
+
     private double SpeedFactor => MountVnum != 0 || HitClock < _rideSpeedUntil ? _horse.SpeedPercent / 100.0 : 1.0;
 
     /// <summary>Gets off: the bars as they are now are kept and the horse goes home. Also at a map change and a logout. Tick</summary>
@@ -2262,6 +2270,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         if (InSafeZone(this, victim)) return;
         if (victim is IPlayerEntity other && !pvp.CanAttack(this, other)) return;
 
+        EndStealth(); // a shot at somebody shows him, whether it lands or not
         var equipment = Inventory.EquipmentWindow;
         var arrows = equipment.GetItem(EquipmentSlot.ARROW);
         var bow = equipment.Weapon is { } weapon ? _itemManager.GetItem(weapon.ItemId) : null;
@@ -2634,6 +2643,21 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     /// says it to the client, so a monster's look costs one read
     /// </summary>
     internal bool ReviveProtected { get; private set; }
+
+    /// <summary>
+    /// His own act against somebody (a plain hit, a shot, an offensive skill, whether it lands or not) takes the stealth off, and the ones
+    /// around are told at once that the flag is gone. A buff on himself does not, and neither does a hit he takes (no source says it does).
+    /// A loop, not a lookup with a lambda: the hit path allocates nothing.
+    /// </summary>
+    internal void EndStealth()
+    {
+        for (var i = 0; i < _activeAffects.Count; i++)
+        {
+            if (_activeAffects[i].Type != (uint)ESkill.STEALTH) continue;
+            RemoveAffect(_activeAffects[i]);
+            return;
+        }
+    }
 
     /// <summary>His own hit or skill ends the protection of the restart; a step does not</summary>
     internal void EndReviveProtection()

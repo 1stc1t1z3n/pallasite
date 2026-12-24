@@ -103,6 +103,6 @@ public enum EApplyType : byte
     ATTACK_BONUS_EARTH = 98,
     ATTACK_BONUS_DARK = 99,
 
-    /// <summary>The share of each hit, in percent, that the spirit takes instead of the life (the dark protection skill). Ours: the client has no point for it, so it is never sent</summary>
+    /// <summary>The share of each hit the spirit takes instead of the life (the table word MANASHIELD)</summary>
     MANASHIELD = 100
 }
