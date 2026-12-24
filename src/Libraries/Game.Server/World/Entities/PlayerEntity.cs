@@ -5130,7 +5130,6 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         }
     }
 
-    /// <summary>The client draws poison, fire, stun and slow from the affects, so each also goes on as one</summary>
     /// <summary>In an arena match the stuns have diminishing returns (docs/design/arenas.md, "Stuns")</summary>
     private const int StunWindowSeconds = 10;
 
@@ -5145,19 +5144,28 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
     private protected override TimeSpan StunAllowed(TimeSpan duration)
     {
         if (!InMatch) return duration;
-        var now = HitClock;
-        if (_stunsInWindow == 0 || now - _stunWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds))
-        {
-            _stunWindowStart = now;
-            _stunsInWindow = 1;
-            return duration;
-        }
-
-        if (_stunsInWindow >= 2) return TimeSpan.Zero;
-        _stunsInWindow++;
-        return duration / 2;
+        if (NoStunWindow()) return duration;
+        return _stunsInWindow >= 2 ? TimeSpan.Zero : duration / 2;
     }
 
+    private bool NoStunWindow() => _stunsInWindow == 0 || HitClock - _stunWindowStart >= TimeSpan.FromSeconds(StunWindowSeconds);
+
+    /// <summary>Counted only where the stun really begins: one that does nothing, or that is cut below what is still on, is not</summary>
+    private protected override void StunBegun()
+    {
+        if (!InMatch) return;
+        if (NoStunWindow())
+        {
+            _stunWindowStart = HitClock;
+            _stunsInWindow = 1;
+        }
+        else
+        {
+            _stunsInWindow++;
+        }
+    }
+
+    /// <summary>The client draws poison, fire, stun and slow from the affects, so each also goes on as one</summary>
     private protected override void OnStatusStarted(EDamageType? dot, int seconds, bool stun = false, bool slow = false,
         int slowPercent = 0)
     {

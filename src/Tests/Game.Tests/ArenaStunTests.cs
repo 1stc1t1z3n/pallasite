@@ -77,4 +77,20 @@ public sealed class ArenaStunTests
 
         for (var i = 0; i < 4; i++) StunOnce(player).Should().Be(Stun);
     }
+
+    [Fact]
+    public void ASecondStunCutBelowWhatIsStillOn_DoesNothing_AndIsNotCounted()
+    {
+        var (world, player) = Fighter(inMatch: true);
+        using var _ = world;
+
+        player.StartStun(TimeSpan.FromSeconds(5));
+        world.Tick(1_000);
+        player.StartStun(TimeSpan.FromSeconds(5)); // half is 2.5 s, below the 4 s left: nothing begins
+        player.StunLeft.Should().BeCloseTo(TimeSpan.FromSeconds(4), TimeSpan.FromMilliseconds(100));
+        world.Tick(5_000); // the first has ended, 6 s from its start
+
+        StunOnce(player).Should().Be(Stun / 2, "that one is the second, half: the one that did nothing was not counted");
+        StunOnce(player).Should().Be(TimeSpan.Zero, "and the next is the third");
+    }
 }
