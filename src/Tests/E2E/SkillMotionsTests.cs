@@ -101,7 +101,7 @@ public sealed class SkillMotionsTests
 
         var spent = 50 - player.Inventory.EquipmentWindow.GetItem(EquipmentSlot.ARROW)!.Count;
         spent.Should().Be(4, "skill level 17 is a power of 36 %: 2 + floor(6 * 0.36) arrows, the count of the client too; " +  "the table's one hit is not the count, and the shots past the volley are not spent");
-        (full - dog.Health).Should().BeInRange(60 - spent, 60 + spent, "the table's one hit (60) shared by the arrows, to within the rounding of each");
+        (full - dog.Health).Should().Be(60, "the table's one hit (60) shared by the arrows, exactly");
     }
 
     private static async Task ShootAsync(HeadlessClient bot, List<MonsterEntity> dogs, CancellationToken ct)

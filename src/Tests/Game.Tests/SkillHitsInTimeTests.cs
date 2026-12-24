@@ -38,6 +38,8 @@ public sealed class SkillHitsInTimeTests : IDisposable
     private readonly List<IDisposable> _toDispose = [];
     private readonly Dictionary<ESkill, SkillData> _table = new();
     private int _doubleShotMaxHit = 8; // the hits the table gives the double shot
+    private string _doubleShotHit = "-50", _doubleShotSecond = ""; // its damage, and its second formula (the chance of an effect, the share absorbed)
+    private ESkillFlags _doubleShotFlags = ESkillFlags.ATTACK;
 
     public void Dispose()
     {
@@ -91,6 +93,9 @@ public sealed class SkillHitsInTimeTests : IDisposable
                 PointPoly = "-50", PointOn = "HP", MaxHit = 5, TargetRange = 500
             },
         }) skills[entry.Key] = entry.Value;
+        skills[ESkill.REPETITIVE_SHOT].PointPoly = _doubleShotHit;
+        skills[ESkill.REPETITIVE_SHOT].PointPoly2 = _doubleShotSecond;
+        skills[ESkill.REPETITIVE_SHOT].Flags = _doubleShotFlags;
         var world = new TickWorld(mobs, players, unpacedAttacks: true, data: files, items: new TickAllocationTests.Protos(
                 Weapon(BOW, EWeaponType.BOW, [0, 0, 0, 10, 20, 0]), Weapon(ARROW, EWeaponType.ARROW, [0, 0, 0, 7, 0, 0])),
             firstPlayerId: 1, configure: services =>
@@ -614,17 +619,107 @@ public sealed class SkillHitsInTimeTests : IDisposable
         player.FlyTarget(mob.Vid, 0, 0, add: false);
         Fired(world, player, mob, 15).Should().Be(arrows);
 
-        (before - mob.Health).Should().BeInRange(50 - arrows / 2, 50 + arrows / 2, "the total of a full volley is the table's one hit (50)");
+        (before - mob.Health).Should().Be(50, "the total of a full volley is the table's one hit (50)");
+    }
+
+    /// <summary>At every level of the skill, with hits larger and smaller than the arrows, the arrows add up to the hit exactly</summary>
+    [Theory]
+    [InlineData("-50")]
+    [InlineData("-7")]
+    [InlineData("-3")] // smaller than the arrows at most levels: the first arrows do 1 and the rest 0
+    [InlineData("-1234")]
+    public void TheDoubleShot_AFullVolley_AtEveryLevel_AddsUpToTheHitExactly(string hit)
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotHit = hit;
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        var total = -int.Parse(hit, System.Globalization.CultureInfo.InvariantCulture);
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+
+        for (var level = 1; level <= 40; level++)
+        {
+            Use(player, ESkill.REPETITIVE_SHOT, level);
+            var before = mob.Health;
+            Fired(world, player, mob, 15);
+            (before - mob.Health).Should().Be(total, $"level {level}: {ArrowsAt(level)} arrows");
+            player.FlyTarget(mob.Vid, 0, 0, add: false);
+        }
+    }
+
+    [Fact]
+    public void TheDoubleShot_ThePoisonIsRolledOnceForTheVolley_AndTheLifeTakenFollowsTheDamage()
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotSecond = "100"; // the chance, percent
+
+        int Polls(ESkillFlags flags, int level)
+        {
+            _doubleShotFlags = flags;
+            var world = World("46,0,16,2000\n");
+            var player = Archer(world, ESkill.REPETITIVE_SHOT);
+            var polls = 0;
+            player.Random = new FixedRandom((min, max) =>
+            {
+                if (min == 1 && max == 101) polls++; // the roll of a chance in percent
+                return max - 1;
+            });
+            var mob = Mob(world, player);
+            Use(player, ESkill.REPETITIVE_SHOT, level);
+            player.FlyTarget(mob.Vid, 0, 0, add: false);
+            Fired(world, player, mob, 15).Should().Be(ArrowsAt(level));
+            return polls;
+        }
+
+        var plain = Polls(ESkillFlags.ATTACK, 20);
+        var poisonFive = Polls(ESkillFlags.ATTACK | ESkillFlags.ATTACK_POISON, 20) - plain;
+        var poisonTwo = Polls(ESkillFlags.ATTACK | ESkillFlags.ATTACK_POISON, 1) - Polls(ESkillFlags.ATTACK, 1);
+        poisonFive.Should().BePositive();
+        poisonFive.Should().Be(poisonTwo, "the poison is asked once for a volley, whatever its arrows: on the first that lands");
+    }
+
+    [Fact]
+    public void TheDoubleShot_TheLifeTaken_IsTheShareOfTheHitOverAllTheArrows()
+    {
+        _doubleShotMaxHit = 1;
+        _doubleShotFlags = ESkillFlags.ATTACK | ESkillFlags.HP_ABSORB;
+        _doubleShotSecond = "50"; // percent of the damage
+        var world = World("46,0,16,2000\n");
+        var player = Archer(world, ESkill.REPETITIVE_SHOT);
+        var mob = Mob(world, player);
+        Use(player, ESkill.REPETITIVE_SHOT, 20);
+        player.Player.MaxHp = 1000;
+        player.Health = 100;
+        player.FlyTarget(mob.Vid, 0, 0, add: false);
+
+        Fired(world, player, mob, 15).Should().Be(5);
+
+        player.Health.Should().Be(125, "50 % of the one hit of 50, taken from the five arrows");
     }
 
     [Theory]
-    [InlineData(50, 2, 25)]
-    [InlineData(50, 5, 10)]
-    [InlineData(50, 8, 6)]
-    [InlineData(3, 8, 1)] // a share is one at least
-    [InlineData(40, 1, 40)] // one arrow: the whole hit
-    public void ASharedArrow_IsTheHitOverTheArrows(int damage, int arrows, int share) =>
-        PlayerSkills.SharedShare(damage, arrows).Should().Be(share);
+    [InlineData(50, 2, 0, 25)]
+    [InlineData(50, 8, 0, 7)] // 50 = 6 * 8 + 2: the first two arrows take the remainder
+    [InlineData(50, 8, 1, 7)]
+    [InlineData(50, 8, 2, 6)]
+    [InlineData(3, 8, 2, 1)] // a hit smaller than the arrows: one point to each of the first
+    [InlineData(3, 8, 3, 0)] // and nothing to the rest
+    [InlineData(40, 1, 0, 40)] // one arrow: the whole hit
+    public void ASharedArrow_IsItsPlaceInTheHitOverTheArrows(int damage, int arrows, int index, int share) =>
+        PlayerSkills.SharedShare(damage, arrows, index).Should().Be(share);
+
+    [Fact]
+    public void TheSharesOfAVolley_AddUpToTheHit_ForEveryHitAndEveryCount()
+    {
+        for (var arrows = 1; arrows <= 15; arrows++)
+        {
+            for (var total = 0; total <= 400; total++)
+            {
+                Enumerable.Range(0, arrows).Sum(i => PlayerSkills.SharedShare(total, arrows, i)).Should().Be(total, $"{total} over {arrows}");
+            }
+        }
+    }
 
     [Fact]
     public void TheDoubleShot_ATargetThatDiesMidVolley_TakesNoMoreArrows()

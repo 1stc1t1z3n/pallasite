@@ -865,7 +865,7 @@ public abstract partial class Entity : IEntity
             if (Random.Next(1, 101) <= penetratePercentage)
             {
                 isPenetrate = true;
-                damage += (int)(GetPoint(EPoint.DEFENCE_GRADE) * (100 + GetPoint(EPoint.DEFENCE_BONUS)) / 100);
+                damage += (int)(GetPoint(EPoint.DEFENCE_GRADE) * (100 + GetPoint(EPoint.DEFENCE_BONUS)) / 100) / ((attacker as PlayerEntity)?.HitShares ?? 1);
                 if (TracesDamage(attacker)) SendDebugDamage(attacker,
                     $"{attacker}->{this} Penetrate hit -> {damage} (percentage was {penetratePercentage})");
             }

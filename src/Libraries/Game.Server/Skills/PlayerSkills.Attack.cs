@@ -80,6 +80,12 @@ public partial class PlayerSkills
 
         public int MaxShots { get; set; } = int.MaxValue;
 
+        /// <summary>The volley's one hit, rolled on the first arrow that lands (-1: none yet); the arrows take their shares of it</summary>
+        public int VolleyTotal { get; set; } = -1;
+
+        /// <summary>The skill's own effect (poison, stun, ...) was rolled for this volley already</summary>
+        public bool EffectsRolled { get; set; }
+
         /// <summary>Hits it may still land, over every victim</summary>
         public int HitsLeft { get; set; }
 
@@ -125,6 +131,8 @@ public partial class PlayerSkills
             ChainMax = 0;
             Shots = 0;
             MaxShots = int.MaxValue;
+            VolleyTotal = -1;
+            EffectsRolled = false;
             Use++;
             _targets.Clear();
         }
@@ -200,10 +208,11 @@ public partial class PlayerSkills
     private const string DoubleShotArrows = "2 + floor(6 * k)";
 
     /// <summary>
-    /// An arrow's share of the volley's damage: the damage of the one hit (after the table's formula, the resistance and the scratch rule, which
-    /// are asked once for it) over the arrows the level gives, rounded, one at least. The arrows that land do their share only
+    /// An arrow's share of the volley's one hit (rolled once, with the table's formula, the resistance and the scratch rule): the hit divided by the
+    /// arrows, and the remainder one point at a time to the first arrows, so the shares of a full volley add up to the hit exactly. A hit smaller than
+    /// the arrows leaves the last arrows with 0 (they land and do nothing). An arrow that does not land loses its share
     /// </summary>
-    internal static int SharedShare(int damage, int arrows) => arrows <= 1 ? damage : Math.Max(1, (int)Math.Round(damage / (double)arrows));
+    internal static int SharedShare(int total, int arrows, int index) => arrows <= 1 ? total : total / arrows + (index < total % arrows ? 1 : 0);
 
     /// <summary>How many victims the chain lightning of this skill level strikes: the count of the highest step reached</summary>
     private int ChainCount(int level)
@@ -454,7 +463,15 @@ public partial class PlayerSkills
 
         damage = Mitigate(proto, damage, victim, weapon, ignoreDefence);
         damage = Entity.SkillElementResist(damage, flags, victim);
-        if (SharesDamage(proto.Id)) damage = SharedShare(damage, cast.MaxShots);
+        var shares = 1;
+        if (SharesDamage(proto.Id))
+        {
+            // the one hit is rolled on the first arrow that lands; each arrow takes the share of its place in the volley
+            shares = cast.MaxShots;
+            if (cast.VolleyTotal < 0) cast.VolleyTotal = damage;
+            damage = SharedShare(cast.VolleyTotal, shares, Math.Max(0, cast.Shots - 1));
+            if (damage == 0) return true; // the hit was smaller than the arrows: this one lands and does nothing
+        }
 
         var type = proto.SkillType switch
         {
@@ -465,11 +482,26 @@ public partial class PlayerSkills
         };
         if ((flags & ESkillFlags.COMPUTE_MAGIC_DAMAGE) != 0) type = EDamageType.MAGIC;
 
-        var dealt = victim.Damage(player, type, damage);
+        int dealt;
+        player.HitShares = shares; // a piercing arrow adds its share of the defence only
+        try
+        {
+            dealt = victim.Damage(player, type, damage);
+        }
+        finally
+        {
+            player.HitShares = 1;
+        }
+
         if (dealt < 0) return true; // refused (a zone, a duel): the hit was spent
 
+        // what the hit leaves on the victim is rolled once for a volley: on the first arrow that lands (the life and spirit taken follow the damage of each arrow)
         Absorb(flags, program, variables, dealt);
-        if (!victim.Dead) Afflict(cast, program, variables, victim, main);
+        if (!victim.Dead && (shares == 1 || !cast.EffectsRolled))
+        {
+            cast.EffectsRolled = true;
+            Afflict(cast, program, variables, victim, main);
+        }
         if (proto.Id == ESkill.LIGHTNING_CLAW && cast.Chain < cast.ChainMax) ChainFrom(cast, victim);
         return true;
     }

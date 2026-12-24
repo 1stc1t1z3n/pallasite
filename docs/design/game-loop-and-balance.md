@@ -891,7 +891,10 @@ BAL-12 (map or dungeon of ~75, before the open beta)
 
 ## Double shot (skill 46)
 
-The table's one hit is the damage of the whole volley. Every arrow of the level lands (2 + floor(6 * k) of them, 2 to 8 at the highest level)
-and each carries its share of that hit: the damage of the one hit, with the resistance and the scratch rule asked once, over the arrows, rounded,
-one at least. A cast on one target adds up to the table's one hit to within the rounding of each arrow; an arrow that does not land (the target is dead or
-out of reach) does not take the share of another. Arrows still come from the quiver one by one.
+The table's one hit is the damage of the whole volley. Every arrow of the level lands (2 + floor(6 * k) of them: 2 at level 1, 3 at 10, 5 at 20, 6 at 30, 9 at 40, the same count the client fires)
+and each carries its share of that hit. The one hit is rolled on the first arrow that lands, with the formula, the resistance and the scratch rule
+asked once; it is divided by the arrows and the remainder goes one point at a time to the first arrows, so a full volley on one target adds up to the
+table's one hit exactly, at every level. A hit smaller than the arrows leaves the last arrows with 0: they land and do nothing. An arrow that does not
+land (the target is dead or out of reach) does not take the share of another. The skill's own effect (poison, stun, ...) is rolled once for the volley,
+on the first arrow that lands; the life and spirit taken follow the damage of each arrow; a critical hit is rolled on each arrow and doubles its share
+only, and a piercing arrow adds its share of the victim's defence (1/N of it). Arrows still come from the quiver one by one.
