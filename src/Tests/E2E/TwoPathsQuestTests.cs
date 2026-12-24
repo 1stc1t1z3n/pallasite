@@ -376,6 +376,38 @@ public sealed class TwoPathsQuestTests
     }
 
     [Fact]
+    public async Task WhoAlreadyHasAPoint_IsToldItCounts_AndNotToSpendOneAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = NewServer();
+        await server.InitializeAsync();
+        var s = await EnterAsync(server, ct);
+        await using var _ = s.Bot;
+        await server.OnTheTickAsync(() =>
+        {
+            s.Player.Skills.SetSkillGroup(ESkillGroup.BRANCH_A);
+            s.Player.SetPoint(EPoint.SKILL, 3);
+            s.Player.Skills.SkillUp(ESkill.FINGER_STRIKE);
+        });
+        await TalkAsync(s, "Capitão", ct);
+        await s.Bot.AnswerQuestAsync(0, ct);
+        await TestServer.WaitUntilAsync(() => Task.FromResult(s.Quest.State.Name == "hunt"), "the point counted", Timeout, ct);
+        var told = new List<string>();
+        try
+        {
+            while (true) told.Add((await s.Bot.ReadQuestAsync(TimeSpan.FromSeconds(2), ct)).Text);
+        }
+        catch (TimeoutException)
+        {
+            // nothing more is said
+        }
+
+        var all = string.Join("\n", told);
+        all.Should().Contain("conta", "the point already spent counts");
+        all.Should().NotContain("põe um ponto", "nobody is told to spend one that is spent");
+    }
+
+    [Fact]
     public async Task ASavedDone_SaysNothingAtTheOldWomanAsync()
     {
         var ct = TestContext.Current.CancellationToken;

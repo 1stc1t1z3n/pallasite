@@ -457,7 +457,7 @@ internal static partial class QuestDefinitionReader
                     if (!top) Error(pointer, "bad_value", "'skillUp' is a top-level step: it is left by the player's own act, not counted inside 'all'.");
                     if (usable)
                     {
-                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.SkillUp, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Shows = shows, Drops = drops };
+                        result = new StepDef { Id = id!, Auto = auto, Tell = tell, Kind = StepKind.SkillUp, Flag = flag!, TurnIn = npc, Back = back, Gives = gives, Pages = stepPages, Full = stepFull, Busy = stepBusy, Where = where, Counted = o.Keys("counted").Select(k => TextKey(k, $"{pointer}/counted")!).ToArray(), Shows = shows, Drops = drops };
                     }
 
                     break;

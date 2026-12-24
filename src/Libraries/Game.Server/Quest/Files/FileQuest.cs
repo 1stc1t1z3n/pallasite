@@ -75,7 +75,8 @@ internal sealed class FileQuest(QuestState state, IPlayerEntity player, QuestDef
     /// <summary>The lines of the step's <c>where</c>: in the dialog, or as chat lines when nobody talks to the player (the choice was made in the window)</summary>
     internal void SayWhere(StepDef step, bool chat)
     {
-        foreach (var key in step.Where)
+        var lines = step.Kind == StepKind.SkillUp && step.Counted.Length > 0 && HasPathPoint() ? step.Counted : step.Where;
+        foreach (var key in lines)
         {
             if (chat) Player.SendChatInfo(Say(Mapped(key)));
             else Line(Mapped(key));

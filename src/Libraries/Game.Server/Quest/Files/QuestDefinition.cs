@@ -78,6 +78,9 @@ internal sealed class StepDef
     /// <summary>A text key said after the <see cref="Left"/> line; a key ending in <c>.{map}</c> has a line for each map and one for the rest</summary>
     public string[] Where { get; init; } = [];
 
+    /// <summary>For <c>skillUp</c>: said instead of <see cref="Where"/> when a point already counts (spent before the step began), so nobody is told to spend one that is spent</summary>
+    public string[] Counted { get; init; } = [];
+
     /// <summary>What the step is done by: its inner steps for <c>all</c>, itself otherwise</summary>
     public StepDef[] Parts => _parts ??= Kind == StepKind.All ? Steps : [this];
 

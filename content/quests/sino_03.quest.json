@@ -33,6 +33,7 @@
       "kind": "skillUp",
       "auto": true,
       "where": ["idosa.skill.1", "idosa.skill.2", "idosa.skill.3", "idosa.skill.4"],
+      "counted": ["idosa.counted.1", "idosa.counted.2", "idosa.skill.4"],
       "shows": { "text": "skill.step", "kind": "item" },
       "turnIn": { "npc": "woman", "text": "back.step" }
     },
