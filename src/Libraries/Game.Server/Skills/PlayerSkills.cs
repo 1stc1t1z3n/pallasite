@@ -175,6 +175,7 @@ public partial class PlayerSkills : IPlayerSkills
         AssignDefaultActiveSkills();
 
         _player.Connection.Send(new ChangeSkillGroup { SkillGroup = skillGroup });
+        if ((byte)skillGroup != 0) _player.RaiseQuestEvent(new(QuestEventKind.SkillGroup, (uint)skillGroup, 0));
     }
 
     public void ClearSkills()

@@ -382,13 +382,13 @@ public sealed class AccountErasureTests : IAsyncLifetime
         // characters: removed with the player (cascade) or by the eraser itself; the tables with a player id and no foreign key
         // (skills) are deleted by the eraser by hand
         Dependents(scope.ServiceProvider.GetRequiredService<GameDbContext>(), typeof(Player)).Should().Equal(
-            "Guild", "GuildMember", "GuildNews", "Item", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore");
+            "Guild", "GuildMember", "GuildNews", "Item", "PermUser", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry");
         scope.ServiceProvider.GetRequiredService<GameDbContext>().Model.GetEntityTypes()
-            .Where(t => new[] { "Item", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore" }.Contains(t.ClrType.Name))
+            .Where(t => new[] { "Item", "PlayerAffect", "PlayerFriend", "PlayerQuest", "PlayerQuickSlot", "PlayerScore", "PlayerScoreEntry" }.Contains(t.ClrType.Name))
             .SelectMany(t => t.GetForeignKeys()).Where(f => f.PrincipalEntityType.ClrType == typeof(Player))
             .Should().OnlyContain(f => f.DeleteBehavior == Microsoft.EntityFrameworkCore.DeleteBehavior.Cascade, "the player row takes them with it");
         // the player ids that no foreign key holds: they stay behind when the player row goes, so each one is decided here
-        // (PlayerSkill: deleted by hand; MarketListing.SellerPlayerId: the rows of the account go, the one in a buyer's box is an id with the name blanked; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log and the yang log: ids only, kept)
+        // (PlayerScoreEntry.OtherId, the opponent of a last match, is not in the list on purpose: it is an id in the history of another character, with no name once the character is gone; PlayerSkill: deleted by hand; MarketListing.SellerPlayerId: the rows of the account go, the one in a buyer's box is an id with the name blanked; GuildWar.DeclaredBy: an id of the war's history, no name, kept; the staff log and the yang log: ids only, kept)
         var game = scope.ServiceProvider.GetRequiredService<GameDbContext>();
         game.Model.GetEntityTypes().SelectMany(t => t.GetProperties().Where(p => p.ClrType == typeof(uint) && !p.IsPrimaryKey() && !p.IsForeignKey()
                 && (p.Name.Contains("PlayerId", StringComparison.Ordinal) || p.Name is "DeclaredBy" or "OwnerId" or "LeaderId" or "FriendId")).Select(p => t.ClrType.Name + "." + p.Name))

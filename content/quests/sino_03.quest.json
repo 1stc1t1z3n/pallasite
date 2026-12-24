@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "sino_03",
+  "npcs": { "woman": 9006 },
+  "start": {
+    "npc": "woman",
+    "level": { "min": 5 },
+    "after": ["sino_02"],
+    "pages": [["idosa.1", "idosa.2", "idosa.3", "idosa.4", "idosa.5"]]
+  },
+  "steps": [
+    {
+      "id": "path",
+      "kind": "choose",
+      "pages": [["idosa.ask"]],
+      "options": {
+        "warrior": ["path.warrior.option1", "path.warrior.option2"],
+        "ninja": ["path.ninja.option1", "path.ninja.option2"],
+        "sura": ["path.sura.option1", "path.sura.option2"],
+        "shaman": ["path.shaman.option1", "path.shaman.option2"]
+      },
+      "unsure": "idosa.unsure.option",
+      "confirm": "idosa.confirm",
+      "sure": "idosa.sure.option",
+      "think": "idosa.think.option",
+      "wait": "idosa.wait",
+      "busy": "idosa.busy",
+      "shows": { "text": "path.step", "kind": "person" },
+      "turnIn": { "npc": "woman", "text": "back.step" }
+    },
+    {
+      "id": "skill",
+      "kind": "skillUp",
+      "auto": true,
+      "where": ["idosa.skill.1", "idosa.skill.2", "idosa.skill.3", "idosa.skill.4"],
+      "shows": { "text": "skill.step", "kind": "item" },
+      "turnIn": { "npc": "woman", "text": "back.step" }
+    },
+    {
+      "id": "hunt",
+      "kind": "kill",
+      "flag": "wolves",
+      "monsters": [102],
+      "count": 15,
+      "left": "idosa.left",
+      "shows": { "text": "wolves.step", "kind": "monster" },
+      "turnIn": { "npc": "woman", "text": "back.step" }
+    }
+  ],
+  "reward": {
+    "xp": { "amount": 3000 },
+    "yang": 3000,
+    "items": [{ "item": 27004, "count": 5 }],
+    "pages": [["idosa.rewarded.1", "idosa.rewarded.2", "idosa.rewarded.3", "idosa.rewarded.4"]],
+    "full": "idosa.full",
+    "busy": "idosa.busy"
+  }
+}

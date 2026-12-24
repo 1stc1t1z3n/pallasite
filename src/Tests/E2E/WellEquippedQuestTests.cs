@@ -60,7 +60,7 @@ public sealed class WellEquippedQuestTests
         var player = (PlayerEntity)server.Player(name);
         var shop = new Shop(server.Services.GetRequiredService<IItemManager>(), server.Services.GetRequiredService<ILogger<WellEquippedQuestTests>>());
         shop.AddItem(Newcomer.RedPotion, 1, 50);
-        GameEventManager.RegisterNpcClickEvent("E2E store", WellEquipped.Store, (p, vid) =>
+        server.Services.GetRequiredService<GameEventManager>().RegisterNpcClickEvent("E2E store", WellEquipped.Store, (p, vid) =>
         {
             shop.Open(p, vid);
             return Task.CompletedTask;

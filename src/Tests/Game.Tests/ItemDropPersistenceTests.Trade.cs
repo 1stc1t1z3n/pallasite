@@ -591,7 +591,7 @@ public partial class ItemDropPersistenceTests
         _player.Shop.Should().BeNull();
         _player.SashWindow.Open(_player, keeper, combination: true);
         _player.SashWindow.IsOpen.Should().BeFalse();
-        await new ClickNpcHandler(NullLogger<ClickNpcHandler>.Instance).ExecuteAsync(
+        await new ClickNpcHandler(NullLogger<ClickNpcHandler>.Instance, new GameEventManager()).ExecuteAsync(
             new GamePacketContext<ClickNpc>(new ClickNpc { Vid = 88 }, _connection), TestContext.Current.CancellationToken);
         keeper.DidNotReceive().EntityClass.ToString();
     }

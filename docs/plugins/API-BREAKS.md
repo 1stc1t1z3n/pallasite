@@ -21,6 +21,16 @@ names, and then follows the entries below.
 **General rule:** after updating the server, recompile the plugins against the new `CorePluginAPI`. A plugin compiled
 against an old version can fail to load or throw `MissingMethodException` at runtime.
 
+## Scores: set, raise, recent entries, class and guild: `ScoreChange`, `ScoreEntry`, `ScoreLine`, `IScores`
+
+- `ScoreChange` has two new optional members, `Op` (`ScoreOp.Add` by default, `Set`, `RaiseTo`) and `From`, with the factories `ScoreChange.SetTo(list, player, value)`
+  (a streak ends with 0) and `ScoreChange.RaiseTo(list, player, from)` (a best streak: the number becomes the one of the list `from` when that is more, after the
+  other changes of the call). A plugin compiled against the old constructor must be recompiled.
+- `IScores` has two new members, which a plugin that implements it (a test double) adds: `AddAsync(changes, entries, token)` writes `ScoreEntry` rows in the same
+  transaction as the changes (the newest `ScoreEntry.Keep` = 10 of each character and list stay), and `RecentAsync(player, list, token)` reads them, newest first, as
+  `ScoreRecord` (the other character's name and level are read from the characters and are empty when it was deleted).
+- `ScoreLine` has two new optional members at its end, `Class` and `Guild`, read from the character and the guilds in the same query as the best.
+
 ## Characters keep their slot: `SlotInUseException`, `IPlayerManager.CreateAsync`
 
 - `SlotInUseException` is new: a create whose slot another create of the account took at the same moment. Nothing to change in a plugin.
@@ -45,6 +55,13 @@ check off). Nothing else changes.
 ## PvP modes: `IPlayerEntity.PvpMode` and `IPlayerEntity.Marked`
 
 - `IPlayerEntity` gains `PvpMode` (`EPvpMode`) and `Marked` (`bool`), default members that answer peaceful and not marked, so a plugin that implements the interface still compiles; recompile to pick them up (docs/design/pvp-modes.md).
+
+## The shared NPC events belong to the host: `GameEventManager` is no longer static
+
+`Pallasite.Game.GameEventManager` was a static class holding the click and give events every player shares (the shops). It is now a sealed class, one instance for each host,
+registered as a singleton in the services. A plugin that called `GameEventManager.RegisterNpcClickEvent(...)` or `RegisterNpcGiveEvent(...)` takes the instance from its services
+(`GetRequiredService<GameEventManager>()`) and calls the same methods on it. `OnNpcClickAsync` and `OnNpcGiveAsync` are instance methods too. The events of a quest, which live on the
+player's quest instances, are not changed. A plugin compiled against the old static class has to be recompiled.
 
 ## A quest names the button of its NPC event in the player's language
 

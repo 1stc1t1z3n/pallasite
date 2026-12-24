@@ -218,7 +218,7 @@ public partial class World : IWorld
             }
 
             // a shop has no name of its own in the shop files: its button is the core's text, in the language of whoever clicks
-            GameEventManager.RegisterNpcClickEvent(shop.Name, shopDef.Monster, (player, npcVid) =>
+            _serviceProvider.GetRequiredService<GameEventManager>().RegisterNpcClickEvent(shop.Name, shopDef.Monster, (player, npcVid) =>
             {
                 shop.Open(player, npcVid);
                 return Task.CompletedTask;
