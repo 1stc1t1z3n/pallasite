@@ -3850,7 +3850,8 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         var scaled = (int)Math.Min(int.MaxValue, (long)_rates.ScaleExp(exp, GetPoint(EPoint.LEVEL)) * (100 + GetPoint(EPoint.MALL_EXP_BONUS)) / 100);
         var chance = GetBonus(EApplyType.EXP_DOUBLE_BONUS);
         // the chance of the items: a lucky kill gives the factor (2) times as much, and the cut of the level comes after it (ScaleAndCapExperience)
-        return PlayerUtils.BonusRules.Chance(chance) ? PlayerUtils.BonusRules.Experience(scaled, chance, RollInclusive(1, 100), _expDoubleFactor) : scaled;
+        // no chance, no roll
+        return chance > 0 ? PlayerUtils.BonusRules.Experience(scaled, chance, RollInclusive(1, 100), _expDoubleFactor) : scaled;
     }
 
     /// <summary>

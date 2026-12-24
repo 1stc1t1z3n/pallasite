@@ -17,10 +17,8 @@ internal static class BonusRules
 
     /// <summary>
     /// The experience of a kill: with the bonus as the chance in percent (<paramref name="roll"/> 1 to 100), a lucky kill gives
-    /// <paramref name="factor"/> times as much. The roll is only taken when there is a chance (see <see cref="Chance"/>)
+    /// <paramref name="factor"/> times as much. The caller takes the roll only when there is a chance
     /// </summary>
     public static int Experience(int exp, int chance, int roll, int factor) =>
         chance > 0 && roll <= chance ? (int)Math.Min(int.MaxValue, exp * (long)Math.Max(1, factor)) : exp;
-
-    public static bool Chance(int chance) => chance > 0;
 }

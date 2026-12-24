@@ -4,6 +4,7 @@ using Pallasite.API.Game.Types.Entities;
 using Pallasite.API.Game.Types.Items;
 using Pallasite.API.Packets;
 using Pallasite.Game.PlayerUtils;
+using Pallasite.Game.World.Entities;
 using Pallasite.Tests;
 
 namespace Game.Tests;
@@ -82,5 +83,32 @@ public class BonusRegenTests
 
         plain.PositionX.Should().NotBe(px);
         immune.PositionX.Should().Be(ix);
+    }
+
+    /// <summary>The attacker's client moved the victim on its screen and claimed the place; the server refused the push, so it must tell the true place</summary>
+    [Fact]
+    public void ARefusedKnockback_TellsTheAttacker_WhereTheVictimReallyIs()
+    {
+        using var world = new TickWorld(mobs: 0, players: 2, dice: FixedRandom.Lowest, ground: _ => EMapAttributes.NONE, firstPlayerId: 1000);
+        var (owner, victim) = (world.Players[0], world.Players[1]);
+        (victim.PositionX, victim.PositionY) = (owner.PositionX + 100, owner.PositionY);
+        var pvp = world.Get<Pallasite.Game.PvpManager>();
+        pvp.Request(owner, victim);
+        pvp.Request(victim, owner);
+        pvp.IsDueling(owner).Should().BeTrue("the set-up is a duel");
+        victim.AddAffect(300, EApplyType.IMMUNE_FALL, 1, 0, 0, 0);
+        victim.RecordHit(owner);
+        var (x, y) = (victim.PositionX, victim.PositionY);
+        world.Connections[0].Packets = [];
+        world.Connections[1].Packets = [];
+
+        var data = BitConverter.GetBytes(victim.Vid).Concat(BitConverter.GetBytes(x + 500)).Concat(BitConverter.GetBytes(y)).ToArray();
+        owner.QueueForTheTick(new PlayerInbox.Item(new SyncPosition { Data = data }, 0, 0)).Should().BeTrue();
+        world.Tick(0);
+
+        (victim.PositionX, victim.PositionY).Should().Be((x, y), "not thrown");
+        var told = world.Connections[0].Packets!.OfType<SyncPositionOut>().Should().ContainSingle("the attacker is told the real place").Subject;
+        (BitConverter.ToUInt32(told.Data, 0), BitConverter.ToInt32(told.Data, 4), BitConverter.ToInt32(told.Data, 8)).Should().Be((victim.Vid, x, y));
+        world.Connections[1].Packets!.OfType<SyncPositionOut>().Should().BeEmpty("nobody else saw him move");
     }
 }
