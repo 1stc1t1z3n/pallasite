@@ -3410,6 +3410,7 @@ public partial class PlayerEntity : Entity, IPlayerEntity, IDisposable
         this.SendNotice(Notice.PartyPlaces(payload));
     }
 
+    // Guarded: every later state that hides a player, and every later kind of war, must be added to this flag
     private static PlaceView ViewOfPlace(PlayerEntity p) => new(p.Player.Id, p.Map, p.PositionX, p.PositionY, p.LeftTheGame, p.InMatch || p.InDuel || p.InWarFight);
 
     /// <summary>

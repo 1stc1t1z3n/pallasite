@@ -70,14 +70,15 @@ public sealed class PartyPlacesTests
         await server.OnTheTickAsync(() => guest.Move(lead.PositionX + 15_000, lead.PositionY));
         var payload = (await told).Payload.ToArray();
 
-        payload.Length.Should().Be(1 + Notice.PartyPlaceSize);
-        BitConverter.ToUInt32(payload, 1).Should().Be(guest.Player.Id);
-        BitConverter.ToInt32(payload, 5).Should().Be(lead.PositionX + 15_000);
-        BitConverter.ToInt32(payload, 9).Should().Be(lead.PositionY);
+        payload.Length.Should().Be(Notice.PartyPlacesFixed + Notice.PartyPlaceSize);
+        payload[1].Should().Be(Notice.PartyPlaceSize);
+        BitConverter.ToUInt32(payload, 2).Should().Be(guest.Player.Id);
+        BitConverter.ToInt32(payload, 6).Should().Be(lead.PositionX + 15_000);
+        BitConverter.ToInt32(payload, 10).Should().Be(lead.PositionY);
 
         var ended = PlacesAsync(leadBot, p => p[0] == 0, ct);
         await server.OnTheTickAsync(() => guest.Move(lead.PositionX + 100, lead.PositionY));
-        (await ended).Payload.Count.Should().Be(1, "nobody out of sight any more: told once, empty");
+        (await ended).Payload.Count.Should().Be(Notice.PartyPlacesFixed, "nobody out of sight any more: told once, empty");
 
         guestBot.PacketLog.Any(e => !e.Sent && e.Packet is Notice { Kind: Notice.KindPartyPlaces }).Should().BeFalse("his client never asked for notices");
     }

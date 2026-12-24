@@ -87,8 +87,8 @@ public class Notice : IPacketSerializable
         return Create(KindArenaState, payload);
     }
 
-    /// <summary>The party places kind (B2-39): count 1, then for each member id 4, x 4 and y 4 (world units, little endian); at most 8 members</summary>
-    public const int PartyPlaceSize = 12, PartyPlacesMax = 8;
+    /// <summary>The party places kind (B2-39): count 1, row size 1 (12 today: a row may grow at its end), then for each member id 4, x 4 and y 4 (world units, little endian); at most 8 members</summary>
+    public const int PartyPlaceSize = 12, PartyPlacesMax = 8, PartyPlacesFixed = 2;
 
     /// <summary>A notice of kind 5 over a payload of <see cref="PartyPlacesBuffer"/></summary>
     public static Notice PartyPlaces(byte[] payload)
@@ -100,15 +100,15 @@ public class Notice : IPacketSerializable
     /// <summary>The payload of <paramref name="count"/> members, to be filled with <see cref="SetPartyPlace"/></summary>
     public static byte[] PartyPlacesBuffer(int count)
     {
-        var p = new byte[1 + count * PartyPlaceSize];
-        p[0] = (byte)count;
+        var p = new byte[PartyPlacesFixed + count * PartyPlaceSize];
+        (p[0], p[1]) = ((byte)count, PartyPlaceSize);
         return p;
     }
 
     public static void SetPartyPlace(byte[] payload, int index, uint id, int x, int y)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        var at = 1 + index * PartyPlaceSize;
+        var at = PartyPlacesFixed + index * PartyPlaceSize;
         BitConverter.TryWriteBytes(payload.AsSpan(at, 4), id);
         BitConverter.TryWriteBytes(payload.AsSpan(at + 4, 4), x);
         BitConverter.TryWriteBytes(payload.AsSpan(at + 8, 4), y);
